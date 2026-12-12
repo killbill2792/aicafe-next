@@ -1,63 +1,45 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Markdown } from "./rich";
-import { Icon } from "./icons";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AssistantRuntimeProvider, MessageNotSentError } from "@assistant-ui/react";
+import { Thread } from "./assistant-ui/elements/thread.aui";
+import { conversationConfig } from "./conversation-runtime";
+import { useManagedConversation } from "./managed-conversation-adapter";
+import { NavContext, type Nav } from "./ui";
 import { useWorkspace } from "./workspace-data";
 import type { Account } from "./workspace-data";
+import type { ConversationInput } from "../application/conversation-contract";
 
-type StaffMessage = { id: string; role: "user" | "assistant"; text: string };
-type StaffChat = { name: string; status: string; messages: StaffMessage[] };
+type StaffChat = { name: string; id: string | null };
 
-/** The staff screen: one conversation with the general manager, nothing else. */
+/** The staff screen: the owner's own conversation view (same Assistant UI runtime, thread,
+ * composer and cards), on the one chat this staff member has with the general manager. */
 export function StaffScreen({ account, initial }: { account: Account; initial: StaffChat }) {
-  const [chat, setChat] = useState(initial);
-  const [draft, setDraft] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-  const end = useRef<HTMLDivElement>(null);
-  const load = useCallback(async () => {
-    const response = await account.fetch("/api/staff");
-    if (response.ok) setChat(await response.json() as StaffChat);
-  }, [account]);
-  // Poll quickly while the general manager is replying, slowly otherwise.
-  useEffect(() => {
-    const timer = setTimeout(() => void load(), chat.status === "in_progress" || busy ? 3000 : 15000);
-    return () => clearTimeout(timer);
-  }, [chat, busy, load]);
-  useEffect(() => { void end.current?.scrollIntoView({ block: "end" }); }, [chat.messages.length]);
-  async function send(event: React.FormEvent) {
-    event.preventDefault();
-    const message = draft.trim();
-    if (!message) return;
-    setBusy(true); setFailure(null);
+  const [id, setId] = useState(initial.id);
+  const [notice, setNotice] = useState<string | null>(null);
+  const start = async (content: ConversationInput["content"]) => {
     const response = await account.fetch("/api/staff", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ requestId: crypto.randomUUID(), message }) });
-    setBusy(false);
-    if (!response.ok) { setFailure("That message didn't send. Try again."); return; }
-    setDraft("");
-    setChat(current => ({ ...current, status: "in_progress", messages: [...current.messages, { id: "pending", role: "user", text: message }] }));
-  }
+      body: JSON.stringify({ key: crypto.randomUUID(), content }) });
+    if (!response.ok) throw new MessageNotSentError("That message didn't send. Try again.");
+    setId(((await response.json()) as { id: string }).id);
+  };
+  const managed = useManagedConversation(id, account.fetch, { start });
+  // Cards that open owner panels (documents, the computer) have none here; messages still show.
+  const nav: Nav = useMemo(() => ({ view: { name: "thread", id: id ?? "" }, go: () => undefined, panel: null,
+    openPanel: () => undefined, toast: setNotice, openSettings: () => undefined, openSearch: () => undefined,
+    family: account.preferences.avatarFamily ?? "pantry" }), [id, account]);
   return (
-    <main className="staff-screen">
-      <header className="staff-head"><b>Luna · General Manager</b><button className="link" onClick={() => void account.signOut()}>Sign out</button></header>
-      <div className="staff-log">
-        {!chat.messages.length && <p className="staff-empty">Hi {chat.name}. Message Luna about shifts, stock or anything on the floor. The owner sees this chat too.</p>}
-        {chat.messages.map(m => (
-          <div key={m.id} className={"staff-msg " + m.role}>
-            {m.role === "assistant" ? <Markdown text={m.text} /> : m.text.replace(/^.*?\(staff, via the staff screen\): /, "")}
-          </div>
-        ))}
-        {chat.status === "in_progress" && <p className="staff-typing">Luna is replying…</p>}
-        <div ref={end} />
-      </div>
-      <form className="staff-compose" onSubmit={send}>
-        {failure && <p className="form-error" role="alert">{failure}</p>}
-        <textarea className="input" rows={2} value={draft} placeholder="Message Luna" onChange={e => setDraft(e.target.value)}
-          onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} />
-        <button className="btn primary" disabled={busy || !draft.trim()}><Icon n="up" sm />Send</button>
-      </form>
-    </main>
+    <NavContext.Provider value={nav}>
+      <AssistantRuntimeProvider runtime={managed.runtime} config={conversationConfig(account, id ?? "none")}>
+        <main className="staff-screen">
+          <header className="staff-head"><b>Luna · General Manager</b><button className="link" onClick={() => void account.signOut()}>Sign out</button></header>
+          <Thread components={{ composerPlaceholder: "Message Luna", composerLabel: "Message Luna",
+            WelcomeContent: <p className="staff-empty">Hi {initial.name}. Message Luna about shifts, stock or anything on the floor. The owner sees this chat too.</p>,
+            BeforeComposer: notice ? <p className="form-error" role="alert">{notice}</p> : undefined,
+          }} />
+        </main>
+      </AssistantRuntimeProvider>
+    </NavContext.Provider>
   );
 }
 
