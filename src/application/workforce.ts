@@ -3071,7 +3071,9 @@ export class Workforce {
             if (!await this.store.reserveColleagueMessage(connection,message)) throw conflict();
             return "queued" as const;
           }));
-          if (!reserved) throw new ToolFailure("Colleague message is awaiting authorization. Reuse the same request ID.");
+          // The try-lock was busy: the sender or recipient is being updated at this moment. Nothing waits on anyone's
+          // authorization, so say what happened; the same request ID makes the retry safe.
+          if (!reserved) throw new ToolFailure("You or this colleague are in the middle of another update. Send the same message again with the same request ID.");
           // Every message uses the same native queue and transport, including
           // immediate steering. The existing lifecycle consumer recovers leases.
           if (reserved === "queued" || reserved === "submitted")

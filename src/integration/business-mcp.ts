@@ -148,8 +148,7 @@ function toastResponseDescription(operation: ToastReadOperation) {
       ? " Follow nextPageQuery from the provider Link rel=next response exactly; absence means terminal."
       : " Follow nextPageToken unchanged as pageToken (query.pageToken for Kitchen); absence means terminal. Toast-Next-Page-Token is the provider header."
     : "";
-  return " Original provider fields are returned under payload with native continuation metadata."+pagination
-    +" A tool result is cut off after about 65,000 characters; use the operation's page size or date range so each page arrives whole. Official Toast reference: "+operation.doc+".";
+  return " Original provider fields are returned under payload with native continuation metadata."+pagination+" Official Toast reference: "+operation.doc+".";
 }
 
 function nativeToastInput(operation:ToastReadOperation,args:Record<string,unknown>):ToastLiveInput {

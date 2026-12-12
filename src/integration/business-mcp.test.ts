@@ -70,7 +70,6 @@ describe("business MCP over the official HTTP transport", () => {
       expect(menuDefinition.description).toContain("Toast-Next-Page-Token");
       // The result reaches the model once, as text: no declared structured copy alongside it.
       expect(bulkDefinition.outputSchema).toBeUndefined();
-      expect(bulkDefinition.description).toContain("cut off after about 65,000 characters");
       const toastTools = names.filter(name => name.startsWith("toast_"));
       expect(toastTools).toHaveLength(TOAST_LIVE_READ_OPERATIONS.length + 1);
       expect(new Set(toastTools).size).toBe(toastTools.length);
