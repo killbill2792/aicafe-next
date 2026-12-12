@@ -6,6 +6,7 @@ import { avatarFamilies, avatarKinds, customColours, Mark, resolveLook, type Ava
 import { Icon, StatusIcon } from "./icons";
 import { failed, describeSchedule, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
 import { EmployeeMark, relativeTime, useNav } from "./ui";
+import { StaffSection } from "./staff";
 
 function activity(data: ReturnType<typeof useWorkspace>, e: EmployeeSummary) {
   const mood = data.employeeMood(e);
@@ -72,6 +73,7 @@ export function Team() {
           <Icon n="right" sm />
         </button></li>
       ))}</ul>
+      <StaffSection />
       {adding && <AddEmployee close={() => setAdding(false)} />}
     </div></div>
   );

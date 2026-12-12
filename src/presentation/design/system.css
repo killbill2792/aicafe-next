@@ -805,3 +805,12 @@ fieldset.plain:disabled{opacity:.6}
 .owner-settled[data-state="open"] .owner-line-chevron { transform: rotate(180deg); }
 .owner-settled-body { display: grid; gap: 8px; padding: 0 14px 12px; }
 .owner-settled-body[hidden] { display: none; }
+
+/* Staff screen: one chat with the general manager. */
+.staff-screen { display: flex; flex-direction: column; height: 100dvh; max-width: 720px; margin: 0 auto; }
+.staff-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.staff-screen > .aui-thread-root { flex: 1; min-height: 0; }
+.staff-empty { color: var(--muted); font-size: 14px; }
+.staff-section { margin-top: 28px; }
+.staff-invite { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.staff-invite .input { flex: 1; min-width: 160px; }

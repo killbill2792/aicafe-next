@@ -101,6 +101,14 @@ export type LockKey = string | { shared: string };
 export class Membership {
   constructor(private readonly url: string, private readonly key: string, private readonly defaultBusinessId?: string) {}
 
+  /** The signed-in Supabase Auth user, for accounts that are not owners (staff). */
+  async user(bearer: string) {
+    const supabase = createClient(this.url, this.key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+    const { data, error } = await supabase.auth.getUser(bearer);
+    if (error && (error.status === undefined || error.status >= 500)) throw error;
+    return data.user ?? null;
+  }
+
   async authorize(bearer: string, requestedBusinessId?: string): Promise<{ owner: Owner; business: () => Promise<BusinessProfile | null> } | "unauthenticated" | "forbidden"> {
     const supabase = createClient(this.url, this.key, {
       global: { headers: { Authorization: `Bearer ${bearer}` } },
@@ -718,6 +726,25 @@ export class WorkforceStore {
     )).rows[0];
   }
 
+
+  /** A staff member's café and the owner their messages are delegated to (supabase/migrations/20261214000000_staff_screen.sql). */
+  async staffDelegate(userId: string) {
+    return (await this.pool.query<{ business_id: string; owner_id: string }>(
+      "select business_id, owner_id from aicafe_workforce.staff_delegate($1)", [userId])).rows[0];
+  }
+
+  /** Each staff member's single conversation with the general manager. */
+  async staffConversation(businessId: string, userId: string, sessionId?: string) {
+    return this.withConnection(connection => this.transaction(connection, async () => {
+      await connection.query("select set_config('aicafe.staff_business',$1,true)", [businessId]);
+      if (sessionId) await connection.query(
+        `insert into aicafe_workforce.staff_conversations (business_id,user_id,session_id) values ($1,$2,$3)
+         on conflict (business_id,user_id) do nothing`, [businessId, userId, sessionId]);
+      return (await connection.query<{ session_id: string }>(
+        "select session_id from aicafe_workforce.staff_conversations where business_id=$1 and user_id=$2",
+        [businessId, userId])).rows[0]?.session_id;
+    }));
+  }
 
   /** The owner's encrypted Google send grant (supabase/migrations/20261213000000_google_send_grants.sql). */
   private async sendScope(businessId: string, connection: WorkforceConnection) {

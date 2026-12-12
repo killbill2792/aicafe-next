@@ -25,7 +25,7 @@ create function auth.email() returns text language sql stable as $$
     nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'email')
 $$;
 create table public.businesses (id uuid primary key, name text, timezone text, currency text);
-create table public.memberships (business_id uuid, user_id uuid, role text, can_see_profit boolean);
+create table public.memberships (business_id uuid, user_id uuid, role text, can_see_profit boolean, created_at timestamptz not null default now());
 create table public.locations (id uuid, business_id uuid, name text, timezone text, open_hours jsonb);
 create table public.orders (
   id uuid primary key, business_id uuid, location_id uuid, closed_at timestamptz,

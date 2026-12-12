@@ -7,6 +7,30 @@ vi.mock("./http", async (load) => ({
   ...await load<typeof import("./http")>(),
   authorized: vi.fn(),
 }));
+vi.mock("./staff-http", () => ({ staffAccess: vi.fn(async () => null) }));
+const { staffAccess } = await import("./staff-http");
+
+it("lets a staff member read and write only their own chat, never owner decisions", async () => {
+  const owner = { businessId: "fixture-business", userId: "fixture-owner" };
+  const employee = { id: "general-manager", state: "active" };
+  const submitConversation = vi.fn();
+  const workforce = {
+    conversation: async () => ({ session: { id: "staff-chat" }, employee }),
+    submitConversation, submitToolResult: vi.fn(), decideEmailRequest: vi.fn(), answerApproval: vi.fn(),
+  } as unknown as Workforce;
+  vi.mocked(authorized).mockRejectedValue(new AccessError(403, "This account cannot access the owner workforce."));
+  vi.mocked(staffAccess).mockResolvedValue({ workforce, owner, sessionId: "staff-chat", name: "Sam" } as never);
+  const post = (body: unknown) => new Request("https://example.test", { method: "POST", body: JSON.stringify(body) });
+  expect((await managedConversationRequest(post({ key: "k", content: [{ type: "input_text", text: "Out of cups" }] }), ["another-chat"])).status).toBe(404);
+  expect((await managedConversationRequest(new Request("https://example.test"), [])).status).toBe(404);
+  for (const operation of ["tool-results", "approvals", "files", "cancel", "computer-approval"])
+    expect((await managedConversationRequest(post({}), ["staff-chat", operation])).status).toBe(404);
+  expect(workforce.submitToolResult).not.toHaveBeenCalled();
+  expect((await managedConversationRequest(post({ key: "k", content: [{ type: "input_text", text: "Out of cups" }] }), ["staff-chat"])).status).toBe(202);
+  expect(submitConversation).toHaveBeenCalledWith(owner, "general-manager", "staff-chat",
+    [{ type: "input_text", text: "Out of cups" }], "k");
+  vi.mocked(staffAccess).mockResolvedValue(null);
+});
 
 it.each([
   ["a new turn", "membership"], ["an idle refresh", "membership"],

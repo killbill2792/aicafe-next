@@ -191,6 +191,11 @@ const threadSummary = (session: AgentSession, employee: Employee): ConversationT
 // Stable RFC 9562 UUIDv5 for persisted identity/receipt keys, never authentication.
 // Preserve the exact historical namespace bytes and UTF-8 name; changing the
 // UUID version or input could duplicate employees, credentials or routines.
+/** The general manager every staff member talks with (the starter roster's first employee). */
+export function generalManagerId(owner: Owner) {
+  return starterId(owner, "general_manager");
+}
+
 function starterId(owner: Owner, key: string) {
   return uuidv5(`aicafe:starter:${owner.userId.toLowerCase()}:${key}`, Buffer.from(owner.businessId.replaceAll("-", ""), "hex"));
 }
@@ -857,7 +862,8 @@ export class Workforce {
             await this.store.recordColleagueMessage(connection,request,status,itemId);
             await this.store.finishColleagueMessage(connection,lease,false);
           });
-          const defer = async () => { deferred.push(lease); };
+          // Say why a message waits: a silent deferral hides a delivery that never happens.
+          const defer = async (reason: string) => { console.warn("colleague message waits", {requestId:m.requestId,reason}); deferred.push(lease); };
           const receipt = await this.store.workRequest(connection,request);
           if (!receipt || receipt.recipient_id!==m.recipientId || receipt.input_digest!==m.digest ||
               receipt.message_source_session_id!==m.sourceSessionId || receipt.message_target_session_id!==m.targetSessionId) {
@@ -910,7 +916,7 @@ export class Workforce {
               await settle(receipt.message_first_attempt_at?"uncertain":"rejected"); return;
             }
             if (target.status==="requires_action" || (m.delivery==="when_idle" && target.status!=="idle")) {
-              await defer(); return;
+              await defer("recipient session is "+target.status); return;
             }
             // A recipient without its own confirmed scope cannot reply to the
             // original source. Do not accept another unreplyable assignment.
@@ -920,7 +926,7 @@ export class Workforce {
               if (google) {
                 await this.store.transaction(connection, authorize);
                 const applied = await this.applyExternalBinding(recipient, target, google, connection);
-                if (!applied && !this.externalAccessCurrent(target,google)) { await defer(); return; }
+                if (!applied && !this.externalAccessCurrent(target,google)) { await defer("Google access on the recipient session is not current"); return; }
                 if (applied) target = await this.agents.session(target.id);
               }
             }
@@ -938,7 +944,7 @@ export class Workforce {
             await this.agents.steer(target.id,[{type:"input_text",text:m.input}],this.digest(JSON.stringify(["colleague-message",m.businessId,m.senderId,m.requestId])),async()=>{
               await this.store.transaction(connection,authorize);
             }, binding);
-            await defer();
+            await defer("submitted; awaiting confirmation");
           } catch (error) {
             if (error instanceof AccessError && [403,404,409].includes(error.status)) {
               await settle(receipt.message_first_attempt_at?"uncertain":"rejected"); return;
@@ -953,7 +959,7 @@ export class Workforce {
         await deliver();
         return true;
       });
-      if (!locked) deferred.push(lease);
+      if (!locked) { console.warn("colleague message waits", {requestId:m.requestId,reason:"sender or recipient is busy"}); deferred.push(lease); }
         })));
         if (claims.length < 10) { drained = true; break; }
       }
@@ -963,6 +969,7 @@ export class Workforce {
       if (drained) outcomes.push(...await Promise.allSettled(deferred.map(lease =>
         this.store.withConnection(c=>this.store.finishColleagueMessage(c,lease,true)))));
     }
+    for (const outcome of outcomes) if (outcome.status==="rejected") console.error("colleague message delivery failed", outcome.reason);
     return outcomes.every(outcome=>outcome.status==="fulfilled");
   }
 
