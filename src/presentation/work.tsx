@@ -40,7 +40,7 @@ export function useWorkRows() {
     const ownerPaused = owner?.state === "paused";
     for (const r of routines) {
       rows.push({ key: "r" + r.id, s: r.status === "completed" ? "routine" : r.status === "paused" || ownerPaused ? "paused" : "routine", title: r.name,
-        why: r.status === "completed" ? "Schedule completed · review delivery" : ownerPaused ? `${describeSchedule(r)} · ${owner.name} is paused` : describeSchedule(r), side: r.created_by?.type === "agent" ? "Set up by " + (data.employees.find((e) => e.id === employeeId)?.name ?? "employee") : "Set up by you", employeeId, open: () => nav.openPanel({ kind: "routine", employeeId, routineId: r.id }) });
+        why: r.status === "completed" ? "Schedule completed · review delivery" : ownerPaused ? `${describeSchedule(r)} · ${owner.name} is paused` : describeSchedule(r), side: r.created_by?.type === "agent" || r.set_up_by_employee ? "Set up by " + (data.employees.find((e) => e.id === employeeId)?.name ?? "employee") : "Set up by you", employeeId, open: () => nav.openPanel({ kind: "routine", employeeId, routineId: r.id }) });
     }
   }
   return rows;
@@ -52,11 +52,15 @@ export function Work() {
   const [filter, setFilter] = useState<string>("all");
   const rows = useWorkRows().filter((r) => filter === "all" || r.employeeId === filter);
   // Say what couldn't be confirmed; never show "nothing to show" on top of unknown state.
-  const unconfirmedRoutines = data.employees.filter((e) => e.autonomous && (e.state === "active" || e.state === "paused") && failed(data.routinesOf(e.id).certainty));
+  // Routines not read yet are loading; only a read that failed, or a stale catalog, is unconfirmed.
+  const scheduled = data.employees.filter((e) => e.autonomous && (e.state === "active" || e.state === "paused"));
+  const unconfirmedRoutines = scheduled.filter((e) => data.routinesOf(e.id).certainty === "stale");
+  const routinesLoading = scheduled.some((e) => data.routinesOf(e.id).certainty === "unavailable");
   const unchecked = data.decisions.unchecked.length;
   const notices = [
     data.catalog === "unavailable" ? (data.failure ? "Your team's work couldn't be loaded." : "Loading your team's work…") : data.catalog === "stale" ? "Work couldn't be refreshed. This is the last known state." : "",
     !failed(data.catalog) && unchecked ? `${unchecked === 1 ? "1 conversation" : `${unchecked} conversations`} couldn't be checked for decisions.` : "",
+    !failed(data.catalog) && routinesLoading ? "Loading your team's routines…" : "",
     !failed(data.catalog) && unconfirmedRoutines.length ? `Routines for ${unconfirmedRoutines.map((e) => e.name).join(", ")} couldn't be confirmed; any that exist keep running.` : "",
   ].filter(Boolean);
   // "Nothing to show" is a claim of absence, so it needs confirmed, complete state.

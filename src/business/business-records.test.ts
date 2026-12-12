@@ -668,6 +668,17 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(found.find(k => k.id === decision)).toMatchObject({ retired: false, competing_evidence: false });
     }
     expect((await call(3,"cafe_knowledge",{}) as Array<{ id: string }>).some(k => k.id === roleBound)).toBe(false);
+    // An announced change is listed before it takes effect, carrying its future start, so colleagues can plan
+    // for it; a future revision of an entry in effect today does not replace today's version.
+    const upcoming = randomUUID();
+    await call(3,"remember_cafe_knowledge",{ id: upcoming, ...cafeWide, subject: "synthetic-upcoming:delivery-day",
+      lesson: "Deliveries move to Thursday", effectiveFrom: "2099-01-07" });
+    expect((await call(3,"cafe_knowledge",{}) as Array<{ id: string }>).find(k => k.id === upcoming))
+      .toMatchObject({ lesson: "Deliveries move to Thursday", effective_from: expect.stringMatching(/^2099-01-07/) });
+    expect(await call(3,"revise_cafe_knowledge",{ id: decision, revision: 4, replacement: { ...cafeWide, status: "confirmed",
+      lesson: "Order 40 L from 2099", effectiveFrom: "2099-01-01" } })).toMatchObject({ revision: 5 });
+    expect((await call(3,"cafe_knowledge",{}) as Array<{ id: string }>).find(k => k.id === decision)).toMatchObject({ revision: 4 });
+    expect((await call(3,"cafe_knowledge",{ asOf: "2026-06-01T00:00:00Z" }) as Array<{ id: string }>).some(k => k.id === upcoming)).toBe(false);
     expect((await admin.query("select status from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2 and revision=2",[businessId,record])).rows)
       .toEqual([{status:"confirmed"}]);
     const grants = await admin.query("select has_table_privilege('aicafe_fixture_auth','aicafe_workforce.cafe_knowledge','select,insert') as access, has_table_privilege('aicafe_fixture_auth','aicafe_workforce.cafe_knowledge','update,delete') as mutation, has_table_privilege('aicafe_fixture_read','aicafe_workforce.cafe_knowledge','select') as reader");
@@ -988,6 +999,26 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     })).toBe(true);
     expect(await contended("nest-outer")).toBe(false);
     await release("nest-outer");
+  });
+
+  it("lets shared holders of a key run together while an exclusive holder excludes them", async () => {
+    // Chats, replies and colleague messages share the owner's Google lock; only a connection change excludes them.
+    const key = "shared-lock-test", full = `aicafe-workforce:${key}`;
+    const take = async (shared: boolean) => (await admin.query<{ ok: boolean }>(shared
+      ? "select pg_try_advisory_lock_shared(hashtextextended($1, 0)) as ok" : "select pg_try_advisory_lock(hashtextextended($1, 0)) as ok", [full])).rows[0].ok;
+    const release = (shared: boolean) => admin.query(shared
+      ? "select pg_advisory_unlock_shared(hashtextextended($1, 0))" : "select pg_advisory_unlock(hashtextextended($1, 0))", [full]);
+    expect(await store.lock([{ shared: key }, "shared-lock-employee"], async () => {
+      const shared = await take(true);
+      if (shared) await release(true);
+      return [shared, await take(false)];
+    })).toEqual([true, false]);
+    expect(await store.lock(key, async () => take(true))).toBe(false);
+    // A key asked for both ways is held exclusively.
+    expect(await store.lock([{ shared: key }, key], async () => take(true))).toBe(false);
+    // Released on return.
+    expect(await take(false)).toBe(true);
+    await release(false);
   });
 
   it("initializes the editable starter roster once, retries incomplete native provisioning and preserves owner changes", async () => {

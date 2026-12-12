@@ -32,10 +32,12 @@ const employeeSummary = (employee: Employee) => ({
 });
 
 function routineSummary(automation: Automation) {
-  const { target, metadata: _metadata, ...schedule } = automation;
+  const { target, metadata, ...schedule } = automation;
   return {
     ...schedule,
     instructions: target.type === "existing_session" ? target.instructions : undefined,
+    // Follow-ups an employee created and routines it proposed for the owner's approval.
+    ...(metadata?.aicafe_managed_routine === "true" ? { set_up_by_employee: true } : {}),
   };
 }
 

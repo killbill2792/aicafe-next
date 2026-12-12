@@ -16082,6 +16082,335 @@
           "after": "ec5fc7386a259124625b1211dfa90a6e28c1f38be71029b1958be04b19ad997f"
         }
       ]
+    },
+    {
+      "id": "shared-google-lock-dec12-prodfix",
+      "title": "Google-using work holds the owner's Google lock shared; only connecting, disconnecting or revoking holds it exclusively",
+      "owner": "business",
+      "necessity": "Owner production test, Dec 12: chats started seconds apart failed with 'This employee is being updated' (HTTP 409). Every chat start, reply, colleague message, routine and email decision took the owner-wide Google lock exclusively with pg_try_advisory_lock, so any two at once collided.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "managed-tools-and-delegation"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "PostgreSQL shared advisory locks (pg_try_advisory_lock_shared)",
+          "reference": "https://www.postgresql.org/docs/16/functions-admin.html#FUNCTIONS-ADVISORY-LOCKS",
+          "result": "Adopted: the database's own shared/exclusive advisory lock gives the needed reader/writer exclusion with no new table or service."
+        }
+      ],
+      "ownership": "Business: WorkforceStore.lock accepts { shared } keys. Application: Workforce.externalUse(owner) used by the nine Google-using call sites; connection changes keep externalLock(owner) exclusive.",
+      "replacementImpact": "Replaces exclusive use of the Google lock by Google-using work; per-employee and per-message locks are unchanged, so the same employee still cannot be dispatched twice at once.",
+      "authorization": "Owner's message of Dec 12: 'can you go ahead and fix these issues'.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Shared holders run together; an exclusive holder excludes shared ones and vice versa; a key asked both ways is exclusive; released on return. Full disposable-PostgreSQL suite passes (39/39)."
+        }
+      ],
+      "changes": [
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "ea8f9707326390e52c038f7955e59e524683c4d38f43d5b503486476d5410301",
+          "after": "2662e5fe416b97adeec9588131ecf07a3a33558beab192616145bd3de45d1c49"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "f6ed3e8989485697317926bd61c4e97d43423d4869cf859da7d215e80fce29ea",
+          "after": "62c23cdf8b8024bba527dd04b4a7c8ab822b2310b239996b2acdb05a696849f6"
+        }
+      ]
+    },
+    {
+      "id": "upcoming-cafe-knowledge-dec12-prodfix",
+      "title": "cafe_knowledge lists an announced change before it takes effect, carrying its future effective_from",
+      "owner": "business",
+      "necessity": "Owner production test, Dec 12: Maya saved 'oat milk deliveries move to Thursday' effective Dec 17; Luna, asked what changes next week, could not see it because only entries already in effect were returned.",
+      "capabilities": [
+        "business-auth-data-storage-sync",
+        "business-mcp"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "PostgreSQL DISTINCT ON with ORDER BY over the existing effective_from column",
+          "reference": "https://www.postgresql.org/docs/16/sql-select.html#SQL-DISTINCT",
+          "result": "Adopted: one ordering change picks the revision in effect, else the latest upcoming one; no new column, table or field in the MCP contract."
+        }
+      ],
+      "ownership": "Business: cafeKnowledge query ordering. Integration: cafe_knowledge tool description names upcoming entries.",
+      "replacementImpact": "Upcoming entries now appear in listings and working context; asOf reads are unchanged.",
+      "authorization": "Owner's message of Dec 12: 'can you go ahead and fix these issues'.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "An announced change is listed with its 2099 start; a future revision of an entry in effect keeps today's revision listed; an asOf read excludes the upcoming entry."
+        }
+      ],
+      "changes": [
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "4ab663f7ab72698f4abac63ffe111dc65c224da914bfe799e8368edc08758a47",
+          "after": "11ed0837428dc855d0465781bceda7f219a0ce4460a14761a44b49c1e18f50b9"
+        }
+      ]
+    },
+    {
+      "id": "catalog-open-request-readings-dec12-prodfix",
+      "title": "Conversation catalog reuses a conversation's open-request reading while its last activity is unchanged",
+      "owner": "application",
+      "necessity": "Owner production test, Dec 12: the Work page took about 45 s to show; the conversation catalog re-read the tail of all 95 histories (about 9.5 s) on every load, and a load superseded mid-read repeats it.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "conversation-presentation"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI agent session status and last_active_at",
+          "reference": "https://developers.openai.com/api/reference/resources/beta/subresources/agents/subresources/sessions/methods/list",
+          "result": "Reused as the change marker for a conversation; no native field reports open owner requests, so the history tail stays the source for changed conversations."
+        }
+      ],
+      "ownership": "Application: catalogRequests in conversations.ts (bounded in-process map keyed by session id, status and last activity). Presentation: Work shows 'Loading your team's routines…' for routines not read yet; only a failed or stale read is 'couldn't be confirmed'. RoutineSummary.set_up_by_employee from the existing aicafe_managed_routine metadata labels employee follow-ups and proposals.",
+      "replacementImpact": "Repeat catalog reads only re-read conversations with new activity; unchanged authority checks still run on every read.",
+      "authorization": "Owner's message of Dec 12: 'can you go ahead and fix these issues'.",
+      "evidence": [
+        {
+          "path": "src/application/conversations.ts",
+          "observation": "Only conversations listed by the authorized catalog are looked up; an unreadable tail (undefined) is never cached."
+        }
+      ],
+      "changes": [
+        {
+          "id": "native-capability-candidate:src/application/conversations.ts",
+          "before": "87b159bae050883b2f6556d6a7a12a7cde86475b67124c8c835e707900e2ced6",
+          "after": "60da42ce2bf79ad817b7ddc48294d765e68e727b6ca0e40f0fa49a39c958c603"
+        },
+        {
+          "id": "public-interface:src/application/workspace-contract.ts",
+          "before": "47452654954d1a43a43f324ce76a2714e2343cf46daa39f5737a32f9a4d1b8c5",
+          "after": "4e2d2b941a0c054b2684799e6950a4c2ce7be2e5cce8ff00d304db824d98e25b"
+        }
+      ]
+    },
+    {
+      "id": "nm-dev-verification-owner-app-spec-cjs-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: dev/verification/owner-app.spec.cjs",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "b85c7f6f1d9e8e0489ee8d4c2be3ef187e7e8bfd7aa34614a1f08fda1cb7335d",
+          "after": "857ce70b04c346394d5f19a8bf2d437e8ac53928a525148adf81ff2a91ad669d"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-conversations-ts-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: src/application/conversations.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/application/conversations.ts",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "7cfd6be7ec48547b8a515ebeff5078cc8052915e170367661c6692970fcebc18",
+          "after": "82d1b1a8983d09c51efc5af8743e1c9285d08f66a2747a3623d07348adf444a9"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-workforce-http-ts-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: src/application/workforce-http.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/application/workforce-http.ts",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "13a97f2d67053ec50b986ef100f327104663f23274905893cc9dacc750945869",
+          "after": "f55ab22baae146515e1a6e0eaf65fa0cecf67c2dde8850101022f8b6b9baf1a3"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-workforce-ts-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: src/application/workforce.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "0928f6b5cc19caa7fbcbcf04cbe6573b191b1fe7c67328082993e1d173f7d6b5",
+          "after": "be15c633298f6a3c9029eab36f3df2af8722e268216799f4896dfb4f7fca6731"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-workspace-contract-ts-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: src/application/workspace-contract.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/application/workspace-contract.ts",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workspace-contract.ts",
+          "before": "a6d0eb6a72f5e5e9970ebbdadf77f3b8f92a5e893661f32f5c74fc0e45095333",
+          "after": "c08371f9e9ac570d0c363c62b0a02c08e9d01b29f48f727e50e34ba129377aa2"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-business-business-records-test-ts-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: src/business/business-records.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "07af6f02d0d0513f132fa7a054ed5577d31082bf606df891e80dcb785fd4a10d",
+          "after": "cbb82c2c02bba27ea094f6db1f433fcf26a6de8d3e08490bd1b99016a854e670"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-business-workforce-store-ts-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: src/business/workforce-store.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/business/workforce-store.ts",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "c7183d6f6651367536166d5377519e546e812d2e2bde8483024d6cdac6c8473e",
+          "after": "b841687ba71dd5f88b183cda30415d61d196f2e443fceb47d1b89c9fd1fd7489"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-integration-business-mcp-ts-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: src/integration/business-mcp.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "0ea2dd18b7e80c2a0d7243087816f8694ab5290fd153da9fca557dc0cfc22994",
+          "after": "1642bbcab7bc488fa0d003e99e54fd205f7b1eba29360bedfe5af6fca4de0911"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-presentation-hosted-computer-tsx-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: src/presentation/hosted-computer.tsx",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/presentation/hosted-computer.tsx",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/hosted-computer.tsx",
+          "before": "d81c2f41c6471f3f6728b8e833087e3bc3e0ccf5dec53198a7cddef28e5e9761",
+          "after": "ae318f0da246052aaaf8e1d7f175424446abc70fdc67f102e1698acf75673fb5"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-presentation-team-tsx-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: src/presentation/team.tsx",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/presentation/team.tsx",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/team.tsx",
+          "before": "4c249befb2f17d5316a8376fc8dbf5ba19db90af98b5c71318d15d8f13ec802a",
+          "after": "34f157d37827e812f868c256fb5adba9cdf24438f84259728cbea8d7cc73c4e9"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-presentation-work-tsx-artifact-dec12-prodfix",
+      "title": "Supporting change for the Dec 12 production-test fixes: src/presentation/work.tsx",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests and labels for the Dec 12 production-test fixes (shared Google lock, upcoming knowledge, Work loading and labels); no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/presentation/work.tsx",
+          "observation": "Part of the Dec 12 production-test fixes."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/work.tsx",
+          "before": "d1c55aff0d0a45a417492d6e09832704895862288a54887c5c04c186113e4841",
+          "after": "01de7d2acb9510ae9002916d6cb5c3a2f398c0224cf0b8302db4bec7d6842c9c"
+        }
+      ]
     }
   ]
 }

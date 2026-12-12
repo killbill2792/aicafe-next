@@ -1,3 +1,4 @@
+import type { ConversationSummary } from "./workspace-contract";
 import { z } from "zod";
 import { CallToolResultSchema } from "@modelcontextprotocol/core";
 import type { Owner, ColleagueReceipt } from "../business/workforce-store";
@@ -191,6 +192,23 @@ export async function projectColleagueMessages(items:ConversationItem[],read:Rea
   });
 }
 
+
+// A conversation's open requests change only with new session activity (a new request, the owner's answer or
+// a later owner message), so a listed conversation whose last activity is unchanged reuses its last reading.
+// Only conversations the authorized catalog lists are looked up; the catalog's own authority check still runs.
+const requestReadings = new Map<string, { at: string; requests: OwnerPrompt[] }>();
+async function catalogRequests(conversation: ConversationSummary, read: () => Promise<OwnerPrompt[] | undefined>) {
+  const at = `${conversation.status}:${conversation.lastActiveAt}`;
+  const known = requestReadings.get(conversation.id);
+  if (known?.at === at && conversation.lastActiveAt) return known.requests;
+  const requests = await read();
+  requestReadings.delete(conversation.id);
+  if (requests && conversation.lastActiveAt) {
+    requestReadings.set(conversation.id, { at, requests });
+    if (requestReadings.size > 5000) requestReadings.delete(requestReadings.keys().next().value!);
+  }
+  return requests;
+}
 
 /** Open owner requests from the end of saved history, stopping at the owner's latest chat message:
  * anything before it is closed by the owner-request rule (docs/owner-requests.md). */
@@ -559,7 +577,7 @@ export async function managedConversationRequest(request: Request, path: string[
       const params = new URL(request.url).searchParams;
       if (!params.has("after") && !params.has("limit")) {
         const conversations = await workforce.conversations(owner, request.signal,
-          conversation => openRequestsFromTail(workforce, conversation.id, conversation.kind, request.signal));
+          conversation => catalogRequests(conversation, () => openRequestsFromTail(workforce, conversation.id, conversation.kind, request.signal)));
         return json({ conversations });
       }
       const page = pageInput.safeParse({ after: params.get("after") ?? undefined, limit: params.get("limit") ?? undefined });

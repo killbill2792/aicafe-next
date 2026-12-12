@@ -42,6 +42,8 @@ export type RoutineSummary = {
   run_at?: number;
   created_at: number;
   created_by?: { type: string };
+  /** Created by the employee as a follow-up, or proposed by it and approved by the owner. */
+  set_up_by_employee?: boolean;
   pause_reason?: string | null;
   instructions?: string;
 };

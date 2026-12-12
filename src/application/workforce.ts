@@ -848,7 +848,7 @@ export class Workforce {
         outcomes.push(...await Promise.allSettled(claims.map(async ({receipt:lease,payload:m}) => {
       const request = messageRequest(m);
       const owner = {businessId:m.businessId,userId:m.ownerId};
-      const locked = await this.store.lock(this.externalConfigured ? [m.senderId,m.recipientId,this.externalLock(owner)] : [m.senderId,m.recipientId], async connection => {
+      const locked = await this.store.lock(this.externalConfigured ? [m.senderId,m.recipientId,this.externalUse(owner)] : [m.senderId,m.recipientId], async connection => {
         const deliver = async () => {
           const settle = (status: "delivered"|"rejected"|"uncertain", itemId?: string) => this.store.transaction(connection,async () => {
             await this.store.recordColleagueMessage(connection,request,status,itemId);
@@ -1104,7 +1104,7 @@ export class Workforce {
         return true;
       };
       if (this.externalConfigured) {
-        if (!await this.store.lock([this.externalLock(owner), employee_id], send)) throw conflict();
+        if (!await this.store.lock([this.externalUse(owner), employee_id], send)) throw conflict();
       } else await send();
     } catch (error) {
       // An uncertain native input may have been accepted after cancellation.
@@ -1150,7 +1150,7 @@ export class Workforce {
 
   async createRoutine(owner: Owner, employeeId: string, requestId: string, schedule: Routine, instructions: string,
     standing?: { sessionId: string; resume: boolean }) {
-    const result = await this.store.lock(this.externalConfigured ? [employeeId, this.externalLock(owner)] : employeeId, connection => this.createRoutineLocked(connection, owner, employeeId, requestId, schedule, instructions, standing));
+    const result = await this.store.lock(this.externalConfigured ? [employeeId, this.externalUse(owner)] : employeeId, connection => this.createRoutineLocked(connection, owner, employeeId, requestId, schedule, instructions, standing));
     if (!result) throw conflict();
     return result;
   }
@@ -1310,6 +1310,9 @@ export class Workforce {
 
   private get externalConfigured() { return !!(this.googleConfig || this.instagram); }
   private externalLock(owner: Owner) { return "google-account:" + owner.businessId + ":" + owner.userId; }
+  /** Work that uses the owner's Google grant holds its lock shared, so chats, replies and colleague messages
+   * run side by side; connecting, disconnecting or revoking holds it exclusively and waits for none of them. */
+  private externalUse(owner: Owner) { return { shared: this.externalLock(owner) }; }
 
   private googleCredentialRequest(owner: Owner, vaultId: string, endpoint: string): WorkRequest {
     return { businessId: owner.businessId, requesterId: owner.userId, kind: "credential", id: starterId(owner, "google:" + vaultId + ":" + endpoint) };
@@ -2098,7 +2101,7 @@ export class Workforce {
         return current;
       };
       if (session.metadata?.aicafe_google_initial === "pending" || this.externalConfigured && assignment.hosted !== false && assignment.input === undefined) {
-        const completed = await this.store.lock([this.externalLock(owner), employee.id], settle);
+        const completed = await this.store.lock([this.externalUse(owner), employee.id], settle);
         if (!completed) throw conflict();
         return completed;
       }
@@ -2181,7 +2184,7 @@ export class Workforce {
     return this.finishGoogleInitialInput(owner, employee, session, assignment.input, revalidate);
     };
     if (!this.externalConfigured) return dispatch();
-    const session = await this.store.lock([this.externalLock(owner), employee.id], dispatch);
+    const session = await this.store.lock([this.externalUse(owner), employee.id], dispatch);
     if (!session) throw conflict();
     return session;
   }
@@ -2232,7 +2235,7 @@ export class Workforce {
       return this.agents.steer(sessionId, input, key, revalidate, binding);
       };
       if (!this.externalConfigured) return send();
-      const settled = await this.store.lock([this.externalLock(owner), employeeId], async () => ({ result: await send() }));
+      const settled = await this.store.lock([this.externalUse(owner), employeeId], async () => ({ result: await send() }));
       if (!settled) throw conflict();
       return settled.result;
     });
@@ -2251,7 +2254,7 @@ export class Workforce {
   }
 
   private async resolveRoutineAction(owner: Owner, employeeId: string, sessionId: string) {
-    const result = await this.store.lock(this.externalConfigured ? [employeeId, this.externalLock(owner)] : employeeId, async connection => {
+    const result = await this.store.lock(this.externalConfigured ? [employeeId, this.externalUse(owner)] : employeeId, async connection => {
       const employee = await this.withOwnerAuthority(connection, owner, () => this.dispatchEmployee(connection, owner, employeeId));
       const session = await this.agents.session(sessionId);
       if (session.agent.id !== employee.agent_id || session.metadata.business_id !== owner.businessId
@@ -2346,7 +2349,7 @@ export class Workforce {
    * The decision is the call's late native result, which resumes the employee. */
   async decideRoutineRequest(owner: Owner, employeeId: string, sessionId: string, approvalId: string, decision: ApprovalDecision,
     openRequests: () => Promise<OwnerPrompt[]>) {
-    const result = await this.store.lock(this.externalConfigured ? [employeeId, this.externalLock(owner)] : employeeId, async connection => {
+    const result = await this.store.lock(this.externalConfigured ? [employeeId, this.externalUse(owner)] : employeeId, async connection => {
       const employee = await this.withOwnerAuthority(connection, owner, () => this.dispatchEmployee(connection, owner, employeeId));
       const session = await this.agents.session(sessionId);
       if (session.agent.id !== employee.agent_id || session.metadata.business_id !== owner.businessId
@@ -2399,7 +2402,7 @@ export class Workforce {
   async decideEmailRequest(owner: Owner, employeeId: string, sessionId: string, approvalId: string, decision: ApprovalDecision,
     openRequests: () => Promise<OwnerPrompt[]>) {
     const config = this.googleConfig;
-    const result = await this.store.lock(this.externalConfigured ? [employeeId, this.externalLock(owner)] : employeeId, async connection => {
+    const result = await this.store.lock(this.externalConfigured ? [employeeId, this.externalUse(owner)] : employeeId, async connection => {
       const employee = await this.withOwnerAuthority(connection, owner, () => this.dispatchEmployee(connection, owner, employeeId));
       const session = await this.agents.session(sessionId);
       if (session.agent.id !== employee.agent_id || session.metadata.business_id !== owner.businessId
