@@ -34,18 +34,15 @@ Change (one PR):
 
 1. **A fresh work session after every finished run.** When a work session goes idle after a run, `renewStandingWork` creates the employee's next work session idle, with no turn. It moves the session's routines there with the native `automations.update` (`moveRoutine`), and moves the standing receipt to the new session. Each later routine run or colleague message then starts with only the working context loaded at session creation (shared knowledge, notes, role), not earlier runs. The finished session keeps its history and is retitled after what started it ("Standing responsibilities", "Request from Luna"), so each run is listed and readable on its own.
    - Why not the automation's native `new_session` target: the business MCP admits only sessions the app created, with a signed per-session scope and receipt, and loads the working context into instructions at creation. A provider-created session would have neither. Renewing through the existing receipt path keeps one authorization path, and the routine stays native.
-2. **Toast results reach the model once.** Toast results now return text only. The structuredContent copy and outputSchema are removed, because the stored result kept `structuredContent: null` and only the text reached the model. Each tool now says a result is cut off after about 65,000 characters, so the agent can choose a page size or date range that arrives whole.
+2. **Toast results reach the model once.** Toast results now return text only. The structuredContent copy and outputSchema are removed, because the stored result kept `structuredContent: null` and only the text reached the model. (A tool-description line about a 65,000-character limit was added here and later withdrawn; see the correction below.)
 3. **No recheck sweeps.** The standing routine wording and the successor start text no longer ask the agent to "identify unfinished responsibilities" and "verify previously completed effects". Anything only a person can settle is asked of the owner once and then rests with them. Moved standing routines carry the current wording.
 
-### First fresh-session run (after PRs #105–#106): what still cost tokens
+### First fresh-session run (after PRs #105–#106)
 
 - The handover works live. Leo's finished session handed over to a fresh idle session, and his routines moved. A used-up one-time follow-up stayed behind: OpenAI refuses to update it with a 409, which PR #106 handles.
-- His first run in the fresh session still used 1.33M input tokens over 34 model steps (70 items), so a fresh session alone did not bring the cost down:
-  - **Cut-off order pages.** He made five `ordersBulk` reads for 192 orders, page 1 three times. Every result was stored at 65,541–65,554 characters. OpenAI does not document a tool-result limit, but every larger Toast result in production stops at about 65,536 characters (502 of 1,886 Toast calls since Dec 2). A 100-order page is about 200,000 characters, so the agent saw roughly a third of each page, re-read it, and carried about 16k tokens per page through every later step. This is also a correctness risk: totals computed from cut-off pages miss orders.
-  - **A misleading tool error.** When a colleague message hit a busy lock, `message_coworker` answered "awaiting authorization". Leo read that as needing the owner, spent steps searching history, and sent the owner a card instead of retrying.
-- Fixes:
-  - An orders page that would not fit is read again as the same orders in smaller provider pages: the page size is divided by its smallest divisor that fits, and the page number maps exactly. Toast's own Link rel=next continues from there, and `servedQuery` shows what was returned. Requests stay 5 seconds apart, as Toast limits ordersBulk.
-  - The busy-lock error now says what happened and that resending with the same request ID is safe.
+- His first run in the fresh session still used 1.33M input tokens over 34 model steps.
+- **Correction: the 65 KB size is the saved copy, not what the model reads.** The stored items for his `ordersBulk` reads are 65,541–65,554 characters. [docs/toast-live-pagination-investigation.md](toast-live-pagination-investigation.md) already showed (Dec 7, live, against an independent oracle) that the model processes the full page even though the saved copy is shortened. It concludes: do not use saved-trace truncation as a reason to shrink provider pages. The earlier statements in this document that agents "see a third of a page" were wrong. The page-shrinking change proposed after this run was withdrawn, as was the PR #105 tool-description line telling agents to keep results under 65,000 characters. Why page 1 was read three times is not established.
+- **A misleading tool error.** When a colleague message hit a busy lock, `message_coworker` answered "awaiting authorization". Leo read that as needing the owner and sent the owner a card instead of retrying. It now says the sender or colleague is mid-update and that resending with the same request ID is safe.
 
 ### Cards: why render_spec failed and present was the fallback (fixed on PR #104)
 
@@ -53,10 +50,10 @@ Change (one PR):
 - Root cause: the Agents API stores tool results as `{_meta: null, content, structuredContent: null}`. `CallToolResultSchema` rejects `_meta: null`, so the history replay that restores card state threw "Unrecognized native presentation result". The same parse in conversation history dropped `isError`, which is why the app reported 0 failed cards.
 - Fix: one shared `nativeToolResult` reads null top-level fields as absent. Replaying Leo's real calls locally, every failed call now validates except one with genuinely bad input, which the tool explains how to fix. `present` is retired: new sessions list only `render_spec`, and old `present` cards still render.
 
-### Toast pages: pagination works, large pages are cut off
+### Toast pages: pagination works; saved copies of large pages are shortened
 
 - Pages advance (1, 2, 3 seen), so the earlier pagination fix holds.
-- Large results (menus, ordersBulk at 100 orders, about 200KB of Toast data) are stored nested inside `content.text` and cut at 65,535 characters, with `structuredContent` null. The agent then re-reads the same day and page (Dec 4 about 8 times). That re-reading is the main repeat-cost loop.
+- Large results (menus, ordersBulk at 100 orders, about 200KB of Toast data) have their saved copy shortened to about 65,535 characters, with `structuredContent` null. The live model still processes the full page ([earlier live evidence](toast-live-pagination-investigation.md)). The agent re-reads the same day and page (Dec 4 about 8 times), and that re-reading is a repeat-cost loop whose cause is not established.
 - Our result carries the Toast data twice (text plus structuredContent), so a 200KB page becomes about 406KB.
 - Some calls failed because `page` and `pageSize` were sent as strings.
 - Next step: after the outputSchema change is live, re-run a week-of-orders question and inspect stored results before changing result size or page size.

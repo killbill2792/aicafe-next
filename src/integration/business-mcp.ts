@@ -27,7 +27,6 @@ export const toastReadResult = z.object({
   nextPageToken: z.string().nullable().describe("Pass unchanged as pageToken to read the next page; null on the last page"),
   nextPageQuery: z.record(z.string(), z.string()).nullable().describe("Query for the next page, from the provider Link rel=next; null on the last page"),
   hasMore: z.boolean().describe("Whether another page follows"),
-  servedQuery: z.record(z.string(), z.string()).optional().describe("Present when a page too large for one tool result was returned as a smaller provider page: the page and pageSize actually returned"),
   paginationMode: z.enum(["fixed-page-link", "page-token"]).nullable(),
   payload: z.unknown().describe("The official Toast response body for this operation, unchanged"),
 });
@@ -149,11 +148,7 @@ function toastResponseDescription(operation: ToastReadOperation) {
       ? " Follow nextPageQuery from the provider Link rel=next response exactly; absence means terminal."
       : " Follow nextPageToken unchanged as pageToken (query.pageToken for Kitchen); absence means terminal. Toast-Next-Page-Token is the provider header."
     : "";
-  return " Original provider fields are returned under payload with native continuation metadata."+pagination
-    +(operation.endpoint==="orders/v2/ordersBulk"
-      ? " A page too large for one tool result (about 65,000 characters) is returned whole as a smaller provider page, shown in servedQuery; nextPageQuery continues from it."
-      : " A tool result is cut off after about 65,000 characters; use the operation's page size or date range so each page arrives whole.")
-    +" Official Toast reference: "+operation.doc+".";
+  return " Original provider fields are returned under payload with native continuation metadata."+pagination+" Official Toast reference: "+operation.doc+".";
 }
 
 function nativeToastInput(operation:ToastReadOperation,args:Record<string,unknown>):ToastLiveInput {

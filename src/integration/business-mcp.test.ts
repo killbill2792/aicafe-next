@@ -70,8 +70,6 @@ describe("business MCP over the official HTTP transport", () => {
       expect(menuDefinition.description).toContain("Toast-Next-Page-Token");
       // The result reaches the model once, as text: no declared structured copy alongside it.
       expect(bulkDefinition.outputSchema).toBeUndefined();
-      expect(bulkDefinition.description).toContain("returned whole as a smaller provider page");
-      expect(menuDefinition.description).toContain("cut off after about 65,000 characters");
       const toastTools = names.filter(name => name.startsWith("toast_"));
       expect(toastTools).toHaveLength(TOAST_LIVE_READ_OPERATIONS.length + 1);
       expect(new Set(toastTools).size).toBe(toastTools.length);
@@ -217,23 +215,19 @@ it("discovers and reads a café's live Toast resources through grant, token reco
       expect(request.method).toBe("GET");
       if(request.headers.get("authorization")!=="Bearer "+activeBearer)return Response.json({}, {status:401});
       if(url.pathname==="/orders/v2/ordersBulk"){
-        // Like Toast: 100 orders on the business date, served in fixed pages of pageSize (default 100).
-        const page=Number(url.searchParams.get("page")??"1"),size=Number(url.searchParams.get("pageSize")??"100");
-        const orders=Array.from({length:Math.max(0,Math.min(size,100-(page-1)*size))},(_,offset)=>{
-          const index=(page-1)*size+offset;
-          return {
-            guid:"bulk-"+index,entityType:"Order",businessDate:20261201,
-            checks:[{
-              guid:"check-"+index,
-              selections:[{guid:"selection-"+index,quantity:1,amount:12.5}],
-              payments:[{guid:"payment-"+index,amount:12.5,clientSecret:"must-not-leave-connector"}],
-            }],
-            note:"x".repeat(1050),clientSecret:"must-not-leave-connector",
-          };
-        });
-        for(const order of orders)bulkProviderPages.set(order.guid,[order]);
+        const page=url.searchParams.get("page")??"1";
+        const orders=Array.from({length:100},(_,index)=>({
+          guid:"bulk-"+page+"-"+index,entityType:"Order",businessDate:20261201,
+          checks:[{
+            guid:"check-"+page+"-"+index,
+            selections:[{guid:"selection-"+page+"-"+index,quantity:1,amount:12.5}],
+            payments:[{guid:"payment-"+page+"-"+index,amount:12.5,clientSecret:"must-not-leave-connector"}],
+          }],
+          note:"x".repeat(1050),clientSecret:"must-not-leave-connector",
+        }));
+        bulkProviderPages.set(page,orders);
         // Match Toast's published multiple Link fields (first/self/prev/next).
-        // The final page still has first/self/prev, but no next or last.
+        // The final full page still has first/self/prev, but no next or last.
         const headers=new Headers();
         const link=(relation:string,query:URLSearchParams)=>{
           headers.append("Link","<"+toast+"/orders/v2/ordersBulk?"+query.toString()+">; rel=\""+relation+"\"");
@@ -242,14 +236,14 @@ it("discovers and reads a café's live Toast resources through grant, token reco
         first.delete("page");
         link("first",first);
         link("self",url.searchParams);
-        if(page>1){
+        if(Number(page)>1){
           const previous=new URLSearchParams(url.searchParams);
-          previous.set("page",String(page-1));
+          previous.set("page",String(Number(page)-1));
           link("prev",previous);
         }
-        if(page*size<100){
+        if(page==="1"){
           const next=new URLSearchParams(url.searchParams);
-          next.set("page",String(page+1));
+          next.set("page","2");
           link("next",next);
         }
         return Response.json(orders,{headers});
@@ -348,47 +342,53 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   const bulkInput:ToastLiveInput={
     restaurantId,query:{businessDate:"20261201",page:"1",pageSize:"100"},
   };
-  // A 100-order page is about 120,000 characters here (provider requests are 5 seconds apart, as Toast limits ordersBulk); the managed platform keeps only about 65,536 of a tool
-  // result. Each page is served whole in smaller provider pages, and following nextPageQuery reads every order once.
-  type BulkPage={nextPageQuery:Record<string,string>|null;nextPageToken:string|null;hasMore:boolean;payload:Array<{guid:string}>;servedQuery?:Record<string,string>};
-  const retained=(order:Record<string,unknown>)=>{
+  const bulkFirstWire=await callToastWire(alderTools,"orders/v2/ordersBulk",bulkInput);
+  expect(bulkFirstWire).not.toHaveProperty("structuredContent");
+  const bulkFirst=JSON.parse(bulkFirstWire.content[0].text) as {
+    nextPageQuery:Record<string,string>|null;nextPageToken:string|null;hasMore:boolean;payload:unknown[];
+  };
+  expect(bulkFirst).toMatchObject({
+    nextPageQuery:{businessDate:"20261201",page:"2",pageSize:"100"},
+    nextPageToken:null,hasMore:true,
+  });
+  expect(bulkFirst.payload).toHaveLength(100);
+  expect(bulkFirst.payload[0]).not.toHaveProperty("clientSecret");
+  const rawFirstPage=bulkProviderPages.get("1") as Array<Record<string,unknown>>;
+  const expectedRetainedFirstPage=rawFirstPage.map(order=>{
     const safeOrder={...order};
     delete safeOrder.clientSecret;
     const checks=order.checks as Array<Record<string,unknown>>;
     return {...safeOrder,checks:checks.map(check=>{
+      const safeCheck={...check};
       const payments=check.payments as Array<Record<string,unknown>>;
-      return {...check,payments:payments.map(payment=>{
+      return {...safeCheck,payments:payments.map(payment=>{
         const safePayment={...payment};
         delete safePayment.clientSecret;
         return safePayment;
       })};
     })};
+  });
+  expect(bulkFirst.payload).toEqual(expectedRetainedFirstPage);
+  const bulkFirstText=bulkFirstWire.content[0].text;
+  expect(Buffer.byteLength(bulkFirstText)).toBeGreaterThan(116_000);
+  expect(bulkFirstText).toBe(JSON.stringify(bulkFirst));
+  expect(JSON.parse(bulkFirstText)).toEqual(bulkFirst);
+
+  const bulkSecondWire=await callToastWire(alderTools,"orders/v2/ordersBulk",{
+    ...bulkInput,query:bulkFirst.nextPageQuery!,
+  });
+  expect(bulkSecondWire).not.toHaveProperty("structuredContent");
+  const bulkSecond=JSON.parse(bulkSecondWire.content[0].text) as {
+    nextPageQuery:Record<string,string>|null;nextPageToken:string|null;hasMore:boolean;payload:unknown[];
   };
-  const pages:BulkPage[]=[];
-  for(let query:Record<string,string>|null=bulkInput.query as Record<string,string>;query;){
-    const wire=await callToastWire(alderTools,"orders/v2/ordersBulk",{...bulkInput,query});
-    expect(wire).not.toHaveProperty("structuredContent");
-    const text=wire.content[0].text;
-    expect(text.length).toBeLessThanOrEqual(60_000);
-    const page=JSON.parse(text) as BulkPage;
-    expect(text).toBe(JSON.stringify(page));
-    expect(page.nextPageToken).toBeNull();
-    expect(page.hasMore).toBe(page.nextPageQuery!==null);
-    pages.push(page);
-    query=page.nextPageQuery;
-  }
-  expect(pages[0].servedQuery).toEqual({page:"1",pageSize:"25"});
-  expect(pages[0].nextPageQuery).toEqual({businessDate:"20261201",page:"2",pageSize:"25"});
-  const orders=pages.flatMap(page=>page.payload);
-  expect(orders.map(order=>order.guid)).toEqual(Array.from({length:100},(_,index)=>"bulk-"+index));
-  expect(orders[0]).not.toHaveProperty("clientSecret");
-  expect(orders).toEqual(orders.map(order=>retained((bulkProviderPages.get(order.guid) as Array<Record<string,unknown>>)[0])));
-  // A page asked for directly at the original size starts at the same order.
-  const secondHalf=JSON.parse((await callToastWire(alderTools,"orders/v2/ordersBulk",{...bulkInput,query:{...bulkInput.query,page:"2",pageSize:"50"}})).content[0].text) as BulkPage;
-  expect(secondHalf.servedQuery).toEqual({page:"3",pageSize:"25"});
-  expect(secondHalf.payload[0].guid).toBe("bulk-50");
+  expect(bulkSecond.payload).toHaveLength(100);
+  expect(bulkSecond).toMatchObject({nextPageQuery:null,nextPageToken:null,hasMore:false});
+  const bulkSecondText=bulkSecondWire.content[0].text;
+  expect(Buffer.byteLength(bulkSecondText)).toBeGreaterThan(116_000);
+  expect(bulkSecondText).toBe(JSON.stringify(bulkSecond));
+  expect(JSON.parse(bulkSecondText)).toEqual(bulkSecond);
   expect(providerRequestUrls).toContain("/orders/v2/ordersBulk?businessDate=20261201&pageSize=100&page=1");
-  expect(providerRequestUrls).toContain("/orders/v2/ordersBulk?businessDate=20261201&pageSize=25&page=1");
+  expect(providerRequestUrls).toContain("/orders/v2/ordersBulk?businessDate=20261201&pageSize=100&page=2");
 
   const menuFirst=await callToast(alderTools,"config/v2/menuItems",{restaurantId});
   expect(menuFirst).toMatchObject({nextPageToken:"synthetic+/menu-page-2==",nextPageQuery:null,hasMore:true});
@@ -404,9 +404,9 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   expect(await callToast(alderTools,orderOperation,order)).toEqual({error:expect.stringContaining("not_configured")});
   expect(await callToast(alderTools,"locations")).toMatchObject({locations:[],source:"Live Toast API"});
   expect(await callToast(alderTools,orderOperation,order)).toEqual({error:expect.stringContaining("not_configured")});
-  expect(providerRequests).toHaveLength(15);
+  expect(providerRequests).toHaveLength(10);
   expect(archiveQuery).not.toHaveBeenCalled();
-}, 90_000); // Each native bulk page request observes Toast's five-second throttle (about eight here).
+}, 20_000); // Two native bulk page requests each observe Toast's five-second throttle.
 
 it("binds presentation replay to the existing authenticated employee and exact native receipt",async()=>{
   const employeeId="11111111-1111-4111-8111-111111111111";
