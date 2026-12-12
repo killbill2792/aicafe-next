@@ -25,7 +25,7 @@ export function StaffScreen({ account, initial }: { account: Account; initial: S
     const timer = setTimeout(() => void load(), chat.status === "in_progress" || busy ? 3000 : 15000);
     return () => clearTimeout(timer);
   }, [chat, busy, load]);
-  useEffect(() => end.current?.scrollIntoView({ block: "end" }), [chat.messages.length]);
+  useEffect(() => { void end.current?.scrollIntoView({ block: "end" }); }, [chat.messages.length]);
   async function send(event: React.FormEvent) {
     event.preventDefault();
     const message = draft.trim();
