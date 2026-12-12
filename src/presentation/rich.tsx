@@ -84,6 +84,9 @@ export const ownerComponentLibrary = {
     </CollapsibleRoot>
   ) },
   Document: { ...documentComponent, render: (props: { title?: string; byline?: string; markdown?: string }) => <DocumentLink {...props} /> },
+  // The library prints Markdown source as-is unless the app supplies a renderer; use the conversation's own.
+  Markdown: { ...defaultGenerativeUILibrary.Markdown!, render: ({ value }: { value?: unknown }) =>
+    <div data-aui="markdown"><Markdown text={typeof value === "string" ? value : ""}/></div> },
 } satisfies GenerativeUILibrary;
 
 /** A `present` UI creates no tool result, so its actions return nothing to anyone. */
