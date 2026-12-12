@@ -999,6 +999,8 @@ export class Workforce {
     // Routines first: a retry repeats the same idempotent native moves before the pointer changes.
     for await (const routine of this.agents.routines(session.id)) {
       if (routine.target.type !== "existing_session" || routine.target.session_id !== session.id) continue;
+      // A one-time routine that already ran has nothing left to deliver, and OpenAI refuses to update it: it stays with this run.
+      if (routine.status === "completed") continue;
       const standing = standingRoutines.find(({ key }) => routine.metadata?.aicafe_request_id === starterId(owner, key + session.id));
       // A standing routine carries the current product wording forward; an owner or employee routine keeps its own.
       await this.agents.moveRoutine(routine.id, successor.id, standing ? standing.reminder : routine.target.instructions,

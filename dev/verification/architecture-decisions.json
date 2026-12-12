@@ -16984,134 +16984,42 @@
       ]
     },
     {
-      "id": "withdraw-toast-size-line-dec12-withdraw",
-      "title": "Withdraw the Toast tool-description line telling agents to keep results under 65,000 characters",
-      "owner": "business",
-      "necessity": "PR #105 added a line to every Toast tool description saying results are cut off after about 65,000 characters and asking agents to choose a smaller page. That rests on the saved-copy size, which docs/toast-live-pagination-investigation.md showed (Dec 7, live, oracle-checked) is not what the model reads. It also said not to shrink pages on that basis.",
-      "capabilities": [
-        "business-mcp"
-      ],
-      "nativeAlternatives": [
-        {
-          "name": "Toast ordersBulk native page/pageSize and Link rel=next, unchanged",
-          "reference": "https://doc.toasttab.com/openapi/orders/operation/ordersBulkGet/",
-          "result": "Kept as the single pagination path; no app-side size guidance."
-        }
-      ],
-      "ownership": "Business MCP Toast tool descriptions return to provider fields, continuation and the official reference.",
-      "replacementImpact": "Removes the PR #105 line; there is no other behavior change.",
-      "authorization": "Owner's message of Dec 12 asking whether a second, redundant path was being added for the 65 KB limit.",
-      "evidence": [
-        {
-          "path": "docs/toast-live-pagination-investigation.md",
-          "observation": "The live model matched an independent oracle across full pages while saved items were 65,572–65,574 bytes."
-        }
-      ],
-      "changes": [
-        {
-          "id": "public-interface:src/integration/business-mcp.ts",
-          "before": "62c11df25f7fc5df3b5768ff740acc6b622b57ffc6723c9e3c4c0af39a05e807",
-          "after": "da7cc55bc538c11555f38b9306d8bf1639e712ba09ead5c5c960f2094a237246"
-        }
-      ]
-    },
-    {
-      "id": "nm-docs-issue-21-token-usage-findings-dec8-md-architecture-proposal-dec12-withdraw",
-      "title": "Colleague busy message and 65 KB correction: docs/issue-21-token-usage-findings-dec8.md",
+      "id": "nm-src-application-workforce-ts-artifact-dec12-onetime",
+      "title": "Fix for the per-run work session handover: src/application/workforce.ts",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "The colleague-message busy-lock error says what happened instead of 'awaiting authorization'; the 65 KB description line is withdrawn and the token findings corrected; no runtime dependency, authority, service, protocol or public contract change of its own.",
-      "evidence": [
-        {
-          "path": "docs/issue-21-token-usage-findings-dec8.md",
-          "observation": "Live run, Dec 12: Leo asked the owner instead of retrying after a busy lock."
-        }
-      ],
-      "changes": [
-        {
-          "id": "architecture-proposal:docs/issue-21-token-usage-findings-dec8.md",
-          "before": "3b43aa64c6d58040cce5a1e7df5ec38bc733073f19019a5ed6d8d6a9126ba790",
-          "after": "7350a8ae3d64829116042c7982c1f93bed2bda9689de0857c6af792caecc579f"
-        }
-      ]
-    },
-    {
-      "id": "nm-docs-issue-21-token-usage-findings-dec8-md-artifact-dec12-withdraw",
-      "title": "Colleague busy message and 65 KB correction: docs/issue-21-token-usage-findings-dec8.md",
-      "owner": "development",
-      "disposition": "non-material",
-      "rationale": "The colleague-message busy-lock error says what happened instead of 'awaiting authorization'; the 65 KB description line is withdrawn and the token findings corrected; no runtime dependency, authority, service, protocol or public contract change of its own.",
-      "evidence": [
-        {
-          "path": "docs/issue-21-token-usage-findings-dec8.md",
-          "observation": "Live run, Dec 12: Leo asked the owner instead of retrying after a busy lock."
-        }
-      ],
-      "changes": [
-        {
-          "id": "artifact:docs/issue-21-token-usage-findings-dec8.md",
-          "before": "3b43aa64c6d58040cce5a1e7df5ec38bc733073f19019a5ed6d8d6a9126ba790",
-          "after": "7350a8ae3d64829116042c7982c1f93bed2bda9689de0857c6af792caecc579f"
-        }
-      ]
-    },
-    {
-      "id": "nm-src-application-workforce-ts-artifact-dec12-withdraw",
-      "title": "Colleague busy message and 65 KB correction: src/application/workforce.ts",
-      "owner": "development",
-      "disposition": "non-material",
-      "rationale": "The colleague-message busy-lock error says what happened instead of 'awaiting authorization'; the 65 KB description line is withdrawn and the token findings corrected; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "rationale": "Production fix: the per-run handover leaves a one-time routine that already ran (status completed) on the finished run, because OpenAI answers 409 to updating it; test fixture reproduces that refusal; no runtime dependency, authority, service, protocol or public contract change of its own.",
       "evidence": [
         {
           "path": "src/application/workforce.ts",
-          "observation": "Live run, Dec 12: Leo asked the owner instead of retrying after a busy lock."
+          "observation": "Reproduced live: automations.update on a completed one-time routine returned 409 'The one-time scheduled invocation already exists'; a paused routine moved."
         }
       ],
       "changes": [
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "c2d25abf47490138ff49ee39ab4239fdb895642f5925e073f7e22b40481afa9f",
-          "after": "9bb45822551acf0c9b93a539b0912f8fa0d1bc4be18a590a6da7ba7d3eaf5d49"
+          "after": "7a7a7bc3b453940b92859864c92e87497881aa4b9cf9fb9d7e93c1fc96460353"
         }
       ]
     },
     {
-      "id": "nm-src-integration-business-mcp-test-ts-artifact-dec12-withdraw",
-      "title": "Colleague busy message and 65 KB correction: src/integration/business-mcp.test.ts",
+      "id": "nm-src-business-business-records-test-ts-artifact-dec12-onetime",
+      "title": "Fix for the per-run work session handover: src/business/business-records.test.ts",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "The colleague-message busy-lock error says what happened instead of 'awaiting authorization'; the 65 KB description line is withdrawn and the token findings corrected; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "rationale": "Production fix: the per-run handover leaves a one-time routine that already ran (status completed) on the finished run, because OpenAI answers 409 to updating it; test fixture reproduces that refusal; no runtime dependency, authority, service, protocol or public contract change of its own.",
       "evidence": [
         {
-          "path": "src/integration/business-mcp.test.ts",
-          "observation": "Live run, Dec 12: Leo asked the owner instead of retrying after a busy lock."
+          "path": "src/business/business-records.test.ts",
+          "observation": "Reproduced live: automations.update on a completed one-time routine returned 409 'The one-time scheduled invocation already exists'; a paused routine moved."
         }
       ],
       "changes": [
         {
-          "id": "artifact:src/integration/business-mcp.test.ts",
-          "before": "b1c1474a69082823c7cb4d1c0eb3b8497f32ade49435fbffb80dd3ae602ede33",
-          "after": "3321aaca3639d87d4fb296b85d5c0c5c35a9394f34f2fd083157480b331291b0"
-        }
-      ]
-    },
-    {
-      "id": "nm-src-integration-business-mcp-ts-artifact-dec12-withdraw",
-      "title": "Colleague busy message and 65 KB correction: src/integration/business-mcp.ts",
-      "owner": "development",
-      "disposition": "non-material",
-      "rationale": "The colleague-message busy-lock error says what happened instead of 'awaiting authorization'; the 65 KB description line is withdrawn and the token findings corrected; no runtime dependency, authority, service, protocol or public contract change of its own.",
-      "evidence": [
-        {
-          "path": "src/integration/business-mcp.ts",
-          "observation": "Live run, Dec 12: Leo asked the owner instead of retrying after a busy lock."
-        }
-      ],
-      "changes": [
-        {
-          "id": "artifact:src/integration/business-mcp.ts",
-          "before": "035961da8fa4342b809164048f07535cbb2599e327ece9071b671f8879138af9",
-          "after": "e416eeb9a0c5c3041b86ebe6ee9bac9adab09c1597d6134ca9bf5db0bc9b04ca"
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "a61e96107fa312f2d07dbb27d004f0f0f9575f55c0d64f3a94b1c7049de544d4",
+          "after": "fdd252659069f6792af015744c4174ae97bb01cb1b567d6f22b23767a0333315"
         }
       ]
     }
