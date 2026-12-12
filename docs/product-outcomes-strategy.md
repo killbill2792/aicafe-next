@@ -1,6 +1,6 @@
 # Product outcomes strategy (draft for owner review, 2026-12-12)
 
-Status: proposal. Nothing here is built yet. It follows the repo rules: native capability first, one path per capability, no per-scenario cards or forms, no new instructions that compete with existing ones.
+Status: proposal, with the programs catalogue built (2026-12-12). Other parts are not built yet. It follows the repo rules: native capability first, one path per capability, no per-scenario cards or forms, no new instructions that compete with existing ones.
 
 ## What AI Cafe is
 A team of AI employees that runs the routine work of an independent café and proves, in dollars and hours, what it changed. The owner connects the café's own systems (Toast or Square, Google, Instagram, supplier email or sheets) and the team works from those sources. Nothing is re-entered into AI Cafe.
@@ -15,6 +15,36 @@ The product is sold on four outcomes. Each one has a number, a baseline, a sourc
 | Time saved | Tasks done without the owner × minutes each | Zero | Native run records (routines, colleague requests) | Luna |
 
 The monthly "what we saved you" card is Leo's routine reading these four numbers. It is the thing the owner pays for.
+
+## Programs: what every café gets out of the box
+The product (not each owner) defines a catalogue of programs: responsibilities with an outcome and a measure. It lives in Git at `skills/workforce/cafe-general-management/references/cafe-programs.md`, searchable by every employee through `universal_reference`, and each role's guidance names its programs.
+
+How it works, using only existing native pieces:
+- Product level (AI Cafe decides for all cafés): add or improve a program in the catalogue and deploy. No per-café setup.
+- "Runs" programs start within the employee's delegated authority and only report or ask (snapshot, cash watch, waste estimate, staffing).
+- "Offered" programs publish, contact customers or need a connection (posts, outreach, win-back, loyalty wallet card). The employee proposes each once with the existing question card; the owner says yes or no.
+- The owner's choice is a `decision` in `cafe_knowledge`; an accepted program runs as a native routine; the café's own adaptations become `playbook` entries. No new table, settings page or card type.
+- A program added later (for example a loyalty wallet card) reaches every café the same way: each employee sees it in the catalogue and offers it once.
+- The owner can still ask for anything not in the catalogue, and stop or change any program.
+
+## What owners care about (beyond sales, marketing and waste)
+| Owner worry | Program | Measure |
+|---|---|---|
+| Thin margins | Prime cost check | Food + labor % of sales |
+| Supplier price creep | Supplier price watch | $ of increases caught |
+| Labor | Staffing against demand | Labor %, overtime, uncovered busy hours |
+| Missed catering/wholesale revenue | Catering and wholesale outreach | Leads → orders → $ |
+| Reputation | Review replies | Reply rate/time, rating trend |
+| Regulars | Win-back, loyalty wallet card | Repeat visits of contacted vs held-back guests |
+| Stockouts | Stockout watch | Stockout days |
+| Cash and theft | Cash and voids watch | Discrepancies found |
+| Owner time | Monthly results | Hours returned |
+
+## Proving the sales we cause
+1. Tag everything: a named POS discount or button per offer, post or outreach (owner sets it up once, because the app never writes to the POS). Each order is then traceable.
+2. Keep a comparison: hold back part of a customer list, or compare promoted items and days with similar ones in the same weeks. Attributed orders alone overstate impact (restaurant marketing guidance: FSR, Olo, QSR Web).
+3. Track outreach as a pipeline: sent → replied → quoted → ordered → $, each order tied to an email thread.
+4. Report contribution after discounts and costs, not just sales.
 
 ## How each outcome is built (native pieces only)
 
@@ -72,4 +102,7 @@ Levers in order:
 - OpenAI Agents API observability (cost per call): https://developers.openai.com/api/docs/guides/agents-api/observability
 - Agentic AI token costs: https://thenewstack.io/agentic-ai-token-costs/
 - Building token-efficient agents: https://thenewstack.io/building-token-efficient-agents/
+- FSR, true incrementality: https://www.fsrmagazine.com/feature/establishing-true-incrementality-your-marketing-efforts/
+- Olo, marketing metrics: https://www.olo.com/blog/5-restaurant-marketing-metrics-youre-probably-misreading
+- QSR Web, campaign measurement: https://www.qsrweb.com/blogs/3-tripwires-to-accurate-qsr-mobile-e-club-campaign-measurement/
 - Five keys to controlling AI token costs: https://www.infoworld.com/article/4217150/five-keys-to-controlling-ai-token-costs.html

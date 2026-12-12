@@ -17426,6 +17426,306 @@
           "after": "0ea91425b622c005dc795e464646bd27a63042b58910d5f7622516abd6cda2b4"
         }
       ]
+    },
+    {
+      "id": "nm-docs-product-outcomes-strategy-md-architecture-proposal-dec12-programs",
+      "title": "Product programs catalogue: docs/product-outcomes-strategy.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Product-wide programs are content in the existing authorities: Git professional guidance (already in every session's instructions), the existing searchable references, café decisions in cafe_knowledge and native routines. No new runtime path, dependency, table, service, protocol or public contract.",
+      "evidence": [
+        {
+          "path": "docs/product-outcomes-strategy.md",
+          "observation": "Content only; universal_reference already searches skills/workforce/*/references; reviewed hashes updated."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/product-outcomes-strategy.md",
+          "before": "0ea91425b622c005dc795e464646bd27a63042b58910d5f7622516abd6cda2b4",
+          "after": "7359352687aaea90a90de9fbd23305de3ebbf0c46b8b7c989ef22383afe0367b"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-product-outcomes-strategy-md-artifact-dec12-programs",
+      "title": "Product programs catalogue: docs/product-outcomes-strategy.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Product-wide programs are content in the existing authorities: Git professional guidance (already in every session's instructions), the existing searchable references, café decisions in cafe_knowledge and native routines. No new runtime path, dependency, table, service, protocol or public contract.",
+      "evidence": [
+        {
+          "path": "docs/product-outcomes-strategy.md",
+          "observation": "Content only; universal_reference already searches skills/workforce/*/references; reviewed hashes updated."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:docs/product-outcomes-strategy.md",
+          "before": "0ea91425b622c005dc795e464646bd27a63042b58910d5f7622516abd6cda2b4",
+          "after": "7359352687aaea90a90de9fbd23305de3ebbf0c46b8b7c989ef22383afe0367b"
+        }
+      ]
+    },
+    {
+      "id": "nm-lib-luna-workforce-native-skills-test-ts-artifact-dec12-programs",
+      "title": "Product programs catalogue: lib/luna/workforce/native-skills.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Product-wide programs are content in the existing authorities: Git professional guidance (already in every session's instructions), the existing searchable references, café decisions in cafe_knowledge and native routines. No new runtime path, dependency, table, service, protocol or public contract.",
+      "evidence": [
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Content only; universal_reference already searches skills/workforce/*/references; reviewed hashes updated."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "06dcdaf4d6c973af61a6cee9c5285de9af5928378702ddd2c067bd278666f4f1",
+          "after": "ab1bad82cac9e1dd1f5f2d3c9b3852c79f177808a336e1264850b0d356f7ae9a"
+        }
+      ]
+    },
+    {
+      "id": "nm-skills-workforce-cafe-finance-SKILL-md-artifact-dec12-programs",
+      "title": "Product programs catalogue: skills/workforce/cafe-finance/SKILL.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Product-wide programs are content in the existing authorities: Git professional guidance (already in every session's instructions), the existing searchable references, café decisions in cafe_knowledge and native routines. No new runtime path, dependency, table, service, protocol or public contract.",
+      "evidence": [
+        {
+          "path": "skills/workforce/cafe-finance/SKILL.md",
+          "observation": "Content only; universal_reference already searches skills/workforce/*/references; reviewed hashes updated."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:skills/workforce/cafe-finance/SKILL.md",
+          "before": "0abf5a8e15d8b5da6b6192f2d921d4022e0d343e4bf8df3eaf6303d345243410",
+          "after": "fea88a28f66fe287ade0c3382fe666bf926023f535b915ff868ca4308e02ce2b"
+        }
+      ]
+    },
+    {
+      "id": "nm-skills-workforce-cafe-general-management-SKILL-md-artifact-dec12-programs",
+      "title": "Product programs catalogue: skills/workforce/cafe-general-management/SKILL.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Product-wide programs are content in the existing authorities: Git professional guidance (already in every session's instructions), the existing searchable references, café decisions in cafe_knowledge and native routines. No new runtime path, dependency, table, service, protocol or public contract.",
+      "evidence": [
+        {
+          "path": "skills/workforce/cafe-general-management/SKILL.md",
+          "observation": "Content only; universal_reference already searches skills/workforce/*/references; reviewed hashes updated."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:skills/workforce/cafe-general-management/SKILL.md",
+          "before": "cb25e499dcc3e75ec2e9f01ee44e409d580ec67ca31e22e0c169ce4b9c931fa3",
+          "after": "ad1c048e529383612cdbd706d95f764b94dbd737d8a91afa7d2f1c9841e65c61"
+        }
+      ]
+    },
+    {
+      "id": "nm-skills-workforce-cafe-general-management-references-cafe-programs-md-artifact-dec12-programs",
+      "title": "Product programs catalogue: skills/workforce/cafe-general-management/references/cafe-programs.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Product-wide programs are content in the existing authorities: Git professional guidance (already in every session's instructions), the existing searchable references, café decisions in cafe_knowledge and native routines. No new runtime path, dependency, table, service, protocol or public contract.",
+      "evidence": [
+        {
+          "path": "skills/workforce/cafe-general-management/references/cafe-programs.md",
+          "observation": "Content only; universal_reference already searches skills/workforce/*/references; reviewed hashes updated."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:skills/workforce/cafe-general-management/references/cafe-programs.md",
+          "before": null,
+          "after": "36b30224cbfa706bbcb78ec019e9a224835a24a4eeb6801338c06763f2dc3afe"
+        }
+      ]
+    },
+    {
+      "id": "nm-skills-workforce-cafe-operations-SKILL-md-artifact-dec12-programs",
+      "title": "Product programs catalogue: skills/workforce/cafe-operations/SKILL.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Product-wide programs are content in the existing authorities: Git professional guidance (already in every session's instructions), the existing searchable references, café decisions in cafe_knowledge and native routines. No new runtime path, dependency, table, service, protocol or public contract.",
+      "evidence": [
+        {
+          "path": "skills/workforce/cafe-operations/SKILL.md",
+          "observation": "Content only; universal_reference already searches skills/workforce/*/references; reviewed hashes updated."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:skills/workforce/cafe-operations/SKILL.md",
+          "before": "5f3e66c42041dac8d46a1422d543292c328a688cde07823ed15f2ac28968189a",
+          "after": "cbd09039ca3f83ab9bb1d89235df1c5493fb21b205a77f2d0c3c7b8c4f05858c"
+        }
+      ]
+    },
+    {
+      "id": "nm-skills-workforce-cafe-people-management-SKILL-md-artifact-dec12-programs",
+      "title": "Product programs catalogue: skills/workforce/cafe-people-management/SKILL.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Product-wide programs are content in the existing authorities: Git professional guidance (already in every session's instructions), the existing searchable references, café decisions in cafe_knowledge and native routines. No new runtime path, dependency, table, service, protocol or public contract.",
+      "evidence": [
+        {
+          "path": "skills/workforce/cafe-people-management/SKILL.md",
+          "observation": "Content only; universal_reference already searches skills/workforce/*/references; reviewed hashes updated."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:skills/workforce/cafe-people-management/SKILL.md",
+          "before": "89a73bebedadbdc1841d6888030fe05328c437a0515690378eac0250c1c25370",
+          "after": "7d585aad2c571738bca04dc9368c0ac118028f80f899d5195048f51d927fa4ca"
+        }
+      ]
+    },
+    {
+      "id": "nm-skills-workforce-cafe-revenue-growth-SKILL-md-artifact-dec12-programs",
+      "title": "Product programs catalogue: skills/workforce/cafe-revenue-growth/SKILL.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Product-wide programs are content in the existing authorities: Git professional guidance (already in every session's instructions), the existing searchable references, café decisions in cafe_knowledge and native routines. No new runtime path, dependency, table, service, protocol or public contract.",
+      "evidence": [
+        {
+          "path": "skills/workforce/cafe-revenue-growth/SKILL.md",
+          "observation": "Content only; universal_reference already searches skills/workforce/*/references; reviewed hashes updated."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:skills/workforce/cafe-revenue-growth/SKILL.md",
+          "before": "4df9f4bd282ac2ea5b27617e8c3199b257ee556edaac035a30e7cc6688061a59",
+          "after": "9d655962c8743d20012101561d75effe0dfd072de755faebabfc7d03ff274fba"
+        }
+      ]
+    },
+    {
+      "id": "nm-skills-workforce-cafe-finance-SKILL-md-unclassified-artifact-dec12-programs",
+      "title": "Product programs catalogue: skills/workforce/cafe-finance/SKILL.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Product-wide programs are content in the existing authorities: Git professional guidance (already in every session's instructions), the existing searchable references, café decisions in cafe_knowledge and native routines. No new runtime path, dependency, table, service, protocol or public contract.",
+      "evidence": [
+        {
+          "path": "skills/workforce/cafe-finance/SKILL.md",
+          "observation": "Content only; universal_reference already searches skills/workforce/*/references; reviewed hashes updated."
+        }
+      ],
+      "changes": [
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-finance/SKILL.md",
+          "before": "a6e1641750539289493368368818d41a8bbeb5f9f5950a00df5efa74f0bdcbba",
+          "after": "94020afb82f667b69e0f0ec1593fcb32c0827502d49db5b86bc96830ed567091"
+        }
+      ]
+    },
+    {
+      "id": "nm-skills-workforce-cafe-general-management-SKILL-md-unclassified-artifact-dec12-programs",
+      "title": "Product programs catalogue: skills/workforce/cafe-general-management/SKILL.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Product-wide programs are content in the existing authorities: Git professional guidance (already in every session's instructions), the existing searchable references, café decisions in cafe_knowledge and native routines. No new runtime path, dependency, table, service, protocol or public contract.",
+      "evidence": [
+        {
+          "path": "skills/workforce/cafe-general-management/SKILL.md",
+          "observation": "Content only; universal_reference already searches skills/workforce/*/references; reviewed hashes updated."
+        }
+      ],
+      "changes": [
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-general-management/SKILL.md",
+          "before": "6620ee02fa24c74304665689c62d853b39753c0fb53717c5cf39920096a00b27",
+          "after": "44232c327d14708e66b7d654f0285bbde3cb6aeb468f018bd892a2a57f79e533"
+        }
+      ]
+    },
+    {
+      "id": "nm-skills-workforce-cafe-general-management-references-cafe-programs-md-unclassified-artifact-dec12-programs",
+      "title": "Product programs catalogue: skills/workforce/cafe-general-management/references/cafe-programs.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Product-wide programs are content in the existing authorities: Git professional guidance (already in every session's instructions), the existing searchable references, café decisions in cafe_knowledge and native routines. No new runtime path, dependency, table, service, protocol or public contract.",
+      "evidence": [
+        {
+          "path": "skills/workforce/cafe-general-management/references/cafe-programs.md",
+          "observation": "Content only; universal_reference already searches skills/workforce/*/references; reviewed hashes updated."
+        }
+      ],
+      "changes": [
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-general-management/references/cafe-programs.md",
+          "before": null,
+          "after": "5874d9b431e3b2b6733deb169abe268cfbbf6fac0e570d55c69bf03a85eabbef"
+        }
+      ]
+    },
+    {
+      "id": "nm-skills-workforce-cafe-operations-SKILL-md-unclassified-artifact-dec12-programs",
+      "title": "Product programs catalogue: skills/workforce/cafe-operations/SKILL.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Product-wide programs are content in the existing authorities: Git professional guidance (already in every session's instructions), the existing searchable references, café decisions in cafe_knowledge and native routines. No new runtime path, dependency, table, service, protocol or public contract.",
+      "evidence": [
+        {
+          "path": "skills/workforce/cafe-operations/SKILL.md",
+          "observation": "Content only; universal_reference already searches skills/workforce/*/references; reviewed hashes updated."
+        }
+      ],
+      "changes": [
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-operations/SKILL.md",
+          "before": "39d43e32989f9536801146468aa2d5d31af238106287219818b61b709053cbcc",
+          "after": "3b0573a3057067a75e1b6fc2487ba17d7caa348f20feb6fccb24f4c02e5e4795"
+        }
+      ]
+    },
+    {
+      "id": "nm-skills-workforce-cafe-people-management-SKILL-md-unclassified-artifact-dec12-programs",
+      "title": "Product programs catalogue: skills/workforce/cafe-people-management/SKILL.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Product-wide programs are content in the existing authorities: Git professional guidance (already in every session's instructions), the existing searchable references, café decisions in cafe_knowledge and native routines. No new runtime path, dependency, table, service, protocol or public contract.",
+      "evidence": [
+        {
+          "path": "skills/workforce/cafe-people-management/SKILL.md",
+          "observation": "Content only; universal_reference already searches skills/workforce/*/references; reviewed hashes updated."
+        }
+      ],
+      "changes": [
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-people-management/SKILL.md",
+          "before": "2c74667e7a41f1a7c08d408f6f41aab07147395f17aaf26221f0d5d2e6217c53",
+          "after": "59a243ad403120dc452706303cbf414ddad7063a4e29dcfd3df595e4d3e7ceba"
+        }
+      ]
+    },
+    {
+      "id": "nm-skills-workforce-cafe-revenue-growth-SKILL-md-unclassified-artifact-dec12-programs",
+      "title": "Product programs catalogue: skills/workforce/cafe-revenue-growth/SKILL.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Product-wide programs are content in the existing authorities: Git professional guidance (already in every session's instructions), the existing searchable references, café decisions in cafe_knowledge and native routines. No new runtime path, dependency, table, service, protocol or public contract.",
+      "evidence": [
+        {
+          "path": "skills/workforce/cafe-revenue-growth/SKILL.md",
+          "observation": "Content only; universal_reference already searches skills/workforce/*/references; reviewed hashes updated."
+        }
+      ],
+      "changes": [
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-revenue-growth/SKILL.md",
+          "before": "4cebb9c9721be2c7c01a73a2b546c39a135b2c8080edd727b845f03d192b8c00",
+          "after": "e448d28ab5746635365316f0b6d06c1bddd374925cfad75c3932d56ea799f1b3"
+        }
+      ]
     }
   ]
 }

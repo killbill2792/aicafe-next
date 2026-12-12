@@ -55,14 +55,15 @@ it("preserves explicitly configured native memory and history stores across fres
 it("places the exact reviewed professional guidance files in every employee session's instructions", () => {
   const hashes: Record<string,string> = {
     "cafe-experiential-learning/SKILL.md": "b4b4765c5557227c6bfbc40467b9fed62903c9179d8d59a4e0b5c2dd57c38c97",
-    "cafe-finance/SKILL.md": "2384b5e144c702c6ef71d6beb067a8419ac2bde4c2fd7807ee2fd58bb6512a1e",
-    "cafe-general-management/SKILL.md": "1f9becef5b030d78b6ee62c53e7d171737ef3902e3bbc5d34cf67e0406a0d54e",
-    "cafe-operations/SKILL.md": "f28e5a7af35704718a0bdb3675957ac58811c338dff9a5dbad5e88c87b1d597f",
+    "cafe-finance/SKILL.md": "b309f1920cc21c473846291d867dc24fb021a46408627b2bac593f511209e11d",
+    "cafe-general-management/SKILL.md": "da52d72f0dd2c09b2bb2bdddb9def5405929f1b2855cb4c438e3ed54356d2f37",
+    "cafe-general-management/references/cafe-programs.md": "0c3c4056529f517e4d2c9fa4e606e581c67fcdf85264da0d0496ac15d086cf49",
+    "cafe-operations/SKILL.md": "9b725c212a18bc1bd63b9232e02de4be36052f383bf72634a7f93da925363486",
     "cafe-operations/references/cafe-activities-and-methods.md": "7b1336c86a2fc8d416a658121eb2794fb3999d4de2b326bdf34d557fedeb8cf1",
     "cafe-operations/references/foodon-source.md": "e6661f7057bf58f3f7a6ada8c14dd672bf41281f65610c5ab9bd4ac512bb1253",
     "cafe-operations/references/foodon-v2025-02-01.tsv": "262098d4b2b783c1c96c2ad0adb01433571d0bd50a4c4a98769bceabe92c0d23",
-    "cafe-people-management/SKILL.md": "b0f60b5b779b29c165493eb64dc090344bad00200741fca2e6df0fd8427d69d3",
-    "cafe-revenue-growth/SKILL.md": "a48dbfba5ff814f614c5ea760869136dd58f50f1e9efbb33a7e653be27ddf33d",
+    "cafe-people-management/SKILL.md": "471c575112a0677aa70b593c520301b3dd4ca9bc7abc1f6746df821fab54532c",
+    "cafe-revenue-growth/SKILL.md": "e340d566ef6b07f58421ab9db756fb7f6cda8348e51bd4b5f9aae41dc5a2c7c4",
   };
   const root = "skills/workforce/";
   const files = readdirSync(root, {recursive:true,encoding:"utf8"}).filter(name => statSync(join(root,name)).isFile()).map(name => name.split(sep).join("/")).sort();
