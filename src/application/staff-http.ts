@@ -18,7 +18,7 @@ export async function staffAccess(request: Request) {
   const owner: Owner = { userId: delegate.owner_id, businessId: delegate.business_id };
   const name = String(user.user_metadata?.full_name || user.email || "Staff member");
   const sessionId = await workforce.store.staffConversation(owner.businessId, user.id);
-  // The general manager is told who is writing.
+  // The first message tells the general manager who is writing; the chat stays theirs after that.
   const label = (content: Content): Content => {
     const first = content.findIndex(part => part.type === "input_text");
     const prefix = name + " (staff, via the staff screen): ";
