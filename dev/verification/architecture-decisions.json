@@ -18482,7 +18482,7 @@
         {
           "id": "artifact:supabase/migrations/20261214000000_staff_screen.sql",
           "before": null,
-          "after": "50b2bbd4360c0e2008dd6a3b757a120f5ca5714fa43bd295196c2f591350fbb9"
+          "after": "c2801697cdb32418eeb49f4bc74f1713a911a20958d2727b53ff326fa9fb65f3"
         }
       ]
     },
@@ -18522,7 +18522,7 @@
         {
           "id": "service-or-data-config:supabase/migrations/20261214000000_staff_screen.sql",
           "before": null,
-          "after": "50b2bbd4360c0e2008dd6a3b757a120f5ca5714fa43bd295196c2f591350fbb9"
+          "after": "c2801697cdb32418eeb49f4bc74f1713a911a20958d2727b53ff326fa9fb65f3"
         }
       ]
     },

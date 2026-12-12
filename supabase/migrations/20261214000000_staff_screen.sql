@@ -1,6 +1,6 @@
 -- Staff screen: a staff member signs in with Supabase Auth (native invite) and talks
 -- with the general manager in one ordinary conversation the owner also sees.
-alter table public.memberships drop constraint memberships_role_check,
+alter table public.memberships drop constraint if exists memberships_role_check,
   add constraint memberships_role_check check (role in ('owner','manager','staff'));
 
 -- The business owner a staff member's messages are delegated to (one owner per café).
