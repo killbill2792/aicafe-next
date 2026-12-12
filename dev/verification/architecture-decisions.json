@@ -17483,7 +17483,7 @@
         {
           "id": "artifact:lib/luna/workforce/native-skills.test.ts",
           "before": "06dcdaf4d6c973af61a6cee9c5285de9af5928378702ddd2c067bd278666f4f1",
-          "after": "bf7459c240a0f7fc6cf3f036f127f49cfb53ee840d7cfc0a2436adf9884895cb"
+          "after": "ab1bad82cac9e1dd1f5f2d3c9b3852c79f177808a336e1264850b0d356f7ae9a"
         }
       ]
     },
@@ -17543,7 +17543,7 @@
         {
           "id": "artifact:skills/workforce/cafe-general-management/references/cafe-programs.md",
           "before": null,
-          "after": "d48c466f0c4e8668d35617cf5ebd7c1b59682a927ccfc1373fbbe424202d3704"
+          "after": "36b30224cbfa706bbcb78ec019e9a224835a24a4eeb6801338c06763f2dc3afe"
         }
       ]
     },
@@ -17663,7 +17663,7 @@
         {
           "id": "unclassified-artifact:skills/workforce/cafe-general-management/references/cafe-programs.md",
           "before": null,
-          "after": "57167a055c49c3de4b4eb5db648b3df2cfca53c6da5436357923d6fdcf8e0cbc"
+          "after": "5874d9b431e3b2b6733deb169abe268cfbbf6fac0e570d55c69bf03a85eabbef"
         }
       ]
     },
