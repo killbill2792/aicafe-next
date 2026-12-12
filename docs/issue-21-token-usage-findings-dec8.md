@@ -37,6 +37,16 @@ Change (one PR):
 2. **Toast results reach the model once.** Toast results now return text only. The structuredContent copy and outputSchema are removed, because the stored result kept `structuredContent: null` and only the text reached the model. Each tool now says a result is cut off after about 65,000 characters, so the agent can choose a page size or date range that arrives whole.
 3. **No recheck sweeps.** The standing routine wording and the successor start text no longer ask the agent to "identify unfinished responsibilities" and "verify previously completed effects". Anything only a person can settle is asked of the owner once and then rests with them. Moved standing routines carry the current wording.
 
+### First fresh-session run (after PRs #105–#106): what still cost tokens
+
+- The handover works live. Leo's finished session handed over to a fresh idle session, and his routines moved. A used-up one-time follow-up stayed behind: OpenAI refuses to update it with a 409, which PR #106 handles.
+- His first run in the fresh session still used 1.33M input tokens over 34 model steps (70 items), so a fresh session alone did not bring the cost down:
+  - **Cut-off order pages.** He made five `ordersBulk` reads for 192 orders, page 1 three times. Every result was stored at 65,541–65,554 characters. OpenAI does not document a tool-result limit, but every larger Toast result in production stops at about 65,536 characters (502 of 1,886 Toast calls since Dec 2). A 100-order page is about 200,000 characters, so the agent saw roughly a third of each page, re-read it, and carried about 16k tokens per page through every later step. This is also a correctness risk: totals computed from cut-off pages miss orders.
+  - **A misleading tool error.** When a colleague message hit a busy lock, `message_coworker` answered "awaiting authorization". Leo read that as needing the owner, spent steps searching history, and sent the owner a card instead of retrying.
+- Fixes:
+  - An orders page that would not fit is read again as the same orders in smaller provider pages: the page size is divided by its smallest divisor that fits, and the page number maps exactly. Toast's own Link rel=next continues from there, and `servedQuery` shows what was returned. Requests stay 5 seconds apart, as Toast limits ordersBulk.
+  - The busy-lock error now says what happened and that resending with the same request ID is safe.
+
 ### Cards: why render_spec failed and present was the fallback (fixed on PR #104)
 
 - Leo's standing session: the first `render_spec` card succeeded; every later one failed with the generic business-service error, and the agent fell back to `present` (15 of 17 `present` calls were in standing sessions).

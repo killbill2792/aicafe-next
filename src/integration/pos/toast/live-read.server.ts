@@ -1,7 +1,7 @@
 import "server-only";
 import {createClient} from "@supabase/supabase-js";
 import {z} from "zod";
-import {ToolFailure,type ToastLiveInput,type ToastLiveTools} from "../../business-mcp";
+import {ToolFailure,type ToastLiveInput,type ToastLiveTools,type ToastReadResult} from "../../business-mcp";
 import {retainProviderPayload} from "../externalData/retainPayload";
 import {createToastClient,GUID,ToastApiError} from "./client";
 import {TOAST_GENERATED_TOOLS,TOAST_KITCHEN_SPEC_GAPS,TOAST_LIVE_READ_OPERATIONS} from "./readOperations";
@@ -18,6 +18,8 @@ function connectionPermissions(endpoint:string) {
   const permission=permissionKeys[family];
   return permission?[family,permission]:[family];
 }
+/** Characters of one tool result the managed platform delivers whole, with room for the MCP envelope. */
+const toolResultBudget=60_000;
 // Legacy query boundary only for the three documented Kitchen specification gaps.
 const kitchenQueryNames = new Set(["businessDate","startDate","endDate","modifiedStartDate","modifiedEndDate","page","pageSize","pageToken","lastModified","includeArchived","includeDeleted","includeMissedBreaks","timeEntryIds"]);
 
@@ -96,6 +98,22 @@ export function configuredToastLiveRead(businessId:string):ToastLiveTools {
       return {locations:configuration?data??[]:[],source:"Live Toast API"};
     },
     read:async(operationName,input)=>{
+      let read=await readOnce(operationName,input);
+      // The managed platform keeps only about the first 65,536 characters of a tool result and drops the rest
+      // without notice (production: every larger result stored at 65,541-65,554 characters). A 100-order page
+      // is about 200,000. So a fixed-size orders page that would not fit is read again as the same orders in
+      // smaller provider pages; the provider's own Link rel=next then continues exactly where that page ends.
+      for(let current=input;operationName==="orders/v2/ordersBulk";){
+        const size=Number(current.query?.pageSize??100),page=Number(current.query?.page??1),ratio=JSON.stringify(read).length/toolResultBudget;
+        if(ratio<=1||size<=1)break;
+        const factor=Array.from({length:size},(_,i)=>i+1).find(d=>d>=ratio&&size%d===0)??size;
+        current={...current,query:{...current.query,pageSize:String(size/factor),page:String((page-1)*factor+1)}};
+        read={...await readOnce(operationName,current),servedQuery:{page:String(current.query!.page),pageSize:String(current.query!.pageSize)}};
+      }
+      return read;
+    }
+  };
+  async function readOnce(operationName:string,input:ToastLiveInput):Promise<ToastReadResult>{
       const {operation,path}=toastReadPath(operationName,input);
       // The existing provider credential version/location fence is checked
       // before and after transport; the existing MCP release fence separately
@@ -126,6 +144,5 @@ export function configuredToastLiveRead(businessId:string):ToastLiveTools {
         }
         throw error;
       }
-    }
-  };
+  }
 }

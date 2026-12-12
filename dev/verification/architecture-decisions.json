@@ -16982,6 +16982,168 @@
           "after": "035961da8fa4342b809164048f07535cbb2599e327ece9071b671f8879138af9"
         }
       ]
+    },
+    {
+      "id": "toast-orders-page-fits-dec12-fit",
+      "title": "A Toast orders page too large for one tool result is returned whole as smaller provider pages; servedQuery reports what was returned",
+      "owner": "business",
+      "necessity": "Production, Dec 12: every Toast result over about 65,536 characters was stored cut off (65,541–65,554 characters; 502 of 1,886 Toast calls since Dec 2). A 100-order ordersBulk page is about 200,000 characters, so the agent saw about a third of the orders, re-read pages, and computed totals from incomplete data. Leo's first fresh-session run read page 1 three times (1.33M input tokens).",
+      "capabilities": [
+        "business-mcp"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Toast ordersBulk page/pageSize with Link rel=next",
+          "reference": "https://doc.toasttab.com/doc/devguide/apiOrdersBulkEndpoint.html",
+          "result": "Adopted: the same orders are requested at a smaller provider pageSize with the exactly mapped page; the provider's own Link continues from there."
+        },
+        {
+          "name": "Tool description asking the agent to choose a smaller page size (PR #105)",
+          "reference": "https://modelcontextprotocol.io/specification/2025-06-18/server/tools",
+          "result": "Not sufficient: in the live run the agent still requested pageSize 100 and received cut-off pages."
+        },
+        {
+          "name": "Documented OpenAI tool-result limit",
+          "reference": "https://developers.openai.com/api/docs/guides/tools-connectors-mcp",
+          "result": "None published; the limit is observed from stored production results."
+        }
+      ],
+      "ownership": "Toast live read (live-read.server.ts) fits the page; business MCP result type adds optional servedQuery; tool descriptions state the behavior.",
+      "replacementImpact": "Replaces the PR #105 description-only guidance for ordersBulk. Other Toast operations are unchanged and still describe the limit.",
+      "authorization": "Owner's message of Dec 12: 'Can you go ahead and fix all these issues?' and 'I think open Ai only takes 65k characters check that'.",
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "A fake Toast provider that honors pageSize: following nextPageQuery from a 100-order request returns every order exactly once, each result at most 60,000 characters; page 2 at size 50 starts at order 50. 5/5 pass."
+        }
+      ],
+      "changes": [
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "62c11df25f7fc5df3b5768ff740acc6b622b57ffc6723c9e3c4c0af39a05e807",
+          "after": "a33823b26dc5d5603d65931d9f8fabafe532e5b56ee9e879f284eebc8395f304"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-issue-21-token-usage-findings-dec8-md-architecture-proposal-dec12-fit",
+      "title": "Supporting change for Toast page fitting and the colleague busy message: docs/issue-21-token-usage-findings-dec8.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Toast orders pages fit one tool result; the colleague-message busy-lock error says what happened instead of 'awaiting authorization'; tests and token findings; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "docs/issue-21-token-usage-findings-dec8.md",
+          "observation": "Live run, Dec 12: cut-off order pages and a misleading busy error drove Leo's 1.33M-token run."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/issue-21-token-usage-findings-dec8.md",
+          "before": "3b43aa64c6d58040cce5a1e7df5ec38bc733073f19019a5ed6d8d6a9126ba790",
+          "after": "dca0ac5464b5f0daa4d6f2b3e1d43be72d69341809ea07dc3362fc9221da03ed"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-issue-21-token-usage-findings-dec8-md-artifact-dec12-fit",
+      "title": "Supporting change for Toast page fitting and the colleague busy message: docs/issue-21-token-usage-findings-dec8.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Toast orders pages fit one tool result; the colleague-message busy-lock error says what happened instead of 'awaiting authorization'; tests and token findings; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "docs/issue-21-token-usage-findings-dec8.md",
+          "observation": "Live run, Dec 12: cut-off order pages and a misleading busy error drove Leo's 1.33M-token run."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:docs/issue-21-token-usage-findings-dec8.md",
+          "before": "3b43aa64c6d58040cce5a1e7df5ec38bc733073f19019a5ed6d8d6a9126ba790",
+          "after": "dca0ac5464b5f0daa4d6f2b3e1d43be72d69341809ea07dc3362fc9221da03ed"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-workforce-ts-artifact-dec12-fit",
+      "title": "Supporting change for Toast page fitting and the colleague busy message: src/application/workforce.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Toast orders pages fit one tool result; the colleague-message busy-lock error says what happened instead of 'awaiting authorization'; tests and token findings; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Live run, Dec 12: cut-off order pages and a misleading busy error drove Leo's 1.33M-token run."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "c2d25abf47490138ff49ee39ab4239fdb895642f5925e073f7e22b40481afa9f",
+          "after": "9bb45822551acf0c9b93a539b0912f8fa0d1bc4be18a590a6da7ba7d3eaf5d49"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-integration-business-mcp-test-ts-artifact-dec12-fit",
+      "title": "Supporting change for Toast page fitting and the colleague busy message: src/integration/business-mcp.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Toast orders pages fit one tool result; the colleague-message busy-lock error says what happened instead of 'awaiting authorization'; tests and token findings; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Live run, Dec 12: cut-off order pages and a misleading busy error drove Leo's 1.33M-token run."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "b1c1474a69082823c7cb4d1c0eb3b8497f32ade49435fbffb80dd3ae602ede33",
+          "after": "428b266f24f0d03c4d98a27686499b5ce56b251f896fe1c76068afc42491cd96"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-integration-business-mcp-ts-artifact-dec12-fit",
+      "title": "Supporting change for Toast page fitting and the colleague busy message: src/integration/business-mcp.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Toast orders pages fit one tool result; the colleague-message busy-lock error says what happened instead of 'awaiting authorization'; tests and token findings; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "Live run, Dec 12: cut-off order pages and a misleading busy error drove Leo's 1.33M-token run."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "035961da8fa4342b809164048f07535cbb2599e327ece9071b671f8879138af9",
+          "after": "d6503d0d201cb44511d6ceff138659358ce2379e1b36aef445fa994bea28fc5d"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-integration-pos-toast-live-read-server-ts-artifact-dec12-fit",
+      "title": "Supporting change for Toast page fitting and the colleague busy message: src/integration/pos/toast/live-read.server.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Toast orders pages fit one tool result; the colleague-message busy-lock error says what happened instead of 'awaiting authorization'; tests and token findings; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/integration/pos/toast/live-read.server.ts",
+          "observation": "Live run, Dec 12: cut-off order pages and a misleading busy error drove Leo's 1.33M-token run."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/integration/pos/toast/live-read.server.ts",
+          "before": "f6c04f29428f0f8b024ca257be764d6e51cc2ee2dba03ff3b2b64ef6cfd30afb",
+          "after": "bdce6233e05ddfaf8c7c1bca74d2a0ffec233a77c8e5f65e86f3e980fba199f7"
+        }
+      ]
     }
   ]
 }
