@@ -22,6 +22,11 @@ function connectionPermissions(endpoint:string) {
 const kitchenQueryNames = new Set(["businessDate","startDate","endDate","modifiedStartDate","modifiedEndDate","page","pageSize","pageToken","lastModified","includeArchived","includeDeleted","includeMissedBreaks","timeEntryIds"]);
 
 
+// OpenAI shows a model only the start and end of a direct tool result over about 65,000 characters.
+// Real orders serialize to about 800 characters, so 50 orders keep each page whole when read directly
+// (docs/toast-live-pagination-investigation.md, Dec 12/13 evidence).
+export const ORDERS_PAGE_SIZE=50;
+
 // Provider request semantics transcribed from Toast's published operation
 // reference. Describes transport, not business calculations or agent workflow.
 /** Transport-only validation: no arbitrary URL, host, method, location or
@@ -38,6 +43,12 @@ export function toastReadPath(operationName:string,input:ToastLiveInput) {
     path=path.replace(/\{[^}]+\}/,input.entityId);
   }else if(input.entityId)throw new ToolFailure("This Toast operation does not use an entity GUID.");
   if(path.includes("{"))throw new ToolFailure("The requested Toast operation is unavailable.");
+  if(operation.endpoint==="orders/v2/ordersBulk"){
+    const size=input.query?.pageSize;
+    if(size!==undefined&&Number(size)>ORDERS_PAGE_SIZE)
+      throw new ToolFailure("ordersBulk pageSize is at most "+ORDERS_PAGE_SIZE+" so each page arrives whole; omit it or follow nextPageQuery.");
+    if(size===undefined)input={...input,query:{...input.query,pageSize:String(ORDERS_PAGE_SIZE)}};
+  }
   const generated=TOAST_GENERATED_TOOLS[operation.endpoint];
   if(generated){
     const args:Record<string,unknown>={};

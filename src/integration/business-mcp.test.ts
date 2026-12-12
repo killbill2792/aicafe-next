@@ -55,9 +55,10 @@ describe("business MCP over the official HTTP transport", () => {
       expect(listed.map(({ name }) => name)).not.toContain("query_business");
       // A reply returns to the sender on its own; the sender is told so and schedules no check for it.
       expect(listed.find(({ name }) => name === "message_coworker")!.description).toContain("needs no scheduled check");
-      // A direct result keeps only its start and end; paged Toast reads say so, so totals come from a program.
+      // Order pages are sized to arrive whole in a direct read, so they carry no partial-read note.
       const orders = listed.find(({ name }) => name === "toast_orders_v2_ordersbulk")!.description!;
-      expect(orders).toContain("read the pages from a program");
+      expect(orders).toContain("at most 50 orders");
+      expect(orders).not.toContain("read the pages from a program");
       expect(listed.find(({ name }) => name === "toast_restaurants_v1_restaurants")?.description ?? "").not.toContain("read the pages from a program");
       await expect(client.callTool({
         name: "query_business", arguments: { sql: "select * from restricted_replica_fixture" },
@@ -346,7 +347,7 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   expect(await callToast(alderTools,orderOperation,order)).toMatchObject({source:"Live Toast API"});
 
   const bulkInput:ToastLiveInput={
-    restaurantId,query:{businessDate:"20261201",page:"1",pageSize:"100"},
+    restaurantId,query:{businessDate:"20261201",page:"1",pageSize:"50"},
   };
   const bulkFirstWire=await callToastWire(alderTools,"orders/v2/ordersBulk",bulkInput);
   expect(bulkFirstWire).not.toHaveProperty("structuredContent");
@@ -354,7 +355,7 @@ it("discovers and reads a café's live Toast resources through grant, token reco
     nextPageQuery:Record<string,string>|null;nextPageToken:string|null;hasMore:boolean;payload:unknown[];
   };
   expect(bulkFirst).toMatchObject({
-    nextPageQuery:{businessDate:"20261201",page:"2",pageSize:"100"},
+    nextPageQuery:{businessDate:"20261201",page:"2",pageSize:"50"},
     nextPageToken:null,hasMore:true,
   });
   expect(bulkFirst.payload).toHaveLength(100);
@@ -393,8 +394,8 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   expect(Buffer.byteLength(bulkSecondText)).toBeGreaterThan(116_000);
   expect(bulkSecondText).toBe(JSON.stringify(bulkSecond));
   expect(JSON.parse(bulkSecondText)).toEqual(bulkSecond);
-  expect(providerRequestUrls).toContain("/orders/v2/ordersBulk?businessDate=20261201&pageSize=100&page=1");
-  expect(providerRequestUrls).toContain("/orders/v2/ordersBulk?businessDate=20261201&pageSize=100&page=2");
+  expect(providerRequestUrls).toContain("/orders/v2/ordersBulk?businessDate=20261201&pageSize=50&page=1");
+  expect(providerRequestUrls).toContain("/orders/v2/ordersBulk?businessDate=20261201&pageSize=50&page=2");
 
   const menuFirst=await callToast(alderTools,"config/v2/menuItems",{restaurantId});
   expect(menuFirst).toMatchObject({nextPageToken:"synthetic+/menu-page-2==",nextPageQuery:null,hasMore:true});
