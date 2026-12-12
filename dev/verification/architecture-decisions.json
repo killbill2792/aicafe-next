@@ -17154,6 +17154,126 @@
           "after": "e416eeb9a0c5c3041b86ebe6ee9bac9adab09c1597d6134ca9bf5db0bc9b04ca"
         }
       ]
+    },
+    {
+      "id": "nm-docs-issue-21-token-usage-findings-dec8-md-architecture-proposal-dec12-wrongid",
+      "title": "Wrong colleague ID message and Toast page evidence: docs/issue-21-token-usage-findings-dec8.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "A missing employee answers 'No employee has this ID.' instead of 'inactive'; docs record the Dec 12 live evidence that direct reads of oversized Toast results are cut and code reads are complete. No runtime dependency, authority, service, protocol or public contract change.",
+      "evidence": [
+        {
+          "path": "docs/issue-21-token-usage-findings-dec8.md",
+          "observation": "Live Dec 12: Leo's message to a mistyped ID failed as 'grant is inactive'; orders 41-50 unreadable from a direct 100-order read; code reads matched exactly."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/issue-21-token-usage-findings-dec8.md",
+          "before": "7350a8ae3d64829116042c7982c1f93bed2bda9689de0857c6af792caecc579f",
+          "after": "192e983f8cf47f37bb1d9956f21a5288917dce91fb5ac53fd01e809d51b09790"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-toast-live-pagination-investigation-md-architecture-proposal-dec12-wrongid",
+      "title": "Wrong colleague ID message and Toast page evidence: docs/toast-live-pagination-investigation.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "A missing employee answers 'No employee has this ID.' instead of 'inactive'; docs record the Dec 12 live evidence that direct reads of oversized Toast results are cut and code reads are complete. No runtime dependency, authority, service, protocol or public contract change.",
+      "evidence": [
+        {
+          "path": "docs/toast-live-pagination-investigation.md",
+          "observation": "Live Dec 12: Leo's message to a mistyped ID failed as 'grant is inactive'; orders 41-50 unreadable from a direct 100-order read; code reads matched exactly."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/toast-live-pagination-investigation.md",
+          "before": "b9dc8292319ccefbed43bce306585d25198783462d702833f0df593d987ce523",
+          "after": "bcef0c6861952b8e87f0a6de58d19e6b425f69866c05a884d4e40cb9dde30315"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-issue-21-token-usage-findings-dec8-md-artifact-dec12-wrongid",
+      "title": "Wrong colleague ID message and Toast page evidence: docs/issue-21-token-usage-findings-dec8.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "A missing employee answers 'No employee has this ID.' instead of 'inactive'; docs record the Dec 12 live evidence that direct reads of oversized Toast results are cut and code reads are complete. No runtime dependency, authority, service, protocol or public contract change.",
+      "evidence": [
+        {
+          "path": "docs/issue-21-token-usage-findings-dec8.md",
+          "observation": "Live Dec 12: Leo's message to a mistyped ID failed as 'grant is inactive'; orders 41-50 unreadable from a direct 100-order read; code reads matched exactly."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:docs/issue-21-token-usage-findings-dec8.md",
+          "before": "7350a8ae3d64829116042c7982c1f93bed2bda9689de0857c6af792caecc579f",
+          "after": "192e983f8cf47f37bb1d9956f21a5288917dce91fb5ac53fd01e809d51b09790"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-toast-live-pagination-investigation-md-artifact-dec12-wrongid",
+      "title": "Wrong colleague ID message and Toast page evidence: docs/toast-live-pagination-investigation.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "A missing employee answers 'No employee has this ID.' instead of 'inactive'; docs record the Dec 12 live evidence that direct reads of oversized Toast results are cut and code reads are complete. No runtime dependency, authority, service, protocol or public contract change.",
+      "evidence": [
+        {
+          "path": "docs/toast-live-pagination-investigation.md",
+          "observation": "Live Dec 12: Leo's message to a mistyped ID failed as 'grant is inactive'; orders 41-50 unreadable from a direct 100-order read; code reads matched exactly."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:docs/toast-live-pagination-investigation.md",
+          "before": "b9dc8292319ccefbed43bce306585d25198783462d702833f0df593d987ce523",
+          "after": "bcef0c6861952b8e87f0a6de58d19e6b425f69866c05a884d4e40cb9dde30315"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-workforce-ts-artifact-dec12-wrongid",
+      "title": "Wrong colleague ID message and Toast page evidence: src/application/workforce.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "A missing employee answers 'No employee has this ID.' instead of 'inactive'; docs record the Dec 12 live evidence that direct reads of oversized Toast results are cut and code reads are complete. No runtime dependency, authority, service, protocol or public contract change.",
+      "evidence": [
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Live Dec 12: Leo's message to a mistyped ID failed as 'grant is inactive'; orders 41-50 unreadable from a direct 100-order read; code reads matched exactly."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "ae79745e7a770701887346e16a5b24b6b63b16cad73db8c7f5c9d8098424bc81",
+          "after": "a0fc5a16ed4fe2cef06c12765ed032f56af9057c3cca9c841ce826793a53b9dd"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-business-business-records-test-ts-artifact-dec12-wrongid",
+      "title": "Wrong colleague ID message and Toast page evidence: src/business/business-records.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "A missing employee answers 'No employee has this ID.' instead of 'inactive'; docs record the Dec 12 live evidence that direct reads of oversized Toast results are cut and code reads are complete. No runtime dependency, authority, service, protocol or public contract change.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Live Dec 12: Leo's message to a mistyped ID failed as 'grant is inactive'; orders 41-50 unreadable from a direct 100-order read; code reads matched exactly."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "fdd252659069f6792af015744c4174ae97bb01cb1b567d6f22b23767a0333315",
+          "after": "e17e8d9d9eafff61c91ce4c1358466e88186a549d6ed9da334e492005165d5c5"
+        }
+      ]
     }
   ]
 }
