@@ -224,6 +224,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     let deliveryReads = 0;
     let routineReadProbe: (() => Promise<void>) | undefined;
     let routineStatus = "active", routineDeleted = false, standingCreated = 0;
+    const finishedRuns = new Set<string>(), deliveredTo = new Map<string, string>(), inputs = new Map<string, unknown>();
     const standing = new Map<string, { id: string; status: string; target: { type: string; session_id: string; instructions: string }; metadata: Record<string,string>; type: string; expression: string; timezone: string; name: string }>();
     const sessions: Array<{ id: string; status: string; metadata: Record<string, string>; environment: Record<string, unknown>;
       agent: { id: string; model: string; multi_agent: { enabled: boolean }; tools: Array<{ type: string; store_id?: string; instructions?: string }> } }> = [];
@@ -259,8 +260,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           expect(body.agent.tools.filter((tool: {type:string}) => tool.type === "memory")).toHaveLength(1);
           expect(body.agent.tools.filter((tool: {type:string}) => tool.type === "history")).toHaveLength(1);
           sessions.push(session);
+          inputs.set(session.id, body.input);
           return Response.json(session);
         }
+        const turnsMatch = /^\/v1\/agents\/sessions\/([^/]+)\/turns$/.exec(path);
+        if (method === "GET" && turnsMatch) return Response.json({ data: finishedRuns.has(turnsMatch[1]) ? [{ id: "turn-" + turnsMatch[1], status: "completed" }] : [], has_more: false });
+        const invocationsMatch = /^\/v1\/agents\/automations\/(standing-\d+)\/invocations$/.exec(path);
+        if (method === "GET" && invocationsMatch) return Response.json({ data: deliveredTo.has(invocationsMatch[1]) ? [{ id: "delivery-" + invocationsMatch[1],
+          automation_id: invocationsMatch[1], status: "completed", created_at: 1796518800, scheduled_at: 1796518800, session_id: deliveredTo.get(invocationsMatch[1]), source: { type: "automation" } }] : [], has_more: false });
         const routine = () => ({
           id: "native-routine", type: "once", name: "Synthetic scheduled review", status: routineStatus,
           target: { type: "existing_session", session_id: sessions[0].id, instructions: "Review the outcome" },
@@ -276,7 +283,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         if (method === "POST" && path === "/v1/agents/automations") {
           expect(body.type).toBe("periodic");
           expect(body.target.type).toBe("existing_session");
-          expect(body.target.instructions).toMatch(body.name === "Learning review" ? /decisions whose expected result is now due/ : /unresolved commitments/);
+          expect(body.target.instructions).toMatch(body.name === "Learning review" ? /decisions whose expected result is now due/ : /asked of the owner once/);
           expect(body.target.instructions).not.toContain("subagents");
           const auto = { ...body, id: "standing-" + (++standingCreated), status: "active" };
           standing.set(auto.id, auto);
@@ -287,6 +294,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           const auto = standing.get(standingMatch[1]);
           if (!auto) return Response.json({error:{message:"not found"}},{status:404});
           if (method === "POST" && standingMatch[2]) auto.status = standingMatch[2] === "pause" ? "paused" : "active";
+          if (method === "POST" && !standingMatch[2]) Object.assign(auto, body);
           if (method === "DELETE") { standing.delete(auto.id); return Response.json({ id: auto.id, deleted: true }); }
           return Response.json(auto);
         }
@@ -313,8 +321,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         });
         if (path.startsWith("/v1/agents/sessions/")) {
           const session = sessions.find(s => s.id === path.split("/").at(-1));
-          if (!session) throw Error("Unknown fixture session");
+          if (!session) throw Error("Unknown fixture session " + method + " " + path);
           if (method === "POST") Object.assign(session.agent, body.agent);
+          if (method === "POST" && body.metadata) session.metadata = body.metadata;
           return Response.json(session);
         }
         if (isSavedAgentRead(path, method)) return Response.json({ model: "fixture-model", tools: [businessTool] });
@@ -503,6 +512,31 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       .toEqual(["Learning review", "Standing responsibilities"]);
     expect((await workforce.changeState(principal, ids[1], "active")).work_session_id).toBe(successor.id);
     expect(sessions).toHaveLength(beforeDelegationTransition + 1);
+    // Each finished run hands over to a fresh idle session; the routines move with it.
+    const run = successor.id;
+    const runRoutines = [...standing.values()].filter(auto => auto.target.session_id === run);
+    await expect(workforce.renewStandingWork(run)).resolves.toBe(true);
+    expect(sessions).toHaveLength(beforeDelegationTransition + 1); // nothing has run yet
+    finishedRuns.add(run);
+    deliveredTo.set(runRoutines.find(auto => auto.name === "Standing responsibilities")!.id, run);
+    await expect(workforce.renewStandingWork(run)).resolves.toBe(true);
+    expect(sessions).toHaveLength(beforeDelegationTransition + 2);
+    const fresh = sessions.at(-1)!;
+    expect(fresh.metadata).toMatchObject({ kind: "work", title: "Ongoing work", aicafe_predecessor: run });
+    expect(inputs.get(fresh.id)).toBeUndefined(); // created idle: no turn until the next job
+    expect([...standing.values()].filter(auto => auto.target.session_id === fresh.id).map(auto => auto.id).sort())
+      .toEqual(runRoutines.map(auto => auto.id).sort());
+    expect([...standing.values()].some(auto => auto.target.session_id === run)).toBe(false);
+    expect([...standing.values()].filter(auto => auto.name === "Standing responsibilities" && auto.target.session_id === fresh.id)
+      .map(auto => auto.target.instructions)).toEqual([expect.stringMatching(/asked of the owner once/)]);
+    expect(sessions.find(s => s.id === run)!.metadata.title).toBe("Standing responsibilities");
+    // Activation keeps the moved standing routines: no duplicate, no recreation.
+    const routineCount = standing.size;
+    expect((await workforce.changeState(principal, ids[1], "active")).work_session_id).toBe(fresh.id);
+    expect(standing.size).toBe(routineCount);
+    // A repeated idle event from the finished run changes nothing more.
+    await expect(workforce.renewStandingWork(run)).resolves.toBe(true);
+    expect(sessions).toHaveLength(beforeDelegationTransition + 2);
   });
 
   it("shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating", async () => {

@@ -16707,6 +16707,281 @@
           "after": "a3c778c8a2879505c25daee89a7f8702906facf479aa13c24ccf71ce33ce2d45"
         }
       ]
+    },
+    {
+      "id": "fresh-work-session-per-run-dec12-runs",
+      "title": "Each finished work run hands over to a fresh, idle work session; routines move to it with the native automation update",
+      "owner": "application",
+      "necessity": "Production token inventory, Dec 11–12: background work was 66% of input tokens. Leo's single standing session had reached 1.34M tokens of history, 87–89% old Toast results, so every routine run and colleague message re-read earlier runs (20–90k tokens per step after native compaction; a 6.3M-token run).",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "managed-scheduling-and-recovery"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI automations update (existing_session target)",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/automations",
+          "result": "Adopted: automations.update replaces the target, so each routine moves to the next session natively (verified live on a disposable session)."
+        },
+        {
+          "name": "OpenAI automations new_session target",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/automations",
+          "result": "Not adopted: a provider-created session lacks the app's signed per-session MCP scope, receipt and creation-time working context, so the business MCP would refuse it; renewal keeps the single existing authorization path."
+        },
+        {
+          "name": "Native automatic compaction",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/errors",
+          "result": "Kept; it exposes no threshold or manual trigger and still carried mostly old Toast data, so it does not remove the carried history."
+        }
+      ],
+      "ownership": "Application: Workforce.renewStandingWork, called from the existing agent.session.idle lifecycle handler; colleague messages to a retired work session follow the employee's current one. AI adapter: ManagedAgents.moveRoutine. Business: WorkforceStore.moveRoutineReceipt re-keys the standing routine receipt to the new session.",
+      "replacementImpact": "Replaces carrying every run in one long-lived work session. Activation-time recreation still works, but a moved standing routine is now recognized by its re-keyed receipt instead of being duplicated. The finished session stays as readable, retitled history.",
+      "authorization": "Owner's message of Dec 12: 'Can you go ahead and fix all these issues?' after agreeing to a fresh session for each routine run.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Disposable PostgreSQL: no renewal before a run; after a run, a fresh idle session with the predecessor recorded, routines moved with current wording, old session retitled, activation neither duplicates nor recreates, repeated idle is a no-op. 45/45 pass."
+        }
+      ],
+      "changes": [
+        {
+          "id": "native-capability-candidate:src/ai/managed-agents.ts",
+          "before": "218c39e24df1dc16816bd4016185b0c60641dbe7a7db1bf63addaa81ae331310",
+          "after": "3fba4461d9b0f1df60c4280be793bf45f360dda919749c4829215efeb0a2378e"
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "1548a5342dc26376238db42faea414a844b93dbe9264ec04f0afcb198dcd252c",
+          "after": "c49d90aa6c5d9d8ece294fff9fecbebf835d3b753977ff6bd59f75dbf96d5c62"
+        },
+        {
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "260d5d5483c7d6c9157bfe9638f88e58ca7bd8531e33e04fd35be6d08cb0f56e",
+          "after": "6f4aada247bf57bf711fd98f2f05ac5b679ac08b8634a8de73bb7abd2b32cd9c"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "2662e5fe416b97adeec9588131ecf07a3a33558beab192616145bd3de45d1c49",
+          "after": "0a1518d35162d2fd08caf5b6036e75f0f952ca2b113ae1bce3a2e73d431d65d8"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "62c23cdf8b8024bba527dd04b4a7c8ab822b2310b239996b2acdb05a696849f6",
+          "after": "7c45fe6a31382f8c73dc1730e535ed8fefa79773604153b3b8c7b80c85b581c3"
+        }
+      ]
+    },
+    {
+      "id": "toast-result-once-dec12-runs",
+      "title": "Live Toast reads return the provider result once, as text, with no structuredContent copy or output schema",
+      "owner": "business",
+      "necessity": "Production trace, Dec 12: each Toast result carried the payload twice (text plus structuredContent), and the stored result kept structuredContent null, so the copy only doubled transport. Pages over about 65,535 characters were cut off and re-read. The PR #104 output schema produced no programmatic tool calling in live runs.",
+      "capabilities": [
+        "business-mcp"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "MCP tool result content (text)",
+          "reference": "https://modelcontextprotocol.io/specification/2025-06-18/server/tools#tool-result",
+          "result": "Adopted: unstructured text content is the native result form; structuredContent and outputSchema are optional and are removed here."
+        }
+      ],
+      "ownership": "Business MCP: reply/result no longer take a structured flag; Toast tool descriptions state the observed result size limit.",
+      "replacementImpact": "Reverts the PR #104 output schema on Toast tools; toast payloads and pagination fields are unchanged inside the text.",
+      "authorization": "Owner's message of Dec 12: 'I don't understand why toast data carries twice.' followed by 'Can you go ahead and fix all these issues?'",
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Wire results contain text only, no structuredContent; bulk pages parse from text with continuation intact; descriptions state the cut-off. 5/5 pass."
+        }
+      ],
+      "changes": [
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "08fb8cca2b4ae8ae1b2b18b177c18aadb4ea27076a7144a671d7e82ed702b5f7",
+          "after": "62c11df25f7fc5df3b5768ff740acc6b622b57ffc6723c9e3c4c0af39a05e807"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-issue-21-token-usage-findings-dec8-md-architecture-proposal-dec12-runs",
+      "title": "Supporting change for the per-run work session and single-copy Toast results: docs/issue-21-token-usage-findings-dec8.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests and docs for the per-run work session, single-copy Toast results and standing routine wording; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "docs/issue-21-token-usage-findings-dec8.md",
+          "observation": "Part of the per-run work session and single-copy Toast change."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/issue-21-token-usage-findings-dec8.md",
+          "before": "e83323861a4476297aef16a3b14280046db513cacd43075ef2afc8254c5cec08",
+          "after": "3b43aa64c6d58040cce5a1e7df5ec38bc733073f19019a5ed6d8d6a9126ba790"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-issue-21-token-usage-findings-dec8-md-artifact-dec12-runs",
+      "title": "Supporting change for the per-run work session and single-copy Toast results: docs/issue-21-token-usage-findings-dec8.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests and docs for the per-run work session, single-copy Toast results and standing routine wording; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "docs/issue-21-token-usage-findings-dec8.md",
+          "observation": "Part of the per-run work session and single-copy Toast change."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:docs/issue-21-token-usage-findings-dec8.md",
+          "before": "e83323861a4476297aef16a3b14280046db513cacd43075ef2afc8254c5cec08",
+          "after": "3b43aa64c6d58040cce5a1e7df5ec38bc733073f19019a5ed6d8d6a9126ba790"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-ai-managed-agents-ts-artifact-dec12-runs",
+      "title": "Supporting change for the per-run work session and single-copy Toast results: src/ai/managed-agents.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests and docs for the per-run work session, single-copy Toast results and standing routine wording; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "Part of the per-run work session and single-copy Toast change."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "0dca21b47d2785fa8b684652338f10f7d0a140a9690d1b29bc617b9b3397da47",
+          "after": "695887d0f307e454cb5fa20d0270ce68401f48fbbd3934d574a2f8c5296a52f0"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-managed-lifecycle-ts-artifact-dec12-runs",
+      "title": "Supporting change for the per-run work session and single-copy Toast results: src/application/managed-lifecycle.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests and docs for the per-run work session, single-copy Toast results and standing routine wording; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/application/managed-lifecycle.ts",
+          "observation": "Part of the per-run work session and single-copy Toast change."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/managed-lifecycle.ts",
+          "before": "dc9d471d5f80d57e3ee9a5696f2dd2149e315af19012913591f03e84f7cecc7a",
+          "after": "65378f5d6aefbe7514de6a2d22a4cd49337f7e0017289b2cda8a4a520e59322c"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-workforce-ts-artifact-dec12-runs",
+      "title": "Supporting change for the per-run work session and single-copy Toast results: src/application/workforce.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests and docs for the per-run work session, single-copy Toast results and standing routine wording; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Part of the per-run work session and single-copy Toast change."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "be15c633298f6a3c9029eab36f3df2af8722e268216799f4896dfb4f7fca6731",
+          "after": "c2d25abf47490138ff49ee39ab4239fdb895642f5925e073f7e22b40481afa9f"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-business-business-records-test-ts-artifact-dec12-runs",
+      "title": "Supporting change for the per-run work session and single-copy Toast results: src/business/business-records.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests and docs for the per-run work session, single-copy Toast results and standing routine wording; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Part of the per-run work session and single-copy Toast change."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "c4fcea7ca73e4a5d7b0629570413c95463d7244a238ab03c3c86e197d5d8e6e4",
+          "after": "a61e96107fa312f2d07dbb27d004f0f0f9575f55c0d64f3a94b1c7049de544d4"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-business-workforce-store-ts-artifact-dec12-runs",
+      "title": "Supporting change for the per-run work session and single-copy Toast results: src/business/workforce-store.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests and docs for the per-run work session, single-copy Toast results and standing routine wording; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/business/workforce-store.ts",
+          "observation": "Part of the per-run work session and single-copy Toast change."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "b841687ba71dd5f88b183cda30415d61d196f2e443fceb47d1b89c9fd1fd7489",
+          "after": "b9bf662870a6517f24758991dc5f540e6b92e8946e9f220f8c5dbc113ec4dbf6"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-integration-business-mcp-test-ts-artifact-dec12-runs",
+      "title": "Supporting change for the per-run work session and single-copy Toast results: src/integration/business-mcp.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests and docs for the per-run work session, single-copy Toast results and standing routine wording; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Part of the per-run work session and single-copy Toast change."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "0e0931bcf55152298aed83626bc440cd9969992e5f76f138a21f3d6c786b1a21",
+          "after": "b1c1474a69082823c7cb4d1c0eb3b8497f32ade49435fbffb80dd3ae602ede33"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-integration-business-mcp-ts-artifact-dec12-runs",
+      "title": "Supporting change for the per-run work session and single-copy Toast results: src/integration/business-mcp.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Code, tests and docs for the per-run work session, single-copy Toast results and standing routine wording; no runtime dependency, authority, service, protocol or public contract change of its own.",
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "Part of the per-run work session and single-copy Toast change."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "39552e3f3d78b8b6534402213be4f2914131e1e8f7bee468570920f4b0088816",
+          "after": "035961da8fa4342b809164048f07535cbb2599e327ece9071b671f8879138af9"
+        }
+      ]
     }
   ]
 }

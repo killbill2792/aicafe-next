@@ -32,6 +32,8 @@ export async function managedLifecycleRequest(request: Request, source: string) 
         settled = await workforce.reconcileHostedTask(event.data.id);
         if (settled && event.type === "agent.session.action_required") settled = await workforce.reconcileRoutineAction(event.data.id);
         if (settled && event.type === "agent.session.idle") settled = await workforce.reconcileColleagueMessages({targetSessionId:event.data.id});
+        // After any message delivery above (which makes the session busy again), a settled run hands over.
+        if (settled && event.type === "agent.session.idle") settled = await workforce.renewStandingWork(event.data.id);
       }
     } else {
       // Vercel Cron makes an authenticated GET. PGMQ leases and acknowledges

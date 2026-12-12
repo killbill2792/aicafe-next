@@ -23,6 +23,20 @@ Why programmatic tool calling did not absorb those loops: it is enabled by defau
 
 Open, not changed here: standing routines run in `existing_session`. OpenAI documents `new_session` for independent work and `existing_session` for follow-up that needs previous findings ([automations](https://developers.openai.com/api/docs/guides/agents-api/sessions/automations)). Recall now comes from memory, cafe knowledge and the auto-loaded working context, so a fresh session per independent run would start each run at the floor instead of 35k–204k per step. That changes owner-request, colleague-reply and pause lifecycles wired to the standing session and needs its own change and live test.
 
+### After PR #104: what a work run actually re-read, and the change that follows
+
+- PR #104 cut Leo's "this week vs last" from 2.11M input tokens (98 steps) to 0.50M (24 steps). Live runs showed no code-composed reads, so the outputSchema did not cause programmatic tool calling.
+- Since 6am PT Dec 11, background work turns were 66% of input tokens (36.7M), and owner conversations 34%.
+- Leo's 6.3M-token turn (Dec 11, 9:02am PT) came from his own 6:30 follow-up. He checked Toast cash 10 times for one $4 open check and a −$18.84 difference that only a drawer count can settle, ran about 30 Gmail/Drive searches for one tea cost, and ran 13 empty history searches. Luna's and Maya's messages were folded into that same run.
+- His single standing session had reached 1.34M tokens of history: 87–89% old Toast results, and under 1% his own messages. Those conclusions were already saved to shared knowledge and his notes. Native compaction kept each step at 20–90k tokens, but what survived compaction was mostly old Toast data.
+
+Change (one PR):
+
+1. **A fresh work session after every finished run.** When a work session goes idle after a run, `renewStandingWork` creates the employee's next work session idle, with no turn. It moves the session's routines there with the native `automations.update` (`moveRoutine`), and moves the standing receipt to the new session. Each later routine run or colleague message then starts with only the working context loaded at session creation (shared knowledge, notes, role), not earlier runs. The finished session keeps its history and is retitled after what started it ("Standing responsibilities", "Request from Luna"), so each run is listed and readable on its own.
+   - Why not the automation's native `new_session` target: the business MCP admits only sessions the app created, with a signed per-session scope and receipt, and loads the working context into instructions at creation. A provider-created session would have neither. Renewing through the existing receipt path keeps one authorization path, and the routine stays native.
+2. **Toast results reach the model once.** Toast results now return text only. The structuredContent copy and outputSchema are removed, because the stored result kept `structuredContent: null` and only the text reached the model. Each tool now says a result is cut off after about 65,000 characters, so the agent can choose a page size or date range that arrives whole.
+3. **No recheck sweeps.** The standing routine wording and the successor start text no longer ask the agent to "identify unfinished responsibilities" and "verify previously completed effects". Anything only a person can settle is asked of the owner once and then rests with them. Moved standing routines carry the current wording.
+
 ### Cards: why render_spec failed and present was the fallback (fixed on PR #104)
 
 - Leo's standing session: the first `render_spec` card succeeded; every later one failed with the generic business-service error, and the agent fell back to `present` (15 of 17 `present` calls were in standing sessions).
