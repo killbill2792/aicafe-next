@@ -41,8 +41,27 @@ Change (one PR):
 
 - The handover works live. Leo's finished session handed over to a fresh idle session, and his routines moved. A used-up one-time follow-up stayed behind: OpenAI refuses to update it with a 409, which PR #106 handles.
 - His first run in the fresh session still used 1.33M input tokens over 34 model steps.
-- **Correction: the 65 KB size is the saved copy, not what the model reads.** The stored items for his `ordersBulk` reads are 65,541–65,554 characters. [docs/toast-live-pagination-investigation.md](toast-live-pagination-investigation.md) already showed (Dec 7, live, against an independent oracle) that the model processes the full page even though the saved copy is shortened. It concludes: do not use saved-trace truncation as a reason to shrink provider pages. The earlier statements in this document that agents "see a third of a page" were wrong. The page-shrinking change proposed after this run was withdrawn, as was the PR #105 tool-description line telling agents to keep results under 65,000 characters. Why page 1 was read three times is not established.
+- **Correction (superseded by the Dec 12 live tests below):** the page-shrinking change and the #105 description line were withdrawn, which remains right, but for a different reason than first given. Direct reads are cut; complete pages are read through generated code, which the agent already uses for totals.
 - **A misleading tool error.** When a colleague message hit a busy lock, `message_coworker` answered "awaiting authorization". Leo read that as needing the owner and sent the owner a card instead of retrying. It now says the sender or colleague is mid-update and that resending with the same request ID is safe.
+
+### Dec 12 live tests: what the model actually sees from a Toast page
+
+Three live tests on Leo, Dec 12, settle the 65 KB question. Each was traced item by item with a read-only probe.
+
+- **Direct reads are cut in the middle.** OpenAI keeps the first and last ~32,000 characters of an oversized MCP result and replaces the rest with a marker ("…999489 chars truncated…"). Oversized results are stored nested inside two more result envelopes, so every quote is escaped repeatedly and a ~200KB page becomes ~1M characters. Our server sends one envelope; small results (a restaurant, an empty refunds list) show one envelope. Asked for orders 41–50 of a 100-order page with code forbidden, Leo answered: "the output was truncated before orders 41–50." His earlier "100 orders, looked complete" answer was inferred from the first and last orders, not read.
+- **Code reads are complete, and the agent already uses them.** Asked naturally for Dec 10 net sales, checks and average ticket, Leo read page 1 once directly (to see its shape), then read pages 1–3 together from generated code (Programmatic Tool Calling, on by default). The answer was exact and matched a second run: 244 orders, 243 paid checks, $2,696.42, $11.10. The turn used 147k input tokens. The same question with an explicit "read the pages in code" used 218k. So this is the earlier investigation's result, made precise: complete pages are read through code, not through direct calls.
+- **No connector change for page size.** Shrinking pages would push every order through the model's context; code reading keeps raw orders out of it. Pagination stays the single native path.
+- **Leo's 1.33M run was detours, not pages.** 34 model steps: a colleague message to a mistyped employee ID failed with "This employee's grant is inactive" (now "No employee has this ID."), a busy lock answered "awaiting authorization" (fixed in #107), then four history searches, a routine list, a new recheck routine and an owner card. Each step re-reads the run's context (instructions, tools and earlier items).
+
+### Dec 12: what a relayed question costs, and why
+
+Direct questions to an employee now cost 120k–220k input tokens. Questions the owner routes through Luna to a colleague cost 650k–840k. Traced (Luna, "average ticket from Leo"):
+
+- Turn 1 (370k): list colleagues, message Leo, a history search, then **create a routine to check whether Leo replied**.
+- That recheck routine ran on its own session (285k): history and notes searches looking for the reply.
+- Turn 2 (469k), started by Leo's reply arriving: delete the recheck routine, list routines (an 11k-character result), then answer.
+
+Leo's reply already returns to Luna's session as a new message and starts her next turn, but `message_coworker` told only the replier where a reply goes, not the sender. Its description now also says the reply arrives in the sender's session and needs no scheduled check.
 
 ### Cards: why render_spec failed and present was the fallback (fixed on PR #104)
 
@@ -53,7 +72,7 @@ Change (one PR):
 ### Toast pages: pagination works; saved copies of large pages are shortened
 
 - Pages advance (1, 2, 3 seen), so the earlier pagination fix holds.
-- Large results (menus, ordersBulk at 100 orders, about 200KB of Toast data) have their saved copy shortened to about 65,535 characters, with `structuredContent` null. The live model still processes the full page ([earlier live evidence](toast-live-pagination-investigation.md)). The agent re-reads the same day and page (Dec 4 about 8 times), and that re-reading is a repeat-cost loop whose cause is not established.
+- Large results (menus, ordersBulk at 100 orders, about 200KB of Toast data) have their saved copy shortened to about 65,535 characters, with `structuredContent` null. Direct reads show the model the same cut copy; reads from generated code get the full page (see the Dec 12 live tests above). The agent re-reads the same day and page (Dec 4 about 8 times), and that re-reading is a repeat-cost loop whose cause is not established.
 - Our result carries the Toast data twice (text plus structuredContent), so a 200KB page becomes about 406KB.
 - Some calls failed because `page` and `pageSize` were sent as strings.
 - Next step: after the outputSchema change is live, re-run a week-of-orders question and inspect stored results before changing result size or page size.

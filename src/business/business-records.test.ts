@@ -1664,7 +1664,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       return payload+"."+signature;
     };
     const bound = (await workforce.tools(token,binding("conversation",owner.userId,openRequestId)))!;
-    await expect(bound.messageCoworker(colleague,requestId,"Check stock",undefined,"now")).rejects.toThrow("inactive");
+    await expect(bound.messageCoworker(colleague,requestId,"Check stock",undefined,"now")).rejects.toThrow("No employee has this ID.");
     await store.lock(requester, async (connection) => {
       const legacyRequest = { businessId, kind: "peer" as const, requesterId: requester, id: requestId };
       await store.reserveRequest(connection, legacyRequest, colleague, "legacy-receipt");
