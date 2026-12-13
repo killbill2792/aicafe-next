@@ -18949,6 +18949,396 @@
           "after": "61ce6948a494ae17721674172a765836e390459c4f9242cb4860020f47525d67"
         }
       ]
+    },
+    {
+      "id": "cafe-images-dec13",
+      "title": "Café pictures: one create_image tool over OpenAI's image API, shown to the owner as a chat card",
+      "owner": "application",
+      "necessity": "The owner asked employees to make Instagram pictures from the café's own photos or, without photos, from a campaign idea, and to revise them on request. The owner enabled the gpt-image-2.6 models for this.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "conversation-presentation",
+        "business-auth-data-storage-sync"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Agents API hosted tools",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api",
+          "result": "Rejected: the installed SDK's agent tool kinds are function, tool search, programmatic tool calling, MCP, web search, computer use, automations, memory and history; image generation is a Responses API tool only."
+        },
+        {
+          "name": "OpenAI Image API generate and edit",
+          "reference": "https://developers.openai.com/api/docs/guides/image-generation",
+          "result": "Used: generate without references; edit with the owner's attached photos or the earlier image for a revision."
+        },
+        {
+          "name": "OpenAI session artifacts",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/environments/files#openai-hosted-artifacts",
+          "result": "Rejected: artifacts are published only from a hosted execution environment; chats without the hosted computer have none, and the API offers no artifact upload."
+        },
+        {
+          "name": "Assistant UI toolkit tool renderer",
+          "reference": "https://www.assistant-ui.com/docs/guides/tool-ui",
+          "result": "Used: create_image renders as a standalone card in the existing toolkit, like send_email."
+        }
+      ],
+      "ownership": "cafe_images table, create_image MCP tool, ManagedAgents.createImage, owner image route, image card.",
+      "replacementImpact": "New capability; no earlier image path exists to remove. The staff note in message_coworker is edited in place.",
+      "authorization": "Owner's Dec 13 request: create Instagram posts with the enabled gpt-image-2.6 models; owner photos as references; owner edits.",
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "create_image is listed and passes its arguments with defaults; the staff note asks for short texts without naming colleagues."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Pictures are kept per café with the image a revision changed; another café cannot read them."
+        }
+      ],
+      "changes": [
+        {
+          "id": "external-interface:presentation:@assistant-ui/react",
+          "before": "b94af17295c2cb8609f760744af8997c1bf9497c3938d5b25cc201347d12b48c",
+          "after": "0560a17105cae492f20f7c2ef9c6984f5e0cb600626904a072a7f0a6f316534d"
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "c49d90aa6c5d9d8ece294fff9fecbebf835d3b753977ff6bd59f75dbf96d5c62",
+          "after": "c5aa3ea41b6833e7497b8aed1a7ccbc192d8743ead6c8785849ca7d0130fb7b3"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "4681d3d4b02f887859d9445ef2059b852b9aa951db3db1207df5ec5a74e7e530",
+          "after": "fe7cb99ec8b2409919ca12069fd8b15dc7cd570b15a520d6dd2ef7856fd9c2c1"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "064da444c69f878ed349459a4e60e6e8f9c5d8f5f084d420be8af65c90b489e3",
+          "after": "5b39f3aa34d84108b0ceb9cf8595c633a2f8963f82214348f61390be4779f28d"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "c0dc9ef8aac8afb0181f9b1aac56579db04827429bd86fb3d0436a690aadd34d",
+          "after": "7ef5dd5d338094a646717e13ddf66d0d4b6d6be8c8410f3fe23e0c346de5a8df"
+        },
+        {
+          "id": "transport:src/presentation/rich.tsx",
+          "before": null,
+          "after": "772ea8e7f1ebe34150b57e1a324bf77ee43c71e14737a6fac219b33be00fdc2d"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-ai-managed-agents-ts-artifact-dec13-images",
+      "title": "Café pictures and staff text note: src/ai/managed-agents.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the café pictures capability recorded as cafe-images-dec13 (and the staff note edited in place). No new runtime dependency, authority, service or protocol of its own.",
+      "changes": [
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "695887d0f307e454cb5fa20d0270ce68401f48fbbd3934d574a2f8c5296a52f0",
+          "after": "3e7a2baf6326169fa970cb8647128c589e6b5b3dbdc49ddbc776c0956906c113"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "create_image is listed and called with its defaults; the staff note asks for short texts without naming colleagues."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Café pictures are kept per café with the image a revision changed."
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-workforce-http-ts-artifact-dec13-images",
+      "title": "Café pictures and staff text note: src/application/workforce-http.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the café pictures capability recorded as cafe-images-dec13 (and the staff note edited in place). No new runtime dependency, authority, service or protocol of its own.",
+      "changes": [
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "3d47928c075b63e6943296e06157625c416a5f962d44be0b4fbf8daa8c8a41fb",
+          "after": "c02ea40968ddc68c4e3a1a5ff9ce4b2e7d40c617cc19ae2356f98143fa818942"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "create_image is listed and called with its defaults; the staff note asks for short texts without naming colleagues."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Café pictures are kept per café with the image a revision changed."
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-workforce-ts-artifact-dec13-images",
+      "title": "Café pictures and staff text note: src/application/workforce.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the café pictures capability recorded as cafe-images-dec13 (and the staff note edited in place). No new runtime dependency, authority, service or protocol of its own.",
+      "changes": [
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "ba5180cbd9e8fda0a0925a5e569c3608abca09c3c383959d3747465e32763246",
+          "after": "ed81290c262d1a57805c82c6d23dd04ea869b1a987d881fa767576888339e939"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "create_image is listed and called with its defaults; the staff note asks for short texts without naming colleagues."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Café pictures are kept per café with the image a revision changed."
+        }
+      ]
+    },
+    {
+      "id": "nm-src-business-business-records-test-ts-artifact-dec13-images",
+      "title": "Café pictures and staff text note: src/business/business-records.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the café pictures capability recorded as cafe-images-dec13 (and the staff note edited in place). No new runtime dependency, authority, service or protocol of its own.",
+      "changes": [
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "895917add3418aa7c85e0cbf07be5abecc09e55202b92323d956d134ff59ab06",
+          "after": "489953509c919392cd303f37e2216cc45cb1d6b2efec5aac531c328998e04266"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "create_image is listed and called with its defaults; the staff note asks for short texts without naming colleagues."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Café pictures are kept per café with the image a revision changed."
+        }
+      ]
+    },
+    {
+      "id": "nm-src-business-workforce-store-ts-artifact-dec13-images",
+      "title": "Café pictures and staff text note: src/business/workforce-store.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the café pictures capability recorded as cafe-images-dec13 (and the staff note edited in place). No new runtime dependency, authority, service or protocol of its own.",
+      "changes": [
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "9edb748c5983713f4841a5fba1476d355db45529dbe914d00c3b0315ace5b39c",
+          "after": "d5c69bcfeaac5cf647e272dfa68304e9b2c3a1b6a560fd445e7eb2f5701896e6"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "create_image is listed and called with its defaults; the staff note asks for short texts without naming colleagues."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Café pictures are kept per café with the image a revision changed."
+        }
+      ]
+    },
+    {
+      "id": "nm-src-integration-business-mcp-test-ts-artifact-dec13-images",
+      "title": "Café pictures and staff text note: src/integration/business-mcp.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the café pictures capability recorded as cafe-images-dec13 (and the staff note edited in place). No new runtime dependency, authority, service or protocol of its own.",
+      "changes": [
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "5324f6ab0a4e6746fe17ddef15949c5713d02f49fb33057388d2fcb4c63da9d2",
+          "after": "d6e049c5021f822fc27ac3d95b5008405fd06154123d7792c931fee98d8bc0dd"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "create_image is listed and called with its defaults; the staff note asks for short texts without naming colleagues."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Café pictures are kept per café with the image a revision changed."
+        }
+      ]
+    },
+    {
+      "id": "nm-src-integration-business-mcp-ts-artifact-dec13-images",
+      "title": "Café pictures and staff text note: src/integration/business-mcp.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the café pictures capability recorded as cafe-images-dec13 (and the staff note edited in place). No new runtime dependency, authority, service or protocol of its own.",
+      "changes": [
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "7a511c56ea7dcbbad818c59acc7ac7b05e7195e9dcc9396f9cd48d9e7c186d15",
+          "after": "2694aa68a3ae4622d96b5219b5cd3612b61737014cb3618434d7eeee500b280d"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "create_image is listed and called with its defaults; the staff note asks for short texts without naming colleagues."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Café pictures are kept per café with the image a revision changed."
+        }
+      ]
+    },
+    {
+      "id": "nm-src-presentation-design-system-css-artifact-dec13-images",
+      "title": "Café pictures and staff text note: src/presentation/design/system.css",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the café pictures capability recorded as cafe-images-dec13 (and the staff note edited in place). No new runtime dependency, authority, service or protocol of its own.",
+      "changes": [
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "adf559f1901a9ca9ef4057df55ac5d79164b27c58c83f4f166f5b7a42fb2ad46",
+          "after": "27cc998935450d7021ed5da5e8f155c716540fc1c06b0837072fc2838bef8a84"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "create_image is listed and called with its defaults; the staff note asks for short texts without naming colleagues."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Café pictures are kept per café with the image a revision changed."
+        }
+      ]
+    },
+    {
+      "id": "nm-src-presentation-rich-tsx-artifact-dec13-images",
+      "title": "Café pictures and staff text note: src/presentation/rich.tsx",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the café pictures capability recorded as cafe-images-dec13 (and the staff note edited in place). No new runtime dependency, authority, service or protocol of its own.",
+      "changes": [
+        {
+          "id": "artifact:src/presentation/rich.tsx",
+          "before": "13d70aa261dcdd910a3faa9e7a6514c768af6ca9febbb3d2d92617a759105155",
+          "after": "234ec1ead4a2481b4dc7c5bb539b17a296f3c94a8be5490a5434bf5f459cde20"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "create_image is listed and called with its defaults; the staff note asks for short texts without naming colleagues."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Café pictures are kept per café with the image a revision changed."
+        }
+      ]
+    },
+    {
+      "id": "nm-src-presentation-tool-labels-ts-artifact-dec13-images",
+      "title": "Café pictures and staff text note: src/presentation/tool-labels.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the café pictures capability recorded as cafe-images-dec13 (and the staff note edited in place). No new runtime dependency, authority, service or protocol of its own.",
+      "changes": [
+        {
+          "id": "artifact:src/presentation/tool-labels.ts",
+          "before": "933a8650bcb0540b563d9baf5a821c08f0bded22032786154c026ea61cfbb6a9",
+          "after": "85edc0215d567eff8112f9da3d92619aab1fbd421b3c603a1bc3faac36a4e320"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "create_image is listed and called with its defaults; the staff note asks for short texts without naming colleagues."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Café pictures are kept per café with the image a revision changed."
+        }
+      ]
+    },
+    {
+      "id": "nm-supabase-migrations-20261216000000_cafe_images-sql-artifact-dec13-images",
+      "title": "Café pictures and staff text note: supabase/migrations/20261216000000_cafe_images.sql",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the café pictures capability recorded as cafe-images-dec13 (and the staff note edited in place). No new runtime dependency, authority, service or protocol of its own.",
+      "changes": [
+        {
+          "id": "artifact:supabase/migrations/20261216000000_cafe_images.sql",
+          "before": null,
+          "after": "0d60511e0d78c51d27ba8e08c7ce075b75a86acff124b5c2f7ef59be747eb8f7"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "create_image is listed and called with its defaults; the staff note asks for short texts without naming colleagues."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Café pictures are kept per café with the image a revision changed."
+        }
+      ]
+    },
+    {
+      "id": "nm-supabase-migrations-20261216000000_cafe_images-sql-service-or-data-config-dec13-images",
+      "title": "Café pictures and staff text note: supabase/migrations/20261216000000_cafe_images.sql",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the café pictures capability recorded as cafe-images-dec13 (and the staff note edited in place). No new runtime dependency, authority, service or protocol of its own.",
+      "changes": [
+        {
+          "id": "service-or-data-config:supabase/migrations/20261216000000_cafe_images.sql",
+          "before": null,
+          "after": "0d60511e0d78c51d27ba8e08c7ce075b75a86acff124b5c2f7ef59be747eb8f7"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "create_image is listed and called with its defaults; the staff note asks for short texts without naming colleagues."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Café pictures are kept per café with the image a revision changed."
+        }
+      ]
+    },
+    {
+      "id": "nm-src-presentation-design-system-css-unclassified-artifact-dec13-images",
+      "title": "Café pictures and staff text note: src/presentation/design/system.css",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the café pictures capability recorded as cafe-images-dec13 (and the staff note edited in place). No new runtime dependency, authority, service or protocol of its own.",
+      "changes": [
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "61ce6948a494ae17721674172a765836e390459c4f9242cb4860020f47525d67",
+          "after": "e65245a3565e5de7bf6088d3a5298dbb18234d664770596b8bb342a69d235b7e"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "create_image is listed and called with its defaults; the staff note asks for short texts without naming colleagues."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Café pictures are kept per café with the image a revision changed."
+        }
+      ]
     }
   ]
 }

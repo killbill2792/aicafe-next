@@ -38,6 +38,7 @@ describe("business MCP over the official HTTP transport", () => {
       },
       query, profile,
       coworkers: async () => [], messageCoworker: async () => ({ status: "delivered" }),
+      createImage: vi.fn(async () => ({ imageId: "00000000-0000-4000-8000-0000000000aa", shownToOwner: true })),
     } satisfies EmployeeTools & { query: typeof query };
     const client = new Client({ name: "workforce-test", version: "1.0.0" });
     const transport = new StreamableHTTPClientTransport(new URL("https://fixture.test/mcp"), {
@@ -55,6 +56,12 @@ describe("business MCP over the official HTTP transport", () => {
       expect(listed.map(({ name }) => name)).not.toContain("query_business");
       // A reply returns to the sender on its own; the sender is told so and schedules no check for it.
       expect(listed.find(({ name }) => name === "message_coworker")!.description).toContain("needs no scheduled check");
+      // A staff member gets a short text about what is needed, never the team's internal work.
+      expect(listed.find(({ name }) => name === "message_coworker")!.description).toContain("without naming colleagues");
+      // Pictures go through one tool that builds on the owner's photos or an earlier image.
+      const pictured = await client.callTool({ name: "create_image", arguments: { description: "Adeni tea on the shared table", usePhotos: true } });
+      expect(JSON.stringify(pictured.content)).toContain("00000000-0000-4000-8000-0000000000aa");
+      expect(tools.createImage).toHaveBeenCalledWith({ description: "Adeni tea on the shared table", size: "1024x1024", usePhotos: true });
       // The partial-read notice lives in large results themselves, not in tool descriptions.
       expect(listed.find(({ name }) => name === "toast_orders_v2_ordersbulk")!.description!).not.toContain("read the pages from a program");
       await expect(client.callTool({

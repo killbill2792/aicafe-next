@@ -89,6 +89,7 @@ type WorkReceipt = {
 };
 export type MessageStatus = "queued" | "submitted" | "delivered" | "rejected" | "uncertain";
 export type StaffMessage = { id: string; author: "staff" | "manager"; body: string; employee_session_id: string | null; created_at: string };
+export type CafeImage = { id: string; employee_id: string; revises: string | null; description: string; content_type: string; data: Buffer };
 export type ColleagueMessage = {
   businessId: string; ownerId: string; senderId: string; recipientId: string; requestId: string;
   sourceSessionId: string; targetSessionId: string; senderVersion: string; recipientVersion: string; ownerVersion: string;
@@ -763,6 +764,26 @@ export class WorkforceStore {
         "select author, body from aicafe_workforce.staff_messages where business_id=$1 and staff_user_id=$2 and id=$3",
         [businessId, staffUserId, message.id])).rows[0];
       return saved?.author === message.author && saved.body === message.body;
+    }));
+  }
+
+  /** Keep an image an employee made (supabase/migrations/20261216000000_cafe_images.sql). */
+  async addCafeImage(businessId: string, image: CafeImage) {
+    await this.withConnection(connection => this.transaction(connection, async () => {
+      await connection.query("select set_config('aicafe.image_business',$1,true)", [businessId]);
+      await connection.query(
+        `insert into aicafe_workforce.cafe_images (business_id,id,employee_id,revises,description,content_type,data)
+         values ($1,$2,$3,$4,$5,$6,$7)`,
+        [businessId, image.id, image.employee_id, image.revises, image.description, image.content_type, image.data]);
+    }));
+  }
+
+  async cafeImage(businessId: string, id: string) {
+    return this.withConnection(connection => this.transaction(connection, async () => {
+      await connection.query("select set_config('aicafe.image_business',$1,true)", [businessId]);
+      return (await connection.query<CafeImage>(
+        "select id, employee_id, revises, description, content_type, data from aicafe_workforce.cafe_images where business_id=$1 and id=$2",
+        [businessId, id])).rows[0];
     }));
   }
 
