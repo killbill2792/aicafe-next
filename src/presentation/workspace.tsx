@@ -10,6 +10,7 @@ import { Icon } from "./icons";
 import { Markdown } from "./rich";
 import { DocumentWorkspace } from "./documents";
 import { ThreadView } from "./thread";
+import { TeamMeeting } from "./meeting";
 import { Maximize2, Minimize2 } from "lucide-react";
 import { HostedComputerWorkspace, useDelegatedComputerView } from "./hosted-computer";
 import { RoutineDetail, Work } from "./work";
@@ -315,6 +316,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
               ? <button className="title-pill" onClick={() => go({ name: "employee", id: threadEmployee.id })} aria-label={`${threadEmployee.name}, ${threadEmployee.role}. Open profile`}><EmployeeMark employee={threadEmployee} size={34} /><b>{threadEmployee.name}</b></button>
               : <div className="title" />}
             <span ref={setHeaderSlot} style={{ marginLeft: "auto", display: "contents" }} />
+            {data.meeting && <TeamMeeting key={account.email} />}
             {view.name === "home" && !draft && <button className="icon-btn only-mobile" aria-label="New conversation" onClick={() => go({ name: "home" })}><Icon n="compose" /></button>}
           </header>
           {(view.name === "home" || view.name === "thread") && (

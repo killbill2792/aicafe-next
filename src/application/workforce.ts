@@ -118,7 +118,7 @@ export function universalReference(query: { search?: string; id?: string }) {
 }
 
 export const employeeDisplay = (e: Employee) => ({ id: e.id, name: e.name, role: e.role });
-const ready = (employee: Employee | undefined): employee is Employee & { agent_id: string } =>
+export const ready = (employee: Employee | undefined): employee is Employee & { agent_id: string } =>
   employee?.state === "active" && !!employee.agent_id;
 // Initial product cadence, editable through the existing native routine controls.
 const standingSchedule: Routine = { type: "periodic", name: "Standing responsibilities", expression: "0 9 * * *", timezone: "America/Los_Angeles" };

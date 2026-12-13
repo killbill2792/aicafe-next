@@ -821,3 +821,16 @@ fieldset.plain:disabled{opacity:.6}
 .cafe-image { overflow: hidden; max-width: 28rem; }
 .cafe-image img { display: block; width: 100%; height: auto; }
 .cafe-image figcaption { padding: .5rem .75rem; font-size: .8125rem; }
+
+.modal.meeting{display:flex;flex-direction:column;width:min(600px,calc(100vw - 24px));height:auto;max-height:calc(100dvh - 48px);padding:24px;gap:14px}
+.meeting h2{font-size:20px;font-weight:650}
+.meeting p,.meeting [role=status]{color:var(--fg-2);font-size:14px;line-height:1.5}
+.meeting-body{min-height:0;overflow:auto;overflow-wrap:anywhere}
+.meeting-body ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px;padding:0;margin:0 0 12px}
+.meeting-body li{display:flex;align-items:center;flex-direction:column;text-align:center;padding:14px 6px;border-radius:16px;background:var(--raised);gap:4px;font-size:14px}
+.meeting-body small{color:var(--fg-2);font-size:12px}
+.meeting-body li[aria-current=true]{box-shadow:inset 0 0 0 2px var(--fg)}
+.meeting-body p{font-size:16px;color:var(--fg);padding:6px 0;white-space:pre-wrap}
+.meeting-body b{display:block;font-size:13px;color:var(--fg-2)}
+.meeting .btnrow{justify-content:center;flex-wrap:wrap;gap:8px}
+.meeting .btn,.meeting .link{min-height:44px}

@@ -39,3 +39,9 @@ Official references to recheck against actual installed SDK and account contract
 ## Status
 
 Owner-approved development direction; initial plan only. Production remains unchanged. Component tests are preliminary evidence, not acceptance. Full implementation, integrated UI/lifecycle tests, native note/history/tool parity, commercial production terms and exact-head review are outstanding. One coding agent owns the full PR cycle under repository rules.
+
+## Native comparison on 2026-12-13
+
+Base 080011d, proposal fb5f4cc. #120, #27, #58 and #54 remain separate open PRs. No runtime meeting path to retire. The browser dictation and read-aloud controls serve single messages and remain useful. OpenAI SDK 7.71.0 exposes [Decisions](https://developers.openai.com/api/docs/guides/decisions) choice answers, [Realtime](https://developers.openai.com/api/docs/guides/realtime) text-only client secrets and cancellation. Neither supplies a Managed Agent session receipt for employee MCP. Use ordinary owner conversation creation, idempotent steering and authorized event snapshots for every substantive turn. Keep Realtime ephemeral and tool-free for delivery only. Do not copy saved history to peers or let a generated utterance authorize another action.
+
+[.wave client secrets](https://dotwave.ai/docs/realtime/client-secrets/) bind one browser socket. [Current events](https://dotwave.ai/docs/realtime/client-events/) document server_vad at 400–3200 ms and explicit commit. This differs from the initial test and needs account verification. [Pricing](https://dotwave.ai/docs/pricing-and-limits/) lists 24 hours and $0.00045 per ASR minute ($0.405 for 900). [NIM HTTP](https://docs.nvidia.com/nim/speech/latest/reference/api-references/tts/http-tts.html) provides synthesize_online multipart POST and raw PCM chunks. The hosted catalog lists function 877104f7-e885-42b9-8de8-f6e4c6303969 and development-only terms. No live data or production rollout.
