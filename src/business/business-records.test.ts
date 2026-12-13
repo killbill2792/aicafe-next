@@ -193,6 +193,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261215000000_staff_messages.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261216000000_cafe_images.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261217000000_cafe_profile.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261218000000_employee_authority_version.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -1653,7 +1654,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await expect(workforce.conversations(owner, undefined, async () => {
       await store.lock(requester, async connection => {
         const employee = (await store.employee(owner, requester, connection))!;
-        await store.providerReference(connection, employee, "work_session_id", employee.work_session_id!);
+        await store.setState(connection, await store.setState(connection, employee, "paused"), "active");
       });
       return [];
     })).rejects.toMatchObject({ status: 409 });
@@ -2781,6 +2782,24 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect((await store.staffMessages(businessId, staff)).map(m => [m.id, m.author, m.body, m.employee_session_id])).toEqual([
       [first, "staff", "2 cartons of oat milk left", null], [reply, "manager", "Thanks Sam, noted.", "sess_work"]]);
     expect(await store.staffMessages(otherBusiness, staff)).toEqual([]);
+  });
+
+  it("changes an employee's authority version when its authority changes, not when its work session renews", async () => {
+    const id = "abcd1234-abcd-4234-8234-abcd12345678";
+    await store.lock(id, async (connection) => {
+      await store.reserve(connection, owner, id, { name: "Version check", role: "Tester", objectives: "Check versions", autonomous: true }, "version-grant");
+    });
+    await admin.query("update aicafe_workforce.employees set state='active' where id=$1", [id]);
+    const version = async () => (await store.employee(owner, id)).row_version;
+    const granted = async () => (await store.grant(id, "version-grant"))?.authorization_version;
+    const before = await version(), grantBefore = await granted();
+    expect(grantBefore).toBeTruthy();
+    await admin.query("update aicafe_workforce.employees set work_session_id='sess-renewed' where id=$1", [id]);
+    expect([await version(), await granted()]).toEqual([before, grantBefore]);
+    await admin.query("update aicafe_workforce.employees set state='paused' where id=$1", [id]);
+    await admin.query("update aicafe_workforce.employees set state='active' where id=$1", [id]);
+    expect(await version()).not.toBe(before);
+    await admin.query("update aicafe_workforce.employees set state='removed' where id=$1", [id]);
   });
 
   it("gives employees each café's own name, time zone and currency from its business record", async () => {
