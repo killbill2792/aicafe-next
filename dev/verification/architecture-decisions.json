@@ -19929,6 +19929,86 @@
           "after": "21090c1d381a9fa25735b520c86afd2d6865dd1e54c12f734d03b6165796d189"
         }
       ]
+    },
+    {
+      "id": "nm-docs-owner-requests-md-architecture-proposal-dec13-open-questions",
+      "title": "Open owner questions in starting context; archive closes a finished run's requests: docs/owner-requests.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Reuses the existing owner-request reader (openRequestsFromTail), the existing working-context load and the existing thread Archive; no new service, store, protocol or dependency.",
+      "evidence": [
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "A new session's working context lists the questions its employee already has open with the owner."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/owner-requests.md",
+          "before": "a3584622058711066ef85670b9de488fffce7cc99148dfb164bccb8ac04f4236",
+          "after": "22e17dbc087ebff1b74a9f04cd036144871bc23ff1eea36dfb159e302e177f28"
+        }
+      ]
+    },
+    {
+      "id": "nm-docs-owner-requests-md-artifact-dec13-open-questions",
+      "title": "Open owner questions in starting context; archive closes a finished run's requests: docs/owner-requests.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Reuses the existing owner-request reader (openRequestsFromTail), the existing working-context load and the existing thread Archive; no new service, store, protocol or dependency.",
+      "evidence": [
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "A new session's working context lists the questions its employee already has open with the owner."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:docs/owner-requests.md",
+          "before": "a3584622058711066ef85670b9de488fffce7cc99148dfb164bccb8ac04f4236",
+          "after": "22e17dbc087ebff1b74a9f04cd036144871bc23ff1eea36dfb159e302e177f28"
+        }
+      ]
+    },
+    {
+      "id": "nm-lib-luna-workforce-native-skills-test-ts-artifact-dec13-open-questions",
+      "title": "Open owner questions in starting context; archive closes a finished run's requests: lib/luna/workforce/native-skills.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Reuses the existing owner-request reader (openRequestsFromTail), the existing working-context load and the existing thread Archive; no new service, store, protocol or dependency.",
+      "evidence": [
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "A new session's working context lists the questions its employee already has open with the owner."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "5399827517f7d0f4b5cecd0f236918d5ab51c43e424e20ac8bb84bdcf811aad4",
+          "after": "3a44f32055c67c2789a270cadc19f4b7f08b4a6cc0499232fd00928585b2ab42"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-workforce-ts-artifact-dec13-open-questions",
+      "title": "Open owner questions in starting context; archive closes a finished run's requests: src/application/workforce.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Reuses the existing owner-request reader (openRequestsFromTail), the existing working-context load and the existing thread Archive; no new service, store, protocol or dependency.",
+      "evidence": [
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "A new session's working context lists the questions its employee already has open with the owner."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "5c3b5a91e3b2b7a96432f4a19160267c911927059cf4aacf14f451d55170b953",
+          "after": "2cba9ff32872d666f0d19128a48616bec6fd385557eee395c829baca207b05ad"
+        }
+      ]
     }
   ]
 }

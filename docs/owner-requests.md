@@ -10,9 +10,14 @@ An owner request is **open** from the moment the employee asks until one of thes
 1. **The owner answers or decides.** The answer is delivered to that employee as the result of its call, and
    the employee resumes from there.
 2. **The owner sends a new message in the same chat.** The owner has moved on; the request is closed as skipped.
+3. **The owner archives the chat or a finished work run** (the existing thread Archive). Its requests leave Home with
+   no answer sent, so no model run starts. The employee's current work session is managed through its routines instead.
 
 Rule 2 applies to owner chats only. A standing-work thread also receives routine runs as session input, which
 cannot be told apart from an owner message, so a request raised there closes only with its own answer.
+
+Every new session starts with the employee's still-open requests in its working context (loaded the same way Home
+reads them), so a fresh run knows what it already asked and that each answer returns on its own.
 
 Nothing else closes it. The employee finishing its reply, the turn ending, the owner closing the chat or app,
 a colleague's message and a scheduled wake-up all leave it open. This is how Grok and other assistants behave:

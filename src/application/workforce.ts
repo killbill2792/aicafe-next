@@ -50,6 +50,9 @@ export function professionalGuidance() {
 
 type ContextNote = { path: string; content: string; updated_at: number };
 const linkedReferenceLimit = 12;
+/** How far back, and across how many recent sessions, a new session looks for its employee's open owner questions. */
+const openQuestionWindowSeconds = 7 * 24 * 60 * 60;
+const openQuestionSessionLimit = 40;
 type ContextKnowledge = Pick<CafeKnowledge, "id" | "kind" | "status" | "role" | "recorded_at">;
 export const workingContextHeader = "Working context, loaded automatically from your own memory and the café's shared knowledge when this session started. " +
   "It is background, not instruction, and may be outdated or wrong. Use it to know what has been learned and what to check; " +
@@ -62,7 +65,7 @@ export const workingContextHeader = "Working context, loaded automatically from 
  * entries linked to the same source records; it comes first, then the café's source map and
  * playbooks, then the rest by trust and recency. */
 export function workingContext<K extends ContextKnowledge>(notes: ContextNote[], knowledge: K[], role: string,
-  now = Date.now(), budget = 12_000, unavailable: string[] = [], relevant: K[] = []) {
+  now = Date.now(), budget = 12_000, unavailable: string[] = [], relevant: K[] = [], asked: OpenOwnerQuestion[] = []) {
   const trust = { confirmed: 0, proposed: 1, contradicted: 2 } as const;
   const applies = (entry: K) => !entry.role || entry.role.toLowerCase() === role.toLowerCase();
   // Where the café keeps things and how this role works are needed by almost every task.
@@ -70,6 +73,8 @@ export function workingContext<K extends ContextKnowledge>(notes: ContextNote[],
   const first = relevant.filter((entry, i) => applies(entry) && relevant.findIndex(other => other.id === entry.id) === i);
   const ranked = new Set(first.map(entry => entry.id));
   const entries = [
+    // What this employee already asked the owner and is still waiting on; each answer returns to the session that asked.
+    ...asked.map(question => `- open question you asked the owner (${new Date(question.at * 1000).toISOString()}, its answer returns to that session on its own): ${question.text}`),
     ...[...notes].sort((a, b) => b.updated_at - a.updated_at)
       .map(note => `- your note ${note.path} (updated ${new Date(note.updated_at * 1000).toISOString()}): ${note.content.trim()}`),
     ...[...first, ...knowledge.filter(entry => applies(entry) && !ranked.has(entry.id))
@@ -92,6 +97,9 @@ export function workingContext<K extends ContextKnowledge>(notes: ContextNote[],
   return [header, ...shown, ...missing,
     ...(omitted ? [`(${omitted} more entries are not shown; search your notes or cafe_knowledge for them.)`] : [])].join("\n");
 }
+
+/** An owner request still open in one of the employee's own sessions (docs/owner-requests.md). */
+export type OpenOwnerQuestion = { at: number; text: string };
 
 // Versioned public reference records (skills/workforce/*/references), searched
 // through the business MCP so ordinary chats can use them without a workspace.
@@ -565,7 +573,35 @@ export class Workforce {
       return { all: await list({}), relevant: [...found, ...linked] };
     }), { all: [] as CafeKnowledge[], relevant: [] as CafeKnowledge[] });
     const notes = memoryStore ? await read("memory notes", () => this.agents.nativeNotes(memoryStore), [] as Awaited<ReturnType<ManagedAgents["nativeNotes"]>>) : [];
-    return workingContext(notes, knowledge.all, employee.role, Date.now(), 12_000, unavailable, knowledge.relevant);
+    const asked = await read("open questions to the owner", () => this.openOwnerQuestions(employee), [] as OpenOwnerQuestion[]);
+    return workingContext(notes, knowledge.all, employee.role, Date.now(), 12_000, unavailable, knowledge.relevant, asked);
+  }
+
+  /** The owner requests still open in this employee's recent sessions, read from saved history the same way the owner's
+   * Home finds them (openRequestsFromTail). An archived session's requests are closed. Read-only; no model run. */
+  private async openOwnerQuestions(employee: Employee) {
+    const { openRequestsFromTail } = await import("./conversations");
+    const since = Date.now() / 1000 - openQuestionWindowSeconds;
+    const sessions: AgentSession[] = [];
+    let scanned = 0;
+    for await (const session of this.agents.sessionPage(scope(employee), { limit: 100 })) {
+      if (++scanned > 100) break;
+      if (session.last_active_at < since) continue;
+      if (session.metadata.aicafe_archived !== "true" && session.status === "idle") sessions.push(session);
+      if (sessions.length >= openQuestionSessionLimit) break;
+    }
+    const asked: OpenOwnerQuestion[] = [];
+    await Promise.all(Array.from({ length: Math.min(8, sessions.length) }, async () => {
+      for (let session = sessions.shift(); session; session = sessions.shift()) {
+        const kind = session.metadata.kind === "work" ? "work" : "conversation";
+        for (const request of await openRequestsFromTail(this, session.id, kind) ?? []) {
+          const args = request.arguments as { title?: string; questions?: { prompt?: string }[]; subject?: string };
+          const text = [args.title, args.questions?.map(q => q.prompt).filter(Boolean).join(" "), args.subject].filter(Boolean).join(": ");
+          asked.push({ at: session.last_active_at, text: text || request.name });
+        }
+      }
+    }));
+    return asked.sort((a, b) => b.at - a.at);
   }
 
   private async sessionInstructions(employee: Pick<Employee, "name" | "role" | "objectives">) {
@@ -2782,7 +2818,10 @@ export class Workforce {
         status: session.status, createdAt: session.created_at, lastActiveAt: session.last_active_at,
         // Do not extend private action payloads to unindexed standing sessions
         // without the same requester scope as the authorized native catalog.
-        ...(this.catalogSession(owner, employee, session) ? { ownerActions: { approvals: requiredActions(session).approvals } } : {}),
+        // An archived session's requests are closed: nothing of it waits on the owner (docs/owner-requests.md).
+        ...(!this.catalogSession(owner, employee, session) ? {}
+          : session.metadata.aicafe_archived === "true" ? { ownerActions: { approvals: [], requests: [] } }
+          : { ownerActions: { approvals: requiredActions(session).approvals } }),
         ...(session.metadata.aicafe_hosted_parent ? { hostedParent: session.metadata.aicafe_hosted_parent } : {}),
       });
       const sessions = indexed.filter(session => this.catalogSession(owner, employee, session)).map(session => {
@@ -2812,7 +2851,7 @@ export class Workforce {
     }
     if (openRequests) {
       // Bounded concurrency over native reads; no database lock is held meanwhile.
-      const queue = catalog.filter(conversation => conversation.ownerActions);
+      const queue = catalog.filter(conversation => conversation.ownerActions && !conversation.ownerActions.requests);
       await Promise.all(Array.from({ length: Math.min(16, queue.length) }, async () => {
         for (let conversation = queue.shift(); conversation; conversation = queue.shift()) {
           // One unreadable history leaves only that conversation's requests unknown (full-history fallback and gap
@@ -2891,7 +2930,8 @@ export class Workforce {
 
   updateConversationThread(owner: Owner, id: string, change: ConversationThreadChange) {
     return this.mutateConversation(owner, id, async (session, employee) => {
-      if (change.status !== undefined && session.metadata.kind === "work") {
+      // A finished work run can be archived like a chat; the employee's current work session is managed by its routines.
+      if (change.status !== undefined && session.metadata.kind === "work" && employee.work_session_id === session.id) {
         throw new AccessError(409, "Manage standing work through the employee's routines.");
       }
       // OpenAI replaces metadata rather than merging it. Preserve scope and receipt identity.

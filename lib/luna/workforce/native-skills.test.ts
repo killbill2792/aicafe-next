@@ -130,6 +130,10 @@ it("auto-loads own notes and role-applicable café knowledge as the tool's own r
   expect(small).not.toContain("b".repeat(400));
   expect(small.endsWith("(1 more entries are not shown; search your notes or cafe_knowledge for them.)")).toBe(true);
   expect(workingContext([], [], "Finance Manager", now)).toBe("");
+  // Questions the employee already asked the owner come first, so a fresh session knows what it is waiting on.
+  const waiting = workingContext([], records, "Finance Manager", now, 12_000, [], [],
+    [{ at: now / 1000 - 3600, text: "Find December actual costs: Where are the café's December costs kept?" }]);
+  expect(waiting.split("\n")[1]).toBe("- open question you asked the owner (2026-12-11T11:00:00.000Z, its answer returns to that session on its own): Find December actual costs: Where are the café's December costs kept?");
   // An oversized first entry is skipped, not a reason to stop: later entries that fit still load.
   const packed = workingContext([{ path: "huge.md", content: "x".repeat(20_000), updated_at: now / 1000 }],
     [entry({ subject: "Correction", lesson: "Use 4°C", status: "confirmed", author: "owner" })], "Finance Manager", now);
