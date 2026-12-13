@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual, randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { workforceRoster } from "../../lib/luna/workforce/roster";
@@ -3011,8 +3011,7 @@ export class Workforce {
     const withCurrent = <T>(run: (employee: Employee, connection: WorkforceConnection) => Promise<T>) =>
       this.store.withGrant(id, digest, (employee, connection) => run(check(employee), connection));
     const toast = this.liveToast;
-    return {
-      ...(presentation ? { presentationHistory: async () => {
+    const history = presentation ? async () => {
         const request = { ...presentation!, businessId: admitted.business_id };
         const receipt = await withCurrent((employee, connection) => this.store.workRequest(connection, request));
         if (!receipt?.dispatched || receipt.recipient_id !== admitted.id) throw new ToolFailure("This conversation is unavailable.");
@@ -3031,6 +3030,31 @@ export class Workforce {
           throw new ToolFailure("The conversation has not been confirmed.");
         await current();
         return this.agents.items(session.id);
+    } : undefined;
+    return {
+      ...(history ? { presentationHistory: history, createImage: async ({ description, size, usePhotos, revises }) => {
+        const employee = await current();
+        const references: { data: Buffer; type: string }[] = [];
+        if (revises) {
+          const prior = await this.store.cafeImage(employee.business_id, revises.toLowerCase());
+          if (!prior) throw new ToolFailure("That image is unavailable. Use an imageId this café's employees created.");
+          references.push({ data: prior.data, type: prior.content_type });
+        }
+        if (usePhotos) {
+          // Photos the owner attached in this conversation, newest last; colleague messages carry none.
+          const photos = (await history()).data.flatMap(item => item.type === "message" && item.role === "user"
+            ? (item.content as { type: string; image_url?: string }[]).flatMap(part => {
+                const match = part.type === "input_image" && /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/s.exec(part.image_url ?? "");
+                return match ? [{ type: match[1]!, data: Buffer.from(match[2]!, "base64") }] : [];
+              }) : []);
+          if (!photos.length) throw new ToolFailure("The owner has not attached a photo in this conversation. Ask for one, or create the image without photos.");
+          references.push(...photos.slice(-4));
+        }
+        const image = await this.agents.createImage(description, size, references);
+        const id = randomUUID();
+        await this.store.addCafeImage(employee.business_id, { id, employee_id: employee.id, revises: revises?.toLowerCase() ?? null,
+          description, content_type: image.type, data: image.data });
+        return { imageId: id, shownToOwner: true, basedOn: [...(revises ? ["image " + revises] : []), ...(usePhotos ? ["owner photos"] : [])] };
       } } : {}),
       reference: query => withCurrent(async () => universalReference(query)),
       ...(toast ? { toast: {

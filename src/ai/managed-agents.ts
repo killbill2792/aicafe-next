@@ -1,4 +1,4 @@
-import OpenAI from "openai";
+import OpenAI, { toFile } from "openai";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type {
@@ -71,6 +71,9 @@ const message = (input: AgentInput): AgentSessionInputMessageParam => ({
   role: "user",
   content: input,
 });
+
+/** The image model enabled on the café's OpenAI project. */
+const imageModel = "gpt-image-2.6-flare";
 
 export class ManagedAgents {
   private readonly api;
@@ -433,6 +436,18 @@ export class ManagedAgents {
       metadata: input.metadata,
       ...(input.input === undefined ? {} : { input: typeof input.input === "string" ? input.input : [message(input.input)] }),
     }, { maxRetries: 0 });
+  }
+
+  /** OpenAI's image API (Agents have no hosted image tool). References are photos or a prior image to build on. */
+  async createImage(prompt: string, size: "1024x1024" | "1024x1536" | "1536x1024", references: { data: Buffer; type: string }[]) {
+    const common = { model: imageModel, prompt, size, output_format: "jpeg" as const, output_compression: 85, n: 1 };
+    const result = references.length
+      ? await this.client.images.edit({ ...common, image: await Promise.all(references.map((reference, index) =>
+          toFile(reference.data, "reference-" + index + "." + (reference.type.split("/")[1] ?? "png"), { type: reference.type }))) })
+      : await this.client.images.generate(common);
+    const encoded = result.data?.[0]?.b64_json;
+    if (!encoded) throw new Error("The image service returned no image.");
+    return { data: Buffer.from(encoded, "base64"), type: "image/jpeg" };
   }
 
   session(id: string, signal?: AbortSignal) {

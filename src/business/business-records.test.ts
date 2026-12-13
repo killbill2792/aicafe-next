@@ -191,6 +191,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query("create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb not null default '{}')");
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261214000000_staff_screen.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261215000000_staff_messages.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261216000000_cafe_images.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -2779,6 +2780,16 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect((await store.staffMessages(businessId, staff)).map(m => [m.id, m.author, m.body, m.employee_session_id])).toEqual([
       [first, "staff", "2 cartons of oat milk left", null], [reply, "manager", "Thanks Sam, noted.", "sess_work"]]);
     expect(await store.staffMessages(otherBusiness, staff)).toEqual([]);
+  });
+
+  it("keeps each café's pictures to that café, with what a revision changed", async () => {
+    const first = "abababab-abab-4bab-8bab-abababababab", revision = "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd";
+    const employee = "55555555-2222-4555-8555-555555555551";
+    await store.addCafeImage(businessId, { id: first, employee_id: employee, revises: null, description: "Adeni tea", content_type: "image/jpeg", data: Buffer.from([1, 2, 3]) });
+    await store.addCafeImage(businessId, { id: revision, employee_id: employee, revises: first, description: "Adeni tea, warmer light", content_type: "image/jpeg", data: Buffer.from([4, 5]) });
+    const kept = await store.cafeImage(businessId, revision);
+    expect([kept?.revises, kept?.description, [...kept!.data]]).toEqual([first, "Adeni tea, warmer light", [4, 5]]);
+    expect(await store.cafeImage(otherBusiness, first)).toBeUndefined();
   });
 
   it("delivers and replies to native colleague messages using existing sessions only, with durable recovery and revocation", async () => {

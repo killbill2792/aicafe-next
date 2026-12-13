@@ -1,7 +1,7 @@
 "use client";
 
 import { TextMessagePartProvider, defineToolkit, unstable_interactableTool, useAuiState } from "@assistant-ui/react";
-import { Component, useState, type ReactNode } from "react";
+import { Component, useEffect, useState, type ReactNode } from "react";
 import { Chart } from "diagrammatic/spec";
 import { CalendarClock, CheckIcon, ChevronDownIcon, Mail, MinusIcon, Monitor, XIcon } from "lucide-react";
 import { ApprovalCard } from "./assistant-ui/elements/approval-card";
@@ -20,7 +20,7 @@ import { checkedChart, chartTool, documentComponent, documentDraftTool } from ".
 import { promptContext, promptQuestions } from "../application/conversation-contract";
 import { Icon } from "./icons";
 import { useNav } from "./ui";
-import { describeSchedule } from "./workspace-data";
+import { describeSchedule, useAccount } from "./workspace-data";
 import { DocumentWorkspace } from "./documents";
 import { useConversationEmployee } from "./conversation-runtime";
 
@@ -287,6 +287,33 @@ function ComputerActivityLink() {
 
 /** An email the employee proposes, sent from the owner's Gmail only by their Send (docs/owner-requests.md).
  * Shown with the upstream approval card; settled, it folds to one line with what happened to it. */
+/** A picture an employee made with create_image; the employee only knows its imageId, the owner sees it here. */
+const CafeImageCard: import("@assistant-ui/react").ToolCallMessagePartComponent = (props) => {
+  const { args, result, status } = props;
+  const account = useAccount();
+  const parsed = (value: unknown): unknown => typeof value === "string" ? (() => { try { return JSON.parse(value); } catch { return undefined; } })() : value;
+  const output = parsed(result) as { imageId?: string; content?: { text?: string }[] } | undefined;
+  const imageId = output?.imageId ?? (parsed(output?.content?.[0]?.text) as { imageId?: string } | undefined)?.imageId;
+  const [src, setSrc] = useState<string>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!imageId) return;
+    const controller = new AbortController();
+    let url: string | undefined;
+    account.fetch("/api/workforce/images/" + encodeURIComponent(imageId), { signal: controller.signal })
+      .then(response => { if (!response.ok) throw new Error(); return response.blob(); })
+      .then(blob => { url = URL.createObjectURL(blob); setSrc(url); })
+      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
+  }, [account, imageId]);
+  const description = typeof (args as { description?: unknown })?.description === "string" ? String((args as { description: string }).description) : "";
+  if (!imageId) return status.type === "running" ? <div className="rich p-3" role="status">Creating the picture…</div> : <ToolFallback {...props}/>;
+  return <figure className="rich cafe-image">
+    {src ? <img src={src} alt={description || "Picture for the café"}/> : <p className="p-3" role="status">{failed ? "This picture could not be loaded." : "Loading the picture…"}</p>}
+    {src && <figcaption><a href={src} download={"cafe-" + imageId + ".jpg"}>Download</a></figcaption>}
+  </figure>;
+};
+
 const EmailRequest: import("@assistant-ui/react").ToolCallMessagePartComponent = ({ args, result, approval, respondToApproval }) => {
   const email = (args ?? {}) as { to?: string[]; cc?: string[]; subject?: string; body?: string };
   const output = (typeof result === "string" ? (() => { try { return JSON.parse(result); } catch { return undefined; } })() : result) as
@@ -339,4 +366,5 @@ export const generativeToolkit = defineToolkit({
   prompt_user: { type: "backend", display: "standalone", render: OwnerQuestion },
   request_routine: { type: "backend", display: "standalone", render: RoutineRequest },
   send_email: { type: "backend", display: "standalone", render: EmailRequest },
+  create_image: { type: "backend", display: "standalone", render: CafeImageCard },
 });

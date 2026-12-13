@@ -134,6 +134,12 @@ export async function workforceRequest(request: Request, path: string[]) {
       }
     }
     if (id === "staff" && !child) return await ownerStaffRequest(request, owner, workforce.store, operation);
+    if (id === "images" && operation && !child && !rest.length && request.method === "GET") {
+      const imageId = z.uuid().safeParse(operation);
+      const image = imageId.success ? await workforce.store.cafeImage(owner.businessId, imageId.data.toLowerCase()) : undefined;
+      if (!image) throw new AccessError(404, "Image unavailable.");
+      return new Response(new Uint8Array(image.data), { headers: { ...noCache, "Content-Type": image.content_type, "X-Content-Type-Options": "nosniff" } });
+    }
     if (id === "initialize" && !operation && request.method === "POST") {
       await workforce.initializeStarterWorkforce(owner);
       return new Response(null, { status: 204, headers: noCache });
