@@ -3119,8 +3119,23 @@ export class Workforce {
           throw new ToolFailure("The source session is unavailable.");
         // A staff member gets the text in their staff chat; their reply comes back to this session.
         const staff = (await this.store.staffMembers(owner.businessId)).find(member => member.user_id.toLowerCase() === target);
+        // The central "has anything changed?" check: with the owner in this chat something always has; otherwise a
+        // message that would only repeat itself is held here, before it wakes anyone, at no model cost.
+        const ownerPresent = binding.kind === "conversation";
+        const unchanged = async (connection: Parameters<WorkforceStore["sinceLastMessage"]>[0], depth: number, reply: boolean) => {
+          if (ownerPresent) return undefined;
+          const since = await this.store.sinceLastMessage(connection, owner.businessId, sender.id, target);
+          if (!since?.last || Date.now() - since.last.getTime() > heldWindowMs || since.reached) return undefined;
+          if (!reply && !since.answered) return { since: since.last, why: "has not replied to your last message yet" };
+          if (depth >= heldDepth) return { since: since.last, why: "and you have already gone back and forth, with nothing new from anyone else" };
+          return undefined;
+        };
+        const held = (name: string, h: { since: Date; why: string }) => ({ messageId: requestId.toLowerCase(), status: "held", employeeId: target,
+          note: `Not sent: nothing has changed since you wrote at ${h.since.toISOString()}. ${name} ${h.why}. Their reply comes back to you here on its own, and the owner sees what is waiting on Home.` });
         if (staff) {
           if (sender.id !== generalManagerId(owner)) throw new ToolFailure("Staff are reached through the general manager. Message her instead.");
+          const hold = await this.store.withConnection(connection => this.store.transaction(connection, () => unchanged(connection, 0, false)));
+          if (hold) return held(staff.name, hold);
           if (!await this.store.addStaffMessage(owner.businessId, staff.user_id, { id: requestId.toLowerCase(), author: "manager", body, employee_session_id: source.id }))
             throw new ToolFailure("This request ID already holds a different message. Use a new UUID.");
           return { messageId: requestId.toLowerCase(), status: "delivered", employeeId: target };
@@ -3128,7 +3143,7 @@ export class Workforce {
         const request: WorkRequest = { businessId: owner.businessId, kind: "message", requesterId: sender.id, id: requestId.toLowerCase() };
         const digest = this.digest(JSON.stringify([source.id,target,body,replyTo?.toLowerCase()??null,delivery]));
         try {
-          const reserved = await this.store.lock([sender.id,target], connection => this.store.transaction(connection, async () => {
+          const reserved = await this.store.lock([sender.id,target], connection => this.store.transaction(connection, async (): Promise<string | null | { since: Date; why: string; name: string }> => {
             const active = await current(connection);
             const ownerVersion = await this.ownerVersion(connection, owner);
             const recipient = await this.dispatchEmployee(connection, owner, target);
@@ -3140,12 +3155,16 @@ export class Workforce {
               return prior.message_status;
             }
             let destination = recipient.work_session_id;
+            let depth = 0;
             if (replyTo) {
               const original = await this.store.workRequest(connection,{businessId:owner.businessId,kind:"message",requesterId:target,id:replyTo.toLowerCase()});
               if (!original || original.recipient_id !== sender.id || original.message_target_session_id !== source.id ||
                   !["submitted","delivered"].includes(original.message_status??"")) throw new ToolFailure("The original colleague message is unavailable.");
               destination = original.message_source_session_id;
+              depth = original.message_depth + 1;
             }
+            const hold = await unchanged(connection, depth, !!replyTo);
+            if (hold) return { ...hold, name: recipient.name };
             if (!destination) throw new ToolFailure("This colleague has no existing working session.");
             const input = colleaguePrefix + JSON.stringify({
               from: { id:sender.id,name:sender.name,role:sender.role }, messageId:request.id,
@@ -3154,9 +3173,10 @@ export class Workforce {
             const message: ColleagueMessage = { businessId:owner.businessId,ownerId:owner.userId,senderId:sender.id,recipientId:target,
               requestId:request.id,sourceSessionId:source.id,targetSessionId:destination,senderVersion:senderRow.row_version,
               recipientVersion:recipient.row_version,ownerVersion,input,delivery,digest };
-            if (!await this.store.reserveColleagueMessage(connection,message)) throw conflict();
-            return "queued" as const;
+            if (!await this.store.reserveColleagueMessage(connection,message,depth)) throw conflict();
+            return "queued";
           }));
+          if (reserved && typeof reserved === "object") return held(reserved.name, reserved);
           // The try-lock was busy: the sender or recipient is being updated at this moment. Nothing waits on anyone's
           // authorization, so say what happened; the same request ID makes the retry safe.
           if (!reserved) throw new ToolFailure("You or this colleague are in the middle of another update. Send the same message again with the same request ID.");
@@ -3174,6 +3194,12 @@ export class Workforce {
     };
   }
 }
+
+/** The central "has anything changed?" check holds a repeat only while the last message is this recent: a later
+ * scheduled run may write once more. */
+const heldWindowMs = 12 * 60 * 60 * 1000;
+/** A question, its answer, a follow-up and its answer: a reply deeper than that is held unless something new arrived. */
+const heldDepth = 4;
 
 let runtime: { workforce: Workforce; membership: Membership } | undefined;
 export function configuredWorkforce() {

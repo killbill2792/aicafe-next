@@ -52,10 +52,24 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
     return () => { try { localStorage.setItem(lastVisitKey(), String(Date.now())); } catch { /* convenience only */ } };
   }, [showingHome]);
 
+  // Texts the general manager sent staff that haven't been answered: read from saved messages, no model run.
+  const [waitingOnStaff, setWaitingOnStaff] = useState<{ id: string; name: string; by: string; body: string; since: string }[]>([]);
+  useEffect(() => {
+    if (!showingHome) return;
+    let live = true;
+    const request = data.request;
+    request<{ staff: { id: string; name: string | null; email: string | null; waiting: { by: string; body: string; since: string } | null }[] }>("/api/workforce/staff")
+      .then(({ staff }) => { if (live) setWaitingOnStaff(staff.flatMap(m => m.waiting ? [{ id: m.id, name: m.name ?? m.email ?? "Staff", ...m.waiting }] : [])); })
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, [showingHome, data.request]);
+
   const deck = data.pending;
   const top = deck[0];
   const answerable = top ? canAnswerDecision(top.conversationId, data.decisions, data.catalog) : false;
   const topEmployee = top ? data.employees.find((e) => e.id === top.employeeId) : undefined;
+  // An open question holds its conversation, so the conversation's last activity is when the employee asked.
+  const topAsked = top ? data.conversations.find((c) => c.id === top.conversationId)?.lastActiveAt : undefined;
   const handled = useMemo(() => data.conversations
     .filter((c) => c.lastActiveAt && c.lastActiveAt * 1000 > since && !deck.some((d) => d.conversationId === c.id))
     .sort((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0)), [data.conversations, deck, since]);
@@ -82,7 +96,7 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
 
   const header = top && topEmployee ? (
     <div className="choice-who"><EmployeeMark employee={topEmployee} size={28} /><b>{topEmployee.name}</b>
-      <span className="tnum">{deck.length > 1 ? `1 of ${deck.length}` : "Needs you"}</span>
+      <span className="tnum">{deck.length > 1 ? `1 of ${deck.length}` : "Needs you"}{topAsked ? ` · since ${relativeTime(topAsked)}` : ""}</span>
       <button className="link" onClick={() => nav.go({ name: "thread", id: top.conversationId })}>Open chat</button></div>
   ) : null;
 
@@ -129,6 +143,21 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
             {top.kind === "prompt" && !answerable && <p role="status">Refresh this decision before answering.</p>}
           </div>
         </div>
+      )}
+
+      {waitingOnStaff.length > 0 && (
+        <ul className="feed" aria-label="Waiting on staff" style={{ marginTop: 12 }}>
+          {waitingOnStaff.map((w) => {
+            const e = data.employees.find((x) => x.id === w.by);
+            return (
+              <li key={w.id}><button className="feed-row" onClick={() => nav.go({ name: "team" })}>
+                {e ? <EmployeeMark employee={e} size={34} /> : <span />}
+                <span style={{ minWidth: 0 }}><span className="who"><b>{e?.name ?? "Your manager"}</b>is waiting on {w.name}</span><span className="what">{w.body}</span></span>
+                <span className="when">{relativeTime(Date.parse(w.since) / 1000)}</span>
+              </button></li>
+            );
+          })}
+        </ul>
       )}
 
 </div> : threadWelcome,

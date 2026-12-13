@@ -194,6 +194,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261216000000_cafe_images.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261217000000_cafe_profile.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261218000000_employee_authority_version.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261219000000_colleague_message_depth.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -2784,6 +2785,36 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await store.staffMessages(otherBusiness, staff)).toEqual([]);
   });
 
+  it("tells what has changed since an employee last wrote to someone, and which staff texts wait on staff", async () => {
+    const a = "56565656-1111-4111-8111-000000000001", b = "56565656-1111-4111-8111-000000000002", c = "56565656-1111-4111-8111-000000000003";
+    const staff = "56565656-1111-4111-8111-000000000004";
+    for (const id of [a, b, c]) await store.lock(id, connection =>
+      store.reserve(connection, owner, id, { name: "Colleague " + id.at(-1), role: "Tester", objectives: "Check messages", autonomous: true }, "grant-" + id));
+    let n = 10;
+    const message = (from: string, to: string, at: string, depth = 0) => admin.query(
+      `insert into aicafe_workforce.work_requests (business_id,kind,requester_id,request_id,recipient_id,input_digest,message_source_session_id,message_target_session_id,message_status,message_first_attempt_at,message_depth)
+       values ($1,'message',$2,$3,$4,'d','sess_from','sess_to','delivered',now() - $5::interval,$6)`, [businessId, from, `56565656-2222-4222-8222-0000000000${n++}`, to, at, depth]);
+    const since = () => store.withConnection(connection => store.transaction(connection, () => store.sinceLastMessage(connection, businessId, a, b)));
+    expect((await since())?.last).toBeNull();
+    await message(a, b, "30 minutes");
+    expect(await since()).toMatchObject({ answered: false, reached: false });
+    await message(b, a, "20 minutes", 1);
+    expect(await since()).toMatchObject({ answered: true, reached: false });
+    await message(a, b, "10 minutes", 2);
+    expect(await since()).toMatchObject({ answered: false, reached: false });
+    // Something from anyone else is new to the sender.
+    await message(c, a, "5 minutes");
+    expect(await since()).toMatchObject({ answered: false, reached: true });
+    expect((await admin.query("select max(message_depth)::int as d from aicafe_workforce.work_requests where requester_id=$1", [a])).rows[0].d).toBe(2);
+    // The owner sees a staff text as waiting until the staff member answers it.
+    await store.addStaffMessage(businessId, staff, { id: "56565656-3333-4333-8333-000000000001", author: "manager", body: "How many 12 oz cups are left?", employee_session_id: "sess_work" });
+    const waiting = async () => (await store.staffWaiting(businessId)).filter(w => w.staff_user_id === staff).map(w => w.body);
+    expect(await waiting()).toEqual(["How many 12 oz cups are left?"]);
+    expect(await store.staffWaiting(otherBusiness)).toEqual([]);
+    await store.addStaffMessage(businessId, staff, { id: "56565656-3333-4333-8333-000000000002", author: "staff", body: "About 40.", employee_session_id: null });
+    expect(await waiting()).toEqual([]);
+  });
+
   it("changes an employee's authority version when its authority changes, not when its work session renews", async () => {
     const id = "abcd1234-abcd-4234-8234-abcd12345678";
     await store.lock(id, async (connection) => {
@@ -2948,6 +2979,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await store.colleagueReceipts(owner,requester,"wrong-session",[requestId],[nativeReply!.native_id!],connection)).toEqual([]);
       expect(await store.colleagueReceipts({businessId,userId:otherOwner},requester,"session_3",[requestId],[nativeReply!.native_id!],connection)).toEqual([]);
     });
+    // Nothing has changed since the colleague's reply reached the requester: a follow-up from the colleague's own
+    // work session is held before it wakes anyone, with no receipt and no delivery.
+    const heldId = "55555555-2222-4555-8555-55555555555a";
+    expect(await (await recipientTools()).messageCoworker(requester,heldId,"Any update on the packaging count?",undefined,"now"))
+      .toMatchObject({messageId:heldId,status:"held",note:expect.stringContaining("has not replied")});
+    expect(deliveries).toHaveLength(2);
+    expect(await store.withConnection(c=>store.workRequest(c,{businessId,kind:"message",requesterId:colleague,id:heldId}))).toBeUndefined();
     // Busy recipient: when_idle waits; now steers the existing turn.
     expect(await send(waitId,"Independent assignment","when_idle")).toMatchObject({status:"queued"});
     expect(deliveries).toHaveLength(2);
