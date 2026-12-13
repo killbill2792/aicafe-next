@@ -3130,7 +3130,8 @@ export class Workforce {
           if (depth >= heldDepth) return { since: since.last, why: "and you have already gone back and forth, with nothing new from anyone else" };
           return undefined;
         };
-        const held = (name: string, h: { since: Date; why: string }) => ({ messageId: requestId.toLowerCase(), status: "held", employeeId: target,
+        const held = (name: string, h: { since: Date; why: string }) => (console.info("colleague message held", { from: sender.id, to: target, since: h.since.toISOString() }), {
+          messageId: requestId.toLowerCase(), status: "held", employeeId: target,
           note: `Not sent: nothing has changed since you wrote at ${h.since.toISOString()}. ${name} ${h.why}. Their reply comes back to you here on its own, and the owner sees what is waiting on Home.` });
         if (staff) {
           if (sender.id !== generalManagerId(owner)) throw new ToolFailure("Staff are reached through the general manager. Message her instead.");
