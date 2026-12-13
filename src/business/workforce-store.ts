@@ -85,6 +85,7 @@ type WorkReceipt = {
   message_source_session_id: string | null;
   message_target_session_id: string | null;
   message_status: MessageStatus | null;
+  message_depth: number;
   message_first_attempt_at: Date | null;
 };
 export type MessageStatus = "queued" | "submitted" | "delivered" | "rejected" | "uncertain";
@@ -409,15 +410,34 @@ export class WorkforceStore {
   }
 
   /** Receipt and native queue admission are atomic. No transcript copy survives confirmed delivery. */
-  async reserveColleagueMessage(connection: PoolClient, message: ColleagueMessage) {
+  async reserveColleagueMessage(connection: PoolClient, message: ColleagueMessage, depth = 0) {
     const inserted = await connection.query(
       `insert into aicafe_workforce.work_requests
-       (business_id,kind,requester_id,request_id,recipient_id,input_digest,message_source_session_id,message_target_session_id,message_status)
-       values ($1,'message',$2,$3,$4,$5,$6,$7,'queued') on conflict do nothing`,
-      [message.businessId,message.senderId,message.requestId,message.recipientId,message.digest,message.sourceSessionId,message.targetSessionId]);
+       (business_id,kind,requester_id,request_id,recipient_id,input_digest,message_source_session_id,message_target_session_id,message_status,message_depth)
+       values ($1,'message',$2,$3,$4,$5,$6,$7,'queued',$8) on conflict do nothing`,
+      [message.businessId,message.senderId,message.requestId,message.recipientId,message.digest,message.sourceSessionId,message.targetSessionId,depth]);
     if (inserted.rowCount !== 1) return false;
     await connection.query("select aicafe_workforce.enqueue_colleague_message($1::jsonb)",[JSON.stringify(message)]);
     return true;
+  }
+
+  /** What has happened since a sender last wrote to a recipient, colleague or staff member: when that was, whether
+   * the recipient has written back since, and whether anything from anyone else has reached the sender since.
+   * The central "has anything changed?" check reads only these existing records, so it costs no model run. */
+  async sinceLastMessage(connection: PoolClient, businessId: string, senderId: string, recipientId: string) {
+    await connection.query("select set_config('aicafe.staff_business',$1,true)", [businessId]);
+    return (await connection.query<{ last: Date | null; answered: boolean; reached: boolean }>(
+      `with l as (select greatest(
+         (select max(coalesce(message_first_attempt_at, now())) from aicafe_workforce.work_requests
+           where business_id=$1 and kind='message' and requester_id=$2 and recipient_id=$3),
+         (select max(created_at) from aicafe_workforce.staff_messages
+           where business_id=$1 and staff_user_id=$3 and author='manager')) t)
+       select l.t as last,
+         exists(select 1 from aicafe_workforce.work_requests w where w.business_id=$1 and w.kind='message'
+           and w.requester_id=$3 and w.recipient_id=$2 and w.message_first_attempt_at > l.t) as answered,
+         exists(select 1 from aicafe_workforce.work_requests w where w.business_id=$1 and w.kind='message'
+           and w.recipient_id=$2 and w.requester_id<>$3 and w.message_first_attempt_at > l.t) as reached
+       from l`, [businessId, senderId, recipientId])).rows[0];
   }
 
   async claimColleagueMessages(filter: Partial<Pick<ColleagueMessage,"businessId"|"senderId"|"requestId"|"targetSessionId">> = {}) {
@@ -749,6 +769,18 @@ export class WorkforceStore {
         `select id, author, body, employee_session_id, created_at from (select * from aicafe_workforce.staff_messages
          where business_id=$1 and staff_user_id=$2 order by created_at desc limit 200) recent order by created_at`,
         [businessId, staffUserId])).rows;
+    }));
+  }
+
+  /** Staff texts from the general manager that their staff member hasn't answered yet, newest first: what the owner
+   * sees as "waiting on staff". */
+  async staffWaiting(businessId: string) {
+    return this.withConnection(connection => this.transaction(connection, async () => {
+      await connection.query("select set_config('aicafe.staff_business',$1,true)", [businessId]);
+      return (await connection.query<{ staff_user_id: string; body: string; created_at: Date }>(
+        `select staff_user_id, body, created_at from (select distinct on (staff_user_id) staff_user_id, author, body, created_at
+           from aicafe_workforce.staff_messages where business_id=$1 order by staff_user_id, created_at desc) latest
+         where author='manager' order by created_at desc`, [businessId])).rows;
     }));
   }
 

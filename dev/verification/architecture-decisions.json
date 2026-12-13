@@ -19716,6 +19716,219 @@
           "after": "3d925b066ac7df7b81f068e3e99d15a8021cb00ed8a98b3c03633be1b277b362"
         }
       ]
+    },
+    {
+      "id": "nothing-changed-gate-dec13",
+      "title": "A colleague message or staff text that would only repeat itself is held before it wakes anyone; the owner sees what waits on staff",
+      "owner": "business",
+      "necessity": "Production Dec 13: 202 colleague messages started 108 work sessions and about 69M input tokens in three hours. 45 were new asks to someone who had not yet answered the sender's previous message, and 67 were replies to replies, with nothing new reaching anyone. Native automations and steering always start a model run, so the check has to happen where the app already decides to send.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "business-auth-data-storage-sync"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Agents automations and session steering",
+          "reference": "https://platform.openai.com/docs/guides/agents",
+          "result": "Kept as the only transport: every delivered message is still a native steered input. They have no condition, so they cannot skip a run when nothing changed."
+        },
+        {
+          "name": "PostgreSQL query over the existing work_requests and staff_messages records",
+          "reference": "https://www.postgresql.org/docs/current/queries-with.html",
+          "result": "Used: who wrote to whom and when already exists; one column records how many replies deep a message is."
+        }
+      ],
+      "ownership": "messageCoworker's check, WorkforceStore.sinceLastMessage and staffWaiting, work_requests.message_depth, and Home's waiting-on-staff rows.",
+      "replacementImpact": "No new path: the check sits in the existing colleague and staff messaging tool before reservation; a held message returns status held with a note instead of being sent. Owner chats always send. Home reads the existing staff list route.",
+      "authorization": "Owner's Dec 13 request: build a central has-anything-changed check, reuse what exists, and spend no model run on waiting or reminders.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "A follow-up from a work session while the reply is unanswered is held with no receipt and no delivery; the store reports answered, reached, depth and staff waits per café."
+        }
+      ],
+      "changes": [
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "180872fd2c251a7cfcd26517d4b6ae89e99ab8b333c152b4f68aba54df2919bb",
+          "after": "4949dcb630909075aad08115a30d30afa433ed74b0d156e6a71723a20188f96c"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "89b48d0c2782e7b620318ab9516a5c53506e660c903fb86117923b78c0a2d938",
+          "after": "0e35e1b9851e02e1a237479760f23958f6574e62ba0535569f83baf074c3e614"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "5632dee9741e151a9aef87659c581bfaff8e7d6016804fede1d965af02570f3e",
+          "after": "6cd8d94b77c9e2fd2e80cda9eaa163f3774776c4b71ac96a94de898b1110407b"
+        },
+        {
+          "id": "transport:src/presentation/home.tsx",
+          "before": null,
+          "after": "b3d8dd8ed4e59349efd94c7970603ef63f87138360ac1c4f17cee3d9133fbb0e"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-staff-http-ts-artifact-dec13-gate",
+      "title": "Nothing-changed gate: src/application/staff-http.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the change recorded as nothing-changed-gate-dec13. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "A repeat message is held before it wakes anyone."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/staff-http.ts",
+          "before": "d5e13a2c80e1c0ee952d657826b09e965f06a7aa1f3b3e8340c8a284446b899b",
+          "after": "73372728eba0e427ff8323637486a97cde562c9a3548b906f8c1632c97026d72"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-workforce-ts-artifact-dec13-gate",
+      "title": "Nothing-changed gate: src/application/workforce.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the change recorded as nothing-changed-gate-dec13. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "A repeat message is held before it wakes anyone."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "aa0142fcb2b469d258e65149e2b8552690349e630de41abcd78f5eb833d2aad0",
+          "after": "5c3b5a91e3b2b7a96432f4a19160267c911927059cf4aacf14f451d55170b953"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-business-business-records-test-ts-artifact-dec13-gate",
+      "title": "Nothing-changed gate: src/business/business-records.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the change recorded as nothing-changed-gate-dec13. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "A repeat message is held before it wakes anyone."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "63f6fe4cd7eb46f34c2e4ac9273c59e01b7ff4bcbb776ad96e101ecacd060497",
+          "after": "2f866a882c1a2472d1b75c1cd9aca6e39eef4470f37c3f57f9009056a21a4123"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-business-workforce-store-ts-artifact-dec13-gate",
+      "title": "Nothing-changed gate: src/business/workforce-store.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the change recorded as nothing-changed-gate-dec13. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "A repeat message is held before it wakes anyone."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "83dfdc83ba69a6d0e6d15b0032f744293a0f4d1b0e817c549cbb92a481a3a190",
+          "after": "e0f2bdb00b0291bcdaa09e00703155192332c1e9d45df0086eddc296938c833c"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-integration-business-mcp-ts-artifact-dec13-gate",
+      "title": "Nothing-changed gate: src/integration/business-mcp.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the change recorded as nothing-changed-gate-dec13. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "A repeat message is held before it wakes anyone."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "f5b3f5b454b8640e610acedff6c35743f8dce92ded32ea095bb360019673b2b6",
+          "after": "53cd29a7a452d2664b0c29c1deba2b9ee34a2b931ac0ee247adf9a3688fdcf3e"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-presentation-home-tsx-artifact-dec13-gate",
+      "title": "Nothing-changed gate: src/presentation/home.tsx",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the change recorded as nothing-changed-gate-dec13. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "A repeat message is held before it wakes anyone."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/presentation/home.tsx",
+          "before": "af9b3673658271886cc9308bbbe0bd206c5c564bbd25c9b756bdf492fd73a935",
+          "after": "f7af74af1cdf9b1e8cc58fa892b3e6640ef86ff96e2f2e713be62790c40ac774"
+        }
+      ]
+    },
+    {
+      "id": "nm-supabase-migrations-20261219000000_colleague_message_depth-sql-artifact-dec13-gate",
+      "title": "Nothing-changed gate: supabase/migrations/20261219000000_colleague_message_depth.sql",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the change recorded as nothing-changed-gate-dec13. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "A repeat message is held before it wakes anyone."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:supabase/migrations/20261219000000_colleague_message_depth.sql",
+          "before": null,
+          "after": "21090c1d381a9fa25735b520c86afd2d6865dd1e54c12f734d03b6165796d189"
+        }
+      ]
+    },
+    {
+      "id": "nm-supabase-migrations-20261219000000_colleague_message_depth-sql-service-or-data-config-dec13-gate",
+      "title": "Nothing-changed gate: supabase/migrations/20261219000000_colleague_message_depth.sql",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the change recorded as nothing-changed-gate-dec13. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "A repeat message is held before it wakes anyone."
+        }
+      ],
+      "changes": [
+        {
+          "id": "service-or-data-config:supabase/migrations/20261219000000_colleague_message_depth.sql",
+          "before": null,
+          "after": "21090c1d381a9fa25735b520c86afd2d6865dd1e54c12f734d03b6165796d189"
+        }
+      ]
     }
   ]
 }

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { createClient } from "@supabase/supabase-js";
 import type { Owner, StaffMessage, WorkforceStore } from "../business/workforce-store";
 import { bearer, failure, json } from "./http";
-import { AccessError, configuredWorkforce } from "./workforce";
+import { AccessError, configuredWorkforce, generalManagerId } from "./workforce";
 
 /** A signed-in staff member and the café owner they work for. */
 async function staffAccess(request: Request) {
@@ -56,9 +56,11 @@ export async function ownerStaffRequest(request: Request, owner: Owner, store: W
   if (request.method === "GET" && !userId) {
     const { data, error } = await admin.from("memberships").select("user_id").eq("business_id", owner.businessId).eq("role", "staff");
     if (error) throw error;
+    // A text the general manager sent that its staff member hasn't answered: the owner sees it as waiting on them.
+    const waiting = new Map((await store.staffWaiting(owner.businessId)).map(w => [w.staff_user_id, { by: generalManagerId(owner), body: w.body, since: w.created_at.toISOString() }]));
     const staff = await Promise.all((data ?? []).map(async ({ user_id }) => {
       const { data: found } = await admin.auth.admin.getUserById(user_id);
-      return { id: user_id, email: found.user?.email ?? null, name: found.user?.user_metadata?.full_name ?? null };
+      return { id: user_id, email: found.user?.email ?? null, name: found.user?.user_metadata?.full_name ?? null, waiting: waiting.get(user_id) ?? null };
     }));
     return json({ staff });
   }
