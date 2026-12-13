@@ -206,7 +206,7 @@ export class WorkforceStore {
 
   async employees(owner: Owner, connection: Pool | PoolClient = this.pool, forShare = false) {
     return (await connection.query<VersionedEmployee>(
-      `select *, xmin::text || ':' || ctid::text as row_version from aicafe_workforce.employees
+      `select *, created_at::text || ':' || authority_version::text as row_version from aicafe_workforce.employees
        where business_id = $1 and authorized_by = $2 and state <> 'removed' order by created_at, id
        ${forShare ? "for share" : ""}`,
       [owner.businessId, owner.userId],
@@ -215,7 +215,7 @@ export class WorkforceStore {
 
   async employee(owner: Owner, id: string, connection = this.pool as Pool | PoolClient, forShare = false) {
     return (await connection.query<VersionedEmployee>(
-      `select *, xmin::text || ':' || ctid::text as row_version from aicafe_workforce.employees where business_id = $1 and authorized_by = $2 and id = $3
+      `select *, created_at::text || ':' || authority_version::text as row_version from aicafe_workforce.employees where business_id = $1 and authorized_by = $2 and id = $3
        ${forShare ? "for share" : ""}`,
       [owner.businessId, owner.userId, id],
     )).rows[0];
@@ -302,7 +302,7 @@ export class WorkforceStore {
 
   async grant(id: string, digest: string, connection = this.pool as Pool | PoolClient) {
     return (await connection.query<GrantedEmployee>(
-      `select e.*, e.xmin::text || ':' || e.ctid::text || '/' || membership.version as authorization_version
+      `select e.*, e.created_at::text || ':' || e.authority_version::text || '/' || membership.version as authorization_version
        from aicafe_workforce.employees e
        cross join lateral (select aicafe_workforce.owner_authorization_version(e.business_id,e.authorized_by) as version) membership
        where e.id = $1 and e.grant_digest = $2 and e.state = 'active'
@@ -372,7 +372,7 @@ export class WorkforceStore {
       `update aicafe_workforce.employees
        set ${field} = $1
        where id = $2 and business_id = $3
-       returning *, xmin::text || ':' || ctid::text as row_version`,
+       returning *, created_at::text || ':' || authority_version::text as row_version`,
       [value, employee.id, employee.business_id],
     );
     if (!updated.rows[0]) throw new Error("Employee update did not match a record.");
@@ -383,7 +383,7 @@ export class WorkforceStore {
     const updated = await connection.query<VersionedEmployee>(
       `update aicafe_workforce.employees set state = $1
        where id = $2 and business_id = $3
-       returning *, xmin::text || ':' || ctid::text as row_version`,
+       returning *, created_at::text || ':' || authority_version::text as row_version`,
       [state, employee.id, employee.business_id],
     );
     if (!updated.rows[0]) throw new Error("Employee update did not match a record.");

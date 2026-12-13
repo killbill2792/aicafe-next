@@ -19592,6 +19592,130 @@
           "after": "f53dfa7a6147a7ae1bd286d23e4bfc4a9e211d491bf337cd380965f54754a709"
         }
       ]
+    },
+    {
+      "id": "employee-authority-version-dec13",
+      "title": "An employee's authority version changes only when what authorizes it changes, not when its work session renews",
+      "owner": "business",
+      "necessity": "Production Dec 13: 88 colleague messages since Dec 12 were labelled uncertain although each was present in its recipient's session. The fence compared the whole employees row version (xmin:ctid), which changes whenever the standing work session is renewed after a run (about 100 times a day since fresh sessions per run). The same comparison guards employee tool calls and the owner's conversation catalog.",
+      "capabilities": [
+        "identity-and-session-mapping",
+        "business-auth-data-storage-sync",
+        "managed-sessions-and-history"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "PostgreSQL row version (xmin/ctid)",
+          "reference": "https://www.postgresql.org/docs/current/ddl-system-columns.html",
+          "result": "Replaced: changes on any update, including the work-session reference that is not authority."
+        },
+        {
+          "name": "PostgreSQL BEFORE UPDATE trigger",
+          "reference": "https://www.postgresql.org/docs/current/plpgsql-trigger.html",
+          "result": "Used: a counter advances only when an authorizing column changes, so a pause and reactivation still reads as a change."
+        }
+      ],
+      "ownership": "employees.authority_version, its trigger, and the store's row_version and authorization_version reads.",
+      "replacementImpact": "Replaces the row-version expression in every store read; no second version path. Work-session renewal and appearance no longer invalidate authority checks.",
+      "authorization": "Owner's Dec 13 request to verify the app for a demo and fix issues at the root cause.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Renewing the work session keeps both versions; a pause and reactivation changes the version; a catalog read still fails on a real authority change."
+        }
+      ],
+      "changes": [
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "930666ac8149fe2bea685bf412fd31f0ef44325627814371b1b41573ca19a3b0",
+          "after": "180872fd2c251a7cfcd26517d4b6ae89e99ab8b333c152b4f68aba54df2919bb"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "39ce245bafa83230aa15787dcd7b9d987183ec0613a2944a19db4406740bc2e5",
+          "after": "89b48d0c2782e7b620318ab9516a5c53506e660c903fb86117923b78c0a2d938"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-business-business-records-test-ts-artifact-dec13-authority",
+      "title": "Employee authority version: src/business/business-records.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the café identity change recorded as cafe-identity-dec13. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Each café's profile comes from its own business record."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "69a62f2225e72b1f3be78c56c5a1dfdb1fc593c851b6905bc66351a35384a315",
+          "after": "63f6fe4cd7eb46f34c2e4ac9273c59e01b7ff4bcbb776ad96e101ecacd060497"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-business-workforce-store-ts-artifact-dec13-authority",
+      "title": "Employee authority version: src/business/workforce-store.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the café identity change recorded as cafe-identity-dec13. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Each café's profile comes from its own business record."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "ccdc0bd4d76ac466716fdfd927a62f4048fd52e406f3f1a01d535ed98b2a1f34",
+          "after": "83dfdc83ba69a6d0e6d15b0032f744293a0f4d1b0e817c549cbb92a481a3a190"
+        }
+      ]
+    },
+    {
+      "id": "nm-supabase-migrations-20261218000000_employee_authority_version-sql-artifact-dec13-authority",
+      "title": "Employee authority version: supabase/migrations/20261218000000_employee_authority_version.sql",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the café identity change recorded as cafe-identity-dec13. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Each café's profile comes from its own business record."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:supabase/migrations/20261218000000_employee_authority_version.sql",
+          "before": null,
+          "after": "3d925b066ac7df7b81f068e3e99d15a8021cb00ed8a98b3c03633be1b277b362"
+        }
+      ]
+    },
+    {
+      "id": "nm-supabase-migrations-20261218000000_employee_authority_version-sql-service-or-data-config-dec13-authority",
+      "title": "Employee authority version: supabase/migrations/20261218000000_employee_authority_version.sql",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the café identity change recorded as cafe-identity-dec13. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Each café's profile comes from its own business record."
+        }
+      ],
+      "changes": [
+        {
+          "id": "service-or-data-config:supabase/migrations/20261218000000_employee_authority_version.sql",
+          "before": null,
+          "after": "3d925b066ac7df7b81f068e3e99d15a8021cb00ed8a98b3c03633be1b277b362"
+        }
+      ]
     }
   ]
 }
