@@ -175,7 +175,7 @@ function nativeToastInput(operation:ToastReadOperation,args:Record<string,unknow
 function businessMcpServer(tools: EmployeeTools): McpServer {
   const server = new McpServer({ name: "ai-cafe-business", version: "1.0.0" });
   server.registerTool("employee_profile", {
-    description: "Read your current name, responsibilities and operating objectives, and the café's connected integrations and their state.",
+    description: "Read your current name, responsibilities and operating objectives, the café's own name, time zone and currency, and the café's connected integrations and their state.",
     annotations: { readOnlyHint: true },
   }, () => result(tools.profile));
   if (tools.toast) {

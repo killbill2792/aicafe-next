@@ -767,6 +767,13 @@ export class WorkforceStore {
     }));
   }
 
+  /** The café's own name, time zone and currency (supabase/migrations/20261217000000_cafe_profile.sql). */
+  async cafeProfile(businessId: string, connection?: WorkforceConnection) {
+    const read = (c: WorkforceConnection) => c.query<{ name: string; timezone: string | null; currency: string | null }>(
+      "select name, timezone, currency from aicafe_workforce.cafe_profile($1)", [businessId]).then(result => result.rows[0] ?? null);
+    return connection ? read(connection) : this.withConnection(read);
+  }
+
   /** Keep an image an employee made (supabase/migrations/20261216000000_cafe_images.sql). */
   async addCafeImage(businessId: string, image: CafeImage) {
     await this.withConnection(connection => this.transaction(connection, async () => {

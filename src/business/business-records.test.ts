@@ -192,6 +192,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261214000000_staff_screen.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261215000000_staff_messages.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261216000000_cafe_images.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261217000000_cafe_profile.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -2780,6 +2781,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect((await store.staffMessages(businessId, staff)).map(m => [m.id, m.author, m.body, m.employee_session_id])).toEqual([
       [first, "staff", "2 cartons of oat milk left", null], [reply, "manager", "Thanks Sam, noted.", "sess_work"]]);
     expect(await store.staffMessages(otherBusiness, staff)).toEqual([]);
+  });
+
+  it("gives employees each café's own name, time zone and currency from its business record", async () => {
+    const cafe = "abcdabcd-abcd-4bcd-8bcd-abcdabcdabcd";
+    await admin.query("insert into public.businesses values ($1,'Corner Bakery Café','America/Chicago','USD')", [cafe]);
+    expect(await store.cafeProfile(cafe)).toEqual({ name: "Corner Bakery Café", timezone: "America/Chicago", currency: "USD" });
+    expect(await store.cafeProfile("efefefef-efef-4fef-8fef-efefefefefef")).toBeNull();
   });
 
   it("keeps each café's pictures to that café, with what a revision changed", async () => {
