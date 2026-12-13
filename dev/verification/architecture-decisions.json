@@ -20009,6 +20009,314 @@
           "after": "2cba9ff32872d666f0d19128a48616bec6fd385557eee395c829baca207b05ad"
         }
       ]
+    },
+    {
+      "id": "team-meeting-audio-dec13",
+      "title": "Audio for the existing employee conversations",
+      "owner": "application",
+      "necessity": "The owner needs a group call. Individual composer dictation and read-aloud lack conversational floor selection, a continuous microphone, distinct voices and barge-in. Realtime has no Managed Agent grants or durable employee identity.",
+      "capabilities": [
+        "conversation-presentation",
+        "identity-and-session-mapping",
+        "managed-execution",
+        "managed-sessions-and-history",
+        "managed-tools-and-delegation"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Managed Agents and Assistant UI",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/overview",
+          "result": "Keep all submissions, tools and recovery in the existing chat. Realtime was rejected for permanent agent execution. No hand-built transcript storage or business delegation."
+        },
+        {
+          "name": "OpenAI Decisions and Realtime in SDK 7.71.0",
+          "reference": "https://developers.openai.com/api/docs/guides/realtime",
+          "result": "Native choice for the floor, ephemeral text sessions only for punctuation. Discard altered wording for audio and retain original messages. No MCP access or credentials in the voice session."
+        },
+        {
+          "name": ".wave Realtime client secrets",
+          "reference": "https://dotwave.ai/docs/realtime/client-secrets/",
+          "result": "Use one-use browser credentials with native transcription, server segmentation and explicit commit. No additional speech detector."
+        },
+        {
+          "name": "NVIDIA speech NIM HTTP TTS",
+          "reference": "https://docs.nvidia.com/nim/speech/latest/reference/api-references/tts/http-tts.html",
+          "result": "Use synthesize_online with native voices, stream raw PCM through the employee authorization fence. Hosted evaluation does not establish production terms."
+        }
+      ],
+      "ownership": "Application checks existing owner and employee authority. Presentation owns temporary audio, response correlation and microphone lifetime. Managed Agents alone own learning, business actions and approvals.",
+      "replacementImpact": "Only the workspace meeting route, browser media and call controls depend on these providers. No runtime dependency, database migration or superseded agent execution path. Existing individual dictation and speech remain useful outside a call.",
+      "authorization": "PR 121 approved synthetic meeting direction and owner request to preserve identical employee behavior across text and audio. No commercial rollout or production change.",
+      "evidence": [
+        {
+          "path": "docs/native-team-meeting-plan.md",
+          "observation": "Current provider contracts, account limitations and outstanding listening, pricing and native parity gates."
+        },
+        {
+          "path": "src/application/meeting.test.ts",
+          "observation": "Disposable identity, unavailable grant, scoped token, decision and revoked streaming checks."
+        },
+        {
+          "path": "src/presentation/meeting-call.test.ts",
+          "observation": "Only correlated root and receipt-backed replies may be spoken. A changed claim falls back to original wording."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Playwright exercises real owner chats and PostgreSQL with simulated voice providers and Managed Agents."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:ARCHITECTURE.md",
+          "before": "2b31ebe85d00fbe240aef9dc6bf55aabfe0e840c356a735e7dd3c93a6dd4a85e",
+          "after": "5d054e8335dbdebbba90293fa5c0c3b03d1ec2cf29cbb1243b870e1b890286f6"
+        },
+        {
+          "id": "architecture-proposal:docs/native-team-meeting-plan.md",
+          "before": null,
+          "after": "01ad241a6ab4f4f562e34af3aa77226cd3a97a3ea42aae498612bc39e6436592"
+        },
+        {
+          "id": "artifact:ARCHITECTURE.md",
+          "before": "2b31ebe85d00fbe240aef9dc6bf55aabfe0e840c356a735e7dd3c93a6dd4a85e",
+          "after": "5d054e8335dbdebbba90293fa5c0c3b03d1ec2cf29cbb1243b870e1b890286f6"
+        },
+        {
+          "id": "artifact:app/api/workspace/meeting/route.ts",
+          "before": null,
+          "after": "f98330a3716e4e34b816f52263ff21aa2584b570c63d6cfd31d26da6361469f5"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-scope.json",
+          "before": "9e9dc4c8f736692158dc13780ed1f474e5fd95d7845a555d00277e671ab5f988",
+          "after": "0efd718af3a9aa7db1c13411fc707512c3e7185cb7cbdbf2a84191068bf87c41"
+        },
+        {
+          "id": "artifact:dev/verification/feature-map.json",
+          "before": "677540a79566ade0a5e77ba5c96c0f244de57df755270164e15e4f0c31c4f94a",
+          "after": "11016782c2c1bc83bc4120f6966b247c5510dc8aa1aaf8208ee54206acd857ce"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "857ce70b04c346394d5f19a8bf2d437e8ac53928a525148adf81ff2a91ad669d",
+          "after": "22f3b39c587d020a86f2d0ea4452cc6b8e245060374585e3d357c40d1c2eea08"
+        },
+        {
+          "id": "artifact:docs/native-team-meeting-plan.md",
+          "before": null,
+          "after": "01ad241a6ab4f4f562e34af3aa77226cd3a97a3ea42aae498612bc39e6436592"
+        },
+        {
+          "id": "artifact:public/meeting-mic.js",
+          "before": null,
+          "after": "9eec38adcee5db4b098dc9721a9f5f7ea73c164dcafeca82ad90353287ff1a7c"
+        },
+        {
+          "id": "artifact:src/application/meeting.test.ts",
+          "before": null,
+          "after": "77b54fa30b329357b3c90e73b34b4db96ec57efe2912cc457a9abf22e02a8d0f"
+        },
+        {
+          "id": "artifact:src/application/meeting.ts",
+          "before": null,
+          "after": "0ad6b7a55f0d927b00bce83c9076dd1045773e2ead424b2106f389e91e88fee6"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "2cba9ff32872d666f0d19128a48616bec6fd385557eee395c829baca207b05ad",
+          "after": "f0a269d9bdec0d697b541d18d24b19dc28db137eeaf0f5d48c7210f795293d3f"
+        },
+        {
+          "id": "artifact:src/application/workspace-contract.ts",
+          "before": "c08371f9e9ac570d0c363c62b0a02c08e9d01b29f48f727e50e34ba129377aa2",
+          "after": "45da195cefc0d590582ae6332c904f1ed24524c4d2ed3129670f3244fa1c9b45"
+        },
+        {
+          "id": "artifact:src/application/workspace-http.ts",
+          "before": "613400a579d086c18792904aee2eca32a21302a3d4fa0c9b86a66a697f81aaeb",
+          "after": "e2d667ddb46aa4d3cffaf04aa1aeae7dc64e06b0cc2975ed4d0ba9c2455a82ba"
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "27cc998935450d7021ed5da5e8f155c716540fc1c06b0837072fc2838bef8a84",
+          "after": "4533232821829ca03f3cfca53b42ac2166cf12ece476bc192d6d26f5d6959898"
+        },
+        {
+          "id": "artifact:src/presentation/meeting-audio.ts",
+          "before": null,
+          "after": "8aa8a9560786c23a54ddda3d7de7e01a4b1f8ccfd5876979c086fcadbcd201db"
+        },
+        {
+          "id": "artifact:src/presentation/meeting-call.test.ts",
+          "before": null,
+          "after": "b2f6651acbf0a26a1fd93eb3ca7823baac6d267856ba2eed6d4ca75e3ae6e853"
+        },
+        {
+          "id": "artifact:src/presentation/meeting-call.ts",
+          "before": null,
+          "after": "1eb2ce93b80fd14c0bd8c61f4170db0d673fe593158f0424ffce5d054e5cb5c9"
+        },
+        {
+          "id": "artifact:src/presentation/meeting.tsx",
+          "before": null,
+          "after": "2bff85ab99303f06eff5e3596be73cb2e34cbee7e6d8bdbf20ae02e11925a357"
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.tsx",
+          "before": "439fd537af298fd1f2a1d895516d9a5e4d0c3384b1388e1b94e8010e93b0ae53",
+          "after": "dd445fc20e5e2f9c9c3293fd2de0be3856ed73070fdae28f42b4e33091d9a436"
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "cae816c03ce969c7845315e61beb91755a2b3b9604fed2f9e516971982f78b36",
+          "after": "bf54413dccc5b4eb9d9b921428ee13d86201876893680e02fd20f07dca41b5e1"
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
+          "before": "d1775514950ed4b7ea8137f63d42d4fd65f3081183df199ac043784b273e1670",
+          "after": "594a97ddcae44702991a4daadd2d36629b89caebd0fb347f16834db75510a0da"
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/workspace-contract.ts",
+          "before": "c5599993c281a6e52115a97b43355e91ee9853fc2ea4ee7fabca00b6881f46d3",
+          "after": "2fdc890107da0546c988f09fb12d3cde0e7f972a16285e10cf651d2359def145"
+        },
+        {
+          "id": "endpoint:app/api/workspace/meeting/route.ts",
+          "before": null,
+          "after": "0bcee7e6edab4ff2c1cb4413a694bf805db72956a85b4ba237085c91ec654505"
+        },
+        {
+          "id": "external-interface:application:openai",
+          "before": "114c6bd6cc306cf629213e82d822a1da8f2acab053e6743db54fd6578a7b486b",
+          "after": "53a628172d8137b674725cd1fa985d85f8f63ef082d2f1a04fef5212f9ca3d9d"
+        },
+        {
+          "id": "external-interface:application:zod",
+          "before": "5dccf272cb47c976edbf18b7b378d0971e84a390badfd1d49f35831a7100bab7",
+          "after": "db28b211670c94dfc0666931caa7830b241f24c767a264d7e8603974378c284d"
+        },
+        {
+          "id": "external-interface:presentation:@assistant-ui/react",
+          "before": "0560a17105cae492f20f7c2ef9c6984f5e0cb600626904a072a7f0a6f316534d",
+          "after": "8d787137a0932b84e413f3a9d276c7ff5228d64a3a52a813ef4748f0736a2de3"
+        },
+        {
+          "id": "external-interface:presentation:lucide-react",
+          "before": "ec436b8dc64463f9c0456f4483f310d5256ad85d38f60bb3735af72d80d83cd8",
+          "after": "16fa4c664f3071216c63452ddcb1bc8c16811847adcc037b94664a1b424b5077"
+        },
+        {
+          "id": "external-interface:presentation:openai/realtime/websocket",
+          "before": null,
+          "after": "62fa35030d5bb48b61020063ee3555f867b04d5a50175bc18c31267a6cd4d187"
+        },
+        {
+          "id": "external-interface:presentation:radix-ui",
+          "before": "530b26cab561d1afd34fbf8e9a225408c96d95205bf731e4b6950309d82921b0",
+          "after": "2278155baef67fec56003dcc5a8ee70cc875b7f4261807bbcb562d0131c2af93"
+        },
+        {
+          "id": "external-interface:presentation:react",
+          "before": "605348288240544643473bf16f88b6d41de72139e097e52b1d2e76504a29f018",
+          "after": "e146b0305813ec841eef06511833606ca3964e69b35f97baae5913cca3aab318"
+        },
+        {
+          "id": "framework-entrypoint:app/api/workspace/meeting/route.ts",
+          "before": null,
+          "after": "10da354be9b2a3e7adb8903ab2aedad989b561353cebe511807de15318239e9b"
+        },
+        {
+          "id": "native-capability-candidate:src/application/meeting.ts",
+          "before": null,
+          "after": "cead7e1a9e3f56403a18ea1faff6155f99549b4067e2e5af85dd5d8883062356"
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/meeting-audio.ts",
+          "before": null,
+          "after": "f100e5156ba3c0240bb76ffb66c491a55480fafdcc0246a23162427f1d8badcc"
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/meeting-call.ts",
+          "before": null,
+          "after": "83db8e7ffc922dd9f9f444019acec8f73b17fe062f1aa908de51011dc074aefc"
+        },
+        {
+          "id": "ownership:presentation.conversation",
+          "before": "e95a8e033c02b8b085a652aa216da660fe10e5d922b07ed450afb174db73abce",
+          "after": "1e38696cd5166ca44fbaf450e2533fee2bce0696d0c8ed4dfdf8eb9b617f5b49"
+        },
+        {
+          "id": "public-interface:src/application/workspace-contract.ts",
+          "before": "4e2d2b941a0c054b2684799e6950a4c2ce7be2e5cce8ff00d304db824d98e25b",
+          "after": "ca06cc8968f62439bacff9e482ba4e193f53570db0d75c88ce134f4a5c2a58e7"
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "7b19f26cab75e56920cc3283d6e5d7ba2ac950ef4fa2c5cee0dd4cb1b170e842",
+          "after": "ba756b88a2a86034d965796639552f7a4a304a3c0e3ac7606f14c1a6caf2d1da"
+        },
+        {
+          "id": "runtime-env:application:AICAFE_SYNTHETIC_MEETING_BUSINESS_ID",
+          "before": null,
+          "after": "9f3c9b91e157df004810973a9971fdaf098e7f97d394841005fdd31aa6f2cb77"
+        },
+        {
+          "id": "runtime-env:application:DOTWAVE_API_KEY",
+          "before": null,
+          "after": "8c1ba15e3a29aa1a3e7a7edf8d4596a3a16df90b7205b3629bb840a3381335e2"
+        },
+        {
+          "id": "runtime-env:application:NVIDIA_API_KEY",
+          "before": null,
+          "after": "73f024dd074bb63d0a63a837e3e49a1447571de4bdbf7bd1b96063b8565629dc"
+        },
+        {
+          "id": "runtime-env:application:OPENAI_API_KEY",
+          "before": null,
+          "after": "b0545301735c1f07132033c6a45e2b7987890b936f0ef6e4bb05fa4040cefc89"
+        },
+        {
+          "id": "runtime-env:application:VERCEL_ENV",
+          "before": null,
+          "after": "f4d3445604a924a167decab987d9ff203d61948ba09fd38175f50c0fd4ad758a"
+        },
+        {
+          "id": "transport:src/application/meeting.ts",
+          "before": null,
+          "after": "fb5c09c430dd241fed665529359c9bcba0672dfc725d452c31584ce14e63a60c"
+        },
+        {
+          "id": "transport:src/presentation/meeting-audio.ts",
+          "before": null,
+          "after": "9411df002f5196bccd5cc2b689602f42531287055c5ad1f56851f5696bedfb13"
+        },
+        {
+          "id": "transport:src/presentation/meeting-call.ts",
+          "before": null,
+          "after": "6f47829cf8af91e5f88e10cd9067baa4ebfa43009f0db37c79b6c45e0a05cceb"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "e65245a3565e5de7bf6088d3a5298dbb18234d664770596b8bb342a69d235b7e",
+          "after": "00eff5781aa1f9ea1bfd5057d5819f5ea2f49e883b47cefa30a59021dd3c6c9f"
+        },
+        {
+          "id": "wire-format:src/application/meeting.ts",
+          "before": null,
+          "after": "d503910f96bfe1c88e8fc9eb1829b8bd5779139c44693315049ea02668584569"
+        },
+        {
+          "id": "wire-format:src/presentation/meeting-audio.ts",
+          "before": null,
+          "after": "d7ea5b4985826be823f5d4e403d5f94042e0510dc0aa39ab4bec3d7407017bda"
+        },
+        {
+          "id": "wire-format:src/presentation/meeting-call.ts",
+          "before": null,
+          "after": "fbcaba32ce7e616957c5e7bd950f529f95e6252b805a0c4a684080719c8f9d20"
+        }
+      ]
     }
   ]
 }

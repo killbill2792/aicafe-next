@@ -2,12 +2,13 @@ import type { OpenAIRealtimeWebSocket } from "openai/realtime/websocket";
 import { workspaceEndpoints } from "../application/workspace-contract";
 import type { AuthorizedFetch } from "./workspace-data";
 
-export function meetingTransport(fetchAuthorized: AuthorizedFetch) {
+export function meetingTransport(fetchAuthorized: AuthorizedFetch, revoked: () => void) {
   return async (body: object, signal: AbortSignal) => {
     signal.throwIfAborted();
     const response = await fetchAuthorized(workspaceEndpoints.meeting, {
       method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" }, signal,
     });
+    if (response.status === 401 || response.status === 403) revoked();
     if (!response.ok) throw new Error("Meeting service unavailable.");
     return response;
   };
@@ -31,6 +32,7 @@ export class MeetingAudio {
   constructor(readonly context: AudioContext, private post: Transport) {}
 
   private async phrase(employee: string, text: string, signal: AbortSignal) {
+    signal.throwIfAborted();
     let voice = this.voices.get(employee);
     if (!voice || voice.socket.readyState !== WebSocket.OPEN) {
       const [{ OpenAIRealtimeWebSocket }, { value }] = await Promise.all([
@@ -88,7 +90,12 @@ export class MeetingAudio {
           const { done, value } = await reader.read();
           signal.throwIfAborted();
           if (done) break;
-          const bytes = carry === undefined ? value : Uint8Array.of(carry, ...value);
+          let bytes = value;
+          if (carry !== undefined) {
+            bytes = new Uint8Array(value.length + 1);
+            bytes[0] = carry;
+            bytes.set(value, 1);
+          }
           carry = bytes.length % 2 ? bytes.at(-1) : undefined;
           const length = Math.floor(bytes.length / 2);
           if (!length) continue;
@@ -107,6 +114,7 @@ export class MeetingAudio {
         }
       }
     }
+    signal.throwIfAborted();
     const last = Array.from(this.playing).at(-1);
     if (last) await new Promise<void>(resolve => last.addEventListener("ended", () => resolve(), { once: true }));
   }

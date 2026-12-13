@@ -19,15 +19,17 @@ const input = z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("speak"), employee: z.uuid(), text: z.string().min(1) }),
 ]);
 
-async function listen(signal: AbortSignal) {
+async function listen(signal: AbortSignal, customPause = true) {
   const response = await fetch("https://api.dotwave.ai/v1/realtime/client_secrets", {
     method: "POST", signal,
     headers: { Authorization: "Bearer " + process.env.DOTWAVE_API_KEY, "Content-Type": "application/json" },
     body: JSON.stringify({ session: { type: "transcription", audio: { input: {
       format: { type: "audio/pcm", rate: 24000 }, transcription: { model: "nemotron-asr-streaming" },
-      turn_detection: { type: "server_vad", silence_duration_ms: 600 },
+      ...(customPause && { turn_detection: { type: "server_vad", silence_duration_ms: 600 } }),
     } } } }),
   });
+  // Some .wave deployments accept only their default segmentation.
+  if (response.status === 400 && customPause) return listen(signal, false);
   if (!response.ok) throw new AccessError(503, "Live transcription is unavailable.");
   const { value } = await response.json();
   if (!value || typeof value !== "string") throw new AccessError(503, "Live transcription is unavailable.");
@@ -84,7 +86,7 @@ export async function meetingRequest(request: Request) {
     }
     if (data.operation === "floor") {
       const decision = await new OpenAI().decisions.create({
-        model: "gpt-6-luna", input: JSON.stringify({ previousSpeaker: data.previous, owner: data.text }),
+        model: "gpt-6-luna", input: JSON.stringify({ previousSpeaker: team.find(person => person.id === data.previous)?.name, owner: data.text }),
         questions: [{ type: "choice", instructions: "Who has the conversational floor in this team meeting? Distinguish addressing someone from mentioning them.",
           choices: [
             { value: "hold", description: "The owner is still speaking or paused mid-thought." },
@@ -98,7 +100,7 @@ export async function meetingRequest(request: Request) {
       if (answer.choice === "hold" || answer.choice === "quiet") return json({ floor: answer.choice });
       const person = current.find(p => p.id === answer.choice);
       if (!person) throw new AccessError(409, "That employee is unavailable.");
-      return json({ floor: person.id });
+      return json({ floor: person.id, participants: current });
     }
     const index = team.findIndex(p => p.id === data.employee);
     if (index < 0) throw new AccessError(403, "That employee is unavailable.");

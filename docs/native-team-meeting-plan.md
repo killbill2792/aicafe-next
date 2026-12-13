@@ -38,7 +38,13 @@ Official references to recheck against actual installed SDK and account contract
 
 ## Status
 
-Owner-approved development direction; initial plan only. Production remains unchanged. Component tests are preliminary evidence, not acceptance. Full implementation, integrated UI/lifecycle tests, native note/history/tool parity, commercial production terms and exact-head review are outstanding. One coding agent owns the full PR cycle under repository rules.
+Implemented for a designated synthetic business. PR #120 landed in 093af1a during implementation and has been merged. Meeting chats therefore receive the same private notes, shared knowledge and open questions as text. Production remains unchanged.
+
+Set AICAFE_SYNTHETIC_MEETING_BUSINESS_ID **only** to a disposable business UUID on a non-production deployment with existing workforce configuration and the three approved provider secrets. The workspace shows the Team meeting phone control only to that business. Use a secure context and grant microphone access on Join. Leaving, navigating away or signing out releases media. Chat remains the place to review approvals, artifacts and uncertain requests.
+
+On 2026-12-13 the desktop and mobile Chromium journey used the real workspace, disposable PostgreSQL, Agents emulator, a generated audio track and synthetic provider events. It exercised the five starter identities, duplicate transcription events, pauses, interruption, reconnect, mute, returning to chat, reload, typing and resuming the same thread. The test checks for one conversation per participating employee and no fabricated voice confirmation. The server tests separately exercise authorization and the HTTP providers with synthetic responses.
+
+These checks did not use paid inference or a live café. The 30-minute provider journey, audible quality, actual decision accuracy, integrated latency, native tool and learning outcomes, long-running task acceptance, total cost, production permissions, CI and independent review remain release gates. The temporary interface only speaks confirmed employee output and receipt-linked colleague replies. An utterance goes to the employee selected by Decisions. The owner can quote a selected reply in the next message using the existing chat quote format. There is no broadcast of private histories or automatic replay of a request to multiple agents.
 
 ## Native comparison on 2026-12-13
 

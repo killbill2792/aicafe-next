@@ -2114,8 +2114,8 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
     window.stops = 0;
     AudioBufferSourceNode.prototype.stop = function(...args) { window.stops++; return stop.apply(this, args); };
   });
-  let team, socket, frames = 0, created = 0, steered = 0;
-  const spoken = [];
+  let team, socket, frames = 0, created = 0, steered = 0, target = 0;
+  const spoken = [], submissions = [];
   await page.route("**/api/workspace", async route => {
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...await response.json(), meeting: true } });
@@ -2128,7 +2128,7 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
   await page.route("**/api/workspace/meeting", async route => {
     const input = route.request().postDataJSON();
     if (input.operation === "listen") return route.fulfill({ json: { value: "test", participants: team } });
-    if (input.operation === "floor") return route.fulfill({ json: { floor: input.text === "About" ? "hold" : team[0].id } });
+    if (input.operation === "floor") return route.fulfill({ json: { floor: input.text === "About" ? "hold" : team[target].id, participants: team } });
     if (input.operation === "voice") return route.fulfill({ json: { value: "ek_fixture" } });
     spoken.push(input);
     return route.fulfill({ body: Buffer.alloc(44100 * 3), contentType: "application/octet-stream" });
@@ -2148,7 +2148,7 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
   });
   page.on("request", request => {
     if (request.method() !== "POST") return;
-    if (request.url().endsWith("/conversations")) created++;
+    if (request.url().endsWith("/conversations")) { created++; submissions.push(request.postDataJSON().input[0].text); }
     if (/managed-conversations\/[^/]+$/.test(request.url())) steered++;
   });
   await signIn(page);
@@ -2176,6 +2176,18 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
   expect(spoken.some(part => part.text.includes("Fabricated success"))).toBe(false);
   await capture(page, "team-meeting", testInfo);
   await noHorizontalScroll(page);
+  await dialog.getByText("Quote in next message").click();
+  for (target = 1; target < team.length; target++) {
+    say(String(target), team[target].name + ", is Saturday covered?");
+    await expect.poll(() => spoken.some(part => part.employee === team[target].id), { timeout: 15000 }).toBe(true);
+  }
+  expect(submissions[1]).toContain("> " + team[0].name + " — Mostly.");
+  expect(submissions[2]).not.toContain("Mostly.");
+  const originalSocket = socket;
+  await socket.close();
+  await expect.poll(() => socket !== originalSocket).toBe(true);
+  await expect(dialog.getByText("Mute", { exact: true })).toBeVisible();
+  target = 0;
   say("c", "What about next month?");
   await expect.poll(() => page.evaluate(() => window.stops)).toBeGreaterThan(0);
   await expect(dialog).toContainText("I'll post what I find here", { timeout: 15000 });
@@ -2184,5 +2196,18 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
   expect(await page.evaluate(() => window.meetingTrack.readyState)).toBe("ended");
   await page.reload();
   await expect(page.locator("main")).toContainText("About Saturday", { timeout: 15000 });
-  expect([created, steered]).toEqual([1, 1]);
+  expect([created, steered]).toEqual([team.length, 1]);
+  const composer = page.locator(".aui-composer-root textarea");
+  await composer.fill("Check again on Saturday");
+  await composer.press("Enter");
+  await expect.poll(() => steered).toBe(2);
+  await expect(page.locator("main")).toContainText("Check again on Saturday");
+  await page.getByRole("button", { name: "Team meeting" }).click();
+  await dialog.getByText("Join call").click();
+  await expect(dialog.getByText("Mute", { exact: true })).toBeVisible();
+  say("resumed", "Back in the call");
+  await expect.poll(() => steered).toBe(3);
+  await dialog.getByText("Leave", { exact: true }).click();
+  await expect(page.locator("main")).toContainText("Back in the call", { timeout: 15000 });
+  expect(created).toBe(team.length);
 });

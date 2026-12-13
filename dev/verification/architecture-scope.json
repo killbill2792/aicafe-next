@@ -385,6 +385,16 @@
       "path": "tests/cognitive-learning/shared-knowledge-evidence.cjs",
       "role": "test",
       "reason": "Test-only recorded lifecycle/evaluator driver or constructed evidence assertion loaded only by cognitive-learning acceptance; no product execution."
+    },
+    {
+      "path": "src/application/meeting.test.ts",
+      "role": "test",
+      "reason": "Vitest-only meeting transport and identity verification using synthetic data."
+    },
+    {
+      "path": "src/presentation/meeting-call.test.ts",
+      "role": "test",
+      "reason": "Vitest-only meeting transport and identity verification using synthetic data."
     }
   ]
 }

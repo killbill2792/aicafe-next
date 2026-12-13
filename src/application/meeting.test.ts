@@ -1,0 +1,91 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { meetingRequest } from "./meeting";
+import type { EvidenceDelivery } from "./workforce";
+
+const owner = { businessId: crypto.randomUUID(), userId: crypto.randomUUID() };
+const active = { id: crypto.randomUUID(), name: "Rio", role: "Custom", state: "active", agent_id: "private" };
+const paused = { ...active, id: crypto.randomUUID(), state: "paused" };
+const employees = vi.fn(async () => [active, paused]);
+const membership = { authorize: vi.fn() };
+const deliver = vi.fn(async (send: () => unknown) => send());
+const workforce = {
+  store: { employees },
+  withOwnerRead: (_: unknown, read: () => unknown) => read(),
+  withEmployeeEvidence: (_: unknown, id: string, read: (e: typeof active, peer: unknown, release: EvidenceDelivery) => unknown) =>
+    read(active, null, deliver as EvidenceDelivery),
+};
+vi.mock("./workforce", async original => ({
+  ...await original<typeof import("./workforce")>(),
+  configuredWorkforce: () => ({ membership, workforce }),
+}));
+
+const provider = vi.fn<typeof fetch>();
+function request(body: object, headers = { authorization: "Bearer test" }) {
+  return meetingRequest(new Request("https://cafe.test/api/workspace/meeting", {
+    method: "POST", headers, body: JSON.stringify(body),
+  }));
+}
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubGlobal("fetch", provider);
+  for (const name of ["OPENAI_API_KEY", "NVIDIA_API_KEY", "DOTWAVE_API_KEY"]) vi.stubEnv(name, "server-secret");
+  vi.stubEnv("AICAFE_SYNTHETIC_MEETING_BUSINESS_ID", owner.businessId);
+  vi.stubEnv("VERCEL_ENV", "preview");
+  membership.authorize.mockResolvedValue({ owner });
+});
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+
+it("rejects unauthenticated, staff, other café, production and inactive requests before contacting providers", async () => {
+  const body = { operation: "listen" };
+  expect((await request(body, { authorization: "" })).status).toBe(401);
+  membership.authorize.mockResolvedValueOnce("forbidden").mockResolvedValueOnce({ owner: { ...owner, businessId: crypto.randomUUID() } });
+  expect((await request(body)).status).toBe(403);
+  expect((await request(body)).status).toBe(403);
+  expect((await request({ operation: "voice", employee: paused.id })).status).toBe(403);
+  expect((await request({ operation: "speak", text: "x", employee: crypto.randomUUID() })).status).toBe(403);
+  vi.stubEnv("VERCEL_ENV", "production");
+  expect((await request(body)).status).toBe(403);
+  expect(provider).not.toHaveBeenCalled();
+});
+
+it("returns only one-use transcription credentials and active identities even if custom VAD is rejected", async () => {
+  provider.mockResolvedValueOnce(new Response(null, { status: 400 }))
+    .mockResolvedValueOnce(Response.json({ value: "ephemeral", private: "hidden" }));
+  const response = await request({ operation: "listen" });
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  expect(await response.json()).toEqual({ value: "ephemeral", participants: [{ id: active.id, name: "Rio", role: "Custom" }] });
+  const audio = provider.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).session.audio.input);
+  expect(audio[0].turn_detection.type).toBe("server_vad");
+  expect(audio[1].turn_detection).toBeUndefined();
+  expect(audio[1].transcription.model).toBe("nemotron-asr-streaming");
+});
+
+it("uses native choice and rechecks the roster after the decision", async () => {
+  provider.mockResolvedValueOnce(Response.json({ answers: [{ type: "choice", choice: active.id }] }));
+  employees.mockResolvedValueOnce([active]).mockResolvedValueOnce([paused]);
+  const response = await request({ operation: "floor", text: "Rio?" });
+  expect(response.status).toBe(409);
+  const body = JSON.parse(String(provider.mock.calls[0][1]?.body));
+  expect(body.questions[0].choices.map((v: { value: string }) => v.value)).toEqual(["hold", "quiet", active.id]);
+});
+
+it("issues a text-only realtime client secret without tool grants", async () => {
+  provider.mockResolvedValueOnce(Response.json({ value: "ek_test", session: { private: "secret" } }));
+  expect(await (await request({ operation: "voice", employee: active.id })).json()).toEqual({ value: "ek_test" });
+  const { session } = JSON.parse(String(provider.mock.calls[0][1]?.body));
+  expect(session.output_modalities).toEqual(["text"]);
+  expect(session.tools).toBeUndefined();
+});
+
+it("orders every audio chunk with employee revocation and cancels the upstream reader", async () => {
+  const cancel = vi.fn();
+  provider.mockResolvedValueOnce(new Response(new ReadableStream({
+    pull(controller) { controller.enqueue(Uint8Array.of(1, 2)); }, cancel,
+  })));
+  const response = await request({ operation: "speak", employee: active.id, text: "Hello" });
+  const reader = response.body!.getReader();
+  expect((await reader.read()).value).toEqual(Uint8Array.of(1, 2));
+  deliver.mockRejectedValueOnce(new Error("revoked"));
+  await expect(reader.read()).rejects.toThrow("interrupted");
+  expect(cancel).toHaveBeenCalled();
+});
