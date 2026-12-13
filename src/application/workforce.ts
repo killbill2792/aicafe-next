@@ -1523,10 +1523,13 @@ export class Workforce {
       : { state: "unavailable" };
     return {
       // The café's own connection: live Toast returns its verified locations only while its
-      // credentials are connected, the same answer the toast_locations tool gives.
-      pointOfSale: { system: "Toast", state: !this.liveToast ? "not connected"
-        : await this.liveToast(owner.businessId).then(toast => toast.locations())
-          .then(found => (found as { locations: unknown[] }).locations.length ? "connected" : "not connected", () => "unknown") },
+      // credentials are connected, the same answer the toast_locations tool gives. A café that
+      // has not connected a point of sale may use any system; name only what AI Cafe can connect.
+      pointOfSale: await (async () => {
+        const state = !this.liveToast ? "not connected" : await this.liveToast(owner.businessId).then(toast => toast.locations())
+          .then(found => (found as { locations: unknown[] }).locations.length ? "connected" : "not connected", () => "unknown");
+        return state === "connected" ? { system: "Toast", state } : { state, connectable: ["Toast"] };
+      })(),
       googleWorkspace: google,
       managedBy: "The owner connects these in Settings.",
     };
@@ -3071,7 +3074,7 @@ export class Workforce {
       profile: async () => {
         const employee = await current();
         return { ...employeeDisplay(employee), objectives: employee.objectives, presentationObjective: ownerPresentationObjective,
-          connections: await this.connections(delegatedOwner(employee)) };
+          cafe: await this.store.cafeProfile(employee.business_id), connections: await this.connections(delegatedOwner(employee)) };
       },
       knowledge: {
         discover: query => withCurrent((employee, connection) =>

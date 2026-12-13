@@ -19339,6 +19339,259 @@
           "observation": "Café pictures are kept per café with the image a revision changed."
         }
       ]
+    },
+    {
+      "id": "cafe-identity-dec13",
+      "title": "Every café's employees know that café: its own name from its record, its actual point of sale, and what they learn about it",
+      "owner": "application",
+      "necessity": "Live test Dec 13: asked for an Instagram post, Alex found nothing about the café's identity in shared knowledge and made a generic picture; the profile never carried the café's name and named Toast for every café; Alex did not keep the owner's correction. The owner requires this to work for any café, with any point of sale, without per-café setup.",
+      "capabilities": [
+        "identity-and-session-mapping",
+        "managed-sessions-and-history",
+        "business-auth-data-storage-sync"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Supabase business record",
+          "reference": "https://supabase.com/docs/guides/database/functions",
+          "result": "Used: a security-definer function returns only the café's name, time zone and currency to the workforce role, which has no table access."
+        },
+        {
+          "name": "Existing shared café knowledge and experiential-learning guidance",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api",
+          "result": "Used: the existing learning bullets are edited in place to name who the café is and to keep owner corrections; no new instruction source."
+        }
+      ],
+      "ownership": "cafe_profile function and store read, employee_profile fields, point-of-sale state wording, experiential-learning guidance.",
+      "replacementImpact": "Replaces the profile's fixed point-of-sale name for unconnected cafés; no second profile path.",
+      "authorization": "Owner's Dec 13 instruction: instructions must not be café-specific; names, rules and point of sale differ per café.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Each café's profile comes from its own business record; an unknown café has none."
+        },
+        {
+          "path": "tests/cognitive-learning/disposable-learning.cjs",
+          "observation": "A café without a connected point of sale is not assumed to use a particular system."
+        }
+      ],
+      "changes": [
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "fe7cb99ec8b2409919ca12069fd8b15dc7cd570b15a520d6dd2ef7856fd9c2c1",
+          "after": "930666ac8149fe2bea685bf412fd31f0ef44325627814371b1b41573ca19a3b0"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "5b39f3aa34d84108b0ceb9cf8595c633a2f8963f82214348f61390be4779f28d",
+          "after": "5632dee9741e151a9aef87659c581bfaff8e7d6016804fede1d965af02570f3e"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "7ef5dd5d338094a646717e13ddf66d0d4b6d6be8c8410f3fe23e0c346de5a8df",
+          "after": "39ce245bafa83230aa15787dcd7b9d987183ec0613a2944a19db4406740bc2e5"
+        }
+      ]
+    },
+    {
+      "id": "nm-lib-luna-workforce-native-skills-test-ts-artifact-dec13-identity",
+      "title": "Café identity: lib/luna/workforce/native-skills.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the café identity change recorded as cafe-identity-dec13. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Each café's profile comes from its own business record."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "2d12a6d85f5aaa07e009a106c7b45329cc817778e9bc871b6059ebc98ee19d80",
+          "after": "5399827517f7d0f4b5cecd0f236918d5ab51c43e424e20ac8bb84bdcf811aad4"
+        }
+      ]
+    },
+    {
+      "id": "nm-skills-workforce-cafe-experiential-learning-SKILL-md-artifact-dec13-identity",
+      "title": "Café identity: skills/workforce/cafe-experiential-learning/SKILL.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the café identity change recorded as cafe-identity-dec13. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Each café's profile comes from its own business record."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:skills/workforce/cafe-experiential-learning/SKILL.md",
+          "before": "5a5f91885345ca9a76920fa451570e55fa43cb822f8a969161b8d971ddc4b4c9",
+          "after": "ddce369643d90eb00d676fb71882d34387811995cef258c6484293a9de4259f4"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-application-workforce-ts-artifact-dec13-identity",
+      "title": "Café identity: src/application/workforce.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the café identity change recorded as cafe-identity-dec13. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Each café's profile comes from its own business record."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "ed81290c262d1a57805c82c6d23dd04ea869b1a987d881fa767576888339e939",
+          "after": "aa0142fcb2b469d258e65149e2b8552690349e630de41abcd78f5eb833d2aad0"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-business-business-records-test-ts-artifact-dec13-identity",
+      "title": "Café identity: src/business/business-records.test.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the café identity change recorded as cafe-identity-dec13. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Each café's profile comes from its own business record."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "489953509c919392cd303f37e2216cc45cb1d6b2efec5aac531c328998e04266",
+          "after": "69a62f2225e72b1f3be78c56c5a1dfdb1fc593c851b6905bc66351a35384a315"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-business-workforce-store-ts-artifact-dec13-identity",
+      "title": "Café identity: src/business/workforce-store.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the café identity change recorded as cafe-identity-dec13. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Each café's profile comes from its own business record."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "d5c69bcfeaac5cf647e272dfa68304e9b2c3a1b6a560fd445e7eb2f5701896e6",
+          "after": "ccdc0bd4d76ac466716fdfd927a62f4048fd52e406f3f1a01d535ed98b2a1f34"
+        }
+      ]
+    },
+    {
+      "id": "nm-src-integration-business-mcp-ts-artifact-dec13-identity",
+      "title": "Café identity: src/integration/business-mcp.ts",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the café identity change recorded as cafe-identity-dec13. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Each café's profile comes from its own business record."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "2694aa68a3ae4622d96b5219b5cd3612b61737014cb3618434d7eeee500b280d",
+          "after": "f5b3f5b454b8640e610acedff6c35743f8dce92ded32ea095bb360019673b2b6"
+        }
+      ]
+    },
+    {
+      "id": "nm-supabase-migrations-20261217000000_cafe_profile-sql-artifact-dec13-identity",
+      "title": "Café identity: supabase/migrations/20261217000000_cafe_profile.sql",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the café identity change recorded as cafe-identity-dec13. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Each café's profile comes from its own business record."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:supabase/migrations/20261217000000_cafe_profile.sql",
+          "before": null,
+          "after": "3001a83d487f6ad64988efb942b81d0121496d23b92f015897f3274da4e7cf2a"
+        }
+      ]
+    },
+    {
+      "id": "nm-tests-cognitive-learning-disposable-learning-cjs-artifact-dec13-identity",
+      "title": "Café identity: tests/cognitive-learning/disposable-learning.cjs",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the café identity change recorded as cafe-identity-dec13. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Each café's profile comes from its own business record."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:tests/cognitive-learning/disposable-learning.cjs",
+          "before": "46f58bcc24fb07edbc26b9748134f088851ccb6d1afd12b8ada23b3e29119b23",
+          "after": "300349e3c1bc8fc6c51673361f366507460c2644d8b2f1a4ea4345010b5103b1"
+        }
+      ]
+    },
+    {
+      "id": "nm-supabase-migrations-20261217000000_cafe_profile-sql-service-or-data-config-dec13-identity",
+      "title": "Café identity: supabase/migrations/20261217000000_cafe_profile.sql",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the café identity change recorded as cafe-identity-dec13. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Each café's profile comes from its own business record."
+        }
+      ],
+      "changes": [
+        {
+          "id": "service-or-data-config:supabase/migrations/20261217000000_cafe_profile.sql",
+          "before": null,
+          "after": "3001a83d487f6ad64988efb942b81d0121496d23b92f015897f3274da4e7cf2a"
+        }
+      ]
+    },
+    {
+      "id": "nm-skills-workforce-cafe-experiential-learning-SKILL-md-unclassified-artifact-dec13-identity",
+      "title": "Café identity: skills/workforce/cafe-experiential-learning/SKILL.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Part of the café identity change recorded as cafe-identity-dec13. No new runtime dependency, authority, service or protocol of its own.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Each café's profile comes from its own business record."
+        }
+      ],
+      "changes": [
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-experiential-learning/SKILL.md",
+          "before": "1d360df49d827d5378c4b6382f961d14cedc6a216411df44bdd366784fef4886",
+          "after": "f53dfa7a6147a7ae1bd286d23e4bfc4a9e211d491bf337cd380965f54754a709"
+        }
+      ]
     }
   ]
 }

@@ -191,7 +191,8 @@ async function main() {
     // An integration that is not connected has no tool; the profile is how an employee can tell, and ask the owner.
     const {connections}=await mcp(e,"employee_profile",{});
     // This disposable café has no Toast credentials; the state is the café's own, not the server's configuration.
-    assert.deepEqual(connections.pointOfSale,{system:"Toast",state:"not connected"});
+    // A café without a connected point of sale is not assumed to use any particular system.
+    assert.deepEqual(connections.pointOfSale,{state:"not connected",connectable:["Toast"]});
     assert.ok(connections.googleWorkspace.state,"the profile reports Google Workspace's state");
     assert.match(connections.managedBy,/owner connects these in Settings/);
     const oat=await mcp(e,"universal_reference",{id:"FOODON:00004515"});
