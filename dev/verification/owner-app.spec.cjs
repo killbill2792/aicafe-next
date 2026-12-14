@@ -2191,6 +2191,9 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
   // Real Silero and Web Audio. Play a local synthetic "Stop" (FFmpeg
   // flite voice slt) into the mic. No fake speech_started/stopped events.
   await page.addInitScript(sample => {
+    // WebKit can collect the mediaDevices wrapper between page load and Join.
+    // Retain the wrapper with our synthetic microphone for the whole journey.
+    Object.defineProperty(navigator, "mediaDevices", { value: navigator.mediaDevices });
     Object.defineProperty(navigator.mediaDevices, "getUserMedia", { value: async () => {
       const context = new AudioContext();
       const destination = context.createMediaStreamDestination();
@@ -2241,7 +2244,10 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
       return route.fulfill({ json: { floor, participants: team, reference: prior.at(-1)?.speaker ?? null } });
     }
     spoken.push(input);
-    return route.fulfill({ body: Buffer.alloc(44100 * 3), contentType: "application/octet-stream" });
+    // Leave time to inspect both caption modes before interrupting. A slow
+    // renderer can finish a short phrase while taking the screenshots.
+    const seconds = target === 0 && input.text.includes("cold brew") ? 12 : 3;
+    return route.fulfill({ body: Buffer.alloc(44100 * seconds), contentType: "application/octet-stream" });
   });
   await page.routeWebSocket("wss://api.dotwave.ai/**", ws => {
     socket = ws;

@@ -103,3 +103,17 @@ The installed [Managed Agents events contract](https://developers.openai.com/api
 Silero now uses a 448 ms end pause. The browser timestamps the owner’s in-place transcription at speech onset. The matching employee stream can continue in the background when the owner asks a colleague. Speech synthesis reads from a separate ordered queue, while the chat stream continues receiving revisions, cancellations and access changes. End releases the meeting, speech and pending subscriptions. Native accepted work continues in ordinary chat. HTTP audio still lacks word boundaries. Test for false cutoffs, comprehension, room echo and voice quality with real speakers before rollout.
 
 A 30-minute desktop run on the first overlap implementation, before the follow-up stream optimization, ran the actual workspace and PostgreSQL migration with Playwright, Silero, generated microphone input, stubbed auth and provider events, and the managed session emulator. It used 30 owner turns across five employee conversations (five creates, 25 follow-ups), three interruptions, mute, reconnect, canceling End and quiet intervals. The clock renewed 177 times and expired at zero. The microphone track ended. The counts of 44,898 frames and 119 speech requests stayed unchanged through the five-second post-expiry check. This is wall-clock lifecycle coverage. It does not establish provider latency, natural quality, customer permissions, memory or production readiness.
+
+### Controlled browser timing, December 14, 2026
+
+Five alternating first-turn tests each on 08b538a and 2a6d38c used the production meeting components in a Chromium harness with Silero, Web Audio and the same trimmed generated microphone clip. Fixed test responses took 25 ms to finalize transcription, 138 ms to select the speaker, 65 ms for chat creation, 100 ms for an employee response and 150 ms for synthesized test audio. Partial and final text matched. Each test submitted one employee input after final transcription.
+
+| Median after clip end | 08b538a | 2a6d38c |
+| --- | ---: | ---: |
+| Audio commit | 685 ms | 523 ms |
+| Employee submission | 849 ms | 549 ms |
+| First scheduled audio buffer | 1,181 ms | 894 ms |
+
+On the updated client, preparation began a median 280 ms before final transcription. The first caption appeared 3.3–4.7 ms after the browser scheduled the first buffer. Playing a second clip during output triggered a stop request in 198–242 ms. The Web Audio analyser measured silence 100 ms later in all five cases. This small controlled test isolates browser sequencing. It cannot predict live latency, physical output timing, actual recognition, voice quality or cost. A changed transcript can require another decision.
+
+On the earlier live run, two reference lookups held up submission by about 2.1 seconds each. The first turn had no reference. It still took 9.45 seconds between initiating the employee conversation and requesting speech. The remaining dependency is genuine employee output. A new authorized service run is needed to quantify the impact of the changes.
