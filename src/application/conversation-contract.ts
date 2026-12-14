@@ -304,7 +304,7 @@ export type { WidgetInteraction, WidgetSnapshot } from "../business/workforce-st
 
 /** A short label for the first visible finding in standing work. */
 export function workFindingTitle(item: ConversationItem) {
-  if (item.type !== "message" || item.role !== "assistant" || item.phase === "commentary") return;
+  if (item.type !== "message" || item.role !== "assistant" || item.phase === "commentary" || item.status === "in_progress") return;
   const text = item.content.map((p) => p.type === "output_text" ? p.text : "").join(" ")
     .replace(/[*_`#>|]/g, "").replace(/\s+/g, " ").trim();
   const sentence = text.split(/(?<=[.!?])\s/)[0] ?? "";

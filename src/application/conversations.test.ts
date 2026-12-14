@@ -566,7 +566,7 @@ it("bounds the open-request scan at the owner's latest message and reports a lon
   expect(await openRequestsFromTail(reader([request, ...filler(450)]), "s", "work")).toBeUndefined();
   const summary = {};
   const finding = (text: string) => ({ ...filler(1)[0], phase: "final_answer", content: [{ type: "output_text", text }] });
-  await openRequestsFromTail(reader([...filler(1), finding("First **finding**. More details."), finding("Later"), ...filler(450)]), "s", "work", undefined, summary);
+  await openRequestsFromTail(reader([...filler(1), { ...finding("Draft"), status: "in_progress" }, finding("First **finding**. More details."), finding("Later"), ...filler(450)]), "s", "work", undefined, summary);
   expect(summary).toEqual({ title: "First finding." });
   const result = { type: "function_call_output", call_id: "ask", status: "completed" };
   expect(await openRequestsFromTail(reader([request, ...filler(450)]), "s", "work", undefined, {})).toMatchObject([{ call_id: "ask" }]);

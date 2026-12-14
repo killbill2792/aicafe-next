@@ -20576,12 +20576,12 @@
         {
           "id": "artifact:src/application/conversation-contract.ts",
           "before": "7bd78cf37e2012fbd72135b025264d7245cda9f3a11c60b55850d7839c06eec6",
-          "after": "1c80397fb9c529b82412231607c0b3ff84e18b640ea2a06043548f95a3a3ec3d"
+          "after": "4124271864efb1e4cb941defd16b0f1c7228dc60eafb323a16424c9002d1f838"
         },
         {
           "id": "artifact:src/application/conversations.test.ts",
           "before": "d6f1cd8cd99c8cc90c753b784bf8ac61b9886085fa57b5fac81f697182e7b02e",
-          "after": "0d0898027503350fd26a0cf169330ad4440506c70d4a6999ce4bdc12a1a82f3a"
+          "after": "1783b84f98a7d1eb9d0ec6f0307d96f5dadb1fb01711bc3b1783763d2f2c79bf"
         },
         {
           "id": "artifact:src/application/conversations.ts",
@@ -20616,7 +20616,7 @@
         {
           "id": "public-interface:src/application/conversation-contract.ts",
           "before": "71d5fbbd1bab16fa9094b0ac51aafb4f934cf1367d363d0db3cb562ba7961930",
-          "after": "60f1f839ee93ec8d491b5e4212224a88b890d377b3da2165f388cb6cadd0894a"
+          "after": "8a6683d3752936462b032ffac4d7751d4226e48215cc331470772d050dd9c813"
         },
         {
           "id": "transport:src/presentation/workspace-data.tsx",
