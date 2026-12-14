@@ -20141,6 +20141,77 @@
           "after": "c732854931c2fb253e34ce6998dae82f3d4f5b063926bd359798f5c68969d826"
         }
       ]
+    },
+    {
+      "id": "cafe-wait-dec14",
+      "title": "Use reply events for explicit reply checks",
+      "owner": "application",
+      "necessity": "A timer to look for an in-app answer would start a run even when the answer has not arrived. Concurrent manager sessions could also both contact the same person.",
+      "ownership": "Workforce retains employee authorization and receipt ownership. Native OpenAI sessions, tools and automations remain the execution authority.",
+      "replacementImpact": "Updates the existing path in place. No new service, scheduler, storage schema or model. Existing provider sessions retain their creation settings until normal turnover.",
+      "authorization": "Owner requested four ordered PRs for cost and continuity. Local disposable verification only, no production migration or rollout.",
+      "capabilities": [
+        "managed-execution",
+        "managed-sessions-and-history",
+        "managed-scheduling-and-recovery",
+        "business-mcp",
+        "business-auth-data-storage-sync"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Node 7.71.0 and Managed Agents, checked 2026-12-14",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/automations",
+          "result": "Native once and periodic automation targets dispatch unconditionally. Check explicit intent before creation. Owner tool results and staff or colleague messages already resume work. Retain native deadlines, receipts and the same Home reader for staff waits."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "The SDK transport fixture checks no timer is created for a reply poll, a real deadline is preserved, and duplicate active timers are reused. Parallel staff asks produce one text, replaying an answer produces one native input, and waiting content stays with the manager."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/owner-requests.md",
+          "before": "22e17dbc087ebff1b74a9f04cd036144871bc23ff1eea36dfb159e302e177f28",
+          "after": "8ec36e878f3ff4070f86101f13601608f60cef3bb758adaf4fe6b3fec49437d5"
+        },
+        {
+          "id": "artifact:docs/owner-requests.md",
+          "before": "22e17dbc087ebff1b74a9f04cd036144871bc23ff1eea36dfb159e302e177f28",
+          "after": "8ec36e878f3ff4070f86101f13601608f60cef3bb758adaf4fe6b3fec49437d5"
+        },
+        {
+          "id": "artifact:src/application/routines.ts",
+          "before": "7d5da187ede15841204655f1e604710a430f30a851f2b65084c9a35cfd2b2019",
+          "after": "196c467586dccd390f562c59b6463a8bbf2f50cc1fa82be41bb2f9dce96868ef"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "91e047029d8913e84dd28811ff131c2e4af1ea3c40b659a46c0bebeec6950c9f",
+          "after": "f1691ef781e012dfe52a85667c657e0a820f6ffb5ad810d423e47c30740d1a11"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "6bb0ff7a55cefc05805d53706174dab9a9a21ea4c8485743b31266908c8c0f16",
+          "after": "1f7a2b44d1d08e5a63d852884e83d35af2790a68d7b3317bc07947a8b615f9c8"
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "9200b7ce75176f9057ac51bd2597494338571a3a9f0247d7512f1b49a25c77bb",
+          "after": "338cf32f3e92424f471522a2a2ad5463d61c5875573e1cd18e3598b0d443edb6"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "abc5359d6cd6ff64af4f0551b1df3e74c644ced7fa5e51c529a2f505726328c4",
+          "after": "bc4a65ecdec0213248fa47838004ad4fc768c05213897506637f2199413cc74f"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "2c4ba3ebaeddfa0c46fc684f1374a187439182f1a46ac6633076bf8b1537c39e",
+          "after": "51ed6a6fcc9042aebce652ab8cc39557614b467c4b84133feb174bbae3eadddc"
+        }
+      ]
     }
   ]
 }

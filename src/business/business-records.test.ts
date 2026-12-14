@@ -2542,15 +2542,26 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await expect(answer("retired-peer","approve")).rejects.toMatchObject({status:404});
     expect(created).toHaveLength(1);
     kind = "work";
-    actions = [call("one-time",once)];
+    // A request to poll for an answer must never create an automation.
+    actions = [call("poll",{...once,purpose:"reply_check"})];
+    await workforce.reconcileRoutineAction(standing);
+    expect(created).toHaveLength(1);
+    expect(JSON.parse(results.at(-1).output)).toMatchObject({status:"not_scheduled"});
+    actions = [call("one-time",{...once,purpose:"scheduled_work"})];
     await workforce.reconcileRoutineAction(standing);
     expect(created).toHaveLength(2);
     expect(created[1]).toMatchObject({type:"once",target:{type:"existing_session",session_id:standing,instructions:once.instructions}});
     await workforce.reconcileRoutineAction(standing);
     expect(created).toHaveLength(2);
     expect(results.at(-1)).toMatchObject({type:"agent.session.input.tool_result",call_id:"one-time"});
+    expect(created[1]).not.toHaveProperty("purpose");
+    // The same active follow-up requested by a new call does not double the wake.
+    actions = [call("duplicate",once)];
+    await workforce.reconcileRoutineAction(standing);
+    expect(created).toHaveLength(2);
+    expect(JSON.parse(results.at(-1).output)).toMatchObject({status:"already_scheduled",routine:{id:created[1].id}});
     rejectCreate = true;
-    actions = [call("rejected-create",once)];
+    actions = [call("rejected-create",{...once,run_at:once.run_at+600})];
     await workforce.reconcileRoutineAction(standing);
     expect(JSON.parse(results.at(-1).output)).toMatchObject({status:"rejected"});
     expect(created).toHaveLength(2);
@@ -2851,7 +2862,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   });
 
   it("delivers and replies to native colleague messages using existing sessions only, with durable recovery and revocation", async () => {
-    const requester = "55555555-2222-4555-8555-555555555551";
+    const requester = workforceRuntime.generalManagerId(owner);
     const colleague = "55555555-2222-4555-8555-555555555552";
     const requestId = "55555555-2222-4555-8555-555555555553";
     const chatId = "55555555-2222-4555-8555-555555555554";
@@ -3048,6 +3059,23 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(counts.rows[0].count).toBe(0);
     expect(await admin.query("select count(*)::int as count from aicafe_workforce.work_requests where kind='peer' and requester_id=$1",[requester])).toMatchObject({rows:[{count:0}]});
     expect((await workforce.employee(owner,colleague)).work_session_id).toBe("session_2");
+    const staffId = randomUUID();
+    await admin.query("insert into auth.users (id,email,raw_user_meta_data) values ($1,'count@example.test','{}')",[staffId]);
+    await admin.query("insert into public.memberships values ($1,$2,'staff',false)", [businessId,staffId]);
+    const gm = (await workforce.tools(tokens.get(requester)!,binding(0)))!;
+    const ask = () => gm.messageCoworker(staffId,randomUUID(),"Count the sealed cases",undefined,"now");
+    const pending = await Promise.all([ask(),ask()]);
+    expect(pending.map(m=>(m as {status:string}).status).sort()).toEqual(["delivered","held"]);
+    expect(await store.staffMessages(businessId,staffId)).toHaveLength(1);
+    expect(JSON.stringify(await gm.profile(true))).toContain("Count the sealed cases");
+    expect(JSON.stringify(await (await recipientTools()).profile(true))).not.toContain("Count the sealed cases");
+    expect(deliveries).toHaveLength(5);
+    const responseId = randomUUID();
+    for (let i=0;i<2;i++) await workforce.messageFromStaff(owner,{id:staffId,name:"Pat"},responseId,"Five cases");
+    await flush();
+    expect(deliveries).toHaveLength(6);
+    expect(deliveries.at(-1)).toMatchObject({sessionId:"session_1",input:expect.stringContaining("Five cases")});
+    expect(JSON.stringify(await gm.profile(true))).not.toContain("Count the sealed cases");
     // Block more than one claim batch, then deliver a later eligible reply.
     sessions.get("session_2").status="requires_action";
     sessions.get("session_3").status="requires_action";
