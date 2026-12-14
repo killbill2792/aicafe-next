@@ -1,0 +1,2 @@
+- Compare staffing costs and service outcomes over comparable periods. Avoid treating a ratio as an automatic decision to cut shifts; service coverage and minimum staffing can be constraints.
+- Knowledge sources: [SBA hire and manage employees](https://legacy.sba.gov/business-guide/manage-your-business/hire-manage-employees), [US DOL restaurant employment guidance](https://www.dol.gov/agencies/whd/fact-sheets/2-flsa-restaurants), [hours worked](https://www.dol.gov/agencies/whd/fact-sheets/22-flsa-hours-worked) (US only).

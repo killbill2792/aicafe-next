@@ -147,9 +147,9 @@ export function universalReference(query: { search?: string; id?: string }) {
     }) : [];
   });
   const words = query.search?.toLowerCase().split(/[^\p{L}\p{N}:]+/u).filter(Boolean) ?? [];
-  const matches = references.filter(({ record }) => {
+  const matches = references.filter(({ source, record }) => {
     const text = typeof record === "string" ? record : Object.values(record).join(" ");
-    return (!query.id || text.includes(query.id)) && words.every(word => text.toLowerCase().includes(word));
+    return (!query.id || (source.endsWith(".md") && source === query.id) || text.includes(query.id)) && words.every(word => text.toLowerCase().includes(word));
   });
   return matches;
 }

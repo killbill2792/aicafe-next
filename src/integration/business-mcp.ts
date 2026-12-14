@@ -101,7 +101,7 @@ export const cafeKnowledgeQuery = z.object({
 });
 export const universalReferenceQuery = z.object({
   search: z.string().min(1).optional().describe("Words that must all appear in a record, such as a product, ingredient, process or activity"),
-  id: z.string().min(1).optional().describe("Exact source identifier such as FOODON:00001244; also returns records linked to it"),
+  id: z.string().min(1).optional().describe("Exact Markdown reference path from your guidance or a concept ID such as FOODON:00001244 including linked records"),
 });
 export type CafeKnowledgeTools = {
   discover: (query: z.infer<typeof cafeKnowledgeQuery>) => Promise<unknown>;
@@ -224,7 +224,7 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
   if (tools.reference) {
     const reference = tools.reference;
     server.registerTool("universal_reference", {
-      description: "Search versioned public reference knowledge shared by every café: food vocabulary (FoodOn concepts with parent classes), occupational activities and food-service methods. Each record names its source file and release. Universal knowledge, not this café's recipes, suppliers, prices or facts.",
+      description: "Search versioned public reference knowledge shared by every café: food vocabulary (FoodOn concepts with parent classes), occupational activities, professional methods and sources. Each record names its source file and release. Universal knowledge, not this café's recipes, suppliers, prices or facts.",
       inputSchema: universalReferenceQuery,
       annotations: { readOnlyHint: true },
     }, query => result(() => reference(query)));
