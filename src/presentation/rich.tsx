@@ -4,7 +4,7 @@ import { TextMessagePartProvider, defineToolkit, unstable_interactableTool, useA
 import { Component, useEffect, useState, type ReactNode } from "react";
 import { Chart } from "diagrammatic/spec";
 import { CalendarClock, CheckIcon, ChevronDownIcon, Mail, MinusIcon, Monitor, XIcon } from "lucide-react";
-import { CoworkerCard } from "./assistant-ui/elements/coworker-card";
+import { CoworkerCard, CoworkerExchange, type CoworkerReceipt } from "./assistant-ui/elements/coworker-card";
 import { ApprovalCard } from "./assistant-ui/elements/approval-card";
 import { MarkdownText } from "./assistant-ui/elements/markdown-text";
 import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
@@ -18,7 +18,7 @@ import {
   JSONGenerativeUI, defaultGenerativeUILibrary, type ActionRegistry, type GenerativeUILibrary,
 } from "@assistant-ui/generative-ui/react";
 import { checkedChart, chartTool, documentComponent, documentDraftTool } from "../application/generative-ui";
-import { type ConversationColleagueMessage, promptContext, promptQuestions } from "../application/conversation-contract";
+import { promptContext, promptQuestions } from "../application/conversation-contract";
 import { Icon } from "./icons";
 import { useNav } from "./ui";
 import { describeSchedule, useAccount } from "./workspace-data";
@@ -265,24 +265,18 @@ const chartEntry = {
 function CoworkerMessageReceipt(props:PresentProps) {
   const {args,artifact,status,approval}=props;
   const receipt=artifact&&typeof artifact==="object"&&"colleague" in artifact
-    ? artifact.colleague as ConversationColleagueMessage & {replies?: ConversationColleagueMessage[]} : undefined;
+    ? artifact.colleague as CoworkerReceipt : undefined;
   // A named toolkit renderer takes precedence over Assistant UI's fallback.
   // Never replace its native approval controls with a delivery receipt.
   const waiting=status.type==="requires-action" || (!!approval && approval.approved===undefined && approval.resolution===undefined);
   // While it waits on the owner it is the owner's card, with the message to be sent; a failed call stays a step.
   if (waiting) return <OwnerApproval {...props}>{typeof args.message==="string"&&<p className="whitespace-pre-wrap wrap-break-word">{args.message}</p>}</OwnerApproval>;
   if (!receipt && (props.isError || status.type==="incomplete")) return <ToolFallback {...props}/>;
-  const labels:Record<string,string>={queued:"Queued · not sent",submitted:"Submitted · delivery not confirmed",delivered:"Sent",rejected:"Not delivered",uncertain:"Delivery unconfirmed",replied:"Reply received"};
-  const message = receipt?.message ?? args.message;
-  const state = receipt?.replies?.length ? labels.replied : receipt ? labels[receipt.status] ?? "Delivery unconfirmed"
-    : status.type === "running" ? "Sending…" : "Delivery unconfirmed";
+  const state = status.type === "running" ? "Sending…" : "Delivery unconfirmed";
   return <>{approval && <OwnerApproval {...props}/>}
-    {typeof message === "string" ? <CoworkerCard
-      title={receipt ? receipt.senderName + " to " + receipt.recipientName : "Message to a colleague"}
-      status={state + (receipt?.replyTo ? " · Reply" : "")}
-    >{receipt?.replies?.length ? [receipt,...receipt.replies].map(entry =>
-      <div key={entry.messageId}><strong className="block">{entry.senderName}</strong><div>{entry.message}</div></div>
-    ) : message}</CoworkerCard> : <span role="status">{state}</span>}
+    {receipt ? <CoworkerExchange receipt={receipt}/> : typeof args.message === "string"
+      ? <CoworkerCard title="Message to a colleague" status={state}>{args.message}</CoworkerCard>
+      : <span role="status">{state}</span>}
   </>;
 }
 

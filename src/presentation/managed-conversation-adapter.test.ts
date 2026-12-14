@@ -682,9 +682,15 @@ it("pairs only a delivered reciprocal reply and keeps the input boundary, owner 
     {...reply,id:"another",colleague:{...answer,senderId:"another"}},reply];
   const rows = toAssistantMessages({...initial,items});
   expect(rows[0].content[0]).toMatchObject({artifact:{colleague:{replies:[answer]}}});
-  expect(rows.slice(1).map(row => row.metadata.custom.grouped)).toEqual([undefined,false,false,true]);
+  expect(rows.slice(1).map(row => (row.metadata.custom.colleague as {grouped?:boolean})?.grouped)).toEqual([undefined,false,false,true]);
+  const returnMessage = {...sent,messageId:"thanks",replyTo:answer.messageId,message:"Thank you"};
+  const chain = toAssistantMessages({...initial,items:[item,reply,{...item,id:"again",turn_id:"next",colleague:returnMessage}]});
+  expect(chain[0].content[0]).toMatchObject({artifact:{colleague:{replies:[answer, returnMessage]}}});
+  expect(chain[2].content[0]).toMatchObject({artifact:{colleague:{grouped:true}}});
+  const recipient = toAssistantMessages({...initial,items:[reply,{...item,colleague:returnMessage}]});
+  expect(recipient[0].metadata.custom.colleague).toMatchObject({replies:[returnMessage]});
   for (const status of ["queued","uncertain","submitted","rejected"] as const) {
     const unpaired = toAssistantMessages({...initial,items:[{...item,colleague:{...sent,status}},reply]});
-    expect(unpaired[1].metadata.custom.grouped).toBe(false);
+    expect(unpaired[1].metadata.custom.colleague).toMatchObject({grouped:false});
   }
 });

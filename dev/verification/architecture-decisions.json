@@ -20963,7 +20963,7 @@
           "result": "The official guidance intentionally selects text, specs or widgets. Keep it unchanged, convey the owner preference through the existing objective and leave the large vocabulary on demand. No second generation or invented data."
         }
       ],
-      "ownership": "Presentation owns the employee-themed answer and group slots. Match existing delivered receipts within one native thread by reply ID and reciprocal identity. Retain the user boundary in Assistant UI while showing the verified exchange once. The application conveys the owner objective, retaining the upstream toolkit, native session authority and content.",
+      "ownership": "Presentation owns the employee-themed answer and group slots. Match existing delivered receipts in both directions within one native thread by reply ID and reciprocal identity, retaining all linked responses in order. Retain the user boundary in Assistant UI while showing the verified exchange once. The application conveys the owner objective, retaining the upstream toolkit, native session authority and content.",
       "replacementImpact": "Uses the existing native thread. No second parser, generated schema, renderer, inference path or action protocol. Replaces the extra visible disclosure while maintaining the native history.",
       "authorization": "The owner explicitly requested native answer cards and removal of the extra Activity bar while retaining messages, tools and prompts, plus a compact single coworker disclosure.",
       "evidence": [
@@ -20984,34 +20984,39 @@
           "after": "30a554f19e56756a231dfd9a0e9053e02a5b113409bb58575dbaf0c31dda2b61"
         },
         {
+          "id": "artifact:src/presentation/assistant-ui/elements/coworker-card.tsx",
+          "before": "d987197e1975aa0d87905e0dc37e61e4f9268bd29fcffb2f5229846852fe7cea",
+          "after": "bb0ed016b1ff907dec7de81a9edd744bb91d741b8669f87cc8e520c8f03348ca"
+        },
+        {
           "id": "artifact:src/presentation/assistant-ui/elements/thread.aui.tsx",
           "before": "3ebb5e993d8c5b3ddc8bbf9e9bca8fb6a6c45e6a67de0f6254bf8f931644c659",
-          "after": "94f5a51176de38818bf15c614c0592ac06f2463f50ed8e75db45f2f652981a7f"
+          "after": "73f246a994032424511b58a7aa98a8aeae347c32f203bb3c06a9d62159cf4c9c"
         },
         {
           "id": "artifact:src/presentation/design/generative-ui-tokens.css",
           "before": "ad7f70e560b3a978b6609050cecbd17f0e8bd1ecf094c9fd9fa9e40a96db9a04",
-          "after": "d80f9645f40d50e9046febedafb7b6fe251a71988fc0aca074a3f430f8728dad"
+          "after": "7b4137980d1afbc5fbcd014871213ea717fe4df80f08ef530d40e0c3d274f019"
         },
         {
           "id": "artifact:src/presentation/design/index.css",
           "before": "191634803d611178a485bf30ccd47579b59cc9a02caf1d6b9457a7a04ed29fff",
-          "after": "462f048bd0d246dbc9eb442053df8a8d3238a328585c5b5e1d70914e1d2ab700"
+          "after": "dd8dd2f7333d3e8415017d95fc63a4309412665e72aff20cfe315f83c2a38c54"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": "b61e9e50f65390bad8d8290c488345eec40715c42f79446a69037b9739b2a834",
-          "after": "e971dfbf78d11a3ef150051d2db97fe991d7009e8849435ef239baa191cd1b1f"
+          "after": "5435f3ddfadcfec7d50b7d019e6344a965dc1e048bd511fb314ebbc53043a369"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "7af72d6772521edc6545961ad0f96a879b8b253624cfb41c1378d02a61b09e9f",
-          "after": "30f88a0c3b1f4e200d86b682992d75bf493b04423492a68acd1c17b43fda63d9"
+          "after": "abda528a344c8d905fe7a2f4d52cb25e789cbbb5c5c21eed0444578b21697844"
         },
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": "6d13eeda136922283c3c8f3f7b31c98957281e895dcecdb04d5feee322f7023f",
-          "after": "530e22938b9ededdad69e822d7f4c8d1ee5b9cd53d5c2fbfad4d8338f6e27d55"
+          "after": "36b92c2b5877912979bfab102c14d823bc1b767553d80f33f78633969e543c00"
         },
         {
           "id": "artifact:src/presentation/thread.tsx",
@@ -21021,7 +21026,7 @@
         {
           "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
           "before": "4a6fcce4488ade27bce9bb280c7deec4d3b68db3feebef2ad3578a665a3aba57",
-          "after": "17998ffc184abd3d8833a232c13737005d7f284fa606040ec7d228c6b44c4ea6"
+          "after": "0073275dc94394de58620637949e35311dc39ac0ccfdc71de5c2f8491e3404f0"
         },
         {
           "id": "external-interface:presentation:@assistant-ui/generative-ui/react",
@@ -21036,12 +21041,12 @@
         {
           "id": "unclassified-artifact:src/presentation/design/generative-ui-tokens.css",
           "before": "3d206846120dd8124bc315653cbfdc74fcf890b04079357afe7f74cd3a863050",
-          "after": "2fd83f3994bdaf6e0ffb7456da905024d8a89d2da17900651d2b3dd960a9cede"
+          "after": "f1fe37099685f6d6bc7d9045531f2a5298b9aec4020dbcb5de06ab59a056c4e7"
         },
         {
           "id": "unclassified-artifact:src/presentation/design/index.css",
           "before": "feb2804daaf969f55c3250c92fe715882742c3a47f59bdf6daa9ad3b173dd0f7",
-          "after": "2b8ad8ae83ae7aa37d416fa583fa92c1d205e909eea5c7d5f55fbcd57ac83892"
+          "after": "b947fcdb0cc91c0b16226e2ec3cc559156281644b7b0b00ddffe33f4384e2c91"
         }
       ]
     }

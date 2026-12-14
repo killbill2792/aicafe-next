@@ -249,31 +249,33 @@ function readNativeSnapshots(text: string): Unstable_InteractableSnapshotEntry[]
 // Keep the native input as a turn boundary. Only its duplicate disclosure goes away.
 // Live input may arrive before the next snapshot updates the outgoing receipt.
 function coworkerExchanges(items: ConversationItem[]) {
-  const sent = new Map<string, { id: string; receipt: ConversationColleagueMessage }>();
+  const byMessage = new Map<string, { root: string; receipt: ConversationColleagueMessage; incoming: boolean }>();
   const replies = new Map<string, ConversationColleagueMessage[]>();
   const grouped = new Set<string>();
   for (const item of items) {
-    if (item.type !== "mcp_call" || item.server_label !== "aicafe" || item.name !== "message_coworker"
-      || item.failed || item.status !== "completed" || !item.colleague) continue;
+    const incoming = item.type === "message" && item.role === "user";
+    if (!incoming && !(item.type === "mcp_call" && item.server_label === "aicafe"
+      && item.name === "message_coworker" && !item.failed && item.status === "completed")) continue;
     const receipt = item.colleague;
-    if (receipt.status === "delivered" || receipt.status === "replied")
-      sent.set(receipt.messageId, { id: item.id, receipt });
-  }
-  for (const item of items) {
-    if (item.type !== "message" || item.role !== "user" || item.colleague?.status !== "delivered") continue;
-    const reply = item.colleague;
-    const original = reply.replyTo && sent.get(reply.replyTo);
-    if (!original || original.receipt.recipientId !== reply.senderId || original.receipt.senderId !== reply.recipientId) continue;
-    const thread = replies.get(original.id) ?? [];
-    thread.push(reply);
-    replies.set(original.id, thread);
-    grouped.add(item.id);
+    if (!receipt || (receipt.status !== "delivered" && (incoming || receipt.status !== "replied"))) continue;
+    // Only earlier visible receipts in this same branch can own the disclosure.
+    const parent = receipt.replyTo && byMessage.get(receipt.replyTo);
+    let root = item.id;
+    if (parent && parent.incoming !== incoming && parent.receipt.recipientId === receipt.senderId
+      && parent.receipt.senderId === receipt.recipientId) {
+      root = parent.root;
+      const thread = replies.get(root) ?? [];
+      thread.push(receipt);
+      replies.set(root, thread);
+      grouped.add(item.id);
+    }
+    byMessage.set(receipt.messageId, {root, receipt, incoming});
   }
   return { replies, grouped };
 }
 
-function userMessage(item: Extract<ConversationItem, { type: "message" }>, grouped = false): ThreadMessageLike {
-  if(item.colleague) return {id:item.id,role:"user",content:[{type:"text",text:item.colleague.message}],metadata:{runId:item.turn_id,custom:{colleague:item.colleague, grouped}}};
+function userMessage(item: Extract<ConversationItem, { type: "message" }>, grouped = false, replies?: readonly ConversationColleagueMessage[]): ThreadMessageLike {
+  if(item.colleague) return {id:item.id,role:"user",content:[{type:"text",text:item.colleague.message}],metadata:{runId:item.turn_id,custom:{colleague:{...item.colleague,replies,grouped}}}};
   const content: ThreadPart[] = [];
   const attachments: ThreadAttachment[] = [];
   let quote: string | undefined;
@@ -312,6 +314,7 @@ function assistantParts(
   mcpApps?: Readonly<Record<string,string>>,
   nested?: readonly ThreadMessage[],
   replies?: readonly ConversationColleagueMessage[],
+  grouped = false,
 ): ThreadPart[] {
   if (item.type === "reasoning") return item.summary.map(({ text }) => ({ type: "reasoning", text }));
   if (item.type === "computer_use_approval_request" || item.type === "computer_use_approval_request_result") return []; // rendered once at their native turn
@@ -351,7 +354,7 @@ function assistantParts(
       ...(result !== undefined || (!client && status !== "in_progress") ? { result: result ?? null } : {}),
       ...(status === "incomplete" || failed === true ? { isError: true } : {}),
       ...(promptApproval ? { approval: promptApproval } : {}),
-      ...(item.colleague ? {artifact:{colleague:{...item.colleague, replies}}} : missingResult ? { artifact: "native_result_unavailable" } : {}),
+      ...(item.colleague ? {artifact:{colleague:{...item.colleague, replies, grouped}}} : missingResult ? { artifact: "native_result_unavailable" } : {}),
       ...(nested?.length ? { messages: nested } : messages?.length ? { messages: toAssistantMessages({ status: "idle", items: messages, artifacts: [] }) } : {}),
     }];
   }
@@ -435,11 +438,11 @@ export function toAssistantMessages(
   const {replies, grouped} = coworkerExchanges(rootItems);
   const seenTurns = new Set<string>();
   const rows: ThreadMessageLike[] = rootItems.flatMap(item => {
-    if (item.type === "message" && item.role === "user") return [userMessage(item, grouped.has(item.id))];
+    if (item.type === "message" && item.role === "user") return [userMessage(item, grouped.has(item.id), replies.get(item.id))];
     if (item.type === "function_call" && item.call_id && approvalCalls.has(item.call_id)) return [];
     const childItems = nested.get(item.id);
     const parts = assistantParts(item, answeredPrompts, history.activeTurnId, openPrompts, activity.has(item.id), widgetSnapshots, history.mcpApps,
-      childItems && toAssistantMessages({status:"idle",items:childItems,artifacts:[]}, {}, {}, [], widgetSnapshots), replies.get(item.id));
+      childItems && toAssistantMessages({status:"idle",items:childItems,artifacts:[]}, {}, {}, [], widgetSnapshots), replies.get(item.id), grouped.has(item.id));
     // Keep one placeholder for a sign-in-only native turn, rather than joining multiple empty rows.
     if (!parts.length && (seenTurns.has(item.turn_id) || (item.type !== "computer_use_approval_request" && item.type !== "computer_use_approval_request_result"))) return [];
     // The first message uses the provider turn identity, stable even if the

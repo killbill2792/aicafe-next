@@ -6,7 +6,7 @@ import {
   ComposerAttachments,
   UserMessageAttachments,
 } from "./attachment.aui";
-import { CoworkerCard } from "./coworker-card";
+import { CoworkerExchange, type CoworkerReceipt } from "./coworker-card";
 import { File, getFileHref } from "./file";
 import { ThreadFollowupSuggestions } from "./follow-up-suggestions.aui";
 import { Image } from "./image";
@@ -753,8 +753,9 @@ const AssistantMessage: FC = () => {
   } = useContext(ThreadComponentsContext);
   const groupBy = TaskGroupComponent ? taskAwareGroupBy : messageGroupBy;
 
-  const receiptOnly = useAuiState(s => s.message.content.some(p => p.type === "tool-call" && p.toolName === "message_coworker")
-    && s.message.content.every(p => p.type === "reasoning" || (p.type === "tool-call" && p.toolName === "message_coworker")));
+  const receiptOnly = useAuiState(s => s.message.status?.type === "complete" && s.message.content.some(p => p.type === "tool-call" && p.toolName === "message_coworker")
+    && s.message.content.every(p => p.type === "reasoning" || (p.type === "tool-call" && p.toolName === "message_coworker"
+      && !p.isError && !p.approval && !!p.artifact)));
   const ACTION_BAR_PT = "pt-1.5";
   // Keep the action bar inside the contained root's paint box, then cancel its reserved space in flow.
   const ACTION_BAR_HEIGHT = `min-h-7.5 ${ACTION_BAR_PT}`;
@@ -961,14 +962,11 @@ const UserImagePart: ImageMessagePartComponent = (part) => (
 
 const UserMessage: FC = () => {
   const {UserText} = useContext(ThreadComponentsContext);
-  const colleague=useAuiState(s=>s.message.metadata.custom.colleague) as {senderName:string;recipientName:string;replyTo?:string}|undefined;
-  const grouped = useAuiState(s => s.message.metadata.custom.grouped === true);
-  if (colleague && grouped) return null;
+  const colleague = useAuiState(s => s.message.metadata.custom.colleague) as CoworkerReceipt | undefined;
+  if (colleague?.grouped) return null;
   if (colleague) return (
     <MessagePrimitive.Root data-slot="aui_colleague-message-root" data-role="colleague" className="min-w-0 px-2">
-      <CoworkerCard title={colleague.senderName + " to " + colleague.recipientName} status={colleague.replyTo ? "Reply" : "Delivered message"}>
-        <MessagePrimitive.Parts />
-      </CoworkerCard>
+      <CoworkerExchange receipt={colleague} incoming />
     </MessagePrimitive.Root>
   );
   return (

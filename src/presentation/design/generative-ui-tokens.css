@@ -74,6 +74,9 @@
 .aui-thread-root :is([data-aui="root"], [data-gf-spec]) { --aui-panel: color-mix(in oklab, var(--primary) 7%, var(--surface)); }
 
 /* The same employee accent as the composer, inherited by saved and live answers. */
+/* The thread already spaces its rows. Avoid stacking the generative root margin. */
+.aui-thread-root [data-aui="root"].employee-answer { margin-block: 0; }
+.aui-thread-root [data-slot="aui_assistant-message-content"] > * + [data-slot="aui_message-text"] { margin-top: 8px; }
 .aui-thread-root .employee-answer > [data-aui="card"] {
   --aui-panel: color-mix(in oklab, var(--emp, var(--accent)) 5%, var(--surface));
   border: 1px solid color-mix(in oklab, var(--emp, var(--accent)) 18%, var(--line));
