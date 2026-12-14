@@ -556,3 +556,21 @@ it("restores a confirmed MCP scope after native header-redacted tool replacement
   await agents.ensureSessionModel(session.id,binding);
   expect(updates).toHaveLength(3);
 });
+
+it("overlaps bounded note reads in one native store without changing provider order", async () => {
+  const ids = ["a","b","c","d","e","f"];
+  let active = 0, peak = 0;
+  const client = new OpenAI({apiKey:"fixture", baseURL:"https://fixture.test/v1", maxRetries:0, fetch:async request => {
+    const url = new URL(String(request));
+    expect(url.pathname).toContain("/store/notes");
+    const id = url.pathname.split("/").at(-1);
+    if (id === "notes") return Response.json({data:ids.map(id => ({id})),has_more:false,object:"list"});
+    peak = Math.max(peak, ++active);
+    await new Promise(resolve => setTimeout(resolve, id === "a" ? 10 : 1));
+    active--;
+    return Response.json({id});
+  }});
+  const agents = new ManagedAgents(client,"m","https://fixture.test/mcp");
+  expect((await agents.nativeNotes("store")).map(note => note.id)).toEqual(ids);
+  expect(peak).toBe(4);
+});

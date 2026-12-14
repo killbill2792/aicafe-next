@@ -494,6 +494,22 @@ export function toAssistantMessages(
   const activeIndex = nativeTurnId
     ? messages.findLastIndex(message => message.role === "assistant" && message.metadata.runId === nativeTurnId)
     : messages.length - 1;
+  // A delivered reply can start another native turn after the sender already
+  // answered. Fold only the immediately preceding answer to that same request.
+  // Do not cross an owner input, an unrelated handoff, or an unfinished turn.
+  const previousAnswers = new Set<number>();
+  const finals = new Set(rootItems.flatMap(item => item.type === "message" && item.role === "assistant"
+    && item.phase === "final_answer" && item.status === "completed" ? [item.id] : []));
+  for (let i = 1; i + 1 < messages.length; i++) {
+    const input = messages[i], before = messages[i-1], after = messages[i+1];
+    if (input.role !== "user" || before.role !== "assistant" || after.role !== "assistant") continue;
+    const receipt = input.metadata.custom.colleague as (ConversationColleagueMessage & {grouped?:boolean}) | undefined;
+    if (!receipt?.grouped || !receipt.replyTo || (i+1 === activeIndex && (running || ended || history.status === "requires_action"))) continue;
+    if (![before,after].every(m => finals.has(String(m.metadata.custom.feedbackItemId)))) continue;
+    if (before.content.some(p => p.type === "tool-call" && p.toolName === "message_coworker"
+      && (p.artifact as {colleague?: ConversationColleagueMessage} | undefined)?.colleague?.messageId === receipt.replyTo))
+      previousAnswers.add(i-1);
+  }
   return messages.map((message,index) => {
     if (message.role !== "assistant") return message;
     const runId = message.metadata.runId;
@@ -515,6 +531,7 @@ export function toAssistantMessages(
     const artifacts = index === messages.findLastIndex(candidate => candidate.role === "assistant" && candidate.metadata.runId === runId)
       ? history.artifacts.filter(file => file.turnId === runId) : [];
     return {...message,status,metadata:{...message.metadata,custom:{
+      ...(previousAnswers.has(index) ? {earlierAnswer:true} : {}),
       ...(feedbackItemId?{feedbackItemId}:{}),...(artifacts.length?{artifacts}:{}),...(!userTurns.has(runId??"")&&status.type==="complete"?{proactive:true}:{})},
       ...(saved?{submittedFeedback:{type:saved.rating,...(saved.comment?{comment:saved.comment}:{})}}:{})}};
   });
@@ -905,6 +922,7 @@ export function useManagedConversation(
 
   const extras = {
     id: id ?? scope,
+    delivery: !nativeUserArrived && submitting ? "Sending…" : pending && !nativeUserArrived ? "Waiting for confirmation…" : undefined,
     failure,
     reconnecting: visible.reconnecting === true,
     connectionIssue: visible.connectionIssue,

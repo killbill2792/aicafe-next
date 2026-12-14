@@ -83,3 +83,6 @@
   border-radius: 18px;
   min-width: 0;
 }
+
+.aui-thread-root .earlier-answer > button { min-height: 36px; }
+.aui-thread-root .earlier-answer[data-state="open"] > button svg { transform: rotate(180deg); }

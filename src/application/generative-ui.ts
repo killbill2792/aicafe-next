@@ -18,7 +18,7 @@ export const documentComponent = {
 };
 
 // Owner-defined outcome, not a replacement for upstream format rules or tool guidance.
-export const ownerPresentationObjective = "Make your work understandable and directly actionable in the owner’s conversation. The owner prefers native generative cards that make results easy to scan, compare and act on directly in the conversation.";
+export const ownerPresentationObjective = "The owner requests a native generative card as the primary result in their conversation, even for a single figure. They want to scan the result, its scope and any uncertainty at a glance, without reading the same answer twice.";
 
 export const employeeComponentSchemas = {
   ...defaultGenerativeUILibrary,
@@ -86,7 +86,7 @@ export const presentationScopeHeader = "x-aicafe-presentation-scope";
 /** Use the unmodified native format-selection guidance, loading the large
  * catalog only on demand. Expose it only with a conversation-scoped toolkit. */
 export async function presentationInstructions() {
-  return [ownerPresentationObjective, await buildWidgetInstructions(createPresentationTools(), { preload: { modules: [] } })].join("\n\n");
+  return [await buildWidgetInstructions(createPresentationTools(), { preload: { modules: [] } }), ownerPresentationObjective].join("\n\n");
 }
 
 /** Reconstruct the upstream registry by running only its pure presentation
