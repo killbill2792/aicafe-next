@@ -575,7 +575,7 @@ export class Workforce {
   }
 
   /** Read-only and per source: a failed read is named in the context and never blocks the session or the other source. */
-  private async loadWorkingContext(employee: Employee, memoryStore: string | undefined,
+  private async loadWorkingContext(employee: Employee, memoryStore: string | undefined | Promise<string | undefined>,
     verifyRequester: (connection: WorkforceConnection) => Promise<unknown>, input?: string | AgentInput) {
     const unavailable: string[] = [];
     const read = async <T,>(source: string, load: () => Promise<T>, empty: T) => {
@@ -605,9 +605,13 @@ export class Workforce {
       for (const reference of references) linked.push(...await list({ reference }));
       return { all: await list({}), relevant: [...found, ...linked] };
     }), { all: [] as CafeKnowledge[], relevant: [] as CafeKnowledge[] });
+    // Only the notes depend on a verified store. A rejected admission
+    // must propagate, even though individual context sources are optional.
+    const memory = Promise.resolve(memoryStore).then(id =>
+      id ? read("memory notes", () => this.agents.nativeNotes(id), []) : []);
     const [knowledge, notes, questions, waiting] = await Promise.all([
       shared,
-      memoryStore ? read("memory notes", () => this.agents.nativeNotes(memoryStore), []) : [],
+      memory,
       read("open questions to the owner", () => this.openOwnerQuestions(employee), [] as PendingRequest[]),
       employee.id === generalManagerId(delegatedOwner(employee))
         ? read("staff replies", () => this.store.staffWaiting(employee.business_id), []) : [],
@@ -2184,7 +2188,7 @@ export class Workforce {
     await authorize();
     const receipt = await this.store.workRequest(connection, request);
     if (receipt && ((!shared && receipt.recipient_id !== employee.id) || receipt.input_digest !== digest)) throw conflict();
-    if (receipt?.native_id) return this.agents.verifyLearningStore(kind, receipt.native_id, metadata);
+    if (receipt?.native_id) return { id: receipt.native_id, metadata };
     let resource;
     if (receipt?.dispatched) {
       resource = await this.agents.findLearningStore(kind, metadata);
@@ -2199,7 +2203,7 @@ export class Workforce {
     }
     await this.store.recordRequest(connection, request, resource.id);
     await authorize();
-    return this.agents.verifyLearningStore(kind, resource.id, metadata);
+    return { id: resource.id, metadata };
   }
 
   /** The employee's own native memory and history for every session kind.
@@ -2216,8 +2220,14 @@ export class Workforce {
         await verifyRequester(connection);
         await this.dispatchEmployee(connection, owner, employee.id);
       });
-      const memory = await this.learningStoreReference(connection, employee, "private", "memory", authorize);
-      const history = await this.learningStoreReference(connection, employee, "cafe", "history", authorize);
+      // Never interleave transactions on the lock connection. Once the
+      // receipts are committed the two native ownership reads are independent.
+      const personal = await this.learningStoreReference(connection, employee, "private", "memory", authorize);
+      const transcript = await this.learningStoreReference(connection, employee, "cafe", "history", authorize);
+      const [memory, history] = await Promise.all([
+        this.agents.verifyLearningStore("memory", personal.id, personal.metadata),
+        this.agents.verifyLearningStore("history", transcript.id, transcript.metadata),
+      ]);
       await authorize();
       return { memory, history };
     };
@@ -2332,7 +2342,7 @@ export class Workforce {
   private async requestedSession(
     request: WorkRequest,
     employee: Employee,
-    assignment: { input?: string | AgentInput; digest: string; title?: string; files?: HostedInputFile[]; predecessor?: string; hosted?: boolean; hostedParent?: string },
+    assignment: { input?: string | AgentInput; digest: string; title?: string; files?: HostedInputFile[]; predecessor?: string; hosted?: boolean; hostedParent?: string; mark?: (phase: string, since?: number) => void },
     verifyRequester: (connection: WorkforceConnection) => Promise<unknown>,
   ) {
     // Historical peer receipts are readable, never executable.
@@ -2346,6 +2356,8 @@ export class Workforce {
     if (receipt && (receipt.recipient_id !== employee.id || receipt.input_digest !== assignment.digest)) {
       throw new AccessError(409, "This request ID already belongs to a different assignment.");
     }
+    const mark = assignment.mark;
+    mark?.("receipt");
     const metadata = { ...scope(employee), kind: request.kind, requester: request.requesterId, request: request.id };
     if (receipt?.dispatched) {
       // Authority is checked before the provider read and again before anything is recorded or returned.
@@ -2390,19 +2402,31 @@ export class Workforce {
       }
       return settle();
     }
-    let tools = await this.agents.sessionTools(agentId, this.responsibility(employee));
-    // Every session kind carries the employee's own native memory and history.
-    const stores = this.nativeLearning ? await this.learningResources(employee, verifyRequester) : undefined;
-    if (stores) tools = this.agents.learningTools(tools, stores);
-    // The vault has its own employee lock and committed receipt. Context
-    // does not consume the credential. Both must finish before dispatch.
-    const [context, businessVault] = await Promise.all([
-      this.loadWorkingContext(employee, stores?.memory, verifyRequester, assignment.input),
-      this.businessVault(employee, verifyRequester),
+    if (!ready(employee)) throw new AccessError(409, "This employee's grant is inactive.");
+    // Start independent context reads after requester and receipt checks.
+    // The saved agent must still be confirmed before provisioning resources.
+    const measure = async <T,>(phase: string, read: () => Promise<T>) => {
+      const start = performance.now();
+      const value = await read();
+      mark?.(phase, start);
+      return value;
+    };
+    const resources = (async () => {
+      const tools = await measure("agent", () => this.agents.sessionTools(agentId, this.responsibility(employee)));
+      const stores = this.nativeLearning ? await measure("learning", () => this.learningResources(employee, verifyRequester)) : undefined;
+      return { tools: stores ? this.agents.learningTools(tools, stores) : tools, memory: stores?.memory };
+    })();
+    const [prepared, context, businessVault] = await Promise.all([
+      resources,
+      measure("context", () => this.loadWorkingContext(employee, resources.then(value => value.memory), verifyRequester, assignment.input)),
+      resources.then(() => measure("vault", () => this.businessVault(employee, verifyRequester))),
     ]);
+    mark?.("preparation");
+    let tools = prepared.tools;
     const owner = delegatedOwner(employee);
     const dispatch = async () => {
     const google = this.externalConfigured ? await this.externalBinding(owner) : undefined;
+    mark?.("connections");
     const deferredInitial = !!google?.tools.length && assignment.hosted !== false && assignment.input !== undefined;
     // No-executor sessions require initial input and have no prewarm resource.
     const externalVaultIds = assignment.hosted === false && google?.vaultId && google.tools.some(tool=>tool.credential_id) ? [google.vaultId] : undefined;
@@ -2418,6 +2442,7 @@ export class Workforce {
         if (current.recipient_id !== employee.id || current.input_digest !== assignment.digest || current.dispatched) throw conflict();
       } else if (!await this.store.reserveRequest(connection, request, employee.id, assignment.digest)) throw conflict();
     });
+    mark?.("reserve");
     let environment;
     try {
       environment = await this.agents.prepareSessionEnvironment({ metadata, hosted: assignment.hosted, files: assignment.files, businessVault });
@@ -2431,6 +2456,7 @@ export class Workforce {
       await this.dispatchEmployee(connection, owner, employee.id);
       await this.markDispatched(connection, request, employee.id, assignment.digest, true);
     });
+    mark?.("environment");
     let session;
     try {
       // The committed receipt prevents duplicate dispatch and lets revocation
@@ -2458,6 +2484,7 @@ export class Workforce {
       }
       throw new AccessError(502, "The provider did not confirm the assignment. Reuse the same request ID.");
     }
+    mark?.("native");
     await this.store.withConnection((connection) => this.store.recordRequest(connection, request, session.id));
     const revalidate = () => this.transaction(async connection => {
       await verifyRequester(connection);
@@ -2477,12 +2504,12 @@ export class Workforce {
     return session;
   }
 
-  async createConversation(owner: Owner, employeeId: string, input: string | AgentInput | undefined, title: string, hosted: boolean, requestId: string, files?: HostedInputFile[]) {
+  async createConversation(owner: Owner, employeeId: string, input: string | AgentInput | undefined, title: string, hosted: boolean, requestId: string, files?: HostedInputFile[], mark?: (phase: string, since?: number) => void) {
     if (input === undefined && !hosted) throw new AccessError(400, "Send the first message to start a conversation.");
     const employee = await this.employee(owner, employeeId);
     return this.requestedSession({
       businessId: owner.businessId, kind: "conversation", requesterId: owner.userId, id: requestId.toLowerCase(),
-    }, employee, { input, title, files, hosted: !this.nativeHostedTasks || hosted || !!files?.length, digest: this.digest(JSON.stringify(files?.length ? [input, title, hosted, files] : [input, title, hosted])) },
+    }, employee, { input, title, files, mark, hosted: !this.nativeHostedTasks || hosted || !!files?.length, digest: this.digest(JSON.stringify(files?.length ? [input, title, hosted, files] : [input, title, hosted])) },
     (connection) => this.verifyOwner(connection, owner));
   }
 
