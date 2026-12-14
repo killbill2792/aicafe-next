@@ -20945,7 +20945,7 @@
       "id": "owner-native-answers-dec14",
       "title": "Use the native answer card and suppress the owner chat reasoning disclosure",
       "owner": "presentation",
-      "necessity": "The owner saw repeated Activity bars in the same answer and plain text even after generative tools were enabled. The observed reply contained ordinary text with no presentation tool. Give those replies a native card and preserve rich results and owner questions.",
+      "necessity": "The owner saw repeated Activity bars in the same answer and plain text even after generative tools were enabled. The observed reply contained ordinary text with no presentation tool. Give those replies a native card and preserve rich results and owner questions. The previous two disclosures also separated a coworker reply from its request.",
       "capabilities": [
         "managed-sessions-and-history",
         "managed-tools-and-delegation",
@@ -20963,20 +20963,20 @@
           "result": "The official guidance intentionally selects text, specs or widgets. Keep it unchanged, convey the owner preference through the existing objective and leave the large vocabulary on demand. No second generation or invented data."
         }
       ],
-      "ownership": "Presentation owns the employee-themed answer and group slots. The application conveys the owner objective, retaining the upstream toolkit, native session authority and content.",
+      "ownership": "Presentation owns the employee-themed answer and group slots. Match existing delivered receipts within one native thread by reply ID and reciprocal identity. Retain the user boundary in Assistant UI while showing the verified exchange once. The application conveys the owner objective, retaining the upstream toolkit, native session authority and content.",
       "replacementImpact": "Uses the existing native thread. No second parser, generated schema, renderer, inference path or action protocol. Replaces the extra visible disclosure while maintaining the native history.",
-      "authorization": "The owner explicitly requested native answer cards and removal of the extra Activity bar while retaining messages, tools and prompts.",
+      "authorization": "The owner explicitly requested native answer cards and removal of the extra Activity bar while retaining messages, tools and prompts, plus a compact single coworker disclosure.",
       "evidence": [
         {
           "path": "dev/verification/owner-app.spec.cjs",
-          "observation": "Exercise saved and live answer cards, progress dismissal, visible tools, owner approvals, native chart, widget, interactive spec, task and reload behavior."
+          "observation": "Exercise saved and live answer cards, progress dismissal, visible tools, owner approvals, native chart, widget, interactive spec, task and reload behavior. Check compact sender and reply disclosure at both viewport sizes."
         }
       ],
       "changes": [
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "c58a27a001c623a742b663cd16bd6ee9213fe0421962246dc1226ae5506bd1af",
-          "after": "fd03965f228139e9d4321bd5eb00fa874bacfd9887c245ed03c3d72d6f284715"
+          "after": "a37bcffa43dd9428ccc89745d73b6939c448741f961d22dc9c73df233c743f79"
         },
         {
           "id": "artifact:src/application/generative-ui.ts",
@@ -20986,7 +20986,7 @@
         {
           "id": "artifact:src/presentation/assistant-ui/elements/thread.aui.tsx",
           "before": "3ebb5e993d8c5b3ddc8bbf9e9bca8fb6a6c45e6a67de0f6254bf8f931644c659",
-          "after": "89f079557db510aa4b3abc2e14889e3bbea23366ff74aa90ba04e0e4fe6015d0"
+          "after": "94f5a51176de38818bf15c614c0592ac06f2463f50ed8e75db45f2f652981a7f"
         },
         {
           "id": "artifact:src/presentation/design/generative-ui-tokens.css",
@@ -20994,9 +20994,34 @@
           "after": "d80f9645f40d50e9046febedafb7b6fe251a71988fc0aca074a3f430f8728dad"
         },
         {
+          "id": "artifact:src/presentation/design/index.css",
+          "before": "191634803d611178a485bf30ccd47579b59cc9a02caf1d6b9457a7a04ed29fff",
+          "after": "462f048bd0d246dbc9eb442053df8a8d3238a328585c5b5e1d70914e1d2ab700"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "b61e9e50f65390bad8d8290c488345eec40715c42f79446a69037b9739b2a834",
+          "after": "e971dfbf78d11a3ef150051d2db97fe991d7009e8849435ef239baa191cd1b1f"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "7af72d6772521edc6545961ad0f96a879b8b253624cfb41c1378d02a61b09e9f",
+          "after": "30f88a0c3b1f4e200d86b682992d75bf493b04423492a68acd1c17b43fda63d9"
+        },
+        {
+          "id": "artifact:src/presentation/rich.tsx",
+          "before": "6d13eeda136922283c3c8f3f7b31c98957281e895dcecdb04d5feee322f7023f",
+          "after": "530e22938b9ededdad69e822d7f4c8d1ee5b9cd53d5c2fbfad4d8338f6e27d55"
+        },
+        {
           "id": "artifact:src/presentation/thread.tsx",
           "before": "7ee3cb54c427a139ca5432186953316cdb7374b18c2448e4e55bc2df62cc3813",
           "after": "c494ca0a39f4851b88b301b40ebd3c753e0fbd615102ced5902a491144ee5fbe"
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
+          "before": "4a6fcce4488ade27bce9bb280c7deec4d3b68db3feebef2ad3578a665a3aba57",
+          "after": "17998ffc184abd3d8833a232c13737005d7f284fa606040ec7d228c6b44c4ea6"
         },
         {
           "id": "external-interface:presentation:@assistant-ui/generative-ui/react",
@@ -21012,6 +21037,11 @@
           "id": "unclassified-artifact:src/presentation/design/generative-ui-tokens.css",
           "before": "3d206846120dd8124bc315653cbfdc74fcf890b04079357afe7f74cd3a863050",
           "after": "2fd83f3994bdaf6e0ffb7456da905024d8a89d2da17900651d2b3dd960a9cede"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/index.css",
+          "before": "feb2804daaf969f55c3250c92fe715882742c3a47f59bdf6daa9ad3b173dd0f7",
+          "after": "2b8ad8ae83ae7aa37d416fa583fa92c1d205e909eea5c7d5f55fbcd57ac83892"
         }
       ]
     }

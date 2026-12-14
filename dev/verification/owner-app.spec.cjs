@@ -1422,22 +1422,27 @@ test("coworker messages open only on request in both directions", async ({page},
   await expect(page.locator('.employee-answer > [data-aui="card"]').filter({ hasText: "Inventory verified." })).toBeVisible();
   await expect(page.locator('[data-slot="reasoning-trigger"]')).toHaveCount(0);
   const cards = page.locator(".coworker-card");
-  await expect(cards).toHaveCount(2);
+  await expect(cards).toHaveCount(1);
   await expect(page.getByText(request.message,{exact:true})).toHaveCount(0);
   await expect(page.getByText(reply.message,{exact:true})).toHaveCount(0);
   await capture(page,"coworker-closed",testInfo);
-  for (const [index, message, label, status] of [[0,request.message,"Luna to Leo","Reply received"],[1,reply.message,"Leo to Luna","Reply"]]) {
-    const trigger=cards.nth(index).getByRole("button",{name:label});
-    await expect(trigger.getByRole("status")).toHaveText(status);
-    await expect(trigger).toHaveAttribute("aria-expanded","false");
-    await trigger.click();
-    await expect(cards.nth(index)).toContainText(message);
-    await expect(cards.nth(1-index).getByRole("button")).toHaveAttribute("aria-expanded","false");
-    await capture(page,"coworker-open-"+index,testInfo);
-    await noHorizontalScroll(page);
-    await trigger.press("Enter");
-    await expect(trigger).toHaveAttribute("aria-expanded","false");
+  const trigger=cards.getByRole("button",{name:/Luna to Leo/});
+  await expect(trigger.getByRole("status")).toHaveText("Reply received");
+  await expect(trigger).toHaveAttribute("aria-expanded","false");
+  const box = await cards.boundingBox();
+  const answer = await page.locator('.employee-answer > [data-aui="card"]').filter({hasText:"Inventory verified."}).boundingBox();
+  const gap = answer.y - box.y - box.height;
+  expect(gap).toBeGreaterThanOrEqual(4);
+  expect(gap).toBeLessThanOrEqual(20);
+  await trigger.click();
+  for (const entry of [request,reply]) {
+    await expect(cards.getByText(entry.senderName,{exact:true})).toBeVisible();
+    await expect(cards.getByText(entry.message,{exact:true})).toBeVisible();
   }
+  await capture(page,"coworker-open",testInfo);
+  await noHorizontalScroll(page);
+  await trigger.press("Enter");
+  await expect(trigger).toHaveAttribute("aria-expanded","false");
 });
 
 test("an active profile distinguishes a pending catalog from an outage and recovers", async ({ page }, testInfo) => {

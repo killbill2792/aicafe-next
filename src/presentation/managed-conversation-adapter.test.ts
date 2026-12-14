@@ -671,3 +671,20 @@ it("folds completed progress into native activity without swallowing answers, ow
   expect(toAssistantMessages({...initial,items:[progress,ask]})[0].content[0].type).toBe("text");
   expect(toAssistantMessages({...initial,items:[progress,{...completed,turn_id:"different"}]})[0].content[0].type).toBe("text");
 });
+
+it("pairs only a delivered reciprocal reply and keeps the input boundary, owner and unrelated messages", () => {
+  const sent = {senderName:"Luna",senderId:"luna",recipientId:"leo",recipientName:"Leo",messageId:"check",message:"Check stock",status:"delivered" as const};
+  const item = {id:"send",turn_id:"t",type:"mcp_call" as const,server_label:"aicafe",name:"message_coworker",status:"completed" as const,colleague:sent};
+  const answer = {senderName:"Leo",senderId:"leo",recipientName:"Luna",recipientId:"luna",messageId:"result",replyTo:"check",message:"In stock",status:"delivered" as const};
+  const owner = {id:"owner",type:"message" as const,role:"user" as const,phase:null,status:"completed" as const,turn_id:"next",content:[{type:"input_text" as const,text:"In stock"}]};
+  const reply = {...owner,id:"incoming",colleague:answer};
+  const items = [item,owner,{...reply,id:"unrelated",colleague:{...answer,replyTo:"other"}},
+    {...reply,id:"another",colleague:{...answer,senderId:"another"}},reply];
+  const rows = toAssistantMessages({...initial,items});
+  expect(rows[0].content[0]).toMatchObject({artifact:{colleague:{replies:[answer]}}});
+  expect(rows.slice(1).map(row => row.metadata.custom.grouped)).toEqual([undefined,false,false,true]);
+  for (const status of ["queued","uncertain","submitted","rejected"] as const) {
+    const unpaired = toAssistantMessages({...initial,items:[{...item,colleague:{...sent,status}},reply]});
+    expect(unpaired[1].metadata.custom.grouped).toBe(false);
+  }
+});
