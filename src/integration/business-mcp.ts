@@ -105,7 +105,7 @@ export const universalReferenceQuery = z.object({
 });
 export type CafeKnowledgeTools = {
   discover: (query: z.infer<typeof cafeKnowledgeQuery>) => Promise<unknown>;
-  remember: (id: string, value: z.infer<typeof cafeKnowledgeInput>) => Promise<unknown>;
+  remember: (id: string, value: z.infer<typeof cafeKnowledgeInput>, collect?: boolean) => Promise<unknown>;
   revise: (id: string, revision: number, value?: z.infer<typeof cafeKnowledgeInput>) => Promise<unknown>;
 };
 
@@ -213,9 +213,11 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
     }, query => result(() => knowledge.discover(query)));
     server.registerTool("remember_cafe_knowledge", {
       description: "Contribute durable café-owned facts, verified reusable experience or source-backed mappings. Retain concise evidence references and applicable time; do not copy vendor records, private context or credentials. Stable ID permits exact retry.",
-      inputSchema: z.object({ id: z.uuid(), ...cafeKnowledgeInput.shape }),
+      inputSchema: z.object({ id: z.uuid(), ...cafeKnowledgeInput.shape,
+        collect: z.boolean().optional().describe("For a shared observation, reserve collection before contacting anyone. Use a stable subject and topic shared across employees, effective now with an expiry. Returns the current collector or verified result when already covered. Only the named collector gathers evidence and revises this same record."),
+      }),
       annotations: { destructiveHint: false, idempotentHint: true },
-    }, ({ id, ...value }) => result(() => knowledge.remember(id, value)));
+    }, ({ id, collect, ...value }) => result(() => knowledge.remember(id, value, collect)));
     server.registerTool("revise_cafe_knowledge", {
       description: "Correct or retire your café contribution using its current revision. Corrections preserve prior evidence; owner corrections cannot be overwritten. A replacement is the complete new version; omitted optional fields take the same defaults as a new contribution. Omit replacement to retire.",
       inputSchema: z.object({ id: z.uuid(), revision: z.number().int().positive(), replacement: cafeKnowledgeInput.optional() }),

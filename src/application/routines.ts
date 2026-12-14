@@ -30,7 +30,7 @@ export function routineFunctions(metadata: Record<string, string>) {
   const conversation = metadata.kind === "conversation";
   return [{
     type: "function" as const, name: routineToolName, async: false, defer_loading: true,
-    description: "Manage native scheduled follow-ups for your delegated work. List your routines, create a one-time follow-up, stop a completed routine, or reschedule an active one-time follow-up without changing its objective. One-time follow-ups use native scheduling to wake the standing session at the due time. "
+    description: "Manage native scheduled follow-ups for your delegated work. List your routines, create a one-time follow-up, stop a completed routine, or reschedule an active one-time follow-up without changing its objective. One-time follow-ups use native scheduling to wake the standing session at the due time. Checks due at the same instant for you share a single wake. In-app replies resume work directly. Schedule only independent work or a real deadline that requires action even without a reply. "
       + (conversation ? "Recurring routines are requested from the owner with request_routine." : "Background sessions support one-time follow-ups only; recurring creation is unavailable."),
     parameters: z.toJSONSchema(routineAction),
   }, ...(conversation ? [{
