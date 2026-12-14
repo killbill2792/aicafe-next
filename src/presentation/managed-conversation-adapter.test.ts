@@ -659,3 +659,15 @@ it("retains the native message boundary but only verified colleagues receive att
   expect(rows[1]).toMatchObject({content:[{type:"text",text:"Count confirmed"}],metadata:{custom:{colleague:{senderName:"Leo"}}}});
 });
 
+
+it("folds completed progress into native activity without swallowing answers, owner questions or presentations", () => {
+  const progress = {...completed, id:"update",phase:"commentary" as const,content:[{type:"output_text" as const,text:"Checking the inventory."}]};
+  const ask:ConversationItem = {id:"ask",turn_id:"t1",type:"function_call",name:"prompt_user",call_id:"owner",arguments:{title:"Confirm stock",questions:[{prompt:"How many cases?",id:"stock"}]},status:"completed"};
+  const items = [progress,ask,presentation,completed];
+  const [live] = toAssistantMessages({...initial,items,activeTurnId:"t1",status:"in_progress"});
+  expect(live.content[0]).toMatchObject({type:"text",text:"Checking the inventory."});
+  const [done] = toAssistantMessages({...initial,items});
+  expect(done.content).toMatchObject([{type:"reasoning",text:"Checking the inventory."},{type:"tool-call",toolName:"prompt_user"},{type:"tool-call",toolName:"present"},{type:"text",text:"Stock **verified**."}]);
+  expect(toAssistantMessages({...initial,items:[progress,ask]})[0].content[0].type).toBe("text");
+  expect(toAssistantMessages({...initial,items:[progress,{...completed,turn_id:"different"}]})[0].content[0].type).toBe("text");
+});
