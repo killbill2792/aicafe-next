@@ -20212,6 +20212,177 @@
           "after": "51ed6a6fcc9042aebce652ab8cc39557614b467c4b84133feb174bbae3eadddc"
         }
       ]
+    },
+    {
+      "id": "cafe-guidance-dec14",
+      "title": "Keep detailed professional methods in versioned references",
+      "owner": "application",
+      "necessity": "Every employee session loaded every reading list and detailed professional method regardless of the work at hand.",
+      "ownership": "Workforce retains employee authorization and receipt ownership. Native OpenAI sessions, tools and automations remain the execution authority.",
+      "replacementImpact": "Updates the existing path in place. No new service, scheduler, storage schema or model. Existing provider sessions retain their creation settings until normal turnover.",
+      "authorization": "Owner requested four ordered PRs for cost and continuity. Local disposable verification only, no production migration or rollout.",
+      "capabilities": [
+        "managed-execution",
+        "managed-sessions-and-history",
+        "managed-scheduling-and-recovery",
+        "business-mcp",
+        "business-auth-data-storage-sync"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Node 7.71.0 and Managed Agents, checked 2026-12-14",
+          "reference": "https://developers.openai.com/api/docs/guides/prompt-caching",
+          "result": "OpenAI Node 7.71.0 hosted skills require hosted execution. Ordinary chats still need universal guidance. Keep the stable common instructions and retrieve method details through the existing read-only versioned reference search."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Pinned skill content and exact scoped reference lookup tests preserve program, privacy, source and safety coverage. The same guidance shrinks from 2798 to 2031 estimated o200k_base tokens."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/workforce-context-cost.md",
+          "before": null,
+          "after": "1eafe47b605b27a11e21d9126044d851b7cc954a58c32691d2e906724a4b9d0f"
+        },
+        {
+          "id": "artifact:docs/workforce-context-cost.md",
+          "before": null,
+          "after": "1eafe47b605b27a11e21d9126044d851b7cc954a58c32691d2e906724a4b9d0f"
+        },
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "0ffbb15cbc38c0fad545ce7b4b7a7ad3b9561ec1405a19f6c250c971ad1e4a3c",
+          "after": "43cdcb02b9804c2518524cd2c7f4d6f3eda64250f8e46ce8a799f6f8ff763691"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-experiential-learning/SKILL.md",
+          "before": "ddce369643d90eb00d676fb71882d34387811995cef258c6484293a9de4259f4",
+          "after": "bfc8fa3faa36a49e99c28459ab0822e317982ed938cd5a36bc3c260ef1956f06"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-finance/SKILL.md",
+          "before": "3fe325c791d91ffb04487e5a73b3b84dabc2ebd32b91d486ff7a604fee9d5894",
+          "after": "393ee4165cd15370733e40f3b371586c8e996fe395b826733b9e832d7a76feb9"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-finance/references/methods.md",
+          "before": null,
+          "after": "7003967cb9af5fbb05db06d84a9a67c97912ff7da4402f88cd7a9b8000b57d5b"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-general-management/SKILL.md",
+          "before": "ad1c048e529383612cdbd706d95f764b94dbd737d8a91afa7d2f1c9841e65c61",
+          "after": "02140e1fa3ea38c4c6718a9cf468434a506f91fd3d4dc14839bc7d9a4efecc48"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-general-management/references/methods.md",
+          "before": null,
+          "after": "8aaaa72396b4e88b7c7e60190b3f8b3af4c3db0c5ad4beb3f7bb1dcc050bbbb8"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-operations/SKILL.md",
+          "before": "cbd09039ca3f83ab9bb1d89235df1c5493fb21b205a77f2d0c3c7b8c4f05858c",
+          "after": "5f9e757b20a0d7b00436040d0427bddd779b76340138065d51784fa9f4b51771"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-operations/references/methods.md",
+          "before": null,
+          "after": "c7346927ea64604b85bbe42baf50b19d7c2d35b33a618a075d1e90fd58c1c80a"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-people-management/SKILL.md",
+          "before": "7d585aad2c571738bca04dc9368c0ac118028f80f899d5195048f51d927fa4ca",
+          "after": "6807061c2b2e46e4dcdf65d642288b1396ecec694542ba3ae95bd56aea22cfaf"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-people-management/references/methods.md",
+          "before": null,
+          "after": "ed7e6dedf94a04a34592a9e6700711dc0b1a64d7092971329b8bfb186b864756"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-revenue-growth/SKILL.md",
+          "before": "9d655962c8743d20012101561d75effe0dfd072de755faebabfc7d03ff274fba",
+          "after": "8ba898371f8f63569fc157943e52bea7c0895fcf771a9380aac5aa2eeb84d20f"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-revenue-growth/references/methods.md",
+          "before": null,
+          "after": "0e6b8779deb86aa27d8d4d536fc0dea9316b56f85c60bfebb9946d5dfea15dcd"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "a652783771f29a297e59d83c1140e4153e15c24818245c97e9efa142bf4146e1",
+          "after": "be06d928f1c322e834ae057f1d5c4cce05f2b974fa49ee0e0c18cd81e9ae39a8"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "557a69466c8ea28eb57b3f4ca4d8ee008db4081fab5979d90f478d0aadebd51f",
+          "after": "b484c67c52f69f70129173ce05713b7491da7846a628eec381ac112719345fed"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "862d4b05e933cba70766f9e5c1cc2d9383da567ce1a5fa20f8fe2100f86083d9",
+          "after": "d968c1e7b59f6f2041588cec294cf88d245c486db827b469250c2a002f166be2"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-experiential-learning/SKILL.md",
+          "before": "f53dfa7a6147a7ae1bd286d23e4bfc4a9e211d491bf337cd380965f54754a709",
+          "after": "38223418d07863b82089e6a156aff7d7a9eb56a968191e450d034a3129930af9"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-finance/SKILL.md",
+          "before": "9baa0a27523172e382fabd6156275df8e0b267c3e58885d6db4e0c39cb476a5b",
+          "after": "6d66ecf51d71ad473531fef65069001677344a991630905924b0b5be3ed73802"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-finance/references/methods.md",
+          "before": null,
+          "after": "9ba94085490c3b7c1f7a999bdd093929a84a9f2ae6592eda4fac4b834e11686a"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-general-management/SKILL.md",
+          "before": "44232c327d14708e66b7d654f0285bbde3cb6aeb468f018bd892a2a57f79e533",
+          "after": "6758ea3fcabc15885e47b5174c9e49d3790b7bc27d91e528611e363c0aedde68"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-general-management/references/methods.md",
+          "before": null,
+          "after": "3efe3479fdeecabed481031b2ef5249786f0ddc4c600d6e7c20b9447dccbea87"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-operations/SKILL.md",
+          "before": "3b0573a3057067a75e1b6fc2487ba17d7caa348f20feb6fccb24f4c02e5e4795",
+          "after": "135503aa23083b9ce0a9b0e80f77e4b3ed7a9d39e353c9f66da4f178ba9ad53b"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-operations/references/methods.md",
+          "before": null,
+          "after": "3bdb01bad839b1d81d078f76301656104f8b66f946a716fa5b1ef92c65658c20"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-people-management/SKILL.md",
+          "before": "59a243ad403120dc452706303cbf414ddad7063a4e29dcfd3df595e4d3e7ceba",
+          "after": "5e36e24d2e903f0128ab3548b4bd48fa3c9335c7098d9a6d675969bf03bf3646"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-people-management/references/methods.md",
+          "before": null,
+          "after": "1ef48867d0cfb8c29b49cc8b6464ba300d17619df0628d9a995e5b48ef35ad54"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-revenue-growth/SKILL.md",
+          "before": "e448d28ab5746635365316f0b6d06c1bddd374925cfad75c3932d56ea799f1b3",
+          "after": "c1ceef19bad063e0976215204a1dfaa46692493ef91de40ad16d48dfc5ed622e"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-revenue-growth/references/methods.md",
+          "before": null,
+          "after": "844583d5075e3eaf0921ad83bae054f9ec4c4aad675072493c032e4409872313"
+        }
+      ]
     }
   ]
 }

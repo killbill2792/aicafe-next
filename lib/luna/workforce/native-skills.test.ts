@@ -54,16 +54,21 @@ it("preserves explicitly configured native memory and history stores across fres
 
 it("places the exact reviewed professional guidance files in every employee session's instructions", () => {
   const hashes: Record<string,string> = {
-    "cafe-experiential-learning/SKILL.md": "755d603b0de6d7159fb26239b66747c86328eccb2fcab0203dbe98cfb28102f9",
-    "cafe-finance/SKILL.md": "67eb365c961732915a86fdfbdfa9428af3f3a5bc4192fa6efa6823e0f4cc9364",
-    "cafe-general-management/SKILL.md": "da52d72f0dd2c09b2bb2bdddb9def5405929f1b2855cb4c438e3ed54356d2f37",
+    "cafe-experiential-learning/SKILL.md": "e4ac4f303b2a2ceb9a0f3b7658e35df1ee7aad51d4784067b5880a49efe7c4ef",
+    "cafe-finance/SKILL.md": "4dde561d3fe2bae48515ba21f1c90837a0475c5a90f480661e5ca75e4e38b9c3",
+    "cafe-finance/references/methods.md": "f7b8b541e981a1e3468408b52703575d1962ad1e85b7a72bd6faf1ce7d1d99bc",
+    "cafe-general-management/SKILL.md": "338e51f3ca87f19af922ec6cd9bb707ba864505c9427244a60506b1977daba60",
+    "cafe-general-management/references/methods.md": "d643c2db39bb3e396cbbf34e107d67e4a1ce942ee747a85673fa16b6476d94b7",
     "cafe-general-management/references/cafe-programs.md": "064e23b939adb5d0571794f670228b589847c8a753d7f11db2d59c5f2c0b37a3",
-    "cafe-operations/SKILL.md": "9b725c212a18bc1bd63b9232e02de4be36052f383bf72634a7f93da925363486",
+    "cafe-operations/SKILL.md": "a0646efb6b05136829b85cb5d80cd39acddeac825c10a4ecfaf6920f612185f7",
+    "cafe-operations/references/methods.md": "22e827cbccd6e41853366bd9d94c8134698c7606e6954bc0bb503022eb5d07bb",
     "cafe-operations/references/cafe-activities-and-methods.md": "7b1336c86a2fc8d416a658121eb2794fb3999d4de2b326bdf34d557fedeb8cf1",
     "cafe-operations/references/foodon-source.md": "e6661f7057bf58f3f7a6ada8c14dd672bf41281f65610c5ab9bd4ac512bb1253",
     "cafe-operations/references/foodon-v2025-02-01.tsv": "262098d4b2b783c1c96c2ad0adb01433571d0bd50a4c4a98769bceabe92c0d23",
-    "cafe-people-management/SKILL.md": "471c575112a0677aa70b593c520301b3dd4ca9bc7abc1f6746df821fab54532c",
-    "cafe-revenue-growth/SKILL.md": "e340d566ef6b07f58421ab9db756fb7f6cda8348e51bd4b5f9aae41dc5a2c7c4",
+    "cafe-people-management/SKILL.md": "66a8774d1ecfe7c357710284098dd3723b82175ab8f6e76917a525faefa99bd5",
+    "cafe-people-management/references/methods.md": "c6a92c63c4dd7fbe05e1f4b370288ea052202b3e90e0f61329853130961c9430",
+    "cafe-revenue-growth/SKILL.md": "1b879681e8174d8b2f8df697774ba73db8eba89de1cf4f9752517b74f763b9a7",
+    "cafe-revenue-growth/references/methods.md": "57e788d5bbcca7135b8b48745d4ce9a968ec56c40a7fde07c696a740c8325ac7",
   };
   const root = "skills/workforce/";
   const files = readdirSync(root, {recursive:true,encoding:"utf8"}).filter(name => statSync(join(root,name)).isFile()).map(name => name.split(sep).join("/")).sort();
@@ -160,4 +165,23 @@ it("auto-loads own notes and role-applicable café knowledge as the tool's own r
   expect(partial).toContain('"lesson":"Late deposits"');
   expect(partial).toContain("(Your memory notes could not be loaded for this session; search it directly if needed.)");
   expect(workingContext([], [], "Finance Manager", now, 12_000, ["shared café knowledge"])).toContain("shared café knowledge could not be loaded");
+});
+
+it("keeps safety, café evidence and commitments at startup and retrieves detailed sources by reviewed path", () => {
+  const guidance = professionalGuidance();
+  expect(guidance).toContain("before reading the POS for a past day");
+  expect(guidance).toContain("Actual ingredient consumption requires inventory reconciliation");
+  expect(guidance).toContain("Keep private staff communications");
+  expect(guidance.match(/Professional boundaries:/g)).toHaveLength(5);
+  expect(guidance).not.toContain("- Knowledge sources:");
+  for (const skill of ["finance", "general-management", "operations", "people-management", "revenue-growth"]) {
+    const source = "skills/workforce/cafe-" + skill + "/references/methods.md";
+    expect(guidance).toContain(source);
+    const lines = readFileSync(source, "utf8").split(/\r?\n/).filter(line => line.trim());
+    expect(lines.some(line => line.includes("Knowledge sources:"))).toBe(true);
+    expect(universalReference({ id: source })).toEqual(lines.map(record => ({ source, record })));
+    for (const line of lines) expect(guidance).not.toContain(line);
+  }
+  expect(universalReference({ id: "skills/workforce/../../package.json" })).toEqual([]);
+  expect(universalReference({ id: "skills/workforce/cafe-operations/references/foodon-v2025-02-01.tsv" })).toEqual([]);
 });
