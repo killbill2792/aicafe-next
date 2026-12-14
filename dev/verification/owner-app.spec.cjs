@@ -2130,7 +2130,7 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
       const time = await response.json();
       clocks.push({ ...time, operation: input.operation });
       if (shortCall && input.operation === "join") {
-        time.remaining_ms = time.lease_ms = 1500;
+        time.remaining_ms = time.lease_ms = 3000;
       }
       return route.fulfill({ response, json: time });
     }
@@ -2232,7 +2232,31 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
   await dialog.getByRole("button", { name: "Stop playback" }).click();
   await expect(current).toHaveCount(0);
   await expect.poll(() => clocks.some(c => c.operation === "renew")).toBe(true);
-  await dialog.getByText("Leave and open chat").click();
+  const confirm = page.getByRole("alertdialog", { name: "End the meeting for everyone?" });
+  const end = dialog.getByRole("button", { name: "End", exact: true });
+  await end.click();
+  const stay = confirm.getByRole("button", { name: "Stay in meeting" });
+  await expect(stay).toBeFocused();
+  await expect(confirm).toContainText("the team will stop talking");
+  await capture(page, "team-end", testInfo);
+  await stay.click();
+  await expect(end).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(stay).toBeFocused();
+  await stay.press("Escape");
+  await expect(confirm).toHaveCount(0);
+  if (desktop(testInfo)) {
+    await expect(end).toBeFocused();
+    await page.locator(".scrim:visible").click({ position: { x: 12, y: 12 } });
+    await expect(confirm).toBeVisible();
+    await stay.click();
+  }
+  expect(await page.evaluate(() => window.meetingTrack.readyState)).toBe("live");
+  expect(clocks.filter(c => c.operation === "leave")).toHaveLength(0);
+  const beforeStay = frames;
+  await expect.poll(() => frames).toBeGreaterThan(beforeStay);
+  await dialog.getByText("End and open chat").click();
+  await confirm.getByText("End and open chat").click();
   await expect(page.locator("main")).toContainText("What about next month?", { timeout: 15000 });
   expect(await page.evaluate(() => window.meetingTrack.readyState)).toBe("ended");
   await page.reload();
@@ -2259,7 +2283,8 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
   await capture(page, "team-wrap-up", testInfo);
   const lastSocket = socket;
   const stops = await page.evaluate(() => window.stops);
-  await dialog.getByText("Leave", { exact: true }).click();
+  await end.click();
+  await confirm.getByRole("button", { name: "End meeting" }).click();
   await expect.poll(() => closed.includes(lastSocket)).toBe(true);
   expect(await page.evaluate(() => window.stops)).toBeGreaterThan(stops);
   await expect.poll(() => clocks.filter(c => c.operation === "leave").length).toBe(2);
@@ -2269,6 +2294,10 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
   shortCall = true;
   await page.getByRole("button", { name: "Team meeting" }).click();
   await dialog.getByText("Join call").click();
+  await expect(dialog.getByText("Mute", { exact: true })).toBeEnabled();
+  await end.click();
+  await expect(confirm).toBeVisible();
+  await expect(confirm).toHaveCount(0);
   await expect(dialog).toContainText("Today’s meeting time is used up.");
   expect(await page.evaluate(() => window.meetingTrack.readyState)).toBe("ended");
   await expect.poll(() => clocks.filter(c => c.operation === "leave").length).toBe(3);

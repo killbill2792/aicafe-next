@@ -20024,6 +20024,11 @@
       ],
       "nativeAlternatives": [
         {
+          "name": "Radix UI 1.8.1 Alert Dialog",
+          "reference": "https://www.radix-ui.com/primitives/docs/components/alert-dialog",
+          "result": "Use the existing workspace confirmation primitive with cancel focus, explicit End meeting action and return to the active call."
+        },
+        {
           "name": "PostgreSQL 17.12 row locks and timestamps",
           "reference": "https://www.postgresql.org/docs/17/explicit-locking.html",
           "result": "One existing workforce transaction owns this single balance per café. Provider session lifetimes cannot enforce a shared local-day allowance across calls and devices."
@@ -20056,7 +20061,7 @@
       ],
       "ownership": "Application checks existing owner and employee authority. Presentation owns temporary audio, response correlation and microphone lifetime. Managed Agents alone own learning, business actions and approvals.",
       "replacementImpact": "Only the workspace meeting route, browser media and call controls depend on these providers. One additive workforce time balance migration for the authorized synthetic preview. No new runtime dependency or superseded agent execution path. Existing individual dictation and speech remain useful outside a call.",
-      "authorization": "PR 121 approved synthetic meeting direction and owner request to preserve identical employee behavior across text and audio. Owner clarified 30 minutes per café day, split calls and immediate end for everyone on Leave. No commercial rollout or production change.",
+      "authorization": "PR 121 approved synthetic meeting direction and owner request to preserve identical employee behavior across text and audio. Owner clarified 30 minutes per café day, split calls and ending the call for everyone after the owner confirms End. No commercial rollout or production change.",
       "evidence": [
         {
           "path": "src/business/business-records.test.ts",
@@ -20088,7 +20093,7 @@
         {
           "id": "architecture-proposal:docs/native-team-meeting-plan.md",
           "before": null,
-          "after": "5e310a0a0426d238dc1adf82c31e6cba19f8a5cd72224e2af86bdca95083c8c8"
+          "after": "c1d5dc3929e72717100db8cfca14fd66dc14c110414c5b6edef543c85f002723"
         },
         {
           "id": "artifact:ARCHITECTURE.md",
@@ -20123,12 +20128,12 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "857ce70b04c346394d5f19a8bf2d437e8ac53928a525148adf81ff2a91ad669d",
-          "after": "c2294170dc25ff3870ea02bfa0a3d43f39473fd48609b1049165688576e8af27"
+          "after": "80e8951769ecc77cc58a5e277f3f2cf710f275396f7ebb43da503eb30f17d857"
         },
         {
           "id": "artifact:docs/native-team-meeting-plan.md",
           "before": null,
-          "after": "5e310a0a0426d238dc1adf82c31e6cba19f8a5cd72224e2af86bdca95083c8c8"
+          "after": "c1d5dc3929e72717100db8cfca14fd66dc14c110414c5b6edef543c85f002723"
         },
         {
           "id": "artifact:public/meeting-mic.js",
@@ -20173,7 +20178,7 @@
         {
           "id": "artifact:src/presentation/design/system.css",
           "before": "27cc998935450d7021ed5da5e8f155c716540fc1c06b0837072fc2838bef8a84",
-          "after": "a20e85e22400c387df972b15d528cdbce7de1940f7e68c3b24bc792912fd51a0"
+          "after": "83a0e61448840ea9ceb22738c2a0281957086acafabad7adbbfd47b50c996472"
         },
         {
           "id": "artifact:src/presentation/meeting-audio.ts",
@@ -20193,7 +20198,7 @@
         {
           "id": "artifact:src/presentation/meeting.tsx",
           "before": null,
-          "after": "041e6dbb6cb4c8a430144e5ba3871046605a9725299894286e64697133b6a732"
+          "after": "9fc5b20581f90b062c19edd23fceb36dfd1af1594cfdcd6e40bae6089f2f8195"
         },
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
@@ -20353,7 +20358,7 @@
         {
           "id": "unclassified-artifact:src/presentation/design/system.css",
           "before": "e65245a3565e5de7bf6088d3a5298dbb18234d664770596b8bb342a69d235b7e",
-          "after": "29814fc625ce81231ea20db75b2aa0d2d82e99f79b516d52aab0d9b5a13b5a7f"
+          "after": "71a941d2f8da459846a443c0bd7323ba440ddc693f74631abf214d68544d6960"
         },
         {
           "id": "wire-format:src/application/meeting.ts",

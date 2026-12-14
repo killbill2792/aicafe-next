@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Dialog } from "radix-ui";
+import { AlertDialog, Dialog } from "radix-ui";
 import { AudioLines, Captions, Mic, MicOff, Phone, PhoneOff, ScrollText, UserRound, VolumeX } from "lucide-react";
 import { useAui } from "@assistant-ui/react";
 import { Markdown } from "./rich";
@@ -60,6 +60,8 @@ export function TeamMeeting() {
   const { go, view } = useNav();
   const call = useRef<MeetingCall | null>(null);
   const [open, setOpen] = useState(false);
+  const [endRequest, setEndRequest] = useState<{ thread?: string }>();
+  const endButton = useRef<HTMLButtonElement>(null);
   const [state, setState] = useState<CallState | null>(null);
   const [usage, setUsage] = useState<{ remaining_ms: number; busy: boolean }>();
   const [clockError, setClockError] = useState(false);
@@ -113,10 +115,11 @@ export function TeamMeeting() {
     }
   }
 
-  function leave() {
+  function closeMeeting() {
     call.current?.close();
     call.current = null;
     setState(null);
+    setEndRequest(undefined);
     setOpen(false);
     void aui.threads.reload();
     void data.refreshCatalog();
@@ -128,7 +131,11 @@ export function TeamMeeting() {
     [speaker?.name, state?.status].filter(Boolean).join(" · ");
   const participants = [...team, { id: "owner", name: "You", role: "Organizer" }];
   return <Dialog.Root open={open} onOpenChange={next => {
-    if (!next) return leave();
+    if (!next) {
+      if (state && !ended) return setEndRequest({});
+      return closeMeeting();
+    }
+    setEndRequest(undefined);
     setUsage(undefined);
     setClockError(false);
     setHistory(false);
@@ -139,7 +146,14 @@ export function TeamMeeting() {
     </Dialog.Trigger>
     <Dialog.Portal>
       <Dialog.Overlay className="scrim" />
-      <Dialog.Content className="modal meeting">
+      <Dialog.Content className="modal meeting" onEscapeKeyDown={event => {
+        // While the alert is mounting, Radix may still dispatch Escape to
+        // the meeting. In that case dismiss the prompt, never the call.
+        if (endRequest && !ended) {
+          event.preventDefault();
+          setEndRequest(undefined);
+        }
+      }}>
         <header className="call-head">
           <div>
             <Dialog.Title>Team meeting</Dialog.Title>
@@ -150,7 +164,7 @@ export function TeamMeeting() {
               <span>30 min per day</span></div>}
         </header>
         <Dialog.Description className={state ? "sr" : "call-note"}>
-          {state ? "Leaving ends the meeting for everyone. Requests stay in each employee’s chat." :
+          {state ? "Ending the meeting stops the call for everyone. Requests stay in each employee’s chat." :
             "Test call with your active team. Use synthetic details only. Audio goes to .wave and replies use OpenAI and NVIDIA."}
         </Dialog.Description>
         <ul ref={gallery} className="meeting-roster" data-connected={!!state} aria-label="Participants">
@@ -175,7 +189,7 @@ export function TeamMeeting() {
             clockError ? "Couldn’t check today’s meeting time. Reopen to retry." :
             !usage ? "Checking meeting time…" : !usage.remaining_ms ? "You’ve used today’s time. Come back tomorrow." :
             usage.busy ? "Another call is open. You can join once it ends." :
-            "Your mic starts when you join. Leaving ends the call for everyone."}</div>
+            "Your mic starts when you join. Only you can end the meeting."}</div>
           <div className="call-controls">
             <Dialog.Close asChild><button className="btn">Cancel</button></Dialog.Close>
             <button className="btn primary" disabled={clockError || !team.length || !usage?.remaining_ms || usage.busy} onClick={join}>
@@ -188,10 +202,7 @@ export function TeamMeeting() {
               ? <button onClick={() => call.current?.quoteNext()}>Remove quote</button>
               : state.reply && speaker && <button onClick={() =>
                   call.current?.quoteNext(speaker.name + " — " + state.reply)}>Quote in next message</button>}
-            {state.thread && <button onClick={() => {
-              leave();
-              go({ name: "thread", id: state.thread! });
-            }}>Leave and open chat</button>}
+            {state.thread && <button onClick={() => setEndRequest({ thread: state.thread })}>End and open chat</button>}
           </div>}
           <div className="call-controls">
             {!ended && <>
@@ -206,10 +217,33 @@ export function TeamMeeting() {
                 disabled={state.status !== "Speaking" && state.status !== "Preparing audio…"}
                 onClick={() => call.current?.interrupt()}><VolumeX size={19} /></button>
             </>}
-            <Dialog.Close asChild><button className="btn hang-up" title="End the call for everyone">
-              <PhoneOff size={18} /> {ended ? "Close" : "Leave"}</button></Dialog.Close>
+            <Dialog.Close asChild><button ref={endButton} className="btn hang-up" title={ended ? "Close" : "End meeting for everyone"}>
+              <PhoneOff size={18} /> {ended ? "Close" : "End"}</button></Dialog.Close>
           </div>
         </>}
+        <AlertDialog.Root open={!!endRequest && !!state && !ended} onOpenChange={next => {
+          if (!next) setEndRequest(undefined);
+        }}>
+          <AlertDialog.Portal>
+            <AlertDialog.Overlay className="scrim end-meeting-scrim" />
+            <AlertDialog.Content className="modal small end-meeting" onCloseAutoFocus={event => {
+              event.preventDefault();
+              endButton.current?.focus();
+            }}>
+              <AlertDialog.Title className="h">End the meeting for everyone?</AlertDialog.Title>
+              <AlertDialog.Description>
+                Your mic will turn off and the team will stop talking. Work you’ve already requested can continue in chat.
+              </AlertDialog.Description>
+              <div className="btnrow">
+                <AlertDialog.Cancel asChild><button className="btn">Stay in meeting</button></AlertDialog.Cancel>
+                <AlertDialog.Action asChild><button className="btn hang-up" onClick={() => {
+                  closeMeeting();
+                  if (endRequest?.thread) go({ name: "thread", id: endRequest.thread });
+                }}>{endRequest?.thread ? "End and open chat" : "End meeting"}</button></AlertDialog.Action>
+              </div>
+            </AlertDialog.Content>
+          </AlertDialog.Portal>
+        </AlertDialog.Root>
       </Dialog.Content>
     </Dialog.Portal>
   </Dialog.Root>;

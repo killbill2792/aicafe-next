@@ -863,7 +863,12 @@ span.call-wave{width:30px;height:30px;background:var(--accent);color:var(--bg);b
 .call-controls .btn{min-width:46px;height:46px;justify-content:center}
 .call-controls .btn[aria-label]{padding:0}
 .call-controls .btn[aria-pressed=true]{background:var(--accent-soft);color:var(--accent)}
-.call-controls .btn.hang-up{background:var(--bad);color:var(--bg)}
+.end-meeting-scrim{z-index:61}
+.modal.end-meeting{z-index:62;max-height:calc(100dvh - 24px);overflow:auto}
+.end-meeting p{color:var(--fg-2);margin:0 0 20px}
+.end-meeting .btn{min-height:44px;justify-content:center}
+@media(max-width:400px){.end-meeting .btn{width:100%}}
+.call-controls .btn.hang-up,.end-meeting .btn.hang-up{background:var(--bad);color:var(--bg)}
 .call-controls .btn:hover:not(:disabled){box-shadow:inset 0 0 0 2px var(--edge)}
 .call-controls .btn:disabled{opacity:.45;cursor:default}
 @media(max-width:600px),(max-height:600px){
