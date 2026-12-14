@@ -727,6 +727,32 @@ export class WorkforceStore {
     };
   }
 
+  /** Serialize the first contribution for a shared observation in the existing
+   * grant transaction. Only the café knowledge revision is durable. */
+  async collectEvidence(employee: Employee, id: string, value: CafeKnowledgeInput, connection: WorkforceConnection) {
+    const normalize = (s: string) => s.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+    const subject = normalize(value.subject), topic = normalize(value.topic);
+    if (value.role !== undefined || !subject || !topic || !value.effectiveUntil || !Number.isFinite(Date.parse(value.effectiveFrom))
+      || Date.parse(value.effectiveFrom) > Date.now() || !(Date.parse(value.effectiveUntil) > Date.now())) return;
+    const business = employee.business_id;
+    await connection.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [JSON.stringify([business,subject,topic])]);
+    const found = await this.cafeKnowledge(business, { asOf: new Date().toISOString() }, connection);
+    const records = (Array.isArray(found) ? found : found.knowledge).filter(r => !r.retired && normalize(r.subject) === subject && normalize(r.topic) === topic && !r.role);
+    const verified = records.filter(r => r.status === "confirmed" && r.kind === "fact"
+      && new Date(r.effective_from).getTime() >= Date.parse(value.effectiveFrom));
+    if (verified.length) return { status: records.length === 1 ? "verified" : "competing", evidence: records };
+    const collection = "Pending evidence collection: ";
+    for (const r of records) {
+      if (r.author !== "employee" || r.author_id !== r.contributor_id || !r.source.startsWith(collection)
+        || r.kind !== "decision" || r.status !== "proposed" || !r.effective_until || r.contributor_kind !== "employee") continue;
+      const collector = await this.authorizedEmployee({ businessId: business, userId: employee.authorized_by }, r.contributor_id, connection);
+      if (collector) return { status: collector.id === employee.id ? "assigned" : "covered", collector: collector.name, record: r };
+    }
+    const record = await this.rememberCafeKnowledge(business, { id: employee.id, kind: "employee" }, id,
+      { ...value, subject, topic, source: collection + value.source, kind: "decision", status: "proposed" }, connection);
+    if (record) return { status: "assigned", collector: employee.name, record };
+  }
+
   async rememberCafeKnowledge(businessId: string, actor: KnowledgeActor, id: string, value: CafeKnowledgeInput, connection: WorkforceConnection) {
     await this.knowledgeScope(businessId, connection);
     const args = [businessId,id,actor.id,actor.kind,...knowledgeVersion(actor,value)];
