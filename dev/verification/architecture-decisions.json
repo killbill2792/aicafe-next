@@ -20817,7 +20817,7 @@
         {
           "id": "architecture-proposal:docs/native-team-meeting-plan.md",
           "before": null,
-          "after": "5e0e740ab99f36dd1b4cef70d05789c006218eea0ee3c3682f9563e64c1fcad5"
+          "after": "ba073b654f806a998fada7ed4e466f3e694290cb92fc150a59edc6b7bc74a002"
         },
         {
           "id": "artifact:.gitignore",
@@ -20837,7 +20837,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "5cebb3719b93e955029161d35e3b11af36bdc995258278263a9ccbb55e0e90a8",
-          "after": "4103dc6acaf9ca1d9504dbc7e9fe8f9d029dc231e7bbaa9b4f1a4fd3359aa314"
+          "after": "ff84e8c0478cd22a256d9ae0804dbabe648e21c5dbc4e2f2d95d4236c051003d"
         },
         {
           "id": "artifact:dev/verification/app-fixture-script.cjs",
@@ -20867,12 +20867,12 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "a03109daa0d925b5c1d3ec324708f84866a319baab28ab1bd27fd7e0f75cedb4",
-          "after": "bdfac154722942281b38ef6e065fe891784fb2665403e989c098976da3c41b20"
+          "after": "9b537ac965b6b5c07c90c86d89794bc34c4dd26420ea4b96c2f889521799a1d2"
         },
         {
           "id": "artifact:docs/native-team-meeting-plan.md",
           "before": null,
-          "after": "5e0e740ab99f36dd1b4cef70d05789c006218eea0ee3c3682f9563e64c1fcad5"
+          "after": "ba073b654f806a998fada7ed4e466f3e694290cb92fc150a59edc6b7bc74a002"
         },
         {
           "id": "artifact:next.config.ts",
@@ -20911,8 +20911,8 @@
         },
         {
           "id": "artifact:src/application/workforce.ts",
-          "before": "c027c363459ba3a822b09e4004911a57bf80429008ffd7cd1726b658c5281e31",
-          "after": "22d805a77ff0fea013d79551c9b48364b9a1bbe9f8c3671e4c58a38aa7376f07"
+          "before": "e1978b13075b71ee20d0fd8875114bd173dc2ddb4fe61a7abb2eef0f235c9bc3",
+          "after": "c9c2fcf5a3ae534804dc0105116da779346ee16f11cedbd92eb5a2a93590e110"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -20926,13 +20926,13 @@
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
-          "before": "53b430c798e31dba47e215bf1eaea9c2a32a8f6754314c0f20d5053243b35c90",
-          "after": "7fc9efacbed5da0a2225c1c71004ae54d126436206372011afa45bc5c3afb588"
+          "before": "d22d6f1d63c4e920a5013650071b5fb1627e5e456377d3d6d69a781b8bcd0f0a",
+          "after": "263ec24f273c55c945b8b1d86edea7fc2269c0fd93779338ff8fdaba4f99c5bb"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
-          "before": "26986a0e9c1e0f3dc4a1616ac03a5e34567d1879035ea8b24c41f53ecc428e8d",
-          "after": "dbd190a3e7fa05fb8e52f47856cd3bb214e1bdfadba7bc8d457b090b5e38137e"
+          "before": "cd7510360ef74e7bda240d89ae3590c7b4cb78b8c45edf495ac02051a4b205bb",
+          "after": "82b85270d26ef9f4405e7e8bfdcb9076a4417d92e763eb76a6e1f041939ea6a2"
         },
         {
           "id": "artifact:src/presentation/design/system.css",
@@ -20952,7 +20952,7 @@
         {
           "id": "artifact:src/presentation/meeting-call.ts",
           "before": null,
-          "after": "bcb50ca07ccca7a5306ccdea77884a19e3c4af01b97aaf1ba73425f59e511a95"
+          "after": "6d2ecd2227cf5c8d1f5992cacc474aec7349b3c24c4863037c13ad350ec7e3e9"
         },
         {
           "id": "artifact:src/presentation/meeting.tsx",
@@ -21066,8 +21066,8 @@
         },
         {
           "id": "public-interface:src/business/workforce-store.ts",
-          "before": "0ebe7e3ab7f6eb89ad644137184dda481165d243213e816263fd96793ed118aa",
-          "after": "bb87db268e229a71f1c6ef75953fb445ffb01a23bb84071b37e8b9772d42f33f"
+          "before": "5e31decad716b2e9e6e3ef9348e209f27ae15ab3b5a44ac4c25c8bd10996031d",
+          "after": "200d733491338ce9495855042053e38bc5fcaa630f2936630f51fd7c4f0f8870"
         },
         {
           "id": "public-interface:src/presentation/workspace.tsx",
@@ -21126,8 +21126,8 @@
         },
         {
           "id": "transport:src/business/workforce-store.ts",
-          "before": "4331fdcf3dbd0a1bddfdb89d622004f6a82bdfcaa60bfc2cb75c56a57c6c9db1",
-          "after": "f73f46aa6b1d8058d74bb89474e90733b169a13cade455975903425b66cdcc0c"
+          "before": "ba91ec59680b60f3ea0079cc52d751fe593eaa34d402998c7e8758005be4b421",
+          "after": "bd7b968d73e0be61de30fec79477fefcb14c0096f7ad2527a97689b89c3cf114"
         },
         {
           "id": "transport:src/presentation/meeting-audio.ts",

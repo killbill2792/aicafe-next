@@ -304,8 +304,7 @@ export class MeetingCall {
       const text = [...this.segments.values()].filter(Boolean).join(" ");
       // With a warm thread we can start the native read while speech
       // is still arriving. A prediction cannot post an employee message.
-      if (this.speaking && this.threads.size && !this.preparation &&
-        event.type === "conversation.item.input_audio_transcription.delta" && hasWordBoundary(text))
+      if (this.speaking && this.threads.size && event.type === "conversation.item.input_audio_transcription.delta")
         this.prepare();
       this.update({ owner: [this.pending, text].filter(Boolean).join(" ") });
       if (!this.speaking && !this.commits && [...this.segments.keys()].every(key => this.seen.has(key))) {
@@ -368,8 +367,11 @@ export class MeetingCall {
 
   private prepare() {
     if (this.preparation || this.commits || this.muted || !this.live()) return;
-    const text = [this.pending, ...this.segments.values()].filter(Boolean).join(" ").trim();
-    if (!text || text === this.pending) return;
+    // All speculative paths, including a VAD pause and commit, share
+    // this gate. A one-word final still goes straight to respond().
+    const partial = [this.pending, ...this.segments.values()].filter(Boolean).join(" ");
+    const text = partial.trim();
+    if (!text || text === this.pending || !hasWordBoundary(partial)) return;
     const controller = new AbortController();
     const prepared: Preparation = { text, controller, result: this.select(text, controller.signal).catch(() => undefined) };
     this.preparation = prepared;

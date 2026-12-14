@@ -2300,7 +2300,15 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
   await say("uncertain", "Unclear name");
   await expect(dialog.getByRole("alert")).toContainText("Who did you mean?");
   expect([created, steered, spoken.length]).toEqual([0, 0, 0]);
-  await say("a", "About");
+  // A Silero pause can arrive when only a fragment is visible. Dictation
+  // must keep moving without spending the one early read on that fragment.
+  await start();
+  socket.send(JSON.stringify({ type: "conversation.item.input_audio_transcription.delta", item_id: "a", delta: "Ab" }));
+  await expect(dialog.getByRole("region", { name: "Live captions" })).toContainText("Ab");
+  await committed("a");
+  complete("a", "About");
+  await expect.poll(() => choices).toContain("About");
+  expect(choices).not.toContain("Ab");
   await expect(dialog.getByRole("alert")).toHaveCount(0);
   await expect(dialog).toContainText("About");
   await start();
