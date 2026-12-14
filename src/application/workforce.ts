@@ -639,6 +639,13 @@ export class Workforce {
     return asked.sort((a, b) => b.at - a.at);
   }
 
+  // Exclude timestamped working context. The same release must be a no-op.
+  private workRevision(instructions: string) {
+    const work = { kind: "work" };
+    return this.digest(JSON.stringify([instructions, standingRoutines,
+      routineFunctions(work), emailFunctions(work), promptUserTool]));
+  }
+
   private async sessionInstructions(employee: Pick<Employee, "name" | "role" | "objectives">) {
     return [this.responsibility(employee), await presentationInstructions()].join("\n\n");
   }
@@ -1090,7 +1097,7 @@ export class Workforce {
    * with the working context loaded now in its instructions. The employee's routines move to it with the
    * native automation update and undelivered colleague messages follow it (reconcileColleagueMessages).
    * The finished session stays readable, titled by what started the run. */
-  async renewStandingWork(sessionId: string) {
+  async renewStandingWork(sessionId: string, upgrade?: { owner: Owner; employeeId: string }) {
     if (!this.nativeLearning) return true;
     const session = await this.sessionIfPresent(sessionId);
     if (!session || session.metadata.kind !== "work" || session.status !== "idle" || !session.agent.id) return true;
@@ -1098,9 +1105,13 @@ export class Workforce {
     if (!z.uuid().safeParse(business_id).success || !z.uuid().safeParse(employee_id).success) return true;
     const owner = await this.store.ownerOfNativeEmployee(session.agent.id, business_id, employee_id);
     if (!owner) return true;
+    if (upgrade && (owner.userId !== upgrade.owner.userId || owner.businessId !== upgrade.owner.businessId ||
+        employee_id !== upgrade.employeeId)) throw missing();
     const employee = await this.withOwnerRead(owner, connection => this.store.employee(owner, employee_id, connection));
     if (!employee || !ready(employee) || employee.state !== "active" || !employee.autonomous) return true;
     this.verifyNativeSession(owner, employee, session);
+    if (upgrade && (employee.work_session_id !== sessionId ||
+        session.metadata.aicafe_work_revision === this.workRevision(await this.sessionInstructions(employee)))) return true;
     const request: WorkRequest = { businessId: owner.businessId, kind: "work", requesterId: owner.userId,
       id: starterId(owner, "standing-renewal:" + employee.id + ":" + session.id) };
     if (employee.work_session_id !== session.id) {
@@ -1108,38 +1119,55 @@ export class Workforce {
       const receipt = await this.withOwnerRead(owner, connection => this.store.workRequest(connection, request));
       if (!receipt?.native_id || receipt.native_id !== employee.work_session_id) return true;
     } else {
-      // A session that has not run yet has nothing to hand over.
+      // Empty successors emit idle too. Only an explicit owner upgrade may
+      // replace an unused session, and only when its creation contract changed.
       let ran = false;
-      for await (const turn of this.agents.turns(session.id)) { if (turn.status !== "in_progress") ran = true; break; }
-      if (!ran) return true;
+      for await (const turn of this.agents.turns(session.id)) {
+        if (turn.status === "in_progress") return true;
+        ran = true;
+        break;
+      }
+      if (upgrade ? ran : !ran) return true;
     }
     // Read before the routines move: the routine delivered into this run names it. A retry finds it already named.
-    const title = session.metadata.title === "Ongoing work" ? await this.runTitle(session) : undefined;
+    const title = !upgrade && session.metadata.title === "Ongoing work" ? await this.runTitle(session) : undefined;
     const successor = await this.requestedSession(request, employee, { title: "Ongoing work",
       digest: this.digest("standing work renewal:" + session.id), predecessor: session.id }, connection => this.verifyOwner(connection, owner));
-    // Routines first: a retry repeats the same idempotent native moves before the pointer changes.
-    for await (const routine of this.agents.routines(session.id)) {
-      if (routine.target.type !== "existing_session" || routine.target.session_id !== session.id) continue;
-      // A one-time routine that already ran has nothing left to deliver, and OpenAI refuses to update it: it stays with this run.
-      if (routine.status === "completed") continue;
-      const standing = standingRoutines.find(({ key }) => routine.metadata?.aicafe_request_id === starterId(owner, key + session.id));
-      // A standing routine carries the current product wording forward; an owner or employee routine keeps its own.
-      await this.agents.moveRoutine(routine.id, successor.id, standing ? standing.reminder : routine.target.instructions,
-        standing ? { ...routine.metadata, aicafe_request_id: starterId(owner, standing.key + successor.id) } : undefined);
-    }
-    const updated = await this.store.lock(employee.id, connection => this.withOwnerAuthority(connection, owner, async () => {
-      const current = await this.store.employee(owner, employee.id, connection);
+    // Fence moves against concurrent edits, delivery and another renewal.
+    const updated = await this.store.lock(employee.id, async connection => {
+      const current = await this.withOwnerAuthority(connection, owner, () => this.store.employee(owner, employee.id, connection));
       if (!ready(current)) throw conflict();
       if (current.work_session_id === successor.id) return current;
-      if (current.work_session_id !== session.id) throw conflict();
-      // The standing receipts follow their moved routines, so activation neither duplicates nor recreates them.
-      for (const { key } of standingRoutines) {
-        const from: WorkRequest = { businessId: owner.businessId, kind: "routine", requesterId: owner.userId, id: starterId(owner, key + session.id) };
-        const to: WorkRequest = { ...from, id: starterId(owner, key + successor.id) };
-        if (!await this.store.workRequest(connection, to)) await this.store.moveRoutineReceipt(connection, from, to.id);
+      if (current.work_session_id !== session.id || current.row_version !== employee.row_version ||
+          (await this.agents.session(session.id)).status !== "idle" || successor.status !== "idle") throw conflict();
+      this.verifyNativeSession(owner, employee, successor);
+      if (successor.metadata.aicafe_predecessor !== session.id) throw conflict();
+      const moves = [];
+      for await (const routine of this.agents.routines(session.id)) moves.push(routine);
+      // Routines first: a retry repeats the same idempotent native moves before the pointer changes.
+      for (const routine of moves) {
+        if (routine.target.type !== "existing_session" || routine.target.session_id !== session.id) continue;
+        // A one-time routine that already ran has nothing left to deliver, and OpenAI refuses to update it: it stays with this run.
+        if (routine.status === "completed") continue;
+        const standing = standingRoutines.find(({ key }) => routine.metadata?.aicafe_request_id === starterId(owner, key + session.id));
+        // A standing routine carries the current product wording forward; an owner or employee routine keeps its own.
+        const moved = await this.agents.moveRoutine(routine.id, successor.id, standing ? standing.reminder : routine.target.instructions,
+          standing ? { ...routine.metadata, aicafe_request_id: starterId(owner, standing.key + successor.id) } : undefined);
+        if (moved.id !== routine.id || moved.target.type !== "existing_session" || moved.target.session_id !== successor.id ||
+            moved.status !== routine.status) throw conflict();
       }
-      return this.store.providerReference(connection, current, "work_session_id", successor.id);
-    }));
+      return this.withOwnerAuthority(connection, owner, async () => {
+        const checked = await this.store.employee(owner, employee.id, connection);
+        if (!ready(checked) || checked.work_session_id !== session.id || checked.row_version !== current.row_version) throw conflict();
+        // The standing receipts follow their moved routines, so activation neither duplicates nor recreates them.
+        for (const { key } of standingRoutines) {
+          const from: WorkRequest = { businessId: owner.businessId, kind: "routine", requesterId: owner.userId, id: starterId(owner, key + session.id) };
+          const to: WorkRequest = { ...from, id: starterId(owner, key + successor.id) };
+          if (!await this.store.workRequest(connection, to)) await this.store.moveRoutineReceipt(connection, from, to.id);
+        }
+        return this.store.providerReference(connection, checked, "work_session_id", successor.id);
+      });
+    });
     if (!updated) return false;
     if (title) await this.agents.updateSessionMetadata(session.id, { ...session.metadata, title });
     return true;
@@ -2359,11 +2387,12 @@ export class Workforce {
     try {
       // The committed receipt prevents duplicate dispatch and lets revocation
       // reconcile the native session even if the provider response is lost.
+      const instructions = await this.sessionInstructions(employee);
       session = await this.agents.createSession({
         agentId, tools: tools.concat(request.kind === "conversation" ? [previewWidgetTool, documentDraftTool] : [])
           .concat(assignment.hosted === false ? [hostedTaskTool] : []),
-        businessVault, externalVaultIds, mcpScope: { ...this.presentationBinding(employee, request), ...(assignment.hosted === false && google?.tools.length ? { external: google } : {}) }, instructions: [await this.sessionInstructions(employee), context].filter(Boolean).join("\n\n"),
-        metadata: { ...metadata, ...(assignment.title ? { title: assignment.title } : {}), ...(assignment.predecessor ? { aicafe_predecessor: assignment.predecessor } : {}), ...(assignment.hostedParent ? { aicafe_hosted_parent: assignment.hostedParent } : {}), ...(this.nativeLearning ? { aicafe_learning_scope: "employee" } : {}), ...(deferredInitial ? { aicafe_google_initial: "pending" } : {}) },
+        businessVault, externalVaultIds, mcpScope: { ...this.presentationBinding(employee, request), ...(assignment.hosted === false && google?.tools.length ? { external: google } : {}) }, instructions: [instructions, context].filter(Boolean).join("\n\n"),
+        metadata: { ...metadata, ...(request.kind === "work" ? { aicafe_work_revision: this.workRevision(instructions) } : {}), ...(assignment.title ? { title: assignment.title } : {}), ...(assignment.predecessor ? { aicafe_predecessor: assignment.predecessor } : {}), ...(assignment.hostedParent ? { aicafe_hosted_parent: assignment.hostedParent } : {}), ...(this.nativeLearning ? { aicafe_learning_scope: "employee" } : {}), ...(deferredInitial ? { aicafe_google_initial: "pending" } : {}) },
         input: deferredInitial ? undefined : assignment.input, hosted: assignment.hosted,
         ...(assignment.files?.length ? { files: assignment.files } : {}),
       }, environment);
