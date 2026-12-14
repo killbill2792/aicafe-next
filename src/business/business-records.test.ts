@@ -1281,6 +1281,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       "https://www.googleapis.com/auth/gmail.send", "https://www.googleapis.com/auth/drive.readonly", "https://www.googleapis.com/auth/calendar.events.readonly", "https://www.googleapis.com/auth/calendar.calendarlist.readonly"];
     const config = { clientId: "fixture-google", clientSecret: "fixture-secret", redirectUri: "https://cafe.test/api/workspace/google/callback" };
     let exchanges = 0, revoked = 0;
+    let checkingCredentials = 0, peakCredentials = 0;
     const gmail: string[] = [], emailResults: any[] = [];
     let gmailStatus = 200;
     vi.stubEnv("TOKEN_ENCRYPTION_KEY", Buffer.alloc(32, 7).toString("base64"));
@@ -1330,7 +1331,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
             const credential = { id: "google-test-credential-" + (credentials.size + 1), vault_id: vault.id, metadata: body.metadata, auth };
             credentials.set(credential.id, credential); return Response.json(credential);
           }
-          if (vaultPath[2]) return Response.json(credentials.get(vaultPath[2]));
+          if (vaultPath[2]) {
+            peakCredentials = Math.max(peakCredentials, ++checkingCredentials);
+            await new Promise(resolve => setImmediate(resolve));
+            checkingCredentials--;
+            return Response.json(credentials.get(vaultPath[2]));
+          }
           if (method === "DELETE") { vaults.delete(vault.id); return Response.json({ id: vault.id, deleted: true }); }
           if (method === "POST") { vault.metadata = body.metadata; return Response.json(vault); }
           return Response.json(vault);
@@ -1502,7 +1508,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await workforce.googleConnection(principal)).toMatchObject({ sends: false });
       await blocked("wrong-account");
       await admin.query("update aicafe_workforce.google_send_grants set google_sub=$3 where business_id=$1 and user_id=$2", [businessId, principal.userId, activeMetadata.google_sub]);
+      peakCredentials = 0;
       expect(await workforce.googleConnection(principal)).toMatchObject({ sends: true });
+      expect(peakCredentials).toBeGreaterThan(1);
       await press("send", "approve");
       await press("send", "approve");
       expect(gmail).toHaveLength(1);

@@ -199,10 +199,11 @@ export async function projectColleagueMessages(items:ConversationItem[],read:Rea
 const fingerprint = (parts: unknown[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 const emptyReadings = z.object({ scope: z.string(), entries: z.array(z.tuple([z.string(), z.string().nullable()])) });
 
-async function ownerCatalog(workforce: Workforce, owner: Owner, signal: AbortSignal) {
+/** A negative result is useful for the owner's catalog and the same
+ * employee's context. Both must first list the authorized native session. */
+async function emptyOwnerReadings(owner: Owner) {
   const scope = fingerprint(["empty-v1", owner.businessId, owner.userId]);
   const known = new Map<string, string | null>();
-  const next = new Map<string, string | null>();
   const crypto = process.env.TOKEN_ENCRYPTION_KEY
     ? await import("../integration/pos/security/tokenCrypto").catch(() => undefined) : undefined;
   // A single encrypted batch per owner, never raw IDs, questions or approvals.
@@ -216,12 +217,39 @@ async function ownerCatalog(workforce: Workforce, owner: Owner, signal: AbortSig
       }
     } catch { /* read from the provider */ }
   }
-  let reused = 0;
   const settledBefore = Date.now() / 1000 - 60;
+  return {
+    scope, known, crypto,
+    key(employee: string, id: string, kind: string, status?: string, at?: number) {
+      return status === "idle" && at && at < settledBefore
+        ? fingerprint([scope, employee, id, kind, status, at]) : undefined;
+    },
+  };
+}
+
+/** Context has a separate, employee-scoped native list. It can only ask
+ * whether an exact authorized session was conclusively empty. */
+export async function emptyOwnerQuestionCheck(owner: Owner, employeeId: string) {
+  const batch = await emptyOwnerReadings(owner);
+  return (session: AgentSession) => {
+    const meta = session.metadata;
+    if (meta.business_id !== owner.businessId || meta.employee_id !== employeeId
+      || meta.requester !== owner.userId || session.required_actions?.length
+      || (meta.kind !== "work" && meta.kind !== "conversation")) return false;
+    const key = batch.key(employeeId, session.id, meta.kind, session.status, session.last_active_at);
+    return !!key && batch.known.has(key);
+  };
+}
+
+async function ownerCatalog(workforce: Workforce, owner: Owner, signal: AbortSignal) {
+  const batch = await emptyOwnerReadings(owner);
+  const { scope, known, crypto } = batch;
+  const next = new Map<string, string | null>();
+  let reused = 0;
   const conversations = await workforce.conversations(owner, signal, async conversation => {
     const { id, employee, kind, status, lastActiveAt, ownerActions } = conversation;
-    const key = status === "idle" && lastActiveAt && lastActiveAt < settledBefore && ownerActions?.approvals?.length === 0
-      ? fingerprint([scope, employee.id, id, kind, status, lastActiveAt]) : undefined;
+    const key = ownerActions?.approvals?.length === 0
+      ? batch.key(employee.id, id, kind, status, lastActiveAt) : undefined;
     const title = key ? known.get(key) : undefined;
     if (key && title !== undefined) {
       if (title) conversation.title = title;
@@ -304,24 +332,35 @@ export async function conversationHistory(
     if (result) messages[position] = { ...item, output: result.output, failed: result.failed,
       ...(result.turn && result.turn !== item.turn_id ? { answer_turn_id: result.turn } : {}) };
   }
-  if (session.environment.type === "openai_hosted") {
-    for await (const file of workforce.agents.artifacts(id, signal)) {
-      files.push({ id: file.id, turnId: file.turn_id, name: file.path.split("/").at(-1) || file.id, size: file.size_bytes, ...(Number.isFinite(file.created_at) ? { createdAt:file.created_at } : {}) });
-    }
-  }
   let latestTurn: ConversationTurn | undefined;
   const delegations = messages.filter((item): item is NativeTraceItem =>
     item.type === "send_subagent_input_call" || item.type === "wait_for_subagents_call");
   const agentsByTurn = new Map<string, string | null>();
-  for await (const turn of workforce.agents.turns(id)) {
-    agentsByTurn.set(turn.id, turn.subagent_id ?? null);
-    if (!turn.subagent_id && !latestTurn) latestTurn = nativeTurn(turn);
-    if (latestTurn && !delegations.length) break;
-  }
+  // Once the saved item boundary is known, read the
+  // remaining independent parts together inside the same authorization fence.
+  const [items, mcpApps] = await Promise.all([
+    scope?.colleagueReceipts ? projectColleagueMessages(messages, scope.colleagueReceipts) : messages,
+    scope?.mcpApps && session.agent?.tools?.some(tool => tool.type === "mcp" && tool.server_label === "aicafe")
+      && messages.some(item => item.type === "mcp_call" && item.server_label === "aicafe" && item.status === "completed" && !item.failed)
+      ? scope.mcpApps(session) : undefined,
+    (async () => {
+      if (session.environment.type === "openai_hosted") {
+        for await (const file of workforce.agents.artifacts(id, signal)) {
+          files.push({ id: file.id, turnId: file.turn_id, name: file.path.split("/").at(-1) || file.id, size: file.size_bytes, ...(Number.isFinite(file.created_at) ? { createdAt:file.created_at } : {}) });
+        }
+      }
+    })(),
+    (async () => {
+      for await (const turn of workforce.agents.turns(id)) {
+        agentsByTurn.set(turn.id, turn.subagent_id ?? null);
+        if (!turn.subagent_id && !latestTurn) latestTurn = nativeTurn(turn);
+        if (latestTurn && !delegations.length) break;
+      }
+    })(),
+  ]);
   // Keep the provider's items and relationships intact. The native UI
   // converter consumes the same shape during streaming and saved history.
   const subagentTurns = Object.fromEntries([...agentsByTurn].filter((entry): entry is [string, string] => entry[1] !== null));
-  const items = scope?.colleagueReceipts ? await projectColleagueMessages(messages,scope.colleagueReceipts) : messages;
   if (scope) {
     const peers = new Map<string, ConversationMessage[]>();
     for (const item of items) {
@@ -354,11 +393,6 @@ export async function conversationHistory(
     ? session.required_actions?.length ? "requires_action" : "in_progress"
     : session.status;
   const executionError = sessionError(session.error);
-  // The pinned Managed Sessions call item has no UI resource metadata.
-  // Discover the native MCP catalog only when an actual saved call can render an app.
-  const mcpApps=scope?.mcpApps&&session.agent?.tools?.some(tool=>tool.type==="mcp"&&tool.server_label==="aicafe")&&
-    items.some(item=>item.type==="mcp_call"&&item.server_label==="aicafe"&&item.status==="completed"&&!item.failed)
-    ?await scope.mcpApps(session):undefined;
   const kind = session.metadata?.kind === "conversation" || session.metadata?.kind === "work" ? session.metadata.kind : undefined;
   return { status, activeTurnId, latestTurn, ...(kind ? { kind } : {}), ...(Object.keys(subagentTurns).length ? { subagentTurns } : {}), ...(mcpApps&&Object.keys(mcpApps).length?{mcpApps}:{}),
     ...(session.environment.type === "openai_hosted" ? { environment: { type: "openai_hosted" as const, desktop: session.environment.desktop?.enabled === true } } : {}), ...(executionError ? { executionError } : {}), items, artifacts: files, ...requiredActions(session) };
