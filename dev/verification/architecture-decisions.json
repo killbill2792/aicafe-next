@@ -20314,18 +20314,18 @@
         },
         {
           "id": "artifact:src/application/workforce.ts",
-          "before": "05d69ecfc07c7b60ddc0efa1b106248fb5677a715959e725ca3067a6452b4269",
-          "after": "10ad5e29acda120b721c2b4cd00f97e8fdc50dba5ff3a6b2a095ce7ce1a77143"
+          "before": "a652783771f29a297e59d83c1140e4153e15c24818245c97e9efa142bf4146e1",
+          "after": "be06d928f1c322e834ae057f1d5c4cce05f2b974fa49ee0e0c18cd81e9ae39a8"
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
-          "before": "77c8f7f2f24311b7704c82a64a4140c6e3227b7121701095bf7e6c27ab56e77e",
-          "after": "378626e5d2c1132eaf11801004c4691dc10585eb60dceab939bb249803c73696"
+          "before": "557a69466c8ea28eb57b3f4ca4d8ee008db4081fab5979d90f478d0aadebd51f",
+          "after": "b484c67c52f69f70129173ce05713b7491da7846a628eec381ac112719345fed"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
-          "before": "c732854931c2fb253e34ce6998dae82f3d4f5b063926bd359798f5c68969d826",
-          "after": "e9070ebf73ad35eafdb719ff1c85f63e5c020ee0aabc18f9973c07c7f18f5977"
+          "before": "862d4b05e933cba70766f9e5c1cc2d9383da567ce1a5fa20f8fe2100f86083d9",
+          "after": "d968c1e7b59f6f2041588cec294cf88d245c486db827b469250c2a002f166be2"
         },
         {
           "id": "unclassified-artifact:skills/workforce/cafe-experiential-learning/SKILL.md",
