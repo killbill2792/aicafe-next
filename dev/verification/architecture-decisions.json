@@ -20167,7 +20167,7 @@
       "evidence": [
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "The SDK transport fixture checks no timer is created for a reply poll, a real deadline is preserved, and duplicate active timers are reused. Parallel staff asks produce one text, replaying an answer produces one native input, and waiting content stays with the manager."
+          "observation": "The SDK transport fixture checks no timer is created for a reply poll, a real deadline is preserved, and duplicate active timers are reused even when a failed tool acknowledgement is retried after a pause. Parallel staff asks produce one text, replaying an answer produces one native input, and waiting content stays with the manager."
         }
       ],
       "changes": [
@@ -20188,13 +20188,13 @@
         },
         {
           "id": "artifact:src/application/workforce.ts",
-          "before": "cce41cf6f01dc9b99349057cc127429d32c7567236797b7655472b2ad77d97b1",
-          "after": "05d69ecfc07c7b60ddc0efa1b106248fb5677a715959e725ca3067a6452b4269"
+          "before": "7c12e5556daa39946a498e19a682892b892e792223cb51a20bff6dee6d01494d",
+          "after": "a652783771f29a297e59d83c1140e4153e15c24818245c97e9efa142bf4146e1"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
-          "before": "6bb0ff7a55cefc05805d53706174dab9a9a21ea4c8485743b31266908c8c0f16",
-          "after": "1f7a2b44d1d08e5a63d852884e83d35af2790a68d7b3317bc07947a8b615f9c8"
+          "before": "95a1fa544442e7cf8259c6d3b69a978327038825f8bc02310423183a39634319",
+          "after": "ef769b573fc5bd2276d199a878007028b568049e4f246c9c04c0279dfcb611d9"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
