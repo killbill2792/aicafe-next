@@ -309,10 +309,11 @@ export class MeetingCall {
       signal.throwIfAborted();
       if (participants) this.update({ team: participants });
       if (floor === "hold") return;
-      if (floor === "quiet") {
+      if (floor === "quiet" || floor === "clarify") {
         this.caption("You", text, true);
         this.pending = "";
-        this.update({ status: "Listening", owner: undefined });
+        this.update({ status: "Listening", owner: undefined,
+          error: floor === "clarify" ? "Who did you mean? Say their name and repeat your request." : undefined });
         return;
       }
       if (!this.live()) return;

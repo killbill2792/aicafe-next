@@ -121,23 +121,31 @@ export async function meetingRequest(request: Request) {
     }
     if (data.operation === "floor") {
       const previous = team.find(person => person.id === data.previous);
+      // Decisions reads choice values as part of the prompt. Bind readable,
+      // unique labels to this snapshot before rechecking access by stable ID.
+      const speakers = team.map((person, i) => ({
+        id: person.id,
+        value: person.name + " (" + (i + 1) + ")",
+        description: "The owner addresses " + person.name + " or wants a reply from the " + person.role + ".",
+      }));
+      const context = previous && data.previousReply ? previous.name + ": " + data.previousReply + "\n" : "";
       const decision = await new OpenAI().decisions.create({
-        model: "gpt-6-luna", input: JSON.stringify({
-          previousSpeaker: previous?.name, previousReply: previous && data.previousReply, owner: data.text,
-        }),
-        questions: [{ type: "choice", instructions: "Who has the conversational floor in this team meeting? Distinguish addressing someone from mentioning them. A question about remaining updates calls for a speaker even if there may be nothing to add.",
+        model: "gpt-6-luna", input: context + "Owner: " + data.text,
+        questions: [{ type: "choice", instructions: "Who should answer the owner now? Hold only if the owner stopped mid-thought. Speech transcripts may lack punctuation. For a complete request, choose the person addressed, even when another person is mentioned. Follow-ups may continue with the previous speaker. Questions about updates need a reply.",
           choices: [
-            { value: "hold", description: "The owner is still speaking or paused mid-thought." },
-            { value: "quiet", description: "No response called for." },
-            ...team.map(person => ({ value: person.id, description: person.name + ", " + person.role })),
+            ...speakers.map(({ value, description }) => ({ value, description })),
+            { value: "clarify", description: "The transcript addresses a name that is unclear or not on the team. Ask the owner who they mean." },
+            { value: "hold", description: "The last sentence cuts off before the request is clear. Wait for the owner to finish." },
+            { value: "quiet", description: "The owner finishes the discussion or explicitly wants no response." },
           ] }],
       }, { signal });
       const answer = decision.answers[0];
       if (answer?.type !== "choice") throw new AccessError(503, "Unable to choose a speaker.");
       const current = await roster();
       await check();
-      if (answer.choice === "hold" || answer.choice === "quiet") return json({ floor: answer.choice });
-      const person = current.find(p => p.id === answer.choice);
+      if (answer.choice === "hold" || answer.choice === "quiet" || answer.choice === "clarify") return json({ floor: answer.choice });
+      const selected = speakers.find(s => s.value === answer.choice);
+      const person = current.find(p => p.id === selected?.id);
       if (!person) throw new AccessError(409, "That employee is unavailable.");
       return json({ floor: person.id, participants: current });
     }

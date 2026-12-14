@@ -82,12 +82,30 @@ it("only falls back to an account default when it confirms manual segmentation",
 });
 
 it("uses native choice and rechecks the roster after the decision", async () => {
-  provider.mockResolvedValueOnce(Response.json({ answers: [{ type: "choice", choice: active.id }] }));
+  provider.mockResolvedValueOnce(Response.json({ answers: [{ type: "choice", choice: "Rio (1)" }] }));
   employees.mockResolvedValueOnce([active]).mockResolvedValueOnce([paused]);
   const response = await request({ operation: "floor", text: "Rio?" });
   expect(response.status).toBe(409);
   const body = JSON.parse(String(provider.mock.calls[0][1]?.body));
-  expect(body.questions[0].choices.map((v: { value: string }) => v.value)).toEqual(["hold", "quiet", active.id]);
+  expect(body.questions[0].choices.map((v: { value: string }) => v.value)).toEqual(["Rio (1)", "clarify", "hold", "quiet"]);
+});
+
+it("keeps same-name speaker choices distinct across a roster reorder without sending internal IDs", async () => {
+  const peer = { ...active, id: crypto.randomUUID(), role: "Mentor" };
+  employees.mockResolvedValueOnce([active, peer]).mockResolvedValueOnce([peer, active]);
+  provider.mockResolvedValueOnce(Response.json({ answers: [{ type: "choice", choice: "Rio (2)" }] }));
+  const response = await request({ operation: "floor", text: "Rio, can you coach me?" });
+  expect((await response.json()).floor).toBe(peer.id);
+  const body = JSON.parse(String(provider.mock.calls[0][1]?.body));
+  expect(body.questions[0].choices.map((c: {value:string}) => c.value)).toEqual(["Rio (1)", "Rio (2)", "clarify", "hold", "quiet"]);
+  expect(JSON.stringify(body)).not.toContain(peer.id);
+  expect(JSON.stringify(body)).not.toContain(active.id);
+});
+
+it("returns an uncertain addressee to the owner without assigning anyone", async () => {
+  provider.mockResolvedValueOnce(Response.json({ answers: [{ type: "choice", choice: "clarify" }] }));
+  const response = await request({ operation: "floor", text: "Ria, are we ready?" });
+  expect(await response.json()).toEqual({ floor: "clarify" });
 });
 
 it("issues a text-only realtime client secret without tool grants", async () => {

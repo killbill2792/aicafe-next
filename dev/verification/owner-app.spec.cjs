@@ -2231,7 +2231,7 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
     }
     expect(input.call).toBe(clocks.filter(c => c.operation === "join").at(-1).call);
     if (input.operation === "listen") return route.fulfill({ json: { value: "test", participants: team } });
-    if (input.operation === "floor") return route.fulfill({ json: { floor: input.text === "About" ? "hold" : team[target].id, participants: team } });
+    if (input.operation === "floor") return route.fulfill({ json: { floor: input.text === "Unclear name" ? "clarify" : input.text === "About" ? "hold" : team[target].id, participants: team } });
     if (input.operation === "voice") return route.fulfill({ json: { value: "ek_fixture" } });
     spoken.push(input);
     return route.fulfill({ body: Buffer.alloc(44100 * 3), contentType: "application/octet-stream" });
@@ -2298,7 +2298,11 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
     await committed(id);
     complete(id, text);
   };
+  await say("uncertain", "Unclear name");
+  await expect(dialog.getByRole("alert")).toContainText("Who did you mean?");
+  expect([created, steered, spoken.length]).toEqual([0, 0, 0]);
   await say("a", "About");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
   await expect(dialog).toContainText("About");
   await start();
   socket.send(JSON.stringify({ type: "conversation.item.input_audio_transcription.delta", item_id: "b", delta: "Satur" }));
