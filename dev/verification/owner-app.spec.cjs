@@ -1440,6 +1440,42 @@ test("coworker messages open only on request in both directions", async ({page},
   }
 });
 
+test("an active profile distinguishes a pending catalog from an outage and recovers", async ({ page }, testInfo) => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let fail = true;
+  await page.route("**/api/managed-conversations", async route => {
+    if (route.request().method() !== "GET") return route.continue();
+    await gate;
+    if (fail) return route.abort("failed");
+    return route.continue();
+  });
+  const profile = page.locator(".profile-hero");
+  const status = profile.locator(".mood");
+  try {
+    await signIn(page);
+    if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
+    await page.locator(".rail .emp-item", { hasText: "Luna" }).click();
+    await expect(status).toHaveText("Active · Checking activity…");
+    await expect(page.locator(".pulse-row .tnum")).toHaveText(["…", "…", "…"]);
+    await expect(profile.getByText("Retry")).toHaveCount(0);
+    await page.locator(".g-row", { hasText: "Routines" }).click();
+    await expect(page.getByText("Checking for the latest schedule.")).toBeVisible();
+    await page.getByRole("button", { name: "Back to Luna" }).click();
+    await noHorizontalScroll(page);
+    await page.screenshot({ path: path.join(shots, testInfo.project.name + "-activity-loading.png") });
+    await page.locator(".pulse-row button", { hasText: "Needs you" }).click();
+    await expect(page.getByText("Checking activity…", { exact: true })).toBeVisible();
+    await expect(page.getByText("Nothing needs you.")).toHaveCount(0);
+    await page.getByRole("button", { name: "Back to Luna" }).click();
+  } finally { release(); }
+  await expect(status).toHaveText("Activity unavailable");
+  fail = false;
+  await profile.getByRole("button", { name: "Retry" }).click();
+  await expect(status).toHaveText(/Ready for work|Waiting for you|Working/, { timeout: 15000 });
+  await expect(profile.getByText("Retry")).toHaveCount(0);
+});
+
 test("employee edits confirm a successful save and retain failed edits", async ({page},testInfo)=>{
   await signIn(page);
   if (!desktop(testInfo)) await page.getByRole("button",{name:/Open menu/}).click();

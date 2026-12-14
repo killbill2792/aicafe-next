@@ -62,14 +62,14 @@ export function Team() {
         <button className="btn sm" onClick={() => setAdding(true)}><Icon n="userplus" sm />Add employee</button>
         <p>Each employee has their own conversations, responsibilities and access. Employees can propose new roles when the business needs them.</p></div>
       {!data.loaded && <div className="skeleton" style={{ height: 200 }} />}
-      {data.loaded && failed(data.catalog) && <div className="banner bad" role="alert"><Icon n="alert" /><span>{data.employees.length ? "Some workspace information could not be loaded. Your saved team is shown." : "Your team could not be loaded."}</span><button onClick={() => void data.refresh()}>Retry</button></div>}
+      {data.loaded && data.failure && failed(data.catalog) && <div className="banner bad" role="alert"><Icon n="alert" /><span>{data.employees.length ? "Some workspace information could not be loaded. Your saved team is shown." : "Your team could not be loaded."}</span><button onClick={() => void data.refresh()}>Retry</button></div>}
       {data.startupFailure && <div className="banner warn" role="alert"><Icon n="alert" /><span>Starter workforce setup: {data.startupFailure}</span><button onClick={() => void data.retryStartup()}>Retry setup</button></div>}
       {data.catalog === "confirmed" && !data.startupFailure && !data.employees.length && <div className="empty"><b>No employees yet</b>Add your first employee to start delegating work.</div>}
       <ul className="row-list">{data.employees.map((e) => (
         <li key={e.id}><button className="lrow" style={{ gridTemplateColumns: "44px minmax(0,1fr) auto auto" }} onClick={() => nav.go({ name: "employee", id: e.id })}>
           <EmployeeMark employee={e} size={40} status state={data.employeeMood(e)} />
           <span className="tt"><b style={{ fontWeight: 600 }}>{e.name}</b><small>{activity(data, e)}</small></span>
-          <span className="side hide-sm">{data.conversations.filter((c) => c.employee.id === e.id).length} conversations</span>
+          <span className="side hide-sm">{data.catalog === "confirmed" ? data.conversations.filter((c) => c.employee.id === e.id).length + " conversations" : null}</span>
           <Icon n="right" sm />
         </button></li>
       ))}</ul>
@@ -183,7 +183,7 @@ export function Profile({ id }: { id: string }) {
   useEffect(() => { setSub(null); loadLessons(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!employee) {
-    return <div className="scroll"><div className="col mgmt">{data.loaded && failed(data.catalog) ? <div className="empty"><b>This employee couldn&apos;t be loaded</b><button className="btn" onClick={() => void data.refresh()}>Try again</button></div> : data.catalog === "confirmed" ? <div className="empty"><b>This employee is no longer on the team</b><button className="btn" onClick={() => nav.go({ name: "team" })}>Back to team</button></div> : <div className="skeleton" style={{ height: 300, marginTop: 40 }} />}</div></div>;
+    return <div className="scroll"><div className="col mgmt">{data.loaded && data.failure && failed(data.catalog) ? <div className="empty"><b>This employee couldn&apos;t be loaded</b><button className="btn" onClick={() => void data.refresh()}>Try again</button></div> : data.catalog === "confirmed" ? <div className="empty"><b>This employee is no longer on the team</b><button className="btn" onClick={() => nav.go({ name: "team" })}>Back to team</button></div> : <div className="skeleton" style={{ height: 300, marginTop: 40 }} />}</div></div>;
   }
   const look = resolveLook(employee.id, employee.appearance, nav.family);
   const mood = data.employeeMood(employee);
@@ -192,11 +192,21 @@ export function Profile({ id }: { id: string }) {
   const active = conversations.filter((c) => (c.status === "in_progress" || c.status === "requires_action")
     && !(c.status === "requires_action" && needs.some(p => p.conversationId === c.id)));
   // Native owner actions and saved documents have different read certainty.
-  const unread = data.catalog !== "confirmed" || [...data.decisions.unchecked, ...data.decisions.reconciling].some(cid => conversations.some(c => c.id === cid));
+  // The roster arrives before the conversation catalog.
+  const belongs = (cid: string) => conversations.some(c => c.id === cid);
+  // After the list settles, a superseded thread can still lack a saved
+  // read. Keep Retry available even when native owner actions are known.
+  const checking = !data.failure && (data.catalog === "unavailable" || data.catalog === "refreshing");
+  const incomplete = !checking && (data.catalog !== "confirmed"
+    || data.decisions.unchecked.some(belongs) || data.decisions.reconciling.some(belongs));
+  const unread = checking || incomplete;
+  const activityNotice = checking ? <p className="foot" role="status">Checking activity…</p>
+    : incomplete ? <p className="foot" role="status">Some activity couldn&apos;t be loaded. <button className="link" onClick={() => void data.refresh()}>Retry</button></p> : null;
   const loadingFiles = data.loadingFiles(id);
   const filesUnread = data.catalog !== "confirmed" || conversations.some(c => !data.historyAvailable(c));
   const finished = conversations.filter((c) => c.status === "idle" && c.lastActiveAt && Date.now() - c.lastActiveAt * 1000 < 7 * 86400000);
-  const { certainty: routineCertainty, routines } = data.routinesOf(id);
+  const { certainty, routines } = data.routinesOf(id);
+  const routineCertainty = employee.autonomous && checking ? "refreshing" : certainty;
   const files = conversations.flatMap((c) => {
     const history = data.histories[c.id]?.history;
     const docs = (history?.items ?? []).flatMap((i) => presentedDocuments(i).map((doc, n) => ({
@@ -207,7 +217,11 @@ export function Profile({ id }: { id: string }) {
   });
   const colleagues = data.employees.filter((e) => e.id !== id && e.state === "active");
   const statePending = data.employeeStatePending[id];
-  const moodLine = { thinking: "Thinking about your message", working: active[0] ? "Working on " + data.titleOf(active[0]) : "Working", needs: `Waiting for you · ${needs.length} decision${needs.length === 1 ? "" : "s"}`, done: "Just finished", paused: "Paused", idle: employee.state === "provisioning" ? "Getting set up" : unread ? "Status not confirmed" : "Ready for work" }[mood];
+  const moodLine = employee.state === "provisioning" ? "Getting set up"
+    : mood === "paused" ? "Paused"
+    : data.failure ? "Activity unavailable"
+    : checking ? "Active · Checking activity…"
+    : { thinking: "Thinking about your message", working: active[0] ? "Working on " + data.titleOf(active[0]) : "Working", needs: `Waiting for you · ${needs.length} decision${needs.length === 1 ? "" : "s"}`, done: "Just finished", paused: "Paused", idle: incomplete ? "Active · Activity incomplete" : "Ready for work" }[mood];
   const style = { maxWidth: 600, "--emp": look.accent } as CSSProperties;
 
   async function run(label: string, operation: () => Promise<unknown>, pendingLabel?: string) {
@@ -236,7 +250,7 @@ export function Profile({ id }: { id: string }) {
   );
   const list = (items: typeof conversations, empty: string) => items.length
     ? <ul className="row-list">{items.map((c) => <li key={c.id}><button className="lrow" style={{ gridTemplateColumns: "20px minmax(0,1fr) auto" }} onClick={() => nav.go({ name: "thread", id: c.id })}><Icon n="compose" sm /><span className="tt"><b>{data.titleOf(c)}</b><small>{c.kind === "work" ? "Standing work" : "Conversation"}</small></span><span className="side">{relativeTime(c.lastActiveAt)}</span></button></li>)}</ul>
-    : <p className="foot">{empty}</p>;
+    : unread ? null : <p className="foot">{empty}</p>;
   const titles: Record<Sub, string> = { look: "Name and look", brief: "Role and objectives", routines: "Routines", learned: "Learned from you", files: "Files", history: "Conversations", team: "Works with", active: "In progress", needs: "Needs you", finished: "Finished this week" };
 
   const unchanged = form.name === employee.name && form.role === employee.role && form.objectives === employee.objectives;
@@ -291,8 +305,9 @@ export function Profile({ id }: { id: string }) {
         : <p className="foot">Nothing yet. Lessons {employee.name} keeps from your corrections and their own work appear here.</p>)}
       {sub === "learned" && !lessonsFailed && <p className="foot">{employee.name} keeps these across conversations. Native notes show their scope. Removing a note does not erase earlier conversation history.</p>}
       {sub === "files" && filesUnread && loadingFiles && <p className="foot" role="status">Looking for files in {employee.name}&apos;s conversations…</p>}
-      {((sub === "files" && filesUnread && !loadingFiles) || (sub === "needs" && unread)) && <p className="foot" role="status">Some of {employee.name}&apos;s conversations couldn&apos;t be read just now, so this may be incomplete. <button className="link" onClick={() => void data.refresh()}>Retry</button></p>}
+      {(sub === "files" && filesUnread && !loadingFiles) && <p className="foot" role="status">Some of {employee.name}&apos;s conversations couldn&apos;t be read just now, so this may be incomplete. <button className="link" onClick={() => void data.refresh()}>Retry</button></p>}
       {sub === "files" && (files.length ? <div className="group">{files.map((f) => <button key={f.key} className="g-row" onClick={f.open}><Icon n="doc" /><span className="tt"><b>{f.title}</b><small>{f.detail}</small></span><span className="v"><Icon n="right" sm /></span></button>)}</div> : (filesUnread ? null : <p className="foot">No files yet. Documents {employee.name} creates appear here.</p>))}
+      {(["history", "active", "finished", "needs"].includes(sub)) && activityNotice}
       {sub === "history" && list(conversations, "No conversations yet.")}
       {sub === "active" && list(active, "Nothing in progress right now.")}
       {sub === "finished" && list(finished, "Nothing finished this week.")}
@@ -312,24 +327,25 @@ export function Profile({ id }: { id: string }) {
         <div className="btnrow" style={{ justifyContent: "center", marginTop: 12 }}>
           <button className="btn emp" onClick={() => { const recent = conversations.find((c) => c.kind === "conversation"); nav.go(recent ? { name: "thread", id: recent.id } : { name: "home", employee: id }); }} disabled={employee.state !== "active"}>Message</button>
           <button className="btn" onClick={() => setSub("look")}>Edit</button></div>
+        {incomplete && activityNotice}
         {saved && <div className="profile-saved" role="status"><Icon n="check" sm />{saved}</div>}
       </div>
       <div className="pulse-row" role="group" aria-label="This week">
-        <button onClick={() => setSub("active")}><b className="tnum">{active.length}</b><span>In progress</span></button>
+        <button onClick={() => setSub("active")}><b className="tnum">{unread ? "…" : active.length}</b><span>In progress</span></button>
         <button className={needs.length ? "attn" : ""} onClick={() => setSub("needs")}><b className="tnum">{unread ? needs.length ? `${needs.length}+` : "…" : needs.length}</b><span>Needs you</span></button>
-        <button onClick={() => setSub("finished")}><b className="tnum">{finished.length}</b><span>Finished</span></button>
+        <button onClick={() => setSub("finished")}><b className="tnum">{unread ? "…" : finished.length}</b><span>Finished</span></button>
       </div>
       <div className="cap">Responsibilities</div>
       <div className="group">
         <Row ic="doc" label="Role and objectives" value={employee.role} onClick={() => setSub("brief")} />
-        <Row ic="repeat" label="Routines" value={!employee.autonomous ? "Off" : routineCertainty === "unavailable" ? "Unavailable" : `${routines.filter((r) => r.status === "active").length} on`} onClick={() => setSub("routines")} />
+        <Row ic="repeat" label="Routines" value={!employee.autonomous ? "Off" : routineCertainty === "refreshing" && !routines.length ? "…" : routineCertainty === "unavailable" ? "Unavailable" : `${routines.filter((r) => r.status === "active").length} on`} onClick={() => setSub("routines")} />
       </div>
       <p className="foot">{employee.autonomous ? `${employee.name} works independently on delegated responsibilities. New recurring commitments are proposed for your decision.` : `${employee.name} works when given an assignment.`}</p>
       <div className="cap">Knowledge</div>
       <div className="group">
         <Row ic="sliders" label="Learned from you" value={lessonsFailed ? "Unavailable" : lessons === null ? "…" : lessons.length} onClick={() => setSub("learned")} />
         <Row ic="folder" label="Files" value={filesUnread ? files.length ? `${files.length}+` : "…" : files.length || "None"} onClick={() => setSub("files")} />
-        <Row ic="compose" label="Conversations" value={conversations.length} onClick={() => setSub("history")} />
+        <Row ic="compose" label="Conversations" value={unread ? "…" : conversations.length} onClick={() => setSub("history")} />
       </div>
       <div className="cap">Works with</div>
       <div className="group">
