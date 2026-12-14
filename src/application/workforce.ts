@@ -2586,7 +2586,9 @@ export class Workforce {
               if (candidate.type !== "once" || candidate.metadata?.aicafe_managed_routine !== "true" ||
                   candidate.target.type !== "existing_session" || candidate.target.session_id !== employee.work_session_id) continue;
               const before = candidate.target.instructions;
-              if (receipt && before.endsWith(addition) && receipt.input_digest === mergeDigest(candidate.id, before.slice(0, -addition.length))) {
+              const offset = before.indexOf(addition);
+              if (receipt && offset >= 0 && (offset + addition.length === before.length || before.startsWith(separator, offset + addition.length))
+                  && receipt.input_digest === mergeDigest(candidate.id, before.slice(0, offset))) {
                 duplicate = candidate;
                 break;
               }

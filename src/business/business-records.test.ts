@@ -667,6 +667,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       effectiveFrom: "2020-01-01T00:00:00Z", effectiveUntil: "2090-01-01T00:00:00Z" };
     const claim = (i: number) => call(i, "remember_cafe_knowledge", { ...observation, collect: true,
       topic: i === 0 ? "cup count" : " Cup  count ", id: crypto.randomUUID() });
+    const other = { ...observation, topic: "stock level", subject: "separate" };
+    for (const kind of ["decision", "source"]) {
+      await call(0, "remember_cafe_knowledge", { ...other, id: crypto.randomUUID(), kind,
+        status: kind === "decision" ? "proposed" : "confirmed" });
+    }
+    expect(await call(1, "remember_cafe_knowledge", { ...other, id: crypto.randomUUID(), collect: true, role: "Manager" })).toHaveProperty("error");
+    expect(await call(1, "remember_cafe_knowledge", { ...other, id: crypto.randomUUID(), collect: true })).toMatchObject({status:"assigned"});
     const claims = await Promise.all([claim(0), claim(1)]);
     expect(claims.map(r => r.status).sort()).toEqual(["assigned", "covered"]);
     expect(claims[0].record.id).toBe(claims[1].record.id);
@@ -2620,8 +2627,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     loseResult = true;
     await expect(workforce.reconcileRoutineAction(standing)).rejects.toThrow();
     loseResult = false;
+    actions = [call("third-work",{ ...once, name:"Count", instructions:"Review inventory" })];
     await workforce.reconcileRoutineAction(standing);
+    actions = [call("other-work",extra)];
+    await workforce.reconcileRoutineAction(standing);
+    expect(JSON.parse(results.at(-1).output)).toMatchObject({status:"already_scheduled"});
     expect(created).toHaveLength(2);
+    expect(created[1].target.instructions).toContain("Review inventory");
     expect(created[1].target.instructions).toContain(once.instructions);
     expect(created[1].target.instructions.split(extra.instructions)).toHaveLength(2);
     expect(created[1].metadata.aicafe_combined).toBe("true");
