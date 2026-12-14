@@ -2557,7 +2557,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(created[1]).not.toHaveProperty("purpose");
     // The same active follow-up requested by a new call does not double the wake.
     actions = [call("duplicate",once)];
+    loseResult = true;
+    await expect(workforce.reconcileRoutineAction(standing)).rejects.toThrow();
+    loseResult = false;
+    created[1].status = "paused";
     await workforce.reconcileRoutineAction(standing);
+    expect(created[1].status).toBe("paused");
     expect(created).toHaveLength(2);
     expect(JSON.parse(results.at(-1).output)).toMatchObject({status:"already_scheduled",routine:{id:created[1].id}});
     rejectCreate = true;
