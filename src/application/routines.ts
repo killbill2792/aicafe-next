@@ -18,7 +18,7 @@ const routineAction = z.object({ action: z.discriminatedUnion("operation", [
     // Existing sessions were issued the schema without purpose. Their timers keep
     // their authorized meaning. New definitions expose the distinction explicitly.
     purpose: z.enum(["scheduled_work","reply_check"]).default("scheduled_work").describe(
-      "reply_check only asks whether an owner, staff or colleague answered an in-app request. Those answers arrive as events and no timer is created. scheduled_work includes deadlines, escalation, independent checks and actions even if nobody has replied."),
+      "reply_check covers waiting for an in-app reply or repeating the same unresolved escalation. Replies arrive as events and no timer is created. scheduled_work is for an independent action or real business deadline requiring work even without a reply. A self-selected retry interval alone is not a deadline."),
   }) }), ...operations,
 ]) });
 const routineRequest = z.object({ schedule: periodic });

@@ -680,7 +680,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const collector = claims.findIndex(r => r.status === "assigned");
     const assignment = claims[collector].record;
     const result = await call(collector, "revise_cafe_knowledge", { id: assignment.id, revision: 1,
-      replacement: { ...observation, topic: assignment.topic, status: "confirmed", lesson: "18 cups", source: "Onsite count" } });
+      replacement: { ...observation, subject: " Stock:Opening ", status: "confirmed", lesson: "18 cups", source: "Onsite count" } });
     expect(result).toMatchObject({ revision: 2 });
     expect(await claim(1 - collector)).toMatchObject({ status: "verified", evidence: [{ lesson: "18 cups" }] });
     expect(await claim(2)).toMatchObject({ status: "assigned" });

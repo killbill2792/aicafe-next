@@ -736,8 +736,8 @@ export class WorkforceStore {
       || Date.parse(value.effectiveFrom) > Date.now() || !(Date.parse(value.effectiveUntil) > Date.now())) return;
     const business = employee.business_id;
     await connection.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [JSON.stringify([business,subject,topic])]);
-    const found = await this.cafeKnowledge(business, { subject, asOf: new Date().toISOString() }, connection);
-    const records = (Array.isArray(found) ? found : found.knowledge).filter(r => !r.retired && r.topic === topic && !r.role);
+    const found = await this.cafeKnowledge(business, { asOf: new Date().toISOString() }, connection);
+    const records = (Array.isArray(found) ? found : found.knowledge).filter(r => !r.retired && normalize(r.subject) === subject && normalize(r.topic) === topic && !r.role);
     const verified = records.filter(r => r.status === "confirmed" && r.kind === "fact"
       && Date.parse(r.effective_from) >= Date.parse(value.effectiveFrom));
     if (verified.length) return { status: records.length === 1 ? "verified" : "competing", evidence: records };
