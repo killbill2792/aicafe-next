@@ -104,6 +104,13 @@ export class ManagedAgents {
     return [...tools, ...this.functionTools];
   }
 
+  /** Stable declarations only. Credential bindings and per-employee store IDs
+   * are reconciled independently and must never enter session metadata. */
+  standingConfiguration() {
+    return [this.model, this.tools(), this.sessionOptions.sessionFunctions?.({ kind: "work" }) ?? [],
+      this.sessionOptions.containerSize, this.sessionOptions.promptCacheTtl, this.sessionOptions.spendLimitCents];
+  }
+
   saveEmployee(profile: { name: string; instructions: string; id: string; businessId: string; autonomous: boolean }) {
     // Native creates have no documented idempotency key. Let receipts reconcile
     // an uncertain acknowledgement instead of letting the transport repeat it.

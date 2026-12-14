@@ -52,7 +52,8 @@ export async function managedLifecycleRequest(request: Request, source: string) 
         return true;
       }));
       const messagesSettled = await workforce.reconcileColleagueMessages();
-      settled = messagesSettled && outcomes.every((outcome) => outcome.status === "fulfilled" && outcome.value);
+      const revisionsSettled = await workforce.reconcileStandingRevisions();
+      settled = revisionsSettled && messagesSettled && outcomes.every((outcome) => outcome.status === "fulfilled" && outcome.value);
     }
     return new Response(null, { status: settled ? 204 : 503, headers: noCache });
   } catch (error) {

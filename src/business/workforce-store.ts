@@ -284,6 +284,16 @@ export class WorkforceStore {
       [receipt, owner.businessId, owner.userId]);
   }
 
+  /** Internal lifecycle only. Discovery grants no authority to perform a move. */
+  async standingAssignments() {
+    return (await this.pool.query<{ id: string; business_id: string; authorized_by: string; work_session_id: string; row_version: string }>(
+      `select id, business_id, authorized_by, work_session_id, created_at::text || ':' || authority_version::text as row_version
+       from aicafe_workforce.employees where state = 'active' and autonomous and agent_id is not null
+       and work_session_id is not null and aicafe_workforce.owner_authorized(business_id, authorized_by)
+       order by id`,
+    )).rows;
+  }
+
   async ownerOfNativeEmployee(agentId: string, businessId: string, employeeId: string) {
     return (await this.pool.query<Owner>(
       `select business_id as "businessId", authorized_by as "userId"
