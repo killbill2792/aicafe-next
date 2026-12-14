@@ -20035,7 +20035,7 @@
       "evidence": [
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "PostgreSQL reproduces redirect, contention, intervening unrelated traffic, receipt replay and revocation with the SDK transport."
+          "observation": "PostgreSQL reproduces redirect, contention, intervening unrelated traffic, an explicit correction followed by a held reminder, receipt replay and revocation with the SDK transport."
         }
       ],
       "changes": [
@@ -20052,12 +20052,12 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "2cba9ff32872d666f0d19128a48616bec6fd385557eee395c829baca207b05ad",
-          "after": "604d93e3ae6406d1ff859374748a0f64bf60030993177d6a0bcdb9088fa002d8"
+          "after": "2b835fa2c8ec2972cd3f3059fa5e8164cfe696293dc5353203fae6987952951f"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "2f866a882c1a2472d1b75c1cd9aca6e39eef4470f37c3f57f9009056a21a4123",
-          "after": "e10476df85a83c23840d4692ad6f3664b9fd6c71c52c98f05e819f2a71aca247"
+          "after": "3592d806f36872405c5944f6b63bde359396eaadf4dc9707ae5775a67323aff7"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
@@ -20067,7 +20067,7 @@
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "53cd29a7a452d2664b0c29c1deba2b9ee34a2b931ac0ee247adf9a3688fdcf3e",
-          "after": "73e1cc076e0dbf7719d4207c114eab6b6e2b0c51dcb762057aac27bfbd7b4093"
+          "after": "a64e4f1e18bdbea2aed3e05a2631e660d403f62ec672f1fc3cf0d7c260049646"
         },
         {
           "id": "public-interface:src/business/workforce-store.ts",
@@ -20077,7 +20077,7 @@
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "6cd8d94b77c9e2fd2e80cda9eaa163f3774776c4b71ac96a94de898b1110407b",
-          "after": "5e261238c9c0cb66d1508db29abf05f9fd79b754e5544cd0e670da6c0f7d4d0e"
+          "after": "86abaab683b0e289c527ffc7891afd610ed8a461c39530228ba257b4ff80d01d"
         },
         {
           "id": "transport:src/business/workforce-store.ts",
