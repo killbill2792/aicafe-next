@@ -409,6 +409,16 @@ export class WorkforceStore {
     return { ...employee, ...changes };
   }
 
+  /** Retry only a missed try-lock. A thrown callback or ambiguous commit is never
+   * retried here. lock() releases all acquired locks before each backoff. */
+  async admitMessage<T>(ids: readonly string[], run: (connection: PoolClient) => Promise<T>) {
+    for (const delay of [0, 40, 100, 250, 500, 1000]) {
+      if (delay) await new Promise(resolve => setTimeout(resolve, delay + Math.random() * delay / 2));
+      const acquired = await this.lock(ids, async connection => ({ value: await this.transaction(connection, () => run(connection)) }));
+      if (acquired) return acquired.value;
+    }
+  }
+
   /** Receipt and native queue admission are atomic. No transcript copy survives confirmed delivery. */
   async reserveColleagueMessage(connection: PoolClient, message: ColleagueMessage, depth = 0) {
     const inserted = await connection.query(
@@ -421,22 +431,22 @@ export class WorkforceStore {
     return true;
   }
 
-  /** What has happened since a sender last wrote to a recipient, colleague or staff member: when that was, whether
-   * the recipient has written back since, and whether anything from anyone else has reached the sender since.
-   * The central "has anything changed?" check reads only these existing records, so it costs no model run. */
+  /** Only an answer from the addressee changes this exchange. An unrelated
+   * third-party message cannot unblock a pending request. */
   async sinceLastMessage(connection: PoolClient, businessId: string, senderId: string, recipientId: string) {
     await connection.query("select set_config('aicafe.staff_business',$1,true)", [businessId]);
-    return (await connection.query<{ last: Date | null; answered: boolean; reached: boolean }>(
+    return (await connection.query<{ last: Date | null; answered: boolean }>(
       `with l as (select greatest(
          (select max(coalesce(message_first_attempt_at, now())) from aicafe_workforce.work_requests
-           where business_id=$1 and kind='message' and requester_id=$2 and recipient_id=$3),
+           where business_id=$1 and kind='message' and requester_id=$2 and recipient_id=$3 and message_status <> 'rejected'),
          (select max(created_at) from aicafe_workforce.staff_messages
            where business_id=$1 and staff_user_id=$3 and author='manager')) t)
        select l.t as last,
          exists(select 1 from aicafe_workforce.work_requests w where w.business_id=$1 and w.kind='message'
-           and w.requester_id=$3 and w.recipient_id=$2 and w.message_first_attempt_at > l.t) as answered,
-         exists(select 1 from aicafe_workforce.work_requests w where w.business_id=$1 and w.kind='message'
-           and w.recipient_id=$2 and w.requester_id<>$3 and w.message_first_attempt_at > l.t) as reached
+           and w.requester_id=$3 and w.recipient_id=$2 and w.message_first_attempt_at > l.t
+           and w.message_status in ('submitted','delivered'))
+         or exists(select 1 from aicafe_workforce.staff_messages s where s.business_id=$1
+           and s.staff_user_id=$3 and s.author='staff' and s.created_at > l.t) as answered
        from l`, [businessId, senderId, recipientId])).rows[0];
   }
 
@@ -449,13 +459,15 @@ export class WorkforceStore {
     await connection.query("select aicafe_workforce.finish_colleague_message($1,$2)",[receipt,defer]);
   }
 
-  async recordColleagueMessage(connection: PoolClient, request: WorkRequest, status: MessageStatus, nativeItemId?: string) {
+  async recordColleagueMessage(connection: PoolClient, request: WorkRequest, status: MessageStatus, nativeItemId?: string, destination?: string) {
     await connection.query(`update aicafe_workforce.work_requests set message_status=$5,
        dispatched=dispatched or $5='submitted' or $5='delivered',
+       message_target_session_id=case when $5='submitted' and message_first_attempt_at is null
+         then coalesce($7,message_target_session_id) else message_target_session_id end,
        message_first_attempt_at=case when $5='submitted' then coalesce(message_first_attempt_at,now()) else message_first_attempt_at end,
        native_id=coalesce($6,native_id)
        where business_id=$1 and kind='message' and requester_id=$3 and request_id=$4 and kind=$2`,
-      [...requestKeys(request),status,nativeItemId??null]);
+      [...requestKeys(request),status,nativeItemId??null,destination??null]);
   }
 
   async reserveRequest(connection: PoolClient, request: WorkRequest, recipientId: string, digest: string) {
@@ -756,8 +768,8 @@ export class WorkforceStore {
   }
 
   /** The café's staff and their names (supabase/migrations/20261215000000_staff_messages.sql). */
-  async staffMembers(businessId: string) {
-    return (await this.pool.query<{ user_id: string; name: string }>(
+  async staffMembers(businessId: string, connection: Pool | PoolClient = this.pool) {
+    return (await connection.query<{ user_id: string; name: string }>(
       "select user_id, name from aicafe_workforce.staff_members($1)", [businessId])).rows;
   }
 
@@ -785,18 +797,17 @@ export class WorkforceStore {
   }
 
   /** Record a staff chat message once per id; false when that id already holds a different message. */
-  async addStaffMessage(businessId: string, staffUserId: string, message: Pick<StaffMessage, "id" | "author" | "body" | "employee_session_id">) {
-    return this.withConnection(connection => this.transaction(connection, async () => {
-      await connection.query("select set_config('aicafe.staff_business',$1,true)", [businessId]);
-      await connection.query(
-        `insert into aicafe_workforce.staff_messages (business_id,staff_user_id,id,author,body,employee_session_id)
-         values ($1,$2,$3,$4,$5,$6) on conflict do nothing`,
-        [businessId, staffUserId, message.id, message.author, message.body, message.employee_session_id]);
-      const saved = (await connection.query<StaffMessage>(
-        "select author, body from aicafe_workforce.staff_messages where business_id=$1 and staff_user_id=$2 and id=$3",
-        [businessId, staffUserId, message.id])).rows[0];
-      return saved?.author === message.author && saved.body === message.body;
-    }));
+  async addStaffMessage(businessId: string, staffUserId: string, message: Pick<StaffMessage, "id" | "author" | "body" | "employee_session_id">, connection?: WorkforceConnection): Promise<boolean> {
+    if (!connection) return this.withConnection(c => this.transaction(c, () => this.addStaffMessage(businessId, staffUserId, message, c)));
+    await connection.query("select set_config('aicafe.staff_business',$1,true)", [businessId]);
+    await connection.query(
+      `insert into aicafe_workforce.staff_messages (business_id,staff_user_id,id,author,body,employee_session_id)
+       values ($1,$2,$3,$4,$5,$6) on conflict do nothing`,
+      [businessId, staffUserId, message.id, message.author, message.body, message.employee_session_id]);
+    const saved = (await connection.query<StaffMessage>(
+      "select author, body from aicafe_workforce.staff_messages where business_id=$1 and staff_user_id=$2 and id=$3",
+      [businessId, staffUserId, message.id])).rows[0];
+    return saved?.author === message.author && saved.body === message.body;
   }
 
   /** The café's own name, time zone and currency (supabase/migrations/20261217000000_cafe_profile.sql). */

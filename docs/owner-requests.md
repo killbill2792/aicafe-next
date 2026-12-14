@@ -129,3 +129,9 @@ once; a send whose outcome Gmail did not confirm (including transport loss, HTTP
 The send reuses the existing native Vault connection identity and connected/current owner version under the Google account lock; the stored grant must match the Vault account and send scope. The effect runs inside a current owner-authority transaction. Retained cleanup credentials never authorize sending while disconnecting. Gmail quota and rate limits say "try again later";
 only an authorization failure asks the owner to reconnect. The tool sets no limits of its own on recipients, subject or message. Until the owner
 reconnects Google to grant sending, Connections says "reconnect to send email" and Send explains why it cannot send.
+
+## Waiting for replies and time-sensitive work
+
+An in-app owner answer arrives through the original tool result. Staff replies use the existing colleague delivery queue. The general manager can see outstanding staff requests in the same working context as owner questions. Another employee cannot read the manager’s private staff texts through their own profile.
+
+For a one-time employee follow-up, an explicit `reply_check` returns `not_scheduled` before creating an automation. Scheduling an independent action, a real deadline or an escalation remains available. An identical active employee follow-up in the same session returns `already_scheduled`. An earlier client that omits purpose keeps its existing scheduling semantics. No text classifier guesses intent. Already scheduled timers require separate inspection. No owner routine is paused or rewritten by this check.
