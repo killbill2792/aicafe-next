@@ -21049,6 +21049,143 @@
           "after": "b947fcdb0cc91c0b16226e2ec3cc559156281644b7b0b00ddffe33f4384e2c91"
         }
       ]
+    },
+    {
+      "id": "native-turn-delivery-dec14",
+      "title": "Overlap independent native session reads and keep the owner result visible",
+      "owner": "application",
+      "necessity": "Production showed long serial reads before admission, several tool groups split by coworker receipts and text-only totals despite a card preference. The owner wants a scannable generated result including single figures, immediate delivery feedback and one compact exchange.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "managed-tools-and-delegation",
+        "business-mcp"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Agents sessions and latency optimization, openai 7.71.0 checked 2026-12-14",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions",
+          "result": "Native input during an active turn steers it. Keep single admission and confirmation. Overlap independent reads before dispatch and preserve note order. Memory note lists contain metadata only. No new warm sessions, extra inference or priority tier."
+        },
+        {
+          "name": "Assistant UI React 0.15.38 and Generative UI 0.0.13 checked 2026-12-14",
+          "reference": "https://www.assistant-ui.com/docs/guides/generative-ui",
+          "result": "Keep the existing library and standalone tools. Use native grouping, part slots, disclosure and thread extras for delivery and settled messages. No conversion of text into generated claims."
+        },
+        {
+          "name": "Generative Frame 0.0.12 and 0.0.13 checked 2026-12-14",
+          "reference": "https://www.npmjs.com/package/generative-frame",
+          "result": "Both versions provide the same default selection guidance including text for short answers. Keep guidance unmodified and schemas on demand. Supply the explicit owner objective after the defaults."
+        },
+        {
+          "name": "MCP server 2.5.0 initialization checked 2026-12-14",
+          "reference": "https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle",
+          "result": "Expose the same current objective in server instructions to initializing clients. Session update supports tools but cannot replace creation instructions. Existing sessions remain intact and clients may cache instructions."
+        }
+      ],
+      "ownership": "Workforce retains authorization, receipt and lock ownership. ManagedAgents uses the existing verified store and connection binding. Presentation owns native Assistant UI slots and linked receipt display. Business MCP retains the upstream generative registry.",
+      "replacementImpact": "Replaces serial waits and repeated confirmation reads without adding a dispatch path. Uses existing native tools, grant checks, owner questions and history. No new parser, widget store, background turn or model selection rule.",
+      "authorization": "Owner requested the existing native conversation path, concurrent startup, compact paired messages, one final result and generative cards.",
+      "evidence": [
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Exercise delayed send, actual native spec and chart renderers, a paired exchange across split tools, full earlier text on demand and visible final answer."
+        },
+        {
+          "path": "src/ai/managed-agents.test.ts",
+          "observation": "Check independent retrieval concurrency with provider order preserved."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Read the owner objective with the official MCP client during initialization and discover the existing presentation tools."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "a37bcffa43dd9428ccc89745d73b6939c448741f961d22dc9c73df233c743f79",
+          "after": "9c2066a3409304c12c34253cc55552de4e427b8f6f939e9ea9f6e72faed80924"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.test.ts",
+          "before": "5cc20631a4c831302bf2c84eea3a533cac86118110676c2d697b5fbb8a37cbc4",
+          "after": "abb1fbda055b7a29ab7e12709eb6acb7f72d4a292b23fdb86f87a47f27b5435d"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "4a7eaa0a62e6da19d8be14f8e4ae01fdfcb9ef6508d81a5c39d895c60170f736",
+          "after": "480bb6801afe08f3898c52be4614376f0528bc64f2c3fb5e5bb6e1228c39f5fc"
+        },
+        {
+          "id": "artifact:src/application/generative-ui.test.ts",
+          "before": "533fb9939f7034ef0837ef4ad82d8b7c48e42b0c9b348c2b3825cb0b34bf6561",
+          "after": "f154202d4628133c1e239718d6c13a2140c2eda9928a018f9bd9de29919a4aee"
+        },
+        {
+          "id": "artifact:src/application/generative-ui.ts",
+          "before": "30a554f19e56756a231dfd9a0e9053e02a5b113409bb58575dbaf0c31dda2b61",
+          "after": "b09d100ba3ea5cbe6aaa9717733dee84c4773d85c8b7cb30c50ee65e077e5d61"
+        },
+        {
+          "id": "artifact:src/application/google-session.test.ts",
+          "before": "af489309c0bcd5513f212b720a6e30da03dbb021e9178444d26ac96ca0a2a3cb",
+          "after": "5c3d7f9fa5d5dc139e807e026a3391fec714a3a25e99f83515c744bd3343082c"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "7265d617a539dd20f45e34661e053c0f71216b32938293d9b67d7d56c29ff62e",
+          "after": "930cb009ed17ec83a67812b21d5560ba10b3beb80266b1a48a8d08c7771acfe3"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "d6e049c5021f822fc27ac3d95b5008405fd06154123d7792c931fee98d8bc0dd",
+          "after": "3486ccf51006698a8ee39ecab899f0547ebfb222018a458926271b97380dd022"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "ae8fe1a3bd3df49c0cd155278bc2bc7b5c366d07f2e87b701f6ae32067391f81",
+          "after": "848f067d9768909db4363c68e22ab00a287a2508e336a7e6f0932932c8d78686"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/thread.aui.tsx",
+          "before": "dfea01d615ad74174c4581f0a86ba56266483f40bf1f7124cfb8ffba01ad7ac3",
+          "after": "76bd9d514db8995c9d02764aa5f373276f0152ae26b286a051ffd39ff6ee7a72"
+        },
+        {
+          "id": "artifact:src/presentation/design/generative-ui-tokens.css",
+          "before": "7b4137980d1afbc5fbcd014871213ea717fe4df80f08ef530d40e0c3d274f019",
+          "after": "56313888b1845f296935a97ebca7b34890b062cce67ffd2ba7c36515f75a080d"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "abda528a344c8d905fe7a2f4d52cb25e789cbbb5c5c21eed0444578b21697844",
+          "after": "a86a381447cc5db4c6af263605b8c4df9bdfc738c08ab0b747c34e0fdf7fb5fb"
+        },
+        {
+          "id": "cross-block-use:integration->src/application/generative-ui.ts",
+          "before": "8ed2a7ceb5be78d52ff09d7a45c0ed42202a0e66ae2043858ad5a3057a9f4c1c",
+          "after": "f8e6013a85fd6fbd2cdcaac2dc9fea4e00e5d41a327fa7d84f2644a12f3598f2"
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "3246caef8c2bef2cd445e3fbc2fb633e100b99e5e3b69a42dd23f58ca4ae7e2c",
+          "after": "f6a64b8ad87d9ed0a346ad3d2cd176d51ddc0d572ccae3326df81a054e8b1a20"
+        },
+        {
+          "id": "public-interface:src/application/generative-ui.ts",
+          "before": "f9978359b3f5f3dad937d5d2b91e88f2217b117c8a3ca1b55a2a441bea11e622",
+          "after": "901d884f7ec5daf16bd4f7a701171a13683014a20ed290db9b17e34bbfd836d6"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "2607ce597f61949dadc8f72d5a2a9eb61c5c33baaf48fa729e146ecbd671056c",
+          "after": "87ea7f6c51f4cead0324a5abc1dc65356867742d1042b163b74fe20f1aa814df"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/generative-ui-tokens.css",
+          "before": "f1fe37099685f6d6bc7d9045531f2a5298b9aec4020dbcb5de06ab59a056c4e7",
+          "after": "b8d55f6e6e157194a2ecdb10897e27a364c8bb9f08841ba81d1ce0098b3b9cdd"
+        }
+      ]
     }
   ]
 }

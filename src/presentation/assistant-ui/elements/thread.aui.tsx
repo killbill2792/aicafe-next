@@ -6,6 +6,7 @@ import {
   ComposerAttachments,
   UserMessageAttachments,
 } from "./attachment.aui";
+import { CollapsibleContent, CollapsibleRoot, CollapsibleTrigger } from "./collapsible-root";
 import { CoworkerExchange, type CoworkerReceipt } from "./coworker-card";
 import { File, getFileHref } from "./file";
 import { ThreadFollowupSuggestions } from "./follow-up-suggestions.aui";
@@ -53,6 +54,7 @@ import {
   ArrowUpIcon,
   AudioLinesIcon,
   CheckIcon,
+  ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   CopyIcon,
@@ -210,6 +212,11 @@ const isHistoryLoadingView = (s: AssistantState) =>
   !s.thread.isDisabled &&
   !s.threads.isLoading;
 
+const DeliveryStatus: FC = () => {
+  const label = useAuiState(s => (s.thread.extras as {delivery?:string} | undefined)?.delivery);
+  return label ? <div role="status" className="text-muted-foreground px-2 text-sm">{label}</div> : null;
+};
+
 const ThreadHistorySkeleton: FC = () => (
   <div
     data-slot="aui_thread-history-skeleton"
@@ -292,6 +299,7 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean; style?: CSSProperti
             <ThreadPrimitive.Messages>
               {() => <ThreadMessage />}
             </ThreadPrimitive.Messages>
+            <DeliveryStatus />
           </div>
 
           {AfterMessages}
@@ -753,6 +761,14 @@ const AssistantMessage: FC = () => {
   } = useContext(ThreadComponentsContext);
   const groupBy = TaskGroupComponent ? taskAwareGroupBy : messageGroupBy;
 
+  const earlier = useAuiState(s => s.message.metadata.custom.earlierAnswer === true);
+  // Use Assistant UI's own tool registration and grouping rules. A standalone
+  // receipt can split tools into several groups while streaming. Once settled
+  // show those same native parts once, without moving owner or generative UI.
+  const settled = useAuiState(s => s.message.status?.type === "complete" && !!s.message.metadata.custom.feedbackItemId);
+  const steps = useAuiState(s => settled ? s.message.parts.flatMap((part, index) =>
+    part.type === "tool-call" && groupBy(part, {toolUIs:s.tools.toolUIs}).includes("group-tool") ? [index] : []
+  ).join(",") : "");
   const receiptOnly = useAuiState(s => s.message.status?.type === "complete" && s.message.content.some(p => p.type === "tool-call" && p.toolName === "message_coworker")
     && s.message.content.every(p => p.type === "reasoning" || (p.type === "tool-call" && p.toolName === "message_coworker"
       && !p.isError && !p.approval && !!p.artifact && typeof p.artifact === "object" && "colleague" in p.artifact)));
@@ -781,6 +797,14 @@ const AssistantMessage: FC = () => {
                   <TaskGroupComponent group={part} />
                 ) : null;
               case "group-tool":
+                if (steps) {
+                  const indices = steps.split(",").map(Number);
+                  if (part.indices[0] !== indices[0]) return null;
+                  return <DefaultToolGroup group={{...part,indices}}>
+                    {indices.map(index => <MessagePrimitive.PartByIndex key={index} index={index}
+                      components={{tools:{Fallback:ToolFallbackComponent}}} />)}
+                  </DefaultToolGroup>;
+                }
                 if (ToolGroup) {
                   return <ToolGroup group={part}>{children}</ToolGroup>;
                 }
@@ -807,10 +831,17 @@ const AssistantMessage: FC = () => {
                   </ReasoningRoot>
                 );
               }
-              case "text":
-                return <div data-slot="aui_message-text">
+              case "text": {
+                const text = <div data-slot="aui_message-text">
                   {AssistantText ? <AssistantText><MarkdownText /></AssistantText> : <MarkdownText />}
                 </div>;
+                return earlier ? <CollapsibleRoot className="earlier-answer">
+                  <CollapsibleTrigger type="button" className="text-muted-foreground flex items-center gap-1 text-xs">
+                    Earlier answer <ChevronDownIcon size={14} aria-hidden />
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>{text}</CollapsibleContent>
+                </CollapsibleRoot> : text;
+              }
               case "reasoning":
                 return <Reasoning {...part} />;
               case "tool-call":

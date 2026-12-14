@@ -1400,6 +1400,7 @@ test("native sign-in history does not infer closure without a matching result", 
 });
 
 test("coworker messages open only on request in both directions", async ({page}, testInfo) => {
+  let revised = false;
   const request = {senderName:"Luna", senderId:"luna", recipientName:"Leo", recipientId:"leo", messageId:"count", message:"Count sealed cases.\nInclude the pantry.",status:"replied"};
   const reply = {senderName:"Leo", senderId:"leo", recipientName:"Luna", recipientId:"luna", messageId:"answer",replyTo:"count",message:"Five sealed cases in total.",status:"delivered"};
   // Isolate rendering with the same verified receipt shape as projectColleagueMessages.
@@ -1408,10 +1409,16 @@ test("coworker messages open only on request in both directions", async ({page},
     const history = await response.json();
     if (!history.items) return route.fulfill({response});
     const turn = {status:"completed",turn_id:"send"};
+    const step = { ...turn,type:"mcp_call",server_label:"aicafe",name:"cafe_knowledge",arguments:{},output:{count:5} };
     history.items.push(
+      ...(revised ? [{...step,id:"before-step"}] : []),
       {...turn,id:"msg-out",type:"mcp_call",server_label:"aicafe",name:"message_coworker",arguments:{message:request.message},output:{status:"delivered"},colleague:request},
+      ...(revised ? [
+        {...step,id:"after-step"},
+        {...turn,id:"earlier",type:"message",role:"assistant",phase:"final_answer",content:[{type:"output_text",text:"Initial count."}]}
+      ] : []),
       {...turn,turn_id:"receive",id:"msg-in",role:"user",type:"message",phase:null,content:[{type:"input_text",text:reply.message}],colleague:reply},
-      {...turn,turn_id:"receive",id:"result",role:"assistant",type:"message",phase:"final_answer",content:[{type:"output_text",text:"Inventory verified."}]}
+      {...turn,turn_id:"receive",id:"result",role:"assistant",type:"message",phase:"final_answer",content:[{type:"output_text",text:revised ? "**Five sealed cases** verified." : "Inventory verified."}]}
     );
     return route.fulfill({contentType:"text/event-stream",body:"data: "+JSON.stringify({type:"aicafe.session.snapshot",history})+"\n\n"});
   });
@@ -1443,6 +1450,21 @@ test("coworker messages open only on request in both directions", async ({page},
   await noHorizontalScroll(page);
   await trigger.press("Enter");
   await expect(trigger).toHaveAttribute("aria-expanded","false");
+  // The sender can publish an answer and get a correction in another native turn.
+  revised = true;
+  await page.reload();
+  await expect(page.locator('.employee-answer strong').filter({hasText:"Five sealed cases"})).toBeVisible({timeout:20000});
+  await expect(cards).toHaveCount(1);
+  const sender = page.locator('[data-slot=aui_assistant-message-root]').filter({has:cards});
+  await expect(sender.locator('[data-slot=tool-group-trigger]')).toHaveCount(1);
+  await expect(sender.getByRole("button",{name:/2 tool calls/})).toBeVisible();
+  await expect(sender.getByText("Initial count.")).toBeHidden();
+  await sender.getByRole("button",{name:"Earlier answer"}).click();
+  await expect(sender.getByText("Initial count.")).toBeVisible();
+  await sender.getByRole("button",{name:/2 tool calls/}).click();
+  await expect(sender.locator('[data-slot="tool-group-content"]')).toBeVisible();
+  await capture(page,"coworker-revised",testInfo);
+  await noHorizontalScroll(page);
 });
 
 test("an active profile distinguishes a pending catalog from an outage and recovers", async ({ page }, testInfo) => {

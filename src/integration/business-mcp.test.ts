@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { connectLiveToast, serveBusinessMcp, discoverMcpApps, nativeMcpAppResponse, ToolFailure, type EmployeeTools, type ToastLiveInput } from "./business-mcp";
 import { encryptToken } from "./pos/security/tokenCrypto";
 import { TOAST_LIVE_READ_OPERATIONS, toastReadToolName } from "./pos/toast/readOperations";
-import { createPresentationTools } from "../application/generative-ui";
+import { createPresentationTools, ownerPresentationObjective } from "../application/generative-ui";
 import type { AgentSessionItem, ManagedAgents } from "../ai/managed-agents";
 import { Workforce } from "../application/workforce";
 import type { WorkforceStore } from "../business/workforce-store";
@@ -49,6 +49,7 @@ describe("business MCP over the official HTTP transport", () => {
     });
     try {
       await client.connect(transport);
+      expect(client.getInstructions()).toBe(ownerPresentationObjective);
       const { tools: listed } = await client.listTools();
       expect(listed.map(({ name }) => name)).toEqual(expect.arrayContaining([
         "employee_profile", "message_coworker", "render_spec",

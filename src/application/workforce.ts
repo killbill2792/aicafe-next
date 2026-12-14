@@ -294,7 +294,7 @@ export class Workforce {
     const owner = delegatedOwner(employee);
     this.verifyNativeSession(owner, employee, session);
     const external = options?.external ?? (this.hasExternalTools(session) ? await this.externalBinding(owner, connection) : undefined);
-    if (!options && this.hasExternalTools(session) && (!external || !this.externalAccessCurrent(session,external))) throw conflict();
+    if (!options?.receiptBoundWork && this.hasExternalTools(session) && (!external || !this.externalAccessCurrent(session,external))) throw conflict();
     return { ...this.presentationBinding(employee, binding.data), external };
   }
 
@@ -589,7 +589,7 @@ export class Workforce {
     // (any word may match), so what the conversation is about is recalled first.
     const words = (typeof input === "string" ? input : (input ?? []).map(part => part.type === "input_text" ? part.text : "").join(" "))
       .match(/[\p{L}\p{N}]+/gu) ?? [];
-    const knowledge = await read("shared café knowledge", () => this.transaction(async connection => {
+    const shared = read("shared café knowledge", () => this.transaction(async connection => {
       await verifyRequester(connection);
       const list = async (query: CafeKnowledgeQuery) => {
         const found = await this.store.cafeKnowledge(employee.business_id, query, connection);
@@ -605,7 +605,8 @@ export class Workforce {
       for (const reference of references) linked.push(...await list({ reference }));
       return { all: await list({}), relevant: [...found, ...linked] };
     }), { all: [] as CafeKnowledge[], relevant: [] as CafeKnowledge[] });
-    const [notes, questions, waiting] = await Promise.all([
+    const [knowledge, notes, questions, waiting] = await Promise.all([
+      shared,
       memoryStore ? read("memory notes", () => this.agents.nativeNotes(memoryStore), []) : [],
       read("open questions to the owner", () => this.openOwnerQuestions(employee), [] as PendingRequest[]),
       employee.id === generalManagerId(delegatedOwner(employee))
@@ -2011,7 +2012,7 @@ export class Workforce {
         (!tool.credential_id||!!binding.vaultId&&session.vault_ids?.includes(binding.vaultId))));
   }
 
-  private async applyExternalBinding(employee:Employee,session:AgentSession,binding:ExternalBinding,connection?:WorkforceConnection) {
+  private async applyExternalBinding(employee:Employee,session:AgentSession,binding:ExternalBinding,connection?:WorkforceConnection, verified?: (session: AgentSession) => void) {
     // Fail closed if an external provider ref is missing rather than
     // round-tripping an unverified MCP connection.
     if(session.agent?.tools?.some(tool=>tool.type==="mcp"&&tool.server_label===instagramLabel&&!binding.endpoints[instagramLabel]))throw conflict();
@@ -2020,7 +2021,7 @@ export class Workforce {
       if(this.hasExternalTools(session)||binding.vaultId&&session.vault_ids?.includes(binding.vaultId))throw conflict();
       return true;
     }
-    return this.agents.updateExternalMcp(session,binding.vaultId,binding.tools,binding.endpoints,scope.value,scope.header);
+    return this.agents.updateExternalMcp(session,binding.vaultId,binding.tools,binding.endpoints,scope.value,scope.header,verified);
   }
 
   private async reconcileExternalSessions(owner: Owner, binding: ExternalBinding, disconnect: boolean, held: WorkforceConnection) {
@@ -2265,8 +2266,11 @@ export class Workforce {
   }
 
   /** Set `employeeLocked` when the caller already holds this employee's advisory lock. */
-  async restoreNativeLearning(employee: Employee, session: AgentSession, revalidate: () => Promise<void>, employeeLocked = false) {
-    const binding = await this.confirmedSessionMcpScope(employee, session);
+  async restoreNativeLearning(employee: Employee, session: AgentSession, revalidate: () => Promise<void>, employeeLocked = false, lockedExternal?: ExternalBinding) {
+    // Only the live owner's submit under both locks supplies a binding. Recheck
+    // the receipt and actual installed credentials even in that same operation.
+    const binding = await this.confirmedSessionMcpScope(employee, session, undefined,
+      employeeLocked && lockedExternal ? {external:lockedExternal, receiptBoundWork:false} : undefined);
     if (!this.nativeLearning || !session.metadata.aicafe_learning_scope) return binding;
     // Legacy "private"/"cafe" sessions are reconciled to the employee's own stores.
     if (!["employee", "private", "cafe"].includes(session.metadata.aicafe_learning_scope) || session.agent.id !== employee.agent_id ||
@@ -2390,8 +2394,12 @@ export class Workforce {
     // Every session kind carries the employee's own native memory and history.
     const stores = this.nativeLearning ? await this.learningResources(employee, verifyRequester) : undefined;
     if (stores) tools = this.agents.learningTools(tools, stores);
-    const context = await this.loadWorkingContext(employee, stores?.memory, verifyRequester, assignment.input);
-    const businessVault = await this.businessVault(employee, verifyRequester);
+    // The vault has its own employee lock and committed receipt. Context
+    // does not consume the credential. Both must finish before dispatch.
+    const [context, businessVault] = await Promise.all([
+      this.loadWorkingContext(employee, stores?.memory, verifyRequester, assignment.input),
+      this.businessVault(employee, verifyRequester),
+    ]);
     const owner = delegatedOwner(employee);
     const dispatch = async () => {
     const google = this.externalConfigured ? await this.externalBinding(owner) : undefined;
@@ -2481,20 +2489,28 @@ export class Workforce {
   submitConversation(owner: Owner, employeeId: string, sessionId: string, input: AgentInput, key: string, documentTool?: FrontendDocumentTool) {
     return this.submitOwnerInput(owner, employeeId, async (employee, revalidate) => {
       const send = async () => {
-      let session = await this.agents.session(sessionId);
+      // This admission is inside the employee and shared integration locks.
+      // A connection change cannot interleave with confirmation or dispatch.
+      const [current, external] = await Promise.all([
+        this.agents.session(sessionId),
+        this.externalConfigured ? this.externalBinding(owner) : undefined,
+      ]);
+      let session = current;
       this.verifyNativeSession(owner, employee, session);
       if (session.metadata.aicafe_google_initial === "pending") throw new AccessError(409, "The first message is awaiting confirmation. Retry the original request.");
-      const google = this.externalConfigured || this.hasExternalTools(session) ? await this.externalBinding(owner) : undefined;
+      const google = this.externalConfigured ? external : this.hasExternalTools(session) ? await this.externalBinding(owner) : undefined;
       if (!google && this.hasExternalTools(session)) throw conflict();
       if (google) {
         await revalidate();
-        const applied = await this.applyExternalBinding(employee, session, google);
+        let confirmed: AgentSession | undefined;
+        const applied = await this.applyExternalBinding(employee, session, google, undefined, checked => { confirmed = checked; });
         if (!applied && !this.externalAccessCurrent(session,google)) throw new AccessError(409, "Connection access is being removed.");
-        if (applied) session = await this.agents.session(sessionId);
+        if (applied) session = confirmed ?? await this.agents.session(sessionId);
+        this.verifyNativeSession(owner, employee, session);
         await revalidate();
       }
       // With Google configured, send() runs while this employee's lock is held.
-      const binding = await this.restoreNativeLearning(employee, session, revalidate, !!this.externalConfigured);
+      const binding = await this.restoreNativeLearning(employee, session, revalidate, !!this.externalConfigured, google);
       if (!documentTool) return this.agents.steer(sessionId, input, key, revalidate, binding);
       // Learning restoration may have replaced the native tool list. Never
       // overwrite the new list with the earlier snapshot during document editing.

@@ -4,7 +4,7 @@ import type { Tool } from "@modelcontextprotocol/server";
 import { getToolUiResourceUri, McpUiToolMetaSchema } from "@modelcontextprotocol/ext-apps/app-bridge";
 import { RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { z } from "zod";
-import { createPresentationTools, restorePresentationTools } from "../application/generative-ui";
+import { createPresentationTools, ownerPresentationObjective, restorePresentationTools } from "../application/generative-ui";
 import { fromJsonSchema } from "@modelcontextprotocol/server";
 import { toSdkTool } from "mcp-from-openapi";
 import { TOAST_GENERATED_TOOLS, TOAST_KITCHEN_SPEC_GAPS, TOAST_LIVE_READ_OPERATIONS, toastReadToolName, type ToastReadOperation } from "./pos/toast/readOperations";
@@ -173,7 +173,11 @@ function nativeToastInput(operation:ToastReadOperation,args:Record<string,unknow
 }
 
 function businessMcpServer(tools: EmployeeTools): McpServer {
-  const server = new McpServer({ name: "ai-cafe-business", version: "1.0.0" });
+  // Existing sessions retain their creation instructions. Advertise the same
+  // current owner objective when the native MCP client initializes the tools.
+  const server = new McpServer({ name: "ai-cafe-business", version: "1.0.0" }, {
+    instructions: ownerPresentationObjective,
+  });
   server.registerTool("employee_profile", {
     description: "Read your current name, responsibilities and operating objectives, the café's own name, time zone and currency, and the café's connected integrations and their state. Optional refreshContext reads current working context for this session without waking another employee.",
     inputSchema: z.object({ refreshContext: z.boolean().optional() }),

@@ -366,10 +366,16 @@ export class ManagedAgents {
   }
 
   async nativeNotes(storeId: string) {
+    // The native list contains metadata only. Bound independent detail reads
+    // and keep the provider order for the working-context size limit.
     const notes = [];
+    const ids: string[] = [];
+    const readBatch = () => Promise.all(ids.splice(0).map(id => this.readNativeNote(storeId, id)));
     for await (const item of this.api.memoryStores.notes.list(storeId)) {
-      notes.push(await this.readNativeNote(storeId, item.id));
+      ids.push(item.id);
+      if (ids.length === 4) notes.push(...await readBatch());
     }
+    notes.push(...await readBatch());
     return notes;
   }
 
@@ -531,7 +537,7 @@ export class ManagedAgents {
   /** Add/remove a confirmed external MCP grant in the existing native session.
    * This is only the provider's full-list update; no session or execution is recreated. */
   async updateExternalMcp(session: AgentSession, vaultId: string | undefined, external: Extract<AgentToolParam, { type: "mcp" }>[],
-    endpoints: Readonly<Record<string, string>>, binding: string, header: string) {
+    endpoints: Readonly<Record<string, string>>, binding: string, header: string, verified?: (session: AgentSession) => void) {
     const isExternal = (tool: AgentToolParam) => tool.type === "mcp" && Object.hasOwn(endpoints, tool.server_label);
     const prior = session.agent.tools.filter(isExternal);
     if (prior.some(tool => tool.type !== "mcp" || tool.transport.type !== "http" ||
@@ -542,19 +548,21 @@ export class ManagedAgents {
     const same = prior.length === external.length && external.every(tool => prior.some(current => current.type === "mcp" &&
       current.server_label === tool.server_label && this.confirmedExternalMcp(current,scope))) &&
       session.vault_ids.length === vaultIds.length && vaultIds.every(id => session.vault_ids.includes(id));
-    if (same && this.hasSessionMcpScope(session, scope)) return true;
+    if (same && this.hasSessionMcpScope(session, scope)) { verified?.(session); return true; }
     if (session.status !== "idle" && session.status !== "failed" && session.status !== "budget_reached") return false;
     const preserved = session.agent.tools.filter(tool => !isExternal(tool));
     const tools = this.withSessionMcpScope(this.withNativeDiscovery([...preserved, ...external]), scope);
     const updated = await this.api.sessions.update(session.id, { agent: { tools }, vault_ids: vaultIds }, { maxRetries: 0 });
     const actual = updated.agent.tools.filter(isExternal);
-    return updated.id === session.id && updated.vault_ids.length === vaultIds.length &&
+    const confirmed = updated.id === session.id && updated.vault_ids.length === vaultIds.length &&
       vaultIds.every(id => updated.vault_ids.includes(id)) && actual.length === external.length &&
       external.every(tool => actual.some(current => current.type === "mcp" && current.server_label === tool.server_label &&
         current.transport.type === "http" && current.transport.server_url === endpoints[tool.server_label] &&
         this.confirmedExternalMcp(current,scope))) &&
       this.hasSessionMcpScope(updated, scope) &&
       preserved.filter(tool => tool.type !== "automations" && !(tool.type === "mcp" && tool.server_label === "aicafe")).every(tool => updated.agent.tools.some(current => isDeepStrictEqual(current, tool)));
+    if (confirmed) verified?.(updated);
+    return confirmed;
   }
 
   async updateDocumentTool(session: AgentSession, tool: { name: "update_document_draft"; description: string; parameters: Record<string, unknown> }, binding: string, header: string, external?: ExternalMcpBinding) {
