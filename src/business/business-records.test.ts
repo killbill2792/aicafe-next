@@ -229,6 +229,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query("insert into public.memberships values ($1,$2,'owner',true),($3,$4,'owner',true)", [businessId, principal.userId, otherBusiness, foreign.userId]);
     // Emulated provider resources; only IDs/metadata are stored by the real application database.
     const resources = new Map<string, { id: string; metadata: Record<string, string> }>();
+    let verifyReads = 0, peakVerifyReads = 0;
     let loseMove = false;
     let deliveryReads = 0;
     let routineReadProbe: (() => Promise<void>) | undefined;
@@ -251,7 +252,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
             resources.set(id, value);
             return Response.json(value);
           }
-          if (method === "GET" && resource[2]) return Response.json(resources.get(resource[2]));
+          if (method === "GET" && resource[2]) {
+            peakVerifyReads = Math.max(peakVerifyReads, ++verifyReads);
+            await new Promise<void>(resolve => setImmediate(resolve));
+            verifyReads--;
+            return Response.json(resources.get(resource[2]));
+          }
           if (method === "GET") return Response.json({ data: [...resources.values()].filter(item => item.id.startsWith(resource[1])), has_more: false });
         }
         if (path === "/v1/agents" && method === "POST") return Response.json({ id: "native-agent-" + body.metadata.employee_id });
@@ -366,7 +372,19 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(history(0)).not.toBe(history(1));
     expect(history(0)).not.toBe(history(2));
     const start = (i: number, n: number) => workforce.createConversation(i === 2 ? foreign : principal, ids[i], "Synthetic owner question", "Private", false, "ca352000-0000-4000-8000-" + String(n).padStart(12,"0"));
-    await start(0, 1);
+    peakVerifyReads = 0;
+    const admission = vi.spyOn(ownerHttp,"authorized").mockResolvedValue({ owner: principal, workforce, business: async () => null });
+    try {
+      const created = await workforceRequest(new Request("https://fixture.test/api/workforce/"+ids[0]+"/conversations", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({requestId:"ca352000-0000-4000-8000-000000000001", title:"Private", input:"Synthetic owner question"}),
+      }), [ids[0],"conversations"]);
+      expect(created.status).toBe(201);
+      const phases = created.headers.get("Server-Timing")?.split(", ") ?? [];
+      expect(phases.every(item => /^[a-z]+;dur=\d+$/.test(item))).toBe(true);
+      expect(phases.map(item => item.split(";")[0])).toEqual(expect.arrayContaining(["learning","context","vault","native","confirmation"]));
+      expect(peakVerifyReads).toBe(2);
+    } finally { admission.mockRestore(); }
     await start(0, 2);
     await start(1, 3);
     // Owner chats and standing work of the same employee share its memory and history.

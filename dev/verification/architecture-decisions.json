@@ -21186,6 +21186,59 @@
           "after": "b8d55f6e6e157194a2ecdb10897e27a364c8bb9f08841ba81d1ce0098b3b9cdd"
         }
       ]
+    },
+    {
+      "id": "overlap-owner-context-dec14",
+      "title": "Overlap authorized context and native preparation on the existing assignment",
+      "owner": "application",
+      "necessity": "The verified production owner question produced one native spec and reached OpenAI 8.5 seconds after submission. The successful creation response took 10.5 seconds. Independent working context sources still waited for unrelated saved-agent and memory setup. The owner needs lower startup latency and evidence distinguishing provider time from application work.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "managed-tools-and-delegation"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Agents API and openai 7.71.0 checked 2026-12-14",
+          "reference": "https://developers.openai.com/api/docs/guides/latency-optimization",
+          "result": "Parallelize independent reads. Reuse the same memory and history receipts, verify both stores through the existing SDK and await verified memory before loading notes. Retain one native session creation with the original input, locks, grant fences and recovery."
+        },
+        {
+          "name": "OpenAI managed sessions checked 2026-12-14",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions",
+          "result": "Native turns start asynchronously after input. An input in an active session steers that turn. Independent context reads can overlap agent preparation without a second turn, prewarm pool or paid tier."
+        },
+        {
+          "name": "W3C Server Timing HTTP response header checked 2026-12-14",
+          "reference": "https://www.w3.org/TR/server-timing/",
+          "result": "Use the standard owner response header as in the conversation catalog. Expose fixed phase names and durations only. Overlapping component durations are nested within preparation and should not be summed."
+        }
+      ],
+      "ownership": "Workforce owns the existing native assignment and grants. Independent context reads begin after requester and receipt checks. Receipt work stays serial on one database connection. OpenAI confirms store ownership before any note read. The HTTP boundary measures successful owner creation without persisting diagnostics.",
+      "replacementImpact": "Changes the order of independent reads within one existing path. No replay on ambiguous acknowledgment, no new model instructions, no second session, input, database cache or scheduling authority.",
+      "authorization": "Owner requested concurrent startup through the existing OpenAI implementation, independent review, testing, merge and production timing verification.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Exercise the real HTTP handler with disposable PostgreSQL. Assert concurrent native verification, bounded timing fields, unchanged session counts, owner scope and memory and history isolation."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "93c8d10e7d6c9af34e5581e85cf1817aefaa1a067ad3b6a8d3912ce833291640",
+          "after": "71004af1a22bc5e7ea979a29533d0a048c52e8a419a01ebcd5b71d1c3bb6870e"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "930cb009ed17ec83a67812b21d5560ba10b3beb80266b1a48a8d08c7771acfe3",
+          "after": "0cf528373b79fa49d88f176d43a3dc257141015ccc825539820385471c64be3e"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "c18b4655c8131030239c56bf284115719143480be8c7dd022a2e86643d100a95",
+          "after": "16e5ee58fea28bf11fe67042b44fd0854406d93886169eba841f74b857fa2047"
+        }
+      ]
     }
   ]
 }
