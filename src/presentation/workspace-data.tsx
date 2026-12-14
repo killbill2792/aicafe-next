@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { openOwnerRequests, ownerMessage, promptContext, promptQuestions, ownerRequestTools, ownerRequestApproval, type OwnerPrompt, type ConversationApproval, type ConversationHistory, type ConversationInput, type ConversationItem } from "../application/conversation-contract";
+import { workFindingTitle, openOwnerRequests, ownerMessage, promptContext, promptQuestions, ownerRequestTools, ownerRequestApproval, type OwnerPrompt, type ConversationApproval, type ConversationHistory, type ConversationInput, type ConversationItem } from "../application/conversation-contract";
 import {
   workspaceEndpoints as endpoints,
   type ConversationSummary, type EmployeeAppearance, type EmployeeSummary, type EmployeeTemplate,
@@ -744,11 +744,8 @@ function useWorkspaceState(account: Account) {
     if (c.kind !== "work") return c.title ?? "Conversation";
     const items = state.histories[c.id]?.history.items ?? [];
     for (const item of items) {
-      if (item.type !== "message" || item.role !== "assistant" || item.phase === "commentary") continue;
-      const text = item.content.map((p) => p.type === "output_text" ? p.text : "").join(" ")
-        .replace(/[*_`#>|]/g, "").replace(/\s+/g, " ").trim();
-      const sentence = text.split(/(?<=[.!?])\s/)[0] ?? "";
-      if (sentence) return sentence.length > 56 ? sentence.slice(0, 53).trimEnd() + "…" : sentence;
+      const title = workFindingTitle(item);
+      if (title) return title;
     }
     return c.title ?? "Standing work";
   }, [state.histories]);

@@ -301,3 +301,12 @@ export type ConversationFeedback = { messageId: string; rating: "positive" | "ne
 // Owner UI state, not a provider message or a tool result. Store only the
 // latest native interaction snapshot per tool call.
 export type { WidgetInteraction, WidgetSnapshot } from "../business/workforce-store";
+
+/** A short label for the first visible finding in standing work. */
+export function workFindingTitle(item: ConversationItem) {
+  if (item.type !== "message" || item.role !== "assistant" || item.phase === "commentary") return;
+  const text = item.content.map((p) => p.type === "output_text" ? p.text : "").join(" ")
+    .replace(/[*_`#>|]/g, "").replace(/\s+/g, " ").trim();
+  const sentence = text.split(/(?<=[.!?])\s/)[0] ?? "";
+  if (sentence) return sentence.length > 56 ? sentence.slice(0, 53).trimEnd() + "…" : sentence;
+}

@@ -20576,17 +20576,17 @@
         {
           "id": "artifact:src/application/conversation-contract.ts",
           "before": "7bd78cf37e2012fbd72135b025264d7245cda9f3a11c60b55850d7839c06eec6",
-          "after": "ed11635ea15c11f30d4eb298c366a3847b924fa7066c964c80413eccc574d76c"
+          "after": "1c80397fb9c529b82412231607c0b3ff84e18b640ea2a06043548f95a3a3ec3d"
         },
         {
           "id": "artifact:src/application/conversations.test.ts",
           "before": "d6f1cd8cd99c8cc90c753b784bf8ac61b9886085fa57b5fac81f697182e7b02e",
-          "after": "506e71af287dfc538ccc451813e224b6d1057ecd8b5725bb65e92ca2e9e42e83"
+          "after": "0d0898027503350fd26a0cf169330ad4440506c70d4a6999ce4bdc12a1a82f3a"
         },
         {
           "id": "artifact:src/application/conversations.ts",
           "before": "daf8b6ad8c20a368e17bc27460127c97329282c904b944aec9ef8b31494e87fe",
-          "after": "5f221c635cc307757655e6466000b64250a732957e16f197ef56ab80e106e8ac"
+          "after": "95c769ae8f7d7e6a9cdfea25141ac0d6c28cb724b59e8ecaa3cb5b289a5babe8"
         },
         {
           "id": "artifact:src/presentation/team.tsx",
@@ -20606,12 +20606,17 @@
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": "439fd537af298fd1f2a1d895516d9a5e4d0c3384b1388e1b94e8010e93b0ae53",
-          "after": "5597f932b77c0af452c98fd7c9a36411ee91e277b3d813765cf3dbc21e75599e"
+          "after": "f4be7343a2bc237b8cc38713a60d8c879547c6694d3d87e345e30c0845cee134"
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
+          "before": "d1775514950ed4b7ea8137f63d42d4fd65f3081183df199ac043784b273e1670",
+          "after": "4a6fcce4488ade27bce9bb280c7deec4d3b68db3feebef2ad3578a665a3aba57"
         },
         {
           "id": "public-interface:src/application/conversation-contract.ts",
           "before": "71d5fbbd1bab16fa9094b0ac51aafb4f934cf1367d363d0db3cb562ba7961930",
-          "after": "e0284c340ea114a227941aa9c27bbf618a4cb370e8b1852854077bb82814d3c8"
+          "after": "60f1f839ee93ec8d491b5e4212224a88b890d377b3da2165f388cb6cadd0894a"
         },
         {
           "id": "transport:src/presentation/workspace-data.tsx",
