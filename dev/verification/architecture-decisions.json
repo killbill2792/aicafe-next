@@ -20940,6 +20940,80 @@
           "after": "c18b4655c8131030239c56bf284115719143480be8c7dd022a2e86643d100a95"
         }
       ]
+    },
+    {
+      "id": "owner-native-answers-dec14",
+      "title": "Use the native answer card and suppress the owner chat reasoning disclosure",
+      "owner": "presentation",
+      "necessity": "The owner saw repeated Activity bars in the same answer and plain text even after generative tools were enabled. The observed reply contained ordinary text with no presentation tool. Give those replies a native card and preserve rich results and owner questions.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "managed-tools-and-delegation",
+        "business-mcp"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Assistant UI React 0.15.38 and Generative UI 0.0.13 checked 2026-12-14",
+          "reference": "https://www.assistant-ui.com/docs/guides/generative-ui",
+          "result": "Use the built-in Card renderer as the container of the existing MarkdownText part. GroupedParts and the existing ReasoningGroup override hide the extra disclosure in owner chats without changing tool, action or history state."
+        },
+        {
+          "name": "Generative Frame 0.0.12 buildWidgetInstructions checked 2026-12-14",
+          "reference": "https://www.npmjs.com/package/generative-frame",
+          "result": "The official guidance intentionally selects text, specs or widgets. Keep it unchanged, convey the owner preference through the existing objective and leave the large vocabulary on demand. No second generation or invented data."
+        }
+      ],
+      "ownership": "Presentation owns the employee-themed answer and group slots. The application conveys the owner objective, retaining the upstream toolkit, native session authority and content.",
+      "replacementImpact": "Uses the existing native thread. No second parser, generated schema, renderer, inference path or action protocol. Replaces the extra visible disclosure while maintaining the native history.",
+      "authorization": "The owner explicitly requested native answer cards and removal of the extra Activity bar while retaining messages, tools and prompts.",
+      "evidence": [
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Exercise saved and live answer cards, progress dismissal, visible tools, owner approvals, native chart, widget, interactive spec, task and reload behavior."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "c58a27a001c623a742b663cd16bd6ee9213fe0421962246dc1226ae5506bd1af",
+          "after": "fd03965f228139e9d4321bd5eb00fa874bacfd9887c245ed03c3d72d6f284715"
+        },
+        {
+          "id": "artifact:src/application/generative-ui.ts",
+          "before": "0ee599664101523a6a596079c84cede2e2f104964931c85ba1d2689c55faf690",
+          "after": "30a554f19e56756a231dfd9a0e9053e02a5b113409bb58575dbaf0c31dda2b61"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/thread.aui.tsx",
+          "before": "3ebb5e993d8c5b3ddc8bbf9e9bca8fb6a6c45e6a67de0f6254bf8f931644c659",
+          "after": "89f079557db510aa4b3abc2e14889e3bbea23366ff74aa90ba04e0e4fe6015d0"
+        },
+        {
+          "id": "artifact:src/presentation/design/generative-ui-tokens.css",
+          "before": "ad7f70e560b3a978b6609050cecbd17f0e8bd1ecf094c9fd9fa9e40a96db9a04",
+          "after": "d80f9645f40d50e9046febedafb7b6fe251a71988fc0aca074a3f430f8728dad"
+        },
+        {
+          "id": "artifact:src/presentation/thread.tsx",
+          "before": "7ee3cb54c427a139ca5432186953316cdb7374b18c2448e4e55bc2df62cc3813",
+          "after": "c494ca0a39f4851b88b301b40ebd3c753e0fbd615102ced5902a491144ee5fbe"
+        },
+        {
+          "id": "external-interface:presentation:@assistant-ui/generative-ui/react",
+          "before": "0a8254bf176b945050cbc07d91fe53aff64b7c54c29a314b30f6ac8dffd9424d",
+          "after": "a80921211c75be703e95756ccd0ad324cf8eafa413c54ae0a978574fa656e1b1"
+        },
+        {
+          "id": "public-interface:src/application/generative-ui.ts",
+          "before": "ef6067f5a831ac9617d5bfbd1e212eef8da885c1158de27bb7feb9ba9665e531",
+          "after": "f9978359b3f5f3dad937d5d2b91e88f2217b117c8a3ca1b55a2a441bea11e622"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/generative-ui-tokens.css",
+          "before": "3d206846120dd8124bc315653cbfdc74fcf890b04079357afe7f74cd3a863050",
+          "after": "2fd83f3994bdaf6e0ffb7456da905024d8a89d2da17900651d2b3dd960a9cede"
+        }
+      ]
     }
   ]
 }

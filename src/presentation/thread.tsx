@@ -19,6 +19,7 @@ import { ArtifactCard } from "./assistant-ui/elements/artifact-card";
 import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
 import { toolLabel } from "./tool-labels";
 import { OwnerApproval } from "./rich";
+import { defaultGenerativeUILibrary } from "@assistant-ui/generative-ui/react";
 import { ComposerTriggerPopover } from "./assistant-ui/elements/composer-trigger-popover.aui";
 import { DirectiveText } from "./assistant-ui/elements/directive-text.aui";
 import { TaskCard, TaskGroup } from "./assistant-ui/elements/task-card.aui";
@@ -149,7 +150,15 @@ const NativeToolFallback: import("@assistant-ui/react").ToolCallMessagePartCompo
   ? <TaskCard part={{...props, argsText:"", result:undefined}}/>
   : <ToolFallback {...props} toolName={toolLabel(props.toolName)} argsText="" result={undefined}/>;
 function MessageFooter(){return <><MessageBrowserApprovals/><MessageArtifacts/></>}
-const conversationComponents = { TaskGroup, ToolFallback: NativeToolFallback, ComposerExtra: EmployeePicker, ComposerTriggers: ConversationTriggers, MessageHeader: ProactiveHeader, MessageFooter, UserText: DirectiveText };
+// Keep the native text part mounted for streaming, selection and citations.
+const AnswerCard = defaultGenerativeUILibrary.Card!.render;
+function AssistantText({ children }: { children?: ReactNode }) {
+  return <div data-aui="root" className="employee-answer"><AnswerCard>{children}</AnswerCard></div>;
+}
+
+// Progress and reasoning stay in the native history. Tool groups, owner
+// actions, colleague cards and final messages have separate native slots.
+const conversationComponents = { AssistantText, ReasoningGroup: () => null, TaskGroup, ToolFallback: NativeToolFallback, ComposerExtra: EmployeePicker, ComposerTriggers: ConversationTriggers, MessageHeader: ProactiveHeader, MessageFooter, UserText: DirectiveText };
 
 // Employee availability is business state, not the conversation execution state.
 function EmployeeStatus({ employee }: { employee: EmployeeSummary }) {

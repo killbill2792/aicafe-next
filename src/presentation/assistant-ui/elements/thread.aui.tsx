@@ -148,6 +148,7 @@ export type ThreadComponents = {
   MessageFooter?: ComponentType;
   ComposerTriggers?: ComponentType;
   UserText?: TextMessagePartComponent;
+  AssistantText?: ComponentType<PropsWithChildren>;
   composerLabel?: string;
   composerPlaceholder?: string;
   hideComposer?: boolean;
@@ -742,6 +743,7 @@ const MessageError: FC = () => {
 const AssistantMessage: FC = () => {
   const {
     Indicator,
+    AssistantText,
     ToolFallback: ToolFallbackComponent = ToolFallback,
     ToolGroup,
     ReasoningGroup,
@@ -803,7 +805,9 @@ const AssistantMessage: FC = () => {
                 );
               }
               case "text":
-                return <div data-slot="aui_message-text"><MarkdownText /></div>;
+                return <div data-slot="aui_message-text">
+                  {AssistantText ? <AssistantText><MarkdownText /></AssistantText> : <MarkdownText />}
+                </div>;
               case "reasoning":
                 return <Reasoning {...part} />;
               case "tool-call":

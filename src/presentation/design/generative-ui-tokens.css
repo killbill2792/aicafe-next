@@ -72,3 +72,11 @@
 
 /* Employee tint only in conversational cards; Home's existing nested-card rule remains intact. */
 .aui-thread-root :is([data-aui="root"], [data-gf-spec]) { --aui-panel: color-mix(in oklab, var(--primary) 7%, var(--surface)); }
+
+/* The same employee accent as the composer, inherited by saved and live answers. */
+.aui-thread-root .employee-answer > [data-aui="card"] {
+  --aui-panel: color-mix(in oklab, var(--emp, var(--accent)) 5%, var(--surface));
+  border: 1px solid color-mix(in oklab, var(--emp, var(--accent)) 18%, var(--line));
+  border-radius: 18px;
+  min-width: 0;
+}

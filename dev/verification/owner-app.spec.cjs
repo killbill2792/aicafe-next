@@ -196,13 +196,11 @@ test("streams a reply, shows working state, and keeps history after reload", asy
   const lunaAccent=await employeeTone();
   expect(lunaAccent).toMatch(/^#[0-9a-f]{6}$/i);
   const shell=page.locator('[data-slot="aui_composer-shell"]');
-  // Saved progress uses the native activity disclosure. The answer and its table stay visible.
+  // A saved answer keeps its native text in the employee's card.
   await expect(page.getByText("9–11 AM rush is covered")).toBeVisible();
   await expect(page.getByText("Checked Saturday's rota")).toBeHidden();
-  const activity = root.locator('[data-slot="reasoning-trigger"]').first();
-  await activity.click();
-  await expect(page.getByText("Checked Saturday's rota")).toBeVisible();
-  await activity.click();
+  await expect(root.locator('[data-slot="reasoning-trigger"]')).toHaveCount(0);
+  await expect(root.locator('.employee-answer > [data-aui="card"]').filter({ hasText: "9–11 AM rush is covered" })).toBeVisible();
   const input = page.getByRole("textbox", { name: /Message Luna/ });
   await input.fill("Can you check pastry waste for the last two weeks?");
   await input.press("Enter");
@@ -1421,6 +1419,8 @@ test("coworker messages open only on request in both directions", async ({page},
   if (!desktop(testInfo)) await page.getByRole("button",{name:/Open menu/}).click();
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
   await expect(page.getByText("Inventory verified.",{exact:true})).toBeVisible({timeout:15000});
+  await expect(page.locator('.employee-answer > [data-aui="card"]').filter({ hasText: "Inventory verified." })).toBeVisible();
+  await expect(page.locator('[data-slot="reasoning-trigger"]')).toHaveCount(0);
   const cards = page.locator(".coworker-card");
   await expect(cards).toHaveCount(2);
   await expect(page.getByText(request.message,{exact:true})).toHaveCount(0);
@@ -1935,7 +1935,7 @@ test("native chart renders and exports without using the hosted computer",async(
   const requests=[];
   await page.route("https://example.invalid/native-image.png",route=>{requests.push(route.request().url());return route.fulfill({contentType:"image/png",body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=","base64")});});
   // Start the rich journey as a follow-up so the actual event stream, not
-  // just the initial session snapshot, exposes reasoning and tool activity.
+  // just the initial snapshot, verifies tools without an Activity bar.
   await page.locator(".aui-composer-root textarea").fill("Hello");
   await page.locator(".aui-composer-root textarea").press("Enter");
   await expect(page.getByText("I'll post what I find here, even if you close the app.",{exact:true})).toBeVisible({timeout:30000});
@@ -1943,17 +1943,10 @@ test("native chart renders and exports without using the hosted computer",async(
   const prompt="Fixture native widget report";
   await page.locator(".aui-composer-root textarea").fill(prompt);
   await page.locator(".aui-composer-root textarea").press("Enter");
-  // Child turns can arrive concurrently; target the root's native reasoning
-  // surface rather than the last assistant row.
-  const progress=page.locator("[data-slot=aui_assistant-message-root]").filter({has:page.locator('[data-slot="reasoning-trigger"]')}).last();
-  // The previous "Hello" turn also has a collapsed update. Wait for the new turn.
-  await expect(page.locator('[data-slot="aui_assistant-message-root"]').filter({has:page.locator('[data-slot="reasoning-trigger"]')})).toHaveCount(2,{timeout:30000});
-  const liveReasoning=progress.locator('[data-slot="reasoning-trigger"]').first();
-  await expect(liveReasoning).toBeVisible({timeout:30000});
-  if(await liveReasoning.getAttribute("aria-expanded")!=="true") await liveReasoning.click();
-  await expect(progress.getByText("Fixture public reasoning summary",{exact:true})).toBeVisible();
-  await page.screenshot({path:path.join(shots,`${testInfo.project.name}-stream-reasoning.png`)});
-  await expect(progress.getByText("Fixture progress commentary",{exact:true})).toBeVisible();
+  const progress = page.locator("[data-slot=aui_assistant-message-root]", { hasText: "Fixture progress commentary" }).last();
+  await expect(progress).toBeVisible({ timeout: 30000 });
+  await expect(progress.locator('[data-slot="reasoning-trigger"]')).toHaveCount(0);
+  await expect(progress.getByText("Fixture public reasoning summary", { exact: true })).toHaveCount(0);
   await expect(progress.getByRole("button",{name:/tool call/}).first()).toBeVisible({timeout:30000});
   await expect(page.getByRole("button",{name:"Stop",exact:true})).toBeVisible();
   await page.screenshot({path:path.join(shots,`${testInfo.project.name}-stream-tools.png`)});
@@ -1994,13 +1987,9 @@ test("native chart renders and exports without using the hosted computer",async(
   const reply=page.locator("[data-slot=aui_assistant-message-root]",{hasText:"Fixture chart and widget ready."});
   await expect(reply).toHaveCount(1,{timeout:30000});
   await expect(reply.getByText("Fixture progress commentary",{exact:true})).toBeHidden();
-  const updates = reply.locator('[data-slot="reasoning-trigger"]').last();
-  await expect(updates).toHaveAttribute("aria-expanded","false");
-  await updates.press("Enter");
-  await expect(reply.getByText("Fixture progress commentary",{exact:true})).toBeVisible();
-  await updates.press("Enter");
+  await expect(reply.locator('[data-slot="reasoning-trigger"]')).toHaveCount(0);
+  await expect(reply.locator('.employee-answer > [data-aui="card"]').filter({ hasText: "Fixture chart and widget ready." })).toBeVisible();
   await page.screenshot({path:path.join(shots,`${testInfo.project.name}-stream-final-answer.png`)});
-  await expect(reply.locator('[data-slot="reasoning-trigger"]')).toHaveCount(2);
   const task=reply.locator('[data-slot="task-card"]');
   await expect(task).toHaveCount(1);
   const tray=page.getByRole("button",{name:/1 task done/});
@@ -2032,13 +2021,10 @@ test("native chart renders and exports without using the hosted computer",async(
   await expect(reply.getByRole("button",{name:/^(Export widget|Export settings|Share settings|Open generated content)$/})).toHaveCount(0);
   expect(await (await widget.locator("iframe").elementHandle()).contentFrame()).toBe(originalWidgetFrame);
   await expect(reply.locator('[data-gf-widget="fixture_local_state"]')).toHaveCount(1);
-  const reasoning=reply.locator('[data-slot="reasoning-trigger"]').first();
-  await expect(reasoning).toHaveCount(1);
-  if(await reasoning.getAttribute("aria-expanded")!=="true") await reasoning.press("Enter");
-  await expect(reply.getByText("Fixture public reasoning summary",{exact:true})).toBeVisible();
+  await expect(reply.getByText("Fixture public reasoning summary",{exact:true})).toHaveCount(0);
   let sends=0;
   page.on("request",request=>{if(request.method()==="POST"&&/\/api\/managed-conversations\/[^/]+$/.test(new URL(request.url()).pathname)) sends++;});
-  // Reasoning expansion intentionally moves the widget out of view. Scroll the actual host into view before a real frame click; never dispatch/force an action.
+  // Scroll the actual host into view before the frame click.
   await widget.scrollIntoViewIfNeeded();
   await frame.getByRole("button",{name:"Ask with selection"}).click();
   await expect(page.locator(".aui-composer-root textarea")).toHaveValue(/Fixture widget selection 5/);
