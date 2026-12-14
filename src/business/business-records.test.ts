@@ -664,16 +664,16 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const corrected = { ...value, lesson: "Owner corrected to 7.5 fl oz whole milk", source: "synthetic owner answer B",
       effectiveFrom: "2026-02-01T00:00:00Z" };
     const observation = { subject: "stock:opening", topic: "Cup count", lesson: "Count on site", source: "Opening shift",
-      effectiveFrom: "2020-01-01T00:00:00Z", effectiveUntil: "2090-01-01T00:00:00Z" };
+      effectiveFrom: new Date(Date.now() - 3600000).toISOString(), effectiveUntil: "2090-01-01T00:00:00Z" };
     const claim = (i: number) => call(i, "remember_cafe_knowledge", { ...observation, collect: true,
       topic: i === 0 ? "cup count" : " Cup  count ", id: crypto.randomUUID() });
-    const other = { ...observation, topic: "stock level", subject: "separate" };
+    const unrelated = { ...observation, topic: "stock level", subject: "separate" };
     for (const kind of ["decision", "source"]) {
-      await call(0, "remember_cafe_knowledge", { ...other, id: crypto.randomUUID(), kind,
+      await call(0, "remember_cafe_knowledge", { ...unrelated, id: crypto.randomUUID(), kind,
         status: kind === "decision" ? "proposed" : "confirmed" });
     }
-    expect(await call(1, "remember_cafe_knowledge", { ...other, id: crypto.randomUUID(), collect: true, role: "Manager" })).toHaveProperty("error");
-    expect(await call(1, "remember_cafe_knowledge", { ...other, id: crypto.randomUUID(), collect: true })).toMatchObject({status:"assigned"});
+    expect(await call(1, "remember_cafe_knowledge", { ...unrelated, id: crypto.randomUUID(), collect: true, role: "Manager" })).toHaveProperty("error");
+    expect(await call(1, "remember_cafe_knowledge", { ...unrelated, id: crypto.randomUUID(), collect: true })).toMatchObject({status:"assigned"});
     const claims = await Promise.all([claim(0), claim(1)]);
     expect(claims.map(r => r.status).sort()).toEqual(["assigned", "covered"]);
     expect(claims[0].record.id).toBe(claims[1].record.id);
@@ -683,7 +683,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       replacement: { ...observation, subject: " Stock:Opening ", status: "confirmed", lesson: "18 cups", source: "Onsite count" } });
     expect(result).toMatchObject({ revision: 2 });
     expect(await claim(1 - collector)).toMatchObject({ status: "verified", evidence: [{ lesson: "18 cups" }] });
-    expect(await claim(2)).toMatchObject({ status: "assigned" });
     const query = { subject: value.subject, search: "milk recipe", asOf: "2026-03-01T00:00:00Z" };
     expect(await call(0,"cafe_knowledge",query)).toEqual([]);
     expect(await call(0,"remember_cafe_knowledge",{ id: record, ...value })).toMatchObject({ id: record, revision: 1, contributor_id: ids[0], kind: "fact", status: "proposed", role: null });
@@ -742,6 +741,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await addEmployee(3);
     expect(await call(3,"cafe_knowledge",query)).toMatchObject([{id:record,contributor_id:ids[0]}, {id:competing}]);
     expect(await call(2,"cafe_knowledge",{})).toEqual([]);
+    expect(await claim(2)).toMatchObject({ status: "assigned" });
     const persisted = await admin.query("select revision,author,contributor_id,lesson from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2 order by revision",[businessId,record]);
     expect(persisted.rows).toMatchObject([
       {revision:1,author:"employee",contributor_id:ids[0],lesson:value.lesson},
