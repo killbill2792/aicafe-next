@@ -755,7 +755,7 @@ const AssistantMessage: FC = () => {
 
   const receiptOnly = useAuiState(s => s.message.status?.type === "complete" && s.message.content.some(p => p.type === "tool-call" && p.toolName === "message_coworker")
     && s.message.content.every(p => p.type === "reasoning" || (p.type === "tool-call" && p.toolName === "message_coworker"
-      && !p.isError && !p.approval && !!p.artifact)));
+      && !p.isError && !p.approval && !!p.artifact && typeof p.artifact === "object" && "colleague" in p.artifact)));
   const ACTION_BAR_PT = "pt-1.5";
   // Keep the action bar inside the contained root's paint box, then cancel its reserved space in flow.
   const ACTION_BAR_HEIGHT = `min-h-7.5 ${ACTION_BAR_PT}`;

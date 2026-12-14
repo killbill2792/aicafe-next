@@ -20991,7 +20991,7 @@
         {
           "id": "artifact:src/presentation/assistant-ui/elements/thread.aui.tsx",
           "before": "3ebb5e993d8c5b3ddc8bbf9e9bca8fb6a6c45e6a67de0f6254bf8f931644c659",
-          "after": "73f246a994032424511b58a7aa98a8aeae347c32f203bb3c06a9d62159cf4c9c"
+          "after": "dfea01d615ad74174c4581f0a86ba56266483f40bf1f7124cfb8ffba01ad7ac3"
         },
         {
           "id": "artifact:src/presentation/design/generative-ui-tokens.css",
