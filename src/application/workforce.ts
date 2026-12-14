@@ -2510,20 +2510,31 @@ export class Workforce {
           // Compare active native work under the existing employee lock. An
           // ambiguous create of this very call must follow receipt recovery.
           const request: WorkRequest = {businessId:owner.businessId,kind:"routine",requesterId:owner.userId,id:requestId};
-          if (!await this.store.workRequest(connection,request)) {
+          const receipt = await this.store.workRequest(connection, request);
+          // native_id is unique and belongs to the original create. Reuse never
+          // dispatches a create. Bind this call to that automation in the reserved
+          // digest before submitting its result, even if it is later paused or moved.
+          const reuseDigest = (id: string) => this.digest(JSON.stringify([schedule, instructions, id]));
+          if (!receipt || (!receipt.dispatched && receipt.recipient_id === employeeId &&
+              receipt.input_digest !== this.digest(JSON.stringify([schedule, instructions])))) {
             let duplicate: Automation | undefined;
             for await (const candidate of this.agents.routines(employee.work_session_id)) {
-              if (candidate.type === "once" && candidate.status === "active" &&
-                  candidate.metadata?.aicafe_managed_routine === "true" &&
-                  candidate.target.type === "existing_session" && candidate.target.session_id === employee.work_session_id &&
-                  candidate.run_at === schedule.run_at && candidate.name === schedule.name &&
-                  candidate.target.instructions === instructions) {
+              if (candidate.type !== "once" || candidate.metadata?.aicafe_managed_routine !== "true" ||
+                  candidate.target.type !== "existing_session" || candidate.target.session_id !== employee.work_session_id) continue;
+              if (receipt ? receipt.input_digest === reuseDigest(candidate.id)
+                : candidate.status === "active" && candidate.run_at === schedule.run_at &&
+                  candidate.name === schedule.name && candidate.target.instructions === instructions) {
                 duplicate = candidate;
                 break;
               }
             }
             if (duplicate) {
+              if (!receipt && !await this.store.reserveRequest(connection, request, employeeId, reuseDigest(duplicate.id))) throw conflict();
               await send({status:"already_scheduled",routine:duplicate});
+              continue;
+            }
+            if (receipt) {
+              await send({status:"rejected",reason:"The previously matched routine is no longer available."});
               continue;
             }
           }
@@ -3217,7 +3228,7 @@ export class Workforce {
         if (employee.id !== generalManagerId(owner)) return peers;
         return [...peers, ...(await this.store.staffMembers(owner.businessId)).map(member => ({ id: member.user_id, name: member.name, role: "Staff member" }))];
       }),
-      messageCoworker: async (employeeId, requestId, body, replyTo, delivery) => {
+      messageCoworker: async (employeeId, requestId, body, replyTo, delivery, newInformation = false) => {
         const binding = presentation;
         if (!binding) throw new ToolFailure("A verified source session is required for colleague messaging.");
         const target = employeeId.toLowerCase();
@@ -3242,7 +3253,7 @@ export class Workforce {
           if (ownerPresent) return undefined;
           const since = await this.store.sinceLastMessage(connection, owner.businessId, sender.id, target);
           if (!since?.last || Date.now() - since.last.getTime() > heldWindowMs) return undefined;
-          if (!reply && !since.answered) return { since: since.last, why: "has not replied to your last message yet" };
+          if (!reply && !newInformation && !since.answered) return { since: since.last, why: "has not replied to your last message yet" };
           if (depth >= heldDepth) return { since: since.last, why: "and this exchange has reached its follow-up limit" };
           return undefined;
         };
