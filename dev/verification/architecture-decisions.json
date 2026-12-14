@@ -20865,8 +20865,8 @@
         },
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
-          "before": "439fd537af298fd1f2a1d895516d9a5e4d0c3384b1388e1b94e8010e93b0ae53",
-          "after": "dd445fc20e5e2f9c9c3293fd2de0be3856ed73070fdae28f42b4e33091d9a436"
+          "before": "f4be7343a2bc237b8cc38713a60d8c879547c6694d3d87e345e30c0845cee134",
+          "after": "0d29a990b4ae8daef48cf0070aabdf5833023c367450a55b17df338c57ec856e"
         },
         {
           "id": "artifact:src/presentation/workspace.tsx",
@@ -20880,8 +20880,8 @@
         },
         {
           "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
-          "before": "d1775514950ed4b7ea8137f63d42d4fd65f3081183df199ac043784b273e1670",
-          "after": "594a97ddcae44702991a4daadd2d36629b89caebd0fb347f16834db75510a0da"
+          "before": "4a6fcce4488ade27bce9bb280c7deec4d3b68db3feebef2ad3578a665a3aba57",
+          "after": "58d94c8a832f43ab38c73910a519267bc333cbfef9353e6aabd207d47f663d39"
         },
         {
           "id": "cross-block-use:presentation->src/application/workspace-contract.ts",
