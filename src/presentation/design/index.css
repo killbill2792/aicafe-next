@@ -42,7 +42,8 @@
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) .aui-thread-root { --primary: color-mix(in oklab, var(--emp, var(--accent)) 40%, white); --primary: oklch(from var(--emp, var(--accent)) max(l, 0.78) min(c, 0.14) h); --primary-foreground: black; --ring: var(--primary); }
   }
-  .aui-thread-root .coworker-card { margin-block: 6px; background: color-mix(in oklab, var(--primary) 4%, var(--surface)); }
+  .aui-thread-root [data-slot="aui_assistant-message-root"]:has(> [data-slot="aui_assistant-message-content"]:only-child:empty) { display: none; }
+  .aui-thread-root .coworker-card { margin-block: 4px; background: color-mix(in oklab, var(--primary) 4%, var(--surface)); }
   .aui-thread-root .coworker-card .owner-line { min-height: 44px; }
   .aui-thread-root .coworker-card .owner-line > svg:first-child,
   .aui-thread-root .aui-reasoning-trigger-icon { color: var(--primary); flex: none; }
