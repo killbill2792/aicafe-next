@@ -174,6 +174,12 @@ export function Profile({ id }: { id: string }) {
   useEffect(() => { if (employee) setForm({ name: employee.name, role: employee.role, objectives: employee.objectives }); }, [employee?.id, employee?.name, employee?.role, employee?.objectives]); // eslint-disable-line react-hooks/exhaustive-deps
   // A failed read is not an empty list: it says so and offers a retry instead of claiming nothing was learned.
   const loadLessons = () => { setLessons(null); setLessonsFailed(false); data.lessons(id).then((l) => setLessons(l.lessons)).catch(() => setLessonsFailed(true)); };
+  const { setFilesEmployee } = data;
+  useEffect(() => {
+    if (sub !== "files") return;
+    setFilesEmployee(id);
+    return () => setFilesEmployee(null);
+  }, [id, sub, setFilesEmployee]);
   useEffect(() => { setSub(null); loadLessons(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!employee) {
@@ -187,7 +193,7 @@ export function Profile({ id }: { id: string }) {
     && !(c.status === "requires_action" && needs.some(p => p.conversationId === c.id)));
   // Native owner actions and saved documents have different read certainty.
   const unread = data.catalog !== "confirmed" || [...data.decisions.unchecked, ...data.decisions.reconciling].some(cid => conversations.some(c => c.id === cid));
-  const filesUnread = data.catalog !== "confirmed" || conversations.some(c => !data.historyAvailable(c.id));
+  const filesUnread = data.catalog !== "confirmed" || conversations.some(c => !data.historyAvailable(c));
   const finished = conversations.filter((c) => c.status === "idle" && c.lastActiveAt && Date.now() - c.lastActiveAt * 1000 < 7 * 86400000);
   const { certainty: routineCertainty, routines } = data.routinesOf(id);
   const files = conversations.flatMap((c) => {
@@ -283,7 +289,8 @@ export function Profile({ id }: { id: string }) {
           ))}</div>
         : <p className="foot">Nothing yet. Lessons {employee.name} keeps from your corrections and their own work appear here.</p>)}
       {sub === "learned" && !lessonsFailed && <p className="foot">{employee.name} keeps these across conversations. Native notes show their scope. Removing a note does not erase earlier conversation history.</p>}
-      {((sub === "files" && filesUnread) || (sub === "needs" && unread)) && <p className="foot" role="status">Some of {employee.name}&apos;s conversations couldn&apos;t be read just now, so this may be incomplete. <button className="link" onClick={() => void data.refresh()}>Retry</button></p>}
+      {sub === "files" && filesUnread && data.loadingFiles && <p className="foot" role="status">Looking for files in {employee.name}&apos;s conversations…</p>}
+      {((sub === "files" && filesUnread && !data.loadingFiles) || (sub === "needs" && unread)) && <p className="foot" role="status">Some of {employee.name}&apos;s conversations couldn&apos;t be read just now, so this may be incomplete. <button className="link" onClick={() => void data.refresh()}>Retry</button></p>}
       {sub === "files" && (files.length ? <div className="group">{files.map((f) => <button key={f.key} className="g-row" onClick={f.open}><Icon n="doc" /><span className="tt"><b>{f.title}</b><small>{f.detail}</small></span><span className="v"><Icon n="right" sm /></span></button>)}</div> : (filesUnread ? null : <p className="foot">No files yet. Documents {employee.name} creates appear here.</p>))}
       {sub === "history" && list(conversations, "No conversations yet.")}
       {sub === "active" && list(active, "Nothing in progress right now.")}

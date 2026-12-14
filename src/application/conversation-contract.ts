@@ -206,7 +206,7 @@ export function ownerMessage(item: ConversationItem) {
   return !(first?.type === "input_text" && first.text.startsWith(colleaguePrefix));
 }
 
-function isOwnerRequest(item: ConversationItem): item is OwnerPrompt {
+export function isOwnerRequest(item: ConversationItem): item is OwnerPrompt {
   return item.type === "function_call" && (ownerRequestTools as readonly unknown[]).includes(item.name)
     && item.status === "completed" && !!item.call_id && !!item.arguments && item.output === undefined;
 }

@@ -564,4 +564,8 @@ it("bounds the open-request scan at the owner's latest message and reports a lon
   expect(await openRequestsFromTail(reader([owner, request, ...filler(3)]), "s", "conversation")).toMatchObject([{ call_id: "ask" }]);
   expect(await openRequestsFromTail(reader([request, owner, ...filler(3)]), "s", "conversation")).toEqual([]);
   expect(await openRequestsFromTail(reader([request, ...filler(450)]), "s", "work")).toBeUndefined();
+  const result = { type: "function_call_output", call_id: "ask", status: "completed" };
+  expect(await openRequestsFromTail(reader([request, ...filler(450)]), "s", "work", undefined, "catalog")).toMatchObject([{ call_id: "ask" }]);
+  expect(await openRequestsFromTail(reader([request, ...filler(450), result]), "s", "work", undefined, "catalog")).toEqual([]);
+  expect(await openRequestsFromTail(reader([request, owner, ...filler(450)]), "s", "conversation", undefined, "catalog")).toEqual([]);
 });

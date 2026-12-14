@@ -5,7 +5,7 @@ import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/ma
 import { AccessError, requiredActions, type Workforce, type EvidenceDelivery } from "./workforce";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { nativeToolResult, retiredPresentTool } from "./generative-ui";
-import { colleaguePrefix, openOwnerRequests, ownerMessage, pendingPreview } from "./conversation-contract";
+import { colleaguePrefix, openOwnerRequests, isOwnerRequest, ownerMessage, pendingPreview } from "./conversation-contract";
 import type {
   ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
   ConversationMessage, ConversationTurn, NativeTraceItem, NativeExecutionError, OwnerPrompt,
@@ -209,27 +209,26 @@ async function catalogRequests(conversation: ConversationSummary, read: () => Pr
   return requests;
 }
 
-/** Open owner requests from the end of saved history, stopping at the owner's latest chat message:
- * anything before it is closed by the owner-request rule (docs/owner-requests.md). */
-/** Open owner requests from the newest items back to the owner's latest message. Returns undefined when the
- * bounded scan ends before that boundary (or a standing-work thread is longer than it): the caller must then
- * read the full history instead of treating the requests as known. */
-export async function openRequestsFromTail(workforce: Workforce, sessionId: string, kind: ConversationHistory["kind"], signal?: AbortSignal): Promise<OwnerPrompt[] | undefined> {
-  const tail: ConversationItem[] = [];
+/** Keep context collection bounded. The owner catalog must reach the owner-message
+ * boundary (or the end of standing work) before claiming all questions are known. */
+export async function openRequestsFromTail(workforce: Workforce, sessionId: string, kind: ConversationHistory["kind"],
+  signal?: AbortSignal, purpose: "context" | "catalog" = "context"): Promise<OwnerPrompt[] | undefined> {
+  const tail: OwnerPrompt[] = [];
   const answered = new Set<string>();
   let read = 0;
   for await (const item of workforce.agents.items(sessionId, signal, "desc")) {
-    if (++read > 400) return undefined;
+    if (++read > 400 && purpose === "context") return undefined;
     if (item.type === "function_call_output") {
       if (item.status !== "in_progress") answered.add(item.call_id);
       continue;
     }
+    if (item.type !== "function_call" && !(kind === "conversation" && item.type === "message" && item.role === "user")) continue;
     const visible = visibleItem(item, read);
     if (!visible) continue;
-    if (kind === "conversation" && ownerMessage(visible)) break;
-    tail.unshift(visible.type === "function_call" && visible.call_id && answered.has(visible.call_id) ? { ...visible, output: null } : visible);
+    if (ownerMessage(visible)) break;
+    if (isOwnerRequest(visible) && !answered.has(visible.call_id)) tail.push(visible);
   }
-  return openOwnerRequests({ kind, items: tail });
+  return tail.reverse();
 }
 
 export async function conversationHistory(
@@ -576,7 +575,7 @@ export async function managedConversationRequest(request: Request, path: string[
       const params = new URL(request.url).searchParams;
       if (!params.has("after") && !params.has("limit")) {
         const conversations = await workforce.conversations(owner, request.signal,
-          conversation => catalogRequests(conversation, () => openRequestsFromTail(workforce, conversation.id, conversation.kind, request.signal)));
+          conversation => catalogRequests(conversation, () => openRequestsFromTail(workforce, conversation.id, conversation.kind, request.signal, "catalog")));
         return json({ conversations });
       }
       const page = pageInput.safeParse({ after: params.get("after") ?? undefined, limit: params.get("limit") ?? undefined });
