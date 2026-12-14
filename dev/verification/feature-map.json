@@ -10,7 +10,7 @@
         "public/meeting-mic.js"
       ],
       "evidence": "Owner workspace on Assistant UI: shell, conversations with generative UI allowlist, Work, Team, profiles, Connections and Settings. Verified by dev/verification/owner-app.spec.cjs against the real application, disposable PostgreSQL and the Agents API emulator.",
-      "journey": "Sign-in, home decisions, streamed conversation, rich results, reopen, routines, employee management and settings, team audio with local Silero detection, interruption, automatic quotes from played speech, captions, transcript and return to chat",
+      "journey": "Sign-in, home decisions, streamed conversation, rich results, reopen, routines, employee management and settings, team audio with local Silero detection, interruption, read-only preparation on partial speech, simultaneous speaker and reference choice, pending colleague results, audio-timed captions, live transcript and return to chat",
       "roots": [
         "src/presentation/"
       ]

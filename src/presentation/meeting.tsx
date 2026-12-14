@@ -31,13 +31,14 @@ function LiveText({ state, history }: { state: CallState; history: boolean }) {
   const panel = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const { captions, owner, started } = state;
-  const current = owner ? { name: "You", text: owner, self: true } :
+  const current = owner ? { name: "You", text: owner, self: true, interrupted: false } :
     state.talking === "owner" ? undefined : captions.at(-1);
   useEffect(() => {
     const node = panel.current;
     if (node && (!history || follow.current)) node.scrollTop = history || owner ? node.scrollHeight : 0;
   }, [captions, owner, history]);
 
+  const elapsed = (at: number) => duration(Math.max(0, Math.floor((at - (started ?? at)) / 1000)));
   return <div ref={panel} tabIndex={0} className={history ? "call-text history" : "call-text"}
     aria-label={history ? "Meeting transcript" : "Live captions"} role={history ? "log" : "region"}
     aria-live="polite" onScroll={e => {
@@ -45,10 +46,10 @@ function LiveText({ state, history }: { state: CallState; history: boolean }) {
       follow.current = node.scrollHeight - node.scrollTop - node.clientHeight < 12;
     }}>
     {history ? <>
-      {captions.map((c, i) => <div key={i}><time className="tnum">{duration(Math.floor((c.at - (started ?? c.at)) / 1000))}</time>
-        <b>{c.name}</b> {c.self ? c.text : <Markdown text={c.text} />}</div>)}
-      {owner && <p><b>You</b> {owner}</p>}
-    </> : current && <div><b>{current.name}</b>{current.self ? current.text : <Markdown text={current.text} />}</div>}
+      {captions.map((c, i) => <div key={i}><time className="tnum">{elapsed(c.at)}</time>
+        <b>{c.name}</b> {c.interrupted ? <em>Interrupted mid-phrase</em> : c.self ? c.text : <Markdown text={c.text} />}</div>)}
+      {owner && <p>{state.ownerAt && <time className="tnum">{elapsed(state.ownerAt)}</time>}<b>You</b> {owner}</p>}
+    </> : current && <div><b>{current.name}</b>{current.interrupted ? <em>Interrupted mid-phrase</em> : current.self ? current.text : <Markdown text={current.text} />}</div>}
     {!current && !captions.length && <small>{history ? "Your transcript appears here during the call." : "Live captions will appear here."}</small>}
   </div>;
 }
@@ -178,7 +179,8 @@ export function TeamMeeting() {
               {employee ? <EmployeeMark employee={employee} size={76} /> :
                 <span className="call-owner"><UserRound size={32} /></span>}
               <strong>{person.name}</strong>
-              <small>{person.role}</small>
+              {!speaking && !ended && state?.working?.includes(person.id)
+                ? <span className="call-working">Working…</span> : <small>{person.role}</small>}
             </li>;
           })}
         </ul>

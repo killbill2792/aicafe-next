@@ -3,13 +3,15 @@ import type { ConversationSummary, EmployeeSummary } from "../application/worksp
 import {
   applyConversationEvent, conversationEndpoint, matchingNativeInput, quotedInput, readConversationEvents, submitConversationInput,
 } from "./managed-conversation-adapter";
-import { MeetingAudio, meetingTransport } from "./meeting-audio";
+import { MeetingAudio, meetingTransport, speechPhrases } from "./meeting-audio";
 import type { AuthorizedFetch, WorkspaceData } from "./workspace-data";
 
 type Participant = Pick<EmployeeSummary, "id" | "name" | "role">;
-export type Caption = { self: boolean; name: string; text: string; at: number };
+export type Caption = { self: boolean; name: string; text: string; at: number; interrupted?: boolean };
 export type CallState = {
   captions: Caption[];
+  working?: string[];
+  ownerAt?: number;
   talking?: string;
   started?: number;
   ends?: number;
@@ -35,14 +37,13 @@ export function playablePrefix(text: string, complete: boolean, previous: string
     throw new Error("The spoken answer was revised. Check the original chat.");
   }
   if (complete) return text;
-  const segments = new Intl.Segmenter(undefined, { granularity: "sentence" }).segment(text.slice(previous.length));
-  const last = segments.containing(text.length - previous.length - 1);
-  return previous + text.slice(previous.length, previous.length + (last?.index ?? 0));
+  const phrases = [...speechPhrases(text.slice(previous.length))];
+  return previous + phrases.slice(0, -1).join("");
 }
 
 type Heard = { speaker: string; name: string; audience: string[]; text: string };
 
-export function handoffQuotes(heard: Heard[], employee: string, team: Participant[]) {
+export function handoffQuotes(heard: Heard[], employee: string, team: Participant[], reference?: string | null) {
   // Use each active speaker's most recent contribution in this call.
   // A newcomer never receives statements made before they joined.
   const recent = new Map<string, string>();
@@ -50,6 +51,10 @@ export function handoffQuotes(heard: Heard[], employee: string, team: Participan
     if (!entry.audience.includes(employee) || !team.some(p => p.id === entry.speaker)) continue;
     recent.delete(entry.speaker);
     recent.set(entry.speaker, entry.name + " — " + entry.text);
+  }
+  if (reference !== undefined) {
+    const quote = reference && reference !== employee && recent.get(reference);
+    return quote ? [quote] : [];
   }
   if (Array.from(recent.keys()).at(-1) === employee) return [];
   recent.delete(employee);
@@ -89,12 +94,31 @@ export function meetingReply(history: ConversationHistory, known: Set<string>, c
   const ended = history.latestTurn?.id === turn && history.latestTurn.status === "completed";
   const pending = outgoing.some(sent => !["rejected", "replied"].includes(sent.status) &&
     !peers.some(peer => peer.replyTo === sent.messageId));
-  return { replies, waiting, done: waiting || (!pending && (ended || history.status === "idle")) };
+  // When already subscribed, the native echo can precede turn.in_progress.
+  // The prior idle snapshot cannot close the newly received owner turn.
+  const idle = history.status === "idle" && (history.latestTurn?.id === turn || replies.some(r => r.complete));
+  return { replies, waiting, done: waiting || (!pending && (ended || idle)) };
 }
+
+type Selection = { floor: string; participants?: Participant[]; reference?: string | null };
+type Connection = { events: ReturnType<typeof readConversationEvents>; snapshot: ConversationHistory };
+type Preparation = {
+  text: string;
+  controller: AbortController;
+  result: Promise<Selection | undefined>;
+  read?: { thread: Promise<string>; connection: Promise<Connection | undefined> };
+};
 
 export class MeetingCall {
   private lifetime = new AbortController();
-  private turn = new AbortController();
+  private choosing?: AbortController;
+  private preparation?: Preparation;
+  private requests = new Map<string, AbortController>();
+  private working = new Set<string>();
+  private output?: AbortController;
+  private waiting = new Map<AbortController, () => void>();
+  private ownerAt?: number;
+  private playingCaption?: { token: object; caption: Caption };
   private post;
   private audio;
   private mic?: MediaStream;
@@ -118,8 +142,10 @@ export class MeetingCall {
   private expires = 0;
   private expiryReason = "Meeting time expired.";
 
-  private caption(name: string, text: string, self = false) {
-    this.captions = [...this.captions, { name, self, text, at: Date.now() }];
+  private caption(name: string, text: string, token?: object) {
+    const caption = { name, self: !token, text, at: !token ? this.ownerAt ?? Date.now() : Date.now() };
+    if (token) this.playingCaption = { token, caption };
+    this.captions = [...this.captions, caption];
     this.update({ captions: this.captions });
   }
 
@@ -184,17 +210,28 @@ export class MeetingCall {
       const assets = new URL("/meeting-vad/", location.origin).href;
       // Silero resamples its own branch to 16 kHz. Only the original
       // continuous 24 kHz branch goes to .wave, including speech onset.
+      let quietFrames = 0;
       this.detector = await MicVAD.new({
         model: "v6", processorType: "AudioWorklet", audioContext: this.audio.context,
         getStream: async () => stream, pauseStream: async () => {}, resumeStream: async () => stream,
         baseAssetPath: assets, onnxWASMBasePath: assets,
         ortConfig: ort => { ort.env.wasm.numThreads = 1; },
-        minSpeechMs: 96, redemptionMs: 608,
+        minSpeechMs: 96, redemptionMs: 448,
+        // Start a read-only choice during Silero's existing end pause.
+        // .wave has no stability bit. Only exact final text can reuse it.
+        negativeSpeechThreshold: 0.25,
+        onFrameProcessed: ({ isSpeech }) => {
+          if (!this.speaking) return;
+          quietFrames = isSpeech < 0.25 ? quietFrames + 1 : 0;
+          if (quietFrames >= 6 && !this.preparation && !this.commits) this.prepare();
+        },
         onSpeechRealStart: () => {
           if (this.muted || this.socket?.readyState !== WebSocket.OPEN || !this.live()) return;
           this.speaking = true;
+          quietFrames = 0;
           this.interrupt();
-          this.update({ talking: "owner", partial: true, speaker: undefined, error: undefined });
+          this.ownerAt ??= Date.now();
+          this.update({ talking: "owner", ownerAt: this.ownerAt, partial: true, speaker: undefined, error: undefined });
         },
         onSpeechEnd: () => this.commit(),
       });
@@ -254,14 +291,20 @@ export class MeetingCall {
         if (this.commits) this.commits--;
       }
       const text = [...this.segments.values()].filter(Boolean).join(" ");
+      // With a warm thread we can start the native read while speech
+      // is still arriving. A prediction cannot post an employee message.
+      if (this.speaking && this.threads.size && event.type === "conversation.item.input_audio_transcription.delta")
+        this.prepare();
       this.update({ owner: [this.pending, text].filter(Boolean).join(" ") });
       if (!this.speaking && !this.commits && [...this.segments.keys()].every(key => this.seen.has(key))) {
         this.segments.clear();
         if (text) void this.respond(text);
+        else this.releaseSpeaker();
       }
     };
     socket.onclose = () => {
       if (signal.aborted || this.socket !== socket) return;
+      for (const request of this.requests.values()) request.abort();
       this.interrupt();
       this.discardSpeech();
       if (!reconnect) return this.fail("Disconnected. Check your conversation before rejoining.");
@@ -275,12 +318,15 @@ export class MeetingCall {
     // synchronously, even when the recognizer has sent zero deltas.
     if (!this.speaking || this.muted || this.socket?.readyState !== WebSocket.OPEN || !this.live()) return;
     this.speaking = false;
+    this.prepare();
     this.commits++;
     this.socket.send(JSON.stringify({ type: "input_audio_buffer.commit" }));
     this.update({ talking: undefined, partial: false });
   }
 
   private discardSpeech() {
+    this.cancelPreparation();
+    this.ownerAt = undefined;
     void this.detector?.pause();
     this.speaking = false;
     this.commits = 0;
@@ -290,56 +336,149 @@ export class MeetingCall {
   }
 
   toggleContext() {
+    this.cancelPreparation();
     this.skipContext = !this.skipContext;
     this.update({ skipContext: this.skipContext });
   }
 
   private pending = "";
+
+  private select(text: string, signal: AbortSignal): Promise<Selection> {
+    const recent = new Map<string, string>();
+    if (!this.skipContext) for (const entry of this.heard) {
+      recent.delete(entry.speaker);
+      recent.set(entry.speaker, entry.text);
+    }
+    return this.post({ operation: "floor", previous: this.previous, text,
+      contributions: Array.from(recent, ([speaker, text]) => ({ speaker, text })),
+    }, signal).then(response => response.json());
+  }
+
+  private prepare() {
+    if (this.preparation || this.commits || this.muted || !this.live()) return;
+    const text = [this.pending, ...this.segments.values()].filter(Boolean).join(" ").trim();
+    if (!text || text === this.pending) return;
+    const controller = new AbortController();
+    const prepared: Preparation = { text, controller, result: this.select(text, controller.signal).catch(() => undefined) };
+    this.preparation = prepared;
+    void prepared.result.then(choice => {
+      if (!choice || controller.signal.aborted || !choice.participants?.some(p => p.id === choice.floor)) return;
+      const thread = this.threads.get(choice.floor);
+      if (thread) prepared.read = { thread, connection: thread.then(id =>
+        this.openConversation(id, controller.signal)).catch(() => undefined) };
+    });
+  }
+
+  // The normal authorized event stream starts with the native snapshot.
+  // Use its IDs for echo matching and keep this same reader for the reply.
+  private async openConversation(id: string, signal: AbortSignal): Promise<Connection> {
+    signal.throwIfAborted();
+    const response = await this.fetch(conversationEndpoint(id) + "/events", { signal });
+    if ([401, 403].includes(response.status)) this.fail("Workspace access changed.");
+    const events = readConversationEvents(response);
+    const { value: first } = await events.next();
+    if (first?.type === "aicafe.stream.access_revoked") this.fail("Workspace access changed.");
+    if (first?.type !== "aicafe.session.snapshot") {
+      await events.return(undefined);
+      throw new Error("Cannot confirm conversation history.");
+    }
+    return { events, snapshot: first.history };
+  }
+
+  private cancelPreparation() {
+    this.preparation?.controller.abort();
+    this.preparation = undefined;
+  }
+
+  // One microphone floor for all employees. A pending investigation has
+  // no claim to the floor until its authorized stream has words to say.
+  private releaseSpeaker(request?: AbortController) {
+    if (request && this.output === request) this.output = undefined;
+    if (this.output || this.speaking || this.commits || this.pending || this.choosing || this.lifetime.signal.aborted) return;
+    const next = this.waiting.keys().next().value;
+    if (next) {
+      this.output = next;
+      this.waiting.get(next)!();
+    }
+  }
+
+  private takeFloor(request: AbortController) {
+    request.signal.throwIfAborted();
+    if (this.output === request) return;
+    return new Promise<void>(resolve => {
+      const done = () => {
+        this.waiting.delete(request);
+        request.signal.removeEventListener("abort", done);
+        resolve();
+      };
+      this.waiting.set(request, done);
+      request.signal.addEventListener("abort", done);
+      this.releaseSpeaker();
+    });
+  }
+
   private async respond(segment: string) {
-    this.interrupt();
-    const { signal } = this.turn = new AbortController();
+    const request = new AbortController();
+    const { signal } = this.choosing = request;
     const text = this.pending = [this.pending, segment].filter(Boolean).join(" ");
     this.update({ owner: text, speaker: undefined, status: "Listening" });
+    let employee: string | undefined;
+    let initial: Connection | undefined;
+    const prepared = this.preparation;
+    this.preparation = undefined;
+    const reader = new AbortController();
+    const discard = () => prepared?.controller.abort();
+    signal.addEventListener("abort", discard, { once: true });
     try {
-      const last = this.heard.at(-1);
-      const { floor, participants } = await (await this.post({
-        operation: "floor", previous: this.previous, text,
-        previousReply: !this.skipContext && last?.speaker === this.previous ? last?.text : undefined,
-      }, signal)).json();
+      // Never wait for a stale prediction. A changed final gets its
+      // own decision and can reuse only a read of the exact same thread.
+      const early = prepared?.text === text ? await prepared.result : undefined;
+      signal.throwIfAborted();
+      const { floor, participants, reference } = early ?? await this.select(text, signal);
       signal.throwIfAborted();
       if (participants) this.update({ team: participants });
       if (floor === "hold") return;
+      this.caption("You", text);
+      this.pending = "";
+      this.ownerAt = undefined;
+      this.update({ owner: undefined, ownerAt: undefined });
       if (floor === "quiet" || floor === "clarify") {
-        this.caption("You", text, true);
-        this.pending = "";
-        this.update({ status: "Listening", owner: undefined,
+        // Silence also applies to answers still in flight. This closes
+        // meeting delivery only. The chat owns any accepted work.
+        if (floor === "quiet") for (const pending of this.requests.values()) pending.abort();
+        this.update({ status: "Listening",
           error: floor === "clarify" ? "Who did you mean? Say their name and repeat your request." : undefined });
         return;
       }
-      if (!this.live()) return;
-      this.update({ speaker: floor, status: "Sending…", thread: undefined });
-      const quotes = this.skipContext ? [] : handoffQuotes(this.heard, floor, participants);
-      const quote = await this.audio.handoff(floor, quotes, text, signal);
-      signal.throwIfAborted();
-      if (!this.live()) return;
+      if (!this.live() || !participants?.some(p => p.id === floor)) throw new Error("Participant unavailable.");
       this.previous = floor;
-      this.caption("You", text, true);
-      this.pending = "";
+      const quote = !this.skipContext && handoffQuotes(this.heard, floor, participants, reference).at(-1);
       const message = quote ? quotedInput(quote, text) : text;
       this.skipContext = false;
-      this.update({ skipContext: false, owner: undefined });
+      this.choosing = undefined;
+      // Supersede only this employee's earlier read. Accepted work is
+      // owned by the same chat service, even after interruption or End.
+      employee = floor;
+      this.requests.get(floor)?.abort();
+      this.requests.set(floor, request);
+      this.working.delete(floor);
+      this.update({ speaker: floor, status: "Sending…", thread: undefined, skipContext: false, working: [...this.working] });
+      this.releaseSpeaker();
       const content: ConversationInput["content"] = [{ type: "input_text", text: message }];
       const previous = this.threads.get(floor);
       const known = new Set<string>();
+      const read = prepared?.read;
+      if (!read || read.thread !== previous) discard();
       // Keep rapid follow-ups in microphone order per employee. Only wait for
       // the POST acknowledgement, never for the employee's work to finish.
       const thread = previous ? previous.then(async id => {
         this.lifetime.signal.throwIfAborted();
         const endpoint = conversationEndpoint(id);
-        const saved = await this.fetch(endpoint, { signal: this.lifetime.signal });
-        if (saved.status === 401 || saved.status === 403) this.fail("Workspace access changed.");
-        if (!saved.ok) throw new Error("Conversation unavailable.");
-        for (const item of (await saved.json() as ConversationHistory).items) known.add(item.id);
+        // The accepted owner's input remains ordered even if a later
+        // question supersedes its audio before this request is acknowledged.
+        initial = (read?.thread === previous ? await read.connection : undefined)
+          ?? await this.openConversation(id, AbortSignal.any([this.lifetime.signal, reader.signal]));
+        for (const item of initial.snapshot.items) known.add(item.id);
         this.lifetime.signal.throwIfAborted();
         if (!this.live()) throw new Error("Call ended.");
         await submitConversationInput(this.fetch, endpoint, content, sessionStorage);
@@ -353,15 +492,29 @@ export class MeetingCall {
       });
       const id = await thread;
       signal.throwIfAborted();
-      this.update({ status: "Working…", thread: id });
-      const events = conversationEndpoint(id) + "/events";
+      this.working.add(floor);
+      this.update({ working: [...this.working] });
+      signal.addEventListener("abort", () => reader.abort(), { once: true });
+      if (!this.output && !this.speaking && !this.choosing && this.previous === floor)
+        this.update({ status: "Working…", thread: id });
+
       let history: ConversationHistory = { items: [], artifacts: [], status: "idle" };
       const spoken = new Map<string, string>();
       const heard = new Map<string, Heard>();
+      let playback = Promise.resolve();
+      let sequence = 0;
       while (!signal.aborted) {
-        const response = await this.fetch(events, { signal });
-        if (response.status === 401 || response.status === 403) return this.fail("Workspace access changed.");
-        for await (const event of readConversationEvents(response)) {
+        const connection = initial ?? await this.openConversation(id, signal);
+        initial = undefined;
+        const receive = async function* () {
+          try {
+            yield { type: "aicafe.session.snapshot" as const, history: connection.snapshot };
+            yield* connection.events;
+          } finally {
+            await connection.events.return(undefined);
+          }
+        };
+        for await (const event of receive()) {
           signal.throwIfAborted();
           if (event.type === "aicafe.stream.access_revoked") return this.fail("Workspace access changed.");
           if (event.type === "aicafe.stream.interrupted" || event.type === "error") break;
@@ -370,9 +523,7 @@ export class MeetingCall {
 
           if (history.status === "failed" || history.status === "budget_reached" ||
             history.latestTurn?.status === "failed" || history.latestTurn?.status === "cancelled") {
-            this.interrupt();
-            this.update({ status: "Check the conversation for details." });
-            return;
+            throw new Error("Check the conversation for details.");
           }
           if (!answer) continue;
           for (const reply of answer.replies) {
@@ -386,45 +537,80 @@ export class MeetingCall {
             const prefix = playablePrefix(reply.text, reply.complete, prior);
             const next = prefix.slice(prior.length);
             if (!next.trim()) continue;
-            if (!spoken.size) this.update({ status: "Preparing audio…" });
             spoken.set(reply.id, prefix);
-            await this.audio.speak(speaker, next, signal, phrase => {
-              if (!this.live() || signal.aborted) return;
-              if (!phrase) return this.update({ talking: undefined, status: "Preparing audio…" });
-              this.previous = speaker;
-              this.caption(person.name, phrase);
-              this.update({ status: "Speaking", talking: speaker, speaker });
-            }, phrase => {
-              if (!this.live() || signal.aborted) return;
-              let entry = heard.get(reply.id);
-              if (!entry) {
-                entry = { speaker, name: person.name, audience: participants.map((p: Participant) => p.id), text: "" };
-                heard.set(reply.id, entry);
-                this.heard.push(entry);
-                this.update({ hasContext: true });
-              }
-              entry.text = [entry.text, phrase].filter(Boolean).join(" ");
+            // Reading native events never waits on synthesis. Queue
+            // phrases in order and release the floor across work gaps.
+            const position = ++sequence;
+            playback = playback.then(async () => {
+              await this.takeFloor(request);
+              signal.throwIfAborted();
+              if (!this.live()) return;
+              if (!this.playingCaption) this.update({ speaker, status: "Preparing audio…", thread: id });
+              await this.audio.speak(speaker, next, signal, (phrase, token) => {
+                if (!this.live() || signal.aborted) return;
+                if (!phrase) return this.update({ talking: undefined, status: "Preparing audio…" });
+                this.previous = speaker;
+                this.caption(person.name, phrase, token);
+                this.update({ status: "Speaking", talking: speaker, speaker });
+              }, (phrase, token) => {
+                if (!this.live() || signal.aborted) return;
+                if (this.playingCaption?.token === token) this.playingCaption = undefined;
+                let entry = heard.get(reply.id);
+                if (!entry) {
+                  entry = { speaker, name: person.name, audience: participants.map(p => p.id), text: "" };
+                  heard.set(reply.id, entry);
+                  this.heard.push(entry);
+                  this.update({ hasContext: true });
+                }
+                entry.text = [entry.text, phrase].filter(Boolean).join(" ");
+              });
+              if (position === sequence) void this.audio.drain(signal).then(() => {
+                if (position !== sequence || signal.aborted) return;
+                this.releaseSpeaker(request);
+                if (!this.output) this.update({ status: "Listening", talking: undefined, speaker: undefined });
+              });
+            }).catch(() => {
+              if (!signal.aborted) this.turnError(request);
             });
-            signal.throwIfAborted();
           }
           if (!answer.done) continue;
-          await this.audio.drain(signal);
+          await playback;
           signal.throwIfAborted();
-          this.update({ status: answer.waiting ? "Your response is needed in chat." : spoken.size ? "Listening" : "See the result in chat." });
+          if (this.output === request) await this.audio.drain(signal);
+          if (!signal.aborted && !this.output && !this.speaking && !this.choosing && (answer.waiting || !spoken.size))
+            this.update({ status: answer.waiting ? "Your response is needed in chat." : "See the result in chat." });
           return;
         }
         // Reattach only the read stream, never resubmit on a disconnect.
         await new Promise(resolve => setTimeout(resolve, 500));
       }
     } catch {
-      if (!signal.aborted) {
-        this.interrupt();
-        this.pending = "";
-        this.update({ status: "Listening", error: "Couldn’t finish this turn. Check chat before repeating the request." });
-      }
+      if (!signal.aborted) this.turnError(request);
     } finally {
-      if (!this.lifetime.signal.aborted) void this.workspace.refreshCatalog();
+      discard();
+      reader.abort();
+      if (initial) void initial.events.return(undefined);
+      if (this.choosing === request) this.choosing = undefined;
+      if (employee && this.requests.get(employee) === request) {
+        this.requests.delete(employee);
+        this.working.delete(employee);
+        this.update({ working: [...this.working] });
+      }
+      this.releaseSpeaker(request);
+      if (employee && !this.lifetime.signal.aborted) void this.workspace.refreshCatalog();
     }
+  }
+
+  private turnError(request: AbortController) {
+    if (this.choosing === request) {
+      this.pending = "";
+      this.ownerAt = undefined;
+      this.update({ owner: undefined });
+    }
+    if (this.output === request) this.interrupt();
+    else request.abort();
+    this.update({ ...(!this.output && !this.speaking && { status: "Listening" }),
+      error: "Couldn’t finish this turn. Check chat before repeating the request." });
   }
 
   mute() {
@@ -433,6 +619,7 @@ export class MeetingCall {
     if (this.muted) {
       if (this.speaking) this.update({ talking: undefined });
       this.discardSpeech();
+      this.releaseSpeaker();
       if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify({ type: "input_audio_buffer.clear" }));
     } else if (this.socket?.readyState === WebSocket.OPEN) {
       void this.detector?.start().catch(() => this.fail("Microphone unavailable."));
@@ -441,9 +628,20 @@ export class MeetingCall {
   }
 
   interrupt() {
-    this.turn.abort();
+    this.cancelPreparation();
+    this.choosing?.abort();
+    this.choosing = undefined;
+    this.output?.abort();
+    this.output = undefined;
+    const current = this.playingCaption;
+    if (current) {
+      this.playingCaption = undefined;
+      this.captions = this.captions.map(c => c === current.caption ? { ...c, text: "", interrupted: true } : c);
+      this.update({ captions: this.captions });
+    }
     this.audio.stop();
-    if (!this.lifetime.signal.aborted) this.update({ status: "Listening", talking: undefined });
+    if (!this.lifetime.signal.aborted) this.update({ status: "Listening", talking: undefined, speaker: undefined });
+    this.releaseSpeaker();
   }
 
   private fail(error: string) {
@@ -455,12 +653,15 @@ export class MeetingCall {
   close() {
     if (this.lifetime.signal.aborted) return;
     this.lifetime.abort();
+    for (const request of this.requests.values()) request.abort();
+    this.requests.clear();
+    this.working.clear();
     this.heard = [];
     window.clearTimeout(this.expiry);
     window.clearTimeout(this.renewal);
     this.release();
     this.interrupt();
-    this.socket?.close();
+    this.socket?.close(1000);
     void this.detector?.destroy();
     this.mic?.getTracks().forEach(track => track.stop());
     this.audio.close();

@@ -40,7 +40,7 @@ it("rejects unauthenticated, staff, inactive participants and unavailable speech
   expect((await request(body, { authorization: "" })).status).toBe(401);
   membership.authorize.mockResolvedValueOnce("forbidden");
   expect((await request(body)).status).toBe(403);
-  expect((await request({ operation: "voice", employee: paused.id })).status).toBe(403);
+  expect((await request({ operation: "speak", text: "Hello", employee: paused.id })).status).toBe(403);
   expect((await request({ operation: "speak", text: "x", employee: crypto.randomUUID() })).status).toBe(403);
   vi.stubEnv("NVIDIA_TTS_ENDPOINT", "");
   expect((await request(body)).status).toBe(403);
@@ -108,12 +108,16 @@ it("returns an uncertain addressee to the owner without assigning anyone", async
   expect(await response.json()).toEqual({ floor: "clarify" });
 });
 
-it("issues a text-only realtime client secret without tool grants", async () => {
-  provider.mockResolvedValueOnce(Response.json({ value: "ek_test", session: { private: "secret" } }));
-  expect(await (await request({ operation: "voice", employee: active.id })).json()).toEqual({ value: "ek_test" });
-  const { session } = JSON.parse(String(provider.mock.calls[0][1]?.body));
-  expect(session.output_modalities).toEqual(["text"]);
-  expect(session.tools).toBeUndefined();
+it("retires the blocking reference socket and omits a revoked source", async () => {
+  expect((await request({ operation: "voice", employee: active.id })).status).toBe(400);
+  const peer = { ...active, id: crypto.randomUUID(), name: "Sage" };
+  employees.mockResolvedValueOnce([active, peer]).mockResolvedValueOnce([active]);
+  provider.mockResolvedValueOnce(Response.json({ answers: [
+    { type: "choice", choice: "Rio (1)" }, { type: "choice", choice: "Sage (2)" },
+  ] }));
+  const response = await request({ operation: "floor", text: "Rio?",
+    contributions: [{ speaker: peer.id, text: "One." }, { speaker: active.id, text: "Two." }] });
+  expect(await response.json()).toMatchObject({ floor: active.id, reference: null });
 });
 
 it("orders every audio chunk with employee revocation and cancels the upstream reader", async () => {
@@ -141,4 +145,19 @@ it("requires a live owner call before issuing credentials and rechecks it before
     return Response.json({ value: "unused" });
   });
   expect((await request({ operation: "listen" })).status).toBe(410);
+});
+
+it("selects an earlier speaker reference in the same decision without copying generated text", async () => {
+  const peer = { ...active, id: crypto.randomUUID(), name: "Sage" };
+  employees.mockResolvedValueOnce([active, peer]).mockResolvedValueOnce([peer, active]);
+  provider.mockResolvedValueOnce(Response.json({ answers: [
+    { type: "choice", choice: "Rio (1)" }, { type: "choice", choice: "Sage (2)" },
+  ] }));
+  const res = await request({ operation: "floor", text: "Rio, what about Sage's estimate?",
+    contributions: [{ speaker: peer.id, text: "Five." }, { speaker: active.id, text: "Six." }] });
+  expect(await res.json()).toMatchObject({ floor: active.id, reference: peer.id });
+  expect(provider).toHaveBeenCalledTimes(1);
+  const sent = JSON.parse(String(provider.mock.calls[0][1]?.body));
+  expect(sent.questions).toHaveLength(2);
+  expect(JSON.stringify(sent)).not.toContain(peer.id);
 });

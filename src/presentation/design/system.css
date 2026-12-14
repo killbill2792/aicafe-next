@@ -841,7 +841,8 @@ fieldset.plain:disabled{opacity:.6}
 .meeting-roster:has(li:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
 .meeting-roster strong,.meeting-roster small{max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .meeting-roster strong{margin-top:7px;font-weight:600}
-.meeting-roster small{color:var(--fg-2);font-size:13px}
+.meeting-roster small,.call-working{color:var(--fg-2);font-size:13px}
+.call-working{color:var(--accent)}
 .meeting-roster li[aria-current=true]{background:var(--accent-soft);border-color:var(--accent)}
 .call-wave{position:absolute;right:10px;top:10px;display:grid;place-items:center;color:var(--fg-2)}
 span.call-wave{width:30px;height:30px;background:var(--accent);color:var(--bg);border-radius:50%}
