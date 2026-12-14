@@ -20626,6 +20626,97 @@
       ]
     },
     {
+      "id": "standing-revision-dec14",
+      "title": "Reconcile idle standing work through authenticated lifecycle",
+      "owner": "application",
+      "necessity": "An explicit owner upgrade left an idle assignment stale until a manual call or a new run. Reuse the authorized lifecycle and native receipts on release.",
+      "ownership": "Workforce retains employee authorization and receipt ownership. Native OpenAI sessions, tools and automations remain the execution authority.",
+      "replacementImpact": "Updates the existing path in place. No new service, scheduler, storage schema or model. Reuse the existing provider authority and retire stale settings through the native lifecycle.",
+      "authorization": "Owner authorized reviewed production rollout and migration. Only current owners can refresh their own active employee.",
+      "capabilities": [
+        "managed-execution",
+        "managed-sessions-and-history",
+        "managed-scheduling-and-recovery",
+        "business-mcp",
+        "business-auth-data-storage-sync"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Node 7.71.0 and Managed Agents, checked 2026-12-14",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/",
+          "result": "OpenAI Node 7.71.0 checked Dec 14. SessionUpdateParams.Agent cannot replace instructions. Native creation without input and automation update reuse renewal. Existing Vercel authenticated cron handles revocation and reconciliation. No new timer or paid inference."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Disposable PostgreSQL and SDK transport exercise active eligibility, busy skip, recovery, repeated reconciliation, preserved paused jobs and no input."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "3e7a2baf6326169fa970cb8647128c589e6b5b3dbdc49ddbc776c0956906c113",
+          "after": "4a7eaa0a62e6da19d8be14f8e4ae01fdfcb9ef6508d81a5c39d895c60170f736"
+        },
+        {
+          "id": "artifact:src/application/managed-lifecycle.ts",
+          "before": "65378f5d6aefbe7514de6a2d22a4cd49337f7e0017289b2cda8a4a520e59322c",
+          "after": "e1487dce91a43a0bf3f1df1ed9dc7340e2f8c62553f19471d5022cb71af3668d"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "f5cf50d17717f5e38a6f0b8831554b6d130729acb79f777d3522a11bb64650e6",
+          "after": "c027c363459ba3a822b09e4004911a57bf80429008ffd7cd1726b658c5281e31"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "c9ae627cca6bdb3c22da4f32232d5b91e6f68d0d84cd0a3493bdbbcfe391a2fd",
+          "after": "53b430c798e31dba47e215bf1eaea9c2a32a8f6754314c0f20d5053243b35c90"
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "338cf32f3e92424f471522a2a2ad5463d61c5875573e1cd18e3598b0d443edb6",
+          "after": "26986a0e9c1e0f3dc4a1616ac03a5e34567d1879035ea8b24c41f53ecc428e8d"
+        },
+        {
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "4d1a7edd23942a246df84f900d3712431bf9eefa2d1cb70f0f62d00ed3b245a3",
+          "after": "e2c1197c6ea1d4a7c61771ea50bfaacac57e0f284ff52fbc860a3642ab54313f"
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "c5aa3ea41b6833e7497b8aed1a7ccbc192d8743ead6c8785849ca7d0130fb7b3",
+          "after": "3246caef8c2bef2cd445e3fbc2fb633e100b99e5e3b69a42dd23f58ca4ae7e2c"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "bc4a65ecdec0213248fa47838004ad4fc768c05213897506637f2199413cc74f",
+          "after": "0ebe7e3ab7f6eb89ad644137184dda481165d243213e816263fd96793ed118aa"
+        },
+        {
+          "id": "runtime-env:application:CAFE_BUSINESS_ID",
+          "before": null,
+          "after": "11dbfc788a09839009e39b56785ac7fc318c706cfd16bef1ed2f2506903a719b"
+        },
+        {
+          "id": "runtime-env:application:VERCEL_ENV",
+          "before": null,
+          "after": "aca6d34464fd7e8d52bdfa6532fb8c07dac3285b24d37514eb039383420c287c"
+        },
+        {
+          "id": "runtime-env:application:VERCEL_GIT_COMMIT_REF",
+          "before": null,
+          "after": "6845ec500f9811b0567f0e0a324658b30ca0977e24deb5abb111e329e4c0164a"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "51ed6a6fcc9042aebce652ab8cc39557614b467c4b84133feb174bbae3eadddc",
+          "after": "4331fdcf3dbd0a1bddfdb89d622004f6a82bdfcaa60bfc2cb75c56a57c6c9db1"
+        }
+      ]
+    },
+    {
       "id": "team-meeting-audio-dec13",
       "title": "Audio for the existing employee conversations",
       "owner": "application",

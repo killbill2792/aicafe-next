@@ -643,10 +643,31 @@ export class Workforce {
   }
 
   // Exclude timestamped working context. The same release must be a no-op.
+  // Deployment-local hint only. A cold instance rechecks native metadata. A
+  // new assignment or authority revision always misses, including reactivation.
+  private readonly checkedStanding = new Map<string, string>();
+
+  async reconcileStandingRevisions(businessId: string) {
+    if (!this.nativeLearning) return true;
+    const assignments = await this.store.standingAssignments(businessId);
+    const active = new Set(assignments.map(a => a.id));
+    for (const id of this.checkedStanding.keys()) if (!active.has(id)) this.checkedStanding.delete(id);
+    let settled = true;
+    for (const a of assignments) {
+      if (this.checkedStanding.get(a.id) === a.work_session_id + ":" + a.row_version) continue;
+      try {
+        const owner = { businessId: a.business_id, userId: a.authorized_by };
+        if (!await this.renewStandingWork(a.work_session_id, { owner, employeeId: a.id })) settled = false;
+      } catch {
+        // Do not starve other employees if a transfer needs another cron delivery.
+        settled = false;
+      }
+    }
+    return settled;
+  }
+
   private workRevision(instructions: string) {
-    const work = { kind: "work" };
-    return this.digest(JSON.stringify([instructions, standingRoutines,
-      routineFunctions(work), emailFunctions(work), promptUserTool]));
+    return this.digest(JSON.stringify([instructions, standingRoutines, this.agents.standingConfiguration()]));
   }
 
   private async sessionInstructions(employee: Pick<Employee, "name" | "role" | "objectives">) {
@@ -1113,8 +1134,11 @@ export class Workforce {
     const employee = await this.withOwnerRead(owner, connection => this.store.employee(owner, employee_id, connection));
     if (!employee || !ready(employee) || employee.state !== "active" || !employee.autonomous) return true;
     this.verifyNativeSession(owner, employee, session);
-    if (upgrade && (employee.work_session_id !== sessionId ||
-        session.metadata.aicafe_work_revision === this.workRevision(await this.sessionInstructions(employee)))) return true;
+    if (upgrade && employee.work_session_id !== sessionId) return true;
+    if (upgrade && session.metadata.aicafe_work_revision === this.workRevision(await this.sessionInstructions(employee))) {
+      this.checkedStanding.set(employee_id, sessionId + ":" + employee.row_version);
+      return true;
+    }
     const request: WorkRequest = { businessId: owner.businessId, kind: "work", requesterId: owner.userId,
       id: starterId(owner, "standing-renewal:" + employee.id + ":" + session.id) };
     if (employee.work_session_id !== session.id) {
