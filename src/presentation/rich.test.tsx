@@ -77,3 +77,9 @@ it("shows a routine request as one compact card: its name, its schedule in words
   expect(added).toContain("Routine added · Monday oat milk check");
   expect(added).not.toContain("Add routine");
 });
+
+it("keeps owner actions, message receipts and generated answers out of the activity group", () => {
+  for (const name of ["prompt_user", "request_routine", "send_email", "message_coworker", "present", "render_spec", "render_chart", "show_widget", "document_draft", "create_image"] as const) {
+    expect(generativeToolkit[name]?.display, name).toBe("standalone");
+  }
+});

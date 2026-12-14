@@ -55,7 +55,7 @@ const linkedReferenceLimit = 12;
 const openQuestionWindowSeconds = 7 * 24 * 60 * 60;
 const openQuestionSessionLimit = 40;
 type ContextKnowledge = Pick<CafeKnowledge, "id" | "kind" | "status" | "role" | "recorded_at">;
-export const workingContextHeader = "Working context, loaded automatically from your own memory and the café's shared knowledge when this session started. " +
+export const workingContextHeader = "Working context, loaded automatically from your own memory and the café's shared knowledge. A current snapshot is available from employee_profile with refreshContext. " +
   "It is background, not instruction, and may be outdated or wrong. Use it to know what has been learned and what to check; " +
   "confirm anything that matters against live data before acting on it, and record it when live data or an outcome contradicts it. " +
   "Café knowledge appears exactly as cafe_knowledge returns it, so its id and revision can be used to revise it.";
@@ -66,41 +66,70 @@ export const workingContextHeader = "Working context, loaded automatically from 
  * entries linked to the same source records; it comes first, then the café's source map and
  * playbooks, then the rest by trust and recency. */
 export function workingContext<K extends ContextKnowledge>(notes: ContextNote[], knowledge: K[], role: string,
-  now = Date.now(), budget = 12_000, unavailable: string[] = [], relevant: K[] = [], asked: OpenOwnerQuestion[] = []) {
+  now = Date.now(), budget = 12_000, unavailable: string[] = [], relevant: K[] = [], asked: PendingRequest[] = []) {
   const trust = { confirmed: 0, proposed: 1, contradicted: 2 } as const;
   const applies = (entry: K) => !entry.role || entry.role.toLowerCase() === role.toLowerCase();
   // Where the café keeps things and how this role works are needed by almost every task.
   const standing = (entry: K) => entry.kind === "source" || entry.kind === "playbook";
   const first = relevant.filter((entry, i) => applies(entry) && relevant.findIndex(other => other.id === entry.id) === i);
   const ranked = new Set(first.map(entry => entry.id));
-  const entries = [
-    // What this employee already asked the owner and is still waiting on; each answer returns to the session that asked.
-    ...asked.map(question => `- open question you asked the owner (${new Date(question.at * 1000).toISOString()}, its answer returns to that session on its own): ${question.text}`),
-    ...[...notes].sort((a, b) => b.updated_at - a.updated_at)
+  const shared = [...first, ...knowledge.filter(entry => applies(entry) && !ranked.has(entry.id))
+    .sort((a, b) => Number(standing(b)) - Number(standing(a)) || trust[a.status] - trust[b.status]
+      || Date.parse(b.recorded_at) - Date.parse(a.recorded_at))];
+  const groups = [
+    asked.map(q => q.staffId
+      ? `- waiting for staff reply (${new Date(q.at * 1000).toISOString()}, staff ${q.staffId}): ${JSON.stringify(q.text)}`
+      : `- open question you asked the owner (${new Date(q.at * 1000).toISOString()}, its answer returns to that session on its own): ${q.text}`),
+    [...notes].sort((a,b) => b.updated_at - a.updated_at)
       .map(note => `- your note ${note.path} (updated ${new Date(note.updated_at * 1000).toISOString()}): ${note.content.trim()}`),
-    ...[...first, ...knowledge.filter(entry => applies(entry) && !ranked.has(entry.id))
-      .sort((a, b) => Number(standing(b)) - Number(standing(a)) || trust[a.status] - trust[b.status]
-        || Date.parse(b.recorded_at) - Date.parse(a.recorded_at))]
-      .map(entry => `- café knowledge: ${JSON.stringify(entry)}`),
+    shared.map(entry => `- café knowledge: ${JSON.stringify(entry)}`),
   ];
   const missing = unavailable.map(source => `(Your ${source} could not be loaded for this session; search it directly if needed.)`);
+  const entries = groups.flat();
   if (!entries.length && !missing.length) return "";
   const header = `${workingContextHeader} Loaded ${new Date(now).toISOString()}.`;
-  const shown: string[] = [];
-  let used = header.length + missing.reduce((total, line) => total + line.length + 1, 0);
-  // Pack every entry that fits; an oversized entry must not hide shorter ones after it.
-  for (const entry of entries) {
-    if (used + entry.length + 1 > budget) continue;
-    shown.push(entry);
-    used += entry.length + 1;
+  const footer = (n: number) => `(${n} more entries are not shown; search your notes or cafe_knowledge for them.)`;
+  const fixed = [header, ...missing].join("\n").length;
+  if (fixed > budget) return "";
+  if (entries.reduce((n,line) => n + line.length + 1, fixed) <= budget)
+    return [header,...entries,...missing].join("\n");
+
+  // Reserve space for each nonempty source. Keep exact records (including
+  // authority, references and revisions), then lend unused space to any source.
+  let free = budget - fixed - footer(entries.length).length - 1;
+  if (free < 0) return [header,...missing].join("\n");
+  const share = Math.floor(free / groups.filter(g => g.length).length);
+  const selected = new Set<number>();
+  const take = (index: number, limit: number) => {
+    const size = entries[index].length + 1;
+    if (selected.has(index) || size > limit || size > free) return 0;
+    selected.add(index);
+    free -= size;
+    return size;
+  };
+  const start = groups[0].length + groups[1].length;
+  // Give the first matching record, source and decision a chance before
+  // filling with more playbooks. Output order still follows native ranking.
+  const preferred = [0, shared.findIndex(k => k.kind === "source"), shared.findIndex(k => k.kind === "decision")];
+  let sharedSpace = share;
+  for (const i of preferred) if (i >= 0 && i < shared.length) sharedSpace -= take(start+i,sharedSpace);
+  let offset = 0;
+  for (const group of groups) {
+    let remaining = group === groups[2] ? sharedSpace : share;
+    for (let i=0; i<group.length; i++) remaining -= take(offset+i,remaining);
+    offset += group.length;
   }
-  const omitted = entries.length - shown.length;
-  return [header, ...shown, ...missing,
-    ...(omitted ? [`(${omitted} more entries are not shown; search your notes or cafe_knowledge for them.)`] : [])].join("\n");
+  for (const i of preferred) if (i >= 0 && i < shared.length) take(start+i,free);
+  // A single long note can exceed its fair share. Reuse spare room before
+  // allowing the question backlog to exhaust the remainder.
+  if (groups[1].length) take(groups[0].length,free);
+  entries.forEach((_,i) => take(i,free));
+  return [header,...entries.filter((_,i) => selected.has(i)),...missing,footer(entries.length-selected.size)].join("\n");
 }
 
 /** An owner request still open in one of the employee's own sessions (docs/owner-requests.md). */
 export type OpenOwnerQuestion = { at: number; text: string };
+type PendingRequest = OpenOwnerQuestion & { staffId?: string };
 
 // Versioned public reference records (skills/workforce/*/references), searched
 // through the business MCP so ordinary chats can use them without a workspace.
@@ -119,9 +148,9 @@ export function universalReference(query: { search?: string; id?: string }) {
     }) : [];
   });
   const words = query.search?.toLowerCase().split(/[^\p{L}\p{N}:]+/u).filter(Boolean) ?? [];
-  const matches = references.filter(({ record }) => {
+  const matches = references.filter(({ source, record }) => {
     const text = typeof record === "string" ? record : Object.values(record).join(" ");
-    return (!query.id || text.includes(query.id)) && words.every(word => text.toLowerCase().includes(word));
+    return (!query.id || (source.endsWith(".md") && source === query.id) || text.includes(query.id)) && words.every(word => text.toLowerCase().includes(word));
   });
   return matches;
 }
@@ -131,7 +160,7 @@ export const ready = (employee: Employee | undefined): employee is Employee & { 
   employee?.state === "active" && !!employee.agent_id;
 // Initial product cadence, editable through the existing native routine controls.
 const standingSchedule: Routine = { type: "periodic", name: "Standing responsibilities", expression: "0 9 * * *", timezone: "America/Los_Angeles" };
-const standingReminder = "Carry out your delegated responsibilities for this run using current evidence. Something only a person can settle is asked of the owner once and then rests with them, not rechecked. Act or notify the owner when something material warrants attention; otherwise remain quiet.";
+const standingReminder = "Carry out your delegated responsibilities for this run using current evidence. An observation only a person can make is requested once from authorized staff or asked of the owner once. Pending replies return on their own. A deadline can still require action. Act or notify the owner when something material warrants attention; otherwise remain quiet.";
 // Each run starts in a fresh work session (renewStandingWork); the learning review's
 // consolidated result reaches later runs through the working context loaded at session start.
 const learningSchedule: Routine = { type: "periodic", name: "Learning review", expression: "30 2 * * *", timezone: "America/Los_Angeles" };
@@ -574,7 +603,13 @@ export class Workforce {
       return { all: await list({}), relevant: [...found, ...linked] };
     }), { all: [] as CafeKnowledge[], relevant: [] as CafeKnowledge[] });
     const notes = memoryStore ? await read("memory notes", () => this.agents.nativeNotes(memoryStore), [] as Awaited<ReturnType<ManagedAgents["nativeNotes"]>>) : [];
-    const asked = await read("open questions to the owner", () => this.openOwnerQuestions(employee), [] as OpenOwnerQuestion[]);
+    const asked: PendingRequest[] = await read("open questions to the owner", () => this.openOwnerQuestions(employee), [] as OpenOwnerQuestion[]);
+    // Same pending texts as Home, only for the manager authorized to contact staff.
+    if (employee.id === generalManagerId(delegatedOwner(employee))) {
+      const waiting = await read("staff replies", () => this.store.staffWaiting(employee.business_id), []);
+      for (const message of waiting) asked.push({staffId:message.staff_user_id,at:message.created_at.getTime()/1000,text:message.body});
+      asked.sort((a,b) => b.at - a.at);
+    }
     return workingContext(notes, knowledge.all, employee.role, Date.now(), 12_000, unavailable, knowledge.relevant, asked);
   }
 
@@ -891,7 +926,7 @@ export class Workforce {
     const replying = (await this.store.staffMessages(owner.businessId, staff.id)).findLast(m => m.author === "manager" && m.employee_session_id)?.employee_session_id;
     const request: WorkRequest = { businessId: owner.businessId, kind: "message", requesterId: staff.id, id };
     const digest = this.digest(JSON.stringify([staffSource + staff.id, managerId, body]));
-    const reserved = await this.store.lock([staff.id, managerId], connection => this.store.transaction(connection, async () => {
+    const reserved = await this.store.admitMessage([staff.id, managerId], async connection => {
       const prior = await this.store.workRequest(connection, request);
       if (prior) { if (prior.input_digest !== digest) throw conflict(); return prior.message_status; }
       const ownerVersion = await this.ownerVersion(connection, owner);
@@ -904,7 +939,7 @@ export class Workforce {
         recipientVersion: manager.row_version, ownerVersion, input, delivery: "now", digest };
       if (!await this.store.reserveColleagueMessage(connection, message)) throw conflict();
       return "queued" as const;
-    }));
+    });
     if (!reserved) throw new AccessError(409, "Luna is busy for a moment. Send it again.");
     if (reserved === "queued" || reserved === "submitted")
       await this.reconcileColleagueMessages({ businessId: owner.businessId, senderId: staff.id, requestId: id });
@@ -933,7 +968,8 @@ export class Workforce {
           const defer = async (reason: string) => { console.warn("colleague message waits", {requestId:m.requestId,reason}); deferred.push(lease); };
           const receipt = await this.store.workRequest(connection,request);
           if (!receipt || receipt.recipient_id!==m.recipientId || receipt.input_digest!==m.digest ||
-              receipt.message_source_session_id!==m.sourceSessionId || receipt.message_target_session_id!==m.targetSessionId) {
+              receipt.message_source_session_id!==m.sourceSessionId || !receipt.message_target_session_id ||
+              (!receipt.message_first_attempt_at && receipt.message_target_session_id!==m.targetSessionId)) {
             await this.store.finishColleagueMessage(connection,lease,false); return;
           }
           if (["delivered","rejected","uncertain"].includes(receipt.message_status??"")) {
@@ -954,7 +990,9 @@ export class Workforce {
           };
           try {
             const {sender,recipient} = await this.store.transaction(connection,authorize);
-            let target = await this.agents.session(m.targetSessionId);
+            // After submission the receipt identifies the exact destination. The immutable
+            // queue envelope can still name the retired session from admission.
+            let target = await this.agents.session(receipt.message_target_session_id);
             this.verifyNativeSession(owner,recipient,target);
             if (target.metadata.kind==="conversation" && target.metadata.requester!==owner.userId) throw missing();
             if (sender) {
@@ -1011,7 +1049,7 @@ export class Workforce {
             // the identical destination/input/key inside the documented window.
             await this.store.transaction(connection,async () => {
               await authorize();
-              await this.store.recordColleagueMessage(connection,request,"submitted");
+              await this.store.recordColleagueMessage(connection,request,"submitted",undefined,target.id);
             });
             // Native reconciliation performs provider I/O. Release row locks
             // before that call, then revalidate in a short transaction immediately
@@ -2463,7 +2501,44 @@ export class Workforce {
           continue;
         }
         if (action.operation === "create") {
-          const { instructions, ...schedule } = action.schedule;
+          const { purpose, instructions, ...schedule } = action.schedule;
+          if (purpose === "reply_check") {
+            // Native owner tool results and inbound messages already resume the
+            // employee. An automation would start a turn even without a reply.
+            await send({ status:"not_scheduled", reason:"In-app answers arrive as events. No reply check was scheduled." });
+            continue;
+          }
+          // Compare active native work under the existing employee lock. An
+          // ambiguous create of this very call must follow receipt recovery.
+          const request: WorkRequest = {businessId:owner.businessId,kind:"routine",requesterId:owner.userId,id:requestId};
+          const receipt = await this.store.workRequest(connection, request);
+          // native_id is unique and belongs to the original create. Reuse never
+          // dispatches a create. Bind this call to that automation in the reserved
+          // digest before submitting its result, even if it is later paused or moved.
+          const reuseDigest = (id: string) => this.digest(JSON.stringify([schedule, instructions, id]));
+          if (!receipt || (!receipt.dispatched && receipt.recipient_id === employeeId &&
+              receipt.input_digest !== this.digest(JSON.stringify([schedule, instructions])))) {
+            let duplicate: Automation | undefined;
+            for await (const candidate of this.agents.routines(employee.work_session_id)) {
+              if (candidate.type !== "once" || candidate.metadata?.aicafe_managed_routine !== "true" ||
+                  candidate.target.type !== "existing_session" || candidate.target.session_id !== employee.work_session_id) continue;
+              if (receipt ? receipt.input_digest === reuseDigest(candidate.id)
+                : candidate.status === "active" && candidate.run_at === schedule.run_at &&
+                  candidate.name === schedule.name && candidate.target.instructions === instructions) {
+                duplicate = candidate;
+                break;
+              }
+            }
+            if (duplicate) {
+              if (!receipt && !await this.store.reserveRequest(connection, request, employeeId, reuseDigest(duplicate.id))) throw conflict();
+              await send({status:"already_scheduled",routine:duplicate});
+              continue;
+            }
+            if (receipt) {
+              await send({status:"rejected",reason:"The previously matched routine is no longer available."});
+              continue;
+            }
+          }
           let routine: Automation;
           try {
             routine = await this.createRoutineLocked(connection, owner, employeeId, requestId, schedule, instructions, undefined, true);
@@ -3055,7 +3130,7 @@ export class Workforce {
     const withCurrent = <T>(run: (employee: Employee, connection: WorkforceConnection) => Promise<T>) =>
       this.store.withGrant(id, digest, (employee, connection) => run(check(employee), connection));
     const toast = this.liveToast;
-    const history = presentation ? async () => {
+    const boundSession = presentation ? async () => {
         const request = { ...presentation!, businessId: admitted.business_id };
         const receipt = await withCurrent((employee, connection) => this.store.workRequest(connection, request));
         if (!receipt?.dispatched || receipt.recipient_id !== admitted.id) throw new ToolFailure("This conversation is unavailable.");
@@ -3073,8 +3148,9 @@ export class Workforce {
         if (!session || session.agent.id !== admitted.agent_id || !Object.entries(metadata).every(([key, value]) => session!.metadata[key] === value))
           throw new ToolFailure("The conversation has not been confirmed.");
         await current();
-        return this.agents.items(session.id);
+        return session;
     } : undefined;
+    const history = boundSession ? async () => this.agents.items((await boundSession()).id) : undefined;
     return {
       ...(history ? { presentationHistory: history, createImage: async ({ description, size, usePhotos, revises }) => {
         const employee = await current();
@@ -3112,9 +3188,20 @@ export class Workforce {
         },
       } } : {}),
       releaseResponse: (response) => withCurrent(async () => response),
-      profile: async () => {
+      profile: async (refreshContext = false) => {
         const employee = await current();
-        return { ...employeeDisplay(employee), objectives: employee.objectives, presentationObjective: ownerPresentationObjective,
+        let snapshot: string | undefined;
+        if (refreshContext) {
+          if (!boundSession) throw new ToolFailure("Refreshing working context requires an authorized session.");
+          const session = await boundSession();
+          const receipt = await withCurrent((active,c) => this.confirmedLearningStore(active,"private","memory",c));
+          const attached = session.agent.tools.find(tool => tool.type === "memory");
+          const memory = receipt && attached?.type === "memory" && attached.store_id === receipt.id
+            ? await this.agents.verifyLearningStore("memory",receipt.id,receipt.metadata) : undefined;
+          snapshot = await this.loadWorkingContext(employee, memory, current);
+          await current();
+        }
+        return { ...employeeDisplay(employee), ...(snapshot === undefined ? {} : { workingContext: snapshot }), objectives: employee.objectives, presentationObjective: ownerPresentationObjective,
           cafe: await this.store.cafeProfile(employee.business_id), connections: await this.connections(delegatedOwner(employee)) };
       },
       knowledge: {
@@ -3142,7 +3229,7 @@ export class Workforce {
         if (employee.id !== generalManagerId(owner)) return peers;
         return [...peers, ...(await this.store.staffMembers(owner.businessId)).map(member => ({ id: member.user_id, name: member.name, role: "Staff member" }))];
       }),
-      messageCoworker: async (employeeId, requestId, body, replyTo, delivery) => {
+      messageCoworker: async (employeeId, requestId, body, replyTo, delivery, newInformation = false) => {
         const binding = presentation;
         if (!binding) throw new ToolFailure("A verified source session is required for colleague messaging.");
         const target = employeeId.toLowerCase();
@@ -3166,9 +3253,9 @@ export class Workforce {
         const unchanged = async (connection: Parameters<WorkforceStore["sinceLastMessage"]>[0], depth: number, reply: boolean) => {
           if (ownerPresent) return undefined;
           const since = await this.store.sinceLastMessage(connection, owner.businessId, sender.id, target);
-          if (!since?.last || Date.now() - since.last.getTime() > heldWindowMs || since.reached) return undefined;
-          if (!reply && !since.answered) return { since: since.last, why: "has not replied to your last message yet" };
-          if (depth >= heldDepth) return { since: since.last, why: "and you have already gone back and forth, with nothing new from anyone else" };
+          if (!since?.last || Date.now() - since.last.getTime() > heldWindowMs) return undefined;
+          if (!reply && !newInformation && !since.answered) return { since: since.last, why: "has not replied to your last message yet" };
+          if (depth >= heldDepth) return { since: since.last, why: "and this exchange has reached its follow-up limit" };
           return undefined;
         };
         const held = (name: string, h: { since: Date; why: string }) => (console.info("colleague message held", { from: sender.id, to: target, since: h.since.toISOString() }), {
@@ -3176,16 +3263,26 @@ export class Workforce {
           note: `Not sent: nothing has changed since you wrote at ${h.since.toISOString()}. ${name} ${h.why}. Their reply comes back to you here on its own, and the owner sees what is waiting on Home.` });
         if (staff) {
           if (sender.id !== generalManagerId(owner)) throw new ToolFailure("Staff are reached through the general manager. Message her instead.");
-          const hold = await this.store.withConnection(connection => this.store.transaction(connection, () => unchanged(connection, 0, false)));
-          if (hold) return held(staff.name, hold);
-          if (!await this.store.addStaffMessage(owner.businessId, staff.user_id, { id: requestId.toLowerCase(), author: "manager", body, employee_session_id: source.id }))
-            throw new ToolFailure("This request ID already holds a different message. Use a new UUID.");
-          return { messageId: requestId.toLowerCase(), status: "delivered", employeeId: target };
+          // The pending check and staff text share the same critical section.
+          // Concurrent sessions cannot both observe an empty staff conversation.
+          const result = await this.store.admitMessage([sender.id,target], async connection => {
+            const active = await current(connection);
+            if (binding.kind === "work" && active.work_session_id !== source.id) throw missing();
+            if (!(await this.store.staffMembers(owner.businessId,connection)).some(person => person.user_id === target)) throw missing();
+            const hold = await unchanged(connection, 0, false);
+            if (hold) return held(staff.name, hold);
+            if (!await this.store.addStaffMessage(owner.businessId, staff.user_id,
+              { id: requestId.toLowerCase(), author: "manager", body, employee_session_id: source.id },connection))
+              throw new ToolFailure("This request ID already holds a different message. Use a new UUID.");
+            return { messageId: requestId.toLowerCase(), status: "delivered", employeeId: target };
+          });
+          if (!result) throw new ToolFailure("Staff chat is busy. Nothing was sent.");
+          return result;
         }
         const request: WorkRequest = { businessId: owner.businessId, kind: "message", requesterId: sender.id, id: requestId.toLowerCase() };
         const digest = this.digest(JSON.stringify([source.id,target,body,replyTo?.toLowerCase()??null,delivery]));
         try {
-          const reserved = await this.store.lock([sender.id,target], connection => this.store.transaction(connection, async (): Promise<string | null | { since: Date; why: string; name: string }> => {
+          const reserved = await this.store.admitMessage([sender.id,target], async (connection): Promise<string | null | { since: Date; why: string; name: string }> => {
             const active = await current(connection);
             const ownerVersion = await this.ownerVersion(connection, owner);
             const recipient = await this.dispatchEmployee(connection, owner, target);
@@ -3217,7 +3314,7 @@ export class Workforce {
               recipientVersion:recipient.row_version,ownerVersion,input,delivery,digest };
             if (!await this.store.reserveColleagueMessage(connection,message,depth)) throw conflict();
             return "queued";
-          }));
+          });
           if (reserved && typeof reserved === "object") return held(reserved.name, reserved);
           // The try-lock was busy: the sender or recipient is being updated at this moment. Nothing waits on anyone's
           // authorization, so say what happened; the same request ID makes the retry safe.
@@ -3240,7 +3337,7 @@ export class Workforce {
 /** The central "has anything changed?" check holds a repeat only while the last message is this recent: a later
  * scheduled run may write once more. */
 const heldWindowMs = 12 * 60 * 60 * 1000;
-/** A question, its answer, a follow-up and its answer: a reply deeper than that is held unless something new arrived. */
+/** A question, its answer, a follow-up and its answer: a deeper reply is held within this exchange. */
 const heldDepth = 4;
 
 let runtime: { workforce: Workforce; membership: Membership } | undefined;

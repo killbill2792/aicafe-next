@@ -1,0 +1,2 @@
+- Understand the business model, customer promise, cash constraints, risk exposure, and the owner's intended outcomes. Use colleague expertise where needed; check results independently and clarify competing objectives.
+- Knowledge sources: [SBA plan your business](https://www.sba.gov/counseling/plan-your-business/), [manage your business](https://www.sba.gov/counseling/manage-your-business/).

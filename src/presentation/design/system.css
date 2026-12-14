@@ -297,6 +297,7 @@ svg.i.sm{width:16px;height:16px}
 .btnrow{display:flex;gap:8px;flex-wrap:wrap}
 
 /* team / profile */
+.profile-saved{display:inline-flex;align-items:center;gap:5px;margin-top:10px;color:var(--good);font-size:14px;font-weight:550}
 .profile-h{display:flex;gap:16px;align-items:center;padding:20px 0 8px}
 .profile-h h1{font-size:24px;letter-spacing:-.02em;margin:0;font-weight:650}
 .profile-h p{margin:2px 0 0;color:var(--fg-2)}

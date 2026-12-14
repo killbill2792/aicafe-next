@@ -196,8 +196,13 @@ test("streams a reply, shows working state, and keeps history after reload", asy
   const lunaAccent=await employeeTone();
   expect(lunaAccent).toMatch(/^#[0-9a-f]{6}$/i);
   const shell=page.locator('[data-slot="aui_composer-shell"]');
-  // Native commentary is visible as ordinary assistant text, without opening a reasoning disclosure.
+  // Saved progress uses the native activity disclosure. The answer and its table stay visible.
+  await expect(page.getByText("9–11 AM rush is covered")).toBeVisible();
+  await expect(page.getByText("Checked Saturday's rota")).toBeHidden();
+  const activity = root.locator('[data-slot="reasoning-trigger"]').first();
+  await activity.click();
   await expect(page.getByText("Checked Saturday's rota")).toBeVisible();
+  await activity.click();
   const input = page.getByRole("textbox", { name: /Message Luna/ });
   await input.fill("Can you check pastry waste for the last two weeks?");
   await input.press("Enter");
@@ -721,6 +726,7 @@ test("adds an employee, changes their look and forgets a lesson", async ({ page 
     await appearanceHold.started;
     await capture(page, "look-editor-confirmed-before-catalog", testInfo);
     await expect(page.locator(".look-prev b")).toHaveText("Storage jar", { timeout: 750 });
+    await expect(page.getByText("Appearance saved",{exact:true})).toBeVisible();
     expect(Date.now() - appearanceStarted).toBeLessThan(1500);
   } finally {
     appearanceHold.release();
@@ -1395,6 +1401,79 @@ test("native sign-in history does not infer closure without a matching result", 
   await check();
 });
 
+test("coworker messages open only on request in both directions", async ({page}, testInfo) => {
+  const request = {senderName:"Luna", senderId:"luna", recipientName:"Leo", recipientId:"leo", messageId:"count", message:"Count sealed cases.\nInclude the pantry.",status:"replied"};
+  const reply = {senderName:"Leo", senderId:"leo", recipientName:"Luna", recipientId:"luna", messageId:"answer",replyTo:"count",message:"Five sealed cases in total.",status:"delivered"};
+  // Isolate rendering with the same verified receipt shape as projectColleagueMessages.
+  await page.route(/\/api\/managed-conversations\/[^/?]+\/events$/, async route => {
+    const response = await route.fetch({url:route.request().url().replace(/\/events$/,"")});
+    const history = await response.json();
+    if (!history.items) return route.fulfill({response});
+    const turn = {status:"completed",turn_id:"send"};
+    history.items.push(
+      {...turn,id:"msg-out",type:"mcp_call",server_label:"aicafe",name:"message_coworker",arguments:{message:request.message},output:{status:"delivered"},colleague:request},
+      {...turn,turn_id:"receive",id:"msg-in",role:"user",type:"message",phase:null,content:[{type:"input_text",text:reply.message}],colleague:reply},
+      {...turn,turn_id:"receive",id:"result",role:"assistant",type:"message",phase:"final_answer",content:[{type:"output_text",text:"Inventory verified."}]}
+    );
+    return route.fulfill({contentType:"text/event-stream",body:"data: "+JSON.stringify({type:"aicafe.session.snapshot",history})+"\n\n"});
+  });
+  await signIn(page);
+  if (!desktop(testInfo)) await page.getByRole("button",{name:/Open menu/}).click();
+  await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+  await expect(page.getByText("Inventory verified.",{exact:true})).toBeVisible({timeout:15000});
+  const cards = page.locator(".coworker-card");
+  await expect(cards).toHaveCount(2);
+  await expect(page.getByText(request.message,{exact:true})).toHaveCount(0);
+  await expect(page.getByText(reply.message,{exact:true})).toHaveCount(0);
+  await capture(page,"coworker-closed",testInfo);
+  for (const [index, message, label, status] of [[0,request.message,"Luna to Leo","Reply received"],[1,reply.message,"Leo to Luna","Reply"]]) {
+    const trigger=cards.nth(index).getByRole("button",{name:label});
+    await expect(trigger.getByRole("status")).toHaveText(status);
+    await expect(trigger).toHaveAttribute("aria-expanded","false");
+    await trigger.click();
+    await expect(cards.nth(index)).toContainText(message);
+    await expect(cards.nth(1-index).getByRole("button")).toHaveAttribute("aria-expanded","false");
+    await capture(page,"coworker-open-"+index,testInfo);
+    await noHorizontalScroll(page);
+    await trigger.press("Enter");
+    await expect(trigger).toHaveAttribute("aria-expanded","false");
+  }
+});
+
+test("employee edits confirm a successful save and retain failed edits", async ({page},testInfo)=>{
+  await signIn(page);
+  if (!desktop(testInfo)) await page.getByRole("button",{name:/Open menu/}).click();
+  await page.locator(".rail .emp-item",{hasText:"Luna"}).click();
+  await page.getByRole("button",{name:"Edit",exact:true}).click();
+  const name=page.locator("#f-name");
+  const original=await name.inputValue();
+  await name.fill("Luna Test");
+  const path="**/api/workforce/*";
+  const save=page.getByRole("button",{name:"Save",exact:true});
+  await page.route(path, route=>route.request().method()==="PATCH" ? route.fulfill({status:409,json:{error:"Please retry this edit."}}) : route.continue());
+  await save.click();
+  await expect(page.locator("form [role=alert]")).toBeVisible();
+  await expect(name).toHaveValue("Luna Test");
+  await expect(save).toBeEnabled();
+  await page.unroute(path);
+  const pending=await holdNextRequest(page,path,r=>r.method()==="PATCH");
+  try {
+    await save.click();
+    await pending.started;
+    await expect(page.getByRole("button",{name:"Saving…"})).toBeDisabled();
+    await expect(page.getByText("Profile saved",{exact:true})).toHaveCount(0);
+  } finally { pending.release(); }
+  await expect(page.locator(".profile-hero h1")).toHaveText("Luna Test",{timeout:15000});
+  await expect(page.locator(".profile-hero [role=status]",{hasText:"Profile saved"})).toBeVisible();
+  await pending.unroute();
+  await capture(page,"employee-confirmed",testInfo);
+  await page.getByRole("button",{name:"Edit",exact:true}).click();
+  await name.fill(original);
+  await save.click();
+  await expect(page.locator(".profile-hero h1")).toHaveText(original);
+  await noHorizontalScroll(page);
+});
+
 test("a failed native colleague call keeps the original failed-tool presentation", async ({page},testInfo) => {
   await signIn(page);
   const composer=page.locator(".aui-composer-root textarea");
@@ -1707,7 +1786,7 @@ test("mobile composer remains stable: streamed text stays visible through the re
   await page.getByRole("button", { name: "Sign in" }).click();
   if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
-  await expect(page.getByText("Checked Saturday's rota")).toBeVisible();
+  await expect(page.getByText("9–11 AM rush is covered")).toBeVisible();
   const composer = page.getByRole("textbox", { name: "Message Luna" });
   const label = mode + "-" + testInfo.project.name + "-" + Date.now();
   const input = "UI native reconnect proof " + label;
@@ -1831,7 +1910,9 @@ test("native chart renders and exports without using the hosted computer",async(
   // Child turns can arrive concurrently; target the root's native reasoning
   // surface rather than the last assistant row.
   const progress=page.locator("[data-slot=aui_assistant-message-root]").filter({has:page.locator('[data-slot="reasoning-trigger"]')}).last();
-  const liveReasoning=progress.locator('[data-slot="reasoning-trigger"]');
+  // The previous "Hello" turn also has a collapsed update. Wait for the new turn.
+  await expect(page.locator('[data-slot="aui_assistant-message-root"]').filter({has:page.locator('[data-slot="reasoning-trigger"]')})).toHaveCount(2,{timeout:30000});
+  const liveReasoning=progress.locator('[data-slot="reasoning-trigger"]').first();
   await expect(liveReasoning).toBeVisible({timeout:30000});
   if(await liveReasoning.getAttribute("aria-expanded")!=="true") await liveReasoning.click();
   await expect(progress.getByText("Fixture public reasoning summary",{exact:true})).toBeVisible();
@@ -1876,9 +1957,14 @@ test("native chart renders and exports without using the hosted computer",async(
   await expect(frame.getByText("Total: 5",{exact:true})).toBeVisible();
   const reply=page.locator("[data-slot=aui_assistant-message-root]",{hasText:"Fixture chart and widget ready."});
   await expect(reply).toHaveCount(1,{timeout:30000});
-  await expect(reply).toContainText("Fixture progress commentary");
+  await expect(reply.getByText("Fixture progress commentary",{exact:true})).toBeHidden();
+  const updates = reply.locator('[data-slot="reasoning-trigger"]').last();
+  await expect(updates).toHaveAttribute("aria-expanded","false");
+  await updates.press("Enter");
+  await expect(reply.getByText("Fixture progress commentary",{exact:true})).toBeVisible();
+  await updates.press("Enter");
   await page.screenshot({path:path.join(shots,`${testInfo.project.name}-stream-final-answer.png`)});
-  await expect(reply.locator('[data-slot="reasoning-trigger"]')).toHaveCount(1);
+  await expect(reply.locator('[data-slot="reasoning-trigger"]')).toHaveCount(2);
   const task=reply.locator('[data-slot="task-card"]');
   await expect(task).toHaveCount(1);
   const tray=page.getByRole("button",{name:/1 task done/});
@@ -1886,7 +1972,9 @@ test("native chart renders and exports without using the hosted computer",async(
   await tray.click();
   await expect(page.getByRole("list",{name:"Tasks"}).locator("[data-slot=aui_task-tray-item]")).toHaveCount(1);
   await tray.click();
-  await task.getByRole("button").first().click();
+  const transcript = task.getByRole("button").first();
+  await transcript.press("Enter");
+  await expect(transcript).toHaveAttribute("aria-expanded","true");
   await expect(task.getByText("Fixture delegated stock analysis",{exact:true})).toBeVisible();
   const image=reply.getByRole("button",{name:/Load from example\.invalid/});
   await expect(image).toBeVisible();
@@ -1908,9 +1996,9 @@ test("native chart renders and exports without using the hosted computer",async(
   await expect(reply.getByRole("button",{name:/^(Export widget|Export settings|Share settings|Open generated content)$/})).toHaveCount(0);
   expect(await (await widget.locator("iframe").elementHandle()).contentFrame()).toBe(originalWidgetFrame);
   await expect(reply.locator('[data-gf-widget="fixture_local_state"]')).toHaveCount(1);
-  const reasoning=reply.locator('[data-slot="reasoning-trigger"]');
+  const reasoning=reply.locator('[data-slot="reasoning-trigger"]').first();
   await expect(reasoning).toHaveCount(1);
-  if(await reasoning.getAttribute("aria-expanded")!=="true") await reasoning.click();
+  if(await reasoning.getAttribute("aria-expanded")!=="true") await reasoning.press("Enter");
   await expect(reply.getByText("Fixture public reasoning summary",{exact:true})).toBeVisible();
   let sends=0;
   page.on("request",request=>{if(request.method()==="POST"&&/\/api\/managed-conversations\/[^/]+$/.test(new URL(request.url()).pathname)) sends++;});
@@ -1920,6 +2008,7 @@ test("native chart renders and exports without using the hosted computer",async(
   await expect(page.locator(".aui-composer-root textarea")).toHaveValue(/Fixture widget selection 5/);
   const interactive=page.locator('[data-gf-spec="fixture_interactive_spec"]');
   await expect(interactive.getByText("10",{exact:true})).toBeVisible();
+  await interactive.scrollIntoViewIfNeeded();
   await interactive.getByRole("checkbox",{name:"Include reserve"}).check();
   await expect(interactive.getByText("15",{exact:true})).toBeVisible();
   await interactive.getByRole("button",{name:"Use order quantity"}).click();

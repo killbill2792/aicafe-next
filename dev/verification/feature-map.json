@@ -48,7 +48,7 @@
       "block": "integration",
       "status": "active",
       "paths": [],
-      "evidence": "Official stateless MCP transport and revocable employee-scoped tools. Handoff contention and receipt replay are verified on disposable PostgreSQL.",
+      "evidence": "Official stateless MCP transport and revocable employee-scoped tools. Disposable PostgreSQL covers transient contention, redirected receipt replay, unrelated traffic and revocation.",
       "journey": "Account linking, authorized business tools and effect receipts",
       "roots": [
         "src/integration/"

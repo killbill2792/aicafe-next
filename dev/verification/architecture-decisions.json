@@ -20011,6 +20011,492 @@
       ]
     },
     {
+      "id": "cafe-delivery-dec14",
+      "title": "Bind the actual delivery session",
+      "owner": "application",
+      "necessity": "A queued message may outlive its destination. Independent messages cannot settle another conversation.",
+      "ownership": "Workforce retains employee authorization and receipt ownership. Native OpenAI sessions, tools and automations remain the execution authority.",
+      "replacementImpact": "Updates the existing path in place. No new service, scheduler, storage schema or model. Existing provider sessions retain their creation settings until normal turnover.",
+      "authorization": "Owner requested four ordered PRs for cost and continuity. Local disposable verification only, no production migration or rollout.",
+      "capabilities": [
+        "managed-execution",
+        "managed-sessions-and-history",
+        "managed-scheduling-and-recovery",
+        "business-mcp",
+        "business-auth-data-storage-sync"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Node 7.71.0 and Managed Agents, checked 2026-12-14",
+          "reference": "https://www.postgresql.org/docs/17/explicit-locking.html",
+          "result": "PG17 try-locks return false on contention. Release before bounded retry, then reserve once with PGMQ. Native steering cannot update the application receipt when its session changes. Commit the effective target at first submission."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "PostgreSQL reproduces redirect, contention, intervening unrelated traffic, an explicit correction followed by a held reminder, receipt replay and revocation with the SDK transport."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "ec5fc7386a259124625b1211dfa90a6e28c1f38be71029b1958be04b19ad997f",
+          "after": "5cebb3719b93e955029161d35e3b11af36bdc995258278263a9ccbb55e0e90a8"
+        },
+        {
+          "id": "artifact:dev/verification/feature-map.json",
+          "before": "677540a79566ade0a5e77ba5c96c0f244de57df755270164e15e4f0c31c4f94a",
+          "after": "e3735d9f63a14dcfc070e5ec69747dca95a972b1d4099b8e4b8aa4d8399937b9"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "2cba9ff32872d666f0d19128a48616bec6fd385557eee395c829baca207b05ad",
+          "after": "2b835fa2c8ec2972cd3f3059fa5e8164cfe696293dc5353203fae6987952951f"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "2f866a882c1a2472d1b75c1cd9aca6e39eef4470f37c3f57f9009056a21a4123",
+          "after": "3592d806f36872405c5944f6b63bde359396eaadf4dc9707ae5775a67323aff7"
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "e0f2bdb00b0291bcdaa09e00703155192332c1e9d45df0086eddc296938c833c",
+          "after": "9200b7ce75176f9057ac51bd2597494338571a3a9f0247d7512f1b49a25c77bb"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "53cd29a7a452d2664b0c29c1deba2b9ee34a2b931ac0ee247adf9a3688fdcf3e",
+          "after": "a64e4f1e18bdbea2aed3e05a2631e660d403f62ec672f1fc3cf0d7c260049646"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "4949dcb630909075aad08115a30d30afa433ed74b0d156e6a71723a20188f96c",
+          "after": "abc5359d6cd6ff64af4f0551b1df3e74c644ced7fa5e51c529a2f505726328c4"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "6cd8d94b77c9e2fd2e80cda9eaa163f3774776c4b71ac96a94de898b1110407b",
+          "after": "86abaab683b0e289c527ffc7891afd610ed8a461c39530228ba257b4ff80d01d"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "0e35e1b9851e02e1a237479760f23958f6574e62ba0535569f83baf074c3e614",
+          "after": "2c4ba3ebaeddfa0c46fc684f1374a187439182f1a46ac6633076bf8b1537c39e"
+        }
+      ]
+    },
+    {
+      "id": "cafe-context-dec14",
+      "title": "Preserve shared operational evidence under context pressure",
+      "owner": "application",
+      "necessity": "Large private notes or accumulated questions crowded out shared decisions. Sessions prepared ahead of work need live access through their profile.",
+      "ownership": "Workforce retains employee authorization and receipt ownership. Native OpenAI sessions, tools and automations remain the execution authority.",
+      "replacementImpact": "Updates the existing path in place. No new service, scheduler, storage schema or model. Existing provider sessions retain their creation settings until normal turnover.",
+      "authorization": "Owner requested four ordered PRs for cost and continuity. Local disposable verification only, no production migration or rollout.",
+      "capabilities": [
+        "managed-execution",
+        "managed-sessions-and-history",
+        "managed-scheduling-and-recovery",
+        "business-mcp",
+        "business-auth-data-storage-sync"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Node 7.71.0 and Managed Agents, checked 2026-12-14",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions",
+          "result": "SessionUpdateParams.Agent does not permit replacing instructions in openai 7.71.0. The established MCP profile can read the same scoped context on demand, after validating the signed session. Keep initial context compact and do not inject a synthetic turn."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Crowded notebooks, questions and guides compete within 12000 characters. The database test refreshes a late cross-employee decision through a verified profile without adding a session or message."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "3a44f32055c67c2789a270cadc19f4b7f08b4a6cc0499232fd00928585b2ab42",
+          "after": "0ffbb15cbc38c0fad545ce7b4b7a7ad3b9561ec1405a19f6c250c971ad1e4a3c"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "2b835fa2c8ec2972cd3f3059fa5e8164cfe696293dc5353203fae6987952951f",
+          "after": "7c12e5556daa39946a498e19a682892b892e792223cb51a20bff6dee6d01494d"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "3592d806f36872405c5944f6b63bde359396eaadf4dc9707ae5775a67323aff7",
+          "after": "95a1fa544442e7cf8259c6d3b69a978327038825f8bc02310423183a39634319"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "a64e4f1e18bdbea2aed3e05a2631e660d403f62ec672f1fc3cf0d7c260049646",
+          "after": "557a69466c8ea28eb57b3f4ca4d8ee008db4081fab5979d90f478d0aadebd51f"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "86abaab683b0e289c527ffc7891afd610ed8a461c39530228ba257b4ff80d01d",
+          "after": "862d4b05e933cba70766f9e5c1cc2d9383da567ce1a5fa20f8fe2100f86083d9"
+        }
+      ]
+    },
+    {
+      "id": "cafe-wait-dec14",
+      "title": "Use reply events for explicit reply checks",
+      "owner": "application",
+      "necessity": "A timer to look for an in-app answer would start a run even when the answer has not arrived. Concurrent manager sessions could also both contact the same person.",
+      "ownership": "Workforce retains employee authorization and receipt ownership. Native OpenAI sessions, tools and automations remain the execution authority.",
+      "replacementImpact": "Updates the existing path in place. No new service, scheduler, storage schema or model. Existing provider sessions retain their creation settings until normal turnover.",
+      "authorization": "Owner requested four ordered PRs for cost and continuity. Local disposable verification only, no production migration or rollout.",
+      "capabilities": [
+        "managed-execution",
+        "managed-sessions-and-history",
+        "managed-scheduling-and-recovery",
+        "business-mcp",
+        "business-auth-data-storage-sync"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Node 7.71.0 and Managed Agents, checked 2026-12-14",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/automations",
+          "result": "Native once and periodic automation targets dispatch unconditionally. Check explicit intent before creation. Owner tool results and staff or colleague messages already resume work. Retain native deadlines, receipts and the same Home reader for staff waits."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "The SDK transport fixture checks no timer is created for a reply poll, a real deadline is preserved, and duplicate active timers are reused even when a failed tool acknowledgement is retried after a pause. Parallel staff asks produce one text, replaying an answer produces one native input, and waiting content stays with the manager."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/owner-requests.md",
+          "before": "22e17dbc087ebff1b74a9f04cd036144871bc23ff1eea36dfb159e302e177f28",
+          "after": "8ec36e878f3ff4070f86101f13601608f60cef3bb758adaf4fe6b3fec49437d5"
+        },
+        {
+          "id": "artifact:docs/owner-requests.md",
+          "before": "22e17dbc087ebff1b74a9f04cd036144871bc23ff1eea36dfb159e302e177f28",
+          "after": "8ec36e878f3ff4070f86101f13601608f60cef3bb758adaf4fe6b3fec49437d5"
+        },
+        {
+          "id": "artifact:src/application/routines.ts",
+          "before": "7d5da187ede15841204655f1e604710a430f30a851f2b65084c9a35cfd2b2019",
+          "after": "196c467586dccd390f562c59b6463a8bbf2f50cc1fa82be41bb2f9dce96868ef"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "7c12e5556daa39946a498e19a682892b892e792223cb51a20bff6dee6d01494d",
+          "after": "a652783771f29a297e59d83c1140e4153e15c24818245c97e9efa142bf4146e1"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "95a1fa544442e7cf8259c6d3b69a978327038825f8bc02310423183a39634319",
+          "after": "ef769b573fc5bd2276d199a878007028b568049e4f246c9c04c0279dfcb611d9"
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "9200b7ce75176f9057ac51bd2597494338571a3a9f0247d7512f1b49a25c77bb",
+          "after": "338cf32f3e92424f471522a2a2ad5463d61c5875573e1cd18e3598b0d443edb6"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "abc5359d6cd6ff64af4f0551b1df3e74c644ced7fa5e51c529a2f505726328c4",
+          "after": "bc4a65ecdec0213248fa47838004ad4fc768c05213897506637f2199413cc74f"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "2c4ba3ebaeddfa0c46fc684f1374a187439182f1a46ac6633076bf8b1537c39e",
+          "after": "51ed6a6fcc9042aebce652ab8cc39557614b467c4b84133feb174bbae3eadddc"
+        }
+      ]
+    },
+    {
+      "id": "cafe-guidance-dec14",
+      "title": "Keep detailed professional methods in versioned references",
+      "owner": "application",
+      "necessity": "Every employee session loaded every reading list and detailed professional method regardless of the work at hand.",
+      "ownership": "Workforce retains employee authorization and receipt ownership. Native OpenAI sessions, tools and automations remain the execution authority.",
+      "replacementImpact": "Updates the existing path in place. No new service, scheduler, storage schema or model. Existing provider sessions retain their creation settings until normal turnover.",
+      "authorization": "Owner requested four ordered PRs for cost and continuity. Local disposable verification only, no production migration or rollout.",
+      "capabilities": [
+        "managed-execution",
+        "managed-sessions-and-history",
+        "managed-scheduling-and-recovery",
+        "business-mcp",
+        "business-auth-data-storage-sync"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Node 7.71.0 and Managed Agents, checked 2026-12-14",
+          "reference": "https://developers.openai.com/api/docs/guides/prompt-caching",
+          "result": "OpenAI Node 7.71.0 hosted skills require hosted execution. Ordinary chats still need universal guidance. Keep the stable common instructions and retrieve method details through the existing read-only versioned reference search."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Pinned skill content and exact scoped reference lookup tests preserve program, privacy, source and safety coverage. The same guidance shrinks from 2798 to 2031 estimated o200k_base tokens."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/workforce-context-cost.md",
+          "before": null,
+          "after": "1eafe47b605b27a11e21d9126044d851b7cc954a58c32691d2e906724a4b9d0f"
+        },
+        {
+          "id": "artifact:docs/workforce-context-cost.md",
+          "before": null,
+          "after": "1eafe47b605b27a11e21d9126044d851b7cc954a58c32691d2e906724a4b9d0f"
+        },
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "0ffbb15cbc38c0fad545ce7b4b7a7ad3b9561ec1405a19f6c250c971ad1e4a3c",
+          "after": "43cdcb02b9804c2518524cd2c7f4d6f3eda64250f8e46ce8a799f6f8ff763691"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-experiential-learning/SKILL.md",
+          "before": "ddce369643d90eb00d676fb71882d34387811995cef258c6484293a9de4259f4",
+          "after": "bfc8fa3faa36a49e99c28459ab0822e317982ed938cd5a36bc3c260ef1956f06"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-finance/SKILL.md",
+          "before": "3fe325c791d91ffb04487e5a73b3b84dabc2ebd32b91d486ff7a604fee9d5894",
+          "after": "393ee4165cd15370733e40f3b371586c8e996fe395b826733b9e832d7a76feb9"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-finance/references/methods.md",
+          "before": null,
+          "after": "7003967cb9af5fbb05db06d84a9a67c97912ff7da4402f88cd7a9b8000b57d5b"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-general-management/SKILL.md",
+          "before": "ad1c048e529383612cdbd706d95f764b94dbd737d8a91afa7d2f1c9841e65c61",
+          "after": "02140e1fa3ea38c4c6718a9cf468434a506f91fd3d4dc14839bc7d9a4efecc48"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-general-management/references/methods.md",
+          "before": null,
+          "after": "8aaaa72396b4e88b7c7e60190b3f8b3af4c3db0c5ad4beb3f7bb1dcc050bbbb8"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-operations/SKILL.md",
+          "before": "cbd09039ca3f83ab9bb1d89235df1c5493fb21b205a77f2d0c3c7b8c4f05858c",
+          "after": "5f9e757b20a0d7b00436040d0427bddd779b76340138065d51784fa9f4b51771"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-operations/references/methods.md",
+          "before": null,
+          "after": "c7346927ea64604b85bbe42baf50b19d7c2d35b33a618a075d1e90fd58c1c80a"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-people-management/SKILL.md",
+          "before": "7d585aad2c571738bca04dc9368c0ac118028f80f899d5195048f51d927fa4ca",
+          "after": "6807061c2b2e46e4dcdf65d642288b1396ecec694542ba3ae95bd56aea22cfaf"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-people-management/references/methods.md",
+          "before": null,
+          "after": "ed7e6dedf94a04a34592a9e6700711dc0b1a64d7092971329b8bfb186b864756"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-revenue-growth/SKILL.md",
+          "before": "9d655962c8743d20012101561d75effe0dfd072de755faebabfc7d03ff274fba",
+          "after": "8ba898371f8f63569fc157943e52bea7c0895fcf771a9380aac5aa2eeb84d20f"
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-revenue-growth/references/methods.md",
+          "before": null,
+          "after": "0e6b8779deb86aa27d8d4d536fc0dea9316b56f85c60bfebb9946d5dfea15dcd"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "a652783771f29a297e59d83c1140e4153e15c24818245c97e9efa142bf4146e1",
+          "after": "be06d928f1c322e834ae057f1d5c4cce05f2b974fa49ee0e0c18cd81e9ae39a8"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "557a69466c8ea28eb57b3f4ca4d8ee008db4081fab5979d90f478d0aadebd51f",
+          "after": "b484c67c52f69f70129173ce05713b7491da7846a628eec381ac112719345fed"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "862d4b05e933cba70766f9e5c1cc2d9383da567ce1a5fa20f8fe2100f86083d9",
+          "after": "d968c1e7b59f6f2041588cec294cf88d245c486db827b469250c2a002f166be2"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-experiential-learning/SKILL.md",
+          "before": "f53dfa7a6147a7ae1bd286d23e4bfc4a9e211d491bf337cd380965f54754a709",
+          "after": "38223418d07863b82089e6a156aff7d7a9eb56a968191e450d034a3129930af9"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-finance/SKILL.md",
+          "before": "9baa0a27523172e382fabd6156275df8e0b267c3e58885d6db4e0c39cb476a5b",
+          "after": "6d66ecf51d71ad473531fef65069001677344a991630905924b0b5be3ed73802"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-finance/references/methods.md",
+          "before": null,
+          "after": "9ba94085490c3b7c1f7a999bdd093929a84a9f2ae6592eda4fac4b834e11686a"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-general-management/SKILL.md",
+          "before": "44232c327d14708e66b7d654f0285bbde3cb6aeb468f018bd892a2a57f79e533",
+          "after": "6758ea3fcabc15885e47b5174c9e49d3790b7bc27d91e528611e363c0aedde68"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-general-management/references/methods.md",
+          "before": null,
+          "after": "3efe3479fdeecabed481031b2ef5249786f0ddc4c600d6e7c20b9447dccbea87"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-operations/SKILL.md",
+          "before": "3b0573a3057067a75e1b6fc2487ba17d7caa348f20feb6fccb24f4c02e5e4795",
+          "after": "135503aa23083b9ce0a9b0e80f77e4b3ed7a9d39e353c9f66da4f178ba9ad53b"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-operations/references/methods.md",
+          "before": null,
+          "after": "3bdb01bad839b1d81d078f76301656104f8b66f946a716fa5b1ef92c65658c20"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-people-management/SKILL.md",
+          "before": "59a243ad403120dc452706303cbf414ddad7063a4e29dcfd3df595e4d3e7ceba",
+          "after": "5e36e24d2e903f0128ab3548b4bd48fa3c9335c7098d9a6d675969bf03bf3646"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-people-management/references/methods.md",
+          "before": null,
+          "after": "1ef48867d0cfb8c29b49cc8b6464ba300d17619df0628d9a995e5b48ef35ad54"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-revenue-growth/SKILL.md",
+          "before": "e448d28ab5746635365316f0b6d06c1bddd374925cfad75c3932d56ea799f1b3",
+          "after": "c1ceef19bad063e0976215204a1dfaa46692493ef91de40ad16d48dfc5ed622e"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-revenue-growth/references/methods.md",
+          "before": null,
+          "after": "844583d5075e3eaf0921ad83bae054f9ec4c4aad675072493c032e4409872313"
+        }
+      ]
+    },
+    {
+      "id": "employee-activity-feedback-dec14",
+      "title": "Separate completed progress, coworker messages and owner actions",
+      "owner": "presentation",
+      "necessity": "Native progress commentary was treated as answer text after completion. The two sides of a handoff always printed its body. Profile changes and instant appearance updates lacked a clear local confirmation.",
+      "capabilities": [
+        "managed-tools-and-delegation",
+        "managed-sessions-and-history"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Assistant UI React 0.15.38 GroupedParts and ReasoningRoot, checked 2026-12-14",
+          "reference": "https://www.assistant-ui.com/docs/guides/chain-of-thought",
+          "result": "Reuse native activity grouping for public progress preceding a completed answer in its own segment. Keep owner questions, approvals and generative presentations standalone. Preserve original provider history."
+        },
+        {
+          "name": "Assistant UI standalone tools",
+          "reference": "https://www.assistant-ui.com/docs/guides/tool-ui",
+          "result": "Keep the existing backend toolkit and message slots. The browser test verifies that an interactive answer is still operable and an owner action is visible."
+        },
+        {
+          "name": "Radix UI 1.8.1 Collapsible",
+          "reference": "https://www.radix-ui.com/primitives/docs/components/collapsible",
+          "result": "Use the installed Assistant UI disclosure components with native keyboard controls for incoming and outgoing coworker bodies. Use the existing confirmed mutation for employee edit feedback."
+        }
+      ],
+      "ownership": "The presentation block owns transcript display and employee feedback. The provider owns phases, tools and history. Workforce still owns verified identities and writes.",
+      "replacementImpact": "Replaces the two always-visible message bodies in place. No new message transport, persistence, model calls or permission changes.",
+      "authorization": "Owner asked for collapsed completed progress and coworker messages, visible owner actions and answers with employee styling, and confirmed saves.",
+      "evidence": [
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Exercises collapsed and expanded messages in both directions, completed activity and visible replies, approval controls, live progress, pending edits, failed saves and successful retry."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "Only completed progress with an answer in the same segment changes type. Owner prompts and generative content retain their native parts."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "857ce70b04c346394d5f19a8bf2d437e8ac53928a525148adf81ff2a91ad669d",
+          "after": "a03109daa0d925b5c1d3ec324708f84866a319baab28ab1bd27fd7e0f75cedb4"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/coworker-card.tsx",
+          "before": null,
+          "after": "d987197e1975aa0d87905e0dc37e61e4f9268bd29fcffb2f5229846852fe7cea"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/thread.aui.tsx",
+          "before": "3be46f8ee7d254132a7c26ae389482f93a420b1330fa1c5bbebff7431db8c848",
+          "after": "3ebb5e993d8c5b3ddc8bbf9e9bca8fb6a6c45e6a67de0f6254bf8f931644c659"
+        },
+        {
+          "id": "artifact:src/presentation/design/index.css",
+          "before": "770d92ad75ec905c982cfd1f364bd773e010ee0c479a54234d93f891368291fd",
+          "after": "191634803d611178a485bf30ccd47579b59cc9a02caf1d6b9457a7a04ed29fff"
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "27cc998935450d7021ed5da5e8f155c716540fc1c06b0837072fc2838bef8a84",
+          "after": "38fb205555ff534d1a2f28937554b91e63c246cc18a2d2250f368db412914838"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "a037044a5c466f417a2022cc3f8968621ecd870a55ef7207e406206026ba98d7",
+          "after": "b61e9e50f65390bad8d8290c488345eec40715c42f79446a69037b9739b2a834"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "5fbfe34690a415bd563570ef4fd849ee26467b253611cfb5fdf6773206d6b7a5",
+          "after": "7af72d6772521edc6545961ad0f96a879b8b253624cfb41c1378d02a61b09e9f"
+        },
+        {
+          "id": "artifact:src/presentation/rich.test.tsx",
+          "before": "b0e59d0d372d9a7962f584583e3392d1f71f613d36f78276d2579736307e1cba",
+          "after": "b5feec55ec74f91b8adec2655668d4d4cc78221067a2a9322ae9bf9b83784401"
+        },
+        {
+          "id": "artifact:src/presentation/rich.tsx",
+          "before": "234ec1ead4a2481b4dc7c5bb539b17a296f3c94a8be5490a5434bf5f459cde20",
+          "after": "6d13eeda136922283c3c8f3f7b31c98957281e895dcecdb04d5feee322f7023f"
+        },
+        {
+          "id": "artifact:src/presentation/team.tsx",
+          "before": "734cf42bc4ac1d8de96ada012847d552c6e2aae7764f6b4ef37bcd983ffd85c9",
+          "after": "22230942515dd0e3df4ff19ca57783a2405c98ab2d4fa4348828105a4d703a7f"
+        },
+        {
+          "id": "external-interface:presentation:lucide-react",
+          "before": "ec436b8dc64463f9c0456f4483f310d5256ad85d38f60bb3735af72d80d83cd8",
+          "after": "9fa3ee9e291495d33d57ba08ea165f628268b6e219c5773ba5183f003c51f4a1"
+        },
+        {
+          "id": "external-interface:presentation:react",
+          "before": "605348288240544643473bf16f88b6d41de72139e097e52b1d2e76504a29f018",
+          "after": "93f5e646130dcd0c30782f5278290605b6cc2303886a9aac42bee5eb961f8cba"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/index.css",
+          "before": "e7d2285e4db8437b61a52f0c53688ae5256a8136a74d5d46f62bca7082a59722",
+          "after": "feb2804daaf969f55c3250c92fe715882742c3a47f59bdf6daa9ad3b173dd0f7"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "e65245a3565e5de7bf6088d3a5298dbb18234d664770596b8bb342a69d235b7e",
+          "after": "4633ce959f8666420cad9988b17431a1b47fb57ef85e4054183a95dcb7341b8b"
+        }
+      ]
+    },
+    {
       "id": "team-meeting-audio-dec13",
       "title": "Audio for the existing employee conversations",
       "owner": "application",

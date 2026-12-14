@@ -42,6 +42,11 @@
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) .aui-thread-root { --primary: color-mix(in oklab, var(--emp, var(--accent)) 40%, white); --primary: oklch(from var(--emp, var(--accent)) max(l, 0.78) min(c, 0.14) h); --primary-foreground: black; --ring: var(--primary); }
   }
+  .aui-thread-root .coworker-card { margin-block: 6px; background: color-mix(in oklab, var(--primary) 4%, var(--surface)); }
+  .aui-thread-root .coworker-card .owner-line { min-height: 44px; }
+  .aui-thread-root .coworker-card .owner-line > svg:first-child,
+  .aui-thread-root .aui-reasoning-trigger-icon { color: var(--primary); flex: none; }
+  .aui-thread-root .coworker-card[data-state="open"] .owner-line-chevron { transform: rotate(180deg); }
   .aui-thread-root .aui-md-blockquote { border-inline-start-color: var(--primary); }
   .aui-thread-root .aui-md-th { background-color: color-mix(in oklab, var(--primary) 9%, var(--surface)); }
   /* The installed native media players keep their playback and privacy behavior.

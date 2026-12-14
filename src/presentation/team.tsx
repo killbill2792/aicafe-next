@@ -158,6 +158,19 @@ export function Profile({ id }: { id: string }) {
   const [lessonsFailed, setLessonsFailed] = useState(false);
   const [form, setForm] = useState({ name: "", role: "", objectives: "" });
   const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState("");
+  const [editError, setEditError] = useState("");
+  const [lookStatus, setLookStatus] = useState<"idle" | "saving" | "saved">("idle");
+  useEffect(() => {
+    if (sub || !saved) return;
+    const timer = window.setTimeout(() => setSaved(""), 5000);
+    return () => window.clearTimeout(timer);
+  }, [saved, sub]);
+  useEffect(() => {
+    if (sub) setSaved("");
+    setEditError("");
+    setLookStatus("idle");
+  }, [sub]);
   useEffect(() => { if (employee) setForm({ name: employee.name, role: employee.role, objectives: employee.objectives }); }, [employee?.id, employee?.name, employee?.role, employee?.objectives]); // eslint-disable-line react-hooks/exhaustive-deps
   // A failed read is not an empty list: it says so and offers a retry instead of claiming nothing was learned.
   const loadLessons = () => { setLessons(null); setLessonsFailed(false); data.lessons(id).then((l) => setLessons(l.lessons)).catch(() => setLessonsFailed(true)); };
@@ -192,12 +205,20 @@ export function Profile({ id }: { id: string }) {
 
   async function run(label: string, operation: () => Promise<unknown>, pendingLabel?: string) {
     setBusy(true);
-    try { await operation(); nav.toast(label); return true; }
+    const editing = sub === "look" || sub === "brief";
+    try {
+      await operation();
+      if (editing) setSaved(label);
+      else nav.toast(label);
+      return true;
+    }
     catch (error) {
       // A failed pause may have already revoked business access. Read back
       // authoritative state rather than assuming the previous state survived.
       if (pendingLabel) void data.refreshCatalog();
-      nav.toast(error instanceof Error ? error.message : "That didn't work. Try again.");
+      const message = error instanceof Error ? error.message : "That didn't work. Try again.";
+      if (editing) setEditError(message);
+      else nav.toast(message);
       return false;
     }
     finally { setBusy(false); }
@@ -211,18 +232,41 @@ export function Profile({ id }: { id: string }) {
     : <p className="foot">{empty}</p>;
   const titles: Record<Sub, string> = { look: "Name and look", brief: "Role and objectives", routines: "Routines", learned: "Learned from you", files: "Files", history: "Conversations", team: "Works with", active: "In progress", needs: "Needs you", finished: "Finished this week" };
 
+  const unchanged = form.name === employee.name && form.role === employee.role && form.objectives === employee.objectives;
   if (sub) return (
     <div className="scroll"><div className="col mgmt" style={{ ...style, maxWidth: 640 }}>
       <div className="sub-h"><button className="round" aria-label={"Back to " + employee.name} onClick={() => setSub(null)}><Icon n="left" /></button><EmployeeMark employee={employee} size={28} /><h1>{titles[sub]}</h1></div>
       {(sub === "look" || sub === "brief") && (
-        <form onSubmit={async (e) => { e.preventDefault(); if (await run("Saved", () => data.saveEmployee(id, base, { method: "PATCH", json: form }))) setSub(null); }}>
-          {sub === "look" && <div className="field"><label htmlFor="f-name">Name</label><input id="f-name" className="input" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>}
-          {sub === "look" && <LookEditor employee={employee} onChange={async (appearance) => { try { await data.setAppearance(id, appearance); } catch (error) { nav.toast(error instanceof Error ? error.message : "The new look wasn't saved. Try again."); } }} />}
-          {sub === "brief" && <>
-            <div className="field"><label htmlFor="f-role">Role</label><input id="f-role" className="input" required value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} /></div>
-            <div className="field"><label htmlFor="f-obj">Responsibilities and objectives</label><textarea id="f-obj" className="input" rows={7} required value={form.objectives} onChange={(e) => setForm({ ...form, objectives: e.target.value })} /><span className="help">Say what good looks like. {employee.name} plans their own work and routines around it.</span></div>
+        <form onInput={() => setEditError("")} onSubmit={async (e) => {
+          e.preventDefault();
+          if (busy) return;
+          setEditError("");
+          if (await run("Profile saved", () => data.saveEmployee(id, base, { method: "PATCH", json: form }))) {
+            setSub(null);
+          }
+        }}>
+          {sub === "look" && <div className="field"><label htmlFor="f-name">Name</label><input id="f-name" readOnly={busy} className="input" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>}
+          {sub === "look" && <>
+            <p className="foot" role="status">{lookStatus === "saving" ? "Saving appearance…" : lookStatus === "saved" ? "Appearance saved" : "Changes to the avatar and colour save automatically."}</p>
+            <LookEditor employee={employee} onChange={async (appearance) => {
+              setLookStatus("saving");
+              try {
+                await data.setAppearance(id, appearance);
+                setLookStatus("saved");
+              } catch (error) {
+                setLookStatus("idle");
+                nav.toast(error instanceof Error ? error.message : "The new look wasn't saved. Try again.");
+              }
+            }} />
           </>}
-          <div className="btnrow"><button className="btn emp" disabled={busy || (form.name === employee.name && form.role === employee.role && form.objectives === employee.objectives)}>Save</button></div>
+          {sub === "brief" && <>
+            <div className="field"><label htmlFor="f-role">Role</label><input id="f-role" readOnly={busy} className="input" required value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} /></div>
+            <div className="field"><label htmlFor="f-obj">Responsibilities and objectives</label><textarea id="f-obj" readOnly={busy} className="input" rows={7} required value={form.objectives} onChange={(e) => setForm({ ...form, objectives: e.target.value })} /><span className="help">Say what good looks like. {employee.name} plans their own work and routines around it.</span></div>
+          </>}
+          {editError && <p className="banner bad" role="alert">{editError}</p>}
+          <div className="btnrow"><button type="submit" aria-busy={busy || lookStatus === "saving"} className="btn emp" disabled={busy || lookStatus === "saving" || unchanged}>
+            {busy || lookStatus === "saving" ? "Saving…" : unchanged && lookStatus === "saved" ? "Saved" : "Save"}
+          </button></div>
         </form>
       )}
       {sub === "routines" && routineCertainty === "refreshing" && <p className="foot" role="status">Checking for the latest schedule.</p>}
@@ -260,6 +304,7 @@ export function Profile({ id }: { id: string }) {
         <div className="btnrow" style={{ justifyContent: "center", marginTop: 12 }}>
           <button className="btn emp" onClick={() => { const recent = conversations.find((c) => c.kind === "conversation"); nav.go(recent ? { name: "thread", id: recent.id } : { name: "home", employee: id }); }} disabled={employee.state !== "active"}>Message</button>
           <button className="btn" onClick={() => setSub("look")}>Edit</button></div>
+        {saved && <div className="profile-saved" role="status"><Icon n="check" sm />{saved}</div>}
       </div>
       <div className="pulse-row" role="group" aria-label="This week">
         <button onClick={() => setSub("active")}><b className="tnum">{active.length}</b><span>In progress</span></button>
