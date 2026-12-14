@@ -21170,6 +21170,77 @@
           "after": "fbcaba32ce7e616957c5e7bd950f529f95e6252b805a0c4a684080719c8f9d20"
         }
       ]
+    },
+    {
+      "id": "shared-collection-dec14",
+      "title": "Coordinate shared observations and simultaneous native checks",
+      "owner": "application",
+      "necessity": "Independent checks for one opening issue produced simultaneous native timers and repeated requests. Share responsibility through existing café knowledge revisions and combine coincident work on the existing authorized native automation.",
+      "ownership": "Workforce retains employee authorization and receipt ownership. Native OpenAI sessions, tools and automations remain the execution authority.",
+      "replacementImpact": "Updates the existing path in place. No new service, scheduler, storage schema or model. Reuse the existing provider authority and retire stale settings through the native lifecycle.",
+      "authorization": "Owner authorized reviewed production rollout and migration. Only current owners can refresh their own active employee.",
+      "capabilities": [
+        "managed-execution",
+        "managed-sessions-and-history",
+        "managed-scheduling-and-recovery",
+        "business-mcp",
+        "business-auth-data-storage-sync"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Node 7.71.0 and Managed Agents, checked 2026-12-14",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/automations/",
+          "result": "Checked Dec 14. OpenAI 7.71.0 AutomationUpdateParams supports metadata and replacement target. Reuse the existing native employee lock, work receipts and authority. Native tool results and inbound messages already resume waiting work. Existing grant transaction and Postgres advisory transaction lock serialize shared collection without a second queue."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "PostgreSQL MCP test races two contributors, tests isolation and reads verified evidence. Native SDK transport tests combine, lost result replay and stop safeguards. No owner question is dismissed."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/routines.ts",
+          "before": "196c467586dccd390f562c59b6463a8bbf2f50cc1fa82be41bb2f9dce96868ef",
+          "after": "030afd308e98a48e55e31ba6f526eae7edaa1421580a72a69a1feb59b3b8806a"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "c027c363459ba3a822b09e4004911a57bf80429008ffd7cd1726b658c5281e31",
+          "after": "e1978b13075b71ee20d0fd8875114bd173dc2ddb4fe61a7abb2eef0f235c9bc3"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "53b430c798e31dba47e215bf1eaea9c2a32a8f6754314c0f20d5053243b35c90",
+          "after": "d22d6f1d63c4e920a5013650071b5fb1627e5e456377d3d6d69a781b8bcd0f0a"
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "26986a0e9c1e0f3dc4a1616ac03a5e34567d1879035ea8b24c41f53ecc428e8d",
+          "after": "cd7510360ef74e7bda240d89ae3590c7b4cb78b8c45edf495ac02051a4b205bb"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "b484c67c52f69f70129173ce05713b7491da7846a628eec381ac112719345fed",
+          "after": "ae8fe1a3bd3df49c0cd155278bc2bc7b5c366d07f2e87b701f6ae32067391f81"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "0ebe7e3ab7f6eb89ad644137184dda481165d243213e816263fd96793ed118aa",
+          "after": "5e31decad716b2e9e6e3ef9348e209f27ae15ab3b5a44ac4c25c8bd10996031d"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "d968c1e7b59f6f2041588cec294cf88d245c486db827b469250c2a002f166be2",
+          "after": "2607ce597f61949dadc8f72d5a2a9eb61c5c33baaf48fa729e146ecbd671056c"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "4331fdcf3dbd0a1bddfdb89d622004f6a82bdfcaa60bfc2cb75c56a57c6c9db1",
+          "after": "ba91ec59680b60f3ea0079cc52d751fe593eaa34d402998c7e8758005be4b421"
+        }
+      ]
     }
   ]
 }

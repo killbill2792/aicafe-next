@@ -18,7 +18,7 @@ const routineAction = z.object({ action: z.discriminatedUnion("operation", [
     // Existing sessions were issued the schema without purpose. Their timers keep
     // their authorized meaning. New definitions expose the distinction explicitly.
     purpose: z.enum(["scheduled_work","reply_check"]).default("scheduled_work").describe(
-      "reply_check only asks whether an owner, staff or colleague answered an in-app request. Those answers arrive as events and no timer is created. scheduled_work includes deadlines, escalation, independent checks and actions even if nobody has replied."),
+      "reply_check covers waiting for an in-app reply or repeating the same unresolved escalation. Replies arrive as events and no timer is created. scheduled_work is for an independent action or real business deadline requiring work even without a reply. A self-selected retry interval alone is not a deadline."),
   }) }), ...operations,
 ]) });
 const routineRequest = z.object({ schedule: periodic });
@@ -30,7 +30,7 @@ export function routineFunctions(metadata: Record<string, string>) {
   const conversation = metadata.kind === "conversation";
   return [{
     type: "function" as const, name: routineToolName, async: false, defer_loading: true,
-    description: "Manage native scheduled follow-ups for your delegated work. List your routines, create a one-time follow-up, stop a completed routine, or reschedule an active one-time follow-up without changing its objective. One-time follow-ups use native scheduling to wake the standing session at the due time. "
+    description: "Manage native scheduled follow-ups for your delegated work. List your routines, create a one-time follow-up, stop a completed routine, or reschedule an active one-time follow-up without changing its objective. One-time follow-ups use native scheduling to wake the standing session at the due time. Checks due at the same instant for you share a single wake. In-app replies resume work directly. Schedule only independent work or a real deadline that requires action even without a reply. "
       + (conversation ? "Recurring routines are requested from the owner with request_routine." : "Background sessions support one-time follow-ups only; recurring creation is unavailable."),
     parameters: z.toJSONSchema(routineAction),
   }, ...(conversation ? [{

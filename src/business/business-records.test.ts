@@ -698,6 +698,26 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       conceptIds: ["FOODON:03306581"], links, effectiveFrom: "2026-01-01T00:00:00Z" };
     const corrected = { ...value, lesson: "Owner corrected to 7.5 fl oz whole milk", source: "synthetic owner answer B",
       effectiveFrom: "2026-02-01T00:00:00Z" };
+    const observation = { subject: "stock:opening", topic: "Cup count", lesson: "Count on site", source: "Opening shift",
+      effectiveFrom: new Date(Date.now() - 3600000).toISOString(), effectiveUntil: "2090-01-01T00:00:00Z" };
+    const claim = (i: number) => call(i, "remember_cafe_knowledge", { ...observation, collect: true,
+      topic: i === 0 ? "cup count" : " Cup  count ", id: crypto.randomUUID() });
+    const unrelated = { ...observation, topic: "stock level", subject: "separate" };
+    for (const kind of ["decision", "source"]) {
+      await call(0, "remember_cafe_knowledge", { ...unrelated, id: crypto.randomUUID(), kind,
+        status: kind === "decision" ? "proposed" : "confirmed" });
+    }
+    expect(await call(1, "remember_cafe_knowledge", { ...unrelated, id: crypto.randomUUID(), collect: true, role: "Manager" })).toHaveProperty("error");
+    expect(await call(1, "remember_cafe_knowledge", { ...unrelated, id: crypto.randomUUID(), collect: true })).toMatchObject({status:"assigned"});
+    const claims = await Promise.all([claim(0), claim(1)]);
+    expect(claims.map(r => r.status).sort()).toEqual(["assigned", "covered"]);
+    expect(claims[0].record.id).toBe(claims[1].record.id);
+    const collector = claims.findIndex(r => r.status === "assigned");
+    const assignment = claims[collector].record;
+    const result = await call(collector, "revise_cafe_knowledge", { id: assignment.id, revision: 1,
+      replacement: { ...observation, subject: " Stock:Opening ", status: "confirmed", lesson: "18 cups", source: "Onsite count" } });
+    expect(result).toMatchObject({ revision: 2 });
+    expect(await claim(1 - collector)).toMatchObject({ status: "verified", evidence: [{ lesson: "18 cups" }] });
     const query = { subject: value.subject, search: "milk recipe", asOf: "2026-03-01T00:00:00Z" };
     expect(await call(0,"cafe_knowledge",query)).toEqual([]);
     expect(await call(0,"remember_cafe_knowledge",{ id: record, ...value })).toMatchObject({ id: record, revision: 1, contributor_id: ids[0], kind: "fact", status: "proposed", role: null });
@@ -756,6 +776,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await addEmployee(3);
     expect(await call(3,"cafe_knowledge",query)).toMatchObject([{id:record,contributor_id:ids[0]}, {id:competing}]);
     expect(await call(2,"cafe_knowledge",{})).toEqual([]);
+    expect(await claim(2)).toMatchObject({ status: "assigned" });
     const persisted = await admin.query("select revision,author,contributor_id,lesson from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2 order by revision",[businessId,record]);
     expect(persisted.rows).toMatchObject([
       {revision:1,author:"employee",contributor_id:ids[0],lesson:value.lesson},
@@ -2574,6 +2595,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       if (path.endsWith("/automations")) return Response.json({data:created,has_more:false});
       if (path.includes("/automations/")) {
         const item = created.find(item=>path.endsWith("/"+item.id));
+        if (item && init?.method === "POST") Object.assign(item, JSON.parse(String(init.body)));
         return item ? Response.json(item) : Response.json({error:{message:"Missing routine"}},{status:404});
       }
       const nativeId=[standing,sessionId].find(candidate=>path.endsWith("/"+candidate));
@@ -2635,6 +2657,25 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(created).toHaveLength(2);
     expect(results.at(-1)).toMatchObject({type:"agent.session.input.tool_result",call_id:"one-time"});
     expect(created[1]).not.toHaveProperty("purpose");
+    const extra = {...once,name:"Also check stock",instructions:"Record available stock"};
+    actions = [call("other-work",extra)];
+    loseResult = true;
+    await expect(workforce.reconcileRoutineAction(standing)).rejects.toThrow();
+    loseResult = false;
+    actions = [call("third-work",{ ...once, name:"Count", instructions:"Review inventory" })];
+    await workforce.reconcileRoutineAction(standing);
+    actions = [call("other-work",extra)];
+    await workforce.reconcileRoutineAction(standing);
+    expect(JSON.parse(results.at(-1).output)).toMatchObject({status:"already_scheduled"});
+    expect(created).toHaveLength(2);
+    expect(created[1].target.instructions).toContain("Review inventory");
+    expect(created[1].target.instructions).toContain(once.instructions);
+    expect(created[1].target.instructions.split(extra.instructions)).toHaveLength(2);
+    expect(created[1].metadata.aicafe_combined).toBe("true");
+    actions = [{...call("stop-one",once),arguments:JSON.stringify({action:{operation:"stop",id:created[1].id}})}];
+    await workforce.reconcileRoutineAction(standing);
+    expect(JSON.parse(results.at(-1).output)).toMatchObject({status:"rejected"});
+    expect(created[1].status).toBe("active");
     // The same active follow-up requested by a new call does not double the wake.
     actions = [call("duplicate",once)];
     loseResult = true;
@@ -2643,6 +2684,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     created[1].status = "paused";
     await workforce.reconcileRoutineAction(standing);
     expect(created[1].status).toBe("paused");
+    expect(created[1].target.instructions.split(once.instructions)).toHaveLength(2);
     expect(created).toHaveLength(2);
     expect(JSON.parse(results.at(-1).output)).toMatchObject({status:"already_scheduled",routine:{id:created[1].id}});
     rejectCreate = true;
