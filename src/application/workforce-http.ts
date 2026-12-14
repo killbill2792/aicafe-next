@@ -202,6 +202,15 @@ export async function workforceRequest(request: Request, path: string[]) {
     if (!operation && request.method === "PATCH") return json(employeeSummary(
       await workforce.edit(owner, id, await input(request, profile)),
     ));
+    if (operation === "renew" && !child && request.method === "POST") {
+      const { sessionId } = await input(request, z.object({ sessionId: text.max(256) }));
+      if (employee.work_session_id !== sessionId || employee.state !== "active" || !employee.autonomous)
+        throw new AccessError(409, "Refresh the active employee before upgrading standing work.");
+      if (!await workforce.renewStandingWork(sessionId, { owner, employeeId: employee.id }))
+        throw new AccessError(409, "Standing work is busy. Retry with the same session.");
+      const current = await workforce.employee(owner, id);
+      return json({ renewed: current.work_session_id !== sessionId });
+    }
     if (operation === "state" && !child && request.method === "POST") {
       const { state } = await input(request, z.object({ state: z.enum(["paused", "active"]) }));
       return json(employeeSummary(await workforce.changeState(owner, id, state)));
