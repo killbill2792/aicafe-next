@@ -57,8 +57,9 @@ export function Work() {
   const unconfirmedRoutines = scheduled.filter((e) => data.routinesOf(e.id).certainty === "stale");
   const routinesLoading = scheduled.some((e) => data.routinesOf(e.id).certainty === "unavailable");
   const unchecked = data.decisions.unchecked.length;
+  const loading = data.catalog === "unavailable" && !data.failure;
   const notices = [
-    data.catalog === "unavailable" ? (data.failure ? "Your team's work couldn't be loaded." : "Loading your team's work…") : data.catalog === "stale" ? "Work couldn't be refreshed. This is the last known state." : "",
+    data.catalog === "unavailable" ? (data.failure ? "Your team's work couldn't be loaded." : rows.length ? "Checking conversations for owner questions…" : "Loading your team's work…") : data.catalog === "stale" ? "Work couldn't be refreshed. This is the last known state." : "",
     !failed(data.catalog) && unchecked ? `${unchecked === 1 ? "1 conversation" : `${unchecked} conversations`} couldn't be checked for decisions.` : "",
     !failed(data.catalog) && routinesLoading ? "Loading your team's routines…" : "",
     !failed(data.catalog) && unconfirmedRoutines.length ? `Routines for ${unconfirmedRoutines.map((e) => e.name).join(", ")} couldn't be confirmed; any that exist keep running.` : "",
@@ -75,9 +76,9 @@ export function Work() {
       </div>
       {!data.loaded && <div className="skeleton" style={{ height: 160, marginTop: 16 }} />}
       {data.loaded && notices.length > 0 && (
-        <div className={"banner" + (failed(data.catalog) ? " bad" : " warn")} role={failed(data.catalog) ? "alert" : "status"} style={{ marginTop: 16 }}><Icon n="alert" />
+        <div className={"banner" + (!loading && failed(data.catalog) ? " bad" : " warn")} role={!loading && failed(data.catalog) ? "alert" : "status"} style={{ marginTop: 16 }}><Icon n="alert" />
           <span>{notices.join(" ")}</span>
-          <button onClick={() => void data.refresh()}>Retry</button></div>
+          {!loading && <button onClick={() => void data.refresh()}>Retry</button>}</div>
       )}
       {data.loaded && !rows.length && confirmed && <div className="empty"><b>Nothing to show yet</b>Work appears here as your team investigates, follows up and sets up routines.</div>}
       {groups.map(([g, label]) => {

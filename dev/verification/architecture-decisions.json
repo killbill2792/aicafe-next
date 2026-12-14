@@ -20548,6 +20548,84 @@
       ]
     },
     {
+      "id": "work-on-demand-dec14",
+      "title": "Publish schedules early and load employee files on demand",
+      "owner": "presentation",
+      "necessity": "Production Work blocked on four long histories before fetching all 292. Preserve unanswered prompts while deferring document work to the employee Files screen.",
+      "ownership": "Workspace and Files use one authorized history cache. The application catalog still reads native session items and uses the shared owner request predicate under the same employee scope.",
+      "replacementImpact": "Remove the automatic full transcript sweep. Preserve native stream precedence, missing evidence fallback, targeted invalidation, schedule certainty and the existing owner actions contract.",
+      "authorization": "Owner requested faster Work on existing paths. No new endpoints, grants, persistent copies or execution changes.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "managed-scheduling-and-recovery"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Node 7.71.0 and Managed Agents, checked 2026-12-14",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/",
+          "result": "Dec 14. Installed OpenAI 7.71.0 supports ordered item pagination with cancellation, no open prompt filter. Reuse this through the decision boundary in catalog reads and retain bounded context collection. Existing React effects and AbortController scope saved document reads. Apple HIG Loading favors visible progress with partial content."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/presentation/workspace-data.test.ts",
+          "observation": "A delayed catalog of 292 threads publishes schedules first, preserves decisions and reads only invalidated and selected histories. Application tests cross 450 newer items and honor owner and output boundaries."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/conversation-contract.ts",
+          "before": "7bd78cf37e2012fbd72135b025264d7245cda9f3a11c60b55850d7839c06eec6",
+          "after": "4124271864efb1e4cb941defd16b0f1c7228dc60eafb323a16424c9002d1f838"
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "d6f1cd8cd99c8cc90c753b784bf8ac61b9886085fa57b5fac81f697182e7b02e",
+          "after": "1783b84f98a7d1eb9d0ec6f0307d96f5dadb1fb01711bc3b1783763d2f2c79bf"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "daf8b6ad8c20a368e17bc27460127c97329282c904b944aec9ef8b31494e87fe",
+          "after": "95c769ae8f7d7e6a9cdfea25141ac0d6c28cb724b59e8ecaa3cb5b289a5babe8"
+        },
+        {
+          "id": "artifact:src/presentation/team.tsx",
+          "before": "22230942515dd0e3df4ff19ca57783a2405c98ab2d4fa4348828105a4d703a7f",
+          "after": "bc7d6ff5f3f713d8b177721354d0541ecda457ad5a042ae2f3388a411a895583"
+        },
+        {
+          "id": "artifact:src/presentation/work.tsx",
+          "before": "01de7d2acb9510ae9002916d6cb5c3a2f398c0224cf0b8302db4bec7d6842c9c",
+          "after": "3f6763847b6c9ebbb04916cf00d105c89edadbb12a518c65ef0d8ed6014607a9"
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.test.ts",
+          "before": "346693bfd348c557509ac30692d8b22d180f024b2784bc94ef42a1b95ef9385a",
+          "after": "4306dd60456d606dcb4dc675fc0c17ba33a3522e5918f2f8bd040fe68b76ac46"
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.tsx",
+          "before": "439fd537af298fd1f2a1d895516d9a5e4d0c3384b1388e1b94e8010e93b0ae53",
+          "after": "f4be7343a2bc237b8cc38713a60d8c879547c6694d3d87e345e30c0845cee134"
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
+          "before": "d1775514950ed4b7ea8137f63d42d4fd65f3081183df199ac043784b273e1670",
+          "after": "4a6fcce4488ade27bce9bb280c7deec4d3b68db3feebef2ad3578a665a3aba57"
+        },
+        {
+          "id": "public-interface:src/application/conversation-contract.ts",
+          "before": "71d5fbbd1bab16fa9094b0ac51aafb4f934cf1367d363d0db3cb562ba7961930",
+          "after": "8a6683d3752936462b032ffac4d7751d4226e48215cc331470772d050dd9c813"
+        },
+        {
+          "id": "transport:src/presentation/workspace-data.tsx",
+          "before": "390ca9c1e8ed5bd0bfc6f1945600c298bd5462ead4e3f85fc9691976653b2009",
+          "after": "a50237846a856e5701a1677d944a87ec8c34ef3e3e03e2dd0848f3ce1a480ae6"
+        }
+      ]
+    },
+    {
       "id": "team-meeting-audio-dec13",
       "title": "Audio for the existing employee conversations",
       "owner": "application",

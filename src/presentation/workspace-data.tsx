@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { openOwnerRequests, ownerMessage, promptContext, promptQuestions, ownerRequestTools, ownerRequestApproval, type OwnerPrompt, type ConversationApproval, type ConversationHistory, type ConversationInput, type ConversationItem } from "../application/conversation-contract";
+import { workFindingTitle, openOwnerRequests, ownerMessage, promptContext, promptQuestions, ownerRequestTools, ownerRequestApproval, type OwnerPrompt, type ConversationApproval, type ConversationHistory, type ConversationInput, type ConversationItem } from "../application/conversation-contract";
 import {
   workspaceEndpoints as endpoints,
   type ConversationSummary, type EmployeeAppearance, type EmployeeSummary, type EmployeeTemplate,
@@ -360,20 +360,24 @@ export async function initializeWorkspace(request: Request): Promise<string | nu
 
 /** Reads the saved history of each listed conversation whose last activity is newer than the cached copy.
  * A failed read keeps the last confirmed copy and is returned as a gap, never as "no history". */
-export async function readHistories(request: Request, histories: HistoryCache, conversations: ConversationSummary[]) {
+export async function readHistories(request: Request, histories: HistoryCache, conversations: ConversationSummary[],
+  files?: { employeeId: string; signal: AbortSignal; publish: () => void }) {
   const ordered = [...conversations].sort((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0));
-  const stale = ordered.filter((c) => histories.needsRead(c.id, c.lastActiveAt));
+  const stale = ordered.filter((c) => (!files || c.employee.id === files.employeeId) && histories.needsRead(c.id, c.lastActiveAt));
   const gaps: string[] = [];
   for (let i = 0; i < stale.length; i += 2) {
+    if (files?.signal.aborted) break;
     await Promise.all(stale.slice(i, i + 2).map(async (c) => {
       if (!histories.needsRead(c.id, c.lastActiveAt)) return;
       const sequence = histories.begin();
       try {
-        histories.commit(c.id, sequence, c.lastActiveAt, await request<ConversationHistory>(conversationEndpoint(c.id)));
+        const history = await request<ConversationHistory>(conversationEndpoint(c.id), { signal: files?.signal });
+        if (!files?.signal.aborted) histories.commit(c.id, sequence, c.lastActiveAt, history);
       } catch {
         gaps.push(c.id);
       }
     }));
+    if (files && !files.signal.aborted) files.publish();
   }
   return gaps;
 }
@@ -384,28 +388,33 @@ export async function readWorkspace(
   request: Request,
   histories: HistoryCache,
   base?: { workspace: WorkspaceSummary; team: { employees: EmployeeSummary[] }; started?: number },
+  onRoutines?: (snapshot: Pick<State, "routines" | "routineGaps">) => void,
 ) {
   const started = base?.started ?? histories.begin();
-  const [workspace, team, catalog] = await Promise.all([
+  const [workspace, team] = await Promise.all([
     // The business profile is display data; its absence never blocks the workspace.
     base?.workspace ?? request<WorkspaceSummary>(endpoints.workspace).catch((): WorkspaceSummary => ({ business: null })),
     base?.team ?? request<{ employees: EmployeeSummary[] }>(endpoints.employees),
-    request<{ conversations: ConversationSummary[] }>(endpoints.conversations),
   ]);
   const routines: Record<string, RoutineSummary[]> = {};
   const routineGaps: string[] = [];
-  await Promise.all(team.employees.filter((e) => e.autonomous && (e.state === "active" || e.state === "paused")).map(async (e) => {
+  const schedules = Promise.all(team.employees.filter((e) => e.autonomous && (e.state === "active" || e.state === "paused")).map(async (e) => {
     try {
       routines[e.id] = (await request<{ routines: RoutineSummary[] }>(endpoints.employee(e.id) + "/routines")).routines;
     } catch {
       // Preserve the gap; the existing React state retains the last confirmed list.
       routineGaps.push(e.id);
     }
-  }));
-  // The catalog already reports each conversation's open owner requests and native approvals, so only a
-  // conversation without them needs its history before the workspace is shown. Every other history read
-  // (documents, titles) happens afterwards through readHistories and never delays the Work page.
-  const historyGaps = await readHistories(request, histories, catalog.conversations.filter((c) => !c.ownerActions?.requests));
+  })).then(() => {
+    if (!histories.catalogSuperseded()) onRoutines?.({ routines, routineGaps });
+  });
+  const [catalog] = await Promise.all([
+    request<{ conversations: ConversationSummary[] }>(endpoints.conversations), schedules,
+  ]);
+  // Only missing native actions or a locally invalidated conversation need saved evidence.
+  const invalid = new Set(histories.superseded());
+  const historyGaps = await readHistories(request, histories,
+    catalog.conversations.filter(c => !c.ownerActions?.requests || invalid.has(c.id)));
   // A read that began before an invalidation committed an older snapshot: it stays superseded until a later read.
   const listed = new Set(catalog.conversations.map((c) => c.id));
   const superseded = histories.superseded().filter((id) => listed.has(id));
@@ -507,17 +516,12 @@ function useWorkspaceState(account: Account) {
           setState((s) => ({ ...s, employees: histories.current.catalogSuperseded() ? s.employees : team.employees, startupFailure: startup.current.failure }));
         }
       }
-      const read = await readWorkspace(request, histories.current, { workspace, team, started });
+      const read = await readWorkspace(request, histories.current, { workspace, team, started }, snapshot => {
+        setState(s => s.catalog === "unavailable" && !s.failure && !histories.current.catalogSuperseded()
+          ? { ...s, ...snapshot } : s);
+      });
       setState(s => ({ ...s, ...(read.catalog === "confirmed" ? read : { catalog: read.catalog, business: read.business }),
         routines: mergeRoutineSnapshot(s.routines, read), loaded: true, failure: null, startupFailure: startup.current.failure, histories: histories.current.snapshot() }));
-      // Documents and titles come from saved history; they load after the Work page is shown.
-      if (read.catalog === "confirmed") {
-        const gaps = await readHistories(request, histories.current, read.conversations.filter((c) => c.ownerActions?.requests));
-        // A deferred read can reconcile a conversation the catalog read reported as superseded.
-        const pending = new Set(histories.current.superseded());
-        setState((s) => ({ ...s, histories: histories.current.snapshot(), historyGaps: [...new Set([...s.historyGaps, ...gaps])],
-          superseded: s.superseded.filter((id) => pending.has(id)) }));
-      }
     } catch (error) {
       // A provider catalog outage must not hide the independently persisted employee list.
       // The already confirmed employee read does not need repeating just
@@ -546,6 +550,31 @@ function useWorkspaceState(account: Account) {
     document.addEventListener("visibilitychange", wake);
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", wake); };
   }, [load]);
+
+  // Files uses the same history cache. Leaving the employee stops both in-flight
+  // requests and later batches. Document gaps never invalidate known owner actions.
+  const [filesEmployee, setFilesEmployee] = useState<string | null>(null);
+  const [filesRead, setFilesRead] = useState<{ employeeId: string; list: ConversationSummary[]; gaps: string[] } | null>(null);
+  const fileRead = useRef<((list: ConversationSummary[]) => void) | null>(null);
+  useEffect(() => {
+    if (!filesEmployee || state.catalog !== "confirmed") return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const publish = () => setState(s => ({ ...s, histories: histories.current.snapshot() }));
+    // A periodic refresh must not restart a slow download every 20 seconds.
+    let latest: ConversationSummary[];
+    const loadFiles = coalesced(async () => {
+      if (signal.aborted) return;
+      const list = latest;
+      const gaps = await readHistories(request, histories.current, list, { employeeId: filesEmployee, signal, publish });
+      if (!signal.aborted) setFilesRead({ employeeId: filesEmployee, list, gaps });
+    });
+    fileRead.current = list => { latest = list; void loadFiles(); };
+    return () => { controller.abort(); fileRead.current = null; };
+  }, [filesEmployee, request, state.catalog]);
+  useEffect(() => {
+    fileRead.current?.(state.conversations);
+  }, [filesEmployee, request, state.catalog, state.conversations]);
 
   // A first visit treats existing conversations as already seen, once the catalog is confirmed.
   useEffect(() => {
@@ -716,11 +745,8 @@ function useWorkspaceState(account: Account) {
     if (c.kind !== "work") return c.title ?? "Conversation";
     const items = state.histories[c.id]?.history.items ?? [];
     for (const item of items) {
-      if (item.type !== "message" || item.role !== "assistant" || item.phase === "commentary") continue;
-      const text = item.content.map((p) => p.type === "output_text" ? p.text : "").join(" ")
-        .replace(/[*_`#>|]/g, "").replace(/\s+/g, " ").trim();
-      const sentence = text.split(/(?<=[.!?])\s/)[0] ?? "";
-      if (sentence) return sentence.length > 56 ? sentence.slice(0, 53).trimEnd() + "…" : sentence;
+      const title = workFindingTitle(item);
+      if (title) return title;
     }
     return c.title ?? "Standing work";
   }, [state.histories]);
@@ -729,8 +755,12 @@ function useWorkspaceState(account: Account) {
   const { routines: _routines, historyGaps: _historyGaps, superseded: _superseded, routineGaps: _routineGaps, ...visible } = state;
   return {
     ...visible, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, observeNativeHistory, releaseNativeHistory, respond, startConversation, employeeMood,
-    historyAvailable: (id: string) => state.catalog === "confirmed" && !!state.histories[id]
-      && !state.historyGaps.includes(id) && !state.superseded.includes(id),
+    setFilesEmployee,
+    loadingFiles: (id: string) => !state.failure && (state.catalog !== "confirmed"
+      || filesRead?.employeeId !== id || filesRead.list !== state.conversations),
+    historyAvailable: (c: ConversationSummary) => state.catalog === "confirmed" && !!state.histories[c.id]
+      && !state.superseded.includes(c.id) && (!histories.current.needsRead(c.id, c.lastActiveAt)
+        || (c.lastActiveAt == null && filesRead?.employeeId === c.employee.id && filesRead.list === state.conversations && !filesRead.gaps.includes(c.id))),
     refresh: load, retryStartup, refreshCatalog: changed, request, mutate, saveEmployee, removeEmployee, changeRoutine, changeEmployeeState, employeeStatePending,
     templates: () => request<{ templates: EmployeeTemplate[] }>(endpoints.templates),
     lessons: (employeeId: string) => request<{ lessons: LessonSummary[] }>(endpoints.employee(employeeId) + "/lessons"),

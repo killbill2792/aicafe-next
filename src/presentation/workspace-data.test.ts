@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { ConversationHistory } from "../application/conversation-contract";
 import {
-  HistoryCache, LiveReconciler, canAnswer, canAnswerDecision, coalesced, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements,
+  HistoryCache, LiveReconciler, canAnswer, canAnswerDecision, coalesced, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readHistories, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements,
   type Decisions,
 } from "./workspace-data";
 import type { RoutineSummary } from "../application/workspace-contract";
@@ -394,4 +394,41 @@ it("does not resurrect an accepted action when the saved result is newer than th
   expect(reconciledAcknowledgements({ ...settled, catalog: "refreshing" }, acknowledged)).toBe(acknowledged);
   expect(reconciledAcknowledgements(settled, acknowledged).size).toBe(0);
   expect(deriveDecisions(settled).actionable).toEqual([]);
+});
+
+it("shows routines before the owner catalog and reads only invalidated or requested histories", async () => {
+  const api = fixture();
+  const cache = new HistoryCache();
+  const catalog = Promise.withResolvers<{ conversations: unknown[] }>();
+  const schedules = Promise.withResolvers<void>();
+  const reads: string[] = [];
+  const request = (async (path: string) => {
+    if (path === "/api/managed-conversations") return catalog.promise;
+    if (path.includes("managed-conversations/")) reads.push(path.split("/").pop()!);
+    return (api.request as Parameters<typeof readWorkspace>[0])(path);
+  }) as Parameters<typeof readWorkspace>[0];
+  const pending = readWorkspace(request, cache, undefined, snapshot => {
+    expect(snapshot.routines.e1).toEqual([routine]);
+    schedules.resolve();
+  });
+  await schedules.promise;
+  catalog.resolve({ conversations: Array.from({ length: 292 }, (_, n) => ({
+    id: "c" + n, employee: { id: n < 4 ? "e1" : "e2" }, lastActiveAt: 1,
+    ownerActions: { approvals: [], requests: n === 1 ? [decision("open")] : [] },
+  })) });
+  const first = await pending;
+  expect(reads).toEqual([]);
+  expect(told(first, cache)).toMatchObject({ kind: "waiting", count: 1 });
+  cache.invalidate("c7");
+  await readWorkspace(request, cache);
+  expect(reads).toEqual(["c7"]);
+  const controller = new AbortController();
+  await readHistories(request, cache, first.conversations, {
+    employeeId: "e1", signal: controller.signal, publish: () => controller.abort(),
+  });
+  expect(reads).toEqual(["c7", "c0", "c1"]);
+  await readHistories(request, cache, first.conversations, {
+    employeeId: "e1", signal: new AbortController().signal, publish: () => {},
+  });
+  expect(reads).toEqual(["c7", "c0", "c1", "c2", "c3"]);
 });
