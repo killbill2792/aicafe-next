@@ -20383,6 +20383,118 @@
           "after": "844583d5075e3eaf0921ad83bae054f9ec4c4aad675072493c032e4409872313"
         }
       ]
+    },
+    {
+      "id": "employee-activity-feedback-dec14",
+      "title": "Separate completed progress, coworker messages and owner actions",
+      "owner": "presentation",
+      "necessity": "Native progress commentary was treated as answer text after completion. The two sides of a handoff always printed its body. Profile changes and instant appearance updates lacked a clear local confirmation.",
+      "capabilities": [
+        "managed-tools-and-delegation",
+        "managed-sessions-and-history"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Assistant UI React 0.15.38 GroupedParts and ReasoningRoot, checked 2026-12-14",
+          "reference": "https://www.assistant-ui.com/docs/guides/chain-of-thought",
+          "result": "Reuse native activity grouping for public progress preceding a completed answer in its own segment. Keep owner questions, approvals and generative presentations standalone. Preserve original provider history."
+        },
+        {
+          "name": "Assistant UI standalone tools",
+          "reference": "https://www.assistant-ui.com/docs/guides/tool-ui",
+          "result": "Keep the existing backend toolkit and message slots. The browser test verifies that an interactive answer is still operable and an owner action is visible."
+        },
+        {
+          "name": "Radix UI 1.8.1 Collapsible",
+          "reference": "https://www.radix-ui.com/primitives/docs/components/collapsible",
+          "result": "Use the installed Assistant UI disclosure components with native keyboard controls for incoming and outgoing coworker bodies. Use the existing confirmed mutation for employee edit feedback."
+        }
+      ],
+      "ownership": "The presentation block owns transcript display and employee feedback. The provider owns phases, tools and history. Workforce still owns verified identities and writes.",
+      "replacementImpact": "Replaces the two always-visible message bodies in place. No new message transport, persistence, model calls or permission changes.",
+      "authorization": "Owner asked for collapsed completed progress and coworker messages, visible owner actions and answers with employee styling, and confirmed saves.",
+      "evidence": [
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Exercises collapsed and expanded messages in both directions, completed activity and visible replies, approval controls, live progress, pending edits, failed saves and successful retry."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "Only completed progress with an answer in the same segment changes type. Owner prompts and generative content retain their native parts."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "857ce70b04c346394d5f19a8bf2d437e8ac53928a525148adf81ff2a91ad669d",
+          "after": "a03109daa0d925b5c1d3ec324708f84866a319baab28ab1bd27fd7e0f75cedb4"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/coworker-card.tsx",
+          "before": null,
+          "after": "d987197e1975aa0d87905e0dc37e61e4f9268bd29fcffb2f5229846852fe7cea"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/thread.aui.tsx",
+          "before": "3be46f8ee7d254132a7c26ae389482f93a420b1330fa1c5bbebff7431db8c848",
+          "after": "3ebb5e993d8c5b3ddc8bbf9e9bca8fb6a6c45e6a67de0f6254bf8f931644c659"
+        },
+        {
+          "id": "artifact:src/presentation/design/index.css",
+          "before": "770d92ad75ec905c982cfd1f364bd773e010ee0c479a54234d93f891368291fd",
+          "after": "191634803d611178a485bf30ccd47579b59cc9a02caf1d6b9457a7a04ed29fff"
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "27cc998935450d7021ed5da5e8f155c716540fc1c06b0837072fc2838bef8a84",
+          "after": "38fb205555ff534d1a2f28937554b91e63c246cc18a2d2250f368db412914838"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "a037044a5c466f417a2022cc3f8968621ecd870a55ef7207e406206026ba98d7",
+          "after": "b61e9e50f65390bad8d8290c488345eec40715c42f79446a69037b9739b2a834"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "5fbfe34690a415bd563570ef4fd849ee26467b253611cfb5fdf6773206d6b7a5",
+          "after": "7af72d6772521edc6545961ad0f96a879b8b253624cfb41c1378d02a61b09e9f"
+        },
+        {
+          "id": "artifact:src/presentation/rich.test.tsx",
+          "before": "b0e59d0d372d9a7962f584583e3392d1f71f613d36f78276d2579736307e1cba",
+          "after": "b5feec55ec74f91b8adec2655668d4d4cc78221067a2a9322ae9bf9b83784401"
+        },
+        {
+          "id": "artifact:src/presentation/rich.tsx",
+          "before": "234ec1ead4a2481b4dc7c5bb539b17a296f3c94a8be5490a5434bf5f459cde20",
+          "after": "6d13eeda136922283c3c8f3f7b31c98957281e895dcecdb04d5feee322f7023f"
+        },
+        {
+          "id": "artifact:src/presentation/team.tsx",
+          "before": "734cf42bc4ac1d8de96ada012847d552c6e2aae7764f6b4ef37bcd983ffd85c9",
+          "after": "22230942515dd0e3df4ff19ca57783a2405c98ab2d4fa4348828105a4d703a7f"
+        },
+        {
+          "id": "external-interface:presentation:lucide-react",
+          "before": "ec436b8dc64463f9c0456f4483f310d5256ad85d38f60bb3735af72d80d83cd8",
+          "after": "9fa3ee9e291495d33d57ba08ea165f628268b6e219c5773ba5183f003c51f4a1"
+        },
+        {
+          "id": "external-interface:presentation:react",
+          "before": "605348288240544643473bf16f88b6d41de72139e097e52b1d2e76504a29f018",
+          "after": "93f5e646130dcd0c30782f5278290605b6cc2303886a9aac42bee5eb961f8cba"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/index.css",
+          "before": "e7d2285e4db8437b61a52f0c53688ae5256a8136a74d5d46f62bca7082a59722",
+          "after": "feb2804daaf969f55c3250c92fe715882742c3a47f59bdf6daa9ad3b173dd0f7"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "e65245a3565e5de7bf6088d3a5298dbb18234d664770596b8bb342a69d235b7e",
+          "after": "4633ce959f8666420cad9988b17431a1b47fb57ef85e4054183a95dcb7341b8b"
+        }
+      ]
     }
   ]
 }

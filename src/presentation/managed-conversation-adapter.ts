@@ -274,13 +274,14 @@ function userMessage(item: Extract<ConversationItem, { type: "message" }>): Thre
   };
 }
 
-/** One employee item as native message parts: progress commentary remains assistant text and reasoning summaries become reasoning,
+/** One employee item as native message parts: progress stays visible until the answer is complete,
  * generative UI calls become tool-call parts with their native result, and final words stay text. */
 function assistantParts(
   item: Exclude<ConversationItem, { role: "user" }>,
   answered: Readonly<Record<string, unknown>>,
   activeTurnId: string | undefined,
   openRequests: ReadonlySet<string>,
+  foldedProgress: boolean,
   widgetSnapshots?: readonly WidgetSnapshot[] | null,
   mcpApps?: Readonly<Record<string,string>>,
   nested?: readonly ThreadMessage[],
@@ -329,6 +330,7 @@ function assistantParts(
   }
   return item.content.filter(Boolean).map((part): ThreadPart =>
     part.type === "input_image" ? { type: "image", image: part.image_url }
+      : foldedProgress ? { type: "reasoning", text: part.text }
       : { type: "text", text: item.status === "in_progress" && item.turn_id === activeTurnId ? previewText(part) ?? part.text : part.text });
 }
 
@@ -386,12 +388,29 @@ export function toAssistantMessages(
   // A turn the owner started: by writing, or by answering an earlier request (its result starts a new turn).
   const userTurns = new Set([...rootItems.filter(item => item.type === "message" && item.role === "user").map(item => item.turn_id),
     ...rootItems.flatMap(item => item.type === "function_call" && item.answer_turn_id ? [item.answer_turn_id] : [])]);
+  // Fold only completed commentary preceding an answer in the same segment.
+  // A steer starts a new segment even when it shares a provider turn ID.
+  // Native summaries, owner tools and standalone generative parts keep their types.
+  const answeredTurns = new Set<string>();
+  const activity = new Set<string>();
+  for (let i = rootItems.length - 1; i >= 0; i--) {
+    const item = rootItems[i];
+    if (item.type !== "message") continue;
+    if (item.role === "user") { answeredTurns.clear(); continue; }
+    if (item.status !== "completed" || item.turn_id === history.activeTurnId) continue;
+    if (item.phase === "commentary") {
+      if (answeredTurns.has(item.turn_id)) activity.add(item.id);
+    } else if (item.content.some(part => part.type === "output_text" && part.text.trim())) {
+      // Older native replies can have a null phase, as in feedback attribution.
+      answeredTurns.add(item.turn_id);
+    }
+  }
   const seenTurns = new Set<string>();
   const rows: ThreadMessageLike[] = rootItems.flatMap(item => {
     if (item.type === "message" && item.role === "user") return [userMessage(item)];
     if (item.type === "function_call" && item.call_id && approvalCalls.has(item.call_id)) return [];
     const childItems = nested.get(item.id);
-    const parts = assistantParts(item, answeredPrompts, history.activeTurnId, openPrompts, widgetSnapshots, history.mcpApps,
+    const parts = assistantParts(item, answeredPrompts, history.activeTurnId, openPrompts, activity.has(item.id), widgetSnapshots, history.mcpApps,
       childItems && toAssistantMessages({status:"idle",items:childItems,artifacts:[]}, {}, {}, [], widgetSnapshots));
     // Keep one placeholder for a sign-in-only native turn, rather than joining multiple empty rows.
     if (!parts.length && (seenTurns.has(item.turn_id) || (item.type !== "computer_use_approval_request" && item.type !== "computer_use_approval_request_result"))) return [];

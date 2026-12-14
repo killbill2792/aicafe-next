@@ -4,6 +4,7 @@ import { TextMessagePartProvider, defineToolkit, unstable_interactableTool, useA
 import { Component, useEffect, useState, type ReactNode } from "react";
 import { Chart } from "diagrammatic/spec";
 import { CalendarClock, CheckIcon, ChevronDownIcon, Mail, MinusIcon, Monitor, XIcon } from "lucide-react";
+import { CoworkerCard } from "./assistant-ui/elements/coworker-card";
 import { ApprovalCard } from "./assistant-ui/elements/approval-card";
 import { MarkdownText } from "./assistant-ui/elements/markdown-text";
 import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
@@ -272,11 +273,15 @@ function CoworkerMessageReceipt(props:PresentProps) {
   if (waiting) return <OwnerApproval {...props}>{typeof args.message==="string"&&<p className="whitespace-pre-wrap wrap-break-word">{args.message}</p>}</OwnerApproval>;
   if (!receipt && (props.isError || status.type==="incomplete")) return <ToolFallback {...props}/>;
   const labels:Record<string,string>={queued:"Queued · not sent",submitted:"Submitted · delivery not confirmed",delivered:"Delivered",rejected:"Not delivered",uncertain:"Delivery unconfirmed",replied:"Reply received"};
-  return <>{approval && <OwnerApproval {...props}/>}<div className="rich p-3" aria-label="Colleague communication">
-    <p className="text-sm font-medium">{receipt?receipt.senderName+" to "+receipt.recipientName:"Message to a colleague"}</p>
-    <p className="text-muted-foreground text-xs" role="status">{receipt?labels[receipt.status]??"Delivery unconfirmed":status.type==="running"?"Sending…":"Delivery unconfirmed"}{receipt?.replyTo?" · Reply":""}</p>
-    {typeof (receipt?.message??args.message)==="string"&&<p className="whitespace-pre-wrap wrap-break-word">{String(receipt?.message??args.message)}</p>}
-  </div></>;
+  const message = receipt?.message ?? args.message;
+  const state = receipt ? labels[receipt.status] ?? "Delivery unconfirmed"
+    : status.type === "running" ? "Sending…" : "Delivery unconfirmed";
+  return <>{approval && <OwnerApproval {...props}/>}
+    {typeof message === "string" ? <CoworkerCard
+      title={receipt ? receipt.senderName + " to " + receipt.recipientName : "Message to a colleague"}
+      status={state + (receipt?.replyTo ? " · Reply" : "")}
+    >{message}</CoworkerCard> : <span role="status">{state}</span>}
+  </>;
 }
 
 function ComputerActivityLink() {
