@@ -144,3 +144,7 @@ Git-authoritative decisions and recurring defect classes. Update only with sanit
 ### 2026-12-14 · Delivery after standing session renewal
 
 An immutable queue envelope still named the retired destination. The PostgreSQL colleague test first observed `retired` instead of `session_2` after a successful redirect. Bind the effective destination at first submission and reconcile only there. The same test exercises independent third-party traffic and bounded retry before reservation. Do not retry an ambiguous commit as lock contention.
+
+### 2026-12-14 · Distinguish the owner from earlier meeting speakers
+
+A live synthetic request addressed to Maya was submitted to Leo after Leo spoke. The meeting adapter passed both voices as one text string. OpenAI 7.71.0 Decisions accepts separate assistant and user messages. The regression in meeting.test.ts failed on the flattened input and now requires the native roles. Early read preparation was often spent on a single character. The meeting-call test checks browser word boundaries independently from immediate dictation. These tests prove connector behavior only. Live addressee accuracy still requires repeated provider testing.

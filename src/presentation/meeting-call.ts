@@ -41,6 +41,17 @@ export function playablePrefix(text: string, complete: boolean, previous: string
   return previous + phrases.slice(0, -1).join("");
 }
 
+const words = new Intl.Segmenter(undefined, { granularity: "word" });
+
+// A streaming delta can be just the first letter of a name. Use a
+// boundary for speculative reads only, never for captions or submission.
+export function hasWordBoundary(text: string) {
+  for (const word of words.segment(text)) {
+    if (word.isWordLike) return word.index + word.segment.length < text.length;
+  }
+  return false;
+}
+
 type Heard = { speaker: string; name: string; audience: string[]; text: string };
 
 export function handoffQuotes(heard: Heard[], employee: string, team: Participant[], reference?: string | null) {
@@ -293,7 +304,8 @@ export class MeetingCall {
       const text = [...this.segments.values()].filter(Boolean).join(" ");
       // With a warm thread we can start the native read while speech
       // is still arriving. A prediction cannot post an employee message.
-      if (this.speaking && this.threads.size && event.type === "conversation.item.input_audio_transcription.delta")
+      if (this.speaking && this.threads.size && !this.preparation &&
+        event.type === "conversation.item.input_audio_transcription.delta" && hasWordBoundary(text))
         this.prepare();
       this.update({ owner: [this.pending, text].filter(Boolean).join(" ") });
       if (!this.speaking && !this.commits && [...this.segments.keys()].every(key => this.seen.has(key))) {

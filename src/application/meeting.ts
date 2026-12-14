@@ -128,7 +128,7 @@ export async function meetingRequest(request: Request) {
       const contributions = new Map(data.contributions?.map(c => [c.speaker, c.text]));
       const recent = speakers.filter(s => contributions.has(s.id));
       const context = previous && contributions.has(previous.id)
-        ? previous.name + ": " + contributions.get(previous.id) + "\n" : "";
+        ? [{ role: "assistant" as const, content: previous.name + ": " + contributions.get(previous.id) }] : [];
       // The questions are independent. Keep other speakers' words out of
       // the floor question, and bind both choices to this roster snapshot.
       const reference = recent.length > 1 ? [{
@@ -138,8 +138,8 @@ export async function meetingRequest(request: Request) {
           { value: "none", description: "No earlier contribution is relevant." }],
       }] : [];
       const decision = await new OpenAI().decisions.create({
-        model: "gpt-6-luna", input: context + "Owner: " + data.text,
-        questions: [{ type: "choice", instructions: "Who should answer the owner now? Hold only if the owner stopped mid-thought. Speech transcripts may lack punctuation. For a complete request, choose the person addressed, even when another person is mentioned. Follow-ups may continue with the previous speaker. Questions about updates need a reply.",
+        model: "gpt-6-luna", input: [...context, { role: "user", content: data.text }],
+        questions: [{ type: "choice", instructions: "Who is the user addressing in their latest message? Hold only if the owner stopped mid-thought. Speech transcripts may lack punctuation. For a complete request, choose the person addressed, even when another person is mentioned. Only infer a follow-up to the previous speaker if nobody else is addressed. Questions about updates need a reply.",
           choices: [
             ...speakers.map(({ value, description }) => ({ value, description })),
             { value: "clarify", description: "The transcript addresses a name that is unclear or not on the team. Ask the owner who they mean." },

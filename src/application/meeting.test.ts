@@ -161,3 +161,19 @@ it("selects an earlier speaker reference in the same decision without copying ge
   expect(sent.questions).toHaveLength(2);
   expect(JSON.stringify(sent)).not.toContain(peer.id);
 });
+
+it("keeps the previous speaker separate from the owner's new addressee in native Decisions", async () => {
+  const previous = { ...active, id: crypto.randomUUID(), name: "Sage" };
+  employees.mockResolvedValueOnce([previous, active]).mockResolvedValueOnce([active, previous]);
+  provider.mockResolvedValueOnce(Response.json({ answers: [{ type: "choice", choice: "Rio (2)" }] }));
+  const text = "Rio how many cups are left";
+  const response = await request({ operation: "floor", text, previous: previous.id,
+    contributions: [{ speaker: previous.id, text: "Total sales were $48." }] });
+  expect(await response.json()).toMatchObject({ floor: active.id });
+  const sent = JSON.parse(String(provider.mock.calls[0][1]?.body));
+  expect(sent.input).toEqual([
+    { role: "assistant", content: "Sage: Total sales were $48." },
+    { role: "user", content: text },
+  ]);
+  expect(provider).toHaveBeenCalledTimes(1);
+});

@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import type { ConversationHistory, ConversationMessage } from "../application/conversation-contract";
-import { meetingReply, handoffQuotes, playablePrefix } from "./meeting-call";
+import { meetingReply, handoffQuotes, playablePrefix, hasWordBoundary } from "./meeting-call";
 
 const content = [{ type: "input_text" as const, text: "Any update?" }];
 const owner: ConversationMessage = { id: "in", type: "message", turn_id: "turn", status: "completed", role: "user", phase: null, content };
@@ -121,4 +121,12 @@ it("overlaps synthesis with the current stream while keeping audio, captions and
     audio.stop();
     vi.unstubAllGlobals();
   }
+});
+
+it("reserves early preparation for a word boundary, even with a one-letter name", () => {
+  expect(hasWordBoundary("M")).toBe(false);
+  expect(hasWordBoundary("Ma")).toBe(false);
+  expect(hasWordBoundary("Maya,")).toBe(true);
+  expect(hasWordBoundary("Q ")).toBe(true);
+  expect(hasWordBoundary("مها هل")).toBe(true);
 });
