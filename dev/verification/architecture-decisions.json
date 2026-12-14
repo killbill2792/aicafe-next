@@ -20061,7 +20061,7 @@
       ],
       "ownership": "Application checks existing owner and employee authority. Presentation owns temporary audio, response correlation and microphone lifetime. Managed Agents alone own learning, business actions and approvals.",
       "replacementImpact": "Only the workspace meeting route, browser media and call controls depend on these providers. One additive workforce time balance migration for the authorized synthetic preview. No new runtime dependency or superseded agent execution path. Existing individual dictation and speech remain useful outside a call.",
-      "authorization": "PR 121 approved synthetic meeting direction and owner request to preserve identical employee behavior across text and audio. Owner clarified 30 minutes per café day, split calls and ending the call for everyone after the owner confirms End. No commercial rollout or production change.",
+      "authorization": "PR 121 approved synthetic meeting direction and owner request to preserve identical employee behavior across text and audio. Owner clarified 30 minutes per café day, split calls and ending the call for everyone after the owner confirms End. No commercial rollout or production change. Owner explicitly requested removal of the synthetic-business eligibility restriction on Dec 13; provider endpoint readiness is deployment configuration, not a tenant allowlist. No production rollout approved.",
       "evidence": [
         {
           "path": "src/business/business-records.test.ts",
@@ -20082,28 +20082,36 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Playwright exercises real owner chats and PostgreSQL with simulated voice providers and Managed Agents."
+        },
+        {
+          "path": "src/application/meeting.test.ts",
+          "observation": "Adds regression for two authorized owners and production availability with a configured non-trial endpoint; preserves staff denial, inactive employee denial and rejection of trial endpoint in production. Exact-head CI still required."
+        },
+        {
+          "path": "docs/native-team-meeting-plan.md",
+          "observation": "NVIDIA API Trial Terms 1.2, 1.4, 2.6 distinguish internal evaluation from production and prohibit confidential inputs. Actual account trial tests use fictional dialogue only."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:ARCHITECTURE.md",
           "before": "2b31ebe85d00fbe240aef9dc6bf55aabfe0e840c356a735e7dd3c93a6dd4a85e",
-          "after": "50ba0b549dfd9fd144bd36f755befc62dd1fef362f65ace898664aff536b8446"
+          "after": "4c2f096fda2eb680e2c0e920e6ae80c6e4968f1f88888af733c05b5de744cec4"
         },
         {
           "id": "architecture-proposal:docs/native-team-meeting-plan.md",
           "before": null,
-          "after": "c1d5dc3929e72717100db8cfca14fd66dc14c110414c5b6edef543c85f002723"
-        },
-        {
-          "id": "artifact:ARCHITECTURE.md",
-          "before": "2b31ebe85d00fbe240aef9dc6bf55aabfe0e840c356a735e7dd3c93a6dd4a85e",
-          "after": "50ba0b549dfd9fd144bd36f755befc62dd1fef362f65ace898664aff536b8446"
+          "after": "f9544c72c0e1becd5e9d2b1ef32bfedac467530494d5419e95af0e9352d89f6b"
         },
         {
           "id": "artifact:app/api/workspace/meeting/route.ts",
           "before": null,
           "after": "f98330a3716e4e34b816f52263ff21aa2584b570c63d6cfd31d26da6361469f5"
+        },
+        {
+          "id": "artifact:ARCHITECTURE.md",
+          "before": "2b31ebe85d00fbe240aef9dc6bf55aabfe0e840c356a735e7dd3c93a6dd4a85e",
+          "after": "4c2f096fda2eb680e2c0e920e6ae80c6e4968f1f88888af733c05b5de744cec4"
         },
         {
           "id": "artifact:dev/verification/app-fixture-script.cjs",
@@ -20113,7 +20121,7 @@
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
           "before": "45243f5dabfb17e42f89b5f3497ca83f30e6d7991c888b4cd642197c73bfb78c",
-          "after": "96f897ddc9c6293af8494ed8ed99c46e07a087c8378435d0435bd3aee644cec6"
+          "after": "0c86cd0c0624ba250d1e20bb77844ae5f3e42099d50a4b814e63d651fde78823"
         },
         {
           "id": "artifact:dev/verification/architecture-scope.json",
@@ -20133,7 +20141,7 @@
         {
           "id": "artifact:docs/native-team-meeting-plan.md",
           "before": null,
-          "after": "c1d5dc3929e72717100db8cfca14fd66dc14c110414c5b6edef543c85f002723"
+          "after": "f9544c72c0e1becd5e9d2b1ef32bfedac467530494d5419e95af0e9352d89f6b"
         },
         {
           "id": "artifact:public/meeting-mic.js",
@@ -20143,12 +20151,12 @@
         {
           "id": "artifact:src/application/meeting.test.ts",
           "before": null,
-          "after": "62ad70c359cd2e6becae61f06afc4bf8e3503690632d0118db8c423965d06e5b"
+          "after": "8f694d2bea3d3df0a26426d1829c43101e2e1bc02f231fc67c2395cacaddd13e"
         },
         {
           "id": "artifact:src/application/meeting.ts",
           "before": null,
-          "after": "8bf4a363e0f8206cdcf9d565b84c0b9a47daddac322666f6aa8328f91108def6"
+          "after": "85e9d1475bceac6babb53118093c2ff3f574a4345fe358e41f44c56dfc7b9bd8"
         },
         {
           "id": "artifact:src/application/workforce.ts",
@@ -20163,7 +20171,7 @@
         {
           "id": "artifact:src/application/workspace-http.ts",
           "before": "613400a579d086c18792904aee2eca32a21302a3d4fa0c9b86a66a697f81aaeb",
-          "after": "e2d667ddb46aa4d3cffaf04aa1aeae7dc64e06b0cc2975ed4d0ba9c2455a82ba"
+          "after": "a5d4dcec7ee600cdc3c7fc5137f774659e934c1f119f7d983562ca6697d62584"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
@@ -20306,11 +20314,6 @@
           "after": "ba756b88a2a86034d965796639552f7a4a304a3c0e3ac7606f14c1a6caf2d1da"
         },
         {
-          "id": "runtime-env:application:AICAFE_SYNTHETIC_MEETING_BUSINESS_ID",
-          "before": null,
-          "after": "9f3c9b91e157df004810973a9971fdaf098e7f97d394841005fdd31aa6f2cb77"
-        },
-        {
           "id": "runtime-env:application:DOTWAVE_API_KEY",
           "before": null,
           "after": "8c1ba15e3a29aa1a3e7a7edf8d4596a3a16df90b7205b3629bb840a3381335e2"
@@ -20319,6 +20322,11 @@
           "id": "runtime-env:application:NVIDIA_API_KEY",
           "before": null,
           "after": "73f024dd074bb63d0a63a837e3e49a1447571de4bdbf7bd1b96063b8565629dc"
+        },
+        {
+          "id": "runtime-env:application:NVIDIA_TTS_ENDPOINT",
+          "before": null,
+          "after": "3960835f4b592fc9638c28c8f2289cb783b4f3d819d994b47fa236efbe4fae9d"
         },
         {
           "id": "runtime-env:application:OPENAI_API_KEY",
@@ -20338,7 +20346,7 @@
         {
           "id": "transport:src/application/meeting.ts",
           "before": null,
-          "after": "fb5c09c430dd241fed665529359c9bcba0672dfc725d452c31584ce14e63a60c"
+          "after": "43e606de33f42c49f8af2c466aea82f4448c3ae472fde9a00c2b82573c02e45b"
         },
         {
           "id": "transport:src/business/workforce-store.ts",

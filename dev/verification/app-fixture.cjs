@@ -843,7 +843,7 @@ async function startApp({ port, build = true } = {}) {
     NEXT_PUBLIC_SUPABASE_ANON_KEY: "fixture-anon-key",
     CAFE_BUSINESS_ID: businessId,
     OPENAI_API_KEY: "fixture-key",
-    AICAFE_SYNTHETIC_MEETING_BUSINESS_ID: businessId,
+    NVIDIA_TTS_ENDPOINT: "https://speech.fixture.test/v1/audio/synthesize_online",
     DOTWAVE_API_KEY: "fixture-key",
     NVIDIA_API_KEY: "fixture-key",
     OPENAI_BASE_URL: agents.url,

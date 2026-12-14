@@ -3,12 +3,20 @@ import { z } from "zod";
 import { authorized, failure, json, noCache } from "./http";
 import { AccessError, employeeDisplay, ready, type EvidenceDelivery } from "./workforce";
 
-// Hosted Magpie is an evaluation service. Require an explicitly designated
-// disposable business even on a preview sharing the production database.
-export function meetingAvailable(businessId: string) {
-  return process.env.VERCEL_ENV !== "production" &&
-    process.env.AICAFE_SYNTHETIC_MEETING_BUSINESS_ID === businessId &&
-    !!(process.env.DOTWAVE_API_KEY && process.env.NVIDIA_API_KEY && process.env.OPENAI_API_KEY);
+// Provider deployment configuration is not owner eligibility. The catalog
+// trial must not be configured for a production deployment.
+function speechEndpoint() {
+  try {
+    const endpoint = new URL(process.env.NVIDIA_TTS_ENDPOINT ?? "");
+    if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password) return;
+    if (process.env.VERCEL_ENV === "production" &&
+      endpoint.hostname === "877104f7-e885-42b9-8de8-f6e4c6303969.invocation.api.nvcf.nvidia.com") return;
+    return endpoint.href;
+  } catch { return; }
+}
+
+export function meetingAvailable() {
+  return !!(speechEndpoint() && process.env.DOTWAVE_API_KEY && process.env.NVIDIA_API_KEY && process.env.OPENAI_API_KEY);
 }
 
 const voices = ["Aria", "Jason", "Mia", "Leo", "Sofia", "Ray"];
@@ -47,7 +55,9 @@ async function speech(text: string, voice: string, signal: AbortSignal, deliver:
   form.set("voice", "Magpie-Multilingual.EN-US." + voice);
   form.set("encoding", "LINEAR_PCM");
   form.set("sample_rate_hz", "22050");
-  const upstream = await fetch("https://877104f7-e885-42b9-8de8-f6e4c6303969.invocation.api.nvcf.nvidia.com/v1/audio/synthesize_online", {
+  const endpoint = speechEndpoint();
+  if (!endpoint) throw new AccessError(503, "Voice playback is unavailable.");
+  const upstream = await fetch(endpoint, {
     method: "POST", signal, body: form, headers: { Authorization: "Bearer " + process.env.NVIDIA_API_KEY },
   });
   if (!upstream.ok || !upstream.body) throw new AccessError(503, "Voice playback is unavailable.");
@@ -73,7 +83,7 @@ async function speech(text: string, voice: string, signal: AbortSignal, deliver:
 export async function meetingRequest(request: Request) {
   try {
     const { owner, workforce } = await authorized(request);
-    if (!meetingAvailable(owner.businessId)) throw new AccessError(403, "Meetings are unavailable for this workspace.");
+    if (!meetingAvailable()) throw new AccessError(403, "Meetings are unavailable for this workspace.");
     const parsed = input.safeParse(await request.json().catch(() => null));
     if (!parsed.success) throw new AccessError(400, "Invalid meeting request.");
     const data = parsed.data;

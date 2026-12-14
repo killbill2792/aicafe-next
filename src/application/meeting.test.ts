@@ -29,22 +29,35 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal("fetch", provider);
   for (const name of ["OPENAI_API_KEY", "NVIDIA_API_KEY", "DOTWAVE_API_KEY"]) vi.stubEnv(name, "server-secret");
-  vi.stubEnv("AICAFE_SYNTHETIC_MEETING_BUSINESS_ID", owner.businessId);
+  vi.stubEnv("NVIDIA_TTS_ENDPOINT", "https://speech.fixture.test/v1/audio/synthesize_online");
   vi.stubEnv("VERCEL_ENV", "preview");
   membership.authorize.mockResolvedValue({ owner });
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
-it("rejects unauthenticated, staff, other café, production and inactive requests before contacting providers", async () => {
+it("rejects unauthenticated, staff, inactive participants and unavailable speech configuration", async () => {
   const body = { operation: "listen" };
   expect((await request(body, { authorization: "" })).status).toBe(401);
-  membership.authorize.mockResolvedValueOnce("forbidden").mockResolvedValueOnce({ owner: { ...owner, businessId: crypto.randomUUID() } });
-  expect((await request(body)).status).toBe(403);
+  membership.authorize.mockResolvedValueOnce("forbidden");
   expect((await request(body)).status).toBe(403);
   expect((await request({ operation: "voice", employee: paused.id })).status).toBe(403);
   expect((await request({ operation: "speak", text: "x", employee: crypto.randomUUID() })).status).toBe(403);
+  vi.stubEnv("NVIDIA_TTS_ENDPOINT", "");
+  expect((await request(body)).status).toBe(403);
+  vi.stubEnv("NVIDIA_TTS_ENDPOINT", "https://877104f7-e885-42b9-8de8-f6e4c6303969.invocation.api.nvcf.nvidia.com/v1/audio/synthesize_online");
   vi.stubEnv("VERCEL_ENV", "production");
   expect((await request(body)).status).toBe(403);
+  expect(provider).not.toHaveBeenCalled();
+});
+
+it("allows each authorized owner without a designated café ID, including production with a configured non-trial endpoint", async () => {
+  vi.stubEnv("VERCEL_ENV", "production");
+  const secondOwner = { businessId: crypto.randomUUID(), userId: crypto.randomUUID() };
+  expect((await request({ operation: "usage" })).status).toBe(200);
+  membership.authorize.mockResolvedValueOnce({ owner: secondOwner });
+  expect((await request({ operation: "usage" })).status).toBe(200);
+  expect(workforce.store.meetingClock).toHaveBeenCalledWith(undefined, owner, "usage", undefined);
+  expect(workforce.store.meetingClock).toHaveBeenCalledWith(undefined, secondOwner, "usage", undefined);
   expect(provider).not.toHaveBeenCalled();
 });
 
