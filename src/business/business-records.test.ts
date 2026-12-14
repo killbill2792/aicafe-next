@@ -195,6 +195,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261217000000_cafe_profile.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261218000000_employee_authority_version.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261219000000_colleague_message_depth.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261220000000_meeting_time.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -219,6 +220,40 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   });
   afterAll(async () => {
     await Promise.all([admin?.end(), reader?.close(), store?.close()]);
+  });
+
+  it("shares the café day across calls, rejects concurrent and stale callers, and bounds abandoned time", async () => {
+    const clock = (op: Parameters<WorkforceStore["meetingClock"]>[2], id?: string, principal = owner) =>
+      store.withConnection(c => store.transaction(c, () => store.meetingClock(c, principal, op, id)));
+    const ids = [randomUUID(), randomUUID()];
+    const starts = await Promise.all(ids.map(id => clock("join", id)));
+    expect(starts.filter(s => s.lease_ms > 0)).toHaveLength(1);
+    const call = ids[starts.findIndex(s => s.lease_ms > 0)];
+    expect((await clock("renew", call, { ...owner, userId: otherOwner })).lease_ms).toBe(0);
+    expect((await clock("leave", call, { ...owner, userId: otherOwner })).busy).toBe(true);
+    expect((await clock("check", call, { ...owner, businessId: otherBusiness })).lease_ms).toBe(0);
+    expect((await clock("renew", call)).lease_ms).toBeGreaterThan(0);
+    const advance = (values: string) => admin.query("update aicafe_workforce.meeting_time set " + values + " where business_id=$1", [businessId]);
+    await advance("started_at=clock_timestamp()-interval '5 minutes'");
+    const end = await clock("leave", call);
+    expect(end.remaining_ms).toBeGreaterThan(1_498_000);
+    expect(end.remaining_ms).toBeLessThanOrEqual(1_500_000);
+    expect(end.busy).toBe(false);
+    const next = randomUUID();
+    expect((await clock("join", next)).remaining_ms).toBe(end.remaining_ms);
+    expect((await clock("renew", call)).lease_ms).toBe(0);
+    expect((await clock("leave", call)).busy).toBe(true);
+    await advance("started_at=started_at-interval '1 minute'");
+    await advance("valid_until=started_at+interval '30 seconds'");
+    expect((await clock("renew", next)).lease_ms).toBe(0);
+    expect((await clock("usage")).remaining_ms).toBe(end.remaining_ms - 30_000);
+    await advance("used=interval '29 minutes 59 seconds'");
+    const last = await clock("join", randomUUID());
+    expect(last.lease_ms).toBeLessThanOrEqual(1000);
+    await advance("started_at=started_at-interval '2 seconds', valid_until=valid_until-interval '2 seconds'");
+    expect(await clock("join", randomUUID())).toEqual({ busy: false, lease_ms: 0, remaining_ms: 0 });
+    await advance("local_day=local_day-1");
+    expect((await clock("usage")).remaining_ms).toBe(1_800_000);
   });
 
   it("gives each employee its own native memory and history in every session kind, without the private_notes side door", async () => {

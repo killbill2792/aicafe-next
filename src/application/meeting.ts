@@ -13,10 +13,14 @@ export function meetingAvailable(businessId: string) {
 
 const voices = ["Aria", "Jason", "Mia", "Leo", "Sofia", "Ray"];
 const input = z.discriminatedUnion("operation", [
-  z.object({ operation: z.literal("listen") }),
-  z.object({ operation: z.literal("floor"), text: z.string().trim().min(1), previous: z.string().optional() }),
-  z.object({ operation: z.literal("voice"), employee: z.uuid() }),
-  z.object({ operation: z.literal("speak"), employee: z.uuid(), text: z.string().min(1) }),
+  z.object({ operation: z.literal("usage") }),
+  z.object({ operation: z.literal("join") }),
+  z.object({ operation: z.literal("renew"), call: z.uuid() }),
+  z.object({ operation: z.literal("leave"), call: z.uuid() }),
+  z.object({ operation: z.literal("listen"), call: z.uuid() }),
+  z.object({ operation: z.literal("floor"), call: z.uuid(), text: z.string().trim().min(1), previous: z.string().optional() }),
+  z.object({ operation: z.literal("voice"), call: z.uuid(), employee: z.uuid() }),
+  z.object({ operation: z.literal("speak"), call: z.uuid(), employee: z.uuid(), text: z.string().min(1) }),
 ]);
 
 async function listen(signal: AbortSignal, customPause = true) {
@@ -73,6 +77,22 @@ export async function meetingRequest(request: Request) {
     const parsed = input.safeParse(await request.json().catch(() => null));
     if (!parsed.success) throw new AccessError(400, "Invalid meeting request.");
     const data = parsed.data;
+    const clock = (op: "usage" | "join" | "renew" | "leave" | "check", id?: string) =>
+      workforce.withOwnerRead(owner, c => workforce.store.meetingClock(c, owner, op, id));
+    if (data.operation === "usage") return json(await clock("usage"));
+    if (data.operation === "leave") return json(await clock("leave", data.call));
+    if (data.operation === "join" || data.operation === "renew") {
+      const call = data.operation === "join" ? crypto.randomUUID() : data.call;
+      const time = await clock(data.operation, call);
+      if (!time.remaining_ms) throw new AccessError(429, "Today’s meeting time is used up.");
+      if (!time.lease_ms) throw new AccessError(409, data.operation === "join" ?
+        "A meeting is already open. Close it or wait a few seconds." : "This meeting has ended.");
+      return json({ ...time, call });
+    }
+    const check = async () => {
+      if (!(await clock("check", data.call)).lease_ms) throw new AccessError(410, "This meeting has ended.");
+    };
+    await check();
     const roster = () => workforce.withOwnerRead(owner, async connection =>
       (await workforce.store.employees(owner, connection, true)).filter(ready).map(employeeDisplay));
     const team = await roster();
@@ -82,12 +102,13 @@ export async function meetingRequest(request: Request) {
       const value = await listen(signal);
       const participants = await roster();
       if (!participants.length) throw new AccessError(409, "No active participants.");
+      await check();
       return json({ value, participants });
     }
     if (data.operation === "floor") {
       const decision = await new OpenAI().decisions.create({
         model: "gpt-6-luna", input: JSON.stringify({ previousSpeaker: team.find(person => person.id === data.previous)?.name, owner: data.text }),
-        questions: [{ type: "choice", instructions: "Who has the conversational floor in this team meeting? Distinguish addressing someone from mentioning them.",
+        questions: [{ type: "choice", instructions: "Who has the conversational floor in this team meeting? Distinguish addressing someone from mentioning them. A question about remaining updates calls for a speaker even if there may be nothing to add.",
           choices: [
             { value: "hold", description: "The owner is still speaking or paused mid-thought." },
             { value: "quiet", description: "No response called for." },
@@ -97,6 +118,7 @@ export async function meetingRequest(request: Request) {
       const answer = decision.answers[0];
       if (answer?.type !== "choice") throw new AccessError(503, "Unable to choose a speaker.");
       const current = await roster();
+      await check();
       if (answer.choice === "hold" || answer.choice === "quiet") return json({ floor: answer.choice });
       const person = current.find(p => p.id === answer.choice);
       if (!person) throw new AccessError(409, "That employee is unavailable.");
@@ -111,9 +133,13 @@ export async function meetingRequest(request: Request) {
           session: { type: "realtime", model: "gpt-realtime-2.1-mini", output_modalities: ["text"],
             instructions: "Prepare the supplied words for natural spoken delivery. Adjust only pauses and punctuation. Preserve all words and numbers exactly." },
         }, { signal });
+        await check();
         return json({ value: secret.value });
       }
-      return speech(data.text, voices[index % voices.length], signal, deliver);
+      return speech(data.text, voices[index % voices.length], signal, async send => {
+        await check();
+        return deliver(send);
+      });
     });
   } catch (error) {
     return failure(error);

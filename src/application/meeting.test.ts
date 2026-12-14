@@ -9,7 +9,7 @@ const employees = vi.fn(async () => [active, paused]);
 const membership = { authorize: vi.fn() };
 const deliver = vi.fn(async (send: () => unknown) => send());
 const workforce = {
-  store: { employees },
+  store: { employees, meetingClock: vi.fn(async () => ({ lease_ms: 30000, remaining_ms: 1800000, busy: true })) },
   withOwnerRead: (_: unknown, read: () => unknown) => read(),
   withEmployeeEvidence: (_: unknown, id: string, read: (e: typeof active, peer: unknown, release: EvidenceDelivery) => unknown) =>
     read(active, null, deliver as EvidenceDelivery),
@@ -22,7 +22,7 @@ vi.mock("./workforce", async original => ({
 const provider = vi.fn<typeof fetch>();
 function request(body: object, headers = { authorization: "Bearer test" }) {
   return meetingRequest(new Request("https://cafe.test/api/workspace/meeting", {
-    method: "POST", headers, body: JSON.stringify(body),
+    method: "POST", headers, body: JSON.stringify({ call: crypto.randomUUID(), ...body }),
   }));
 }
 beforeEach(() => {
@@ -88,4 +88,18 @@ it("orders every audio chunk with employee revocation and cancels the upstream r
   deliver.mockRejectedValueOnce(new Error("revoked"));
   await expect(reader.read()).rejects.toThrow("interrupted");
   expect(cancel).toHaveBeenCalled();
+});
+
+it("requires a live owner call before issuing credentials and rechecks it before returning them", async () => {
+  const time = workforce.store.meetingClock;
+  const ended = { lease_ms: 0, remaining_ms: 0, busy: false };
+  time.mockResolvedValueOnce(ended).mockResolvedValueOnce(ended);
+  expect((await request({ operation: "join" })).status).toBe(429);
+  expect((await request({ operation: "listen" })).status).toBe(410);
+  expect(provider).not.toHaveBeenCalled();
+  provider.mockImplementationOnce(async () => {
+    time.mockResolvedValueOnce(ended);
+    return Response.json({ value: "unused" });
+  });
+  expect((await request({ operation: "listen" })).status).toBe(410);
 });

@@ -186,6 +186,7 @@ function respond({ agent, session, input, answer, text, present, generated, reas
     if (/\?\s*$/.test(input)) return [text("assistant", "Priya's rate is **$23 an hour**, so six hours is **$138**. The shift decision is still yours whenever you're ready.")];
     if (/\b(yes|go ahead|bring her)\b/i.test(input)) return [text("assistant", "Great. Choose **Yes, bring Priya in** on the shift question and I'll book her straight away.")];
   }
+  if (input === "Anything else for today?") return [text("assistant", "I have nothing else to add today.")];
   if (/saturday/i.test(input)) {
     return [
       text("assistant", "Checked Saturday's rota against the last four Saturdays", "commentary"),

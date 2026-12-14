@@ -799,6 +799,14 @@ export class WorkforceStore {
     }));
   }
 
+  async meetingClock(connection: WorkforceConnection, owner: Owner,
+    operation: "usage" | "join" | "renew" | "leave" | "check", callId?: string) {
+    const result = await connection.query<{ remaining_ms: number; lease_ms: number; busy: boolean }>(
+      "select * from aicafe_workforce.meeting_clock($1,$2,$3,$4)",
+      [owner.businessId, owner.userId, operation, callId]);
+    return result.rows[0];
+  }
+
   /** The café's own name, time zone and currency (supabase/migrations/20261217000000_cafe_profile.sql). */
   async cafeProfile(businessId: string, connection?: WorkforceConnection) {
     const read = (c: WorkforceConnection) => c.query<{ name: string; timezone: string | null; currency: string | null }>(

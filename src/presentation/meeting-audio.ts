@@ -2,13 +2,17 @@ import type { OpenAIRealtimeWebSocket } from "openai/realtime/websocket";
 import { workspaceEndpoints } from "../application/workspace-contract";
 import type { AuthorizedFetch } from "./workspace-data";
 
-export function meetingTransport(fetchAuthorized: AuthorizedFetch, revoked: () => void) {
-  return async (body: object, signal: AbortSignal) => {
+export function meetingTransport(fetchAuthorized: AuthorizedFetch, revoked: (message: string) => void, call?: () => string | undefined) {
+  return async (body: { operation: string } & Record<string, unknown>, signal: AbortSignal) => {
     signal.throwIfAborted();
     const response = await fetchAuthorized(workspaceEndpoints.meeting, {
-      method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" }, signal,
+      method: "POST", body: JSON.stringify({ ...body, call: call?.() }), keepalive: body.operation === "leave", headers: { "Content-Type": "application/json" }, signal,
     });
-    if (response.status === 401 || response.status === 403) revoked();
+    if (response.status === 401 || response.status === 403) revoked("Meeting access changed.");
+    if (response.status === 410 || (!response.ok && ["join", "renew"].includes(body.operation))) {
+      const reason = await response.json().catch(() => null);
+      revoked(reason?.error ?? "Meeting unavailable.");
+    }
     if (!response.ok) throw new Error("Meeting service unavailable.");
     return response;
   };
@@ -74,7 +78,18 @@ export class MeetingAudio {
     });
   }
 
-  async speak(employee: string, original: string, signal: AbortSignal) {
+  // Streaming PCM carries no word timestamps. Reveal each original phrase
+  // when its first buffer reaches the audio clock, never on text arrival.
+  private cues: { at: number; show: () => void }[] = [];
+  private timer?: number;
+  private flush = () => {
+    window.clearTimeout(this.timer);
+    while (this.cues.length && this.cues[0].at <= this.context.currentTime) this.cues.shift()!.show();
+    const next = this.cues[0];
+    if (next) this.timer = window.setTimeout(this.flush, Math.max(5, (next.at - this.context.currentTime) * 1000));
+  };
+
+  async speak(employee: string, original: string, signal: AbortSignal, cue: (text?: string) => void) {
     for (const { segment } of new Intl.Segmenter(undefined, { granularity: "sentence" }).segment(original)) {
       // NIM accepts up to 2,000 normalized characters. Preserve even unbroken input.
       const points = Array.from(segment);
@@ -86,6 +101,7 @@ export class MeetingAudio {
         if (!response.body) throw new Error("Missing audio.");
         const reader = response.body.getReader();
         let carry: number | undefined;
+        let first = true;
         for (;;) {
           const { done, value } = await reader.read();
           signal.throwIfAborted();
@@ -107,11 +123,21 @@ export class MeetingAudio {
           source.buffer = buffer;
           source.connect(this.context.destination);
           this.playing.add(source);
-          source.onended = () => this.playing.delete(source);
+          source.onended = () => {
+            if (!this.playing.delete(source) || signal.aborted) return;
+            this.flush();
+            if (!this.playing.size) cue();
+          };
           const at = Math.max(this.context.currentTime, this.next);
           source.start(at);
+          if (first) {
+            this.cues.push({ at, show: () => { if (!signal.aborted) cue(piece); } });
+            this.flush();
+            first = false;
+          }
           this.next = at + buffer.duration;
         }
+        if (first) throw new Error("Empty audio.");
       }
     }
     signal.throwIfAborted();
@@ -120,6 +146,8 @@ export class MeetingAudio {
   }
 
   stop() {
+    window.clearTimeout(this.timer);
+    this.cues = [];
     for (const sound of this.playing) sound.stop();
     this.playing.clear();
     this.next = 0;
