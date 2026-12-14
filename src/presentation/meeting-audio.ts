@@ -20,22 +20,30 @@ export function meetingTransport(fetchAuthorized: AuthorizedFetch, revoked: (mes
 
 type Transport = ReturnType<typeof meetingTransport>;
 
-// Keep the complete original words, amounts and symbols even if a delivery
-// model attempts to answer a question, paraphrase, or add a confirmation.
-export function spokenText(original: string, phrased: string) {
-  const words = (s: string) => s.replace(/[,;](?=\s)/g, "").replace(/\s+/g, " ").trim();
-  return words(original) === words(phrased) ? phrased : original;
+// Realtime can identify a reference to an earlier speaker. The actual
+// quote always comes from played words, never model-generated text.
+export function selectHandoff(quotes: string[], choice: string) {
+  return quotes.find(quote => quote === choice.trim()) ?? quotes.at(-1);
 }
 
-// Browser sessions carry no tools, history, credentials for MCP, or audio.
-// Each out-of-band response only receives the current employee's own words.
 export class MeetingAudio {
   private voices = new Map<string, OpenAIRealtimeWebSocket>();
   private playing = new Set<AudioBufferSourceNode>();
   private next = 0;
   constructor(readonly context: AudioContext, private post: Transport) {}
 
-  private async phrase(employee: string, text: string, signal: AbortSignal) {
+  async handoff(employee: string, quotes: string[], owner: string, signal: AbortSignal) {
+    if (quotes.length < 2) return quotes.at(-1);
+    try {
+      const choice = await this.resolveReference(employee, JSON.stringify({ quotes, owner }), signal);
+      return selectHandoff(quotes, choice);
+    } catch {
+      signal.throwIfAborted();
+      return quotes.at(-1);
+    }
+  }
+
+  private async resolveReference(employee: string, text: string, signal: AbortSignal) {
     signal.throwIfAborted();
     let voice = this.voices.get(employee);
     if (!voice || voice.socket.readyState !== WebSocket.OPEN) {
@@ -56,11 +64,12 @@ export class MeetingAudio {
       const delta = (event: { delta: string }) => { result += event.delta; };
       const cleanup = () => {
         signal.removeEventListener("abort", abort);
-        session.off("response.output_text.delta", delta).off("response.done", done).off("close", closed);
+        session.off("response.output_text.delta", delta).off("response.done", done);
+        session.socket.removeEventListener("close", closed);
         session.socket.removeEventListener("open", send);
       };
-      const closed = () => { cleanup(); resolve(text); };
-      const done = () => { cleanup(); resolve(spokenText(text, result)); };
+      const closed = () => { cleanup(); resolve(""); };
+      const done = () => { cleanup(); resolve(result); };
       const abort = () => {
         cleanup();
         if (session.socket.readyState === WebSocket.OPEN) session.send({ type: "response.cancel" });
@@ -71,7 +80,8 @@ export class MeetingAudio {
         conversation: "none", output_modalities: ["text"],
         input: [{ type: "message", role: "user", content: [{ type: "input_text", text }] }],
       } });
-      session.on("response.output_text.delta", delta).once("response.done", done).once("close", closed);
+      session.on("response.output_text.delta", delta).once("response.done", done);
+      session.socket.addEventListener("close", closed, { once: true });
       signal.addEventListener("abort", abort, { once: true });
       if (session.socket.readyState === WebSocket.OPEN) send();
       else session.socket.addEventListener("open", send, { once: true });
@@ -89,19 +99,20 @@ export class MeetingAudio {
     if (next) this.timer = window.setTimeout(this.flush, Math.max(5, (next.at - this.context.currentTime) * 1000));
   };
 
-  async speak(employee: string, original: string, signal: AbortSignal, cue: (text?: string) => void) {
+  async speak(employee: string, original: string, signal: AbortSignal, cue: (text?: string) => void,
+    heard: (text: string) => void) {
     for (const { segment } of new Intl.Segmenter(undefined, { granularity: "sentence" }).segment(original)) {
       // NIM accepts up to 2,000 normalized characters. Preserve even unbroken input.
       const points = Array.from(segment);
       for (let i = 0; i < points.length; i += 2000) {
         const piece = points.slice(i, i + 2000).join("").trim();
         if (!piece) continue;
-        const text = await this.phrase(employee, piece, signal);
-        const response = await this.post({ operation: "speak", employee, text }, signal);
+        const response = await this.post({ operation: "speak", employee, text: piece }, signal);
         if (!response.body) throw new Error("Missing audio.");
         const reader = response.body.getReader();
         let carry: number | undefined;
         let first = true;
+        let tail: AudioBufferSourceNode | undefined;
         for (;;) {
           const { done, value } = await reader.read();
           signal.throwIfAborted();
@@ -119,7 +130,7 @@ export class MeetingAudio {
           const buffer = this.context.createBuffer(1, length, 22050);
           const channel = buffer.getChannelData(0);
           for (let n = 0; n < length; n++) channel[n] = samples.getInt16(n * 2, true) / 32768;
-          const source = this.context.createBufferSource();
+          const source = tail = this.context.createBufferSource();
           source.buffer = buffer;
           source.connect(this.context.destination);
           this.playing.add(source);
@@ -137,9 +148,17 @@ export class MeetingAudio {
           }
           this.next = at + buffer.duration;
         }
-        if (first) throw new Error("Empty audio.");
+        if (!tail) throw new Error("Empty audio.");
+        // A caption starts at onset. Only a fully played phrase can be
+        // quoted to another employee, even when several buffers are queued.
+        const finish = () => { if (!signal.aborted) heard(piece); };
+        if (!this.playing.has(tail)) finish();
+        else tail.addEventListener("ended", finish, { once: true });
       }
     }
+  }
+
+  async drain(signal: AbortSignal) {
     signal.throwIfAborted();
     const last = Array.from(this.playing).at(-1);
     if (last) await new Promise<void>(resolve => last.addEventListener("ended", () => resolve(), { once: true }));

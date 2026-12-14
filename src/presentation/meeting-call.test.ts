@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { ConversationHistory, ConversationMessage } from "../application/conversation-contract";
-import { meetingReply } from "./meeting-call";
-import { spokenText } from "./meeting-audio";
+import { meetingReply, handoffQuotes, playablePrefix } from "./meeting-call";
+import { selectHandoff } from "./meeting-audio";
 
 const content = [{ type: "input_text" as const, text: "Any update?" }];
 const owner: ConversationMessage = { id: "in", type: "message", turn_id: "turn", status: "completed", role: "user", phase: null, content };
@@ -29,6 +29,31 @@ it("only attributes peer speech to a confirmed reply to this turn's native cowor
   ]);
 });
 
-it("preserves the employee's words if the voice model changes an amount or claims an effect", () => {
-  expect(spokenText("Awaiting approval for $1.50", "Sent $150")).toBe("Awaiting approval for $1.50");
+it("streams stable sentences only from the matching native final answer", () => {
+  const live = { ...reply, status: "in_progress" as const };
+  const read = (phase: ConversationMessage["phase"]) => meetingReply({
+    ...saved, status: "in_progress", items: [owner, { ...live, phase }],
+  }, new Set(), content)?.replies;
+  expect(read(null)).toEqual([]);
+  expect(read("commentary")).toEqual([]);
+  expect(read("final_answer")).toEqual([{ id: "out", text: "Checking.", complete: false }]);
+  const first = playablePrefix("Sales rose. Costs are $1.2", false, "");
+  expect(first).toBe("Sales rose. ");
+  expect(playablePrefix("Sales rose. Costs are $1.29", false, first)).toBe(first);
+  expect(playablePrefix("Sales rose. Costs are $1.29", true, first).slice(first.length)).toBe("Costs are $1.29");
+  expect(playablePrefix("Sales", false, first)).toBe(first);
+  expect(() => playablePrefix("Correction.", true, first)).toThrow("revised");
+});
+
+it("passes only attributed words heard with the recipient present, excluding revoked speakers", () => {
+  const team = ["a", "b", "c", "new"].map(id => ({ id, name: id, role: "Custom" }));
+  const voice = (speaker: string, text: string) => ({ speaker, name: speaker, text, audience: ["a", "b", "c"] });
+  const heard = [voice("a", "Opening."), voice("b", "Sales fell."), voice("a", "Awaiting approval for $1.50")];
+  const quotes = handoffQuotes(heard, "c", team);
+  expect(quotes).toEqual(["b — Sales fell.", "a — Awaiting approval for $1.50"]);
+  expect(handoffQuotes(heard, "new", team)).toEqual([]);
+  expect(handoffQuotes(heard, "a", team)).toEqual([]);
+  expect(handoffQuotes(heard, "c", team.slice(1))).toEqual(["b — Sales fell."]);
+  expect(selectHandoff(quotes, "b — Sales fell.")).toBe(quotes[0]);
+  expect(selectHandoff(quotes, "a — Sent $150")).toBe(quotes[1]);
 });

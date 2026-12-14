@@ -884,7 +884,8 @@ span.call-wave{width:30px;height:30px;background:var(--accent);color:var(--bg);b
   .call-wave{top:6px;right:6px}
   span.call-wave{width:24px;height:24px}
   .call-text{font-size:16px;padding:10px 14px;height:118px}
-  .call-controls,.call-actions{gap:6px}
+  .call-controls{gap:6px}
+  .call-actions{gap:16px;font-size:13px}
   .call-controls .btn{min-width:44px;height:44px;padding:0 10px;font-size:13px}
 }
 @media(max-height:600px){

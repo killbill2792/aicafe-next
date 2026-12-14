@@ -61,16 +61,24 @@ it("allows each authorized owner without a designated café ID, including produc
   expect(provider).not.toHaveBeenCalled();
 });
 
-it("returns only one-use transcription credentials and active identities even if custom VAD is rejected", async () => {
-  provider.mockResolvedValueOnce(new Response(null, { status: 400 }))
-    .mockResolvedValueOnce(Response.json({ value: "ephemeral", private: "hidden" }));
+it("returns only one-use transcription credentials and active identities with explicit client commits", async () => {
+  provider.mockResolvedValueOnce(Response.json({ value: "ephemeral", private: "hidden" }));
   const response = await request({ operation: "listen" });
   expect(response.headers.get("cache-control")).toContain("no-store");
   expect(await response.json()).toEqual({ value: "ephemeral", participants: [{ id: active.id, name: "Rio", role: "Custom" }] });
   const audio = provider.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).session.audio.input);
-  expect(audio[0].turn_detection.type).toBe("server_vad");
-  expect(audio[1].turn_detection).toBeUndefined();
-  expect(audio[1].transcription.model).toBe("nemotron-asr-streaming");
+  expect(audio).toHaveLength(1);
+  expect(audio[0].turn_detection).toBeNull();
+  expect(audio[0].transcription.model).toBe("nemotron-asr-streaming");
+});
+
+it("only falls back to an account default when it confirms manual segmentation", async () => {
+  for (const detection of [null, { type: "server_vad" }, undefined]) {
+    provider.mockResolvedValueOnce(new Response(null, { status: 400 }))
+      .mockResolvedValueOnce(Response.json({ value: "one-use", session: { audio: { input: { turn_detection: detection } } } }));
+    expect((await request({ operation: "listen" })).status).toBe(detection === null ? 200 : 503);
+    expect(JSON.parse(String(provider.mock.calls.at(-1)?.[1]?.body)).session.audio.input.turn_detection).toBeUndefined();
+  }
 });
 
 it("uses native choice and rechecks the roster after the decision", async () => {

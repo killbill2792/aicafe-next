@@ -2098,22 +2098,28 @@ test("Instagram uses the existing shared connection row and native owner callbac
 });
 
 test("team meeting uses ordinary employee chats and stops interrupted speech", async ({ page }, testInfo) => {
-  // Only the media devices and voice providers are simulated. The real
-  // conversation routes still reach PostgreSQL and the Agents emulator.
-  await page.addInitScript(() => {
+  test.setTimeout(120_000);
+  // Real Silero and Web Audio. Play a local synthetic "Stop" (FFmpeg
+  // flite voice slt) into the mic. No fake speech_started/stopped events.
+  await page.addInitScript(sample => {
     Object.defineProperty(navigator.mediaDevices, "getUserMedia", { value: async () => {
       const context = new AudioContext();
       const destination = context.createMediaStreamDestination();
-      const tone = context.createOscillator();
-      tone.connect(destination);
-      tone.start();
+      const clip = await context.decodeAudioData(Uint8Array.from(atob(sample), c => c.charCodeAt(0)).buffer);
+      window.speak = () => {
+        const source = context.createBufferSource();
+        source.buffer = clip;
+        source.connect(destination);
+        source.start();
+      };
       window.meetingTrack = destination.stream.getAudioTracks()[0];
       return destination.stream;
     } });
     const stop = AudioBufferSourceNode.prototype.stop;
     window.stops = 0;
     AudioBufferSourceNode.prototype.stop = function(...args) { window.stops++; return stop.apply(this, args); };
-  });
+  }, fs.readFileSync(path.join(__dirname, "meeting-stop.mp3")).toString("base64"));
+  let commits = 0, references = 0;
   let team, socket, frames = 0, created = 0, steered = 0, target = 0;
   const spoken = [], submissions = [];
   const clocks = [], closed = [];
@@ -2144,13 +2150,23 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
   await page.routeWebSocket("wss://api.dotwave.ai/**", ws => {
     socket = ws;
     ws.onClose(() => closed.push(ws));
-    ws.onMessage(raw => { if (JSON.parse(raw).type === "input_audio_buffer.append") frames++; });
+    ws.onMessage(raw => {
+      const { type } = JSON.parse(raw);
+      if (type === "input_audio_buffer.append") frames++;
+      if (type === "input_audio_buffer.commit") commits++;
+    });
   });
   await page.routeWebSocket("wss://api.openai.com/**", ws => {
     ws.onMessage(raw => {
       const event = JSON.parse(raw);
       if (event.type !== "response.create") return;
       expect(event.response.output_modalities).toEqual(["text"]);
+      const { quotes } = JSON.parse(event.response.input[0].content[0].text);
+      expect(quotes.length).toBeGreaterThan(1);
+      expect(quotes.join(" ")).not.toContain("cold brew");
+      // Try a changed claim, then a closed socket. Neither may block the
+      // real employee request or turn generated text into a quote.
+      if (++references === 2) return ws.close();
       ws.send(JSON.stringify({ type: "response.output_text.delta", delta: "Fabricated success" }));
       ws.send(JSON.stringify({ type: "response.done", response: { status: "completed" } }));
     });
@@ -2170,24 +2186,37 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
   await expect.poll(() => frames).toBeGreaterThan(0);
   await dialog.getByText("Mute", { exact: true }).click();
   expect(await page.evaluate(() => window.meetingTrack.enabled)).toBe(false);
-  socket.send(JSON.stringify({ type: "input_audio_buffer.speech_started", item_id: "muted" }));
-  socket.send(JSON.stringify({ type: "conversation.item.input_audio_transcription.completed", item_id: "muted", transcript: "Ignore me" }));
-  await dialog.getByText("Unmute").click();
-  const say = (item_id, transcript) => {
-    socket.send(JSON.stringify({ type: "input_audio_buffer.speech_started", item_id }));
-    const complete = JSON.stringify({ type: "conversation.item.input_audio_transcription.completed", item_id, transcript });
-    socket.send(complete);
-    socket.send(complete);
+  const complete = (item_id, transcript) => {
+    const event = JSON.stringify({ type: "conversation.item.input_audio_transcription.completed", item_id, transcript });
+    socket.send(event);
+    socket.send(event);
   };
-  say("a", "About");
-  await expect(dialog).toContainText("About");
-  socket.send(JSON.stringify({ type: "input_audio_buffer.speech_started", item_id: "b" }));
-  socket.send(JSON.stringify({ type: "conversation.item.input_audio_transcription.delta", item_id: "b", delta: "Satur" }));
+  complete("muted", "Ignore me");
+  await dialog.getByText("Unmute").click();
   const current = dialog.locator('li[aria-current="true"]');
-  await expect(current).toContainText("You");
+  let turns = 0;
+  const start = async () => {
+    await page.evaluate(() => window.speak());
+    await expect(current).toContainText("You");
+  };
+  const committed = async item_id => {
+    const count = ++turns;
+    await expect.poll(() => commits).toBe(count);
+    socket.send(JSON.stringify({ type: "input_audio_buffer.committed", item_id }));
+  };
+  const say = async (id, text) => {
+    await start();
+    await committed(id);
+    complete(id, text);
+  };
+  await say("a", "About");
+  await expect(dialog).toContainText("About");
+  await start();
+  socket.send(JSON.stringify({ type: "conversation.item.input_audio_transcription.delta", item_id: "b", delta: "Satur" }));
   await expect(dialog).toContainText("About Satur");
   await capture(page, "team-owner", testInfo);
-  socket.send(JSON.stringify({ type: "conversation.item.input_audio_transcription.completed", item_id: "b", transcript: "Saturday" }));
+  await committed("b");
+  complete("b", "Saturday");
   await expect(dialog).toContainText("About Saturday");
   await expect.poll(() => spoken.length, { timeout: 15000 }).toBeGreaterThan(0);
   expect(spoken[0].employee).toBe(team[0].id);
@@ -2209,24 +2238,39 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
   await expect(captions).toHaveCount(0);
   await dialog.getByRole("button", { name: "Live captions" }).click();
   await noHorizontalScroll(page);
-  await dialog.getByText("Quote in next message").click();
+  await expect(dialog.getByText("Skip next quote")).toBeVisible();
   for (target = 1; target < team.length; target++) {
-    say(String(target), team[target].name + ", is Saturday covered?");
+    if (target === 2) await dialog.getByText("Skip next quote").click();
+    await start();
+    if (target === 1) {
+      // Barge-in stops real queued buffers before ASR returns any text.
+      await expect.poll(() => page.evaluate(() => window.stops)).toBeGreaterThan(0);
+    }
+    await committed(String(target));
+    complete(String(target), team[target].name + ", is Saturday covered?");
     await expect.poll(() => spoken.some(part => part.employee === team[target].id), { timeout: 15000 }).toBe(true);
     await expect(current).toContainText(team[target].name);
     if (target === 1) {
       await expect.poll(() => page.evaluate(() => window.stops)).toBeGreaterThan(0);
       await expect(captions).not.toContainText("cold brew");
+      await expect(captions).toContainText("rush is covered");
     }
   }
   expect(submissions[1]).toContain("> " + team[0].name + " — Mostly.");
+  expect(submissions[1]).not.toContain("cold brew");
   expect(submissions[2]).not.toContain("Mostly.");
+  expect(submissions[3]).toContain("> " + team[1].name + " — Mostly.");
+  expect(references).toBeGreaterThanOrEqual(2);
+  expect(submissions.join(" ")).not.toContain("Fabricated success");
   const originalSocket = socket;
   await socket.close();
   await expect.poll(() => socket !== originalSocket).toBe(true);
   await expect(dialog.getByText("Mute", { exact: true })).toBeEnabled();
   target = 0;
-  say("c", "What about next month?");
+  await start();
+  await dialog.getByText("Finish speaking").click();
+  await committed("c");
+  complete("c", "What about next month?");
   await expect.poll(() => page.evaluate(() => window.stops)).toBeGreaterThan(0);
   await expect(dialog).toContainText("I'll post what I find here", { timeout: 15000 });
   await dialog.getByRole("button", { name: "Stop playback" }).click();
@@ -2271,9 +2315,11 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
   await dialog.getByText("Join call").click();
   await expect(dialog.getByText("Mute", { exact: true })).toBeEnabled();
   // The last part finalizes first. No reply may interrupt a still-open phrase.
-  for (const item_id of ["start", "end"]) socket.send(JSON.stringify({ type: "input_audio_buffer.speech_started", item_id }));
+  for (const id of ["start", "end"]) {
+    await start();
+    await committed(id);
+  }
   socket.send(JSON.stringify({ type: "conversation.item.input_audio_transcription.completed", item_id: "end", transcript: "for today?" }));
-  await expect(current).toContainText("You");
   await expect(captions).toContainText("for today?");
   expect(steered).toBe(2);
   socket.send(JSON.stringify({ type: "conversation.item.input_audio_transcription.completed", item_id: "start", transcript: "Anything else" }));
@@ -2303,4 +2349,5 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
   await expect.poll(() => clocks.filter(c => c.operation === "leave").length).toBe(3);
   expect(steered).toBe(3);
   expect(created).toBe(team.length);
+  expect(commits).toBe(turns);
 });

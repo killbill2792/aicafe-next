@@ -7,10 +7,11 @@
       "block": "presentation",
       "status": "active",
       "paths": [
-        "public/meeting-mic.js"
+        "public/meeting-mic.js",
+        "public/meeting-notices.txt"
       ],
       "evidence": "Owner workspace on Assistant UI: shell, conversations with generative UI allowlist, Work, Team, profiles, Connections and Settings. Verified by dev/verification/owner-app.spec.cjs against the real application, disposable PostgreSQL and the Agents API emulator.",
-      "journey": "Sign-in, home decisions, streamed conversation, rich results, reopen, routines, employee management and settings, team audio with speaker tiles, captions, transcript and return to the employee chat",
+      "journey": "Sign-in, home decisions, streamed conversation, rich results, reopen, routines, employee management and settings, team audio with local Silero detection, interruption, automatic quotes from played speech, captions, transcript and return to chat",
       "roots": [
         "src/presentation/"
       ]
@@ -24,7 +25,7 @@
         "next.config.ts",
         "postcss.config.mjs"
       ],
-      "evidence": "Shared Next.js runtime for authorized workforce, conversation and employee MCP endpoints. Regression cases cover reload, authorized cancellation, and native request recovery before and after dispatch. PR #11 owns the approved presentation. The authenticated meeting route issues ephemeral credentials, selects from active employees and streams revocable audio for a designated synthetic café. The workforce database enforces one call at a time and 30 minutes per café day.",
+      "evidence": "Shared Next.js runtime for authorized workforce, conversation and employee MCP endpoints. Regression cases cover reload, authorized cancellation, and native request recovery before and after dispatch. PR #11 owns the approved presentation. The authenticated meeting route issues ephemeral credentials, selects from active employees and streams revocable audio for authorized owners with a configured speech endpoint. The workforce database enforces one call at a time and 30 minutes per café day.",
       "journey": "Sign-in and editable employee identity",
       "roots": [
         "app/",

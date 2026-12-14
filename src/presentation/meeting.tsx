@@ -165,7 +165,7 @@ export function TeamMeeting() {
         </header>
         <Dialog.Description className={state ? "sr" : "call-note"}>
           {state ? "Ending the meeting stops the call for everyone. Requests stay in each employee’s chat." :
-            "Test call with your active team. Use synthetic details only. Audio goes to .wave and replies use OpenAI and NVIDIA."}
+            "The team can refer to replies heard in this call. Your mic audio goes to .wave. Replies use OpenAI and NVIDIA."}
         </Dialog.Description>
         <ul ref={gallery} className="meeting-roster" data-connected={!!state} aria-label="Participants">
           {participants.map(person => {
@@ -198,10 +198,8 @@ export function TeamMeeting() {
         </> : <>
           {!ended && <div className="call-actions">
             {state.partial && <button onClick={() => call.current?.commit()}>Finish speaking</button>}
-            {state.quoting
-              ? <button onClick={() => call.current?.quoteNext()}>Remove quote</button>
-              : state.reply && speaker && <button onClick={() =>
-                  call.current?.quoteNext(speaker.name + " — " + state.reply)}>Quote in next message</button>}
+            {state.hasContext && <button onClick={() => call.current?.toggleContext()}>
+              {state.skipContext ? "Restore next quote" : "Skip next quote"}</button>}
             {state.thread && <button onClick={() => setEndRequest({ thread: state.thread })}>End and open chat</button>}
           </div>}
           <div className="call-controls">

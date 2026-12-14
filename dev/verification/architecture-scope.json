@@ -387,6 +387,11 @@
       "reason": "Test-only recorded lifecycle/evaluator driver or constructed evidence assertion loaded only by cognitive-learning acceptance; no product execution."
     },
     {
+      "path": "dev/verification/meeting-stop.mp3",
+      "role": "test",
+      "reason": "Synthetic FFmpeg flite utterance used exclusively as microphone input by the owner Playwright journey."
+    },
+    {
       "path": "src/application/meeting.test.ts",
       "role": "test",
       "reason": "Vitest-only meeting transport and identity verification using synthetic data."
