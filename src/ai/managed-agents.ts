@@ -106,8 +106,11 @@ export class ManagedAgents {
 
   /** Stable declarations only. Credential bindings and per-employee store IDs
    * are reconciled independently and must never enter session metadata. */
+  private readonly computer = { type: "computer_use", include_screenshots: true } as const;
+  private readonly delegation = { enabled: false } as const;
+
   standingConfiguration() {
-    return [this.model, this.tools(), this.sessionOptions.sessionFunctions?.({ kind: "work" }) ?? [],
+    return [this.model, this.learningTools(this.tools(), { memory: "", history: "" }), this.computer, this.delegation, this.sessionOptions.sessionFunctions?.({ kind: "work" }) ?? [],
       this.sessionOptions.containerSize, this.sessionOptions.promptCacheTtl, this.sessionOptions.spendLimitCents];
   }
 
@@ -430,11 +433,11 @@ export class ManagedAgents {
     const tools = this.withFunctionTools(input.hosted === false
       ? input.tools.filter(tool => tool.type !== "computer_use")
       : input.tools.some(tool => tool.type === "computer_use")
-        ? input.tools : [...input.tools, { type: "computer_use", include_screenshots: true }], nativeFunctions);
+        ? input.tools : [...input.tools, this.computer], nativeFunctions);
     const environment = prepared ?? await this.prepareSessionEnvironment(input);
     return this.api.sessions.create({
       agent_id: input.agentId,
-      agent: { model: this.model, multi_agent: { enabled: false }, ...((input.instructions ?? this.employeeInstructions) === undefined ? {} : { instructions: input.instructions ?? this.employeeInstructions }), tools: this.withSessionMcpScope(tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
+      agent: { model: this.model, multi_agent: this.delegation, ...((input.instructions ?? this.employeeInstructions) === undefined ? {} : { instructions: input.instructions ?? this.employeeInstructions }), tools: this.withSessionMcpScope(tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
         ? { ...tool, credential_id: input.businessVault.credentialId } : tool), input.mcpScope) },
       ...(this.sessionVaultIds(input).length ? { vault_ids: this.sessionVaultIds(input) } : {}),
       environment,

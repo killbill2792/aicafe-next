@@ -20657,27 +20657,27 @@
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": "3e7a2baf6326169fa970cb8647128c589e6b5b3dbdc49ddbc776c0956906c113",
-          "after": "33c4d0e256df88d787b3cdfd6d861e55532cf59750de575d00996cfd40264a6d"
+          "after": "4a7eaa0a62e6da19d8be14f8e4ae01fdfcb9ef6508d81a5c39d895c60170f736"
         },
         {
           "id": "artifact:src/application/managed-lifecycle.ts",
           "before": "65378f5d6aefbe7514de6a2d22a4cd49337f7e0017289b2cda8a4a520e59322c",
-          "after": "ab537b65e93539cf7944e3ed1b36769724aa14987c9b7e25037a26d007206ffb"
+          "after": "e1487dce91a43a0bf3f1df1ed9dc7340e2f8c62553f19471d5022cb71af3668d"
         },
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "f5cf50d17717f5e38a6f0b8831554b6d130729acb79f777d3522a11bb64650e6",
-          "after": "3592118fc1dad5af10bce196ab7ba448e6b6ae1d34265604eef25fd89fe24729"
+          "after": "c027c363459ba3a822b09e4004911a57bf80429008ffd7cd1726b658c5281e31"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "c9ae627cca6bdb3c22da4f32232d5b91e6f68d0d84cd0a3493bdbbcfe391a2fd",
-          "after": "b3bf1f2b381f29dc40d3d57850159e0fc8a7e5e4c91806c94e79b24fb935958a"
+          "after": "53b430c798e31dba47e215bf1eaea9c2a32a8f6754314c0f20d5053243b35c90"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "338cf32f3e92424f471522a2a2ad5463d61c5875573e1cd18e3598b0d443edb6",
-          "after": "8a117bae031832e326a4339b70cf8935496a707e9c382c42d38d17903c4eba59"
+          "after": "26986a0e9c1e0f3dc4a1616ac03a5e34567d1879035ea8b24c41f53ecc428e8d"
         },
         {
           "id": "native-capability-candidate:src/application/workforce.ts",
@@ -20687,17 +20687,32 @@
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "c5aa3ea41b6833e7497b8aed1a7ccbc192d8743ead6c8785849ca7d0130fb7b3",
-          "after": "7235a7d3265cec48699eca9dc8cd2febeb79c4b7a80d670add77a9baa03936bc"
+          "after": "3246caef8c2bef2cd445e3fbc2fb633e100b99e5e3b69a42dd23f58ca4ae7e2c"
         },
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "bc4a65ecdec0213248fa47838004ad4fc768c05213897506637f2199413cc74f",
-          "after": "98be7c8d507bc7f16eb4e27079393e1c2a470c3ba3378e5a4871f05cf15f9b23"
+          "after": "0ebe7e3ab7f6eb89ad644137184dda481165d243213e816263fd96793ed118aa"
+        },
+        {
+          "id": "runtime-env:application:CAFE_BUSINESS_ID",
+          "before": null,
+          "after": "11dbfc788a09839009e39b56785ac7fc318c706cfd16bef1ed2f2506903a719b"
+        },
+        {
+          "id": "runtime-env:application:VERCEL_ENV",
+          "before": null,
+          "after": "aca6d34464fd7e8d52bdfa6532fb8c07dac3285b24d37514eb039383420c287c"
+        },
+        {
+          "id": "runtime-env:application:VERCEL_GIT_COMMIT_REF",
+          "before": null,
+          "after": "6845ec500f9811b0567f0e0a324658b30ca0977e24deb5abb111e329e4c0164a"
         },
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "51ed6a6fcc9042aebce652ab8cc39557614b467c4b84133feb174bbae3eadddc",
-          "after": "e07b9b426dc0ff0960f78db6966f4303bb1c21f638813c91cec29d3aa0ebb8e1"
+          "after": "4331fdcf3dbd0a1bddfdb89d622004f6a82bdfcaa60bfc2cb75c56a57c6c9db1"
         }
       ]
     }

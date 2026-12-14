@@ -646,9 +646,9 @@ export class Workforce {
   // new assignment or authority revision always misses, including reactivation.
   private readonly checkedStanding = new Map<string, string>();
 
-  async reconcileStandingRevisions() {
+  async reconcileStandingRevisions(businessId: string) {
     if (!this.nativeLearning) return true;
-    const assignments = await this.store.standingAssignments();
+    const assignments = await this.store.standingAssignments(businessId);
     const active = new Set(assignments.map(a => a.id));
     for (const id of this.checkedStanding.keys()) if (!active.has(id)) this.checkedStanding.delete(id);
     let settled = true;

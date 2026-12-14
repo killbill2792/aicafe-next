@@ -52,7 +52,10 @@ export async function managedLifecycleRequest(request: Request, source: string) 
         return true;
       }));
       const messagesSettled = await workforce.reconcileColleagueMessages();
-      const revisionsSettled = await workforce.reconcileStandingRevisions();
+      // Only the canonical production deployment may upgrade its configured café.
+      const business = z.uuid().safeParse(process.env.CAFE_BUSINESS_ID);
+      const revisionsSettled = process.env.VERCEL_ENV !== "production" || process.env.VERCEL_GIT_COMMIT_REF !== "main"
+        || !business.success || await workforce.reconcileStandingRevisions(business.data);
       settled = revisionsSettled && messagesSettled && outcomes.every((outcome) => outcome.status === "fulfilled" && outcome.value);
     }
     return new Response(null, { status: settled ? 204 : 503, headers: noCache });

@@ -563,11 +563,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
 
     // An owner can refresh a pre-rollout, unused session without a paid input.
     const upgrade = { owner: principal, employeeId: ids[1] };
-    expect((await store.standingAssignments()).some(a => a.work_session_id === fresh.id)).toBe(true);
+    expect((await store.standingAssignments(businessId)).some(a => a.work_session_id === fresh.id)).toBe(true);
+    expect((await store.standingAssignments(otherBusiness)).some(a => a.work_session_id === fresh.id)).toBe(false);
     delete fresh.metadata.aicafe_work_revision;
     await expect(workforce.renewStandingWork(fresh.id, { ...upgrade, owner: foreign })).rejects.toMatchObject({ status: 404 });
     fresh.status = "in_progress";
-    await workforce.reconcileStandingRevisions();
+    await workforce.reconcileStandingRevisions(businessId);
     expect(sessions.at(-1)).toBe(fresh);
     fresh.status = "idle";
     const custom = { ...runRoutines[0], metadata: {}, id: "standing-9999", status: "paused",
@@ -582,7 +583,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     loseMove = true;
     await expect(workforce.renewStandingWork(fresh.id, upgrade)).rejects.toThrow();
     expect(loseMove).toBe(false);
-    expect(await workforce.reconcileStandingRevisions()).toBe(true);
+    expect(await workforce.reconcileStandingRevisions(businessId)).toBe(true);
     const upgraded = sessions.at(-1)!;
     expect(sessions.length).toBe(beforeSessions + 1);
     expect(edited.target).toMatchObject({ session_id: upgraded.id, instructions: "My review instructions" });
@@ -591,8 +592,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(upgraded.metadata.aicafe_work_revision).toMatch(/^[0-9a-f]{64}$/);
     expect(inputs.get(upgraded.id)).toBeUndefined();
     expect(custom).toMatchObject({ status: "paused", target: { session_id: upgraded.id, instructions: "Owner-defined schedule" } });
-    expect(await workforce.reconcileStandingRevisions()).toBe(true);
-    expect(await workforce.reconcileStandingRevisions()).toBe(true);
+    expect(await workforce.reconcileStandingRevisions(businessId)).toBe(true);
+    expect(await workforce.reconcileStandingRevisions(businessId)).toBe(true);
     await workforce.renewStandingWork(upgraded.id, upgrade);
     await workforce.renewStandingWork(fresh.id, upgrade);
     expect(sessions.at(-1)).toBe(upgraded);
