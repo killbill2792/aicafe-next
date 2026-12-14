@@ -159,6 +159,8 @@ const ready = (employee: Employee | undefined): employee is Employee & { agent_i
   employee?.state === "active" && !!employee.agent_id;
 // Initial product cadence, editable through the existing native routine controls.
 const standingSchedule: Routine = { type: "periodic", name: "Standing responsibilities", expression: "0 9 * * *", timezone: "America/Los_Angeles" };
+// Only this exact former default is replaceable. Owners can edit a built-in routine.
+const priorStandingReminder = "Carry out your delegated responsibilities for this run using current evidence. Something only a person can settle is asked of the owner once and then rests with them, not rechecked. Act or notify the owner when something material warrants attention; otherwise remain quiet.";
 const standingReminder = "Carry out your delegated responsibilities for this run using current evidence. An observation only a person can make is requested once from authorized staff or asked of the owner once. Pending replies return on their own. A deadline can still require action. Act or notify the owner when something material warrants attention; otherwise remain quiet.";
 // Each run starts in a fresh work session (renewStandingWork); the learning review's
 // consolidated result reaches later runs through the working context loaded at session start.
@@ -1150,11 +1152,12 @@ export class Workforce {
         // A one-time routine that already ran has nothing left to deliver, and OpenAI refuses to update it: it stays with this run.
         if (routine.status === "completed") continue;
         const standing = standingRoutines.find(({ key }) => routine.metadata?.aicafe_request_id === starterId(owner, key + session.id));
-        // A standing routine carries the current product wording forward; an owner or employee routine keeps its own.
-        const moved = await this.agents.moveRoutine(routine.id, successor.id, standing ? standing.reminder : routine.target.instructions,
+        const instructions = standing?.key === "standing-routine:" && routine.target.instructions === priorStandingReminder
+          ? standing.reminder : routine.target.instructions;
+        const moved = await this.agents.moveRoutine(routine.id, successor.id, instructions,
           standing ? { ...routine.metadata, aicafe_request_id: starterId(owner, standing.key + successor.id) } : undefined);
         if (moved.id !== routine.id || moved.target.type !== "existing_session" || moved.target.session_id !== successor.id ||
-            moved.status !== routine.status) throw conflict();
+            moved.target.instructions !== instructions || moved.status !== routine.status) throw conflict();
       }
       return this.withOwnerAuthority(connection, owner, async () => {
         const checked = await this.store.employee(owner, employee.id, connection);

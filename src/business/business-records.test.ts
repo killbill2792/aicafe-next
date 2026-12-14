@@ -229,6 +229,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query("insert into public.memberships values ($1,$2,'owner',true),($3,$4,'owner',true)", [businessId, principal.userId, otherBusiness, foreign.userId]);
     // Emulated provider resources; only IDs/metadata are stored by the real application database.
     const resources = new Map<string, { id: string; metadata: Record<string, string> }>();
+    let loseMove = false;
     let deliveryReads = 0;
     let routineReadProbe: (() => Promise<void>) | undefined;
     let routineStatus = "active", routineDeleted = false, standingCreated = 0;
@@ -305,7 +306,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           // As OpenAI does: a one-time routine that already ran cannot be updated.
           if (method === "POST" && !standingMatch[2] && auto.status === "completed")
             return Response.json({error:{message:"The one-time scheduled invocation already exists; create another automation",type:"conflict_error"}},{status:409});
-          if (method === "POST" && !standingMatch[2]) Object.assign(auto, body);
+          if (method === "POST" && !standingMatch[2]) {
+            Object.assign(auto, body);
+            if (loseMove) {
+              loseMove = false;
+              return Response.json({error:{message:"Lost acknowledgement"}},{status:503});
+            }
+          }
           if (method === "DELETE") { standing.delete(auto.id); return Response.json({ id: auto.id, deleted: true }); }
           return Response.json(auto);
         }
@@ -567,9 +574,20 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const custom = { ...runRoutines[0], metadata: {}, id: "standing-9999", status: "paused",
       target: { type: "existing_session", session_id: fresh.id, instructions: "Owner-defined schedule" } };
     standing.set(custom.id, custom);
+    const edited = runRoutines.find(r => r.name === "Learning review")!;
+    edited.target.instructions = "My review instructions";
+    const builtIn = runRoutines.find(r => r.name === "Standing responsibilities")!;
+    builtIn.target.instructions = "Carry out your delegated responsibilities for this run using current evidence. Something only a person can settle is asked of the owner once and then rests with them, not rechecked. Act or notify the owner when something material warrants attention; otherwise remain quiet.";
     const beforeUpgrade = live();
+    const beforeSessions = sessions.length;
+    loseMove = true;
+    await expect(workforce.renewStandingWork(fresh.id, upgrade)).rejects.toThrow();
+    expect(loseMove).toBe(false);
     await workforce.renewStandingWork(fresh.id, upgrade);
     const upgraded = sessions.at(-1)!;
+    expect(sessions.length).toBe(beforeSessions + 1);
+    expect(edited.target).toMatchObject({ session_id: upgraded.id, instructions: "My review instructions" });
+    expect(builtIn.target.instructions).toContain("Pending replies return on their own");
     expect(upgraded.metadata.aicafe_predecessor).toBe(fresh.id);
     expect(upgraded.metadata.aicafe_work_revision).toMatch(/^[0-9a-f]{64}$/);
     expect(inputs.get(upgraded.id)).toBeUndefined();

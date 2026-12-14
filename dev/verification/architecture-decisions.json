@@ -20533,12 +20533,12 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "be06d928f1c322e834ae057f1d5c4cce05f2b974fa49ee0e0c18cd81e9ae39a8",
-          "after": "49c38f43c07f6ee83a2f2483b528b68f29467a0864a37f7a42a4f3d55025ecd0"
+          "after": "f5cf50d17717f5e38a6f0b8831554b6d130729acb79f777d3522a11bb64650e6"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "ef769b573fc5bd2276d199a878007028b568049e4f246c9c04c0279dfcb611d9",
-          "after": "be46dd87f0fa46e6319d67641f586ebe4b661d425d59adf1e76b1153e3a16ede"
+          "after": "c9ae627cca6bdb3c22da4f32232d5b91e6f68d0d84cd0a3493bdbbcfe391a2fd"
         },
         {
           "id": "native-capability-candidate:src/application/workforce.ts",
