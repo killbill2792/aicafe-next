@@ -2951,6 +2951,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     };
     const send=async(id:string,body:string,delivery:"now"|"when_idle"="now")=>(await senderTools()).messageCoworker(colleague,id,body,undefined,delivery);
     expect(await (await senderTools()).profile()).toMatchObject({role:profile.role,objectives:assignment});
+    await expect((await workforce.tools(tokens.get(requester)!))!.profile(true)).rejects.toThrow("authorized session");
+    expect(await (await senderTools()).profile()).not.toHaveProperty("workingContext");
     expect(await (await senderTools()).coworkers()).toEqual(expect.arrayContaining([expect.objectContaining({id:colleague})]));
     // A queued envelope was addressed before renewal. Its first delivery must bind
     // the replacement, including after losing the native acknowledgement.
@@ -2966,6 +2968,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(deliveries[0]).toMatchObject({sessionId:"session_2",input:expect.stringContaining(assignment)});
     expect(scopeUpdates).toBe(1);
     expect(binding(1)).toBeTruthy();
+    await (await recipientTools()).knowledge!.remember(randomUUID(), {
+      effectiveFrom:"2026-01-01T00:00:00Z", kind:"decision", subject:"Ferry delivery",topic:"Fulfillment",lesson:"Pickup moved to 4pm",source:"Confirmed by dispatch",
+      conceptIds:[],links:[],
+    });
+    expect(await (await senderTools()).profile(true)).toMatchObject({workingContext:expect.stringContaining("Pickup moved to 4pm")});
+    expect(starts).toHaveLength(3);
+    expect(deliveries).toHaveLength(1);
+
     expect(await send(requestId,assignment)).toMatchObject({messageId:requestId});
     await expect(send(requestId,"Different payload")).rejects.toThrow();
     await flush();

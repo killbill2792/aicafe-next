@@ -49,7 +49,7 @@ export type EmployeeTools = {
   knowledge?: CafeKnowledgeTools;
   reference?: (query: z.infer<typeof universalReferenceQuery>) => Promise<unknown>;
   releaseResponse: (response: Response) => Promise<Response>;
-  profile: () => Promise<unknown>;
+  profile: (refreshContext?: boolean) => Promise<unknown>;
   coworkers: () => Promise<unknown>;
   /** Only present for a verified native session binding: photos come from that conversation. */
   createImage?: (input: z.infer<typeof cafeImageInput>) => Promise<unknown>;
@@ -175,9 +175,10 @@ function nativeToastInput(operation:ToastReadOperation,args:Record<string,unknow
 function businessMcpServer(tools: EmployeeTools): McpServer {
   const server = new McpServer({ name: "ai-cafe-business", version: "1.0.0" });
   server.registerTool("employee_profile", {
-    description: "Read your current name, responsibilities and operating objectives, the café's own name, time zone and currency, and the café's connected integrations and their state.",
+    description: "Read your current name, responsibilities and operating objectives, the café's own name, time zone and currency, and the café's connected integrations and their state. Optional refreshContext reads current working context for this session without waking another employee.",
+    inputSchema: z.object({ refreshContext: z.boolean().optional() }),
     annotations: { readOnlyHint: true },
-  }, () => result(tools.profile));
+  }, ({refreshContext}) => result(() => tools.profile(refreshContext)));
   if (tools.toast) {
     const toast = tools.toast;
     server.registerTool("toast_locations", {

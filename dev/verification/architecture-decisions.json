@@ -20085,6 +20085,62 @@
           "after": "2c4ba3ebaeddfa0c46fc684f1374a187439182f1a46ac6633076bf8b1537c39e"
         }
       ]
+    },
+    {
+      "id": "cafe-context-dec14",
+      "title": "Preserve shared operational evidence under context pressure",
+      "owner": "application",
+      "necessity": "Large private notes or accumulated questions crowded out shared decisions. Sessions prepared ahead of work need live access through their profile.",
+      "ownership": "Workforce retains employee authorization and receipt ownership. Native OpenAI sessions, tools and automations remain the execution authority.",
+      "replacementImpact": "Updates the existing path in place. No new service, scheduler, storage schema or model. Existing provider sessions retain their creation settings until normal turnover.",
+      "authorization": "Owner requested four ordered PRs for cost and continuity. Local disposable verification only, no production migration or rollout.",
+      "capabilities": [
+        "managed-execution",
+        "managed-sessions-and-history",
+        "managed-scheduling-and-recovery",
+        "business-mcp",
+        "business-auth-data-storage-sync"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Node 7.71.0 and Managed Agents, checked 2026-12-14",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions",
+          "result": "SessionUpdateParams.Agent does not permit replacing instructions in openai 7.71.0. The established MCP profile can read the same scoped context on demand, after validating the signed session. Keep initial context compact and do not inject a synthetic turn."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Crowded notebooks, questions and guides compete within 12000 characters. The database test refreshes a late cross-employee decision through a verified profile without adding a session or message."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "3a44f32055c67c2789a270cadc19f4b7f08b4a6cc0499232fd00928585b2ab42",
+          "after": "0ffbb15cbc38c0fad545ce7b4b7a7ad3b9561ec1405a19f6c250c971ad1e4a3c"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "604d93e3ae6406d1ff859374748a0f64bf60030993177d6a0bcdb9088fa002d8",
+          "after": "91e047029d8913e84dd28811ff131c2e4af1ea3c40b659a46c0bebeec6950c9f"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "e10476df85a83c23840d4692ad6f3664b9fd6c71c52c98f05e819f2a71aca247",
+          "after": "6bb0ff7a55cefc05805d53706174dab9a9a21ea4c8485743b31266908c8c0f16"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "73e1cc076e0dbf7719d4207c114eab6b6e2b0c51dcb762057aac27bfbd7b4093",
+          "after": "77c8f7f2f24311b7704c82a64a4140c6e3227b7121701095bf7e6c27ab56e77e"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "5e261238c9c0cb66d1508db29abf05f9fd79b754e5544cd0e670da6c0f7d4d0e",
+          "after": "c732854931c2fb253e34ce6998dae82f3d4f5b063926bd359798f5c68969d826"
+        }
+      ]
     }
   ]
 }

@@ -140,6 +140,21 @@ it("auto-loads own notes and role-applicable café knowledge as the tool's own r
   expect(packed).toContain('"lesson":"Use 4°C"');
   expect(packed).not.toContain("x".repeat(100));
   expect(packed).toContain("(1 more entries are not shown");
+  // A large private notebook + a backlog of questions must not evict the
+  // shared decision or the source of the physical observation.
+  const crowded = workingContext(Array.from({length: 10}, (_,i)=>({
+    path: i+".md", content: "n".repeat(2400), updated_at: now/1000-i
+  })), [entry({subject:"Repair",kind:"decision",lesson:"Technician booked Tuesday"}),
+    entry({subject:"Physical count",kind:"source",lesson:"Closing staff"}),
+    ...Array.from({length:25},(_,i)=>entry({subject:"Guide"+i,kind:"playbook",lesson:"g".repeat(500)})),
+    records[3]], "Finance Manager", now, 12000, [], [],
+    Array.from({length:80},(_,i)=>({at: now/1000-i, text:"Pending "+i})));
+  expect(crowded.length).toBeLessThanOrEqual(12000);
+  expect(crowded).toContain("Pending 0");
+  expect(crowded).toContain("your note 0.md");
+  expect(crowded).toContain("Technician booked Tuesday");
+  expect(crowded).toContain("Closing staff");
+  expect(crowded).not.toContain("Weekly post");
   // A failed source is named; the other source still loads.
   const partial = workingContext([], [entry({ subject: "Bank", lesson: "Late deposits" })], "Finance Manager", now, 12_000, ["memory notes"]);
   expect(partial).toContain('"lesson":"Late deposits"');
