@@ -20188,8 +20188,8 @@
         },
         {
           "id": "artifact:src/application/workforce.ts",
-          "before": "91e047029d8913e84dd28811ff131c2e4af1ea3c40b659a46c0bebeec6950c9f",
-          "after": "f1691ef781e012dfe52a85667c657e0a820f6ffb5ad810d423e47c30740d1a11"
+          "before": "cce41cf6f01dc9b99349057cc127429d32c7567236797b7655472b2ad77d97b1",
+          "after": "05d69ecfc07c7b60ddc0efa1b106248fb5677a715959e725ca3067a6452b4269"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
