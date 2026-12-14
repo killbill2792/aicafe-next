@@ -20141,6 +20141,77 @@
           "after": "862d4b05e933cba70766f9e5c1cc2d9383da567ce1a5fa20f8fe2100f86083d9"
         }
       ]
+    },
+    {
+      "id": "cafe-wait-dec14",
+      "title": "Use reply events for explicit reply checks",
+      "owner": "application",
+      "necessity": "A timer to look for an in-app answer would start a run even when the answer has not arrived. Concurrent manager sessions could also both contact the same person.",
+      "ownership": "Workforce retains employee authorization and receipt ownership. Native OpenAI sessions, tools and automations remain the execution authority.",
+      "replacementImpact": "Updates the existing path in place. No new service, scheduler, storage schema or model. Existing provider sessions retain their creation settings until normal turnover.",
+      "authorization": "Owner requested four ordered PRs for cost and continuity. Local disposable verification only, no production migration or rollout.",
+      "capabilities": [
+        "managed-execution",
+        "managed-sessions-and-history",
+        "managed-scheduling-and-recovery",
+        "business-mcp",
+        "business-auth-data-storage-sync"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Node 7.71.0 and Managed Agents, checked 2026-12-14",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/automations",
+          "result": "Native once and periodic automation targets dispatch unconditionally. Check explicit intent before creation. Owner tool results and staff or colleague messages already resume work. Retain native deadlines, receipts and the same Home reader for staff waits."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "The SDK transport fixture checks no timer is created for a reply poll, a real deadline is preserved, and duplicate active timers are reused even when a failed tool acknowledgement is retried after a pause. Parallel staff asks produce one text, replaying an answer produces one native input, and waiting content stays with the manager."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/owner-requests.md",
+          "before": "22e17dbc087ebff1b74a9f04cd036144871bc23ff1eea36dfb159e302e177f28",
+          "after": "8ec36e878f3ff4070f86101f13601608f60cef3bb758adaf4fe6b3fec49437d5"
+        },
+        {
+          "id": "artifact:docs/owner-requests.md",
+          "before": "22e17dbc087ebff1b74a9f04cd036144871bc23ff1eea36dfb159e302e177f28",
+          "after": "8ec36e878f3ff4070f86101f13601608f60cef3bb758adaf4fe6b3fec49437d5"
+        },
+        {
+          "id": "artifact:src/application/routines.ts",
+          "before": "7d5da187ede15841204655f1e604710a430f30a851f2b65084c9a35cfd2b2019",
+          "after": "196c467586dccd390f562c59b6463a8bbf2f50cc1fa82be41bb2f9dce96868ef"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "7c12e5556daa39946a498e19a682892b892e792223cb51a20bff6dee6d01494d",
+          "after": "a652783771f29a297e59d83c1140e4153e15c24818245c97e9efa142bf4146e1"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "95a1fa544442e7cf8259c6d3b69a978327038825f8bc02310423183a39634319",
+          "after": "ef769b573fc5bd2276d199a878007028b568049e4f246c9c04c0279dfcb611d9"
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "9200b7ce75176f9057ac51bd2597494338571a3a9f0247d7512f1b49a25c77bb",
+          "after": "338cf32f3e92424f471522a2a2ad5463d61c5875573e1cd18e3598b0d443edb6"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "abc5359d6cd6ff64af4f0551b1df3e74c644ced7fa5e51c529a2f505726328c4",
+          "after": "bc4a65ecdec0213248fa47838004ad4fc768c05213897506637f2199413cc74f"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "2c4ba3ebaeddfa0c46fc684f1374a187439182f1a46ac6633076bf8b1537c39e",
+          "after": "51ed6a6fcc9042aebce652ab8cc39557614b467c4b84133feb174bbae3eadddc"
+        }
+      ]
     }
   ]
 }

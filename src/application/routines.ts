@@ -14,7 +14,12 @@ const operations = [
 // Agent-initiated follow-ups are one-time. A recurring routine needs the owner,
 // so it is an owner request (`request_routine`), not a blocking tool action.
 const routineAction = z.object({ action: z.discriminatedUnion("operation", [
-  z.object({ operation: z.literal("create"), schedule: once }), ...operations,
+  z.object({ operation: z.literal("create"), schedule: once.extend({
+    // Existing sessions were issued the schema without purpose. Their timers keep
+    // their authorized meaning. New definitions expose the distinction explicitly.
+    purpose: z.enum(["scheduled_work","reply_check"]).default("scheduled_work").describe(
+      "reply_check only asks whether an owner, staff or colleague answered an in-app request. Those answers arrive as events and no timer is created. scheduled_work includes deadlines, escalation, independent checks and actions even if nobody has replied."),
+  }) }), ...operations,
 ]) });
 const routineRequest = z.object({ schedule: periodic });
 export const routineToolName = "manage_routine";

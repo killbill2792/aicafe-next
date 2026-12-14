@@ -768,8 +768,8 @@ export class WorkforceStore {
   }
 
   /** The café's staff and their names (supabase/migrations/20261215000000_staff_messages.sql). */
-  async staffMembers(businessId: string) {
-    return (await this.pool.query<{ user_id: string; name: string }>(
+  async staffMembers(businessId: string, connection: Pool | PoolClient = this.pool) {
+    return (await connection.query<{ user_id: string; name: string }>(
       "select user_id, name from aicafe_workforce.staff_members($1)", [businessId])).rows;
   }
 
@@ -797,18 +797,17 @@ export class WorkforceStore {
   }
 
   /** Record a staff chat message once per id; false when that id already holds a different message. */
-  async addStaffMessage(businessId: string, staffUserId: string, message: Pick<StaffMessage, "id" | "author" | "body" | "employee_session_id">) {
-    return this.withConnection(connection => this.transaction(connection, async () => {
-      await connection.query("select set_config('aicafe.staff_business',$1,true)", [businessId]);
-      await connection.query(
-        `insert into aicafe_workforce.staff_messages (business_id,staff_user_id,id,author,body,employee_session_id)
-         values ($1,$2,$3,$4,$5,$6) on conflict do nothing`,
-        [businessId, staffUserId, message.id, message.author, message.body, message.employee_session_id]);
-      const saved = (await connection.query<StaffMessage>(
-        "select author, body from aicafe_workforce.staff_messages where business_id=$1 and staff_user_id=$2 and id=$3",
-        [businessId, staffUserId, message.id])).rows[0];
-      return saved?.author === message.author && saved.body === message.body;
-    }));
+  async addStaffMessage(businessId: string, staffUserId: string, message: Pick<StaffMessage, "id" | "author" | "body" | "employee_session_id">, connection?: WorkforceConnection): Promise<boolean> {
+    if (!connection) return this.withConnection(c => this.transaction(c, () => this.addStaffMessage(businessId, staffUserId, message, c)));
+    await connection.query("select set_config('aicafe.staff_business',$1,true)", [businessId]);
+    await connection.query(
+      `insert into aicafe_workforce.staff_messages (business_id,staff_user_id,id,author,body,employee_session_id)
+       values ($1,$2,$3,$4,$5,$6) on conflict do nothing`,
+      [businessId, staffUserId, message.id, message.author, message.body, message.employee_session_id]);
+    const saved = (await connection.query<StaffMessage>(
+      "select author, body from aicafe_workforce.staff_messages where business_id=$1 and staff_user_id=$2 and id=$3",
+      [businessId, staffUserId, message.id])).rows[0];
+    return saved?.author === message.author && saved.body === message.body;
   }
 
   /** The café's own name, time zone and currency (supabase/migrations/20261217000000_cafe_profile.sql). */
