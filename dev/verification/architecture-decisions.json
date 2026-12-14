@@ -20889,6 +20889,57 @@
           "after": "ab05f935b54ad6cdc2212e2074026382e6611d8caef9cadc2b6f25440359c70e"
         }
       ]
+    },
+    {
+      "id": "chat-read-dec14",
+      "title": "Overlap independent native reads for existing chats and fresh work",
+      "owner": "application",
+      "necessity": "A production follow-up took 16.5 seconds for acknowledgement. External credential verifications ran serially. New assignments scanned up to 40 histories even after an authorized catalog read. Pending and changed work still require native evidence.",
+      "ownership": "Workforce owns authorization, verified integration identity and current context. Managed sessions retain all input, prompts and stream authority.",
+      "replacementImpact": "Updates the existing path in place. No new service, scheduler, storage schema or model. Reuse the empty owner readings. No new cache, changed permissions, payment or alternate transcript path. Concurrent native reads retain their existing final authority checks.",
+      "authorization": "Owner authorized reviewed production rollout and migration. Owner approved improving chat latency with overlapping independent reads, review and merge.",
+      "capabilities": [
+        "managed-execution",
+        "managed-sessions-and-history",
+        "managed-scheduling-and-recovery",
+        "business-mcp",
+        "business-auth-data-storage-sync"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Node 7.71.0 and Managed Agents, checked 2026-12-14",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/",
+          "result": "Checked Dec 14. OpenAI Node 7.71.0 offers separate per-credential retrieval and paginated session items, turns and artifacts. Start only independent reads together after applicable native authorization. Existing Vercel functions 3.12.0 getCache empty findings are scoped by owner, employee, session and activity second. No new tool, cache, database or inference."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "Tests verify artifacts overlap turn reads, new activity and mismatched scope never reuse an empty reading, and native OAuth checks overlap under disposable PostgreSQL while preserving grant and send boundaries."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "6ad36a99213477b0bda930921766aac8f3c088d132efb3dbf5f6b1fce6ad66c0",
+          "after": "d4d4d5638ccacb5507f80652da93bdb60641e67b8812ee24944f0119290cce3c"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "e2a187d29fb59246f1d7de5aa0b80317f847045aedd96b91bcf62cc534c34381",
+          "after": "27439d21913dad1f86c962ae4d054f60e6a521c32586c57e282252021ef683f4"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "e1978b13075b71ee20d0fd8875114bd173dc2ddb4fe61a7abb2eef0f235c9bc3",
+          "after": "7265d617a539dd20f45e34661e053c0f71216b32938293d9b67d7d56c29ff62e"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "d22d6f1d63c4e920a5013650071b5fb1627e5e456377d3d6d69a781b8bcd0f0a",
+          "after": "c18b4655c8131030239c56bf284115719143480be8c7dd022a2e86643d100a95"
+        }
+      ]
     }
   ]
 }

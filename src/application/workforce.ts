@@ -605,21 +605,22 @@ export class Workforce {
       for (const reference of references) linked.push(...await list({ reference }));
       return { all: await list({}), relevant: [...found, ...linked] };
     }), { all: [] as CafeKnowledge[], relevant: [] as CafeKnowledge[] });
-    const notes = memoryStore ? await read("memory notes", () => this.agents.nativeNotes(memoryStore), [] as Awaited<ReturnType<ManagedAgents["nativeNotes"]>>) : [];
-    const asked: PendingRequest[] = await read("open questions to the owner", () => this.openOwnerQuestions(employee), [] as OpenOwnerQuestion[]);
-    // Same pending texts as Home, only for the manager authorized to contact staff.
-    if (employee.id === generalManagerId(delegatedOwner(employee))) {
-      const waiting = await read("staff replies", () => this.store.staffWaiting(employee.business_id), []);
-      for (const message of waiting) asked.push({staffId:message.staff_user_id,at:message.created_at.getTime()/1000,text:message.body});
-      asked.sort((a,b) => b.at - a.at);
-    }
+    const [notes, questions, waiting] = await Promise.all([
+      memoryStore ? read("memory notes", () => this.agents.nativeNotes(memoryStore), []) : [],
+      read("open questions to the owner", () => this.openOwnerQuestions(employee), [] as PendingRequest[]),
+      employee.id === generalManagerId(delegatedOwner(employee))
+        ? read("staff replies", () => this.store.staffWaiting(employee.business_id), []) : [],
+    ]);
+    const asked: PendingRequest[] = questions;
+    for (const message of waiting) asked.push({ staffId: message.staff_user_id, at: message.created_at.getTime()/1000, text: message.body });
+    asked.sort((a,b) => b.at - a.at);
     return workingContext(notes, knowledge.all, employee.role, Date.now(), 12_000, unavailable, knowledge.relevant, asked);
   }
 
   /** The owner requests still open in this employee's recent sessions, read from saved history the same way the owner's
    * Home finds them (openRequestsFromTail). An archived session's requests are closed. Read-only; no model run. */
   private async openOwnerQuestions(employee: Employee) {
-    const { openRequestsFromTail } = await import("./conversations");
+    const { openRequestsFromTail, emptyOwnerQuestionCheck } = await import("./conversations");
     const since = Date.now() / 1000 - openQuestionWindowSeconds;
     const sessions: AgentSession[] = [];
     let scanned = 0;
@@ -629,10 +630,15 @@ export class Workforce {
       if (session.metadata.aicafe_archived !== "true" && session.status === "idle") sessions.push(session);
       if (sessions.length >= openQuestionSessionLimit) break;
     }
+    if (!sessions.length) return [];
+    const knownEmpty = await emptyOwnerQuestionCheck(delegatedOwner(employee), employee.id);
     const asked: OpenOwnerQuestion[] = [];
     await Promise.all(Array.from({ length: Math.min(8, sessions.length) }, async () => {
       for (let session = sessions.shift(); session; session = sessions.shift()) {
         const kind = session.metadata.kind === "work" ? "work" : "conversation";
+        // A positive, unknown, unscoped or changed reading always goes
+        // through the normal bounded scan. Never share prompt content.
+        if (knownEmpty(session)) continue;
         for (const request of await openRequestsFromTail(this, session.id, kind) ?? []) {
           const args = request.arguments as { title?: string; questions?: { prompt?: string }[]; subject?: string };
           const text = [args.title, args.questions?.map(q => q.prompt).filter(Boolean).join(" "), args.subject].filter(Boolean).join(": ");
@@ -1613,20 +1619,25 @@ export class Workforce {
     if (!vault) return { vaultId, tools: [] };
     const products = googleTools((vault.metadata.scopes ?? "").split(/\s+/));
     if (!vault.metadata.google_sub || !vault.metadata.email || !products.length) throw conflict();
-    const tools = [];
+    // One connection may be transaction-bound. Keep SQL sequential, then
+    // verify the fixed product set in parallel with no credential caching.
+    const references = [];
     for (const product of products) {
       const request = this.googleCredentialRequest(owner, vaultId, product.endpoint);
       const receipt = connection ? await this.store.workRequest(connection, request)
         : await this.store.withConnection(c => this.store.workRequest(c, request));
       if (!receipt?.native_id) throw new AccessError(409, "Google credentials have not been confirmed.");
-      const credential = await this.agents.nativeMcpCredential(vaultId, receipt.native_id);
-      if (credential.vault_id !== vaultId || credential.auth.type !== "mcp_oauth" ||
+      references.push({ product, id: receipt.native_id });
+    }
+    const tools = await Promise.all(references.map(async ({ product, id }) => {
+      const credential = await this.agents.nativeMcpCredential(vaultId, id);
+      if (credential.id !== id || credential.vault_id !== vaultId || credential.auth.type !== "mcp_oauth" ||
           credential.auth.mcp_server_url !== product.endpoint || !credential.auth.refresh ||
           credential.metadata.business_id !== owner.businessId || credential.metadata.owner_id !== owner.userId ||
           credential.metadata.google_sub !== vault.metadata.google_sub || credential.metadata.product !== product.service)
         throw conflict();
-      tools.push(googleSessionTool(product, credential.id));
-    }
+      return googleSessionTool(product, credential.id);
+    }));
     return { vaultId, tools };
   }
 
