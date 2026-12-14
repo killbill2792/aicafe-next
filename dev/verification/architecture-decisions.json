@@ -20786,6 +20786,72 @@
           "after": "ba91ec59680b60f3ea0079cc52d751fe593eaa34d402998c7e8758005be4b421"
         }
       ]
+    },
+    {
+      "id": "empty-history-dec14",
+      "title": "Reuse complete empty idle request readings across workers",
+      "owner": "application",
+      "necessity": "Reopening Work on cold workers rereads hundreds of unchanged histories. Share only encrypted, scoped empty readings and short labels with a one hour lifetime. Open actions, new activity and unsettled sessions still read native data.",
+      "ownership": "Workforce retains the initial and final authority checks. The authorized catalog owns reading reuse. OpenAI remains the sole source of owner actions.",
+      "replacementImpact": "Updates the existing path in place. No new service, scheduler, storage schema or model. Replace process-local prompt caching with encrypted, short-lived negative readings in the existing Vercel platform. Cache failures use normal native reads.",
+      "authorization": "Owner authorized reviewed production rollout and migration. Owner authorized optimizing the existing catalog. Preserve request visibility and owner isolation, without a new stored conversation record.",
+      "capabilities": [
+        "managed-execution",
+        "managed-sessions-and-history",
+        "managed-scheduling-and-recovery",
+        "business-mcp",
+        "business-auth-data-storage-sync"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "Vercel Runtime Cache and OpenAI Node 7.71.0, checked 2026-12-14",
+          "reference": "https://vercel.com/docs/runtime-cache",
+          "result": "Checked December 14. OpenAI 7.71.0 lists session activity in seconds and required actions, without a completed async prompt index. Vercel functions 3.12.0 getCache supports bounded TTL and waitUntil, both available in the current project. Reuse the production AES-GCM helper. Missing platform settings cause fresh native reads."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "Route test verifies native Runtime Cache fallback, decrypted label reuse, activity, owner isolation, corrupted ciphertext, pending approvals, active sessions and revoked final checks."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "1783b84f98a7d1eb9d0ec6f0307d96f5dadb1fb01711bc3b1783763d2f2c79bf",
+          "after": "6ad36a99213477b0bda930921766aac8f3c088d132efb3dbf5f6b1fce6ad66c0"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "95c769ae8f7d7e6a9cdfea25141ac0d6c28cb724b59e8ecaa3cb5b289a5babe8",
+          "after": "e2a187d29fb59246f1d7de5aa0b80317f847045aedd96b91bcf62cc534c34381"
+        },
+        {
+          "id": "cross-block-use:application->src/integration/pos/security/tokenCrypto.ts",
+          "before": "eeb3de9cc1b02a13d60348ede27f1b444e13cae213662b76c970a1b45912f487",
+          "after": "23e8788afb4b7eab0daa3a03e39815d9d6836447a79e360096d4edc22bc45cdf"
+        },
+        {
+          "id": "external-interface:application:@vercel/functions",
+          "before": null,
+          "after": "f865d3513c10adee84eca95168ce89c058b471fa2f3f422560f618406157f9d3"
+        },
+        {
+          "id": "external-interface:application:node:crypto",
+          "before": "01e609a550561922675dae606906a7664b16b24d185ad468752f7134b646f0c1",
+          "after": "7f6c82301466f19efbd4e4ecf9f4f56857aa023590e046e15f7a97a8e74f39a3"
+        },
+        {
+          "id": "native-capability-candidate:src/application/conversations.ts",
+          "before": "60da42ce2bf79ad817b7ddc48294d765e68e727b6ca0e40f0fa49a39c958c603",
+          "after": "063e7776188359e31c430d9f04ba8e7e1439c51996a310bd123ee1611a32ae90"
+        },
+        {
+          "id": "runtime-env:application:TOKEN_ENCRYPTION_KEY",
+          "before": null,
+          "after": "6697f92925cffff7f5665000c5cb783c3d46b43119d81c4039cb8ddd22e799fa"
+        }
+      ]
     }
   ]
 }
