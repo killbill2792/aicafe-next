@@ -20495,6 +20495,57 @@
           "after": "4633ce959f8666420cad9988b17431a1b47fb57ef85e4054183a95dcb7341b8b"
         }
       ]
+    },
+    {
+      "id": "renew-unused-work-dec14",
+      "title": "Refresh unused standing sessions through native renewal",
+      "owner": "application",
+      "necessity": "Five idle production sessions still carried the earlier instructions. Existing idle events correctly skip an empty run, so a version change needs an owner-authorized handoff.",
+      "ownership": "Workforce retains employee authorization and receipt ownership. Native OpenAI sessions, tools and automations remain the execution authority.",
+      "replacementImpact": "Updates the existing path in place. No new service, scheduler, storage schema or model. Reuse the existing provider authority and retire stale settings through the native lifecycle.",
+      "authorization": "Owner authorized reviewed production rollout and migration. Only current owners can refresh their own active employee.",
+      "capabilities": [
+        "managed-execution",
+        "managed-sessions-and-history",
+        "managed-scheduling-and-recovery",
+        "business-mcp",
+        "business-auth-data-storage-sync"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Node 7.71.0 and Managed Agents, checked 2026-12-14",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/",
+          "result": "Checked Dec 14 at implementation and review. OpenAI 7.71.0 and 7.74.0 SessionUpdateParams.Agent omit instructions. Native create without input and automation target update retain authority. Reuse renewal and receipts, no second scheduler."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Disposable PostgreSQL and SDK transport verify a stale unused session, foreign owner denial, busy and current no-ops, preserved IDs, custom paused work and no input."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "c02ea40968ddc68c4e3a1a5ff9ce4b2e7d40c617cc19ae2356f98143fa818942",
+          "after": "93c8d10e7d6c9af34e5581e85cf1817aefaa1a067ad3b6a8d3912ce833291640"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "be06d928f1c322e834ae057f1d5c4cce05f2b974fa49ee0e0c18cd81e9ae39a8",
+          "after": "f5cf50d17717f5e38a6f0b8831554b6d130729acb79f777d3522a11bb64650e6"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "ef769b573fc5bd2276d199a878007028b568049e4f246c9c04c0279dfcb611d9",
+          "after": "c9ae627cca6bdb3c22da4f32232d5b91e6f68d0d84cd0a3493bdbbcfe391a2fd"
+        },
+        {
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "6f4aada247bf57bf711fd98f2f05ac5b679ac08b8634a8de73bb7abd2b32cd9c",
+          "after": "4d1a7edd23942a246df84f900d3712431bf9eefa2d1cb70f0f62d00ed3b245a3"
+        }
+      ]
     }
   ]
 }
