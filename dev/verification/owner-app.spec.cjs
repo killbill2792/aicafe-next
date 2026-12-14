@@ -2244,9 +2244,10 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
       return route.fulfill({ json: { floor, participants: team, reference: prior.at(-1)?.speaker ?? null } });
     }
     spoken.push(input);
-    // Leave time to inspect both caption modes before interrupting. A slow
-    // renderer can finish a short phrase while taking the screenshots.
-    const seconds = target === 0 && input.text.includes("cold brew") ? 12 : 3;
+    // These fixtures must still be playing after screenshots and button
+    // taps, so both barge-in and confirmed End stop a live buffer.
+    const interruptible = input.text.includes("cold brew") || input.text.includes("nothing else to add today");
+    const seconds = target === 0 && interruptible ? 12 : 3;
     return route.fulfill({ body: Buffer.alloc(44100 * seconds), contentType: "application/octet-stream" });
   });
   await page.routeWebSocket("wss://api.dotwave.ai/**", ws => {

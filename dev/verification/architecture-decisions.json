@@ -20771,7 +20771,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "a03109daa0d925b5c1d3ec324708f84866a319baab28ab1bd27fd7e0f75cedb4",
-          "after": "1689540ea835fb2b3e3b7e31014ef035cf450cc247773389bf7021e2a50fb7bf"
+          "after": "bdfac154722942281b38ef6e065fe891784fb2665403e989c098976da3c41b20"
         },
         {
           "id": "artifact:docs/native-team-meeting-plan.md",
