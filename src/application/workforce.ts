@@ -3228,7 +3228,7 @@ export class Workforce {
         if (employee.id !== generalManagerId(owner)) return peers;
         return [...peers, ...(await this.store.staffMembers(owner.businessId)).map(member => ({ id: member.user_id, name: member.name, role: "Staff member" }))];
       }),
-      messageCoworker: async (employeeId, requestId, body, replyTo, delivery) => {
+      messageCoworker: async (employeeId, requestId, body, replyTo, delivery, newInformation = false) => {
         const binding = presentation;
         if (!binding) throw new ToolFailure("A verified source session is required for colleague messaging.");
         const target = employeeId.toLowerCase();
@@ -3253,7 +3253,7 @@ export class Workforce {
           if (ownerPresent) return undefined;
           const since = await this.store.sinceLastMessage(connection, owner.businessId, sender.id, target);
           if (!since?.last || Date.now() - since.last.getTime() > heldWindowMs) return undefined;
-          if (!reply && !since.answered) return { since: since.last, why: "has not replied to your last message yet" };
+          if (!reply && !newInformation && !since.answered) return { since: since.last, why: "has not replied to your last message yet" };
           if (depth >= heldDepth) return { since: since.last, why: "and this exchange has reached its follow-up limit" };
           return undefined;
         };

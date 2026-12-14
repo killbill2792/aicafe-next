@@ -3095,12 +3095,22 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(deliveries.at(-1)).toMatchObject({sessionId:"session_3",input:expect.stringContaining("Later eligible reply")});
     await flush();
     expect(await (await recipientTools()).messageCoworker(requester,eligible,"Later eligible reply",requestId,"now")).toMatchObject({status:"delivered"});
+    // A real correction can reach the same person while an unchanged reminder still waits.
+    const correction = randomUUID();
+    const update = async () => (await recipientTools()).messageCoworker(requester,correction,"Corrected quantity: 96.",undefined,"now",true);
+    sessions.get("session_1").status="idle";
+    expect(await update()).toMatchObject({status:"submitted"});
+    await flush();
+    expect(await update()).toMatchObject({status:"delivered"});
+    expect(deliveries.filter(d=>d.input.includes("Corrected quantity: 96."))).toHaveLength(1);
+    expect(await (await recipientTools()).messageCoworker(requester,randomUUID(),"Any update?",undefined,"now"))
+      .toMatchObject({status:"held"});
     await admin.query("update aicafe_workforce.employees set state='paused' where id=$1",[colleague]);
     for (let i=0;i<12;i++) await flush();
     expect((await admin.query("select count(*)::int as count from pgmq.q_aicafe_colleague_messages")).rows[0].count).toBe(0);
     await admin.query("update public.memberships set can_see_profit=false where user_id=$1",[owner.userId]);
     expect(await workforce.tools(tokens.get(requester)!,binding(2))).toBeNull();
-  });
+  }, 20_000);
 
   it.skipIf(!process.env.AICAFE_TEST_PGMQ_SQL)("redelivers a committed revocation without another OpenAI wakeup", async () => {
     const principal = { businessId: otherBusiness, userId: "ceeeeeee-eeee-4eee-8eee-eeeeeeeeeeee" };
