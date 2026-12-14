@@ -20123,7 +20123,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "604d93e3ae6406d1ff859374748a0f64bf60030993177d6a0bcdb9088fa002d8",
-          "after": "91e047029d8913e84dd28811ff131c2e4af1ea3c40b659a46c0bebeec6950c9f"
+          "after": "cce41cf6f01dc9b99349057cc127429d32c7567236797b7655472b2ad77d97b1"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
