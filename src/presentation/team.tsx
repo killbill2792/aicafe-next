@@ -192,18 +192,21 @@ export function Profile({ id }: { id: string }) {
   const active = conversations.filter((c) => (c.status === "in_progress" || c.status === "requires_action")
     && !(c.status === "requires_action" && needs.some(p => p.conversationId === c.id)));
   // Native owner actions and saved documents have different read certainty.
-  // The roster arrives before the conversation catalog. An in-flight read
-  // confirms neither an empty inbox nor a failure of the employee.
+  // The roster arrives before the conversation catalog.
   const belongs = (cid: string) => conversations.some(c => c.id === cid);
-  const checking = !data.failure && (data.catalog !== "confirmed" || data.decisions.reconciling.some(belongs));
-  const incomplete = !checking && (!!data.failure || data.decisions.unchecked.some(belongs));
+  // After the list settles, a superseded thread can still lack a saved
+  // read. Keep Retry available even when native owner actions are known.
+  const checking = !data.failure && (data.catalog === "unavailable" || data.catalog === "refreshing");
+  const incomplete = !checking && (data.catalog !== "confirmed"
+    || data.decisions.unchecked.some(belongs) || data.decisions.reconciling.some(belongs));
   const unread = checking || incomplete;
   const activityNotice = checking ? <p className="foot" role="status">Checking activity…</p>
     : incomplete ? <p className="foot" role="status">Some activity couldn&apos;t be loaded. <button className="link" onClick={() => void data.refresh()}>Retry</button></p> : null;
   const loadingFiles = data.loadingFiles(id);
   const filesUnread = data.catalog !== "confirmed" || conversations.some(c => !data.historyAvailable(c));
   const finished = conversations.filter((c) => c.status === "idle" && c.lastActiveAt && Date.now() - c.lastActiveAt * 1000 < 7 * 86400000);
-  const { certainty: routineCertainty, routines } = data.routinesOf(id);
+  const { certainty, routines } = data.routinesOf(id);
+  const routineCertainty = employee.autonomous && checking ? "refreshing" : certainty;
   const files = conversations.flatMap((c) => {
     const history = data.histories[c.id]?.history;
     const docs = (history?.items ?? []).flatMap((i) => presentedDocuments(i).map((doc, n) => ({
@@ -215,8 +218,8 @@ export function Profile({ id }: { id: string }) {
   const colleagues = data.employees.filter((e) => e.id !== id && e.state === "active");
   const statePending = data.employeeStatePending[id];
   const moodLine = employee.state === "provisioning" ? "Getting set up"
-    : data.failure ? "Activity unavailable"
     : mood === "paused" ? "Paused"
+    : data.failure ? "Activity unavailable"
     : checking ? "Active · Checking activity…"
     : { thinking: "Thinking about your message", working: active[0] ? "Working on " + data.titleOf(active[0]) : "Working", needs: `Waiting for you · ${needs.length} decision${needs.length === 1 ? "" : "s"}`, done: "Just finished", paused: "Paused", idle: incomplete ? "Active · Activity incomplete" : "Ready for work" }[mood];
   const style = { maxWidth: 600, "--emp": look.accent } as CSSProperties;
@@ -335,7 +338,7 @@ export function Profile({ id }: { id: string }) {
       <div className="cap">Responsibilities</div>
       <div className="group">
         <Row ic="doc" label="Role and objectives" value={employee.role} onClick={() => setSub("brief")} />
-        <Row ic="repeat" label="Routines" value={!employee.autonomous ? "Off" : routineCertainty === "unavailable" ? "Unavailable" : `${routines.filter((r) => r.status === "active").length} on`} onClick={() => setSub("routines")} />
+        <Row ic="repeat" label="Routines" value={!employee.autonomous ? "Off" : routineCertainty === "refreshing" && !routines.length ? "…" : routineCertainty === "unavailable" ? "Unavailable" : `${routines.filter((r) => r.status === "active").length} on`} onClick={() => setSub("routines")} />
       </div>
       <p className="foot">{employee.autonomous ? `${employee.name} works independently on delegated responsibilities. New recurring commitments are proposed for your decision.` : `${employee.name} works when given an assignment.`}</p>
       <div className="cap">Knowledge</div>

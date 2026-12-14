@@ -1459,6 +1459,9 @@ test("an active profile distinguishes a pending catalog from an outage and recov
     await expect(status).toHaveText("Active · Checking activity…");
     await expect(page.locator(".pulse-row .tnum")).toHaveText(["…", "…", "…"]);
     await expect(profile.getByText("Retry")).toHaveCount(0);
+    await page.locator(".g-row", { hasText: "Routines" }).click();
+    await expect(page.getByText("Checking for the latest schedule.")).toBeVisible();
+    await page.getByRole("button", { name: "Back to Luna" }).click();
     await noHorizontalScroll(page);
     await page.screenshot({ path: path.join(shots, testInfo.project.name + "-activity-loading.png") });
     await page.locator(".pulse-row button", { hasText: "Needs you" }).click();

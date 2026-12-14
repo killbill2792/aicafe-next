@@ -20881,12 +20881,12 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "a03109daa0d925b5c1d3ec324708f84866a319baab28ab1bd27fd7e0f75cedb4",
-          "after": "bf6daf8180feec85f9f2150a5181962f8e6a95e9109a4b154e016654c31d230b"
+          "after": "c58a27a001c623a742b663cd16bd6ee9213fe0421962246dc1226ae5506bd1af"
         },
         {
           "id": "artifact:src/presentation/team.tsx",
           "before": "bc7d6ff5f3f713d8b177721354d0541ecda457ad5a042ae2f3388a411a895583",
-          "after": "fd413baa6ec7ad2d9a04f67a3413820ad56d5f3ddf16fb1b24c7b330199efce0"
+          "after": "ab05f935b54ad6cdc2212e2074026382e6611d8caef9cadc2b6f25440359c70e"
         }
       ]
     }
