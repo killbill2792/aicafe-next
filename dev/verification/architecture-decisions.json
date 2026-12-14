@@ -20852,6 +20852,43 @@
           "after": "6697f92925cffff7f5665000c5cb783c3d46b43119d81c4039cb8ddd22e799fa"
         }
       ]
+    },
+    {
+      "id": "employee-activity-read-dec14",
+      "title": "Distinguish roster activation, activity refresh and genuine read failures",
+      "owner": "presentation",
+      "necessity": "A signed-in production read showed five active employees with a failure-like status while the owner catalog was still loading. Present confirmed roster state separately from incomplete activity and avoid false empty lists.",
+      "capabilities": [
+        "managed-sessions-and-history"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "React 19.3.1 conditional rendering and native status announcements, checked 2026-12-14",
+          "reference": "https://react.dev/learn/conditional-rendering",
+          "result": "Use the existing Workspace catalog, failure and per-employee evidence, the profile status region and coalesced refresh. No second fetch, buffer, polling mechanism or speculative activity state."
+        }
+      ],
+      "ownership": "Presentation owns the employee label and counts. Workforce remains authoritative for activation and access. Managed sessions supply actions and activity.",
+      "replacementImpact": "Replaces a generic unconfirmed label with visible in-progress feedback and a retry on genuine gaps. No schema, runtime service or authority change.",
+      "authorization": "Owner reported status not confirmed across all employees after a production question and requested verification and repair.",
+      "evidence": [
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Hold the catalog while the active roster is visible, check profile counts and Needs you, fail the read and verify recovery via the existing Retry on desktop and mobile."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "a03109daa0d925b5c1d3ec324708f84866a319baab28ab1bd27fd7e0f75cedb4",
+          "after": "bf6daf8180feec85f9f2150a5181962f8e6a95e9109a4b154e016654c31d230b"
+        },
+        {
+          "id": "artifact:src/presentation/team.tsx",
+          "before": "bc7d6ff5f3f713d8b177721354d0541ecda457ad5a042ae2f3388a411a895583",
+          "after": "fd413baa6ec7ad2d9a04f67a3413820ad56d5f3ddf16fb1b24c7b330199efce0"
+        }
+      ]
     }
   ]
 }
