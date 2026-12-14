@@ -553,7 +553,7 @@ function useWorkspaceState(account: Account) {
   // Files uses the same history cache. Leaving the employee stops both in-flight
   // requests and later batches. Document gaps never invalidate known owner actions.
   const [filesEmployee, setFilesEmployee] = useState<string | null>(null);
-  const [loadingFiles, setLoadingFiles] = useState(false);
+  const [filesRead, setFilesRead] = useState<{ employeeId: string; list: ConversationSummary[]; gaps: string[] } | null>(null);
   const fileRead = useRef<((list: ConversationSummary[]) => void) | null>(null);
   useEffect(() => {
     if (!filesEmployee || state.catalog !== "confirmed") return;
@@ -564,9 +564,9 @@ function useWorkspaceState(account: Account) {
     let latest: ConversationSummary[];
     const loadFiles = coalesced(async () => {
       if (signal.aborted) return;
-      setLoadingFiles(true);
-      await readHistories(request, histories.current, latest, { employeeId: filesEmployee, signal, publish });
-      if (!signal.aborted) setLoadingFiles(false);
+      const list = latest;
+      const gaps = await readHistories(request, histories.current, list, { employeeId: filesEmployee, signal, publish });
+      if (!signal.aborted) setFilesRead({ employeeId: filesEmployee, list, gaps });
     });
     fileRead.current = list => { latest = list; void loadFiles(); };
     return () => { controller.abort(); fileRead.current = null; };
@@ -757,9 +757,12 @@ function useWorkspaceState(account: Account) {
   const { routines: _routines, historyGaps: _historyGaps, superseded: _superseded, routineGaps: _routineGaps, ...visible } = state;
   return {
     ...visible, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, observeNativeHistory, releaseNativeHistory, respond, startConversation, employeeMood,
-    setFilesEmployee, loadingFiles: loadingFiles && state.catalog === "confirmed",
+    setFilesEmployee,
+    loadingFiles: (id: string) => !state.failure && (state.catalog !== "confirmed"
+      || filesRead?.employeeId !== id || filesRead.list !== state.conversations),
     historyAvailable: (c: ConversationSummary) => state.catalog === "confirmed" && !!state.histories[c.id]
-      && !histories.current.needsRead(c.id, c.lastActiveAt) && !state.superseded.includes(c.id),
+      && !state.superseded.includes(c.id) && (!histories.current.needsRead(c.id, c.lastActiveAt)
+        || (c.lastActiveAt == null && filesRead?.employeeId === c.employee.id && filesRead.list === state.conversations && !filesRead.gaps.includes(c.id))),
     refresh: load, retryStartup, refreshCatalog: changed, request, mutate, saveEmployee, removeEmployee, changeRoutine, changeEmployeeState, employeeStatePending,
     templates: () => request<{ templates: EmployeeTemplate[] }>(endpoints.templates),
     lessons: (employeeId: string) => request<{ lessons: LessonSummary[] }>(endpoints.employee(employeeId) + "/lessons"),

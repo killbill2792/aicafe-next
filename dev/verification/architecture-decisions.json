@@ -20591,7 +20591,7 @@
         {
           "id": "artifact:src/presentation/team.tsx",
           "before": "22230942515dd0e3df4ff19ca57783a2405c98ab2d4fa4348828105a4d703a7f",
-          "after": "3acc258113a152657c4c0e5c10fa30cde7f34efd591854bea69d59f066f8709d"
+          "after": "bc7d6ff5f3f713d8b177721354d0541ecda457ad5a042ae2f3388a411a895583"
         },
         {
           "id": "artifact:src/presentation/work.tsx",
@@ -20606,7 +20606,7 @@
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": "439fd537af298fd1f2a1d895516d9a5e4d0c3384b1388e1b94e8010e93b0ae53",
-          "after": "aefd1caf1375120e994b36467dde2c188022cc999609413762af610358fe22fe"
+          "after": "5597f932b77c0af452c98fd7c9a36411ee91e277b3d813765cf3dbc21e75599e"
         },
         {
           "id": "public-interface:src/application/conversation-contract.ts",
