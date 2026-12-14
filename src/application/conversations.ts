@@ -1,4 +1,5 @@
-import type { ConversationSummary } from "./workspace-contract";
+import { createHash } from "node:crypto";
+import { getCache, waitUntil } from "@vercel/functions";
 import { z } from "zod";
 import type { Owner, ColleagueReceipt } from "../business/workforce-store";
 import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/managed-agents";
@@ -192,26 +193,59 @@ export async function projectColleagueMessages(items:ConversationItem[],read:Rea
 }
 
 
-// A conversation's open requests change only with new session activity (a new request, the owner's answer or
-// a later owner message), so a listed conversation whose last activity is unchanged reuses its last reading.
-// Only conversations the authorized catalog lists are looked up; the catalog's own authority check still runs.
-const requestReadings = new Map<string, { at: string; title?: string; requests: OwnerPrompt[] }>();
-async function catalogRequests(conversation: ConversationSummary, read: (summary: { title?: string }) => Promise<OwnerPrompt[] | undefined>) {
-  const at = `${conversation.status}:${conversation.lastActiveAt}`;
-  const known = requestReadings.get(conversation.id);
-  if (known?.at === at && conversation.lastActiveAt) {
-    if (known.title) conversation.title = known.title;
-    return known.requests;
+// Reuse only complete, empty readings from settled idle sessions. Native activity
+// is in whole seconds. Never publish a reading taken during the activity second,
+// or let an in-flight turn, an approval or an unknown history become a hit.
+const fingerprint = (parts: unknown[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+const emptyReadings = z.object({ scope: z.string(), entries: z.array(z.tuple([z.string(), z.string().nullable()])) });
+
+async function ownerCatalog(workforce: Workforce, owner: Owner, signal: AbortSignal) {
+  const scope = fingerprint(["empty-v1", owner.businessId, owner.userId]);
+  const known = new Map<string, string | null>();
+  const next = new Map<string, string | null>();
+  const crypto = process.env.TOKEN_ENCRYPTION_KEY
+    ? await import("../integration/pos/security/tokenCrypto").catch(() => undefined) : undefined;
+  // A single encrypted batch per owner, never raw IDs, questions or approvals.
+  // Missing, corrupt or evicted data simply costs another native read.
+  if (crypto) {
+    try {
+      const saved = await getCache().get(scope);
+      if (typeof saved === "string") {
+        const batch = emptyReadings.parse(JSON.parse(crypto.decryptToken(saved)));
+        if (batch.scope === scope) for (const [key, title] of batch.entries) known.set(key, title);
+      }
+    } catch { /* read from the provider */ }
   }
-  const summary: { title?: string } = {};
-  const requests = await read(summary);
-  if (summary.title) conversation.title = summary.title;
-  requestReadings.delete(conversation.id);
-  if (requests && conversation.lastActiveAt) {
-    requestReadings.set(conversation.id, { at, requests, ...summary });
-    if (requestReadings.size > 5000) requestReadings.delete(requestReadings.keys().next().value!);
+  let reused = 0;
+  const settledBefore = Date.now() / 1000 - 60;
+  const conversations = await workforce.conversations(owner, signal, async conversation => {
+    const { id, employee, kind, status, lastActiveAt, ownerActions } = conversation;
+    const key = status === "idle" && lastActiveAt && lastActiveAt < settledBefore && ownerActions?.approvals?.length === 0
+      ? fingerprint([scope, employee.id, id, kind, status, lastActiveAt]) : undefined;
+    const title = key ? known.get(key) : undefined;
+    if (key && title !== undefined) {
+      if (title) conversation.title = title;
+      next.set(key, title);
+      reused++;
+      return [];
+    }
+    const summary: { title?: string } = {};
+    const requests = await openRequestsFromTail(workforce, id, kind, signal, summary);
+    if (summary.title) conversation.title = summary.title;
+    if (key && requests?.length === 0) next.set(key, summary.title ?? null);
+    return requests;
+  });
+  // Publish only after finishCatalog checked the owner and employee revisions.
+  signal.throwIfAborted();
+  if (crypto && (next.size !== known.size || next.size > reused)) {
+    waitUntil((async () => {
+      const value = crypto.encryptToken(JSON.stringify({ scope, entries: [...next].slice(0, 5000) }));
+      await getCache().set(scope, value, { ttl: 3600, name: "idle-history" });
+    })().catch(() => {}));
   }
-  return requests;
+  const response = json({ conversations });
+  response.headers.set("Server-Timing", `history;desc="${reused} unchanged histories reused"`);
+  return response;
 }
 
 /** Keep context collection bounded. The owner catalog must reach the owner-message
@@ -585,9 +619,7 @@ export async function managedConversationRequest(request: Request, path: string[
     if (!id && request.method === "GET") {
       const params = new URL(request.url).searchParams;
       if (!params.has("after") && !params.has("limit")) {
-        const conversations = await workforce.conversations(owner, request.signal,
-          conversation => catalogRequests(conversation, summary => openRequestsFromTail(workforce, conversation.id, conversation.kind, request.signal, summary)));
-        return json({ conversations });
+        return await ownerCatalog(workforce, owner, request.signal);
       }
       const page = pageInput.safeParse({ after: params.get("after") ?? undefined, limit: params.get("limit") ?? undefined });
       if (!page.success) throw new AccessError(400, "Invalid conversation page.");

@@ -573,3 +573,80 @@ it("bounds the open-request scan at the owner's latest message and reports a lon
   expect(await openRequestsFromTail(reader([request, ...filler(450), result]), "s", "work", undefined, {})).toEqual([]);
   expect(await openRequestsFromTail(reader([request, owner, ...filler(450)]), "s", "conversation", undefined, {})).toEqual([]);
 });
+
+vi.mock("server-only", () => ({}));
+vi.mock("@vercel/functions", async load => {
+  const functions = await load<typeof import("@vercel/functions")>();
+  const cache = functions.getCache();
+  return { ...functions, getCache: () => cache };
+});
+
+it("reuses only settled empty owner readings, with scoped encryption and fresh authority", async () => {
+  vi.stubEnv("TOKEN_ENCRYPTION_KEY", Buffer.alloc(32, 3).toString("base64"));
+  const { getCache } = await import("@vercel/functions");
+  const cache = getCache();
+  const write = vi.spyOn(cache, "set");
+  const owner = { businessId: "biz", userId: "user" };
+  let reads = 0, checks = 0, revoked = false, ask = false;
+  const row = { id: "private-session", employee: { id: "emp" }, kind: "work", status: "idle", lastActiveAt: 100,
+    ownerActions: { approvals: [] as string[] } };
+  const workforce = {
+    agents: { async *items() {
+      reads++;
+      if (ask) yield { type: "function_call", call_id: "ask", name: "prompt_user", status: "completed", arguments: { _type: "Button", label: "Go" } };
+      yield { type: "message", role: "assistant", phase: "final_answer", status: "completed",
+        content: [{ type: "output_text", text: "Private finding. More." }] };
+    } },
+    async conversations(_: unknown, _signal: unknown, read: (row: unknown) => Promise<unknown>) {
+      const entry = { ...row };
+      const requests = await read(entry);
+      checks++;
+      if (revoked) throw new AccessError(403, "Revoked");
+      return [{ ...entry, requests }];
+    },
+  } as unknown as Workforce;
+  vi.mocked(authorized).mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof authorized>>);
+  const catalog = () => managedConversationRequest(new Request("https://example.test"), []);
+  try {
+    await catalog();
+    expect(write).toHaveBeenCalledOnce();
+    const [key, saved] = write.mock.calls[0];
+    expect(JSON.stringify([key, saved])).not.toMatch(/private-session|Private finding/);
+    const hit = await catalog();
+    expect(hit.headers.get("server-timing")).toContain("1 unchanged");
+    expect(await hit.json()).toMatchObject({ conversations: [{ title: "Private finding.", requests: [] }] });
+    expect(reads).toBe(1);
+    revoked = true;
+    expect((await catalog()).status).toBe(403);
+    expect(checks).toBe(3);
+    revoked = false;
+    owner.userId = "other";
+    vi.spyOn(cache, "get").mockResolvedValueOnce(saved);
+    await catalog();
+    expect(reads).toBe(2);
+    owner.userId = "user";
+    await cache.set(key, "broken");
+    await catalog();
+    expect(reads).toBe(3);
+    row.lastActiveAt++;
+    ask = true;
+    for (const status of ["idle", "idle", "in_progress", "requires_action"]) {
+      row.status = status;
+      expect(await (await catalog()).json()).toMatchObject({ conversations: [{ requests: [{ call_id: "ask" }] }] });
+    }
+    expect(reads).toBe(7);
+    row.status = "idle";
+    ask = false;
+    row.lastActiveAt = Math.floor(Date.now() / 1000);
+    await catalog();
+    await catalog();
+    row.lastActiveAt = 100;
+    row.ownerActions.approvals.push("approval");
+    await cache.set(key, saved);
+    await catalog();
+    expect(reads).toBe(10);
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  }
+});
