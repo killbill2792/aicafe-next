@@ -20009,6 +20009,82 @@
           "after": "2cba9ff32872d666f0d19128a48616bec6fd385557eee395c829baca207b05ad"
         }
       ]
+    },
+    {
+      "id": "cafe-delivery-dec14",
+      "title": "Bind the actual delivery session",
+      "owner": "application",
+      "necessity": "A queued message may outlive its destination. Independent messages cannot settle another conversation.",
+      "ownership": "Workforce retains employee authorization and receipt ownership. Native OpenAI sessions, tools and automations remain the execution authority.",
+      "replacementImpact": "Updates the existing path in place. No new service, scheduler, storage schema or model. Existing provider sessions retain their creation settings until normal turnover.",
+      "authorization": "Owner requested four ordered PRs for cost and continuity. Local disposable verification only, no production migration or rollout.",
+      "capabilities": [
+        "managed-execution",
+        "managed-sessions-and-history",
+        "managed-scheduling-and-recovery",
+        "business-mcp",
+        "business-auth-data-storage-sync"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Node 7.71.0 and Managed Agents, checked 2026-12-14",
+          "reference": "https://www.postgresql.org/docs/17/explicit-locking.html",
+          "result": "PG17 try-locks return false on contention. Release before bounded retry, then reserve once with PGMQ. Native steering cannot update the application receipt when its session changes. Commit the effective target at first submission."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "PostgreSQL reproduces redirect, contention, intervening unrelated traffic, receipt replay and revocation with the SDK transport."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "ec5fc7386a259124625b1211dfa90a6e28c1f38be71029b1958be04b19ad997f",
+          "after": "5cebb3719b93e955029161d35e3b11af36bdc995258278263a9ccbb55e0e90a8"
+        },
+        {
+          "id": "artifact:dev/verification/feature-map.json",
+          "before": "677540a79566ade0a5e77ba5c96c0f244de57df755270164e15e4f0c31c4f94a",
+          "after": "e3735d9f63a14dcfc070e5ec69747dca95a972b1d4099b8e4b8aa4d8399937b9"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "2cba9ff32872d666f0d19128a48616bec6fd385557eee395c829baca207b05ad",
+          "after": "604d93e3ae6406d1ff859374748a0f64bf60030993177d6a0bcdb9088fa002d8"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "2f866a882c1a2472d1b75c1cd9aca6e39eef4470f37c3f57f9009056a21a4123",
+          "after": "e10476df85a83c23840d4692ad6f3664b9fd6c71c52c98f05e819f2a71aca247"
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "e0f2bdb00b0291bcdaa09e00703155192332c1e9d45df0086eddc296938c833c",
+          "after": "9200b7ce75176f9057ac51bd2597494338571a3a9f0247d7512f1b49a25c77bb"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "53cd29a7a452d2664b0c29c1deba2b9ee34a2b931ac0ee247adf9a3688fdcf3e",
+          "after": "73e1cc076e0dbf7719d4207c114eab6b6e2b0c51dcb762057aac27bfbd7b4093"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "4949dcb630909075aad08115a30d30afa433ed74b0d156e6a71723a20188f96c",
+          "after": "abc5359d6cd6ff64af4f0551b1df3e74c644ced7fa5e51c529a2f505726328c4"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "6cd8d94b77c9e2fd2e80cda9eaa163f3774776c4b71ac96a94de898b1110407b",
+          "after": "5e261238c9c0cb66d1508db29abf05f9fd79b754e5544cd0e670da6c0f7d4d0e"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "0e35e1b9851e02e1a237479760f23958f6574e62ba0535569f83baf074c3e614",
+          "after": "2c4ba3ebaeddfa0c46fc684f1374a187439182f1a46ac6633076bf8b1537c39e"
+        }
+      ]
     }
   ]
 }

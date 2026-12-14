@@ -2797,14 +2797,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const since = () => store.withConnection(connection => store.transaction(connection, () => store.sinceLastMessage(connection, businessId, a, b)));
     expect((await since())?.last).toBeNull();
     await message(a, b, "30 minutes");
-    expect(await since()).toMatchObject({ answered: false, reached: false });
+    expect(await since()).toMatchObject({ answered: false });
     await message(b, a, "20 minutes", 1);
-    expect(await since()).toMatchObject({ answered: true, reached: false });
+    expect(await since()).toMatchObject({ answered: true });
     await message(a, b, "10 minutes", 2);
-    expect(await since()).toMatchObject({ answered: false, reached: false });
-    // Something from anyone else is new to the sender.
+    expect(await since()).toMatchObject({ answered: false });
+    // Unrelated traffic cannot answer an outstanding request.
     await message(c, a, "5 minutes");
-    expect(await since()).toMatchObject({ answered: false, reached: true });
+    expect(await since()).toMatchObject({ answered: false });
     expect((await admin.query("select max(message_depth)::int as d from aicafe_workforce.work_requests where requester_id=$1", [a])).rows[0].d).toBe(2);
     // The owner sees a staff text as waiting until the staff member answers it.
     await store.addStaffMessage(businessId, staff, { id: "56565656-3333-4333-8333-000000000001", author: "manager", body: "How many 12 oz cups are left?", employee_session_id: "sess_work" });
@@ -2952,7 +2952,15 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const send=async(id:string,body:string,delivery:"now"|"when_idle"="now")=>(await senderTools()).messageCoworker(colleague,id,body,undefined,delivery);
     expect(await (await senderTools()).profile()).toMatchObject({role:profile.role,objectives:assignment});
     expect(await (await senderTools()).coworkers()).toEqual(expect.arrayContaining([expect.objectContaining({id:colleague})]));
+    // A queued envelope was addressed before renewal. Its first delivery must bind
+    // the replacement, including after losing the native acknowledgement.
+    sessions.set("retired", { ...sessions.get("session_2"), id:"retired" });
+    const reserve = store.reserveColleagueMessage.bind(store);
+    vi.spyOn(store,"reserveColleagueMessage").mockImplementationOnce((connection,m,d) =>
+      reserve(connection,{...m,targetSessionId:"retired"},d));
     expect(await send(requestId,assignment)).toMatchObject({messageId:requestId,status:"submitted"});
+    const persisted = await store.withConnection(c=>store.workRequest(c,{businessId,kind:"message",requesterId:requester,id:requestId}));
+    expect(persisted?.message_target_session_id).toBe("session_2");
     expect(deliveries).toHaveLength(1);
     expect(unlockedDispatches).toBe(1);
     expect(deliveries[0]).toMatchObject({sessionId:"session_2",input:expect.stringContaining(assignment)});
@@ -2982,6 +2990,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // Nothing has changed since the colleague's reply reached the requester: a follow-up from the colleague's own
     // work session is held before it wakes anyone, with no receipt and no delivery.
     const heldId = "55555555-2222-4555-8555-55555555555a";
+    await admin.query(`insert into aicafe_workforce.work_requests
+      (business_id,kind,requester_id,request_id,recipient_id,input_digest,message_source_session_id,message_target_session_id,message_status,message_first_attempt_at)
+      values ($1,'message',$2,$3,$4,'test','staff:other','session_2','delivered',now())`,
+      [businessId,randomUUID(),randomUUID(),colleague]);
     expect(await (await recipientTools()).messageCoworker(requester,heldId,"Any update on the packaging count?",undefined,"now"))
       .toMatchObject({messageId:heldId,status:"held",note:expect.stringContaining("has not replied")});
     expect(deliveries).toHaveLength(2);
@@ -2995,7 +3007,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await flush();
     // Required action cannot be bypassed by a colleague message.
     sessions.get("session_2").status="requires_action";
-    expect(await send(deniedId,"Wait for approval")).toMatchObject({status:"queued"});
+    // Transient contention during admission must not require a second model call.
+    const lockKey = "aicafe-workforce:" + colleague;
+    await admin.query("select pg_advisory_lock(hashtextextended($1,0))",[lockKey]);
+    const released = new Promise(resolve=>setTimeout(()=>resolve(admin.query("select pg_advisory_unlock(hashtextextended($1,0))",[lockKey])),120));
+    try { expect(await send(deniedId,"Wait for approval")).toMatchObject({status:"queued"}); }
+    finally { await released; }
     expect(deliveries).toHaveLength(3);
     sessions.get("session_2").status="idle";
     await flush();await flush();

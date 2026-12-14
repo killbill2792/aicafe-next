@@ -890,7 +890,7 @@ export class Workforce {
     const replying = (await this.store.staffMessages(owner.businessId, staff.id)).findLast(m => m.author === "manager" && m.employee_session_id)?.employee_session_id;
     const request: WorkRequest = { businessId: owner.businessId, kind: "message", requesterId: staff.id, id };
     const digest = this.digest(JSON.stringify([staffSource + staff.id, managerId, body]));
-    const reserved = await this.store.lock([staff.id, managerId], connection => this.store.transaction(connection, async () => {
+    const reserved = await this.store.admitMessage([staff.id, managerId], async connection => {
       const prior = await this.store.workRequest(connection, request);
       if (prior) { if (prior.input_digest !== digest) throw conflict(); return prior.message_status; }
       const ownerVersion = await this.ownerVersion(connection, owner);
@@ -903,7 +903,7 @@ export class Workforce {
         recipientVersion: manager.row_version, ownerVersion, input, delivery: "now", digest };
       if (!await this.store.reserveColleagueMessage(connection, message)) throw conflict();
       return "queued" as const;
-    }));
+    });
     if (!reserved) throw new AccessError(409, "Luna is busy for a moment. Send it again.");
     if (reserved === "queued" || reserved === "submitted")
       await this.reconcileColleagueMessages({ businessId: owner.businessId, senderId: staff.id, requestId: id });
@@ -932,7 +932,8 @@ export class Workforce {
           const defer = async (reason: string) => { console.warn("colleague message waits", {requestId:m.requestId,reason}); deferred.push(lease); };
           const receipt = await this.store.workRequest(connection,request);
           if (!receipt || receipt.recipient_id!==m.recipientId || receipt.input_digest!==m.digest ||
-              receipt.message_source_session_id!==m.sourceSessionId || receipt.message_target_session_id!==m.targetSessionId) {
+              receipt.message_source_session_id!==m.sourceSessionId || !receipt.message_target_session_id ||
+              (!receipt.message_first_attempt_at && receipt.message_target_session_id!==m.targetSessionId)) {
             await this.store.finishColleagueMessage(connection,lease,false); return;
           }
           if (["delivered","rejected","uncertain"].includes(receipt.message_status??"")) {
@@ -953,7 +954,9 @@ export class Workforce {
           };
           try {
             const {sender,recipient} = await this.store.transaction(connection,authorize);
-            let target = await this.agents.session(m.targetSessionId);
+            // After submission the receipt identifies the exact destination. The immutable
+            // queue envelope can still name the retired session from admission.
+            let target = await this.agents.session(receipt.message_target_session_id);
             this.verifyNativeSession(owner,recipient,target);
             if (target.metadata.kind==="conversation" && target.metadata.requester!==owner.userId) throw missing();
             if (sender) {
@@ -1010,7 +1013,7 @@ export class Workforce {
             // the identical destination/input/key inside the documented window.
             await this.store.transaction(connection,async () => {
               await authorize();
-              await this.store.recordColleagueMessage(connection,request,"submitted");
+              await this.store.recordColleagueMessage(connection,request,"submitted",undefined,target.id);
             });
             // Native reconciliation performs provider I/O. Release row locks
             // before that call, then revalidate in a short transaction immediately
@@ -3165,9 +3168,9 @@ export class Workforce {
         const unchanged = async (connection: Parameters<WorkforceStore["sinceLastMessage"]>[0], depth: number, reply: boolean) => {
           if (ownerPresent) return undefined;
           const since = await this.store.sinceLastMessage(connection, owner.businessId, sender.id, target);
-          if (!since?.last || Date.now() - since.last.getTime() > heldWindowMs || since.reached) return undefined;
+          if (!since?.last || Date.now() - since.last.getTime() > heldWindowMs) return undefined;
           if (!reply && !since.answered) return { since: since.last, why: "has not replied to your last message yet" };
-          if (depth >= heldDepth) return { since: since.last, why: "and you have already gone back and forth, with nothing new from anyone else" };
+          if (depth >= heldDepth) return { since: since.last, why: "and this exchange has reached its follow-up limit" };
           return undefined;
         };
         const held = (name: string, h: { since: Date; why: string }) => (console.info("colleague message held", { from: sender.id, to: target, since: h.since.toISOString() }), {
@@ -3184,7 +3187,7 @@ export class Workforce {
         const request: WorkRequest = { businessId: owner.businessId, kind: "message", requesterId: sender.id, id: requestId.toLowerCase() };
         const digest = this.digest(JSON.stringify([source.id,target,body,replyTo?.toLowerCase()??null,delivery]));
         try {
-          const reserved = await this.store.lock([sender.id,target], connection => this.store.transaction(connection, async (): Promise<string | null | { since: Date; why: string; name: string }> => {
+          const reserved = await this.store.admitMessage([sender.id,target], async (connection): Promise<string | null | { since: Date; why: string; name: string }> => {
             const active = await current(connection);
             const ownerVersion = await this.ownerVersion(connection, owner);
             const recipient = await this.dispatchEmployee(connection, owner, target);
@@ -3216,7 +3219,7 @@ export class Workforce {
               recipientVersion:recipient.row_version,ownerVersion,input,delivery,digest };
             if (!await this.store.reserveColleagueMessage(connection,message,depth)) throw conflict();
             return "queued";
-          }));
+          });
           if (reserved && typeof reserved === "object") return held(reserved.name, reserved);
           // The try-lock was busy: the sender or recipient is being updated at this moment. Nothing waits on anyone's
           // authorization, so say what happened; the same request ID makes the retry safe.
@@ -3239,7 +3242,7 @@ export class Workforce {
 /** The central "has anything changed?" check holds a repeat only while the last message is this recent: a later
  * scheduled run may write once more. */
 const heldWindowMs = 12 * 60 * 60 * 1000;
-/** A question, its answer, a follow-up and its answer: a reply deeper than that is held unless something new arrived. */
+/** A question, its answer, a follow-up and its answer: a deeper reply is held within this exchange. */
 const heldDepth = 4;
 
 let runtime: { workforce: Workforce; membership: Membership } | undefined;
