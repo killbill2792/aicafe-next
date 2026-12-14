@@ -206,7 +206,7 @@ export function ownerMessage(item: ConversationItem) {
   return !(first?.type === "input_text" && first.text.startsWith(colleaguePrefix));
 }
 
-function isOwnerRequest(item: ConversationItem): item is OwnerPrompt {
+export function isOwnerRequest(item: ConversationItem): item is OwnerPrompt {
   return item.type === "function_call" && (ownerRequestTools as readonly unknown[]).includes(item.name)
     && item.status === "completed" && !!item.call_id && !!item.arguments && item.output === undefined;
 }
@@ -301,3 +301,12 @@ export type ConversationFeedback = { messageId: string; rating: "positive" | "ne
 // Owner UI state, not a provider message or a tool result. Store only the
 // latest native interaction snapshot per tool call.
 export type { WidgetInteraction, WidgetSnapshot } from "../business/workforce-store";
+
+/** A short label for the first visible finding in standing work. */
+export function workFindingTitle(item: ConversationItem) {
+  if (item.type !== "message" || item.role !== "assistant" || item.phase === "commentary" || item.status === "in_progress") return;
+  const text = item.content.map((p) => p.type === "output_text" ? p.text : "").join(" ")
+    .replace(/[*_`#>|]/g, "").replace(/\s+/g, " ").trim();
+  const sentence = text.split(/(?<=[.!?])\s/)[0] ?? "";
+  if (sentence) return sentence.length > 56 ? sentence.slice(0, 53).trimEnd() + "…" : sentence;
+}

@@ -5,7 +5,7 @@ import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/ma
 import { AccessError, requiredActions, type Workforce, type EvidenceDelivery } from "./workforce";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { nativeToolResult, retiredPresentTool } from "./generative-ui";
-import { colleaguePrefix, openOwnerRequests, ownerMessage, pendingPreview } from "./conversation-contract";
+import { colleaguePrefix, openOwnerRequests, isOwnerRequest, workFindingTitle, ownerMessage, pendingPreview } from "./conversation-contract";
 import type {
   ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
   ConversationMessage, ConversationTurn, NativeTraceItem, NativeExecutionError, OwnerPrompt,
@@ -195,41 +195,51 @@ export async function projectColleagueMessages(items:ConversationItem[],read:Rea
 // A conversation's open requests change only with new session activity (a new request, the owner's answer or
 // a later owner message), so a listed conversation whose last activity is unchanged reuses its last reading.
 // Only conversations the authorized catalog lists are looked up; the catalog's own authority check still runs.
-const requestReadings = new Map<string, { at: string; requests: OwnerPrompt[] }>();
-async function catalogRequests(conversation: ConversationSummary, read: () => Promise<OwnerPrompt[] | undefined>) {
+const requestReadings = new Map<string, { at: string; title?: string; requests: OwnerPrompt[] }>();
+async function catalogRequests(conversation: ConversationSummary, read: (summary: { title?: string }) => Promise<OwnerPrompt[] | undefined>) {
   const at = `${conversation.status}:${conversation.lastActiveAt}`;
   const known = requestReadings.get(conversation.id);
-  if (known?.at === at && conversation.lastActiveAt) return known.requests;
-  const requests = await read();
+  if (known?.at === at && conversation.lastActiveAt) {
+    if (known.title) conversation.title = known.title;
+    return known.requests;
+  }
+  const summary: { title?: string } = {};
+  const requests = await read(summary);
+  if (summary.title) conversation.title = summary.title;
   requestReadings.delete(conversation.id);
   if (requests && conversation.lastActiveAt) {
-    requestReadings.set(conversation.id, { at, requests });
+    requestReadings.set(conversation.id, { at, requests, ...summary });
     if (requestReadings.size > 5000) requestReadings.delete(requestReadings.keys().next().value!);
   }
   return requests;
 }
 
-/** Open owner requests from the end of saved history, stopping at the owner's latest chat message:
- * anything before it is closed by the owner-request rule (docs/owner-requests.md). */
-/** Open owner requests from the newest items back to the owner's latest message. Returns undefined when the
- * bounded scan ends before that boundary (or a standing-work thread is longer than it): the caller must then
- * read the full history instead of treating the requests as known. */
-export async function openRequestsFromTail(workforce: Workforce, sessionId: string, kind: ConversationHistory["kind"], signal?: AbortSignal): Promise<OwnerPrompt[] | undefined> {
-  const tail: ConversationItem[] = [];
+/** Keep context collection bounded. The owner catalog must reach the owner-message
+ * boundary (or the end of standing work) before claiming all questions are known. */
+export async function openRequestsFromTail(workforce: Workforce, sessionId: string, kind: ConversationHistory["kind"],
+  signal?: AbortSignal, catalog?: { title?: string }): Promise<OwnerPrompt[] | undefined> {
+  const tail: OwnerPrompt[] = [];
   const answered = new Set<string>();
   let read = 0;
   for await (const item of workforce.agents.items(sessionId, signal, "desc")) {
-    if (++read > 400) return undefined;
+    if (++read > 400 && !catalog) return undefined;
     if (item.type === "function_call_output") {
       if (item.status !== "in_progress") answered.add(item.call_id);
       continue;
     }
+    // Descending traversal leaves the earliest finding. Never retain its full message.
+    if (catalog && kind === "work" && item.type === "message" && item.role === "assistant") {
+      const message = visibleItem(item, read);
+      if (message) catalog.title = workFindingTitle(message) ?? catalog.title;
+      continue;
+    }
+    if (item.type !== "function_call" && !(kind === "conversation" && item.type === "message" && item.role === "user")) continue;
     const visible = visibleItem(item, read);
     if (!visible) continue;
-    if (kind === "conversation" && ownerMessage(visible)) break;
-    tail.unshift(visible.type === "function_call" && visible.call_id && answered.has(visible.call_id) ? { ...visible, output: null } : visible);
+    if (ownerMessage(visible)) break;
+    if (isOwnerRequest(visible) && !answered.has(visible.call_id)) tail.push(visible);
   }
-  return openOwnerRequests({ kind, items: tail });
+  return tail.reverse();
 }
 
 export async function conversationHistory(
@@ -576,7 +586,7 @@ export async function managedConversationRequest(request: Request, path: string[
       const params = new URL(request.url).searchParams;
       if (!params.has("after") && !params.has("limit")) {
         const conversations = await workforce.conversations(owner, request.signal,
-          conversation => catalogRequests(conversation, () => openRequestsFromTail(workforce, conversation.id, conversation.kind, request.signal)));
+          conversation => catalogRequests(conversation, summary => openRequestsFromTail(workforce, conversation.id, conversation.kind, request.signal, summary)));
         return json({ conversations });
       }
       const page = pageInput.safeParse({ after: params.get("after") ?? undefined, limit: params.get("limit") ?? undefined });
