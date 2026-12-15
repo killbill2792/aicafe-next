@@ -21431,146 +21431,78 @@
     },
     {
       "id": "question-follow-up-without-ai-dec15",
-      "title": "The app follows up questions waiting on the owner or staff; no open question is loaded into a new session",
-      "owner": "application",
-      "necessity": "Production Dec 13 had 85 open owner questions, most the same few asked again by each standing-work run. PR 120 answered that by scanning up to 40 recent sessions at every new session and loading their open questions, and the general manager's unanswered staff texts, into working context: provider reads at every chat start and tokens in every session. The owner asked that questions be followed up by the app without AI (again every 3 hours, for 12 hours, then dropped) and that an employee hear only when something new arrives.",
+      "title": "One card per repeated owner question, reminders every 3 hours and scrapping after 12, from the open requests Home already reads",
+      "owner": "presentation",
+      "necessity": "Production Dec 13 had 85 open owner questions, most the same few asked again by each standing-work run, scattered across many chats. The owner asked that the app, without AI, show each question once, remind every 3 hours for 12 hours, then drop it, and that nothing go to an employee for an unanswered question.",
       "capabilities": [
-        "managed-sessions-and-history",
-        "business-auth-data-storage-sync"
+        "managed-sessions-and-history"
       ],
       "nativeAlternatives": [
         {
-          "name": "OpenAI Agents API async function tools and webhooks, openai 7.71.0 checked 2026-12-15",
+          "name": "OpenAI Agents API async function tools, openai 7.71.0 checked 2026-12-15",
           "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/webhooks.md",
-          "result": "Kept: prompt_user stays an async function tool answered by its native result, and the signed agent.session.idle webhook is when the app records a question. A result submitted to an idle session always starts a model run, and automations have no condition, so neither can remind or close a question without a run. The record decides instead."
+          "result": "Kept: prompt_user stays an async function tool answered by its native result. A result submitted to an idle session starts a model run, so copies are hidden, never answered or dismissed."
         },
         {
-          "name": "PostgreSQL in the existing aicafe_workforce schema",
-          "reference": "https://www.postgresql.org/docs/current/ddl-rowsecurity.html",
-          "result": "Used: one table of question records (call IDs and a digest, never the words) under the same row-level security pattern as staff_messages, and one security-definer function the existing per-minute cron calls to post staff reminders."
+          "name": "Existing Home decisions (deriveDecisions over the catalog's open requests) and the app's Radix Toast",
+          "reference": "https://www.radix-ui.com/primitives/docs/components/toast",
+          "result": "Used: copies collapse inside deriveDecisions, so Needs you, Work and Team agree; the reminder is the existing Toast with its native Action. No table, route, store or provider call is added."
         }
       ],
-      "ownership": "Application records questions on the existing idle webhook and filters the snapshot and Home catalog by the record. The store owns the table, the reminder function and the digest-only data. Presentation orders and labels Home's deck. Managed sessions keep questions, answers and history.",
-      "replacementImpact": "Removes PR 120's open-question scan and the staff-waiting list from working context. Adds one provider item read per idle session, one database read per snapshot and Home catalog that has waiting questions, and one SQL call per lifecycle cron run. No model call, no new service or scheduler, no tokens added. Without a record a question behaves exactly as before.",
-      "authorization": "The owner's Dec 15 request: follow up questions to the owner or staff without AI every 3 hours for 12 hours, then scrap them; tell the employee only when new information arrives; remove the 40-chat scan.",
+      "ownership": "Presentation derives grouping, timing and reminders from the existing catalog. Managed sessions keep questions, answers and history. Devices remember which reminders they showed and which questions the owner settled, for a day.",
+      "replacementImpact": "No new store, route, provider call or model run; no context or tokens added. Older copies are hidden rather than answered.",
+      "authorization": "The owner's Dec 15 request: complete one card per repeated question and the 3-hour reminder pop-up using existing paths, scrap after 12 hours, nothing sent to an employee when unanswered.",
       "evidence": [
         {
-          "path": "src/business/business-records.test.ts",
-          "observation": "On disposable PostgreSQL: a standing-work repeat of an open question is closed, an owner-chat question never is, other employees and businesses are separate, 12 hours unanswered or an answer closes a record, and staff reminders come at 3 and 9 hours with none after 12 hours or after a reply; reminders keep the owner's waiting row and the hold window on the original."
-        },
-        {
-          "path": "src/application/conversations.test.ts",
-          "observation": "The idle recorder stores call IDs and digests, not words, and closes repeats only outside owner chats. Snapshots mark only this session's closed questions; Home drops closed questions and carries when the rest were asked; a failed record read never interrupts a conversation."
-        },
-        {
           "path": "src/presentation/workspace-data.test.ts",
-          "observation": "A closed repeat leaves the deck, and a question unanswered for 3 hours or more comes to the front."
-        },
-        {
-          "path": "lib/luna/workforce/native-skills.test.ts",
-          "observation": "The digest ignores case, spacing, punctuation and choices; reworded questions differ. Working context no longer carries questions."
+          "observation": "Copies from the same employee collapse to the newest with the first ask time and count; a 13-hour-old question is scrapped; reminders count 0 to 3; a settled question hides earlier copies only."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:docs/owner-requests.md",
           "before": "8ec36e878f3ff4070f86101f13601608f60cef3bb758adaf4fe6b3fec49437d5",
-          "after": "84a342c99b4ceee9888eee8defe9613c86e96fc7553c4e6034fb089f91c9c6cc"
+          "after": "bce382113beac1352caefb2e8a4492801743f268c5efb42fb0df98478564c1df"
         },
         {
           "id": "artifact:docs/owner-requests.md",
           "before": "8ec36e878f3ff4070f86101f13601608f60cef3bb758adaf4fe6b3fec49437d5",
-          "after": "84a342c99b4ceee9888eee8defe9613c86e96fc7553c4e6034fb089f91c9c6cc"
-        },
-        {
-          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
-          "before": "43cdcb02b9804c2518524cd2c7f4d6f3eda64250f8e46ce8a799f6f8ff763691",
-          "after": "26db01c41928f939fdc8942762f18ee20bd0d0b63fa1f95a24a61795d609fa3a"
-        },
-        {
-          "id": "artifact:src/application/conversation-contract.ts",
-          "before": "4124271864efb1e4cb941defd16b0f1c7228dc60eafb323a16424c9002d1f838",
-          "after": "3a787505fec602a4f7258ab7d0581f4edac40c10aa0f8d14c496a9c2fe5bf71a"
-        },
-        {
-          "id": "artifact:src/application/conversations.test.ts",
-          "before": "92bbf4ac6ca74b52b8c8d9e113760496311a92e69b0220552cc6bad365c749c1",
-          "after": "d41d2b70b374a17a504a0b6367dfb699005247d5e59b8d17475b92fea6ba04b8"
-        },
-        {
-          "id": "artifact:src/application/conversations.ts",
-          "before": "a14846f8d3d5084f209f682c64f720640f80d5dc933e462f45b25fec4c5bbe0e",
-          "after": "bb19f8d189072db53de32f822b3172c78a633f82106ff1d28960cabba09cc3ec"
-        },
-        {
-          "id": "artifact:src/application/managed-lifecycle.ts",
-          "before": "e1487dce91a43a0bf3f1df1ed9dc7340e2f8c62553f19471d5022cb71af3668d",
-          "after": "a5d1187a0c3c25de5f206fe1b8d23411e02d61ec08138354e75d76803b64816b"
-        },
-        {
-          "id": "artifact:src/application/workforce.ts",
-          "before": "d1afb36939b2d07d6ba8c4d6041ae365b4c21da7ca620725221c3060c9b14085",
-          "after": "71b75d5015ae1cb4e89d55eb36b1e15ad739e424dd968bce2e588c2acdfd718d"
-        },
-        {
-          "id": "artifact:src/business/business-records.test.ts",
-          "before": "16e5ee58fea28bf11fe67042b44fd0854406d93886169eba841f74b857fa2047",
-          "after": "4bcd4bd24535f98126f07f5b5544de097def3dd2f2756134da87cded966569fc"
-        },
-        {
-          "id": "artifact:src/business/workforce-store.ts",
-          "before": "cd7510360ef74e7bda240d89ae3590c7b4cb78b8c45edf495ac02051a4b205bb",
-          "after": "f133b4a82972e0c3de96f7346ef18296df5702fef9ad4cfcea3a6fb25dec2f30"
+          "after": "bce382113beac1352caefb2e8a4492801743f268c5efb42fb0df98478564c1df"
         },
         {
           "id": "artifact:src/presentation/home.tsx",
           "before": "f7af74af1cdf9b1e8cc58fa892b3e6640ef86ff96e2f2e713be62790c40ac774",
-          "after": "0b75bef0774a73b943710e19b171eb34b47ee54232ff15c460b232ca6b439651"
+          "after": "1bfc7704b406cbd33b803b3e8140b26643d00d37f17523fa70919d6883a4db3f"
+        },
+        {
+          "id": "artifact:src/presentation/ui.tsx",
+          "before": "89d5f11cb2937b79b4123865564e86427c47a2a4c72c8e9753056d514de7a505",
+          "after": "69d5af0e22647719e3501982818b09ec8082df5534b099b2dd2a3dbedc57d366"
         },
         {
           "id": "artifact:src/presentation/workspace-data.test.ts",
           "before": "4306dd60456d606dcb4dc675fc0c17ba33a3522e5918f2f8bd040fe68b76ac46",
-          "after": "edd6b78ab599e9f48ea3eb0a2ad6a6cafabc5ff6c3b67f717ee106f6f5ad3d4d"
+          "after": "af74b90c1755f84e12d4aa1148182c5eb9627831c106fa1ff37ae0c33845a7f3"
         },
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": "f4be7343a2bc237b8cc38713a60d8c879547c6694d3d87e345e30c0845cee134",
-          "after": "b2b7a3a5ec9e6cf81df7f8dc87ccba0a8b0bb3ace11d3ebc4fef07340e7bb374"
+          "after": "8cdbe11eee6ac61459e6da50ffb5f034453f9dc6bbf7a60fad0cdc56b23b3525"
         },
         {
-          "id": "artifact:supabase/migrations/20261220000000_question_follow_up.sql",
-          "before": null,
-          "after": "dc33abc796f279f6fdda7eacdbef7386083544815a7438010459bf42566c056d"
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "cae816c03ce969c7845315e61beb91755a2b3b9604fed2f9e516971982f78b36",
+          "after": "49a8b4b8a4f9b859e56e19b4df6bede5af2076345bf9b639bd38f3472bdca121"
         },
         {
-          "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
-          "before": "0073275dc94394de58620637949e35311dc39ac0ccfdc71de5c2f8491e3404f0",
-          "after": "5606df20abcf1f6c070c02ab9bc5b51a3d551dcaab2126f4e79aa916a56392c1"
+          "id": "native-capability-candidate:src/presentation/workspace.tsx",
+          "before": "b15b9875ebe5be6ea1aad68954009a92d43b15e7f65df678b2d1ee98a009b080",
+          "after": "bd0658d11f55fc5d1689f6553def9089fb809c206a347bb515b9f389224f15a6"
         },
         {
-          "id": "native-capability-candidate:src/application/workforce.ts",
-          "before": "e2c1197c6ea1d4a7c61771ea50bfaacac57e0f284ff52fbc860a3642ab54313f",
-          "after": "0975ee607685a8a7f6d4a8a01e9cce60e5d03f2d4da84fd43a5f5d431fa0bbc8"
-        },
-        {
-          "id": "public-interface:src/application/conversation-contract.ts",
-          "before": "8a6683d3752936462b032ffac4d7751d4226e48215cc331470772d050dd9c813",
-          "after": "28935018e4ff411cad08d7ef08cda5502807c745ca012de950a7c03121bc3243"
-        },
-        {
-          "id": "public-interface:src/business/workforce-store.ts",
-          "before": "5e31decad716b2e9e6e3ef9348e209f27ae15ab3b5a44ac4c25c8bd10996031d",
-          "after": "54aa3350c830f451b584578dc7f5774a114bd1ab7be5d56dd18648777ab4ccd1"
-        },
-        {
-          "id": "service-or-data-config:supabase/migrations/20261220000000_question_follow_up.sql",
-          "before": null,
-          "after": "dc33abc796f279f6fdda7eacdbef7386083544815a7438010459bf42566c056d"
-        },
-        {
-          "id": "transport:src/business/workforce-store.ts",
-          "before": "ba91ec59680b60f3ea0079cc52d751fe593eaa34d402998c7e8758005be4b421",
-          "after": "ea27243b555a4629f5922824dd507e4de29025c6b2c3d770c90932a7d2b50f8f"
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "7b19f26cab75e56920cc3283d6e5d7ba2ac950ef4fa2c5cee0dd4cb1b170e842",
+          "after": "94081d5e25955b4b1727a66b77292223a7d5ded257d84a23a366de437e65debf"
         }
       ]
     }

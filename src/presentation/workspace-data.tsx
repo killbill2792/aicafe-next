@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { workFindingTitle, openOwnerRequests, questionReminders, ownerMessage, promptContext, promptQuestions, ownerRequestTools, ownerRequestApproval, type OwnerPrompt, type ConversationApproval, type ConversationHistory, type ConversationInput, type ConversationItem } from "../application/conversation-contract";
+import { workFindingTitle, openOwnerRequests, ownerMessage, promptContext, promptQuestions, ownerRequestTools, ownerRequestApproval, type OwnerPrompt, type ConversationApproval, type ConversationHistory, type ConversationInput, type ConversationItem } from "../application/conversation-contract";
 import {
   workspaceEndpoints as endpoints,
   type ConversationSummary, type EmployeeAppearance, type EmployeeSummary, type EmployeeTemplate,
@@ -27,7 +27,11 @@ export type Account = {
 /** Something that still waits for the owner: an employee's native `prompt_user` call without a result, or a native
  * approval request that holds the employee's session until the owner answers it in the conversation. */
 export type PendingItem = { conversationId: string; employeeId: string } & (
-  | { kind: "prompt"; call: Pick<OwnerPrompt, "call_id" | "turn_id" | "arguments" | "asked_at"> }
+  | { kind: "prompt"; call: Pick<OwnerPrompt, "call_id" | "turn_id" | "arguments">;
+      /** When the question was first asked (seconds), across every run that asked it again. */
+      askedAt?: number;
+      /** How many open copies the same question has; only the newest is shown and answered. */
+      copies?: number }
   | { kind: "approval"; approval: ConversationApproval }
 );
 
@@ -41,6 +45,64 @@ export const pendingKey = (pending: PendingItem) => pending.kind === "approval"
 export function pendingTitle(pending: PendingItem) {
   if (pending.kind === "approval") return pending.approval.message || "Approve a step before it runs";
   return promptContext(pending.call.arguments).title ?? promptQuestions(pending.call.arguments)[0]?.prompt ?? "A question for you";
+}
+
+/** The app's own follow-up on an owner question, with no model run (docs/owner-requests.md). */
+export const questionFollowUp = { remindEveryMs: 3 * 60 * 60 * 1000, scrapAfterMs: 12 * 60 * 60 * 1000 };
+
+/** The same question from the same employee, however many runs asked it: its title and questions in plain words. */
+export function questionKey(employeeId: string, args: unknown) {
+  const text = [promptContext(args).title ?? "", ...promptQuestions(args).map(q => q.prompt)].join(" ")
+    .toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  return employeeId + "\n" + text;
+}
+
+/** How many 3-hour reminders a question asked at `askedAt` (seconds) has reached: 0 to 3. */
+export function questionReminders(askedAt: number | undefined, now = Date.now()) {
+  if (askedAt === undefined) return 0;
+  return Math.max(0, Math.min(3, Math.floor((now - askedAt * 1000) / questionFollowUp.remindEveryMs)));
+}
+
+/** Questions the owner settled, by `questionKey`, with when (ms). Kept on this device for a day. */
+export type SettledQuestions = Readonly<Record<string, number>>;
+
+/** Open copies of one question collapse into its newest copy, which carries when it was first asked. A question
+ * left unanswered for 12 hours is scrapped, and copies asked before the owner settled it no longer wait. Nothing is
+ * sent to an employee for a hidden or scrapped copy, so no model runs. */
+export function followUpQuestions(items: PendingItem[], conversations: Pick<ConversationSummary, "id" | "lastActiveAt">[],
+  settled: SettledQuestions = {}, now = Date.now()): PendingItem[] {
+  // An open question holds its conversation, so the conversation's last activity is when it was asked.
+  const asked = new Map(conversations.map(c => [c.id, c.lastActiveAt]));
+  const groups = new Map<string, Extract<PendingItem, { kind: "prompt" }>[]>();
+  for (const item of items) {
+    if (item.kind !== "prompt") continue;
+    const key = questionKey(item.employeeId, item.call.arguments);
+    const at = asked.get(item.conversationId);
+    if (settled[key] !== undefined && (at ?? 0) * 1000 <= settled[key]) continue;
+    groups.set(key, [...(groups.get(key) ?? []), item]);
+  }
+  const shown = new Map<PendingItem, PendingItem>();
+  for (const copies of groups.values()) {
+    const times = copies.flatMap(p => { const at = asked.get(p.conversationId); return at === undefined ? [] : [at]; });
+    const first = times.length ? Math.min(...times) : undefined;
+    if (first !== undefined && now - first * 1000 >= questionFollowUp.scrapAfterMs) continue;
+    const newest = copies.reduce((a, b) => (asked.get(b.conversationId) ?? 0) >= (asked.get(a.conversationId) ?? 0) ? b : a);
+    shown.set(copies[0], { ...newest, ...(first !== undefined ? { askedAt: first } : {}), copies: copies.length });
+  }
+  return items.flatMap(item => item.kind !== "prompt" ? [item] : shown.has(item) ? [shown.get(item)!] : []);
+}
+
+/** Owner questions the owner answered or dismissed in a saved history this view has read, keyed by `questionKey`. */
+export function answeredQuestions(state: Pick<State, "conversations" | "histories">): Record<string, number> {
+  const answered: Record<string, number> = {};
+  for (const c of state.conversations) {
+    for (const item of state.histories[c.id]?.history.items ?? []) {
+      if (item.type !== "function_call" || item.name !== "prompt_user" || item.output === undefined || !c.lastActiveAt) continue;
+      const key = questionKey(c.employee.id, item.arguments);
+      answered[key] = Math.max(answered[key] ?? 0, c.lastActiveAt * 1000);
+    }
+  }
+  return answered;
 }
 
 type HistoryEntry = { lastActiveAt?: number; history: ConversationHistory };
@@ -126,14 +188,12 @@ export function deriveDecisions(
   /** Answers the provider acknowledged that saved history doesn't show yet. They no longer wait for the owner,
    * but they are kept apart from confirmed history and dropped once a read shows them. */
   acknowledged: ReadonlySet<string> = new Set(),
+  settled: SettledQuestions = {},
+  now = Date.now(),
 ): Decisions {
   const evidence = state.conversations.map(c => ({ c, history: decisionEvidence(c, state.histories[c.id]?.history) }));
-  const now = Date.now();
-  // The app's reminder: a question unanswered for 3 hours or more comes back to the front (docs/owner-requests.md).
-  const reminded = (p: PendingItem) => p.kind === "prompt" ? questionReminders(p.call.asked_at, now) : 0;
-  const all = evidence.flatMap(({ c, history }) => pendingItems(c.id, c.employee.id, history))
-    .filter(p => p.kind === "approval" || !acknowledged.has(pendingKey(p)))
-    .map((p, i) => ({ p, i, r: reminded(p) })).sort((a, b) => Number(b.r > 0) - Number(a.r > 0) || a.i - b.i).map(({ p }) => p);
+  const all = followUpQuestions(evidence.flatMap(({ c, history }) => pendingItems(c.id, c.employee.id, history))
+    .filter(p => p.kind === "approval" || !acknowledged.has(pendingKey(p))), state.conversations, settled, now);
   // Missing required-action arguments are incomplete evidence, not an empty list.
   // A native action list is independent of the historical document/title read.
   const historyGaps = state.historyGaps.filter(id => !state.conversations.some(c => c.id === id && c.ownerActions?.requests));
@@ -462,6 +522,8 @@ export function coalesced(task: () => Promise<void>) {
   };
 }
 
+const settledQuestionsKey = "aicafe.settled-questions";
+
 function readLocal<T>(key: string, fallback: T): T {
   try {
     const value = localStorage.getItem(key);
@@ -640,12 +702,27 @@ function useWorkspaceState(account: Account) {
     if (state.catalog !== "confirmed") return;
     setAcknowledged(current => reconciledAcknowledgements(state, current));
   }, [state.catalog, state.conversations, state.histories, state.historyGaps, state.superseded]);
-  const decisions = useMemo(() => deriveDecisions(state, acknowledged), [state, acknowledged]);
+  // Questions settled on this device, so older copies of an answered question don't come back after a reload.
+  const [settled, setSettled] = useState<SettledQuestions>(() => readLocal(settledQuestionsKey, {}));
+  const settle = useCallback((answered: Record<string, number>) => setSettled(current => {
+    const keep = Date.now() - 2 * questionFollowUp.scrapAfterMs;
+    const next: Record<string, number> = {};
+    for (const [key, at] of Object.entries({ ...current, ...answered })) if (at > keep) next[key] = Math.max(at, current[key] ?? 0);
+    if (Object.keys(next).length === Object.keys(current).length && Object.entries(next).every(([k, v]) => current[k] === v)) return current;
+    writeLocal(settledQuestionsKey, next);
+    return next;
+  }), []);
+  const { conversations, histories: saved } = state;
+  useEffect(() => settle(answeredQuestions({ conversations, histories: saved })), [conversations, saved, settle]);
+  // A question is scrapped after 12 hours even when nothing else changes.
+  const [clock, setClock] = useState(() => Date.now());
+  useEffect(() => { const tick = setInterval(() => setClock(Date.now()), 60_000); return () => clearInterval(tick); }, []);
+  const decisions = useMemo(() => deriveDecisions(state, acknowledged, settled, clock), [state, acknowledged, settled, clock]);
   const pending = decisions.actionable;
   const routinesOf = useCallback((employeeId: string) => routineView(state, employeeId), [state]);
 
   /** Answers a `prompt_user` call outside its conversation (Home), as the call's native tool result. */
-  const respond = useCallback(async (conversationId: string, call: { call_id: string; turn_id: string }, output: unknown) => {
+  const respond = useCallback(async (conversationId: string, call: { call_id: string; turn_id: string; arguments?: unknown }, output: unknown) => {
     if (histories.current.catalogSuperseded() || histories.current.superseded().includes(conversationId)
       || !canAnswerDecision(conversationId, decisions, state.catalog)) {
       throw new Error("Refresh this decision before answering.");
@@ -654,8 +731,10 @@ function useWorkspaceState(account: Account) {
     if (!response.ok) throw new Error("Your answer was not confirmed. Try again.");
     // The provider accepted the answer: it stops waiting at once, and saved history confirms it on the next read.
     setAcknowledged((current) => new Set(current).add(nativePromptKey(conversationId, call.turn_id, call.call_id)));
+    const employeeId = state.conversations.find(c => c.id === conversationId)?.employee.id;
+    if (employeeId && call.arguments !== undefined) settle({ [questionKey(employeeId, call.arguments)]: Date.now() });
     invalidate(conversationId);
-  }, [decisions, invalidate, fetchAuthorized, state.catalog]);
+  }, [decisions, invalidate, fetchAuthorized, state.catalog, state.conversations, settle]);
 
   const creating = useRef(new Map<string, string>());
   const startConversation = useCallback(async (employeeId: string, input: ConversationInput["content"], files?: File[]) => {

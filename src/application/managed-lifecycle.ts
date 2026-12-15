@@ -34,8 +34,6 @@ export async function managedLifecycleRequest(request: Request, source: string) 
         if (settled && event.type === "agent.session.idle") settled = await workforce.reconcileColleagueMessages({targetSessionId:event.data.id});
         // After any message delivery above (which makes the session busy again), a settled run hands over.
         if (settled && event.type === "agent.session.idle") settled = await workforce.renewStandingWork(event.data.id);
-        // Open owner questions are followed up by the app from here on, not by a model run.
-        if (settled && event.type === "agent.session.idle") settled = await workforce.recordOwnerQuestions(event.data.id);
       }
     } else {
       // Vercel Cron makes an authenticated GET. PGMQ leases and acknowledges
@@ -54,13 +52,11 @@ export async function managedLifecycleRequest(request: Request, source: string) 
         return true;
       }));
       const messagesSettled = await workforce.reconcileColleagueMessages();
-      // Staff texts with no reply get a plain reminder every 3 hours for 12 hours: no model run.
-      const remindersSettled = await workforce.store.remindUnansweredStaff().then(() => true, () => false);
       // Only the canonical production deployment may upgrade its configured café.
       const business = z.uuid().safeParse(process.env.CAFE_BUSINESS_ID);
       const revisionsSettled = process.env.VERCEL_ENV !== "production" || process.env.VERCEL_GIT_COMMIT_REF !== "main"
         || !business.success || await workforce.reconcileStandingRevisions(business.data);
-      settled = revisionsSettled && messagesSettled && remindersSettled && outcomes.every((outcome) => outcome.status === "fulfilled" && outcome.value);
+      settled = revisionsSettled && messagesSettled && outcomes.every((outcome) => outcome.status === "fulfilled" && outcome.value);
     }
     return new Response(null, { status: settled ? 204 : 503, headers: noCache });
   } catch (error) {

@@ -1,13 +1,15 @@
 import { expect, it } from "vitest";
-import { questionReminders, type ConversationHistory } from "../application/conversation-contract";
+import type { ConversationHistory } from "../application/conversation-contract";
 import {
-  HistoryCache, LiveReconciler, canAnswer, canAnswerDecision, coalesced, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readHistories, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements,
+  HistoryCache, LiveReconciler, canAnswer, canAnswerDecision, coalesced, questionKey, questionReminders, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readHistories, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements,
   type Decisions,
 } from "./workspace-data";
 import type { RoutineSummary } from "../application/workspace-contract";
 import { defaultKind, resolveLook } from "./avatar";
 
 // An unanswered, completed prompt is actionable while its native turn is active.
+// Catalog times are recent: an owner question older than 12 hours is scrapped (docs/owner-requests.md).
+const recent = Math.floor(Date.now() / 1000);
 const displayedCallId = (pending: ReturnType<typeof pendingItems>[number]) => pending.kind === "approval" ? "approval:" + pending.approval.id : pending.call.call_id;
 const question = { _type: "Card", title: "Approve the order?", children: [{ _type: "Button", label: "Approve", _action: { type: "approve" } }] };
 const decision = (id: string, result?: unknown) => ({
@@ -73,21 +75,6 @@ it("closes owner requests only when the owner writes again in that conversation"
   expect(open({ ...historyOf(decision("supplier"), said("u1", "Standing work")), kind: "work" })).toEqual(["supplier"]);
 });
 
-it("follows up owner questions without a model run: closed repeats leave, a question unanswered 3 hours comes first", () => {
-  // The app closed a repeat or a 12-hour-old question; the saved call itself has no result.
-  expect(open({ ...historyOf(decision("milk"), decision("milk-again")), kind: "work", closedRequests: ["milk-again"] })).toEqual(["milk"]);
-  expect(questionReminders(undefined)).toBe(0);
-  const now = Date.UTC(2026, 11, 15, 12) / 1000;
-  expect([1, 3, 6, 9, 11.9, 30].map(hours => questionReminders(now - hours * 3600, now * 1000))).toEqual([0, 1, 2, 3, 3, 3]);
-  const asked = (id: string, hours: number) => ({ ...decision(id), asked_at: Math.floor(Date.now() / 1000) - hours * 3600 });
-  const catalog = [
-    { id: "c1", employee: { id: "e1" }, ownerActions: { approvals: [], requests: [asked("fresh", 1)] } },
-    { id: "c2", employee: { id: "e1" }, ownerActions: { approvals: [], requests: [asked("waiting", 4)] } },
-  ] as never[];
-  const decisions = deriveDecisions({ catalog: "confirmed", historyGaps: [], superseded: [], conversations: catalog, employees, histories: {} });
-  expect(decisions.actionable.map(displayedCallId)).toEqual(["waiting", "fresh"]);
-});
-
 it("settles a decision only with its own native result", () => {
   const history = historyOf(decision("supplier"), decision("campaign"), said("u1", "Go with the cheaper supplier."));
   expect(open(history)).toEqual(["supplier", "campaign"]);
@@ -151,7 +138,7 @@ function fixture() {
       if (fail) throw new Error("provider unavailable");
       return historyOf(decision("polled")) as T;
     }
-    if (path.includes("managed-conversations")) return { conversations: [{ id: "c1", employee: { id: "e1" }, lastActiveAt: fail ? 2 : 1 }] } as T;
+    if (path.includes("managed-conversations")) return { conversations: [{ id: "c1", employee: { id: "e1" }, lastActiveAt: fail ? recent + 1 : recent }] } as T;
     return { employees: [{ id: "e1", autonomous: true, state: "active" }] } as T;
   };
   return { request: request as never, fail: (value: boolean) => { fail = value; }, during: (run?: () => void) => { duringHistory = run; } };
@@ -165,7 +152,7 @@ it("keeps the last confirmed history and routines, and says when they couldn't b
   api.fail(true);
   const second = await readWorkspace(api.request, cache);
   expect(second.historyGaps).toEqual(["c1"]);
-  expect(cache.entries.c1.lastActiveAt).toBe(1);
+  expect(cache.entries.c1.lastActiveAt).toBe(recent);
   expect(routineView({ ...second, routines: mergeRoutineSnapshot(first.routines, second) }, "e1")).toEqual({ certainty: "stale", routines: [routine] });
 });
 
@@ -199,12 +186,12 @@ it("reconciles the first live snapshot even when the catalog timestamp is unchan
   await readWorkspace(api.request, cache);
   // The saved copy is fresh by timestamp, but the owner opens the conversation and the stream connects
   // with an authoritative snapshot holding a decision the saved copy lacks.
-  expect(cache.needsRead("c1", 1)).toBe(false);
+  expect(cache.needsRead("c1", recent)).toBe(false);
   const live = new LiveReconciler();
   const firstSnapshot = historyOf(decision("polled"), decision("raised-just-now"));
   expect(live.observe(true, firstSnapshot)).toBe(true);
   cache.invalidate("c1");
-  expect(cache.needsRead("c1", 1)).toBe(true);
+  expect(cache.needsRead("c1", recent)).toBe(true);
   // Streaming text and ordinary native tool completions do not refresh the workspace; decisions and native status changes do.
   const streaming = historyOf(...firstSnapshot.items, { ...said("a1", "…"), role: "assistant" as const, status: "in_progress" as const });
   expect(live.observe(true, streaming)).toBe(false);
@@ -245,7 +232,7 @@ it("reports a failed reconciling read as incomplete, not as current", async () =
   expect(failedRead).toMatchObject({ historyGaps: ["c1"], superseded: ["c1"] });
   expect(told(failedRead, cache)).toEqual({ kind: "waiting", count: 1, coverage: "incomplete" });
   // Still superseded, so the next read retries it.
-  expect(cache.needsRead("c1", 2)).toBe(true);
+  expect(cache.needsRead("c1", recent + 1)).toBe(true);
 });
 
 it("never publishes a catalog read that began before the owner's change as current", async () => {
@@ -357,11 +344,11 @@ it("uses native catalog actions without rereading history at the same timestamp 
   const api = fixture();
   const cache = new HistoryCache();
   const saved: ConversationHistory = { status: "idle", items: [], artifacts: [] };
-  cache.commit("c1", cache.begin(), 1, saved);
+  cache.commit("c1", cache.begin(), recent, saved);
   let action = decision("first");
   let reads = 0;
   const request = (async (path: string) => {
-    if (path === "/api/managed-conversations") return { conversations: [{ id: "c1", employee: { id: "e1" }, lastActiveAt: 1,
+    if (path === "/api/managed-conversations") return { conversations: [{ id: "c1", employee: { id: "e1" }, lastActiveAt: recent,
       status: "idle", ownerActions: { approvals: [], requests: [action] } }] };
     if (path.includes("managed-conversations/")) { reads++; return saved; }
     return (api.request as Parameters<typeof readWorkspace>[0])(path);
@@ -378,7 +365,7 @@ it("uses native catalog actions without rereading history at the same timestamp 
 });
 
 it("scopes owner acknowledgement and React row identity to the native conversation, turn and call", () => {
-  const waiting: ConversationHistory = { status: "idle", artifacts: [], items: [decision("same"), { ...decision("same"), id: "same-2", turn_id: "t2" }] };
+  const waiting: ConversationHistory = { status: "idle", artifacts: [], items: [decision("same"), { ...decision("same"), id: "same-2", turn_id: "t2", arguments: { ...question, title: "Approve the second order?" } }] };
   const state = { catalog: "confirmed" as const, historyGaps: [], superseded: [], conversations, employees: [
     { id: "e1", state: "active" }, { id: "e2", state: "active" },
   ] as never[], histories: { c1: { history: waiting }, c2: { history: { ...waiting, items: waiting.items.slice(0, 1) } } } };
@@ -428,7 +415,7 @@ it("shows routines before the owner catalog and reads only invalidated or reques
   });
   await schedules.promise;
   catalog.resolve({ conversations: Array.from({ length: 292 }, (_, n) => ({
-    id: "c" + n, employee: { id: n < 4 ? "e1" : "e2" }, lastActiveAt: 1,
+    id: "c" + n, employee: { id: n < 4 ? "e1" : "e2" }, lastActiveAt: recent,
     ownerActions: { approvals: [], requests: n === 1 ? [decision("open")] : [] },
   })) });
   const first = await pending;
@@ -446,4 +433,32 @@ it("shows routines before the owner catalog and reads only invalidated or reques
     employeeId: "e1", signal: new AbortController().signal, publish: () => {},
   });
   expect(reads).toEqual(["c7", "c0", "c1", "c2", "c3"]);
+});
+
+it("shows a question asked again by later runs once, reminds every 3 hours and scraps it after 12, with no model run", () => {
+  const hour = 3600;
+  const now = 1_800_000_000 * 1000;
+  const ask = (id: string, title: string) => ({ ...decision(id), arguments: { title, questions: [{ id: "q", prompt: "Which day?" }] } });
+  const conversation = (id: string, employee: string, ago: number) => ({ id, employee: { id: employee }, kind: "work", status: "idle", lastActiveAt: now / 1000 - ago * hour });
+  const state = {
+    catalog: "confirmed" as const, historyGaps: [], superseded: [], employees: [{ id: "luna", state: "active" }, { id: "mia", state: "active" }],
+    conversations: [conversation("old", "luna", 7), conversation("new", "luna", 1), conversation("other", "mia", 2), conversation("stale", "mia", 13)],
+    histories: {
+      old: { history: { status: "idle", artifacts: [], items: [ask("a", "Second opener")] } },
+      new: { history: { status: "idle", artifacts: [], items: [ask("b", "  second OPENER! ")] } },
+      other: { history: { status: "idle", artifacts: [], items: [ask("c", "Second opener")] } },
+      stale: { history: { status: "idle", artifacts: [], items: [ask("d", "Milk order")] } },
+    },
+  } as unknown as Parameters<typeof deriveDecisions>[0];
+  const { actionable } = deriveDecisions(state, new Set(), {}, now);
+  // One card per employee and question: the newest copy, which keeps when it was first asked. Mia's 13-hour-old question is gone.
+  expect(actionable.map(p => [p.conversationId, p.kind === "prompt" ? [p.copies, p.askedAt] : []])).toEqual([
+    ["new", [2, now / 1000 - 7 * hour]], ["other", [1, now / 1000 - 2 * hour]]]);
+  expect(questionReminders(now / 1000 - 7 * hour, now)).toBe(2);
+  expect(questionReminders(now / 1000 - 2 * hour, now)).toBe(0);
+  expect(questionReminders(undefined, now)).toBe(0);
+  // Once the owner settles it, copies asked before then stop waiting; a later ask is new.
+  const settled = { [questionKey("luna", ask("x", "Second opener").arguments)]: now - 0.5 * hour * 1000 };
+  expect(deriveDecisions(state, new Set(), settled, now).actionable.map(p => p.conversationId)).toEqual(["other"]);
+  expect(questionKey("luna", { title: "Second opener!" })).toBe(questionKey("luna", { title: "second   opener" }));
 });

@@ -14,12 +14,12 @@ import { Maximize2, Minimize2 } from "lucide-react";
 import { HostedComputerWorkspace, useDelegatedComputerView } from "./hosted-computer";
 import { RoutineDetail, Work } from "./work";
 import { Profile, Team, employeeActivity } from "./team";
-import { WorkspaceProvider, useAccount, useWorkspace, type Account } from "./workspace-data";
+import { WorkspaceProvider, pendingTitle, questionKey, questionReminders, useAccount, useWorkspace, type Account, type PendingItem } from "./workspace-data";
 import { ThreadListPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { clearUnconfirmedConversationInputs, conversationEndpoint } from "./managed-conversation-adapter";
 import { ConversationRuntimeProvider, useConversationRuntime, useManagedConversationView } from "./conversation-runtime";
 import { workspaceEndpoints, type ConversationSummary, type GoogleConnectionSummary, type InstagramConnectionSummary } from "../application/workspace-contract";
-import { Ambient, EmployeeMark, NavContext, hashToView, useNav, viewToHash, type Nav, type Panel, type View } from "./ui";
+import { Ambient, EmployeeMark, NavContext, hashToView, useNav, viewToHash, type Nav, type Panel, type ToastAction, type View } from "./ui";
 import { CommandPalette, type PaletteCommand } from "./assistant-ui/elements/command-palette";
 import { ThreadList, ThreadListItem, ThreadListNew } from "./assistant-ui/elements/thread-list.aui";
 
@@ -162,6 +162,33 @@ function ConversationList() {
   </>}/>;
 }
 
+const remindedKey = "aicafe.question-reminders";
+
+/** The app's own reminder for an unanswered owner question: every 3 hours while the app is open, each reminder once
+ * on this device, with no model run. Answering it, or 12 hours passing, takes it off "Needs you" (docs/owner-requests.md). */
+function useQuestionReminders(pending: PendingItem[], employees: { id: string; name: string }[], toast: Nav["toast"], go: Nav["go"]) {
+  const [clock, setClock] = useState(() => Date.now());
+  useEffect(() => { const tick = setInterval(() => setClock(Date.now()), 60_000); return () => clearInterval(tick); }, []);
+  useEffect(() => {
+    let reminded: Record<string, number> = {};
+    try { reminded = JSON.parse(localStorage.getItem(remindedKey) ?? "{}") as Record<string, number>; } catch { /* convenience only */ }
+    for (const item of pending) {
+      if (item.kind !== "prompt" || item.askedAt === undefined) continue;
+      const due = questionReminders(item.askedAt, clock);
+      const key = questionKey(item.employeeId, item.call.arguments) + "\n" + item.askedAt;
+      if (!due || (reminded[key] ?? 0) >= due) continue;
+      reminded[key] = due;
+      try { localStorage.setItem(remindedKey, JSON.stringify(Object.fromEntries(Object.entries(reminded).slice(-200)))); } catch { /* convenience only */ }
+      const name = employees.find(e => e.id === item.employeeId)?.name ?? "Your employee";
+      toast(`Reminder: ${name} is still waiting for your answer: ${pendingTitle(item)}`,
+        { label: "Answer", run: () => go({ name: "thread", id: item.conversationId }) });
+      return; // One notice at a time; the next one shows on a later minute.
+    }
+  }, [pending, employees, toast, go, clock]);
+}
+
+type ToastMessage = { id: number; text: string; action?: ToastAction };
+
 function Shell({ themeState }: { themeState: ReturnType<typeof useTheme> }) {
   const account = useAccount();
   const [view, setView] = useState<View>(() => typeof location === "undefined" ? { name: "home" } : hashToView(location.hash));
@@ -170,11 +197,11 @@ function Shell({ themeState }: { themeState: ReturnType<typeof useTheme> }) {
   const [collapsed, setCollapsed] = useState(false);
   const [settings, setSettings] = useState(false);
   const [search, setSearch] = useState(false);
-  const [toastMessage, setToast] = useState<{ id: number; text: string } | null>(null);
+  const [toastMessage, setToast] = useState<ToastMessage | null>(null);
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
   const family: AvatarFamily = account.preferences.avatarFamily ?? "pantry";
 
-  const toast = useCallback((message: string) => setToast((last) => ({ id: (last?.id ?? 0) + 1, text: message })), []);
+  const toast = useCallback((message: string, action?: ToastAction) => setToast((last) => ({ id: (last?.id ?? 0) + 1, text: message, action })), []);
   const go = useCallback((next: View) => {
     const hash = viewToHash(next);
     if (location.hash.slice(1) !== hash) history.pushState(null, "", "#" + hash);
@@ -214,12 +241,13 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
   collapsed: boolean; setCollapsed: Dispatch<SetStateAction<boolean>>;
   settings: boolean; setSettings: Dispatch<SetStateAction<boolean>>;
   search: boolean; setSearch: Dispatch<SetStateAction<boolean>>;
-  toastMessage: { id: number; text: string } | null; setToast: Dispatch<SetStateAction<{ id: number; text: string } | null>>;
+  toastMessage: ToastMessage | null; setToast: Dispatch<SetStateAction<ToastMessage | null>>;
   headerSlot: HTMLElement | null; setHeaderSlot: Dispatch<SetStateAction<HTMLElement | null>>;
 }) {
   const data = useWorkspace();
   const account = useAccount();
   const { view, go, panel, openPanel: setPanel, toast, family } = useNav();
+  useQuestionReminders(data.pending, data.employees, toast, go);
   const google = useExternalConnection("google", view.name === "connections");
   const instagram = useExternalConnection("instagram", view.name === "connections");
   // Keep the native Action alive when the settings dialog closes or reopens.
@@ -350,8 +378,9 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
         {settings && <Settings close={() => setSettings(false)} themeState={themeState} preferenceAction={preferenceAction} />}
         {search && <Search close={() => setSearch(false)} restoreFocus={() => (matchMedia("(max-width: 860px)").matches && !drawer ? menuTrigger.current : searchTrigger.current)?.focus()} />}
         {toastMessage && (
-          <Toast.Root key={toastMessage.id} className="toast" duration={2800} onOpenChange={(open) => { if (!open) setToast(null); }}>
+          <Toast.Root key={toastMessage.id} className="toast" duration={toastMessage.action ? 12_000 : 2800} onOpenChange={(open) => { if (!open) setToast(null); }}>
             <Toast.Description>{toastMessage.text}</Toast.Description>
+            {toastMessage.action && <Toast.Action className="link" altText={toastMessage.action.label} onClick={toastMessage.action.run}>{toastMessage.action.label}</Toast.Action>}
           </Toast.Root>
         )}
         <Toast.Viewport className="toast-viewport" label="Notifications" />

@@ -57,8 +57,6 @@ export type OwnerPrompt = NativeTraceItem & {
   name: OwnerRequestTool;
   call_id: string;
   arguments: Record<string, unknown>;
-  /** When the app recorded the question as asked (Unix seconds); Home re-raises it every 3 hours. */
-  asked_at?: number;
 };
 
 const words = z.string().trim().min(1);
@@ -184,29 +182,19 @@ export type ConversationHistory = {
   unsupportedActions?: number;
   /** Resource URIs discovered from the authorized native MCP tool catalog. */
   mcpApps?: Record<string,string>;
-  /** Owner questions the app closed without a model run: a repeat of one still open, or no answer within 12 hours. */
-  closedRequests?: string[];
   items: ConversationItem[];
   artifacts: ConversationArtifact[];
 };
 
 /** The single owner-request lifecycle (docs/owner-requests.md): a completed owner-request call
- * with no result stays open until the owner answers, or, in an owner chat, sends a new message.
- * The app closes a question that repeats one still open, or that had no answer within 12 hours. */
-export function openOwnerRequests(history: Pick<ConversationHistory, "items" | "kind" | "closedRequests">): OwnerPrompt[] {
+ * with no result stays open until the owner answers, or, in an owner chat, sends a new message. */
+export function openOwnerRequests(history: Pick<ConversationHistory, "items" | "kind">): OwnerPrompt[] {
   const open: OwnerPrompt[] = [];
   for (const item of history.items) {
     if (history.kind === "conversation" && ownerMessage(item)) open.length = 0;
-    else if (isOwnerRequest(item) && !history.closedRequests?.includes(item.call_id)) open.push(item);
+    else if (isOwnerRequest(item)) open.push(item);
   }
   return open;
-}
-
-/** How many times the app has re-raised an unanswered owner question: once every 3 hours after it was asked, three
- * times at most, since it closes at 12 hours (docs/owner-requests.md). No model run; Home shows it again. */
-export function questionReminders(askedAt: number | undefined, now = Date.now()) {
-  if (askedAt === undefined) return 0;
-  return Math.max(0, Math.min(3, Math.floor((now / 1000 - askedAt) / (3 * 60 * 60))));
 }
 
 /** Colleague deliveries are native user inputs with this envelope; they never come from the owner. */

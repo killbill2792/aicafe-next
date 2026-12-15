@@ -7,7 +7,6 @@ import { AccessError, requiredActions, type Workforce, type EvidenceDelivery } f
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { nativeToolResult, retiredPresentTool } from "./generative-ui";
 import { colleaguePrefix, openOwnerRequests, isOwnerRequest, workFindingTitle, ownerMessage, pendingPreview } from "./conversation-contract";
-import type { ConversationSummary } from "./workspace-contract";
 import type {
   ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
   ConversationMessage, ConversationTurn, NativeTraceItem, NativeExecutionError, OwnerPrompt,
@@ -160,8 +159,6 @@ function outgoingColleague(item:ConversationItem) {
     result?.messageId===args.requestId.toLowerCase()&&result.employeeId===args.employeeId.toLowerCase()?args:undefined;
 }
 type ReadColleagueReceipts=(outgoing:string[],incoming:string[])=>Promise<ColleagueReceipt[]>;
-/** What the app recorded about owner questions, by call ID (docs/owner-requests.md). */
-type ReadQuestionStates=(callIds:string[])=>Promise<{session_id:string;call_id:string;asked_at:Date;closed:boolean}[]>;
 export async function projectColleagueMessages(items:ConversationItem[],read:ReadColleagueReceipts) {
   const outgoing=items.flatMap(item=>{const args=outgoingColleague(item);return typeof args?.requestId==="string"?[args.requestId.toLowerCase()]:[];});
   const incoming=items.filter(item=>colleagueEnvelope(item)).map(item=>item.id);
@@ -230,6 +227,20 @@ async function emptyOwnerReadings(owner: Owner) {
   };
 }
 
+/** Context has a separate, employee-scoped native list. It can only ask
+ * whether an exact authorized session was conclusively empty. */
+export async function emptyOwnerQuestionCheck(owner: Owner, employeeId: string) {
+  const batch = await emptyOwnerReadings(owner);
+  return (session: AgentSession) => {
+    const meta = session.metadata;
+    if (meta.business_id !== owner.businessId || meta.employee_id !== employeeId
+      || meta.requester !== owner.userId || session.required_actions?.length
+      || (meta.kind !== "work" && meta.kind !== "conversation")) return false;
+    const key = batch.key(employeeId, session.id, meta.kind, session.status, session.last_active_at);
+    return !!key && batch.known.has(key);
+  };
+}
+
 async function ownerCatalog(workforce: Workforce, owner: Owner, signal: AbortSignal) {
   const batch = await emptyOwnerReadings(owner);
   const { scope, known, crypto } = batch;
@@ -254,7 +265,6 @@ async function ownerCatalog(workforce: Workforce, owner: Owner, signal: AbortSig
   });
   // Publish only after finishCatalog checked the owner and employee revisions.
   signal.throwIfAborted();
-  await followedUpQuestions(workforce, owner, conversations);
   if (crypto && (next.size !== known.size || next.size > reused)) {
     waitUntil((async () => {
       const value = crypto.encryptToken(JSON.stringify({ scope, entries: [...next].slice(0, 5000) }));
@@ -264,27 +274,6 @@ async function ownerCatalog(workforce: Workforce, owner: Owner, signal: AbortSig
   const response = json({ conversations });
   response.headers.set("Server-Timing", `history;desc="${reused} unchanged histories reused"`);
   return response;
-}
-
-/** Questions the app follows up (docs/owner-requests.md): a repeat of one still open and one with no answer within
- * 12 hours leave Home with no model run; the rest carry when they were asked, so Home can re-raise them every 3 hours.
- * One read of call IDs; no question words are stored. A failed read leaves the saved history's answer. */
-async function followedUpQuestions(workforce: Workforce, owner: Owner, conversations: ConversationSummary[]) {
-  const asked = conversations.flatMap(conversation => (conversation.ownerActions?.requests ?? [])
-    .flatMap(request => request.name === "prompt_user" ? [request.call_id] : []));
-  if (!asked.length) return;
-  const states = await workforce.store.ownerQuestionStates(owner.businessId, asked).catch(() => []);
-  if (!states.length) return;
-  const known = new Map(states.map(state => [state.session_id + "\n" + state.call_id, state]));
-  for (const conversation of conversations) {
-    const actions = conversation.ownerActions;
-    if (!actions?.requests) continue;
-    actions.requests = actions.requests.flatMap(request => {
-      const state = known.get(conversation.id + "\n" + request.call_id);
-      if (!state) return [request];
-      return state.closed ? [] : [{ ...request, asked_at: Math.floor(state.asked_at.getTime() / 1000) }];
-    });
-  }
 }
 
 /** Keep context collection bounded. The owner catalog must reach the owner-message
@@ -317,7 +306,7 @@ export async function openRequestsFromTail(workforce: Workforce, sessionId: stri
 
 export async function conversationHistory(
   workforce: Workforce, id: string, signal?: AbortSignal,
-  scope?: { readPeer: (id: string, signal?: AbortSignal) => Promise<AgentSession | undefined>; mcpApps?: (session:AgentSession)=>Promise<Record<string,string>>; colleagueReceipts?:ReadColleagueReceipts; questionStates?: ReadQuestionStates },
+  scope?: { readPeer: (id: string, signal?: AbortSignal) => Promise<AgentSession | undefined>; mcpApps?: (session:AgentSession)=>Promise<Record<string,string>>; colleagueReceipts?:ReadColleagueReceipts },
 ): Promise<ConversationHistory> {
   // The saved items do not depend on the session read. Start both together:
   // every reconnect waits on this snapshot, so each serial provider round trip
@@ -354,9 +343,7 @@ export async function conversationHistory(
   const agentsByTurn = new Map<string, string | null>();
   // Once the saved item boundary is known, read the
   // remaining independent parts together inside the same authorization fence.
-  // Questions still waiting in saved history that the app may have closed (docs/owner-requests.md).
-  const waiting = messages.flatMap(item => item.type === "function_call" && item.name === "prompt_user" && item.call_id && item.output === undefined ? [item.call_id] : []);
-  const [items, mcpApps, , , closedRequests] = await Promise.all([
+  const [items, mcpApps] = await Promise.all([
     scope?.colleagueReceipts ? projectColleagueMessages(messages, scope.colleagueReceipts) : messages,
     scope?.mcpApps && session.agent?.tools?.some(tool => tool.type === "mcp" && tool.server_label === "aicafe")
       && messages.some(item => item.type === "mcp_call" && item.server_label === "aicafe" && item.status === "completed" && !item.failed)
@@ -375,10 +362,6 @@ export async function conversationHistory(
         if (latestTurn && !delegations.length) break;
       }
     })(),
-    // A failed read only leaves the saved history's answer; it never interrupts the conversation.
-    scope?.questionStates && waiting.length
-      ? (async () => scope.questionStates!(waiting))().then(states => states.filter(state => state.session_id === id && state.closed).map(state => state.call_id), () => undefined)
-      : undefined,
   ]);
   // Keep the provider's items and relationships intact. The native UI
   // converter consumes the same shape during streaming and saved history.
@@ -417,7 +400,6 @@ export async function conversationHistory(
   const executionError = sessionError(session.error);
   const kind = session.metadata?.kind === "conversation" || session.metadata?.kind === "work" ? session.metadata.kind : undefined;
   return { status, activeTurnId, latestTurn, ...(kind ? { kind } : {}), ...(Object.keys(subagentTurns).length ? { subagentTurns } : {}), ...(mcpApps&&Object.keys(mcpApps).length?{mcpApps}:{}),
-    ...(closedRequests?.length ? { closedRequests } : {}),
     ...(session.environment.type === "openai_hosted" ? { environment: { type: "openai_hosted" as const, desktop: session.environment.desktop?.enabled === true } } : {}), ...(executionError ? { executionError } : {}), items, artifacts: files, ...requiredActions(session) };
 }
 
@@ -490,7 +472,6 @@ const streamLifetimeMs = 120_000;
 
 function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, id: string, request: Request) {
   const readColleagueReceipts:ReadColleagueReceipts=(outgoing,incoming)=>workforce.withEmployeeRead(owner,employeeId,(_employee,connection)=>workforce.store.colleagueReceipts(owner,employeeId,id,outgoing,incoming,connection));
-  const questionStates:ReadQuestionStates=callIds=>workforce.store.ownerQuestionStates(owner.businessId,callIds);
   const reader = new AbortController();
   const signal = AbortSignal.any([request.signal, reader.signal]);
   const encoder = new TextEncoder();
@@ -544,7 +525,7 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
         // Subscribe before reading persisted state. The provider does not replay deltas.
         const stream = await workforce.agents.subscribe(id, signal);
         const snapshot = await workforce.withEmployeeEvidence(owner, employeeId,
-          (employee, readPeer) => conversationHistory(workforce, id, signal, { readPeer, mcpApps: session=>workforce.nativeMcpApps(session,employee),colleagueReceipts:readColleagueReceipts,questionStates }),
+          (employee, readPeer) => conversationHistory(workforce, id, signal, { readPeer, mcpApps: session=>workforce.nativeMcpApps(session,employee),colleagueReceipts:readColleagueReceipts }),
           history => emit({ type: "aicafe.session.snapshot", history }));
         if (snapshot.status === "failed") return;
         const complete = new Set(snapshot.items.filter((item) => item.status !== "in_progress").map((item) => item.id));
@@ -621,7 +602,7 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
           if (event.type === "agent.session.idle") {
             // The durable snapshot includes completed files and input that had no live item ID.
             await workforce.withEmployeeEvidence(owner, employeeId,
-              (employee, readPeer) => conversationHistory(workforce, id, signal, { readPeer, mcpApps: session=>workforce.nativeMcpApps(session,employee),colleagueReceipts:readColleagueReceipts,questionStates }),
+              (employee, readPeer) => conversationHistory(workforce, id, signal, { readPeer, mcpApps: session=>workforce.nativeMcpApps(session,employee),colleagueReceipts:readColleagueReceipts }),
               history => emit({ type: "aicafe.session.snapshot", history }));
           }
           if (event.type === "agent.session.failed" || event.type === "error") break;
@@ -735,8 +716,7 @@ export async function managedConversationRequest(request: Request, path: string[
           const page = await workforce.agents.environmentFiles(session.environment.id, new URL(request.url).searchParams.get("page") ?? undefined, request.signal);
           return json({ files: page.data.map(file => ({ path: file.path, size: file.size_bytes })), next: page.next ?? undefined });
         }
-        if (!operation) return json(await conversationHistory(workforce, session.id, request.signal, { readPeer, mcpApps: native=>workforce.nativeMcpApps(native,employee), colleagueReceipts:(outgoing,incoming)=>workforce.withEmployeeRead(owner,employee.id,(_current,connection)=>workforce.store.colleagueReceipts(owner,employee.id,session.id,outgoing,incoming,connection)),
-          questionStates:callIds=>workforce.store.ownerQuestionStates(owner.businessId,callIds) }));
+        if (!operation) return json(await conversationHistory(workforce, session.id, request.signal, { readPeer, mcpApps: native=>workforce.nativeMcpApps(native,employee), colleagueReceipts:(outgoing,incoming)=>workforce.withEmployeeRead(owner,employee.id,(_current,connection)=>workforce.store.colleagueReceipts(owner,employee.id,session.id,outgoing,incoming,connection)) }));
         throw new AccessError(404, "Conversation unavailable.");
       }, request.signal);
     }
@@ -772,9 +752,6 @@ export async function managedConversationRequest(request: Request, path: string[
           && !history.items.some(item => pendingPreview(item, history.activeTurnId) && "call_id" in item && item.call_id === callId && item.turn_id === turnId))
         throw new AccessError(409, "This question is no longer waiting for an answer.");
       await workforce.submitToolResult(owner, employee.id, session.id, { callId, turnId, output: JSON.stringify(output) });
-      // The answer already reached the employee; the saved history shows it answered even if this record fails.
-      await (async () => workforce.store.answerOwnerQuestion(owner.businessId, session.id, callId))()
-        .catch(() => console.error("Owner question record not closed", { sessionId: session.id }));
       return new Response(null, { status: 202, headers: noCache });
     }
     if (request.method === "POST" && operation === "approvals") {
