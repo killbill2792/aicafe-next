@@ -166,7 +166,7 @@ function ConversationList() {
  * app is open, with no model run. Each reminder is claimed on the owner's account, so it shows once across devices.
  * Answering it, or 12 hours passing, takes it off "Needs you" (docs/owner-requests.md). */
 function useQuestionReminders(pending: PendingItem[], employees: { id: string; name: string }[],
-  remind: (item: Extract<PendingItem, { kind: "prompt" }>, count: number) => Promise<boolean>, toast: Nav["toast"], go: Nav["go"]) {
+  remind: (item: Extract<PendingItem, { kind: "prompt" }>, count: number) => Promise<boolean | undefined>, toast: Nav["toast"], go: Nav["go"]) {
   const [clock, setClock] = useState(() => Date.now());
   useEffect(() => { const tick = setInterval(() => setClock(Date.now()), 60_000); return () => clearInterval(tick); }, []);
   const claiming = useRef(new Set<string>());
@@ -178,6 +178,8 @@ function useQuestionReminders(pending: PendingItem[], employees: { id: string; n
       if (!due || (item.reminded ?? 0) >= due || claiming.current.has(claim)) continue;
       claiming.current.add(claim);
       void remind(item, due).then(shown => {
+        // Not confirmed (offline, a failed request): let a later minute try again.
+        if (shown === undefined) claiming.current.delete(claim);
         if (!shown) return;
         const name = employees.find(e => e.id === item.employeeId)?.name ?? "Your employee";
         toast(`Reminder: ${name} is still waiting for your answer: ${pendingTitle(item)}`,

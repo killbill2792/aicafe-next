@@ -21538,7 +21538,7 @@
       "evidence": [
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "On disposable PostgreSQL: a later catalog never moves the ask time; each reminder is claimed once per account; answering settles for every device and stops reminders; an answer before any catalog is still recorded; another owner sees nothing; widget reads exclude question rows; closed records go after a week while an open one keeps its time."
+          "observation": "On disposable PostgreSQL: a later catalog never moves the ask time; each reminder is claimed once per account across every copy of the question, and two devices claiming at once get it once; answering any copy settles the question for every device and stops reminders on every copy asked before then, while a later ask gets its own reminders; an answer before any catalog is still recorded; another owner sees nothing; widget reads exclude question rows; closed records go after a week while an open one keeps its time."
         },
         {
           "path": "src/application/conversations.test.ts",
@@ -21583,12 +21583,12 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "16e5ee58fea28bf11fe67042b44fd0854406d93886169eba841f74b857fa2047",
-          "after": "18dca789f45c22a68739a964a02cc629a4df9d90ce485229edb479878de090a2"
+          "after": "1db9f37d3c0c26217ddb644c59408db23c17ceaa1eddae6e5d1642e934eebe3b"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "cd7510360ef74e7bda240d89ae3590c7b4cb78b8c45edf495ac02051a4b205bb",
-          "after": "268a44fc4f391cbcc571d28be13a91fb68019011ebbbb01a12f2afb4f4930680"
+          "after": "062cf356050047e125f380990646400fc3f7273454fb59ece828870ae7ea63f4"
         },
         {
           "id": "artifact:src/presentation/workspace-data.test.ts",
@@ -21598,12 +21598,12 @@
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": "d993520924172b05d2b100aa79e79061bb6181a62b3ad906e16a50639bfb9ce6",
-          "after": "adc03e0dd1b3e8467b5c0fc89817c12f4dcf90bb92d631d530b8a144521876c8"
+          "after": "843670dc06a6174d3215b2062c249611e66a15a639a0688ef2eca0c71d60cc19"
         },
         {
           "id": "artifact:src/presentation/workspace.tsx",
           "before": "49a8b4b8a4f9b859e56e19b4df6bede5af2076345bf9b639bd38f3472bdca121",
-          "after": "c36104b7bb46d08f79abc34ae2765f5569a64d06878e3262d8cb1f423059c1fb"
+          "after": "1d862a6d494dac64238ec2f565e08b171d51ad8bfc51548f8531d76fccd14cd6"
         },
         {
           "id": "cross-block-use:application->src/business/workforce-store.ts",
@@ -21618,7 +21618,7 @@
         {
           "id": "native-capability-candidate:src/presentation/workspace.tsx",
           "before": "bd0658d11f55fc5d1689f6553def9089fb809c206a347bb515b9f389224f15a6",
-          "after": "b15b9875ebe5be6ea1aad68954009a92d43b15e7f65df678b2d1ee98a009b080"
+          "after": "9a51dc13ed9f4a9355720370c85ae76a2780913c5a66a926f4316cd92551ef68"
         },
         {
           "id": "public-interface:src/application/conversation-contract.ts",
@@ -21628,17 +21628,17 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "5e31decad716b2e9e6e3ef9348e209f27ae15ab3b5a44ac4c25c8bd10996031d",
-          "after": "3e38643fc4875b1367e7a989082bfc5b801b27c2e2c7f63b7da35f803994c0c1"
+          "after": "e96801d3a7ad9dd8981912bfac394097a155c019e29e471a73988e9e9ff7b5af"
         },
         {
           "id": "public-interface:src/presentation/workspace.tsx",
           "before": "94081d5e25955b4b1727a66b77292223a7d5ded257d84a23a366de437e65debf",
-          "after": "bdf1e3dfbfe89eb99ed702a9d768738f54ee476e278603c5de93cf8eeaeb9dad"
+          "after": "5339cfc5aa8a045d344cffced8611e956bb5cd0a55042411d0494a87e9ff3085"
         },
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "ba91ec59680b60f3ea0079cc52d751fe593eaa34d402998c7e8758005be4b421",
-          "after": "99a3472557872843f0011de7297e1fcf0381a7db9575a4cdf5bd271c62836142"
+          "after": "03c226ddaa8dcc93fe163cb7844573a7edd79bb1cd3521fe8215d06633c1071d"
         },
         {
           "id": "transport:src/presentation/workspace-data.tsx",

@@ -285,13 +285,31 @@ export class WorkforceStore {
       [owner.businessId, owner.userId, employeeId, sessionId, callId, key, now]);
   }
 
-  /** Records that the owner was reminded `count` times. Only the first device to claim a reminder gets true. */
+  /** Claims the `count`th reminder of a question for the whole account. A reminder belongs to the question, not to one
+   * copy: it is refused when any copy of the same question was settled after this copy was asked, or when any open
+   * copy asked since the last settlement already had this reminder. Claims of one question are serialized, so only the
+   * first device to claim a reminder gets true. Runs inside the caller's transaction. */
   async remindOwnerQuestion(owner: Owner, employeeId: string, sessionId: string, callId: string, count: number,
     connection: WorkforceConnection) {
+    const target = (await connection.query<{ key: string; asked: string }>(
+      `select interaction#>>'{payload,key}' as key, interaction#>>'{payload,askedAt}' as asked from aicafe_workforce.widget_interactions
+       where business_id=$1 and owner_id=$2 and employee_id=$3 and session_id=$4 and tool_call_id='question:'||$5`,
+      [owner.businessId, owner.userId, employeeId, sessionId, callId])).rows[0];
+    if (!target?.key || target.asked == null) return false;
+    await connection.query("select pg_advisory_xact_lock(hashtextextended($1::text,0))", ["owner-question\n" + owner.businessId + "\n" + owner.userId + "\n" + target.key]);
+    const { rows: [question] } = await connection.query<{ settled: string | null; reminded: number }>(
+      `with copies as (select (interaction#>>'{payload,askedAt}')::float8 as asked, (interaction#>>'{payload,settledAt}')::float8 as settled,
+         coalesce((interaction#>>'{payload,reminders}')::int,0) as reminders from aicafe_workforce.widget_interactions
+         where business_id=$1 and owner_id=$2 and tool_call_id like 'question:%' and interaction#>>'{payload,key}'=$3),
+       last as (select max(settled) as settled from copies)
+       select (select settled from last) as settled,
+         coalesce((select max(reminders) from copies where settled is null and asked >= coalesce((select settled from last),0)),0)::int as reminded`,
+      [owner.businessId, owner.userId, target.key]);
+    if (question.settled != null && Number(question.settled) > Number(target.asked)) return false;
+    if (question.reminded >= count) return false;
     return (await connection.query(
       `update aicafe_workforce.widget_interactions set interaction=jsonb_set(interaction,'{payload,reminders}',to_jsonb($6::int)),updated_at=now()
-       where business_id=$1 and owner_id=$2 and employee_id=$3 and session_id=$4 and tool_call_id='question:'||$5
-       and interaction#>>'{payload,settledAt}' is null and coalesce((interaction#>>'{payload,reminders}')::int,0) < $6 returning 1`,
+       where business_id=$1 and owner_id=$2 and employee_id=$3 and session_id=$4 and tool_call_id='question:'||$5 returning 1`,
       [owner.businessId, owner.userId, employeeId, sessionId, callId, count])).rowCount === 1;
   }
 

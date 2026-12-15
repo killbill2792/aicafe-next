@@ -2961,9 +2961,20 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await run(c => store.remindOwnerQuestion(owner, employee, "sess_q2", "call_2", 1, c))).toBe(true);
     expect(await run(c => store.remindOwnerQuestion(owner, employee, "sess_q2", "call_2", 1, c))).toBe(false);
     expect(await run(c => store.remindOwnerQuestion(owner, employee, "sess_q2", "call_2", 2, c))).toBe(true);
-    // Answering settles it for every device; a settled question is never reminded.
+    // A reminder belongs to the question, not one copy: another device holding a different copy can't claim it again.
+    expect(await run(c => store.remindOwnerQuestion(owner, employee, "sess_q1", "call_1", 2, c))).toBe(false);
+    // Two devices claiming the same reminder at once: only one gets it.
+    expect((await Promise.all([3, 3].map((n, i) => run(c => store.remindOwnerQuestion(owner, employee, i ? "sess_q1" : "sess_q2", i ? "call_1" : "call_2", n, c)))))
+      .filter(Boolean)).toHaveLength(1);
+    await admin.query("update aicafe_workforce.widget_interactions set interaction=jsonb_set(interaction,'{payload,reminders}','2') where tool_call_id in ('question:call_1','question:call_2')");
+    // Answering any copy settles the question for every device: no copy asked before then is reminded.
     await run(c => store.settleOwnerQuestion(owner, employee, "sess_q2", "call_2", "k", 20_000, c));
     expect(await run(c => store.remindOwnerQuestion(owner, employee, "sess_q2", "call_2", 3, c))).toBe(false);
+    expect(await run(c => store.remindOwnerQuestion(owner, employee, "sess_q1", "call_1", 3, c))).toBe(false);
+    // The same question asked after the answer is a new ask with its own reminders.
+    await run(c => store.ownerQuestions(owner, [{ employeeId: employee, sessionId: "sess_q4", callId: "call_4", key: "k" }], 40_000, c));
+    expect(await run(c => store.remindOwnerQuestion(owner, employee, "sess_q4", "call_4", 1, c))).toBe(true);
+    await admin.query("delete from aicafe_workforce.widget_interactions where tool_call_id='question:call_4'");
     const after = await run(c => store.ownerQuestions(owner, [open[0]], 30_000, c));
     expect(after.find(r => r.callId === "call_2")).toMatchObject({ askedAt: 1_000, settledAt: 20_000, reminders: 2, key: "k" });
     // An answer to a question no catalog listed yet is still recorded.

@@ -740,14 +740,17 @@ function useWorkspaceState(account: Account) {
     invalidate(conversationId);
   }, [decisions, invalidate, fetchAuthorized, state.catalog, state.conversations]);
 
-  /** Claims the `count`th reminder of a question for the owner's account. Only the first device to claim it shows it. */
+  /** Claims the `count`th reminder of a question for the owner's account. Only the first device to claim it shows it.
+   * True: claimed here; false: the account refused it (already shown or settled); undefined: not confirmed, try again. */
   const remind = useCallback(async (item: Extract<PendingItem, { kind: "prompt" }>, count: number) => {
     const toolCallId = "question:" + item.call.call_id;
     const response = await fetchAuthorized(conversationEndpoint(item.conversationId) + "/widget-interactions", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ toolCallId, interaction: { type: "action", occurredAt: Date.now(), payload: { type: "questionReminded", reminders: count } } }),
     }).catch(() => null);
-    return !!response?.ok && !!(await response.json().catch(() => null) as { reminded?: boolean } | null)?.reminded;
+    if (!response?.ok) return undefined;
+    const claimed = (await response.json().catch(() => null) as { reminded?: unknown } | null)?.reminded;
+    return typeof claimed === "boolean" ? claimed : undefined;
   }, [fetchAuthorized]);
 
   const creating = useRef(new Map<string, string>());
