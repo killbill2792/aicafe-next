@@ -21670,21 +21670,26 @@
         {
           "name": "OpenAI Agents API webhooks agent.session.action_required and agent.session.idle, checked 2026-12-15",
           "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/webhooks.md",
-          "result": "Used, on the existing handler: the session's own required_actions name the questions just asked; reconcileRoutineAction already reads the session, idle reads it once more."
+          "result": "Used on the existing action-required and idle handlers. Read native saved items with ascending pagination after the last committed cursor, then revalidate the session before recording under the existing employee mutation lock. Native IDs are opaque, so compare the starting cursor for equality and retry stale reads. The current session is rechecked for newly discovered catalog calls; known calls require no extra provider read."
         },
         {
           "name": "Existing aicafe_workforce.widget_interactions question records (#143), work_requests receipts and staff_messages",
           "reference": "https://www.postgresql.org/docs/current/functions-json.html",
-          "result": "Used: the shared state is read from them; no migration, table, route or provider call is added."
+          "result": "Used: shared state and checkpoint stay in existing widget_interactions, work_requests and staff_messages; no migration, new table, route, queue, poller, or inference call. The existing account question admission lock now also orders archive/delete cleanup and settlement."
+        },
+        {
+          "name": "OpenAI Agents API saved events and items, checked 2026-12-15",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/events",
+          "result": "Used: saved items are native history. Advance their native pagination checkpoint atomically with question records; late function outputs close existing questions without submitting a tool result. Idle denotes readiness, not turn success. No parallel conversation history store."
         }
       ],
-      "ownership": "The server decides holds in the existing message_coworker admission transaction, the existing required-action handler and the existing lifecycle webhook, scoped to business and owner under withEmployeeRead and the per-owner advisory lock. Presentation only leaves held questions out. Questions, answers and history stay native.",
-      "replacementImpact": "Retires the working-context scan of up to 40 sessions through OpenAI (openOwnerQuestions, emptyOwnerQuestionCheck) for one database read. Adds one session read per idle webhook and a newest-first read of saved items back to the first question already recorded (or the owner's latest message in their own chat), since async prompt_user calls are not required actions. Held questions and messages start no model run; self-scheduled checks keep the existing reply_check refusal, and independent scheduled_work is not second-guessed.",
+      "ownership": "Existing question admission uses normalized questionKey from #143, business/owner/employee scope and the existing per-owner lock, not employee-wide blanket suppression. Archive/delete cleanup uses that lock; native webhook history is read outside the employee mutation lock, then verified and committed through the existing mutation/authority boundary. Presentation only filters held duplicates. Native OpenAI remains the conversation and result authority.",
+      "replacementImpact": "Retires openOwnerQuestions and emptyOwnerQuestionCheck (up to 40 OpenAI sessions per new session) for existing account records. Native idle/history and required-action reconciliation reuse one checkpoint per session; no history rescan on normal cursor advancement. A delayed reader cannot regress the checkpoint; fresh native session readback fences archive/delete. Catalog validates new sessions only on first record admission. Identical normalized questions can be held without a model call, while different questions remain available. Paraphrases are not deterministically equivalent; working context discourages repeated wording changes. Held duplicates are not independent waits. Existing reply_check refusal and independent scheduled_work stay intact.",
       "authorization": "The owner's Dec 15 request: build the staff \"nothing has changed\" rule for owner questions and colleague chasing, test it, and keep app reminders without AI.",
       "evidence": [
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "Dec 14 replay on disposable PostgreSQL: Luna's and Maya's first questions are shown (another employee's question may be a different decision); each one's reworded repeats are held, never reminded and absent from the owner's cards; the owner's own chat is never held and never counts as a wait; an archived conversation's question stops holding; the catalog seeing a repeat first holds it too; after the owner answers, the next question is shown and a further one held; after 12 hours a new ask is shown; staff texts with no reply are waits and a reply is a change; another account shares nothing. Through Workforce: once both employees wait on the owner, a second message marked new information is held with no receipt or delivery and the colleague's context lists the open question; the owner's answer lets one more through; questions reported in required_actions are recorded, the repeat held, with nothing sent back."
+          "observation": "Regression coverage added (final execution pending): same normalized question held, distinct permit decision from the same employee visible, catalog-first and webhook-first recording, chat exemption, archive cleanup, 12-hour expiry, owner/staff response, owner isolation, colleague hold, native result late after prior checkpoint, overlapping readers with opaque cursor equality and stale webhook retry, archive during history collection, rejected stale catalog admission, and no additional model input in the fixture. Exact architecture inventory for code/test head 7151a9f was emitted by Actions deterministic job 152779440849; this ledger records those actual hashes. That run stopped at the previously stale ledger, before test execution; require exact final-head CI."
         },
         {
           "path": "src/presentation/workspace-data.test.ts",
@@ -21699,12 +21704,12 @@
         {
           "id": "architecture-proposal:docs/owner-requests.md",
           "before": "c723d4780a499bdb8e265aab264b1a2e2685263eea07b479665fc3ce225a9cf4",
-          "after": "add85707c33d115d764e663c0e32ab8bdb0c5c50527a651158d784cf0fcadd36"
+          "after": "b870bbd841eacce998a073d466182740de0184e566b52d418e8c56bf16412748"
         },
         {
           "id": "artifact:docs/owner-requests.md",
           "before": "c723d4780a499bdb8e265aab264b1a2e2685263eea07b479665fc3ce225a9cf4",
-          "after": "add85707c33d115d764e663c0e32ab8bdb0c5c50527a651158d784cf0fcadd36"
+          "after": "b870bbd841eacce998a073d466182740de0184e566b52d418e8c56bf16412748"
         },
         {
           "id": "artifact:lib/luna/workforce/native-skills.test.ts",
@@ -21739,17 +21744,17 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "9733146bc66c597bb24ffafb01edd778a6930c9b6f490e16fba8538a07677c85",
-          "after": "34cf648219ff9be9da9d7f0653bee83b86131ad321283750a80b515d2d9abbdd"
+          "after": "f47587ac0d7197535a63be0cfbf17bd905da23e07563fa0420c578d42e806c46"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "67522cb7fd3c63ee00a4258921b3ee8e48547377932479bf224b8a1763e5d074",
-          "after": "6757f9cd0445633be5f701b6e743ee0e8e589840e2d5392cf3ea82cac92e14d8"
+          "after": "878616ec38d5f089160c703a5a68eee33d32db11f0919b7a92ae327f36f5ccec"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "807950676f3d072932c6c4f76856230ff18b914c6ebeb68a5fd78a93ac945b8e",
-          "after": "44fda271171bee1303b6a2c1ad2156b459e40e44363423caf13fadc1c369d367"
+          "after": "3fa51ea37a21f13210280369d76cf640fa62c5ec7eb13ba7ce79f5f9392a749c"
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
@@ -21799,7 +21804,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "b1aa28c6447358333811fd47910b8ff8b202f5c03c7cad7487770c97729de359",
-          "after": "4960ffc9b4962eea841d2a71cc2ee803f754b617800bb81f26ad392101e2b6cb"
+          "after": "ee1cf1eb27191830e67499cea6b0e0950b5d68f8d37615277d428e435bae7547"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
@@ -21809,7 +21814,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "760d3509016dbd04318fa970b8f8c73a50c0f5c3897e012eae68f73a133ec2a3",
-          "after": "f36c03b3caba71cffb27bfcb59137da719d190b23c82a86bc0d0d79912bb2c7d"
+          "after": "853d3330f2f4088846a5af2204b74cd32ce9c53c64921bf8f4ff53dc4baf1d5b"
         }
       ]
     }
