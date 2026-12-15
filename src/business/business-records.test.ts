@@ -2944,6 +2944,39 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await waiting()).toEqual([]);
   });
 
+  it("keeps the owner's question follow-up on the account, apart from widget state, for every device", async () => {
+    const employee = "57575757-1111-4111-8111-000000000001";
+    await store.lock(employee, connection =>
+      store.reserve(connection, owner, employee, { name: "Questioner", role: "Tester", objectives: "Ask once", autonomous: true }, "grant-" + employee));
+    const other = { businessId, userId: otherOwner };
+    const run = <T,>(task: (connection: Parameters<Parameters<typeof store.withConnection>[0]>[0]) => Promise<T>) =>
+      store.withConnection(connection => store.transaction(connection, () => task(connection)));
+    const open = [{ employeeId: employee, sessionId: "sess_q1", callId: "call_1", key: "k" }, { employeeId: employee, sessionId: "sess_q2", callId: "call_2", key: "k" }];
+    const first = await run(c => store.ownerQuestions(owner, open, 1_000, c));
+    expect(first.map(r => [r.conversationId, r.callId, r.askedAt, r.reminders, r.settledAt])).toEqual(expect.arrayContaining([
+      ["sess_q1", "call_1", 1_000, 0, undefined], ["sess_q2", "call_2", 1_000, 0, undefined]]));
+    // A later catalog, from any device, never moves when a question was first asked.
+    expect((await run(c => store.ownerQuestions(owner, open, 9_000, c))).map(r => r.askedAt)).toEqual([1_000, 1_000]);
+    // Each reminder is claimed once for the account.
+    expect(await run(c => store.remindOwnerQuestion(owner, employee, "sess_q2", "call_2", 1, c))).toBe(true);
+    expect(await run(c => store.remindOwnerQuestion(owner, employee, "sess_q2", "call_2", 1, c))).toBe(false);
+    expect(await run(c => store.remindOwnerQuestion(owner, employee, "sess_q2", "call_2", 2, c))).toBe(true);
+    // Answering settles it for every device; a settled question is never reminded.
+    await run(c => store.settleOwnerQuestion(owner, employee, "sess_q2", "call_2", "k", 20_000, c));
+    expect(await run(c => store.remindOwnerQuestion(owner, employee, "sess_q2", "call_2", 3, c))).toBe(false);
+    const after = await run(c => store.ownerQuestions(owner, [open[0]], 30_000, c));
+    expect(after.find(r => r.callId === "call_2")).toMatchObject({ askedAt: 1_000, settledAt: 20_000, reminders: 2, key: "k" });
+    // An answer to a question no catalog listed yet is still recorded.
+    await run(c => store.settleOwnerQuestion(owner, employee, "sess_q3", "call_3", "k", 25_000, c));
+    expect((await run(c => store.ownerQuestions(owner, [], 30_000, c))).find(r => r.callId === "call_3")).toMatchObject({ askedAt: 25_000, settledAt: 25_000 });
+    // Another owner sees none of it, and a conversation's widget state never includes it.
+    expect(await run(c => store.ownerQuestions(other, [], 30_000, c))).toEqual([]);
+    expect(await run(c => store.widgetInteractions(owner, employee, "sess_q2", c))).toEqual([]);
+    // Records of closed questions go after a week; an open one keeps its time however old.
+    await admin.query("update aicafe_workforce.widget_interactions set updated_at=now()-interval '8 days' where tool_call_id like 'question:%'");
+    expect((await run(c => store.ownerQuestions(owner, [open[0]], 99_000, c))).map(r => [r.callId, r.askedAt])).toEqual([["call_1", 1_000]]);
+  });
+
   it("changes an employee's authority version when its authority changes, not when its work session renews", async () => {
     const id = "abcd1234-abcd-4234-8234-abcd12345678";
     await store.lock(id, async (connection) => {

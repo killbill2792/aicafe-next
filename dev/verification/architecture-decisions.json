@@ -21505,6 +21505,152 @@
           "after": "94081d5e25955b4b1727a66b77292223a7d5ded257d84a23a366de437e65debf"
         }
       ]
+    },
+    {
+      "id": "question-follow-up-on-account-dec15",
+      "title": "Owner question follow-up kept on the owner's account (existing per-tool-call interaction record) instead of each device",
+      "owner": "application",
+      "necessity": "After #141 the ask time, settled answers and shown reminders lived in each browser's storage, so a phone and a laptop disagreed and an answer on one device left copies on another. The owner asked on Dec 15 that hiding be based on the account, not the device, and that reminders stay in-app notifications rather than phone or email alerts.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "business-auth-data-storage-sync"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Agents API session items, openai 7.71.0 checked 2026-12-15",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/events.md",
+          "result": "Rejected as the clock: items carry no creation time, and turns would cost one more provider read per conversation on every catalog. The question itself, its answer and its history stay native."
+        },
+        {
+          "name": "Existing aicafe_workforce.widget_interactions (owner, employee, session, tool call) record",
+          "reference": "https://www.postgresql.org/docs/current/functions-json.html",
+          "result": "Used: one row per question under `question:<call id>`; no migration, no new table, route or provider call. Widget reads exclude these rows."
+        },
+        {
+          "name": "OpenAI Agents API webhooks (agent.session.action_required) as the place to record an ask, checked 2026-12-15",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/webhooks.md",
+          "result": "Not used for the clock: the existing owner catalog already lists every open question, so it records first sightings and returns the records; the tool-results route settles; the reminder claim reuses the widget-interactions POST. No new endpoint or webhook handler."
+        }
+      ],
+      "ownership": "The server records when a question was first listed, when it was settled and how many reminders were claimed, scoped to business and owner. Presentation derives grouping, reminders and scrapping from those records; the native session keeps questions, answers and history.",
+      "replacementImpact": "Removes the browser-storage copies of ask times, settled questions and shown reminders. Adds one short owner-scoped database transaction per catalog read and none to OpenAI; no model runs, context or tokens.",
+      "authorization": "The owner's Dec 15 request: hiding questions based on account, not device; notifications as in-app notifications, not phone or email.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "On disposable PostgreSQL: a later catalog never moves the ask time; each reminder is claimed once per account; answering settles for every device and stops reminders; an answer before any catalog is still recorded; another owner sees nothing; widget reads exclude question rows; closed records go after a week while an open one keeps its time."
+        },
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "An accepted answer settles the question on the account; the reminder claim on the widget-interactions route accepts 1 to 3 for question records only and never touches widget state."
+        },
+        {
+          "path": "src/presentation/workspace-data.test.ts",
+          "observation": "Repeats collapse with the account's first ask time and reminder count; nothing is reminded or scrapped without a record; a settlement from any device hides earlier copies; a later ask is new; conversation activity never dates a question."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/owner-requests.md",
+          "before": "5184c1a3fca55e8fd26ef6726d6194ddbd0da40f9d26a5b454085845d0cfbdcd",
+          "after": "0bdc694a904771359477609f0660ad357868155d2f9033550d6701cec205928d"
+        },
+        {
+          "id": "artifact:docs/owner-requests.md",
+          "before": "5184c1a3fca55e8fd26ef6726d6194ddbd0da40f9d26a5b454085845d0cfbdcd",
+          "after": "0bdc694a904771359477609f0660ad357868155d2f9033550d6701cec205928d"
+        },
+        {
+          "id": "artifact:src/application/conversation-contract.ts",
+          "before": "4124271864efb1e4cb941defd16b0f1c7228dc60eafb323a16424c9002d1f838",
+          "after": "66378b2d83f09b946d3f2ea953ccec4a1c08974f4527ecf4c003602b2e58d8b9"
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "92bbf4ac6ca74b52b8c8d9e113760496311a92e69b0220552cc6bad365c749c1",
+          "after": "bf72edb3f35e792471b750ab31a01723577db0f72edfd6b72ef2bfe1bd96f047"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "a14846f8d3d5084f209f682c64f720640f80d5dc933e462f45b25fec4c5bbe0e",
+          "after": "8236123de9ecde17aec712031e59018361d6415d940ce7a148573e5dcedf9daa"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "d1afb36939b2d07d6ba8c4d6041ae365b4c21da7ca620725221c3060c9b14085",
+          "after": "f10e722f1f31cd174cec8e4e707d8ab43467a46b0fe17ce9e7257f8c24b4d725"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "16e5ee58fea28bf11fe67042b44fd0854406d93886169eba841f74b857fa2047",
+          "after": "18dca789f45c22a68739a964a02cc629a4df9d90ce485229edb479878de090a2"
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "cd7510360ef74e7bda240d89ae3590c7b4cb78b8c45edf495ac02051a4b205bb",
+          "after": "268a44fc4f391cbcc571d28be13a91fb68019011ebbbb01a12f2afb4f4930680"
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.test.ts",
+          "before": "6b2a9e26d651e12573e402629799783ad0a4abf4c0dd3546abb52f84d8a2b30a",
+          "after": "b8a5116408e9cc8b39e86435cf9f2c3f9216857260b7d3397996f99679871115"
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.tsx",
+          "before": "d993520924172b05d2b100aa79e79061bb6181a62b3ad906e16a50639bfb9ce6",
+          "after": "adc03e0dd1b3e8467b5c0fc89817c12f4dcf90bb92d631d530b8a144521876c8"
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "49a8b4b8a4f9b859e56e19b4df6bede5af2076345bf9b639bd38f3472bdca121",
+          "after": "c36104b7bb46d08f79abc34ae2765f5569a64d06878e3262d8cb1f423059c1fb"
+        },
+        {
+          "id": "cross-block-use:application->src/business/workforce-store.ts",
+          "before": "69f29d5fc9ed66cf2afb2e42e370b76332812a4e99e8476b1cb9f27ae927e7f8",
+          "after": "b912f091796696e979781314391b1528f11b7585790a7aa4d476a2ba9faba346"
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
+          "before": "0073275dc94394de58620637949e35311dc39ac0ccfdc71de5c2f8491e3404f0",
+          "after": "17f97eb2b612bb58f706dec281258a5b247c3b6b4eb158186888c7d84219264c"
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/workspace.tsx",
+          "before": "bd0658d11f55fc5d1689f6553def9089fb809c206a347bb515b9f389224f15a6",
+          "after": "b15b9875ebe5be6ea1aad68954009a92d43b15e7f65df678b2d1ee98a009b080"
+        },
+        {
+          "id": "public-interface:src/application/conversation-contract.ts",
+          "before": "8a6683d3752936462b032ffac4d7751d4226e48215cc331470772d050dd9c813",
+          "after": "49a712cbd4366badf413365d740187297257eee3d031074d50911e164afc70b6"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "5e31decad716b2e9e6e3ef9348e209f27ae15ab3b5a44ac4c25c8bd10996031d",
+          "after": "3e38643fc4875b1367e7a989082bfc5b801b27c2e2c7f63b7da35f803994c0c1"
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "94081d5e25955b4b1727a66b77292223a7d5ded257d84a23a366de437e65debf",
+          "after": "bdf1e3dfbfe89eb99ed702a9d768738f54ee476e278603c5de93cf8eeaeb9dad"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "ba91ec59680b60f3ea0079cc52d751fe593eaa34d402998c7e8758005be4b421",
+          "after": "99a3472557872843f0011de7297e1fcf0381a7db9575a4cdf5bd271c62836142"
+        },
+        {
+          "id": "transport:src/presentation/workspace-data.tsx",
+          "before": "a50237846a856e5701a1677d944a87ec8c34ef3e3e03e2dd0848f3ce1a480ae6",
+          "after": "700fe4911ab8bfc178c443b0a6379fa69daf8615b08768d2ecae62ee9345a2f8"
+        },
+        {
+          "id": "wire-format:src/presentation/workspace-data.tsx",
+          "before": "03589d203a681505f0c2d8768007e77d74a5d7ce07ad9a60c9b27e40a135c1fe",
+          "after": "7ef9f9241a7dad287c35ee437f2d653d2709f4f74a710353a49f8646922b694e"
+        }
+      ]
     }
   ]
 }

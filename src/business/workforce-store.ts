@@ -6,6 +6,7 @@ export type WorkforceConnection = PoolClient;
 /** Persisted UI interaction receipt; storage owns this shape, not the conversation runtime. */
 export type WidgetInteraction = { type:"action"; occurredAt:number; payload:Record<string,unknown> };
 export type WidgetSnapshot = { toolCallId:string; interaction:WidgetInteraction };
+export type OwnerQuestionRecord = { conversationId: string; callId: string; key: string; askedAt: number; settledAt?: number; reminders: number };
 export type Owner = { userId: string; businessId: string };
 export type ColleagueReceipt = {
   messageId: string; senderId: string; senderName: string | null; recipientId: string; recipientName: string;
@@ -232,7 +233,7 @@ export class WorkforceStore {
 
   async widgetInteractions(owner:Owner,employeeId:string,sessionId:string,connection:WorkforceConnection) {
     return (await connection.query<WidgetSnapshot>(
-      'select tool_call_id as "toolCallId", interaction from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and employee_id=$3 and session_id=$4 order by updated_at',
+      'select tool_call_id as "toolCallId", interaction from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and employee_id=$3 and session_id=$4 and tool_call_id not like \'question:%\' order by updated_at',
       [owner.businessId,owner.userId,employeeId,sessionId])).rows;
   }
 
@@ -244,6 +245,54 @@ export class WorkforceStore {
 
   async deleteWidgetInteractions(owner:Owner,employeeId:string,sessionId:string,connection:WorkforceConnection) {
     await connection.query("delete from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and employee_id=$3 and session_id=$4",[owner.businessId,owner.userId,employeeId,sessionId]);
+  }
+
+  /** Owner questions share the owner's per-tool-call interaction record, under `question:<call id>`. The first catalog
+   * that lists an open question fixes when it was asked; nothing later moves it. Records of questions no longer open
+   * are kept two days for the views and dropped after a week. */
+  async ownerQuestions(owner: Owner, open: { employeeId: string; sessionId: string; callId: string; key: string }[], now: number,
+    connection: WorkforceConnection): Promise<OwnerQuestionRecord[]> {
+    const ids = open.map(q => "question:" + q.callId);
+    if (open.length) await connection.query(
+      `insert into aicafe_workforce.widget_interactions(business_id,owner_id,employee_id,session_id,tool_call_id,interaction)
+       select $1,$2,o.employee_id,o.session_id,'question:'||o.call_id,
+         jsonb_build_object('type','action','occurredAt',$4::bigint,'payload',jsonb_build_object('type','question','key',o.key,'askedAt',$4::bigint,'reminders',0))
+       from jsonb_to_recordset($3::jsonb) as o(employee_id uuid,session_id text,call_id text,key text)
+       join aicafe_workforce.employees e on e.business_id=$1 and e.id=o.employee_id
+       on conflict(business_id,owner_id,employee_id,session_id,tool_call_id) do nothing`,
+      [owner.businessId, owner.userId, JSON.stringify(open.map(q => ({ employee_id: q.employeeId, session_id: q.sessionId, call_id: q.callId, key: q.key }))), now]);
+    await connection.query(
+      `delete from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and tool_call_id like 'question:%'
+       and updated_at < now()-interval '7 days' and not (tool_call_id = any($3::text[]))`, [owner.businessId, owner.userId, ids]);
+    return (await connection.query<OwnerQuestionRecord>(
+      `select session_id as "conversationId", substr(tool_call_id,10) as "callId", interaction#>>'{payload,key}' as key,
+         (interaction#>>'{payload,askedAt}')::float8 as "askedAt", (interaction#>>'{payload,settledAt}')::float8 as "settledAt",
+         coalesce((interaction#>>'{payload,reminders}')::int,0) as reminders
+       from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and tool_call_id like 'question:%'
+       and (updated_at > now()-interval '2 days' or tool_call_id = any($3::text[]))`, [owner.businessId, owner.userId, ids]))
+      .rows.map(({ settledAt, ...record }) => settledAt == null ? record : { ...record, settledAt });
+  }
+
+  /** The owner answered or dismissed a question: its copies asked before now no longer wait, on every device. */
+  async settleOwnerQuestion(owner: Owner, employeeId: string, sessionId: string, callId: string, key: string, now: number,
+    connection: WorkforceConnection) {
+    await connection.query(
+      `insert into aicafe_workforce.widget_interactions(business_id,owner_id,employee_id,session_id,tool_call_id,interaction)
+       values($1,$2,$3,$4,'question:'||$5,jsonb_build_object('type','action','occurredAt',$7::bigint,'payload',
+         jsonb_build_object('type','question','key',$6::text,'askedAt',$7::bigint,'settledAt',$7::bigint,'reminders',0)))
+       on conflict(business_id,owner_id,employee_id,session_id,tool_call_id) do update
+       set interaction=jsonb_set(widget_interactions.interaction,'{payload,settledAt}',to_jsonb($7::bigint)),updated_at=now()`,
+      [owner.businessId, owner.userId, employeeId, sessionId, callId, key, now]);
+  }
+
+  /** Records that the owner was reminded `count` times. Only the first device to claim a reminder gets true. */
+  async remindOwnerQuestion(owner: Owner, employeeId: string, sessionId: string, callId: string, count: number,
+    connection: WorkforceConnection) {
+    return (await connection.query(
+      `update aicafe_workforce.widget_interactions set interaction=jsonb_set(interaction,'{payload,reminders}',to_jsonb($6::int)),updated_at=now()
+       where business_id=$1 and owner_id=$2 and employee_id=$3 and session_id=$4 and tool_call_id='question:'||$5
+       and interaction#>>'{payload,settledAt}' is null and coalesce((interaction#>>'{payload,reminders}')::int,0) < $6 returning 1`,
+      [owner.businessId, owner.userId, employeeId, sessionId, callId, count])).rowCount === 1;
   }
 
   async conversationFeedback(owner: Owner, employeeId: string, sessionId: string, connection: WorkforceConnection) {

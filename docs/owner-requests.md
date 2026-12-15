@@ -21,22 +21,22 @@ reads them), so a fresh run knows what it already asked and that each answer ret
 
 ## Following up without AI
 
-The app, not the model, keeps the owner from losing a question across many chats. It reads only the open requests
-Home already reads; nothing is stored apart from them and nothing is sent to an employee, so no model runs.
+The app, not the model, keeps the owner from losing a question across many chats. Nothing is sent to an employee,
+so no model runs. The follow-up is kept on the owner's account, not on a device: each question has one record in the
+existing per-tool-call owner interaction table (`widget_interactions`, as `question:<call id>`), so the phone and the
+laptop show the same cards, reminders and answers.
 
 | Step | What happens |
 | --- | --- |
 | One card per question | Open questions from the same employee with the same title, details, questions and choices (case, spacing, punctuation and generated ids aside) are one card on "Needs you", Work and Team: the newest copy, which is the one answered. It shows when the question was first asked and "asked N times". Older copies get no answer, so no run starts. |
-| Remind | Every 3 hours unanswered, while the app is open, a notice pops up ("Reminder: Luna is still waiting for your answer: …") with **Answer**, which opens that chat. Each reminder shows once per device. Home marks the card "Reminder". |
+| Remind | Every 3 hours unanswered, while the app is open, an in-app notification shows ("Reminder: Luna is still waiting for your answer: …") with **Answer**, which opens that chat. No phone or email alert. Each reminder is claimed on the account, so it shows once whichever device is open. Home marks the card "Reminder". |
 | Scrap | 12 hours after it was first asked, an unanswered question leaves "Needs you". Its card stays in its chat. Nothing is sent to the employee. |
-| Settled | Once the owner answers or dismisses it on Home, copies asked before then no longer wait; answered in its chat, copies asked before the answered copy no longer wait (remembered on that device for a day). The same question asked later is a new ask. |
+| Settled | When the owner answers or dismisses a question, on Home or in its chat, the server records it on the account: copies asked before then no longer wait, on every device. The same question asked later is a new ask. |
 
-When it was asked is fixed on each device the first time the app sees the open question, and never moved. On the
-first complete catalog after the app opens it is the conversation's last activity (an open question holds its
-conversation, so that is no earlier than the ask); a question that appears later, from a refresh or a live chat, is
-dated at that moment. A question is reminded and scrapped no earlier than it should be, and a question still open
-keeps its time however long it waits. A question the employee rewords is a different question; telling rewordings
-apart would need a model.
+When it was asked is recorded by the server the first time the owner's catalog lists the open question, and never
+moved; conversation activity never dates it. Until a time is recorded a question is shown but not reminded or
+scrapped. Records of questions no longer open are kept two days for the views and removed after a week. A question
+the employee rewords is a different question; telling rewordings apart would need a model.
 
 Staff texts already have their follow-up rule in `message_coworker` (#119): while the general manager's last text is
 unanswered and nothing new has reached her, a new one is held, with no delivery and no model run, for 12 hours.

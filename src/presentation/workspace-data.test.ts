@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { ConversationHistory } from "../application/conversation-contract";
 import {
-  HistoryCache, LiveReconciler, answeredQuestions, canAnswer, canAnswerDecision, coalesced, questionKey, questionReminders, recordAskedTimes, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readHistories, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements,
+  HistoryCache, LiveReconciler, canAnswer, canAnswerDecision, coalesced, questionKey, questionReminders, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readHistories, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements,
   type Decisions,
 } from "./workspace-data";
 import type { RoutineSummary } from "../application/workspace-contract";
@@ -439,36 +439,45 @@ it("shows a question asked again by later runs once, reminds every 3 hours and s
   const hour = 3600;
   const now = 1_800_000_000 * 1000;
   const ask = (id: string, title: string) => ({ ...decision(id), arguments: { title, questions: [{ id: "q", prompt: "Which day?" }] } });
-  const conversation = (id: string, employee: string, ago: number) => ({ id, employee: { id: employee }, kind: "work", status: "idle", lastActiveAt: now / 1000 - ago * hour });
-  const state = {
+  const conversation = (id: string, employee: string) => ({ id, employee: { id: employee }, kind: "work", status: "idle", lastActiveAt: now / 1000 });
+  // The owner's account recorded when each copy was first listed (milliseconds).
+  const record = (conversationId: string, callId: string, employee: string, title: string, ago: number, more = {}) =>
+    ({ conversationId, callId, key: questionKey(employee, ask(callId, title).arguments), askedAt: now - ago * hour * 1000, reminders: 0, ...more });
+  const base = {
     catalog: "confirmed" as const, historyGaps: [], superseded: [], employees: [{ id: "luna", state: "active" }, { id: "mia", state: "active" }],
-    conversations: [conversation("old", "luna", 7), conversation("new", "luna", 1), conversation("other", "mia", 2), conversation("stale", "mia", 13)],
+    conversations: [conversation("old", "luna"), conversation("new", "luna"), conversation("other", "mia"), conversation("stale", "mia")],
     histories: {
       old: { history: { status: "idle", artifacts: [], items: [ask("a", "Second opener")] } },
       new: { history: { status: "idle", artifacts: [], items: [ask("b", "  second OPENER! ")] } },
       other: { history: { status: "idle", artifacts: [], items: [ask("c", "Second opener")] } },
       stale: { history: { status: "idle", artifacts: [], items: [ask("d", "Milk order")] } },
     },
-  } as unknown as Parameters<typeof deriveDecisions>[0];
-  const open = deriveDecisions(state, new Set(), {}, now).actionable;
-  // Nothing is reminded or scrapped before this device fixes when each question was asked.
-  expect(open.map(p => p.conversationId)).toEqual(["new", "other", "stale"]);
-  const raw = state.conversations.flatMap(c => pendingItems(c.id, c.employee.id, state.histories[c.id]?.history));
-  const asked = recordAskedTimes(raw, state.conversations as never[], {}, now, true);
-  const { actionable } = deriveDecisions(state, new Set(), {}, now, asked);
-  // One card per employee and question: the newest copy, which keeps when it was first asked. Mia's 13-hour-old question is gone.
-  expect(actionable.map(p => [p.conversationId, p.kind === "prompt" ? [p.copies, p.askedAt] : []])).toEqual([
-    ["new", [2, now / 1000 - 7 * hour]], ["other", [1, now / 1000 - 2 * hour]]]);
+  };
+  const state = (questions: object[]) => ({ ...base, questions }) as unknown as Parameters<typeof deriveDecisions>[0];
+  // Without the account's records nothing is reminded or scrapped, but repeats already collapse.
+  expect(deriveDecisions(state([]), new Set(), {}, now).actionable.map(p => p.conversationId)).toEqual(["new", "other", "stale"]);
+  const records = [record("old", "a", "luna", "Second opener", 7, { reminders: 2 }), record("new", "b", "luna", "Second opener", 1),
+    record("other", "c", "mia", "Second opener", 2), record("stale", "d", "mia", "Milk order", 13)];
+  const { actionable } = deriveDecisions(state(records), new Set(), {}, now);
+  // One card per employee and question: the newest copy, which keeps when it was first asked and the reminders the
+  // account already showed. Mia's 13-hour-old question is gone.
+  expect(actionable.map(p => [p.conversationId, p.kind === "prompt" ? [p.copies, p.askedAt, p.reminded] : []])).toEqual([
+    ["new", [2, now / 1000 - 7 * hour, 2]], ["other", [1, now / 1000 - 2 * hour, 0]]]);
   expect(questionReminders(now / 1000 - 7 * hour, now)).toBe(2);
   expect(questionReminders(now / 1000 - 2 * hour, now)).toBe(0);
   expect(questionReminders(undefined, now)).toBe(0);
-  // Once the owner settles it, copies asked before then stop waiting; a later ask is new.
-  const settled = { [questionKey("luna", ask("x", "Second opener").arguments)]: now - 0.5 * hour * 1000 };
-  expect(deriveDecisions(state, new Set(), settled, now, asked).actionable.map(p => p.conversationId)).toEqual(["other"]);
+  // Once the owner settles it on any device, copies asked before then stop waiting; a later ask is new.
+  const answered = [...records, record("done", "z", "luna", "Second opener", 9, { settledAt: now - 0.5 * hour * 1000 })];
+  expect(deriveDecisions(state(answered), new Set(), {}, now).actionable.map(p => p.conversationId)).toEqual(["other"]);
+  const later = [...answered.filter(r => r.callId !== "b"), record("new", "b", "luna", "Second opener", 0.25)];
+  expect(deriveDecisions(state(later), new Set(), {}, now).actionable.map(p => p.conversationId)).toEqual(["new", "other"]);
+  // An answer given on this page hides the copies at once, before the next catalog shows the account's record.
+  const local = { [questionKey("luna", ask("x", "Second opener").arguments)]: now };
+  expect(deriveDecisions(state(records), new Set(), local, now).actionable.map(p => p.conversationId)).toEqual(["other"]);
   expect(questionKey("luna", { title: "Second opener!" })).toBe(questionKey("luna", { title: "second   opener" }));
 });
 
-it("keeps different decisions apart, fixes when a question was asked, and settles only from a recorded ask", () => {
+it("keeps different decisions apart and takes when a question was asked from the account, never from activity", () => {
   const hour = 3600;
   const now = 1_800_000_000 * 1000;
   const t = now / 1000;
@@ -479,31 +488,17 @@ it("keeps different decisions apart, fixes when a question was asked, and settle
     .not.toBe(questionKey("luna", ask("b", [{ label: "Cases", value: "9" }]).arguments));
   expect(questionKey("luna", ask("a").arguments)).toBe(questionKey("luna", ask("b").arguments));
 
-  const conversation = (id: string, lastActive: number) => ({ id, employee: { id: "luna" }, kind: "work", status: "idle", createdAt: t - 20 * hour, lastActiveAt: lastActive });
-  const state = (lastActive: number) => ({
+  const state = (lastActive: number, questions: object[]) => ({
     catalog: "confirmed" as const, historyGaps: [], superseded: [], employees: [{ id: "luna", state: "active" }],
-    conversations: [conversation("c1", lastActive)],
-    histories: { c1: { history: { status: "idle", artifacts: [], items: [ask("open")] } } },
+    conversations: [{ id: "c1", employee: { id: "luna" }, kind: "work", status: "idle", createdAt: t - 20 * hour, lastActiveAt: lastActive }],
+    histories: { c1: { history: { status: "idle", artifacts: [], items: [ask("open")] } } }, questions,
   }) as unknown as Parameters<typeof deriveDecisions>[0];
-  // First seen 2 hours after its last activity: the ask time is fixed then, and later activity never moves it.
-  const first = deriveDecisions(state(t - 4 * hour), new Set(), {}, now).actionable;
-  const asked = recordAskedTimes(first, state(t - 4 * hour).conversations as never[], {}, now, true);
-  expect(Object.values(asked)).toEqual([t - 4 * hour]);
-  // After the first catalog, a new question is dated when it appears, never with an older activity time
-  // (a live stream can deliver it before the catalog catches up).
-  expect(Object.values(recordAskedTimes(first, state(t - 13 * hour).conversations as never[], {}, now))).toEqual([t]);
-  // A still-open question keeps its time however old; other entries go after two days.
-  const old = { ...asked, gone: t - 3 * 24 * hour };
-  expect(recordAskedTimes(first, [], old, now + 5 * 24 * hour * 1000)).toEqual(asked);
-  expect(recordAskedTimes(first, state(t - hour).conversations as never[], asked, now)).toBe(asked);
-  const later = deriveDecisions(state(t - hour), new Set(), {}, now, asked).actionable;
-  expect(later.map(p => p.kind === "prompt" && p.askedAt)).toEqual([t - 4 * hour]);
-  expect(deriveDecisions(state(t - hour), new Set(), {}, now + 8.5 * hour * 1000, asked).actionable).toEqual([]);
-
-  // An answer settles copies asked before the answered copy was asked; an unrecorded answer settles nothing.
-  const answered = { conversations: [{ id: "c2", employee: { id: "luna" }, lastActiveAt: t }] as never[],
-    histories: { c2: { history: { status: "idle", artifacts: [], items: [ask("done")].map(i => ({ ...i, output: { approved: true } })) } } } } as never;
-  expect(answeredQuestions(answered, {})).toEqual({});
-  const recorded = { [pendingKey({ kind: "prompt", conversationId: "c2", employeeId: "luna", call: ask("done") })]: t - 2 * hour };
-  expect(answeredQuestions(answered, recorded)).toEqual({ [questionKey("luna", ask("x").arguments)]: (t - 2 * hour) * 1000 });
+  const recorded = [{ conversationId: "c1", callId: "open", key: questionKey("luna", ask("open").arguments), askedAt: now - 4 * hour * 1000, reminders: 0 }];
+  // Conversation activity never dates a question: only the account's record does.
+  expect(deriveDecisions(state(t - 13 * hour, []), new Set(), {}, now).actionable.map(p => p.kind === "prompt" && p.askedAt)).toEqual([undefined]);
+  expect(deriveDecisions(state(t - hour, recorded), new Set(), {}, now).actionable.map(p => p.kind === "prompt" && p.askedAt)).toEqual([t - 4 * hour]);
+  expect(deriveDecisions(state(t - hour, recorded), new Set(), {}, now + 8.5 * hour * 1000).actionable).toEqual([]);
+  // A record of another conversation's call never dates this one.
+  const elsewhere = [{ ...recorded[0], conversationId: "c9" }];
+  expect(deriveDecisions(state(t, elsewhere), new Set(), {}, now + 20 * hour * 1000).actionable).toHaveLength(1);
 });

@@ -52,6 +52,27 @@ export type NativeTraceItem = Pick<NativeTrace, "type" | "id" | "turn_id"> & {
 export const ownerRequestTools = ["prompt_user", "request_routine", "send_email"] as const;
 export type OwnerRequestTool = typeof ownerRequestTools[number];
 
+/** The same question from the same employee, however many runs asked it: everything the owner decides on (title,
+ * details, questions and their choices) in plain words. Generated ids are left out; any other difference is a
+ * different question. Shared by the catalog, which records questions on the owner's account, and the views. */
+export function questionKey(employeeId: string, args: unknown) {
+  const words: string[] = [];
+  const collect = (value: unknown) => {
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") words.push(String(value));
+    else if (Array.isArray(value)) value.forEach(collect);
+    else if (value && typeof value === "object") {
+      for (const key of Object.keys(value).sort()) if (key !== "id") { words.push(key); collect((value as Record<string, unknown>)[key]); }
+    }
+  };
+  collect(args);
+  return employeeId + "\n" + words.join(" ").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+/** The app's own follow-up on one owner question, kept on the owner's account so every device agrees
+ * (docs/owner-requests.md): when it was first asked, when the owner answered or dismissed it, and how many
+ * reminders were shown. Times are milliseconds. */
+export type { OwnerQuestionRecord } from "../business/workforce-store";
+
 export type OwnerPrompt = NativeTraceItem & {
   type: "function_call";
   name: OwnerRequestTool;

@@ -14,7 +14,7 @@ import { connectLiveToast, ToolFailure, businessMcpAppCatalog, businessMcpAppRes
 import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleTools, googleSessionTool, canSendEmail, sendGoogleEmail, revokeGoogleGrant, GoogleSendFailure, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
 import { ComposioInstagram, InstagramProviderError, instagramLabel, instagramRuntimeEndpoint } from "../integration/composio-instagram";
 import type { ConversationSummary, GoogleConnectionSummary, InstagramConnectionSummary } from "./workspace-contract";
-import { colleaguePrefix } from "./conversation-contract";
+import { colleaguePrefix, questionKey } from "./conversation-contract";
 // The existing AES-256-GCM token encryption (TOKEN_ENCRYPTION_KEY), loaded where the Google send grant is used:
 // it is a server-only module, which unit tests of this file do not otherwise load.
 const tokenCrypto = () => import("../integration/pos/security/tokenCrypto");
@@ -3227,6 +3227,29 @@ export class Workforce {
     return this.transaction(async connection=>{
       await this.checkEmployeeAuthority(connection,owner,{employee,ownerVersion});
       return this.store.saveWidgetInteraction(owner,employee.id,session.id,{...snapshot,interaction:{...snapshot.interaction,occurredAt:Date.now()}},connection);
+    });
+  }
+
+  /** Records the catalog's open owner questions on the owner's account (the existing per-tool-call interaction
+   * record) and returns the account's question records, so every device follows up the same way. */
+  ownerQuestions(owner: Owner, conversations: ConversationSummary[]) {
+    const open = conversations.flatMap(c => (c.ownerActions?.requests ?? []).flatMap(call => call.name === "prompt_user"
+      ? [{ employeeId: c.employee.id, sessionId: c.id, callId: call.call_id, key: questionKey(c.employee.id, call.arguments) }] : []));
+    return this.transaction(connection => this.store.ownerQuestions(owner, open, Date.now(), connection));
+  }
+
+  /** The owner answered or dismissed an authorized question: older copies stop waiting on every device. */
+  settleOwnerQuestion(owner: Owner, employeeId: string, sessionId: string, call: Pick<OwnerPrompt, "call_id" | "arguments">) {
+    return this.transaction(connection => this.store.settleOwnerQuestion(owner, employeeId, sessionId, call.call_id,
+      questionKey(employeeId, call.arguments), Date.now(), connection));
+  }
+
+  /** Claims the `count`th reminder of an open question for the whole account; false when another device already did. */
+  async remindOwnerQuestion(owner: Owner, id: string, callId: string, count: number, signal?: AbortSignal) {
+    const { session, employee, ownerVersion } = await this.conversation(owner, id, signal);
+    return this.transaction(async connection => {
+      await this.checkEmployeeAuthority(connection, owner, { employee, ownerVersion });
+      return this.store.remindOwnerQuestion(owner, employee.id, session.id, callId, count, connection);
     });
   }
 
