@@ -638,7 +638,10 @@ export class Workforce {
     if (!sessions.length) return [];
     const knownEmpty = await emptyOwnerQuestionCheck(delegatedOwner(employee), employee.id);
     const asked: OpenOwnerQuestion[] = [];
-    await Promise.all(Array.from({ length: Math.min(8, sessions.length) }, async () => {
+    // The same reads as before, with fewer serial rounds: the scan runs beside the
+    // memory-note reads, so it only lengthens a new chat's start when it takes more
+    // rounds than they do. At most 40 sessions, so two rounds at most.
+    await Promise.all(Array.from({ length: Math.min(20, sessions.length) }, async () => {
       for (let session = sessions.shift(); session; session = sessions.shift()) {
         const kind = session.metadata.kind === "work" ? "work" : "conversation";
         // A positive, unknown, unscoped or changed reading always goes

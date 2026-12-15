@@ -21239,6 +21239,113 @@
           "after": "16e5ee58fea28bf11fe67042b44fd0854406d93886169eba841f74b857fa2047"
         }
       ]
+    },
+    {
+      "id": "reconnect-cards-chat-start-dec15",
+      "title": "Quiet routine stream renewal, plain answers beside native cards, faster snapshot and visible failed tool calls",
+      "owner": "presentation",
+      "necessity": "The owner saw Reconnecting often and one-figure answers shown as bold text inside a generic box instead of a native card. Reproduced locally with 800 ms provider latency: the planned two-minute stream renewal needs about five serial provider reads, over the three-second banner timer set in PR 73. The box wrapped every plain text reply and was never a native card. A collapsed tool group hid failed calls, including one from an MCP server that did not load.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "managed-tools-and-delegation",
+        "business-mcp"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Agents API sessions, events and items, openai 7.71.0 checked 2026-12-15",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/events.md",
+          "result": "The documented recovery is subscribe first, then list the session and its items and reconcile by item id. There is no replay cursor for streams. Keep that recipe and issue the independent item list concurrently with the session read, with identical authorization and error handling. No new cache, storage or inference."
+        },
+        {
+          "name": "Assistant UI React 0.15.38 and Generative UI 0.0.13 checked 2026-12-15",
+          "reference": "https://www.assistant-ui.com/docs/guides/generative-ui",
+          "result": "Native cards come from the employee composing a render_spec. Wrapping text in the Card renderer produced a card-shaped box without the stat layout, so remove the wrapper and keep MarkdownText. The owner objective stays the only lever, now stating that single figures also take a native card. Generative Frame guidance remains unchanged and on demand."
+        }
+      ],
+      "ownership": "Presentation owns when the reconnect notice shows and how tool groups summarize failures. The application owns the snapshot read and the owner presentation objective. Managed sessions keep stream, history and instruction authority. Running chats keep the instructions they were created with, since the provider does not update them.",
+      "replacementImpact": "Edits the existing paths in place. No new service, storage, scheduler, model call or token-bearing context. The snapshot issues the same reads concurrently. The open-question scan reads the same sessions with a wider limit of simultaneous reads, still capped at 40 sessions. The reconnect notice waits longer only for a planned renewal that already delivered a snapshot, and stays at three seconds after any error or interruption. Removes the answer-card wrapper and its styling.",
+      "authorization": "The owner asked to fix the reconnecting banner, the native answer cards and the chat-start delay, add a visible warning when MCP does not load, and not to add context or tokens again.",
+      "evidence": [
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "Asserts the notice delay is three seconds after an unexpected loss and ten seconds for a planned renewal."
+        },
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "Asserts the item read starts before the session read resolves and that a failed session read still reports its own access error."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Plain answers render as ordinary message text. A collapsed tool group shows how many calls failed at both viewport sizes. The full owner-app suite passed locally with the repository fixture. Real provider timing and model card choice were not measurable offline."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "9c2066a3409304c12c34253cc55552de4e427b8f6f939e9ea9f6e72faed80924",
+          "after": "610ff54d839317af99f31d238fde5c92254504658a5f9613b48a7975b7bb7e6c"
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "d4d4d5638ccacb5507f80652da93bdb60641e67b8812ee24944f0119290cce3c",
+          "after": "92bbf4ac6ca74b52b8c8d9e113760496311a92e69b0220552cc6bad365c749c1"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "27439d21913dad1f86c962ae4d054f60e6a521c32586c57e282252021ef683f4",
+          "after": "a14846f8d3d5084f209f682c64f720640f80d5dc933e462f45b25fec4c5bbe0e"
+        },
+        {
+          "id": "artifact:src/application/generative-ui.ts",
+          "before": "b09d100ba3ea5cbe6aaa9717733dee84c4773d85c8b7cb30c50ee65e077e5d61",
+          "after": "4fa63637a8bbfe8501ed396dec1f4cb71fec0390bd060036735f42c609619d3c"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "0cf528373b79fa49d88f176d43a3dc257141015ccc825539820385471c64be3e",
+          "after": "d1afb36939b2d07d6ba8c4d6041ae365b4c21da7ca620725221c3060c9b14085"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/thread.aui.tsx",
+          "before": "76bd9d514db8995c9d02764aa5f373276f0152ae26b286a051ffd39ff6ee7a72",
+          "after": "6a3c1963c515781e1ebb66eb41b020a386d047aee2d08c4280778a6778c60c52"
+        },
+        {
+          "id": "artifact:src/presentation/design/generative-ui-tokens.css",
+          "before": "56313888b1845f296935a97ebca7b34890b062cce67ffd2ba7c36515f75a080d",
+          "after": "4c3be4f08382a58ed076373f190adb359fea2c28eeaa8af3c92e87b2f9a50657"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "5435f3ddfadcfec7d50b7d019e6344a965dc1e048bd511fb314ebbc53043a369",
+          "after": "e463454162c13dd75e6131a2a269626a558f1293ae85d1f4d03fda7abcaac65c"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "a86a381447cc5db4c6af263605b8c4df9bdfc738c08ab0b747c34e0fdf7fb5fb",
+          "after": "f440d9e4fe2576a623bb9f15dcc31e7fe78102a718f94c010da33c915f95b2ad"
+        },
+        {
+          "id": "artifact:src/presentation/thread.tsx",
+          "before": "c494ca0a39f4851b88b301b40ebd3c753e0fbd615102ced5902a491144ee5fbe",
+          "after": "ae49eaf19b57476521f1c309933214a8bd12581bc52d23c1fa392e74d8390108"
+        },
+        {
+          "id": "external-interface:presentation:@assistant-ui/generative-ui/react",
+          "before": "a80921211c75be703e95756ccd0ad324cf8eafa413c54ae0a978574fa656e1b1",
+          "after": "0a8254bf176b945050cbc07d91fe53aff64b7c54c29a314b30f6ac8dffd9424d"
+        },
+        {
+          "id": "public-interface:src/application/generative-ui.ts",
+          "before": "901d884f7ec5daf16bd4f7a701171a13683014a20ed290db9b17e34bbfd836d6",
+          "after": "88305eff4f8581c0825a5fbc93f6a7bb715c74695bba62feebf6a955e7207685"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/generative-ui-tokens.css",
+          "before": "b8d55f6e6e157194a2ecdb10897e27a364c8bb9f08841ba81d1ce0098b3b9cdd",
+          "after": "3d74b8ca4f5970ebf8a60de33377df5ed4695d159d67e6540f87cfa9497b4dfb"
+        }
+      ]
     }
   ]
 }

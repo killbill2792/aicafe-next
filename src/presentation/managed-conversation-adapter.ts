@@ -681,6 +681,13 @@ export type ManagedConversationOptions = {
   onRoutineDecision?: () => void;
 };
 
+/** How long a lost conversation stream may stay down before the owner is told.
+ * The server ends every stream on a schedule and the client reopens it, which
+ * re-reads the saved session before the first snapshot arrives. That reopen
+ * follows a healthy connection and is not an outage, so it gets longer before
+ * it is reported; an unexpected loss is still reported quickly. */
+export const reconnectNoticeMs = (plannedRenewal: boolean) => plannedRenewal ? 10_000 : 3_000;
+
 export function useManagedConversation(
   id: string | null,
   fetchAuthorized: BrowserFetch,
@@ -765,6 +772,10 @@ export function useManagedConversation(
       while (!signal.aborted) {
         const connectedAt = Date.now();
         let providerError = false;
+        // A stream that delivered a snapshot and then simply closed was renewed
+        // on the server's schedule. Any break below is an interruption.
+        let interrupted = false;
+        let delivered = false;
         try {
           const response = await fetchAuthorized(endpoint + "/events", { signal });
           if ([401, 403, 404].includes(response.status)) {
@@ -776,10 +787,11 @@ export function useManagedConversation(
             // Provenance comes from this actual connection, not from text equality.
             const event: ReconnectEvent = received.type === "aicafe.session.snapshot" && firstSnapshot
               ? { ...received, recoverySnapshot: true } : received;
-            if (received.type === "aicafe.session.snapshot") firstSnapshot = false;
+            if (received.type === "aicafe.session.snapshot") { firstSnapshot = false; delivered = true; }
             if (signal.aborted) return;
             if (event.type === "error") {
               providerError = true;
+              interrupted = true;
               repeatedErrors++;
               // A generic error is not proof that the turn failed. Keep the
               // provider code separate from native execution status.
@@ -790,11 +802,11 @@ export function useManagedConversation(
               }
               break;
             }
-            if (event.type === "aicafe.stream.interrupted") break;
+            if (event.type === "aicafe.stream.interrupted") { interrupted = true; break; }
             if (event.type === "aicafe.stream.access_revoked") {
               showAccessFailure();
               // A new request can use Supabase's refreshed browser bearer.
-              if (event.status === 401) break;
+              if (event.status === 401) { interrupted = true; break; }
               return;
             }
             if (event.type !== "aicafe.session.snapshot") {
@@ -816,6 +828,7 @@ export function useManagedConversation(
                 || (event.type === "aicafe.session.snapshot" && event.history.status === "failed")) return;
           }
         } catch {
+          interrupted = true;
           if (signal.aborted) return;
         }
         if (signal.aborted) return;
@@ -826,7 +839,7 @@ export function useManagedConversation(
         }
         // Routine renewal is not an execution error. Report sustained interruption only.
         update((state) => ({ ...state, connected: false }));
-        outage ??= setTimeout(() => update(state => ({ ...state, reconnecting: true })), 3000);
+        outage ??= setTimeout(() => update(state => ({ ...state, reconnecting: true })), reconnectNoticeMs(delivered && !interrupted));
         await new Promise<void>((resolve) => {
           wake = resolve;
           wait = setTimeout(resolve, delay);

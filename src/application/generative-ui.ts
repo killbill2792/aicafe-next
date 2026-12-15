@@ -18,7 +18,7 @@ export const documentComponent = {
 };
 
 // Owner-defined outcome, not a replacement for upstream format rules or tool guidance.
-export const ownerPresentationObjective = "The owner requests a native generative card as the primary result in their conversation, even for a single figure. They want to scan the result, its scope and any uncertainty at a glance, without reading the same answer twice.";
+export const ownerPresentationObjective = "The owner wants every result they ask for, even a single figure such as yesterday’s sales, shown as a native generative card, not a sentence: the figure with its label, scope and any uncertainty readable at a glance. This takes precedence over the default of answering short results in text.";
 
 export const employeeComponentSchemas = {
   ...defaultGenerativeUILibrary,

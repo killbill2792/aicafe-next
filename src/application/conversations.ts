@@ -308,12 +308,17 @@ export async function conversationHistory(
   workforce: Workforce, id: string, signal?: AbortSignal,
   scope?: { readPeer: (id: string, signal?: AbortSignal) => Promise<AgentSession | undefined>; mcpApps?: (session:AgentSession)=>Promise<Record<string,string>>; colleagueReceipts?:ReadColleagueReceipts },
 ): Promise<ConversationHistory> {
+  // The saved items do not depend on the session read. Start both together:
+  // every reconnect waits on this snapshot, so each serial provider round trip
+  // here is time the owner can see as "Reconnecting".
+  const saved = (async () => { const all = []; for await (const item of workforce.agents.items(id, signal)) all.push(item); return all; })();
+  saved.catch(() => undefined);
   const session = await workforce.agents.session(id, signal);
   const messages: ConversationItem[] = [];
   const files: ConversationArtifact[] = [];
   const results = new Map<string, { output: unknown; failed: boolean; turn: string }>();
   let index = 0;
-  for await (const item of workforce.agents.items(id, signal)) {
+  for (const item of await saved) {
     if (item.type === "function_call_output") {
       if (item.status !== "in_progress") {
         // A result answers its call by call ID: a late (async) result sits in the turn it starts, not the call's turn.
