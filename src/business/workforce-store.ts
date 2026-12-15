@@ -352,6 +352,9 @@ export class WorkforceStore {
        where w.business_id=$1 and w.owner_id=$2 and w.tool_call_id like 'question:%'
          and w.interaction#>>'{payload,settledAt}' is null and w.interaction#>'{payload,chat}' is null
          and (w.interaction#>>'{payload,askedAt}')::float8 >= $3::float8
+         -- Removed employees cannot receive answers; retain their interaction records only for history.
+         and exists (select 1 from aicafe_workforce.employees e
+           where e.business_id=w.business_id and e.id=w.employee_id and e.state <> 'removed')
          -- Same strict earlier-than-settlement cutoff as owner follow-up cards and reminder claims.
          and not exists (select 1 from aicafe_workforce.widget_interactions settled
            where settled.business_id=w.business_id and settled.owner_id=w.owner_id and settled.employee_id=w.employee_id

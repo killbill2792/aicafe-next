@@ -3243,6 +3243,16 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const waits = await run(c => store.peopleWaits(account, Date.now(), c));
     expect(waits.questions.map(q => q.callId)).toEqual(["c4", "c5"]);
     expect(waits.lastInput).toBeGreaterThanOrEqual(t + 3 * min);
+    // Removal makes an unanswered question unreachable. Keep the historical row, but never
+    // tell the remaining team to wait for a person who can no longer receive an answer.
+    const prior = (await admin.query<{state:string}>("select state from aicafe_workforce.employees where id=$1",[olivia])).rows[0].state;
+    await admin.query("update aicafe_workforce.employees set state='removed' where id=$1",[olivia]);
+    try {
+      expect((await run(c=>store.peopleWaits(account,Date.now(),c))).questions.map(q=>q.callId)).toEqual(["c4"]);
+      expect((await run(c=>store.ownerQuestions(account,[],Date.now(),c))).some(q=>q.callId==="c5")).toBe(true);
+    } finally {
+      await admin.query("update aicafe_workforce.employees set state=$2 where id=$1",[olivia,prior]);
+    }
     await admin.query("delete from aicafe_workforce.widget_interactions where owner_id=$1", [account.userId]);
   });
 
