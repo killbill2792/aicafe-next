@@ -3314,7 +3314,7 @@ export class Workforce {
   }
 
   /** The shared "has anything changed?" state: what the given employees are waiting on from a person (the owner's
-   * answer to a question they asked, held ones included, or a staff reply to the general manager's text) and the time
+   * answer to a visible question they asked, or a staff reply to the general manager's text) and the time
    * from which anything new could have reached them, the later of when the last of them began waiting and when a
    * person last answered anything. Undefined unless every one of them is waiting: two employees both stuck on people
    * have nothing new to tell each other, but one who is not waiting may still have real work to pass on. */
@@ -3325,7 +3325,7 @@ export class Workforce {
     const what = new Set<string>();
     for (const id of employees.map(e => e.toLowerCase())) {
       const owed = [
-        ...waits.questions.filter(q => q.employeeId.toLowerCase() === id).map(q => (what.add("the owner's answer"), q.askedAt)),
+        ...waits.questions.filter(q => !q.held && q.employeeId.toLowerCase() === id).map(q => (what.add("the owner's answer"), q.askedAt)),
         ...(id === manager ? waits.staff.map(w => (what.add("a staff reply"), w.at)) : []),
       ];
       if (!owed.length) return undefined;

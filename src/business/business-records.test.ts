@@ -2560,6 +2560,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     let open = [ownerRequest("approve",periodic)];
     let actions: Array<Record<string,unknown>> = [];
     let kind = "conversation";
+    let archivedStanding = false;
     let workRequestId: string | undefined;
     let predecessor: string | undefined;
     let loseResult = false;
@@ -2604,7 +2605,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         }
         const agent={id:agentId,model:"fixture-model",tools:toolLists.get(nativeId)};
         if(nativeId===sessionId)return Response.json({id:sessionId,status:"requires_action",agent,metadata:{kind,business_id:businessId,employee_id:id,requester:owner.userId,request:workRequestId,aicafe_predecessor:predecessor},required_actions:actions});
-        return Response.json({id:standing,status:"idle",agent,metadata:{kind:"work",business_id:businessId,employee_id:id,requester:owner.userId,request:id},required_actions:kind==="work"?actions:[]});
+        return Response.json({id:standing,status:"idle",agent,metadata:{kind:"work",business_id:businessId,employee_id:id,requester:owner.userId,request:id,...(archivedStanding?{aicafe_archived:"true"}:{})},required_actions:kind==="work"?actions:[]});
       }
       throw Error("Unexpected native route "+path);
     }});
@@ -2661,7 +2662,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await workforce.reconcileRoutineAction(standing)).toBe(true);
     expect(results).toHaveLength(sent);
     const recorded = await store.withConnection(c => store.transaction(c, () => store.peopleWaits(owner, Date.now(), c)));
-    expect(recorded.questions.filter(q => q.callId.startsWith("webhook-ask")).map(q => [q.callId, q.held, q.title]))
+    expect(recorded.questions.filter(q => q.callId.startsWith("webhook-ask")).sort((a,b)=>a.callId.localeCompare(b.callId)).map(q => [q.callId, q.held, q.title]))
       .toEqual([["webhook-ask-1",false,"Milk check before opening: Who is on site?"],["webhook-ask-2",true,"Milk check before opening: Who is on site?"],["webhook-ask-3",false,"Permit renewal decision: Who is on site?"]]);
     await admin.query("delete from aicafe_workforce.widget_interactions where tool_call_id like 'question:webhook-ask%'");
     // `prompt_user` is async, so most questions never become required actions: when the session settles, its saved
@@ -2698,11 +2699,57 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // Nothing new: the read starts after the last item and records nothing.
     expect(await workforce.recordOwnerQuestions(standing, true)).toBe(true);
     expect(reads.at(-1)).toBe(saved.at(-1)!.id);
-    items.mockRestore();
     fromHistory = await store.withConnection(c => store.transaction(c, () => store.peopleWaits(owner, Date.now(), c)));
     expect(fromHistory.questions.filter(q => q.callId.startsWith("history-")).map(q => [q.callId, q.held]))
       .toEqual(expect.arrayContaining([["history-ask-2", true], ["history-ask-1", false]]));
     expect(fromHistory.questions.some(q => q.callId === "history-answered")).toBe(false);
+    // Two deliveries start from the same opaque cursor. The later reader sees a longer snapshot and commits first.
+    // The delayed reader must retry without replacing the committed cursor or writing stale records.
+    const cursor = () => store.withConnection(c => store.transaction(c, () => store.questionHistoryCursor(owner,id,standing,c)));
+    const checkpoint = await cursor();
+    saved.push(withId({...prompt("history-race-1","Permit documents"),turn_id:"t5"}));
+    let entered!: () => void, release!: () => void;
+    const reading = new Promise<void>(resolve=>{entered=resolve;});
+    const blocked = new Promise<void>(resolve=>{release=resolve;});
+    let delayed = true;
+    items.mockImplementation(async function* (_s: string, _signal?: AbortSignal, _order?: string, after?: string) {
+      const slice = after ? saved.slice(saved.findIndex(item=>item.id===after)+1) : saved.slice();
+      if (delayed) { delayed=false; entered(); await blocked; }
+      yield* slice;
+    } as never);
+    const stale = workforce.recordOwnerQuestions(standing,true);
+    await reading;
+    try {
+      saved.push(withId({...prompt("history-race-2","New supplier contract"),turn_id:"t6"}));
+      expect(await workforce.recordOwnerQuestions(standing,true)).toBe(true);
+      expect(await cursor()).toBe(saved.at(-1)!.id);
+      expect(await cursor()).not.toBe(checkpoint);
+    } finally { release(); }
+    expect(await stale).toBe(false);
+    expect(await cursor()).toBe(saved.at(-1)!.id);
+    expect(await workforce.recordOwnerQuestions(standing,true)).toBe(true);
+    fromHistory = await store.withConnection(c => store.transaction(c, () => store.peopleWaits(owner, Date.now(), c)));
+    expect(fromHistory.questions.filter(q=>q.callId.startsWith("history-race")).map(q=>q.callId).sort()).toEqual(["history-race-1","history-race-2"]);
+    // A result for a question from an earlier checkpoint closes its original record without any model input.
+    saved.push(withId({type:"function_call_output",call_id:"history-ask-1",turn_id:"t7",output:"{}"}));
+    expect(await workforce.recordOwnerQuestions(standing,true)).toBe(true);
+    fromHistory = await store.withConnection(c => store.transaction(c, () => store.peopleWaits(owner, Date.now(), c)));
+    expect(fromHistory.questions.some(q=>q.callId==="history-ask-1")).toBe(false);
+    // Archive becomes visible after the history read starts. Neither this delivery nor a later idle delivery may
+    // resurrect the question, even though native history still contains it.
+    const beforeArchive = await cursor();
+    saved.push(withId({...prompt("history-archive","Archived question"),turn_id:"t8"}));
+    items.mockImplementation(async function* (_s: string, _signal?: AbortSignal, _order?: string, after?: string) {
+      archivedStanding = true;
+      yield* after ? saved.slice(saved.findIndex(item=>item.id===after)+1) : saved.slice();
+    } as never);
+    try {
+      expect(await workforce.recordOwnerQuestions(standing,true)).toBe(true);
+      expect(await cursor()).toBe(beforeArchive);
+      expect(await workforce.recordOwnerQuestions(standing,true)).toBe(true);
+      const records = await store.withConnection(c => store.transaction(c, () => store.ownerQuestions(owner,[],Date.now(),c)));
+      expect(records.some(q=>q.callId==="history-archive")).toBe(false);
+    } finally { archivedStanding=false; items.mockRestore(); }
     expect(results).toHaveLength(sent);
     await admin.query("delete from aicafe_workforce.widget_interactions where tool_call_id like 'question:history-%' or tool_call_id in ('question:webhook-ask-1','history:questions')");
     const extra = {...once,name:"Also check stock",instructions:"Record available stock"};
@@ -3161,6 +3208,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await run(c => store.ownerQuestionHeld(owner, "s-maya-2", "c3", c))).toBe(false);
     // The owner archives Maya's conversation: its question closes, so it no longer holds her next one.
     await run(c => store.closeSessionQuestions(account, "s-maya", t + 3 * min, c));
+    const stale = {employeeId:maya,sessionId:"s-maya",callId:"c-stale",key:"new",title:"Archived",ownerPresent:false};
+    const rejected = await run(c => store.ownerQuestions(account,[stale],t+4*min,c,async()=>false));
+    expect(rejected.some(q=>q.callId==="c-stale")).toBe(false);
     expect(await ask(maya, "s-maya-3", "c4", t + 4 * min)).toEqual([false]);
     // Olivia's question may be a different decision: never held behind another employee's.
     expect(await ask(olivia, "s-olivia", "c5", t + 5 * min)).toEqual([false]);
