@@ -21734,7 +21734,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "9733146bc66c597bb24ffafb01edd778a6930c9b6f490e16fba8538a07677c85",
-          "after": "ae2e923e6625bf913e213a68e21e45eed8daa955d21c043c1337b48ff0f45951"
+          "after": "1d14698533a4e82d2bd103a34fffe2a1b329bb6be1513f1e33fbabe3d82002c3"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",

@@ -604,23 +604,22 @@ export class Workforce {
       for (const reference of references) linked.push(...await list({ reference }));
       return { all: await list({}), relevant: [...found, ...linked] };
     }), { all: [] as CafeKnowledge[], relevant: [] as CafeKnowledge[] });
+    const owner = delegatedOwner(employee);
+    const manager = employee.id.toLowerCase() === generalManagerId(owner).toLowerCase();
+    // What the whole team is waiting on from people: the same shared "has anything changed?" state that holds
+    // repeats, so no employee asks or chases what is already waiting. Read after café knowledge, so preparing a
+    // session never holds a second pooled connection at once.
+    const waiting = shared.then(() => read("what the team is waiting on", () => this.transaction(async connection => {
+      await verifyRequester(connection);
+      const state = await this.store.peopleWaits(owner, Date.now(), connection);
+      const roster = await this.store.employees(owner, connection);
+      return { state, names: new Map(roster.map(e => [e.id.toLowerCase(), e.name])) };
+    }), undefined));
     // Only the notes depend on a verified store. A rejected admission
     // must propagate, even though individual context sources are optional.
     const memory = Promise.resolve(memoryStore).then(id =>
       id ? read("memory notes", () => this.agents.nativeNotes(id), []) : []);
-    const owner = delegatedOwner(employee);
-    const manager = employee.id.toLowerCase() === generalManagerId(owner).toLowerCase();
-    const [knowledge, notes, waits] = await Promise.all([
-      shared,
-      memory,
-      // What the whole team is waiting on from people, one read of the owner's account: the same shared
-      // "has anything changed?" state that holds repeats, so no employee asks or chases what is already waiting.
-      read("what the team is waiting on", () => this.transaction(async connection => {
-        await verifyRequester(connection);
-        const [state, roster] = await Promise.all([this.store.peopleWaits(owner, Date.now(), connection), this.store.employees(owner, connection)]);
-        return { state, names: new Map(roster.map(e => [e.id.toLowerCase(), e.name])) };
-      }), undefined),
-    ]);
+    const [knowledge, notes, waits] = await Promise.all([shared, memory, waiting]);
     const asked: PendingRequest[] = [];
     for (const q of waits?.state.questions ?? []) if (!q.held) asked.push({ at: q.askedAt / 1000, text: q.title,
       by: q.employeeId.toLowerCase() === employee.id.toLowerCase() ? "you" : waits!.names.get(q.employeeId.toLowerCase()) ?? "a colleague" });
