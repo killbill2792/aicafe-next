@@ -389,6 +389,12 @@ export class WorkforceStore {
       [owner.businessId, owner.userId, sessionId, now]);
   }
 
+  /** Whether a question has a record on the owner's account, whatever its state. */
+  async questionRecorded(owner: Owner, callId: string, connection: WorkforceConnection) {
+    return (await connection.query("select 1 from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and tool_call_id='question:'||$3",
+      [owner.businessId, owner.userId, callId])).rowCount === 1;
+  }
+
   /** Whether a question is held: a repeat while the team already waits on the owner, which is never shown or answered. */
   async ownerQuestionHeld(owner: Owner, sessionId: string, callId: string, connection: WorkforceConnection) {
     return (await connection.query(

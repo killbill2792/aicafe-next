@@ -34,7 +34,8 @@ laptop show the same cards, reminders and answers.
 | Settled | When the owner answers or dismisses a question, on Home or in its chat, the server records it on the account: copies asked before then no longer wait, on every device. The same question asked later is a new ask. |
 
 When it was asked is recorded by the server when the session settles (the `agent.session.idle` webhook reads
-its latest saved history, since an async `prompt_user` call is not held as a required action) or reports a pending call
+its saved history through native pagination, back to the first question already recorded or, in the owner's own chat,
+their latest message, since an async `prompt_user` call is not held as a required action) or reports a pending call
 (`agent.session.action_required`), or else the first time the owner's catalog lists the
 open question, whichever comes first, through the same hold decision below, and never moved; conversation activity never dates it. Until a time is recorded a question is shown but not reminded or
 scrapped. Records of questions no longer open are kept two days for the views and removed after a week. Deleting a

@@ -21679,7 +21679,7 @@
         }
       ],
       "ownership": "The server decides holds in the existing message_coworker admission transaction, the existing required-action handler and the existing lifecycle webhook, scoped to business and owner under withEmployeeRead and the per-owner advisory lock. Presentation only leaves held questions out. Questions, answers and history stay native.",
-      "replacementImpact": "Retires the working-context scan of up to 40 sessions through OpenAI (openOwnerQuestions, emptyOwnerQuestionCheck) for one database read. Adds one session read and one page of saved items (100, newest first) per idle webhook, since async prompt_user calls are not required actions. Held questions and messages start no model run; self-scheduled checks keep the existing reply_check refusal, and independent scheduled_work is not second-guessed.",
+      "replacementImpact": "Retires the working-context scan of up to 40 sessions through OpenAI (openOwnerQuestions, emptyOwnerQuestionCheck) for one database read. Adds one session read per idle webhook and a newest-first read of saved items back to the first question already recorded (or the owner's latest message in their own chat), since async prompt_user calls are not required actions. Held questions and messages start no model run; self-scheduled checks keep the existing reply_check refusal, and independent scheduled_work is not second-guessed.",
       "authorization": "The owner's Dec 15 request: build the staff \"nothing has changed\" rule for owner questions and colleague chasing, test it, and keep app reminders without AI.",
       "evidence": [
         {
@@ -21699,12 +21699,12 @@
         {
           "id": "architecture-proposal:docs/owner-requests.md",
           "before": "c723d4780a499bdb8e265aab264b1a2e2685263eea07b479665fc3ce225a9cf4",
-          "after": "d9eff116c7bc7b9244d666f3a0fcf31a3bc0abdf3c16a7607eaf1e3cb3f70bbd"
+          "after": "a707bfc9433b5e48c31a6d3c30f7866c1d32253324295ae015b0ebece00ca445"
         },
         {
           "id": "artifact:docs/owner-requests.md",
           "before": "c723d4780a499bdb8e265aab264b1a2e2685263eea07b479665fc3ce225a9cf4",
-          "after": "d9eff116c7bc7b9244d666f3a0fcf31a3bc0abdf3c16a7607eaf1e3cb3f70bbd"
+          "after": "a707bfc9433b5e48c31a6d3c30f7866c1d32253324295ae015b0ebece00ca445"
         },
         {
           "id": "artifact:lib/luna/workforce/native-skills.test.ts",
@@ -21734,17 +21734,17 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "9733146bc66c597bb24ffafb01edd778a6930c9b6f490e16fba8538a07677c85",
-          "after": "1d14698533a4e82d2bd103a34fffe2a1b329bb6be1513f1e33fbabe3d82002c3"
+          "after": "0a8f8d457f6a1e0a9110461bb87ab3f150fd653a37a4244f9fe73e6ee37dd125"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "67522cb7fd3c63ee00a4258921b3ee8e48547377932479bf224b8a1763e5d074",
-          "after": "920ddffa9d39bfcb77e3c78067ed15d6162c7164dbd30e0d6da2b0b8011d91d4"
+          "after": "ce8e37f5c32d2c3d2fbb0c400f443772983e11e2f0983de8d84fa6659c879309"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "807950676f3d072932c6c4f76856230ff18b914c6ebeb68a5fd78a93ac945b8e",
-          "after": "728f741ad1b20908f7339a6ae58ba67e5df39a640caa332cb45704e53e33e258"
+          "after": "e280f7946f3db7ac57936b8e9ba3b882a556cec4b8cab6d8ef89776ac8478460"
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
@@ -21789,7 +21789,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "b1aa28c6447358333811fd47910b8ff8b202f5c03c7cad7487770c97729de359",
-          "after": "24425febe26d3833cbd48b08c4948b75ca6b1c53a318271342adfa98f651d109"
+          "after": "1ff9dbddb4789cf80e909d570fa6f4d0af7584883b2fe3dc699796387a7b3c1d"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
@@ -21799,7 +21799,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "760d3509016dbd04318fa970b8f8c73a50c0f5c3897e012eae68f73a133ec2a3",
-          "after": "8f9ba346013bb24e24b5b2f12397d195ba7ebd59fe8963d97441ee1eb2414945"
+          "after": "ed3f1e3dc0189e004d4c0e777758efb5400d454172e2dedd046e4d0e9e73dad7"
         }
       ]
     }
