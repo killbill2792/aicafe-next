@@ -5,7 +5,7 @@ import type { ConversationEvent, ConversationHistory, ConversationInput, Convers
 import { promptContext, promptDecision, promptQuestions, promptResult } from "../application/conversation-contract";
 import {
   applyConversationEvent, conversationInput, quotedInput, readConversationEvents, readConversationFeedback, writeConversationFeedback, retryConversationInput,
-  submitConversationInput, toAssistantMessages, nativeTurnRunning, matchingNativeInput,
+  submitConversationInput, toAssistantMessages, nativeTurnRunning, matchingNativeInput, reconnectNoticeMs,
 } from "./managed-conversation-adapter";
 
 const initial: ConversationHistory = { status: "idle", items: [], artifacts: [] };
@@ -693,4 +693,11 @@ it("pairs only a delivered reciprocal reply and keeps the input boundary, owner 
     const unpaired = toAssistantMessages({...initial,items:[{...item,colleague:{...sent,status}},reply]});
     expect(unpaired[1].metadata.custom.colleague).toMatchObject({grouped:false});
   }
+});
+
+it("gives a routine stream renewal longer than an unexpected loss before telling the owner", () => {
+  // The server ends each stream on a schedule; the reopen re-reads saved history first.
+  expect(reconnectNoticeMs(true)).toBeGreaterThan(reconnectNoticeMs(false));
+  expect(reconnectNoticeMs(false)).toBe(3_000);
+  expect(reconnectNoticeMs(true)).toBe(10_000);
 });

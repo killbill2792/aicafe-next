@@ -165,6 +165,31 @@ it.each([
   expect(history).toMatchObject({ status, activeTurnId, latestTurn: { id: "root", status: turnStatus } });
 });
 
+it("reads the saved session and its items together, so a reconnect waits on one provider round trip, not two", async () => {
+  let release: () => void = () => {};
+  const sessionRead = new Promise<void>((resolve) => { release = resolve; });
+  const started: string[] = [];
+  const workforce = { agents: {
+    session: async () => { started.push("session"); await sessionRead; return { id: "s", status: "idle", environment: { type: "none" } }; },
+    async *items() { started.push("items"); yield { type: "message", id: "m", role: "assistant", turn_id: "t", phase: "final_answer", status: "completed", content: [{ type: "output_text", text: "Saved" }] }; },
+    async *turns() {},
+  } } as unknown as Parameters<typeof conversationHistory>[0];
+  const pending = conversationHistory(workforce, "s");
+  // The items read starts while the session read is still outstanding.
+  await vi.waitFor(() => expect(started).toEqual(["items", "session"]));
+  release();
+  expect((await pending).items).toMatchObject([{ id: "m", type: "message" }]);
+});
+
+it("still reports a failed session read when the saved items read also fails", async () => {
+  const workforce = { agents: {
+    session: async () => { throw new AccessError(404, "gone"); },
+    async *items() { throw new Error("items failed"); },
+    async *turns() {},
+  } } as unknown as Parameters<typeof conversationHistory>[0];
+  await expect(conversationHistory(workforce, "s")).rejects.toMatchObject({ status: 404 });
+});
+
 it("maps generative UI calls by native call ID, answering a prompt only with its native result", async () => {
   const tree = { _type: "Card", title: "Saturday", children: [{ _type: "Fact", label: "Staff", value: "4" }] };
   const question = { _type: "Card", title: "Close early?", asForm: true, children: [{ _type: "Button", label: "Yes", _action: { type: "answer" } }] };

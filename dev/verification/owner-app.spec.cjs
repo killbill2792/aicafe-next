@@ -196,11 +196,11 @@ test("streams a reply, shows working state, and keeps history after reload", asy
   const lunaAccent=await employeeTone();
   expect(lunaAccent).toMatch(/^#[0-9a-f]{6}$/i);
   const shell=page.locator('[data-slot="aui_composer-shell"]');
-  // A saved answer keeps its native text in the employee's card.
+  // A saved answer keeps its native text as plain text; a card appears only when the employee composes one.
   await expect(page.getByText("9–11 AM rush is covered")).toBeVisible();
   await expect(page.getByText("Checked Saturday's rota")).toBeHidden();
   await expect(root.locator('[data-slot="reasoning-trigger"]')).toHaveCount(0);
-  await expect(root.locator('.employee-answer > [data-aui="card"]').filter({ hasText: "9–11 AM rush is covered" })).toBeVisible();
+  await expect(root.locator('[data-slot="aui_message-text"]').filter({ hasText: "9–11 AM rush is covered" })).toBeVisible();
   const input = page.getByRole("textbox", { name: /Message Luna/ });
   await input.fill("Can you check pastry waste for the last two weeks?");
   await input.press("Enter");
@@ -1426,7 +1426,7 @@ test("coworker messages open only on request in both directions", async ({page},
   if (!desktop(testInfo)) await page.getByRole("button",{name:/Open menu/}).click();
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
   await expect(page.getByText("Inventory verified.",{exact:true})).toBeVisible({timeout:15000});
-  await expect(page.locator('.employee-answer > [data-aui="card"]').filter({ hasText: "Inventory verified." })).toBeVisible();
+  await expect(page.locator('[data-slot="aui_message-text"]').filter({ hasText: "Inventory verified." })).toBeVisible();
   await expect(page.locator('[data-slot="reasoning-trigger"]')).toHaveCount(0);
   const cards = page.locator(".coworker-card");
   await expect(cards).toHaveCount(1);
@@ -1437,7 +1437,7 @@ test("coworker messages open only on request in both directions", async ({page},
   await expect(trigger.getByRole("status")).toHaveText("Reply received");
   await expect(trigger).toHaveAttribute("aria-expanded","false");
   const box = await cards.boundingBox();
-  const answer = await page.locator('.employee-answer > [data-aui="card"]').filter({hasText:"Inventory verified."}).boundingBox();
+  const answer = await page.locator('[data-slot="aui_message-text"]').filter({hasText:"Inventory verified."}).boundingBox();
   const gap = answer.y - box.y - box.height;
   expect(gap).toBeGreaterThanOrEqual(4);
   expect(gap).toBeLessThanOrEqual(20);
@@ -1453,7 +1453,7 @@ test("coworker messages open only on request in both directions", async ({page},
   // The sender can publish an answer and get a correction in another native turn.
   revised = true;
   await page.reload();
-  await expect(page.locator('.employee-answer strong').filter({hasText:"Five sealed cases"})).toBeVisible({timeout:20000});
+  await expect(page.locator('[data-slot="aui_message-text"] strong').filter({hasText:"Five sealed cases"})).toBeVisible({timeout:20000});
   await expect(cards).toHaveCount(1);
   const sender = page.locator('[data-slot=aui_assistant-message-root]').filter({has:cards});
   await expect(sender.locator('[data-slot=tool-group-trigger]')).toHaveCount(1);
@@ -1465,6 +1465,32 @@ test("coworker messages open only on request in both directions", async ({page},
   await expect(sender.locator('[data-slot="tool-group-content"]')).toBeVisible();
   await capture(page,"coworker-revised",testInfo);
   await noHorizontalScroll(page);
+});
+
+test("a collapsed tool group still shows when a call failed", async ({page}, testInfo) => {
+  // A failed provider-side tool call (for example an MCP server that never loaded) must stay visible without opening the group.
+  await page.route(/\/api\/managed-conversations\/[^/?]+\/events$/, async route => {
+    // The page cancels superseded stream requests; a cancelled one has nothing left to rewrite.
+    const response = await route.fetch({url:route.request().url().replace(/\/events$/,"")}).catch(() => undefined);
+    const history = await response?.json().catch(() => undefined);
+    if (!response || !history?.items) return route.fulfill(response ? {response} : {status:204}).catch(() => undefined);
+    const turn = {status:"completed",turn_id:"send"};
+    history.items.push(
+      {...turn,id:"ok-call",type:"mcp_call",server_label:"aicafe",name:"cafe_knowledge",arguments:{},output:{count:5}},
+      {...turn,id:"bad-call",type:"mcp_call",server_label:"aicafe",name:"cafe_sales",arguments:{},failed:true},
+      {...turn,id:"result",role:"assistant",type:"message",phase:"final_answer",content:[{type:"output_text",text:"Sales could not be read."}]}
+    );
+    return route.fulfill({contentType:"text/event-stream",body:"data: "+JSON.stringify({type:"aicafe.session.snapshot",history})+"\n\n"}).catch(() => undefined);
+  });
+  await signIn(page);
+  if (!desktop(testInfo)) await page.getByRole("button",{name:/Open menu/}).click();
+  await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+  await expect(page.getByText("Sales could not be read.",{exact:true})).toBeVisible({timeout:15000});
+  const group = page.locator('[data-slot=tool-group-trigger]');
+  await expect(group).toHaveCount(1);
+  await expect(group).toContainText("2 tool calls");
+  await expect(group.locator('[data-slot=tool-group-failed]')).toHaveText("1 failed");
+  await capture(page,"tool-group-failed",testInfo);
 });
 
 test("an active profile distinguishes a pending catalog from an outage and recovers", async ({ page }, testInfo) => {
@@ -2015,7 +2041,7 @@ test("native chart renders and exports without using the hosted computer",async(
   await expect(reply).toHaveCount(1,{timeout:30000});
   await expect(reply.getByText("Fixture progress commentary",{exact:true})).toBeHidden();
   await expect(reply.locator('[data-slot="reasoning-trigger"]')).toHaveCount(0);
-  await expect(reply.locator('.employee-answer > [data-aui="card"]').filter({ hasText: "Fixture chart and widget ready." })).toBeVisible();
+  await expect(reply.locator('[data-slot="aui_message-text"]').filter({ hasText: "Fixture chart and widget ready." })).toBeVisible();
   await page.screenshot({path:path.join(shots,`${testInfo.project.name}-stream-final-answer.png`)});
   const task=reply.locator('[data-slot="task-card"]');
   await expect(task).toHaveCount(1);

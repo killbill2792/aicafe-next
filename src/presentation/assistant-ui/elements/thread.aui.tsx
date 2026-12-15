@@ -7,6 +7,7 @@ import {
   UserMessageAttachments,
 } from "./attachment.aui";
 import { CollapsibleContent, CollapsibleRoot, CollapsibleTrigger } from "./collapsible-root";
+import { taskStateOf } from "../utils/task";
 import { CoworkerExchange, type CoworkerReceipt } from "./coworker-card";
 import { File, getFileHref } from "./file";
 import { ThreadFollowupSuggestions } from "./follow-up-suggestions.aui";
@@ -91,6 +92,16 @@ const DefaultToolGroup: FC<PropsWithChildren<{ group: ThreadGroupPart }>> = ({
   children,
 }) => {
   const [open, setOpen] = useState(false);
+  // A collapsed group must not hide a failed call, such as business tools that
+  // did not load. The call itself still shows the provider's failure inside.
+  const failed = useAuiState((s) =>
+    group.indices.reduce((count, index) => {
+      const part = s.message.parts[index];
+      return part?.type === "tool-call" && taskStateOf(part.status, part.isError) === "failed"
+        ? count + 1 : count;
+    }, 0),
+  );
+  const count = group.indices.length;
 
   return (
     <ToolGroupRoot
@@ -99,8 +110,12 @@ const DefaultToolGroup: FC<PropsWithChildren<{ group: ThreadGroupPart }>> = ({
       onOpenChange={setOpen}
     >
       <ToolGroupTrigger
-        count={group.indices.length}
+        count={count}
         active={group.status.type === "running"}
+        {...(failed > 0 ? { label: <>
+          {count} tool {count === 1 ? "call" : "calls"} ·{" "}
+          <span data-slot="tool-group-failed" className="text-destructive">{failed} failed</span>
+        </> } : {})}
       />
       <ToolGroupContent>{children}</ToolGroupContent>
     </ToolGroupRoot>
@@ -150,7 +165,6 @@ export type ThreadComponents = {
   MessageFooter?: ComponentType;
   ComposerTriggers?: ComponentType;
   UserText?: TextMessagePartComponent;
-  AssistantText?: ComponentType<PropsWithChildren>;
   composerLabel?: string;
   composerPlaceholder?: string;
   hideComposer?: boolean;
@@ -751,7 +765,6 @@ const MessageError: FC = () => {
 const AssistantMessage: FC = () => {
   const {
     Indicator,
-    AssistantText,
     ToolFallback: ToolFallbackComponent = ToolFallback,
     ToolGroup,
     ReasoningGroup,
@@ -833,7 +846,7 @@ const AssistantMessage: FC = () => {
               }
               case "text": {
                 const text = <div data-slot="aui_message-text">
-                  {AssistantText ? <AssistantText><MarkdownText /></AssistantText> : <MarkdownText />}
+                  <MarkdownText />
                 </div>;
                 return earlier ? <CollapsibleRoot className="earlier-answer">
                   <CollapsibleTrigger type="button" className="text-muted-foreground flex items-center gap-1 text-xs">
