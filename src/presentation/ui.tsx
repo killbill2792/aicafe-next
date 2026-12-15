@@ -20,12 +20,15 @@ export type Panel =
   | { kind: "routine"; employeeId: string; routineId: string }
   | { kind: "connection"; id: string };
 
+export type ToastAction = { label: string; run: () => void };
+
 export type Nav = {
   view: View;
   go: (view: View) => void;
   panel: Panel | null;
   openPanel: (panel: Panel | null) => void;
-  toast: (message: string) => void;
+  /** A short notice; with an action it stays longer and offers one button, such as opening a waiting question. */
+  toast: (message: string, action?: ToastAction) => void;
   openSettings: () => void;
   openSearch: () => void;
   family: AvatarFamily;

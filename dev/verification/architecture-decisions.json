@@ -21428,6 +21428,83 @@
           "after": "8f13a766cb2623180b3ed2b7074d713a7eefa78b9ffac973ec016e0468986aa5"
         }
       ]
+    },
+    {
+      "id": "question-follow-up-without-ai-dec15",
+      "title": "One card per repeated owner question, reminders every 3 hours and scrapping after 12, from the open requests Home already reads",
+      "owner": "presentation",
+      "necessity": "Production Dec 13 had 85 open owner questions, most the same few asked again by each standing-work run, scattered across many chats. The owner asked that the app, without AI, show each question once, remind every 3 hours for 12 hours, then drop it, and that nothing go to an employee for an unanswered question.",
+      "capabilities": [
+        "managed-sessions-and-history"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Agents API async function tools, openai 7.71.0 checked 2026-12-15",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/webhooks.md",
+          "result": "Kept: prompt_user stays an async function tool answered by its native result. A result submitted to an idle session starts a model run, so copies are hidden, never answered or dismissed."
+        },
+        {
+          "name": "Existing Home decisions (deriveDecisions over the catalog's open requests) and the app's Radix Toast",
+          "reference": "https://www.radix-ui.com/primitives/docs/components/toast",
+          "result": "Used: copies collapse inside deriveDecisions, so Needs you, Work and Team agree; the reminder is the existing Toast with its native Action. No table, route, store or provider call is added."
+        }
+      ],
+      "ownership": "Presentation derives grouping, timing and reminders from the existing catalog. Managed sessions keep questions, answers and history. Devices remember which reminders they showed and which questions the owner settled, for a day.",
+      "replacementImpact": "No new store, route, provider call or model run; no context or tokens added. Older copies are hidden rather than answered.",
+      "authorization": "The owner's Dec 15 request: complete one card per repeated question and the 3-hour reminder pop-up using existing paths, scrap after 12 hours, nothing sent to an employee when unanswered.",
+      "evidence": [
+        {
+          "path": "src/presentation/workspace-data.test.ts",
+          "observation": "Copies from the same employee collapse to the newest with the first ask time and count; a 13-hour-old question is scrapped; reminders count 0 to 3; a settled question hides earlier copies only; different details or choices stay separate; the ask time is fixed at first sight (on the first complete catalog from its conversation's activity, afterwards at the moment it appears) and later activity never moves it; a still-open question keeps its time; nothing is reminded or scrapped before its time is fixed; only an answered copy with a recorded ask time settles others (Codex review findings on #141)."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/owner-requests.md",
+          "before": "8ec36e878f3ff4070f86101f13601608f60cef3bb758adaf4fe6b3fec49437d5",
+          "after": "5184c1a3fca55e8fd26ef6726d6194ddbd0da40f9d26a5b454085845d0cfbdcd"
+        },
+        {
+          "id": "artifact:docs/owner-requests.md",
+          "before": "8ec36e878f3ff4070f86101f13601608f60cef3bb758adaf4fe6b3fec49437d5",
+          "after": "5184c1a3fca55e8fd26ef6726d6194ddbd0da40f9d26a5b454085845d0cfbdcd"
+        },
+        {
+          "id": "artifact:src/presentation/home.tsx",
+          "before": "f7af74af1cdf9b1e8cc58fa892b3e6640ef86ff96e2f2e713be62790c40ac774",
+          "after": "1bfc7704b406cbd33b803b3e8140b26643d00d37f17523fa70919d6883a4db3f"
+        },
+        {
+          "id": "artifact:src/presentation/ui.tsx",
+          "before": "89d5f11cb2937b79b4123865564e86427c47a2a4c72c8e9753056d514de7a505",
+          "after": "69d5af0e22647719e3501982818b09ec8082df5534b099b2dd2a3dbedc57d366"
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.test.ts",
+          "before": "4306dd60456d606dcb4dc675fc0c17ba33a3522e5918f2f8bd040fe68b76ac46",
+          "after": "6b2a9e26d651e12573e402629799783ad0a4abf4c0dd3546abb52f84d8a2b30a"
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.tsx",
+          "before": "f4be7343a2bc237b8cc38713a60d8c879547c6694d3d87e345e30c0845cee134",
+          "after": "d993520924172b05d2b100aa79e79061bb6181a62b3ad906e16a50639bfb9ce6"
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "cae816c03ce969c7845315e61beb91755a2b3b9604fed2f9e516971982f78b36",
+          "after": "49a8b4b8a4f9b859e56e19b4df6bede5af2076345bf9b639bd38f3472bdca121"
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/workspace.tsx",
+          "before": "b15b9875ebe5be6ea1aad68954009a92d43b15e7f65df678b2d1ee98a009b080",
+          "after": "bd0658d11f55fc5d1689f6553def9089fb809c206a347bb515b9f389224f15a6"
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "7b19f26cab75e56920cc3283d6e5d7ba2ac950ef4fa2c5cee0dd4cb1b170e842",
+          "after": "94081d5e25955b4b1727a66b77292223a7d5ded257d84a23a366de437e65debf"
+        }
+      ]
     }
   ]
 }
