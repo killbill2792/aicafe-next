@@ -233,6 +233,7 @@ it("accepts an open owner request after its turn ends, refuses one the owner sup
     status: "completed", output: JSON.stringify(answer) };
   // A result for no visible call never reaches the owner; a result answers its call by call ID only.
   const saved: unknown[] = [prompt, unrelated, { ...result, call_id: "stray", turn_id: "other-turn", output: "private payload" }];
+  const settleOwnerQuestion = vi.fn(async () => {});
   const submitToolResult = vi.fn(async () => {
     saved.push(result);
   });
@@ -251,6 +252,7 @@ it("accepts an open owner request after its turn ends, refuses one the owner sup
       },
     },
     submitToolResult,
+    settleOwnerQuestion,
   } as unknown as Parameters<typeof conversationHistory>[0];
   vi.mocked(authorized).mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof authorized>>);
 
@@ -277,6 +279,8 @@ it("accepts an open owner request after its turn ends, refuses one the owner sup
   expect(submitToolResult).toHaveBeenCalledExactlyOnceWith(owner, employee.id, session.id, {
     callId: prompt.call_id, turnId: turn.id, output: JSON.stringify(answer),
   });
+  // The answer settles the question on the owner's account, so its other copies stop waiting on every device.
+  expect(settleOwnerQuestion).toHaveBeenCalledExactlyOnceWith(owner, employee.id, session.id, expect.objectContaining({ call_id: prompt.call_id }));
   expect((await send(prompt.call_id)).status).toBe(409);
   expect((await conversationHistory(workforce, session.id)).items).toMatchObject([
     { type: "function_call", id: prompt.id, call_id: prompt.call_id, output: answer },
@@ -480,6 +484,24 @@ it("accepts only bounded, matching widget interaction snapshots on the owner rou
   expect(saveWidgetInteraction).toHaveBeenCalledTimes(1);
 });
 
+it("claims an owner question's reminder once for the account on the same per-tool-call route",async()=>{
+  const owner={businessId:"fixture-business",userId:"fixture-owner"};
+  const saveWidgetInteraction=vi.fn();
+  const remindOwnerQuestion=vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+  const workforce={saveWidgetInteraction,remindOwnerQuestion} as unknown as Awaited<ReturnType<typeof authorized>>["workforce"];
+  vi.mocked(authorized).mockResolvedValue({owner,workforce} as Awaited<ReturnType<typeof authorized>>);
+  const send=(payload:unknown)=>managedConversationRequest(new Request("https://example.test/widgets",{method:"POST",body:JSON.stringify(payload)}),["session","widget-interactions"]);
+  const reminder=(reminders:number,toolCallId="question:call_7")=>({toolCallId,interaction:{type:"action",occurredAt:1,payload:{type:"questionReminded",reminders}}});
+  expect(await (await send(reminder(1))).json()).toEqual({reminded:true});
+  expect(await (await send(reminder(1))).json()).toEqual({reminded:false});
+  expect(remindOwnerQuestion).toHaveBeenNthCalledWith(1,owner,"session","call_7",1,expect.anything());
+  // At most three reminders, only for a question record; widget state is never touched.
+  expect((await send(reminder(4))).status).toBe(400);
+  expect((await send(reminder(1,"call_7"))).status).toBe(400);
+  expect(remindOwnerQuestion).toHaveBeenCalledTimes(2);
+  expect(saveWidgetInteraction).not.toHaveBeenCalled();
+});
+
 it("does not discard a native streamed screenshot when saved history already has the completed item without bytes", async () => {
   const session = { id: "browser-race", status: "idle", environment: { type: "openai_hosted", desktop: { enabled: true } } };
   const owner = { businessId: "fixture-business", userId: "fixture-owner" };
@@ -613,6 +635,7 @@ it("reuses only settled empty owner readings, with scoped encryption and fresh a
   const write = vi.spyOn(cache, "set");
   const owner = { businessId: "biz", userId: "user" };
   let reads = 0, checks = 0, revoked = false, ask = false;
+  const ownerQuestions = vi.fn(async (): Promise<unknown[]> => []);
   const row = { id: "private-session", employee: { id: "emp" }, kind: "work", status: "idle", lastActiveAt: 100,
     ownerActions: { approvals: [] as string[] } };
   const workforce = {
@@ -629,6 +652,7 @@ it("reuses only settled empty owner readings, with scoped encryption and fresh a
       if (revoked) throw new AccessError(403, "Revoked");
       return [{ ...entry, requests }];
     },
+    ownerQuestions,
   } as unknown as Workforce;
   vi.mocked(authorized).mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof authorized>>);
   const catalog = () => managedConversationRequest(new Request("https://example.test"), []);
@@ -653,6 +677,13 @@ it("reuses only settled empty owner readings, with scoped encryption and fresh a
     expect((await catalog()).status).toBe(403);
     expect(checks).toBe(3);
     revoked = false;
+    // The account's question records are part of the catalog: without them it is not confirmed, and lost authority refuses all.
+    ownerQuestions.mockResolvedValueOnce([{ conversationId: row.id, callId: "ask", key: "k", askedAt: 1, reminders: 0 }]);
+    expect(await (await catalog()).json()).toMatchObject({ questions: [{ callId: "ask", askedAt: 1 }] });
+    ownerQuestions.mockRejectedValueOnce(new Error("pool exhausted"));
+    expect((await catalog()).ok).toBe(false);
+    ownerQuestions.mockRejectedValueOnce(new AccessError(403, "Revoked"));
+    expect((await catalog()).status).toBe(403);
     owner.userId = "other";
     vi.spyOn(cache, "get").mockResolvedValueOnce(saved);
     await catalog();

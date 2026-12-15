@@ -31,6 +31,8 @@ const threadChange = z.object({ title: z.string().trim().min(1).max(512).optiona
   .refine((change) => change.title !== undefined || change.status !== undefined);
 const feedbackInput = z.object({ messageId: z.string().min(1), rating: z.enum(["positive", "negative"]), comment: z.string().nullable().optional() });
 const widgetInput = z.object({toolCallId:z.string().min(1).max(256),interaction:z.object({type:z.literal("action"),occurredAt:z.number().finite(),payload:z.record(z.string(),z.json())})}).refine(value => value.interaction.payload.toolCallId === value.toolCallId && ["widgetState","setState"].includes(String(value.interaction.payload.type)) && JSON.stringify(value.interaction.payload).length <= 16_384);
+const questionReminder = z.object({ toolCallId: z.string().regex(/^question:.{1,247}$/), interaction: z.object({ type: z.literal("action"),
+  occurredAt: z.number().finite(), payload: z.object({ type: z.literal("questionReminded"), reminders: z.number().int().min(1).max(3) }) }) });
 const pageInput = z.object({ after: z.string().min(1).optional(), limit: z.coerce.number().int().positive().optional() });
 
 const toolResult = z.object({ callId: z.string().min(1), turnId: z.string().min(1), output: z.json() });
@@ -271,7 +273,10 @@ async function ownerCatalog(workforce: Workforce, owner: Owner, signal: AbortSig
       await getCache().set(scope, value, { ttl: 3600, name: "idle-history" });
     })().catch(() => {}));
   }
-  const response = json({ conversations });
+  // The owner's question follow-up lives on the account and is part of the catalog: a catalog without it is not
+  // confirmed, so a failed read fails the catalog (lost authority stays a 403), and the views keep their last copy as stale.
+  const questions = await workforce.ownerQuestions(owner, conversations);
+  const response = json({ conversations, questions });
   response.headers.set("Server-Timing", `history;desc="${reused} unchanged histories reused"`);
   return response;
 }
@@ -680,7 +685,12 @@ export async function managedConversationRequest(request: Request, path: string[
     if (operation === "widget-interactions") {
       if (request.method === "GET") return json({ snapshots: await workforce.widgetInteractions(owner,id,request.signal) });
       if (request.method === "POST") {
-        const input = widgetInput.safeParse(await request.json().catch(()=>null));
+        const body = await request.json().catch(()=>null);
+        // An owner question's reminder shares the same per-tool-call record (docs/owner-requests.md).
+        const reminder = questionReminder.safeParse(body);
+        if (reminder.success) return json({ reminded: await workforce.remindOwnerQuestion(owner, id,
+          reminder.data.toolCallId.slice("question:".length), reminder.data.interaction.payload.reminders, request.signal) });
+        const input = widgetInput.safeParse(body);
         if (!input.success) throw new AccessError(400,"Send a valid widget state snapshot.");
         return json(await workforce.saveWidgetInteraction(owner,id,input.data,request.signal));
       }
@@ -748,10 +758,13 @@ export async function managedConversationRequest(request: Request, path: string[
       const { callId, turnId, output } = decoded.data;
       // One owner-request rule (docs/owner-requests.md); browser previews answer only while their turn is live.
       const history = await conversationHistory(workforce, session.id, request.signal);
-      if (!openOwnerRequests(history).some(item => item.name === "prompt_user" && item.call_id === callId && item.turn_id === turnId)
-          && !history.items.some(item => pendingPreview(item, history.activeTurnId) && "call_id" in item && item.call_id === callId && item.turn_id === turnId))
+      const question = openOwnerRequests(history).find(item => item.name === "prompt_user" && item.call_id === callId && item.turn_id === turnId);
+      if (!question && !history.items.some(item => pendingPreview(item, history.activeTurnId) && "call_id" in item && item.call_id === callId && item.turn_id === turnId))
         throw new AccessError(409, "This question is no longer waiting for an answer.");
       await workforce.submitToolResult(owner, employee.id, session.id, { callId, turnId, output: JSON.stringify(output) });
+      // The answer is already delivered; a missed record only leaves older copies until they are scrapped.
+      if (question) await workforce.settleOwnerQuestion(owner, employee.id, session.id, question).catch(error =>
+        console.warn("Owner question settlement unrecorded", { error: error instanceof Error ? error.message : String(error) }));
       return new Response(null, { status: 202, headers: noCache });
     }
     if (request.method === "POST" && operation === "approvals") {
