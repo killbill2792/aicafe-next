@@ -154,7 +154,7 @@ type State = {
   business: WorkspaceSummary["business"];
   employees: EmployeeSummary[];
   conversations: ConversationSummary[];
-  /** The account's owner-question follow-up records, from the latest catalog that carried them. */
+  /** The account's owner-question follow-up records, read with the catalog and as certain as it. */
   questions: OwnerQuestionRecord[];
   routines: Record<string, RoutineSummary[]>;
   histories: Record<string, HistoryEntry>;
@@ -482,7 +482,7 @@ export async function readWorkspace(
     if (!histories.catalogSuperseded()) onRoutines?.({ routines, routineGaps });
   });
   const [catalog] = await Promise.all([
-    request<{ conversations: ConversationSummary[]; questions?: OwnerQuestionRecord[] }>(endpoints.conversations), schedules,
+    request<{ conversations: ConversationSummary[]; questions: OwnerQuestionRecord[] }>(endpoints.conversations), schedules,
   ]);
   // Only missing native actions or a locally invalidated conversation need saved evidence.
   const invalid = new Set(histories.superseded());
@@ -495,7 +495,7 @@ export async function readWorkspace(
   const current = histories.reconcileCatalog(started);
   return {
     business: workspace.business, employees: team.employees, conversations: catalog.conversations.map(c => histories.applyNativeStatus(c)), routines, routineGaps, historyGaps, superseded,
-    ...(catalog.questions ? { questions: catalog.questions } : {}),
+    questions: catalog.questions ?? [],
     catalog: current ? "confirmed" as const : "refreshing" as const,
   };
 }

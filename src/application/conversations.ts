@@ -273,14 +273,10 @@ async function ownerCatalog(workforce: Workforce, owner: Owner, signal: AbortSig
       await getCache().set(scope, value, { ttl: 3600, name: "idle-history" });
     })().catch(() => {}));
   }
-  // The owner's question follow-up lives on the account; an unavailable record leaves the views' last copy in place.
-  const questions = await workforce.ownerQuestions(owner, conversations).catch(error => {
-    // Lost authority is never an availability gap: the whole catalog is refused.
-    if (error instanceof AccessError) throw error;
-    console.warn("Owner question records unavailable", { error: error instanceof Error ? error.message : String(error) });
-    return undefined;
-  });
-  const response = json({ conversations, ...(questions ? { questions } : {}) });
+  // The owner's question follow-up lives on the account and is part of the catalog: a catalog without it is not
+  // confirmed, so a failed read fails the catalog (lost authority stays a 403), and the views keep their last copy as stale.
+  const questions = await workforce.ownerQuestions(owner, conversations);
+  const response = json({ conversations, questions });
   response.headers.set("Server-Timing", `history;desc="${reused} unchanged histories reused"`);
   return response;
 }

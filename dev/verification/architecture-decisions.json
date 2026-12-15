@@ -21542,7 +21542,7 @@
         },
         {
           "path": "src/application/conversations.test.ts",
-          "observation": "An accepted answer settles the question on the account; the catalog carries the account's records, leaves them out when they are unavailable, and is refused whole when owner authority is lost (records are read and written under withOwnerRead); the reminder claim on the widget-interactions route accepts 1 to 3 for question records only and never touches widget state."
+          "observation": "An accepted answer settles the question on the account; the catalog carries the account's records as part of itself: a failed record read fails the catalog (the views keep their last copy as stale, never confirmed), and lost owner authority refuses it whole (records are read and written under withOwnerRead); the reminder claim on the widget-interactions route accepts 1 to 3 for question records only and never touches widget state."
         },
         {
           "path": "src/presentation/workspace-data.test.ts",
@@ -21568,12 +21568,12 @@
         {
           "id": "artifact:src/application/conversations.test.ts",
           "before": "92bbf4ac6ca74b52b8c8d9e113760496311a92e69b0220552cc6bad365c749c1",
-          "after": "7569d346b615990ac29308d50559455ed207989b7435fb855428e1735f20daa4"
+          "after": "e47fae841fb5192a61467145a231545fd3734ec5f3d5e77de2c58a9800e87ff1"
         },
         {
           "id": "artifact:src/application/conversations.ts",
           "before": "a14846f8d3d5084f209f682c64f720640f80d5dc933e462f45b25fec4c5bbe0e",
-          "after": "d4eed40fa35eb80f60c90180b6b2beb98e2accd46de0861329f3a67ff47626aa"
+          "after": "b76165894dfd845a7164afbbacece9d00beecd4dfaa6c2f88298a337e54e784a"
         },
         {
           "id": "artifact:src/application/workforce.ts",
@@ -21598,7 +21598,7 @@
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": "d993520924172b05d2b100aa79e79061bb6181a62b3ad906e16a50639bfb9ce6",
-          "after": "843670dc06a6174d3215b2062c249611e66a15a639a0688ef2eca0c71d60cc19"
+          "after": "cb62f4cd1483d3b304ac0ed7cd80883771cd32d179d2ed75691b0ea6ec370734"
         },
         {
           "id": "artifact:src/presentation/workspace.tsx",
@@ -21643,7 +21643,7 @@
         {
           "id": "transport:src/presentation/workspace-data.tsx",
           "before": "a50237846a856e5701a1677d944a87ec8c34ef3e3e03e2dd0848f3ce1a480ae6",
-          "after": "700fe4911ab8bfc178c443b0a6379fa69daf8615b08768d2ecae62ee9345a2f8"
+          "after": "b52ff0fb2e9575e5b5bc959ea3084eecbc0c648e7c33f6a00d07e0097b8a207d"
         },
         {
           "id": "wire-format:src/presentation/workspace-data.tsx",

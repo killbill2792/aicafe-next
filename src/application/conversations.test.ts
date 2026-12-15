@@ -677,11 +677,11 @@ it("reuses only settled empty owner readings, with scoped encryption and fresh a
     expect((await catalog()).status).toBe(403);
     expect(checks).toBe(3);
     revoked = false;
-    // The account's question records ride on the catalog. Unavailable records leave them out; lost authority refuses all.
+    // The account's question records are part of the catalog: without them it is not confirmed, and lost authority refuses all.
     ownerQuestions.mockResolvedValueOnce([{ conversationId: row.id, callId: "ask", key: "k", askedAt: 1, reminders: 0 }]);
     expect(await (await catalog()).json()).toMatchObject({ questions: [{ callId: "ask", askedAt: 1 }] });
     ownerQuestions.mockRejectedValueOnce(new Error("pool exhausted"));
-    expect(await (await catalog()).json()).not.toHaveProperty("questions");
+    expect((await catalog()).ok).toBe(false);
     ownerQuestions.mockRejectedValueOnce(new AccessError(403, "Revoked"));
     expect((await catalog()).status).toBe(403);
     owner.userId = "other";
