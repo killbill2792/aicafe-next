@@ -2544,7 +2544,7 @@ export class Workforce {
   async reconcileRoutineAction(sessionId: string) {
     const session = await this.sessionIfPresent(sessionId);
     // The same pending actions carry the owner questions just asked: record them on the owner's account now.
-    if (session) await this.recordOwnerQuestions(session);
+    if (session && !await this.recordOwnerQuestions(session)) return false;
     if (!session || !session.required_actions?.some(action => action.type === "function_call" && action.name === routineToolName)) return true;
     const { business_id, employee_id } = session.metadata;
     if (!session.agent.id || !z.uuid().safeParse(business_id).success || !z.uuid().safeParse(employee_id).success) return true;
@@ -3214,7 +3214,17 @@ export class Workforce {
       ? [{ employeeId: c.employee.id, sessionId: c.id, callId: call.call_id, key: questionKey(c.employee.id, call.arguments),
         title: questionTitle(call.arguments), ownerPresent: c.kind === "conversation" }] : []));
     // Under the owner-authority boundary: a membership revoked after the catalog's own check reads and writes nothing.
-    return this.withOwnerRead(owner, connection => this.store.ownerQuestions(owner, open, Date.now(), connection));
+    const checked = new Map<string, boolean>();
+    return this.withOwnerRead(owner, connection => this.store.ownerQuestions(owner, open, Date.now(), connection, async q => {
+      if (checked.has(q.sessionId)) return checked.get(q.sessionId)!;
+      const session = await this.sessionIfPresent(q.sessionId);
+      const current = !!session && session.metadata.aicafe_archived !== "true"
+        && session.metadata.business_id === owner.businessId && session.metadata.employee_id === q.employeeId
+        && session.metadata.requester === owner.userId
+        && session.metadata.kind === (q.ownerPresent ? "conversation" : "work");
+      checked.set(q.sessionId, current);
+      return current;
+    }));
   }
 
   /** A held question is never answered: its answer would start the run the hold avoids. */
@@ -3228,53 +3238,54 @@ export class Workforce {
    * nothing is sent, so no model runs. Read-only toward the provider. */
   async recordOwnerQuestions(sessionOrId: string | AgentSession, settled = false) {
     const session = typeof sessionOrId === "string" ? await this.sessionIfPresent(sessionOrId) : sessionOrId;
-    if (!session) return true;
+    if (!session || session.metadata.aicafe_archived === "true") return true;
     const { business_id, employee_id, kind } = session.metadata;
     if (!session.agent.id || !z.uuid().safeParse(business_id).success || !z.uuid().safeParse(employee_id).success
       || (kind !== "work" && kind !== "conversation")) return true;
-    const calls: { call_id: string; arguments: unknown }[] = (session.required_actions ?? []).flatMap(action =>
-      action.type === "function_call" && action.name === promptUserTool.name ? [action] : []);
-    // `prompt_user` is async: the turn ends without holding it as a required action, so when a session settles its
-    // questions are read from its saved history, without waiting for the owner to open the app.
-    if (!calls.length && !settled) return true;
+    if (!settled && !session.required_actions?.some(action => action.type === "function_call" && action.name === promptUserTool.name)) return true;
     const owner = await this.store.ownerOfNativeEmployee(session.agent.id, business_id, employee_id);
     if (!owner) return true;
-    const read = settled ? await this.unreadQuestions(owner, employee_id, session.id, kind) : undefined;
-    if (read) calls.push(...read.asked);
-    if (!calls.length) {
-      if (read?.last) await this.saveQuestionHistoryCursor(owner, employee_id, session.id, read.last);
-      return true;
-    }
-    const seen = new Set<string>();
-    const asked: AskedOwnerQuestion[] = calls.flatMap(call => {
-      if (seen.has(call.call_id)) return [];
-      seen.add(call.call_id);
-      let args: unknown = call.arguments;
-      if (typeof args === "string") try { args = JSON.parse(args); } catch { args = {}; }
-      return [{ employeeId: employee_id, sessionId: session.id, callId: call.call_id, key: questionKey(employee_id, args),
-        title: questionTitle(args), ownerPresent: kind === "conversation" }];
-    });
-    let recorded: { callId: string; held: boolean }[];
     try {
-      recorded = await this.withEmployeeRead(owner, employee_id, (_employee, connection) =>
-        this.store.recordAskedOwnerQuestions(owner, asked, Date.now(), connection));
+      // Read native history without holding a pooled transaction or the employee mutation lock.
+      const read = settled ? await this.unreadQuestions(owner, employee_id, session.id, kind) : undefined;
+      // Archive/delete use the same employee lock. Re-read the native session after history collection, before
+      // recording, so a delayed webhook cannot reopen a closed or deleted thread.
+      const result = await this.store.lock(employee_id, async connection => {
+        const current = await this.sessionIfPresent(session.id);
+        if (!current || current.metadata.aicafe_archived === "true") return true;
+        return this.withOwnerAuthority(connection, owner, async () => {
+          const employee = await this.employee(owner, employee_id, connection);
+          this.verifyNativeSession(owner, employee, current);
+          if (current.metadata.kind !== kind || current.metadata.requester !== owner.userId) return true;
+          // Opaque native item IDs have no ordering. Under the existing mutation lock, compare the reader's
+          // starting cursor with the committed cursor before making any writes; a stale reader retries the webhook.
+          if (read && await this.store.questionHistoryCursor(owner, employee_id, session.id, connection) !== read.after) return false;
+          const calls = [...(read?.asked ?? []), ...(current.required_actions ?? []).flatMap(action =>
+            action.type === "function_call" && action.name === promptUserTool.name ? [action] : [])];
+          const answered = new Set(read?.answered ?? []);
+          const seen = new Set<string>();
+          const asked: AskedOwnerQuestion[] = calls.flatMap(call => {
+            if (seen.has(call.call_id) || answered.has(call.call_id)) return [];
+            seen.add(call.call_id);
+            let args: unknown = call.arguments;
+            if (typeof args === "string") try { args = JSON.parse(args); } catch { args = {}; }
+            return [{ employeeId: employee_id, sessionId: session.id, callId: call.call_id, key: questionKey(employee_id, args),
+              title: questionTitle(args), ownerPresent: kind === "conversation" }];
+          });
+          const now = Date.now();
+          await this.store.settleRecordedOwnerQuestions(owner, employee_id, session.id, [...answered], now, connection);
+          const recorded = await this.store.recordAskedOwnerQuestions(owner, asked, now, connection);
+          // Questions and checkpoint advance atomically. A failed transaction leaves the old cursor for native retry.
+          if (read?.last) await this.store.saveQuestionHistoryCursor(owner, employee_id, session.id, read.last, connection);
+          for (const q of recorded) if (q.held) console.info("owner question held", { employee: employee_id, session: session.id, call: q.callId });
+          return true;
+        });
+      });
+      return result ?? false;
     } catch (error) {
       // An employee no longer authorized has nothing to record; its questions are closed elsewhere.
       if (error instanceof AccessError) return true;
       throw error;
-    }
-    for (const q of recorded) if (q.held) console.info("owner question held", { employee: employee_id, session: session.id, call: q.callId });
-    if (read?.last) await this.saveQuestionHistoryCursor(owner, employee_id, session.id, read.last);
-    return true;
-  }
-
-  /** Remembers how far the session's history was read, once what it asked is recorded. */
-  private async saveQuestionHistoryCursor(owner: Owner, employeeId: string, sessionId: string, after: string) {
-    try {
-      await this.withEmployeeRead(owner, employeeId, (_employee, connection) =>
-        this.store.saveQuestionHistoryCursor(owner, employeeId, sessionId, after, connection));
-    } catch (error) {
-      if (!(error instanceof AccessError)) throw error;
     }
   }
 
@@ -3283,21 +3294,23 @@ export class Workforce {
    * In the owner's own chat their latest message closes the questions before it. */
   private async unreadQuestions(owner: Owner, employeeId: string, sessionId: string, kind: string) {
     const after = await this.withEmployeeRead(owner, employeeId, (_employee, connection) =>
-      this.store.questionHistoryCursor(owner, employeeId, sessionId, connection)).catch(error => {
-      if (error instanceof AccessError) return undefined;
-      throw error;
-    });
+      this.store.questionHistoryCursor(owner, employeeId, sessionId, connection));
     let asked: { call_id: string; arguments: unknown }[] = [];
+    const answered: string[] = [];
     let last: string | undefined;
     for await (const item of this.agents.items(sessionId, undefined, "asc", after)) {
       if (item.id) last = item.id;
-      if (item.type === "function_call_output") { asked = asked.filter(call => call.call_id !== item.call_id); continue; }
+      if (item.type === "function_call_output") {
+        answered.push(item.call_id);
+        asked = asked.filter(call => call.call_id !== item.call_id);
+        continue;
+      }
       if (kind === "conversation" && item.type === "message" && item.role === "user"
         && !(item.content[0]?.type === "input_text" && item.content[0].text.startsWith(colleaguePrefix))) { asked = []; continue; }
       if (item.type === "function_call" && item.name === promptUserTool.name && item.call_id)
         asked.push({ call_id: item.call_id, arguments: item.arguments });
     }
-    return { asked, last };
+    return { asked, answered, after, last };
   }
 
   /** The shared "has anything changed?" state: what the given employees are waiting on from a person (the owner's

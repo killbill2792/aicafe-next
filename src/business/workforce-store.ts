@@ -258,6 +258,7 @@ export class WorkforceStore {
   }
 
   async deleteWidgetInteractions(owner:Owner,employeeId:string,sessionId:string,connection:WorkforceConnection) {
+    await this.lockOwnerQuestions(owner, connection);
     // A question's record that settled it or claimed a reminder outlives its conversation until it expires (a week): it
     // is the account's evidence for the question's other copies, which must neither come back nor be reminded twice.
     // Everything else of the conversation goes with it.
@@ -268,10 +269,10 @@ export class WorkforceStore {
    * that lists an open question fixes when it was asked; nothing later moves it. Records of questions no longer open
    * are kept two days for the views and dropped after a week. */
   async ownerQuestions(owner: Owner, open: AskedOwnerQuestion[], now: number,
-    connection: WorkforceConnection): Promise<OwnerQuestionRecord[]> {
+    connection: WorkforceConnection, verifyFresh?: (q: AskedOwnerQuestion) => Promise<boolean>): Promise<OwnerQuestionRecord[]> {
     const ids = open.map(q => "question:" + q.callId);
     // A question the catalog sees before its webhook is recorded through the same hold decision.
-    for (const q of await this.recordAskedOwnerQuestions(owner, open, now, connection))
+    for (const q of await this.recordAskedOwnerQuestions(owner, open, now, connection, verifyFresh))
       if (q.held) console.info("owner question held", { employee: q.employeeId, session: q.sessionId, call: q.callId, from: "catalog" });
     await connection.query(
       `delete from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and tool_call_id like 'question:%'
@@ -287,13 +288,16 @@ export class WorkforceStore {
 
   /** Records owner questions when they are asked, read from the session's pending calls, under one lock for the
    * owner's account. The central "has anything changed?" check, as for staff texts: a question asked outside the
-   * owner's own chat while the same employee is already waiting on the owner's answer to another question, asked
-   * within 12 hours with no owner answer since, is held. Other employees' questions are never held: they may be
-   * different decisions, which only a model could tell apart; the working context tells them what the team is waiting on. A held question is never shown or reminded and nothing is sent for it,
+   * owner's own chat while the same employee is waiting on the same normalized question, asked within 12 hours
+   * with no owner answer since, is held. Unrelated questions, including from that employee, remain visible.
+   * Rewordings are not deterministically equivalent; the working context tells employees what is already pending.
+   * A held question is never shown or reminded and nothing is sent for it,
    * so no model runs; the open question's answer reaches the employee who asked it. A question already recorded keeps
    * its record. Returns the questions recorded now. */
-  async recordAskedOwnerQuestions(owner: Owner, asked: AskedOwnerQuestion[], now: number, connection: WorkforceConnection) {
+  async recordAskedOwnerQuestions(owner: Owner, asked: AskedOwnerQuestion[], now: number, connection: WorkforceConnection,
+    verifyFresh?: (q: AskedOwnerQuestion) => Promise<boolean>) {
     if (!asked.length) return [];
+    await this.lockOwnerQuestions(owner, connection);
     // Most calls report questions already recorded (the catalog repeats every open one): one read skips them.
     const known = new Set((await connection.query<{ id: string }>(
       `select tool_call_id as id from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and tool_call_id = any($3::text[])`,
@@ -306,19 +310,22 @@ export class WorkforceStore {
       [owner.businessId, owner.userId, chat]);
     const fresh = asked.filter(q => !known.has("question:" + q.callId));
     if (!fresh.length) return [];
-    await connection.query("select pg_advisory_xact_lock(hashtextextended($1::text,0))", ["owner-questions\n" + owner.businessId + "\n" + owner.userId]);
     const recorded: { employeeId: string; sessionId: string; callId: string; held: boolean }[] = [];
     for (const q of fresh) {
+      // Catalog history can be stale by the time it is recorded. Check native existence/archival only for new calls,
+      // while serialized with archive/delete cleanup, not on every catalog refresh.
+      if (verifyFresh && !await verifyFresh(q)) continue;
       const { rows: [open] } = q.ownerPresent ? { rows: [] } : await connection.query<{ employee_id: string; call_id: string; asked: number }>(
         `with answered as (select coalesce(max((interaction#>>'{payload,settledAt}')::float8),0) as at from aicafe_workforce.widget_interactions
            where business_id=$1 and owner_id=$2 and tool_call_id like 'question:%')
          select w.employee_id, substr(w.tool_call_id,10) as call_id, (w.interaction#>>'{payload,askedAt}')::float8 as asked
          from aicafe_workforce.widget_interactions w, answered
          where w.business_id=$1 and w.owner_id=$2 and w.employee_id=$6 and w.tool_call_id like 'question:%' and w.tool_call_id <> 'question:'||$4
+           and w.interaction#>>'{payload,key}' = $7
            and w.interaction#>>'{payload,settledAt}' is null and w.interaction#>'{payload,held}' is null and w.interaction#>'{payload,chat}' is null
            and (w.interaction#>>'{payload,askedAt}')::float8 >= $3::float8 - $5::float8
            and (w.interaction#>>'{payload,askedAt}')::float8 > answered.at
-         order by asked limit 1`, [owner.businessId, owner.userId, now, q.callId, heldWindowMs, q.employeeId]);
+         order by asked limit 1`, [owner.businessId, owner.userId, now, q.callId, heldWindowMs, q.employeeId, q.key]);
       const inserted = await connection.query(
         `insert into aicafe_workforce.widget_interactions(business_id,owner_id,employee_id,session_id,tool_call_id,interaction)
          select $1,$2,e.id,$4,'question:'||$5,jsonb_build_object('type','action','occurredAt',$8::bigint,'payload',
@@ -368,9 +375,27 @@ export class WorkforceStore {
       [businessId, senderId, recipientId, since])).rows[0].count;
   }
 
+  /** One existing account admission lock also orders archival, deletion and settlement against new records. */
+  private lockOwnerQuestions(owner: Owner, connection: WorkforceConnection) {
+    return connection.query("select pg_advisory_xact_lock(hashtextextended($1::text,0))", ["owner-questions\n" + owner.businessId + "\n" + owner.userId]);
+  }
+
+  /** A late native result can arrive after an earlier history checkpoint. Close only actual existing question rows;
+   * never manufacture a question or replace a previously recorded settlement. */
+  async settleRecordedOwnerQuestions(owner: Owner, employeeId: string, sessionId: string, callIds: string[], now: number, connection: WorkforceConnection) {
+    if (!callIds.length) return;
+    await this.lockOwnerQuestions(owner, connection);
+    await connection.query(
+      `update aicafe_workforce.widget_interactions set interaction=jsonb_set(interaction,'{payload,settledAt}',to_jsonb($5::bigint)),updated_at=now()
+       where business_id=$1 and owner_id=$2 and employee_id=$3 and session_id=$4 and tool_call_id=any($6::text[])
+         and interaction#>>'{payload,settledAt}' is null`,
+      [owner.businessId, owner.userId, employeeId, sessionId, now, callIds.map(id => "question:" + id)]);
+  }
+
   /** The owner answered or dismissed a question: its copies asked before now no longer wait, on every device. */
   async settleOwnerQuestion(owner: Owner, employeeId: string, sessionId: string, callId: string, key: string, now: number,
     connection: WorkforceConnection) {
+    await this.lockOwnerQuestions(owner, connection);
     await connection.query(
       `insert into aicafe_workforce.widget_interactions(business_id,owner_id,employee_id,session_id,tool_call_id,interaction)
        values($1,$2,$3,$4,'question:'||$5,jsonb_build_object('type','action','occurredAt',$7::bigint,'payload',
@@ -383,6 +408,7 @@ export class WorkforceStore {
   /** The owner archived a conversation, closing its open questions unanswered (docs/owner-requests.md): they no longer
    * wait, so they can't hold the team's next question. */
   async closeSessionQuestions(owner: Owner, sessionId: string, now: number, connection: WorkforceConnection) {
+    await this.lockOwnerQuestions(owner, connection);
     await connection.query(
       `update aicafe_workforce.widget_interactions set interaction=jsonb_set(interaction,'{payload,settledAt}',to_jsonb($4::bigint)),updated_at=now()
        where business_id=$1 and owner_id=$2 and session_id=$3 and tool_call_id like 'question:%' and interaction#>>'{payload,settledAt}' is null`,
@@ -390,7 +416,8 @@ export class WorkforceStore {
   }
 
   /** How far a session's saved history has been read for owner questions: the id of the last item read, kept with
-   * the conversation's other interaction records so the next read starts after it and never reads an item twice. */
+   * the conversation's other interaction records. A retried or overlapping read may repeat items, but a stale
+   * reader cannot move the committed checkpoint backward. */
   async questionHistoryCursor(owner: Owner, employeeId: string, sessionId: string, connection: WorkforceConnection) {
     const { rows: [row] } = await connection.query<{ after: string | null }>(
       `select interaction->>'after' as after from aicafe_workforce.widget_interactions

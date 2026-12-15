@@ -2657,12 +2657,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const sent = results.length;
     actions = [prompt("webhook-ask-1","Milk check before opening")];
     expect(await workforce.reconcileRoutineAction(standing)).toBe(true);
-    actions = [prompt("webhook-ask-1","Milk check before opening"),prompt("webhook-ask-2","06:58 PT: milk still unverified")];
+    actions = [prompt("webhook-ask-1","Milk check before opening"),prompt("webhook-ask-2","Milk check before opening"),prompt("webhook-ask-3","Permit renewal decision")];
     expect(await workforce.reconcileRoutineAction(standing)).toBe(true);
     expect(results).toHaveLength(sent);
     const recorded = await store.withConnection(c => store.transaction(c, () => store.peopleWaits(owner, Date.now(), c)));
     expect(recorded.questions.filter(q => q.callId.startsWith("webhook-ask")).map(q => [q.callId, q.held, q.title]))
-      .toEqual([["webhook-ask-1",false,"Milk check before opening: Who is on site?"],["webhook-ask-2",true,"06:58 PT: milk still unverified: Who is on site?"]]);
+      .toEqual([["webhook-ask-1",false,"Milk check before opening: Who is on site?"],["webhook-ask-2",true,"Milk check before opening: Who is on site?"],["webhook-ask-3",false,"Permit renewal decision: Who is on site?"]]);
     await admin.query("delete from aicafe_workforce.widget_interactions where tool_call_id like 'question:webhook-ask%'");
     // `prompt_user` is async, so most questions never become required actions: when the session settles, its saved
     // history is read, without the owner opening the app. Answered calls are skipped; a repeat is held. The read goes
@@ -2692,7 +2692,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(fromHistory.questions.filter(q => q.callId.startsWith("history-")).map(q => [q.callId, q.held])).toEqual([["history-ask-1", false]]);
     // The next read starts after the last item read: only the new question is read, and as a repeat it is held.
     const lastRead = saved.at(-1)!.id;
-    saved.push(withId({...prompt("history-ask-2","Still no milk count"),turn_id:"t4"}));
+    saved.push(withId({...prompt("history-ask-2","Milk count before opening"),turn_id:"t4"}));
     expect(await workforce.recordOwnerQuestions(standing, true)).toBe(true);
     expect(reads).toEqual([undefined, lastRead]);
     // Nothing new: the read starts after the last item and records nothing.
@@ -3060,8 +3060,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   });
 
   it("keeps the team from repeating what is waiting on a person: the Dec 14 milk morning, with no model run", async () => {
-    // Luna, Maya and Olivia all owned one urgent problem that only a person could settle. Each woke the others with
-    // "any update?" and each asked the owner again in new words; nothing had changed. The shared state holds all of it.
+    // Luna, Maya and Olivia all owned one urgent problem that only a person could settle. Shared waits inform
+    // the team, while deterministic admission holds only duplicate question identities.
     const [luna, maya, olivia] = [1, 2, 3].map(n => "57575757-3333-4333-8333-00000000000" + n);
     for (const [i, id] of [luna, maya, olivia].entries()) await store.lock(id, connection =>
       store.reserve(connection, owner, id, { name: ["Luna", "Maya", "Olivia"][i], role: "Manager", objectives: "Open safely", autonomous: true }, "grant-" + id));
@@ -3080,15 +3080,16 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await ask(luna, "s-luna", "q1", "Milk check before opening", t0)).toEqual([{ callId: "q1", held: false }]);
     // Another employee's question may be a different decision, which only a model could tell apart: it is shown.
     expect(await ask(maya, "s-maya", "q2", "Urgent: milk clearance and 07:00 online ordering", t0 + min)).toEqual([{ callId: "q2", held: false }]);
-    // Each asks again, in new words, while their own question waits and nothing has come from the owner: held.
-    expect(await ask(maya, "s-maya-2", "q3", "Owner decision: online orders while milk is unverified", t0 + 2 * min)).toEqual([{ callId: "q3", held: true }]);
-    expect(await ask(luna, "s-luna-2", "q4", "06:58 PT check: orders still live", t0 + 3 * min)).toEqual([{ callId: "q4", held: true }]);
+    // Same normalized question is held. A different decision from the same employee stays available.
+    expect(await ask(maya, "s-maya-2", "q3", "Urgent: milk clearance and 07:00 online ordering", t0 + 2 * min)).toEqual([{ callId: "q3", held: true }]);
+    expect(await ask(luna, "s-luna-2", "q4", "Milk check before opening", t0 + 3 * min)).toEqual([{ callId: "q4", held: true }]);
+    expect(await ask(luna, "s-luna-permit", "q-permit", "Approve permit renewal?", t0 + 3 * min + 1)).toEqual([{ callId: "q-permit", held: false }]);
     // The same call reported again records nothing new; the owner's own chat is never held.
     expect(await ask(maya, "s-maya", "q2", "Urgent: milk clearance and 07:00 online ordering", t0 + 4 * min)).toEqual([]);
     expect(await ask(luna, "chat", "q5", "Is the milk safe?", t0 + 5 * min, true)).toEqual([{ callId: "q5", held: false }]);
     const waits = await run(c => store.peopleWaits(account, Date.now(), c));
     // The owner's own chat is a live conversation, not something the team waits on.
-    expect(waits.questions.map(q => [q.callId, q.held])).toEqual([["q1", false], ["q2", false], ["q3", true], ["q4", true]]);
+    expect(waits.questions.map(q => [q.callId, q.held])).toEqual([["q1", false], ["q2", false], ["q3", true], ["q4", true], ["q-permit", false]]);
     expect(waits.questions[0]).toMatchObject({ employeeId: luna, askedAt: t0, title: "Milk check before opening" });
     expect(waits.lastInput).toBe(base);
     // Home and reminders: the owner gets one card per waiting question, never the held copies.
@@ -3097,9 +3098,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await run(c => store.remindOwnerQuestion(account, maya, "s-maya-2", "q3", 1, c))).toBe(false);
     expect(await run(c => store.remindOwnerQuestion(account, luna, "s-luna", "q1", 1, c))).toBe(true);
     // The owner's catalog can see a repeat before its webhook does: the same hold, and the webhook adds nothing.
-    const early = { employeeId: luna, sessionId: "s-luna-c", callId: "qc", key: luna + "milk", title: "Milk still unverified?", ownerPresent: false };
+    const early = { employeeId: luna, sessionId: "s-luna-c", callId: "qc", key: luna + "Milk check before opening", title: "Milk check before opening", ownerPresent: false };
     expect((await run(c => store.ownerQuestions(account, [early], t0 + 4 * min, c))).find(r => r.callId === "qc")).toMatchObject({ held: true, askedAt: t0 + 4 * min });
-    expect(await ask(luna, "s-luna-c", "qc", "Milk still unverified?", t0 + 5 * min)).toEqual([]);
+    expect(await ask(luna, "s-luna-c", "qc", "Milk check before opening", t0 + 5 * min)).toEqual([]);
     expect(await run(c => store.remindOwnerQuestion(account, luna, "s-luna-c", "qc", 1, c))).toBe(false);
     // Colleague messages since the wait began are counted, queued ones included.
     const message = (from: string, to: string, at: string) => admin.query(`insert into aicafe_workforce.work_requests
@@ -3114,9 +3115,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await run(c => store.settleOwnerQuestion(account, luna, "s-luna", "q1", luna + "Milk check before opening", t0 + 10 * min, c));
     expect((await run(c => store.peopleWaits(account, Date.now(), c))).lastInput).toBe(Math.max(base, t0 + 10 * min));
     expect(await ask(maya, "s-maya-2", "q6", "Toss the milk?", t0 + 11 * min)).toEqual([{ callId: "q6", held: false }]);
-    expect(await ask(maya, "s-maya-3", "q7", "Who opens tomorrow?", t0 + 12 * min)).toEqual([{ callId: "q7", held: true }]);
+    expect(await ask(maya, "s-maya-3", "q7", "Toss the milk?", t0 + 12 * min)).toEqual([{ callId: "q7", held: true }]);
     // After 12 hours without an answer the wait is over: a new ask is shown.
-    expect(await ask(maya, "s-maya-4", "q8", "Who opens tomorrow?", t0 + 11 * min + 12 * 60 * min + 1)).toEqual([{ callId: "q8", held: false }]);
+    expect(await ask(maya, "s-maya-4", "q8", "Toss the milk?", t0 + 11 * min + 12 * 60 * min + 1)).toEqual([{ callId: "q8", held: false }]);
     // A staff text with no reply is a wait too; the reply is a change.
     const staffId = randomUUID();
     await admin.query("insert into auth.users (id,email,raw_user_meta_data) values ($1,'opener@example.test','{}')", [staffId]);
@@ -3139,7 +3140,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const run = <T,>(task: (connection: Parameters<Parameters<typeof store.withConnection>[0]>[0]) => Promise<T>) =>
       store.withConnection(connection => store.transaction(connection, () => task(connection)));
     const ask = (employeeId: string, sessionId: string, callId: string, at: number, ownerPresent = false) =>
-      run(async c => (await store.recordAskedOwnerQuestions(account, [{ employeeId, sessionId, callId, key: callId, title: "Patio " + callId, ownerPresent }], at, c))
+      run(async c => (await store.recordAskedOwnerQuestions(account, [{ employeeId, sessionId, callId, key: employeeId + "Patio", title: "Patio " + callId, ownerPresent }], at, c))
         .map(({ held }) => held));
     const t = Date.now() - 20 * 60_000, min = 60_000;
     // A question in the owner's own chat is part of a live conversation: it neither holds nor counts as a wait.
