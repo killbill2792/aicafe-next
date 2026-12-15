@@ -298,6 +298,12 @@ export class WorkforceStore {
     const known = new Set((await connection.query<{ id: string }>(
       `select tool_call_id as id from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and tool_call_id = any($3::text[])`,
       [owner.businessId, owner.userId, asked.map(q => "question:" + q.callId)])).rows.map(r => r.id));
+    // A record made before chat questions were marked gets its mark: the owner's own chat is never a wait.
+    const chat = asked.filter(q => q.ownerPresent && known.has("question:" + q.callId)).map(q => "question:" + q.callId);
+    if (chat.length) await connection.query(
+      `update aicafe_workforce.widget_interactions set interaction=jsonb_set(interaction,'{payload,chat}','true')
+       where business_id=$1 and owner_id=$2 and tool_call_id = any($3::text[]) and interaction#>'{payload,chat}' is null`,
+      [owner.businessId, owner.userId, chat]);
     const fresh = asked.filter(q => !known.has("question:" + q.callId));
     if (!fresh.length) return [];
     await connection.query("select pg_advisory_xact_lock(hashtextextended($1::text,0))", ["owner-questions\n" + owner.businessId + "\n" + owner.userId]);

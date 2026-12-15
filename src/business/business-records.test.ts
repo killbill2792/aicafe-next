@@ -3102,6 +3102,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const t = Date.now() - 20 * 60_000, min = 60_000;
     // A question in the owner's own chat is part of a live conversation: it neither holds nor counts as a wait.
     expect(await ask(luna, "chat", "c1", t, true)).toEqual([false]);
+    // A record made before chat questions were marked gets its mark the next time it is seen, keeping its ask time.
+    await admin.query("insert into aicafe_workforce.widget_interactions(business_id,owner_id,employee_id,session_id,tool_call_id,interaction) values ($1,$2,$3,'old-chat','question:c0',jsonb_build_object('type','action','occurredAt',$4::bigint,'payload',jsonb_build_object('type','question','key','c0','askedAt',$4::bigint,'reminders',1)))",
+      [businessId, account.userId, maya, t - min]);
+    expect((await run(c => store.peopleWaits(account, Date.now(), c))).questions.map(q => q.callId)).toEqual(["c0"]);
+    expect(await run(c => store.ownerQuestions(account, [{ employeeId: maya, sessionId: "old-chat", callId: "c0", key: "c0", title: "Old", ownerPresent: true }], t, c)))
+      .toEqual(expect.arrayContaining([expect.objectContaining({ callId: "c0", askedAt: t - min, reminders: 1 })]));
+    expect((await run(c => store.peopleWaits(account, Date.now(), c))).questions).toEqual([]);
     expect(await ask(maya, "s-maya", "c2", t + min)).toEqual([false]);
     expect(await ask(maya, "s-maya-2", "c3", t + 2 * min)).toEqual([true]);
     expect((await run(c => store.peopleWaits(account, Date.now(), c))).questions.map(q => q.callId)).toEqual(["c2", "c3"]);
