@@ -3221,10 +3221,11 @@ export class Workforce {
   }
 
   /** Records the catalog's open owner questions on the owner's account (the existing per-tool-call interaction
-   * record) and returns the account's question records, so every device follows up the same way. */
+   * record), through the same shared hold as the webhook path whichever sees a question first, and returns the account's question records, so every device follows up the same way. */
   ownerQuestions(owner: Owner, conversations: ConversationSummary[]) {
     const open = conversations.flatMap(c => (c.ownerActions?.requests ?? []).flatMap(call => call.name === "prompt_user"
-      ? [{ employeeId: c.employee.id, sessionId: c.id, callId: call.call_id, key: questionKey(c.employee.id, call.arguments), title: questionTitle(call.arguments) }] : []));
+      ? [{ employeeId: c.employee.id, sessionId: c.id, callId: call.call_id, key: questionKey(c.employee.id, call.arguments),
+        title: questionTitle(call.arguments), ownerPresent: c.kind === "conversation" }] : []));
     // Under the owner-authority boundary: a membership revoked after the catalog's own check reads and writes nothing.
     return this.withOwnerRead(owner, connection => this.store.ownerQuestions(owner, open, Date.now(), connection));
   }

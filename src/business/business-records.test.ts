@@ -2975,9 +2975,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await store.lock(employee, connection =>
       store.reserve(connection, owner, employee, { name: "Questioner", role: "Tester", objectives: "Ask once", autonomous: true }, "grant-" + employee));
     const other = { businessId, userId: otherOwner };
+    // Questions from the owner's own chat: never held, so this follows the account record alone.
     const run = <T,>(task: (connection: Parameters<Parameters<typeof store.withConnection>[0]>[0]) => Promise<T>) =>
       store.withConnection(connection => store.transaction(connection, () => task(connection)));
-    const open = [{ employeeId: employee, sessionId: "sess_q1", callId: "call_1", key: "k" }, { employeeId: employee, sessionId: "sess_q2", callId: "call_2", key: "k" }];
+    const open = [{ employeeId: employee, sessionId: "sess_q1", callId: "call_1", key: "k", title: "Question", ownerPresent: true }, { employeeId: employee, sessionId: "sess_q2", callId: "call_2", key: "k", title: "Question", ownerPresent: true }];
     const first = await run(c => store.ownerQuestions(owner, open, 1_000, c));
     expect(first.map(r => [r.conversationId, r.callId, r.askedAt, r.reminders, r.settledAt])).toEqual(expect.arrayContaining([
       ["sess_q1", "call_1", 1_000, 0, undefined], ["sess_q2", "call_2", 1_000, 0, undefined]]));
@@ -2998,20 +2999,20 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await run(c => store.remindOwnerQuestion(owner, employee, "sess_q2", "call_2", 3, c))).toBe(false);
     expect(await run(c => store.remindOwnerQuestion(owner, employee, "sess_q1", "call_1", 3, c))).toBe(false);
     // The same question asked after the answer is a new ask with its own reminders.
-    await run(c => store.ownerQuestions(owner, [{ employeeId: employee, sessionId: "sess_q4", callId: "call_4", key: "k" }], 40_000, c));
+    await run(c => store.ownerQuestions(owner, [{ employeeId: employee, sessionId: "sess_q4", callId: "call_4", key: "k", title: "Question", ownerPresent: true }], 40_000, c));
     expect(await run(c => store.remindOwnerQuestion(owner, employee, "sess_q4", "call_4", 1, c))).toBe(true);
     await admin.query("delete from aicafe_workforce.widget_interactions where tool_call_id='question:call_4'");
     const after = await run(c => store.ownerQuestions(owner, [open[0]], 30_000, c));
     expect(after.find(r => r.callId === "call_2")).toMatchObject({ askedAt: 1_000, settledAt: 20_000, reminders: 2, key: "k" });
     // Deleting the answered conversation keeps the settlement, so the question's other copies don't come back;
     // the rest of that conversation's records go.
-    await run(c => store.ownerQuestions(owner, [{ employeeId: employee, sessionId: "sess_q2", callId: "call_9", key: "other" }], 21_000, c));
+    await run(c => store.ownerQuestions(owner, [{ employeeId: employee, sessionId: "sess_q2", callId: "call_9", key: "other", title: "Question", ownerPresent: true }], 21_000, c));
     await run(c => store.deleteWidgetInteractions(owner, employee, "sess_q2", c));
     expect((await run(c => store.ownerQuestions(owner, [open[0]], 30_000, c))).filter(r => r.conversationId === "sess_q2").map(r => [r.callId, r.settledAt]))
       .toEqual([["call_2", 20_000]]);
     // Deleting the conversation whose copy claimed a reminder keeps that claim: an older copy elsewhere can't claim it again.
-    await run(c => store.ownerQuestions(owner, [{ employeeId: employee, sessionId: "sess_q6", callId: "call_6", key: "r" },
-      { employeeId: employee, sessionId: "sess_q7", callId: "call_7", key: "r" }], 50_000, c));
+    await run(c => store.ownerQuestions(owner, [{ employeeId: employee, sessionId: "sess_q6", callId: "call_6", key: "r", title: "Question", ownerPresent: true },
+      { employeeId: employee, sessionId: "sess_q7", callId: "call_7", key: "r", title: "Question", ownerPresent: true }], 50_000, c));
     expect(await run(c => store.remindOwnerQuestion(owner, employee, "sess_q7", "call_7", 1, c))).toBe(true);
     await run(c => store.deleteWidgetInteractions(owner, employee, "sess_q7", c));
     expect(await run(c => store.remindOwnerQuestion(owner, employee, "sess_q6", "call_6", 1, c))).toBe(false);
@@ -3038,7 +3039,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const run = <T,>(task: (connection: Parameters<Parameters<typeof store.withConnection>[0]>[0]) => Promise<T>) =>
       store.withConnection(connection => store.transaction(connection, () => task(connection)));
     const ask = (employeeId: string, sessionId: string, callId: string, title: string, at: number, ownerPresent = false) =>
-      run(c => store.recordAskedOwnerQuestions(account, [{ employeeId, sessionId, callId, key: employeeId + title, title, ownerPresent }], at, c));
+      run(async c => (await store.recordAskedOwnerQuestions(account, [{ employeeId, sessionId, callId, key: employeeId + title, title, ownerPresent }], at, c))
+        .map(({ callId, held }) => ({ callId, held })));
     const t0 = Date.now() - 30 * 60_000, min = 60_000;
     // Staff replies are shared by the business; earlier tests' replies are this account's baseline.
     const base = (await run(c => store.peopleWaits(account, Date.now(), c))).lastInput;
@@ -3061,6 +3063,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(records.filter(r => r.held).map(r => r.callId).sort()).toEqual(["q2", "q3", "q4"]);
     expect(await run(c => store.remindOwnerQuestion(account, maya, "s-maya", "q2", 1, c))).toBe(false);
     expect(await run(c => store.remindOwnerQuestion(account, luna, "s-luna", "q1", 1, c))).toBe(true);
+    // The owner's catalog can see a repeat before its webhook does: the same hold, and the webhook adds nothing.
+    const early = { employeeId: olivia, sessionId: "s-olivia-c", callId: "qc", key: olivia + "milk", title: "Milk still unverified?", ownerPresent: false };
+    expect((await run(c => store.ownerQuestions(account, [early], t0 + 4 * min, c))).find(r => r.callId === "qc")).toMatchObject({ held: true, askedAt: t0 + 4 * min });
+    expect(await ask(olivia, "s-olivia-c", "qc", "Milk still unverified?", t0 + 5 * min)).toEqual([]);
+    expect(await run(c => store.remindOwnerQuestion(account, olivia, "s-olivia-c", "qc", 1, c))).toBe(false);
     // Colleague messages since the wait began are counted, queued ones included.
     const message = (from: string, to: string, at: string) => admin.query(`insert into aicafe_workforce.work_requests
       (business_id,kind,requester_id,request_id,recipient_id,input_digest,message_source_session_id,message_target_session_id,message_status,message_first_attempt_at)
@@ -3373,7 +3380,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await store.withConnection(c=>store.transaction(c,()=>store.recordAskedOwnerQuestions(owner,
       [{employeeId:requester,sessionId:"session_3",callId:"owner-milk",key:"milk",title:"Milk check before opening",ownerPresent:false},
         {employeeId:colleague,sessionId:"session_2",callId:"owner-milk-2",key:"milk 2",title:"Urgent milk clearance",ownerPresent:false}],Date.now()+50,c))))
-      .toEqual([{callId:"owner-milk",held:false},{callId:"owner-milk-2",held:true}]);
+      .toEqual([{employeeId:requester,sessionId:"session_3",callId:"owner-milk",held:false},{employeeId:colleague,sessionId:"session_2",callId:"owner-milk-2",held:true}]);
     await new Promise(resolve=>setTimeout(resolve,100));
     sessions.get("session_1").status="idle";
     const first = randomUUID(), again = randomUUID();

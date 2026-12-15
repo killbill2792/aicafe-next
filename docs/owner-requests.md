@@ -35,7 +35,7 @@ laptop show the same cards, reminders and answers.
 
 When it was asked is recorded by the server when the provider reports the session's pending call (the
 `agent.session.action_required` or `agent.session.idle` webhook), or else the first time the owner's catalog lists the
-open question, and never moved; conversation activity never dates it. Until a time is recorded a question is shown but not reminded or
+open question, whichever comes first, through the same hold decision below, and never moved; conversation activity never dates it. Until a time is recorded a question is shown but not reminded or
 scrapped. Records of questions no longer open are kept two days for the views and removed after a week. Deleting a
 conversation removes its records, except a question's record that settled it or claimed a reminder: until it expires
 it keeps the question's other copies from coming back or being reminded twice. A question

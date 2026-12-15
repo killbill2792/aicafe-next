@@ -267,17 +267,12 @@ export class WorkforceStore {
   /** Owner questions share the owner's per-tool-call interaction record, under `question:<call id>`. The first catalog
    * that lists an open question fixes when it was asked; nothing later moves it. Records of questions no longer open
    * are kept two days for the views and dropped after a week. */
-  async ownerQuestions(owner: Owner, open: { employeeId: string; sessionId: string; callId: string; key: string; title?: string }[], now: number,
+  async ownerQuestions(owner: Owner, open: AskedOwnerQuestion[], now: number,
     connection: WorkforceConnection): Promise<OwnerQuestionRecord[]> {
     const ids = open.map(q => "question:" + q.callId);
-    if (open.length) await connection.query(
-      `insert into aicafe_workforce.widget_interactions(business_id,owner_id,employee_id,session_id,tool_call_id,interaction)
-       select $1,$2,o.employee_id,o.session_id,'question:'||o.call_id,
-         jsonb_build_object('type','action','occurredAt',$4::bigint,'payload',jsonb_strip_nulls(jsonb_build_object('type','question','key',o.key,'askedAt',$4::bigint,'reminders',0,'title',o.title)))
-       from jsonb_to_recordset($3::jsonb) as o(employee_id uuid,session_id text,call_id text,key text,title text)
-       join aicafe_workforce.employees e on e.business_id=$1 and e.id=o.employee_id
-       on conflict(business_id,owner_id,employee_id,session_id,tool_call_id) do nothing`,
-      [owner.businessId, owner.userId, JSON.stringify(open.map(q => ({ employee_id: q.employeeId, session_id: q.sessionId, call_id: q.callId, key: q.key, title: q.title ?? null }))), now]);
+    // A question the catalog sees before its webhook is recorded through the same hold decision.
+    for (const q of await this.recordAskedOwnerQuestions(owner, open, now, connection))
+      if (q.held) console.info("owner question held", { employee: q.employeeId, session: q.sessionId, call: q.callId, from: "catalog" });
     await connection.query(
       `delete from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and tool_call_id like 'question:%'
        and updated_at < now()-interval '7 days' and not (tool_call_id = any($3::text[]))`, [owner.businessId, owner.userId, ids]);
@@ -298,9 +293,15 @@ export class WorkforceStore {
    * its record. Returns the questions recorded now. */
   async recordAskedOwnerQuestions(owner: Owner, asked: AskedOwnerQuestion[], now: number, connection: WorkforceConnection) {
     if (!asked.length) return [];
+    // Most calls report questions already recorded (the catalog repeats every open one): one read skips them.
+    const known = new Set((await connection.query<{ id: string }>(
+      `select tool_call_id as id from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and tool_call_id = any($3::text[])`,
+      [owner.businessId, owner.userId, asked.map(q => "question:" + q.callId)])).rows.map(r => r.id));
+    const fresh = asked.filter(q => !known.has("question:" + q.callId));
+    if (!fresh.length) return [];
     await connection.query("select pg_advisory_xact_lock(hashtextextended($1::text,0))", ["owner-questions\n" + owner.businessId + "\n" + owner.userId]);
-    const recorded: { callId: string; held: boolean }[] = [];
-    for (const q of asked) {
+    const recorded: { employeeId: string; sessionId: string; callId: string; held: boolean }[] = [];
+    for (const q of fresh) {
       const { rows: [open] } = q.ownerPresent ? { rows: [] } : await connection.query<{ employee_id: string; call_id: string; asked: number }>(
         `with answered as (select coalesce(max((interaction#>>'{payload,settledAt}')::float8),0) as at from aicafe_workforce.widget_interactions
            where business_id=$1 and owner_id=$2 and tool_call_id like 'question:%')
@@ -319,7 +320,7 @@ export class WorkforceStore {
          on conflict(business_id,owner_id,employee_id,session_id,tool_call_id) do nothing`,
         [owner.businessId, owner.userId, q.employeeId, q.sessionId, q.callId, q.key, q.title.slice(0, 300), now,
           open ? JSON.stringify({ callId: open.call_id, employeeId: open.employee_id, askedAt: Number(open.asked) }) : null]);
-      if (inserted.rowCount === 1) recorded.push({ callId: q.callId, held: !!open });
+      if (inserted.rowCount === 1) recorded.push({ employeeId: q.employeeId, sessionId: q.sessionId, callId: q.callId, held: !!open });
     }
     return recorded;
   }

@@ -21699,12 +21699,12 @@
         {
           "id": "architecture-proposal:docs/owner-requests.md",
           "before": "c723d4780a499bdb8e265aab264b1a2e2685263eea07b479665fc3ce225a9cf4",
-          "after": "442032f9e9df1c49e38605923fc10a90a9c4dc03315d2770ccb72e7aa113b3ca"
+          "after": "33578a660b867b185057694a185bcb6676d244fbbe902ff29c38527aed59c2ac"
         },
         {
           "id": "artifact:docs/owner-requests.md",
           "before": "c723d4780a499bdb8e265aab264b1a2e2685263eea07b479665fc3ce225a9cf4",
-          "after": "442032f9e9df1c49e38605923fc10a90a9c4dc03315d2770ccb72e7aa113b3ca"
+          "after": "33578a660b867b185057694a185bcb6676d244fbbe902ff29c38527aed59c2ac"
         },
         {
           "id": "artifact:lib/luna/workforce/native-skills.test.ts",
@@ -21734,17 +21734,17 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "9733146bc66c597bb24ffafb01edd778a6930c9b6f490e16fba8538a07677c85",
-          "after": "a24b06a49bc06f65a37481756be9e1678765c22d22141275266bd945382b80b0"
+          "after": "f5bc9ff2ad9169f3fc968d6fece1fcebb21c610597d4a25802a49ce9f69b5151"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "67522cb7fd3c63ee00a4258921b3ee8e48547377932479bf224b8a1763e5d074",
-          "after": "7c64b7fcf926291bdd913fc42bd22767a0c3ac78f3eb7e9f851796df2d8b4946"
+          "after": "278d7bb05d8f6d28c5ab3dde5804004e6a6fd2fd9c61fa65658af86e37259ec9"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "807950676f3d072932c6c4f76856230ff18b914c6ebeb68a5fd78a93ac945b8e",
-          "after": "c7c0767c114d80a263c21a7a3afeff1afe4b42c9bcae33fdf73d7e855ad1e42e"
+          "after": "357d61f4145ce1d60215eb07ae127652695c7b85ac04332e2d24fdc9a6f056f4"
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
@@ -21774,7 +21774,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "b1aa28c6447358333811fd47910b8ff8b202f5c03c7cad7487770c97729de359",
-          "after": "9958b5b6210d5ec02c76655a09c12cdf5ade88e8eb591f145d8a24d39455a7f8"
+          "after": "f9389a374e54095e3c3c409966e69c02b24c1ee72f3ebae0ac922055a8f99168"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
@@ -21784,7 +21784,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "760d3509016dbd04318fa970b8f8c73a50c0f5c3897e012eae68f73a133ec2a3",
-          "after": "6a9e83acfad30cceed198ba6b2221c2b176ec66dc2e0e239363a1c8cb67037ab"
+          "after": "b97732471b151f4673d5af6ded94206d5661d452835e308a13dac33d1323555b"
         }
       ]
     }
