@@ -21694,7 +21694,7 @@
       "evidence": [
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "Regression coverage added (final execution pending): same normalized question held, distinct permit decision from the same employee visible, catalog-first and webhook-first recording, chat exemption, archive cleanup, 12-hour expiry, owner/staff response, owner isolation, colleague hold, native result late after prior checkpoint, overlapping readers with opaque cursor equality and stale webhook retry, archive during history collection, rejected stale catalog admission, and no additional model input in the fixture. Exact architecture inventory for code/test head 7151a9f was emitted by Actions deterministic job 152779440849; this ledger records those actual hashes. That run stopped at the previously stale ledger, before test execution; require exact final-head CI. Follow-up 7ada82d adds native incomplete-call exclusion, same-ID completion after an in-progress snapshot, and the exact A/unrelated answer/new A/answer A regression; older copies disappear from shared waits and a later ask remains available. CI job 152786456490 emitted the exact replacement hashes before stopping at the previously stale ledger; tests on this revision are still pending. Prior ledger head 76f1fb2 passed deterministic CI job 152780941679."
+          "observation": "Regression coverage added (final execution pending): same normalized question held, distinct permit decision from the same employee visible, catalog-first and webhook-first recording, chat exemption, archive cleanup, 12-hour expiry, owner/staff response, owner isolation, colleague hold, native result late after prior checkpoint, overlapping readers with opaque cursor equality and stale webhook retry, archive during history collection, rejected stale catalog admission, and no additional model input in the fixture. Exact architecture inventory for code/test head 7151a9f was emitted by Actions deterministic job 152779440849; this ledger records those actual hashes. That run stopped at the previously stale ledger, before test execution; require exact final-head CI. Follow-up 7ada82d adds native incomplete-call exclusion, same-ID completion after an in-progress snapshot, and the exact A/unrelated answer/new A/answer A regression; older copies disappear from shared waits and a later ask remains available. CI job 152786456490 emitted the exact replacement hashes before stopping at the previously stale ledger; tests on this revision are still pending. Prior ledger head 76f1fb2 passed deterministic CI job 152780941679. Head d9c1dfe passed 42 files/354 tests and exact architecture verification (job 152787811173). Follow-up a4a835a excludes removed employees through the existing employees lifecycle state, leaving original question rows intact for reminder and settlement history; regression proves another employee remains waiting while removed employee disappears. Exact replacement inventory emitted by job 152791014168; final-head tests remain to run."
         },
         {
           "path": "src/presentation/workspace-data.test.ts",
@@ -21754,12 +21754,12 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "67522cb7fd3c63ee00a4258921b3ee8e48547377932479bf224b8a1763e5d074",
-          "after": "c6ea5e935524a80929b709c44124d350085abf16bb2522cd21095122d3a79429"
+          "after": "84fa5a205a32710f7cd6ea7a9bc2b21e7d0043e30587b84d06395dfaeae063b5"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "807950676f3d072932c6c4f76856230ff18b914c6ebeb68a5fd78a93ac945b8e",
-          "after": "d29707184a4188872ff7aad513e2d923b00842dd4c4b7e41577619fce25ce706"
+          "after": "fb17ed4dc4ef204f2d0cc6aee34298b670b0eac48c73bb28ef4542973c059620"
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
@@ -21809,7 +21809,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "b1aa28c6447358333811fd47910b8ff8b202f5c03c7cad7487770c97729de359",
-          "after": "52f693fba7e1945c219746629769a24821b0c6a3166571c0167fc3b7cd643c0f"
+          "after": "0f996ff9190e4745e5c83372d6a1fb3c54c8981c238ce102620c41beaa85350e"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
@@ -21819,7 +21819,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "760d3509016dbd04318fa970b8f8c73a50c0f5c3897e012eae68f73a133ec2a3",
-          "after": "ef5528130f225dd5cde26676e789ad86a3be58978b6a5652ad8483489a16cd82"
+          "after": "ecff47ef9e5ed05f5c46b315ad9f268421e1d141db26ec94cdbda0d418b61939"
         }
       ]
     }
