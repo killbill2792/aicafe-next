@@ -131,11 +131,6 @@ async function result(work: () => Promise<unknown>) {
     const canceled = code === "57014" || /statement timeout|canceling statement/i.test(message);
     const timeout = code === "ETIMEDOUT" || /timeout|timed out/i.test(message);
     const authorization = code === "42501" || /not scoped to this workspace/i.test(message);
-    const category = capacity ? "database connection limit"
-      : canceled ? "database statement canceled"
-      : timeout ? "service timeout"
-      : authorization ? "reader authorization failed" : "business tool failure";
-    console.error("Business MCP operation failed", { code, category });
     const detail = capacity
       ? "Database capacity is temporarily exhausted. Retryability: transient, capacity dependent. Operation outcome: unconfirmed."
       : canceled
@@ -172,12 +167,36 @@ function nativeToastInput(operation:ToastReadOperation,args:Record<string,unknow
   return {restaurantId,...(operation.scope==="id"?{entityId:entity as string}:{}),...(Object.keys(query).length?{query}:{})};
 }
 
+/** Every failed employee tool call is recorded with its tool name and duration: a handler that returns an error result
+ * (expected refusal or unexpected failure) and one that throws. The result text is already written for the model to read,
+ * so it carries no credentials, inputs or raw database detail. */
+function recordToolFailures(server: McpServer) {
+  type Register = (name: string, config: unknown, handler: (...args: unknown[]) => unknown) => unknown;
+  const register = server.registerTool.bind(server) as unknown as Register;
+  (server as unknown as { registerTool: Register }).registerTool = (name, config, handler) => register(name, config, async (...args) => {
+    const started = Date.now();
+    try {
+      const outcome = await handler(...args) as { isError?: boolean; content?: { type: string; text?: string }[] } | undefined;
+      if (outcome?.isError) {
+        const detail = outcome.content?.find(part => part.type === "text")?.text?.slice(0, 200);
+        console.warn("Employee MCP tool failed", { tool: name, ms: Date.now() - started, detail });
+      }
+      return outcome;
+    } catch (error) {
+      const label = error instanceof Error ? error.name : "UnknownError";
+      console.error("Employee MCP tool threw", { tool: name, ms: Date.now() - started, name: /^[a-zA-Z0-9_]{1,64}$/.test(label) ? label : "UnknownError" });
+      throw error;
+    }
+  });
+}
+
 function businessMcpServer(tools: EmployeeTools): McpServer {
   // Existing sessions retain their creation instructions. Advertise the same
   // current owner objective when the native MCP client initializes the tools.
   const server = new McpServer({ name: "ai-cafe-business", version: "1.0.0" }, {
     instructions: ownerPresentationObjective,
   });
+  recordToolFailures(server);
   server.registerTool("employee_profile", {
     description: "Read your current name, responsibilities and operating objectives, the café's own name, time zone and currency, and the café's connected integrations and their state. Optional refreshContext reads current working context for this session without waking another employee.",
     inputSchema: z.object({ refreshContext: z.boolean().optional() }),
@@ -286,6 +305,7 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
     } catch (error) {
       await response.body?.cancel().catch(() => {});
       if (!(error instanceof ToolFailure)) throw error;
+      console.warn("Employee MCP response withheld", { status: 401, reason: "authorization changed during the call" });
       return new Response(null, { status: 401, headers: { "WWW-Authenticate": "Bearer", "Cache-Control": "no-store" } });
     }
   } finally {

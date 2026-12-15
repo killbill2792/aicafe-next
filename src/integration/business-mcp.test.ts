@@ -99,8 +99,12 @@ describe("business MCP over the official HTTP transport", () => {
       expect(await client.callTool({ name: "employee_profile" })).toMatchObject({
         content: [{ type: "text", text: expect.stringContaining("Luna") }],
       });
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
       profileFailure = "unavailable";
       expect(await client.callTool({ name: "employee_profile" })).toMatchObject({ isError: true });
+      // Expected refusals are kept too, under the tool's own name, with the text the model was given.
+      expect(warn).toHaveBeenCalledWith("Employee MCP tool failed",
+        expect.objectContaining({ tool: "employee_profile", ms: expect.any(Number), detail: "The employee profile is unavailable." }));
       for (const [kind, expected, code] of [["capacity", "capacity is temporarily exhausted", "53300"], ["timeout", "service timed out", "ETIMEDOUT"], ["canceled", "statement was canceled", "57014"]]) {
         profileFailure = kind;
         const failure = await client.callTool({ name: "employee_profile" });
@@ -109,6 +113,10 @@ describe("business MCP over the official HTTP transport", () => {
         expect(JSON.stringify(failure)).toContain("Retryability:");
         expect(JSON.stringify(failure)).not.toMatch(/secret-role|private-host|continue independent work|Do not repeat|before retrying/i);
       }
+      // Every failure category is recorded, and the log carries no credentials, role or host detail.
+      expect(warn.mock.calls.filter(([message]) => message === "Employee MCP tool failed")).toHaveLength(4);
+      expect(JSON.stringify(warn.mock.calls)).not.toMatch(/secret-role|private-host/);
+      warn.mockRestore();
       // One card path: Generative Frame spec mode over the same vocabulary. The duplicate `present` tool is retired.
       expect(listed.map(({ name }) => name)).not.toContain("present");
       // Exercise the real MCP transport, not a scripted browser-only widget event.

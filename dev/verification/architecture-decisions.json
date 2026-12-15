@@ -21346,6 +21346,88 @@
           "after": "3d74b8ca4f5970ebf8a60de33377df5ed4695d159d67e6540f87cfa9497b4dfb"
         }
       ]
+    },
+    {
+      "id": "employee-mcp-failure-records-dec15",
+      "title": "Record every employee MCP refusal and tool failure in the existing runtime logs",
+      "owner": "integration",
+      "necessity": "The provider treats the business MCP server as optional, so an employee whose server refuses or fails a request silently loses its café tools, and chats appear to miss work. Dec 12 had 78 undelivered colleague messages from one such failure. The route returned a bare 401 for a missing or unrecognized credential with no log, expected tool refusals were never logged, and the one failure log had a database category but no tool name or duration. The owner asked to keep all failures, not a few, to understand causes.",
+      "capabilities": [
+        "business-mcp",
+        "managed-tools-and-delegation"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Agents API MCP tool configuration, openai 7.71.0 checked 2026-12-15",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/mcp#control-tool-access-and-startup",
+          "result": "MCP startup is optional by default, and the SDK has no session item for a server that failed to initialize: AgentSessionItem has no mcp_list_tools variant, unlike the Conversations API. Keep required false, which earlier work set so an unavailable server cannot fail an unrelated turn. The only observable signals are the provider request reaching this route and the tool call outcome, so record both here."
+        },
+        {
+          "name": "Model Context Protocol TypeScript SDK registerTool, checked 2026-12-15",
+          "reference": "https://modelcontextprotocol.io/specification/2025-06-18/server/tools#error-handling",
+          "result": "Tool failures are reported as isError results for the model to read. Wrap the SDK's own registration to log each one with the tool name instead of adding a second handler path. The logged text is the model-facing result, which is already free of credentials, inputs and raw database detail."
+        }
+      ],
+      "ownership": "The integration block owns the MCP route and server. It logs through the existing runtime log that Vercel already collects. Workforce keeps credential verification and grant authority. Managed sessions keep tool execution and history.",
+      "replacementImpact": "Adds log lines only. No new storage, table, scheduler, dependency, request or model call. Refused and failed requests keep their status codes and bodies. The earlier nameless failure log is replaced by one with the tool name, duration and model-facing text.",
+      "authorization": "The owner asked to keep all MCP failures visible, not only a few, to understand the cause of missing tools and chats.",
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Over the official HTTP transport, an expected refusal and capacity, timeout and canceled failures each log the tool name and the model-facing text, and the log contains no role or host detail."
+        },
+        {
+          "path": "app/api/employee-mcp/route.test.ts",
+          "observation": "A request with no credential returns 401 and logs the status, reason and JSON-RPC method, never the credential. Not exercised against the real provider."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:app/api/employee-mcp/route.test.ts",
+          "before": null,
+          "after": "12f44385f40b2df14c6d757eae460ffda6dc3c5ae2bb221ea92850c448435b8b"
+        },
+        {
+          "id": "artifact:app/api/employee-mcp/route.ts",
+          "before": "3f105cbe951c7b665923ec0484255faadfd4cbd8d1bb28646136735822c5c578",
+          "after": "e0c65cd790b7237a9a4cc8d3ca5410ff5c26f0f93913c8683c939f16ad23a564"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "3486ccf51006698a8ee39ecab899f0547ebfb222018a458926271b97380dd022",
+          "after": "7b36bfa450530eb65fb749f5e5a12d13ae1cf5f7c18adccf9cd2127da34011a4"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "848f067d9768909db4363c68e22ab00a287a2508e336a7e6f0932932c8d78686",
+          "after": "98dca8fc5f490b8b621752a0f138deec03351ec3bd2272fd2e63a4560c9a18eb"
+        },
+        {
+          "id": "endpoint:app/api/employee-mcp/route.ts",
+          "before": "4ec5a121ae0ac3b1f86354bbd9c17ea0c244df3b3265f9ac1c7839de59a5464b",
+          "after": "d21f28bef4ccddcaadaf0d1cd2eb87a058b1fb40ad830954913a3a9e54e7bdb6"
+        },
+        {
+          "id": "external-interface:application:vitest",
+          "before": "1fb08cf7f9d08f76445acd4770f089e418b60e53cf8a479483cea54b905d4369",
+          "after": "9becb48a0cab0df6e91ad5032d230b023920156db696d3b7470de44a76161236"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "87ea7f6c51f4cead0324a5abc1dc65356867742d1042b163b74fe20f1aa814df",
+          "after": "71b61bc2d442a3cbbf78989b4458d78fb5434c63d8286b90fdd91c66dee61746"
+        },
+        {
+          "id": "transport:app/api/employee-mcp/route.test.ts",
+          "before": null,
+          "after": "c2348b3c46b099a933864637d42af113fabf4c8a6d0712d00c66298bec715e18"
+        },
+        {
+          "id": "wire-format:app/api/employee-mcp/route.test.ts",
+          "before": null,
+          "after": "8f13a766cb2623180b3ed2b7074d713a7eefa78b9ffac973ec016e0468986aa5"
+        }
+      ]
     }
   ]
 }
