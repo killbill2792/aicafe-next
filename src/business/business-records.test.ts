@@ -3036,28 +3036,29 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(base).toBeLessThanOrEqual(Date.now());
     // Luna asks first: the owner sees it.
     expect(await ask(luna, "s-luna", "q1", "Milk check before opening", t0)).toEqual([{ callId: "q1", held: false }]);
-    // Maya, Olivia and Luna again, each in new words, while nothing has come from the owner: held.
-    expect(await ask(maya, "s-maya", "q2", "Urgent: milk clearance and 07:00 online ordering", t0 + min)).toEqual([{ callId: "q2", held: true }]);
-    expect(await ask(olivia, "s-olivia", "q3", "Owner decision: online orders while milk is unverified", t0 + 2 * min)).toEqual([{ callId: "q3", held: true }]);
+    // Another employee's question may be a different decision, which only a model could tell apart: it is shown.
+    expect(await ask(maya, "s-maya", "q2", "Urgent: milk clearance and 07:00 online ordering", t0 + min)).toEqual([{ callId: "q2", held: false }]);
+    // Each asks again, in new words, while their own question waits and nothing has come from the owner: held.
+    expect(await ask(maya, "s-maya-2", "q3", "Owner decision: online orders while milk is unverified", t0 + 2 * min)).toEqual([{ callId: "q3", held: true }]);
     expect(await ask(luna, "s-luna-2", "q4", "06:58 PT check: orders still live", t0 + 3 * min)).toEqual([{ callId: "q4", held: true }]);
     // The same call reported again records nothing new; the owner's own chat is never held.
     expect(await ask(maya, "s-maya", "q2", "Urgent: milk clearance and 07:00 online ordering", t0 + 4 * min)).toEqual([]);
     expect(await ask(luna, "chat", "q5", "Is the milk safe?", t0 + 5 * min, true)).toEqual([{ callId: "q5", held: false }]);
     const waits = await run(c => store.peopleWaits(account, Date.now(), c));
     // The owner's own chat is a live conversation, not something the team waits on.
-    expect(waits.questions.map(q => [q.callId, q.held])).toEqual([["q1", false], ["q2", true], ["q3", true], ["q4", true]]);
+    expect(waits.questions.map(q => [q.callId, q.held])).toEqual([["q1", false], ["q2", false], ["q3", true], ["q4", true]]);
     expect(waits.questions[0]).toMatchObject({ employeeId: luna, askedAt: t0, title: "Milk check before opening" });
     expect(waits.lastInput).toBe(base);
     // Home and reminders: the owner gets one card per waiting question, never the held copies.
     const records = await run(c => store.ownerQuestions(account, [], Date.now(), c));
-    expect(records.filter(r => r.held).map(r => r.callId).sort()).toEqual(["q2", "q3", "q4"]);
-    expect(await run(c => store.remindOwnerQuestion(account, maya, "s-maya", "q2", 1, c))).toBe(false);
+    expect(records.filter(r => r.held).map(r => r.callId).sort()).toEqual(["q3", "q4"]);
+    expect(await run(c => store.remindOwnerQuestion(account, maya, "s-maya-2", "q3", 1, c))).toBe(false);
     expect(await run(c => store.remindOwnerQuestion(account, luna, "s-luna", "q1", 1, c))).toBe(true);
     // The owner's catalog can see a repeat before its webhook does: the same hold, and the webhook adds nothing.
-    const early = { employeeId: olivia, sessionId: "s-olivia-c", callId: "qc", key: olivia + "milk", title: "Milk still unverified?", ownerPresent: false };
+    const early = { employeeId: luna, sessionId: "s-luna-c", callId: "qc", key: luna + "milk", title: "Milk still unverified?", ownerPresent: false };
     expect((await run(c => store.ownerQuestions(account, [early], t0 + 4 * min, c))).find(r => r.callId === "qc")).toMatchObject({ held: true, askedAt: t0 + 4 * min });
-    expect(await ask(olivia, "s-olivia-c", "qc", "Milk still unverified?", t0 + 5 * min)).toEqual([]);
-    expect(await run(c => store.remindOwnerQuestion(account, olivia, "s-olivia-c", "qc", 1, c))).toBe(false);
+    expect(await ask(luna, "s-luna-c", "qc", "Milk still unverified?", t0 + 5 * min)).toEqual([]);
+    expect(await run(c => store.remindOwnerQuestion(account, luna, "s-luna-c", "qc", 1, c))).toBe(false);
     // Colleague messages since the wait began are counted, queued ones included.
     const message = (from: string, to: string, at: string) => admin.query(`insert into aicafe_workforce.work_requests
       (business_id,kind,requester_id,request_id,recipient_id,input_digest,message_source_session_id,message_target_session_id,message_status,message_first_attempt_at)
@@ -3071,9 +3072,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await run(c => store.settleOwnerQuestion(account, luna, "s-luna", "q1", luna + "Milk check before opening", t0 + 10 * min, c));
     expect((await run(c => store.peopleWaits(account, Date.now(), c))).lastInput).toBe(Math.max(base, t0 + 10 * min));
     expect(await ask(maya, "s-maya-2", "q6", "Toss the milk?", t0 + 11 * min)).toEqual([{ callId: "q6", held: false }]);
-    expect(await ask(olivia, "s-olivia-2", "q7", "Who opens tomorrow?", t0 + 12 * min)).toEqual([{ callId: "q7", held: true }]);
+    expect(await ask(maya, "s-maya-3", "q7", "Who opens tomorrow?", t0 + 12 * min)).toEqual([{ callId: "q7", held: true }]);
     // After 12 hours without an answer the wait is over: a new ask is shown.
-    expect(await ask(olivia, "s-olivia-3", "q8", "Who opens tomorrow?", t0 + 11 * min + 12 * 60 * min + 1)).toEqual([{ callId: "q8", held: false }]);
+    expect(await ask(maya, "s-maya-4", "q8", "Who opens tomorrow?", t0 + 11 * min + 12 * 60 * min + 1)).toEqual([{ callId: "q8", held: false }]);
     // A staff text with no reply is a wait too; the reply is a change.
     const staffId = randomUUID();
     await admin.query("insert into auth.users (id,email,raw_user_meta_data) values ($1,'opener@example.test','{}')", [staffId]);
@@ -3102,17 +3103,19 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // A question in the owner's own chat is part of a live conversation: it neither holds nor counts as a wait.
     expect(await ask(luna, "chat", "c1", t, true)).toEqual([false]);
     expect(await ask(maya, "s-maya", "c2", t + min)).toEqual([false]);
-    expect(await ask(olivia, "s-olivia", "c3", t + 2 * min)).toEqual([true]);
+    expect(await ask(maya, "s-maya-2", "c3", t + 2 * min)).toEqual([true]);
     expect((await run(c => store.peopleWaits(account, Date.now(), c))).questions.map(q => q.callId)).toEqual(["c2", "c3"]);
     // The answer boundary refuses held questions only.
-    expect(await run(c => store.ownerQuestionHeld(account, "s-olivia", "c3", c))).toBe(true);
+    expect(await run(c => store.ownerQuestionHeld(account, "s-maya-2", "c3", c))).toBe(true);
     expect(await run(c => store.ownerQuestionHeld(account, "s-maya", "c2", c))).toBe(false);
-    expect(await run(c => store.ownerQuestionHeld(owner, "s-olivia", "c3", c))).toBe(false);
-    // The owner archives Maya's conversation: its question closes, so it no longer holds the next one.
+    expect(await run(c => store.ownerQuestionHeld(owner, "s-maya-2", "c3", c))).toBe(false);
+    // The owner archives Maya's conversation: its question closes, so it no longer holds her next one.
     await run(c => store.closeSessionQuestions(account, "s-maya", t + 3 * min, c));
-    expect(await ask(olivia, "s-olivia-2", "c4", t + 4 * min)).toEqual([false]);
+    expect(await ask(maya, "s-maya-3", "c4", t + 4 * min)).toEqual([false]);
+    // Olivia's question may be a different decision: never held behind another employee's.
+    expect(await ask(olivia, "s-olivia", "c5", t + 5 * min)).toEqual([false]);
     const waits = await run(c => store.peopleWaits(account, Date.now(), c));
-    expect(waits.questions.map(q => q.callId)).toEqual(["c3", "c4"]);
+    expect(waits.questions.map(q => q.callId)).toEqual(["c3", "c4", "c5"]);
     expect(waits.lastInput).toBeGreaterThanOrEqual(t + 3 * min);
     await admin.query("delete from aicafe_workforce.widget_interactions where owner_id=$1", [account.userId]);
   });
@@ -3397,7 +3400,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await store.withConnection(c=>store.transaction(c,()=>store.recordAskedOwnerQuestions(owner,
       [{employeeId:requester,sessionId:"session_3",callId:"owner-milk",key:"milk",title:"Milk check before opening",ownerPresent:false},
         {employeeId:colleague,sessionId:"session_2",callId:"owner-milk-2",key:"milk 2",title:"Urgent milk clearance",ownerPresent:false}],Date.now()+50,c))))
-      .toEqual([{employeeId:requester,sessionId:"session_3",callId:"owner-milk",held:false},{employeeId:colleague,sessionId:"session_2",callId:"owner-milk-2",held:true}]);
+      .toEqual([{employeeId:requester,sessionId:"session_3",callId:"owner-milk",held:false},{employeeId:colleague,sessionId:"session_2",callId:"owner-milk-2",held:false}]);
     await new Promise(resolve=>setTimeout(resolve,100));
     sessions.get("session_1").status="idle";
     const first = randomUUID(), again = randomUUID();

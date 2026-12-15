@@ -21684,7 +21684,7 @@
       "evidence": [
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "Dec 14 replay on disposable PostgreSQL: Luna's question is shown; Maya's, Olivia's and Luna's reworded repeats are held, never reminded and absent from the owner's cards; the owner's own chat is never held and never counts as a wait; an archived conversation's question stops holding; the catalog seeing a repeat first holds it too; after the owner answers, the next question is shown and a further one held; after 12 hours a new ask is shown; staff texts with no reply are waits and a reply is a change; another account shares nothing. Through Workforce: once both employees wait on the owner, a second message marked new information is held with no receipt or delivery and the colleague's context lists the open question; the owner's answer lets one more through; questions reported in required_actions are recorded, the repeat held, with nothing sent back."
+          "observation": "Dec 14 replay on disposable PostgreSQL: Luna's and Maya's first questions are shown (another employee's question may be a different decision); each one's reworded repeats are held, never reminded and absent from the owner's cards; the owner's own chat is never held and never counts as a wait; an archived conversation's question stops holding; the catalog seeing a repeat first holds it too; after the owner answers, the next question is shown and a further one held; after 12 hours a new ask is shown; staff texts with no reply are waits and a reply is a change; another account shares nothing. Through Workforce: once both employees wait on the owner, a second message marked new information is held with no receipt or delivery and the colleague's context lists the open question; the owner's answer lets one more through; questions reported in required_actions are recorded, the repeat held, with nothing sent back."
         },
         {
           "path": "src/presentation/workspace-data.test.ts",
@@ -21699,12 +21699,12 @@
         {
           "id": "architecture-proposal:docs/owner-requests.md",
           "before": "c723d4780a499bdb8e265aab264b1a2e2685263eea07b479665fc3ce225a9cf4",
-          "after": "7f5e9ce3fba10f8b1ac82f623dc53409276f8602078fb9391ec50f1ece5155e2"
+          "after": "52ed9ade76baaa4bd422df14ee998b3755c920cc1012bbed415058098adff3bf"
         },
         {
           "id": "artifact:docs/owner-requests.md",
           "before": "c723d4780a499bdb8e265aab264b1a2e2685263eea07b479665fc3ce225a9cf4",
-          "after": "7f5e9ce3fba10f8b1ac82f623dc53409276f8602078fb9391ec50f1ece5155e2"
+          "after": "52ed9ade76baaa4bd422df14ee998b3755c920cc1012bbed415058098adff3bf"
         },
         {
           "id": "artifact:lib/luna/workforce/native-skills.test.ts",
@@ -21739,12 +21739,12 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "67522cb7fd3c63ee00a4258921b3ee8e48547377932479bf224b8a1763e5d074",
-          "after": "6d7af90ba7dd9ce76d1eee27312cb0143d4885f2ffc2de5d45a13b233028f95c"
+          "after": "e6d4a620a10f3e22dc6d9d7d9b6ab2c8ce067a474258ed5d6cc30506a63da650"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "807950676f3d072932c6c4f76856230ff18b914c6ebeb68a5fd78a93ac945b8e",
-          "after": "a0796d2989eb2815758a81e36f5217a0c71b7ad47dd1de7ce9ff9397ca2de962"
+          "after": "765e3670dedcb70a5471f23849255a23ae3f001f4fbfe146d206f5b8dfcdaa11"
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
@@ -21789,7 +21789,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "b1aa28c6447358333811fd47910b8ff8b202f5c03c7cad7487770c97729de359",
-          "after": "af4d34879449add2f8e1afd803058791e772d6c2c27e7b9c6f9fef54b44fdff9"
+          "after": "578ec60e51d85f504acf1e925ae66bd8e7bafecc4ba8054b96fbfd5f6306734f"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
@@ -21799,7 +21799,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "760d3509016dbd04318fa970b8f8c73a50c0f5c3897e012eae68f73a133ec2a3",
-          "after": "bf6d16be1b43c71b8ccc9c88bf869290029e4385de9b95c9d164c304fabd50a2"
+          "after": "e33ce95672f73e6849efb235cd7e544dcfc04abf569855f05f55da18f6cdffb2"
         }
       ]
     }

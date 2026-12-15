@@ -287,8 +287,9 @@ export class WorkforceStore {
 
   /** Records owner questions when they are asked, read from the session's pending calls, under one lock for the
    * owner's account. The central "has anything changed?" check, as for staff texts: a question asked outside the
-   * owner's own chat while the team is already waiting on the owner's answer to another question, asked within 12
-   * hours with no owner answer since, is held. A held question is never shown or reminded and nothing is sent for it,
+   * owner's own chat while the same employee is already waiting on the owner's answer to another question, asked
+   * within 12 hours with no owner answer since, is held. Other employees' questions are never held: they may be
+   * different decisions, which only a model could tell apart; the working context tells them what the team is waiting on. A held question is never shown or reminded and nothing is sent for it,
    * so no model runs; the open question's answer reaches the employee who asked it. A question already recorded keeps
    * its record. Returns the questions recorded now. */
   async recordAskedOwnerQuestions(owner: Owner, asked: AskedOwnerQuestion[], now: number, connection: WorkforceConnection) {
@@ -307,11 +308,11 @@ export class WorkforceStore {
            where business_id=$1 and owner_id=$2 and tool_call_id like 'question:%')
          select w.employee_id, substr(w.tool_call_id,10) as call_id, (w.interaction#>>'{payload,askedAt}')::float8 as asked
          from aicafe_workforce.widget_interactions w, answered
-         where w.business_id=$1 and w.owner_id=$2 and w.tool_call_id like 'question:%' and w.tool_call_id <> 'question:'||$4
+         where w.business_id=$1 and w.owner_id=$2 and w.employee_id=$6 and w.tool_call_id like 'question:%' and w.tool_call_id <> 'question:'||$4
            and w.interaction#>>'{payload,settledAt}' is null and w.interaction#>'{payload,held}' is null and w.interaction#>'{payload,chat}' is null
            and (w.interaction#>>'{payload,askedAt}')::float8 >= $3::float8 - $5::float8
            and (w.interaction#>>'{payload,askedAt}')::float8 > answered.at
-         order by asked limit 1`, [owner.businessId, owner.userId, now, q.callId, heldWindowMs]);
+         order by asked limit 1`, [owner.businessId, owner.userId, now, q.callId, heldWindowMs, q.employeeId]);
       const inserted = await connection.query(
         `insert into aicafe_workforce.widget_interactions(business_id,owner_id,employee_id,session_id,tool_call_id,interaction)
          select $1,$2,e.id,$4,'question:'||$5,jsonb_build_object('type','action','occurredAt',$8::bigint,'payload',
