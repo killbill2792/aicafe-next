@@ -21681,6 +21681,11 @@
           "name": "OpenAI Agents API saved events and items, checked 2026-12-15",
           "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/events",
           "result": "Used: saved items are native history. Advance their native pagination checkpoint atomically with question records; late function outputs close existing questions without submitting a tool result. Idle denotes readiness, not turn success. No parallel conversation history store."
+        },
+        {
+          "name": "Native AgentSessionItem status and existing owner-request predicate, checked 2026-12-15",
+          "reference": "https://developers.openai.com/api/reference/typescript/resources/beta/subresources/agents/subresources/sessions/subresources/items/methods/list",
+          "result": "The provider exposes completed, in_progress, failed and incomplete call status. Idle readiness does not prove success. Saved history admits only completed prompt_user calls, matching isOwnerRequest. A mutable in-progress item stays beyond the committed cursor until a later delivery sees it settle. Existing owner follow-up and reminder semantics use the strict earlier-than-settlement cutoff by normalized question identity; shared waits now apply that same cutoff, with account/employee isolation."
         }
       ],
       "ownership": "Existing question admission uses normalized questionKey from #143, business/owner/employee scope and the existing per-owner lock, not employee-wide blanket suppression. Archive/delete cleanup uses that lock; native webhook history is read outside the employee mutation lock, then verified and committed through the existing mutation/authority boundary. Presentation only filters held duplicates. Native OpenAI remains the conversation and result authority.",
@@ -21689,7 +21694,7 @@
       "evidence": [
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "Regression coverage added (final execution pending): same normalized question held, distinct permit decision from the same employee visible, catalog-first and webhook-first recording, chat exemption, archive cleanup, 12-hour expiry, owner/staff response, owner isolation, colleague hold, native result late after prior checkpoint, overlapping readers with opaque cursor equality and stale webhook retry, archive during history collection, rejected stale catalog admission, and no additional model input in the fixture. Exact architecture inventory for code/test head 7151a9f was emitted by Actions deterministic job 152779440849; this ledger records those actual hashes. That run stopped at the previously stale ledger, before test execution; require exact final-head CI."
+          "observation": "Regression coverage added (final execution pending): same normalized question held, distinct permit decision from the same employee visible, catalog-first and webhook-first recording, chat exemption, archive cleanup, 12-hour expiry, owner/staff response, owner isolation, colleague hold, native result late after prior checkpoint, overlapping readers with opaque cursor equality and stale webhook retry, archive during history collection, rejected stale catalog admission, and no additional model input in the fixture. Exact architecture inventory for code/test head 7151a9f was emitted by Actions deterministic job 152779440849; this ledger records those actual hashes. That run stopped at the previously stale ledger, before test execution; require exact final-head CI. Follow-up 7ada82d adds native incomplete-call exclusion, same-ID completion after an in-progress snapshot, and the exact A/unrelated answer/new A/answer A regression; older copies disappear from shared waits and a later ask remains available. CI job 152786456490 emitted the exact replacement hashes before stopping at the previously stale ledger; tests on this revision are still pending. Prior ledger head 76f1fb2 passed deterministic CI job 152780941679."
         },
         {
           "path": "src/presentation/workspace-data.test.ts",
@@ -21704,12 +21709,12 @@
         {
           "id": "architecture-proposal:docs/owner-requests.md",
           "before": "c723d4780a499bdb8e265aab264b1a2e2685263eea07b479665fc3ce225a9cf4",
-          "after": "b870bbd841eacce998a073d466182740de0184e566b52d418e8c56bf16412748"
+          "after": "fa4e77a513f5b7fd7711d5be5bce06a5dc1f4bb0308217576a0d467a1055ba84"
         },
         {
           "id": "artifact:docs/owner-requests.md",
           "before": "c723d4780a499bdb8e265aab264b1a2e2685263eea07b479665fc3ce225a9cf4",
-          "after": "b870bbd841eacce998a073d466182740de0184e566b52d418e8c56bf16412748"
+          "after": "fa4e77a513f5b7fd7711d5be5bce06a5dc1f4bb0308217576a0d467a1055ba84"
         },
         {
           "id": "artifact:lib/luna/workforce/native-skills.test.ts",
@@ -21744,17 +21749,17 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "9733146bc66c597bb24ffafb01edd778a6930c9b6f490e16fba8538a07677c85",
-          "after": "f47587ac0d7197535a63be0cfbf17bd905da23e07563fa0420c578d42e806c46"
+          "after": "b7956f0870b5d531be7cbe8a9651e690a31237b11bd35adc2c841a976cc7eb39"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "67522cb7fd3c63ee00a4258921b3ee8e48547377932479bf224b8a1763e5d074",
-          "after": "878616ec38d5f089160c703a5a68eee33d32db11f0919b7a92ae327f36f5ccec"
+          "after": "c6ea5e935524a80929b709c44124d350085abf16bb2522cd21095122d3a79429"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "807950676f3d072932c6c4f76856230ff18b914c6ebeb68a5fd78a93ac945b8e",
-          "after": "3fa51ea37a21f13210280369d76cf640fa62c5ec7eb13ba7ce79f5f9392a749c"
+          "after": "d29707184a4188872ff7aad513e2d923b00842dd4c4b7e41577619fce25ce706"
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
@@ -21804,7 +21809,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "b1aa28c6447358333811fd47910b8ff8b202f5c03c7cad7487770c97729de359",
-          "after": "ee1cf1eb27191830e67499cea6b0e0950b5d68f8d37615277d428e435bae7547"
+          "after": "52f693fba7e1945c219746629769a24821b0c6a3166571c0167fc3b7cd643c0f"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
@@ -21814,7 +21819,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "760d3509016dbd04318fa970b8f8c73a50c0f5c3897e012eae68f73a133ec2a3",
-          "after": "853d3330f2f4088846a5af2204b74cd32ce9c53c64921bf8f4ff53dc4baf1d5b"
+          "after": "ef5528130f225dd5cde26676e789ad86a3be58978b6a5652ad8483489a16cd82"
         }
       ]
     }
