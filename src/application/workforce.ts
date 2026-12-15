@@ -3264,8 +3264,8 @@ export class Workforce {
   }
 
   /** The unanswered `prompt_user` calls a session's saved history holds that are not yet recorded, read newest first
-   * through native pagination to a proven boundary: the first question already recorded (whatever recorded it read
-   * everything before it), or in the owner's own chat their latest message (which closes what came before). */
+   * through native pagination to a proven boundary: the first question recorded by a read of what was asked (that read
+   * saw everything before it; a record only the owner's answer created proves nothing and is read past), or in the owner's own chat their latest message (which closes what came before). */
   private async unrecordedQuestions(owner: Owner, sessionId: string, kind: string) {
     const asked: { call_id: string; arguments: unknown }[] = [];
     const answered = new Set<string>();

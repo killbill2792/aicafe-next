@@ -389,9 +389,13 @@ export class WorkforceStore {
       [owner.businessId, owner.userId, sessionId, now]);
   }
 
-  /** Whether a question has a record on the owner's account, whatever its state. */
+  /** Whether a question was recorded by reading what was asked (a catalog or history read, which saw every question
+   * before it), whatever its state since. A record the owner's answer created first is not such proof: it was made
+   * from that one answer, settled the moment it was asked and with no title, so older questions may be unrecorded. */
   async questionRecorded(owner: Owner, callId: string, connection: WorkforceConnection) {
-    return (await connection.query("select 1 from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and tool_call_id='question:'||$3",
+    return (await connection.query(
+      `select 1 from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and tool_call_id='question:'||$3
+         and not (interaction#>'{payload,title}' is null and interaction#>>'{payload,askedAt}' is not distinct from interaction#>>'{payload,settledAt}')`,
       [owner.businessId, owner.userId, callId])).rowCount === 1;
   }
 

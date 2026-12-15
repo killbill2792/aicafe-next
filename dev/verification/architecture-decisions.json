@@ -21734,17 +21734,17 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "9733146bc66c597bb24ffafb01edd778a6930c9b6f490e16fba8538a07677c85",
-          "after": "0a8f8d457f6a1e0a9110461bb87ab3f150fd653a37a4244f9fe73e6ee37dd125"
+          "after": "f5c582d44f2d680f5a6be678e4df8f7dd645624098ca88000a48dcacc6512279"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "67522cb7fd3c63ee00a4258921b3ee8e48547377932479bf224b8a1763e5d074",
-          "after": "ce8e37f5c32d2c3d2fbb0c400f443772983e11e2f0983de8d84fa6659c879309"
+          "after": "9e1e464cb17afb0a11454087dce462a33cc95685bb3b26051f3b1a6a2b80e891"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "807950676f3d072932c6c4f76856230ff18b914c6ebeb68a5fd78a93ac945b8e",
-          "after": "e280f7946f3db7ac57936b8e9ba3b882a556cec4b8cab6d8ef89776ac8478460"
+          "after": "b246184e381e371a09eb9733a74d0acf3c1fc7fcdfa48ec6777fb9d880b78a4f"
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
@@ -21789,7 +21789,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "b1aa28c6447358333811fd47910b8ff8b202f5c03c7cad7487770c97729de359",
-          "after": "1ff9dbddb4789cf80e909d570fa6f4d0af7584883b2fe3dc699796387a7b3c1d"
+          "after": "1f098903f9b9d9dcc1f98895174d9ef75129d020b8cd019c20e0a07017be2280"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
@@ -21799,7 +21799,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "760d3509016dbd04318fa970b8f8c73a50c0f5c3897e012eae68f73a133ec2a3",
-          "after": "ed3f1e3dc0189e004d4c0e777758efb5400d454172e2dedd046e4d0e9e73dad7"
+          "after": "79d7fd67b6852538c08e2c25d4272bd2337ed8c6d7da86553d86b5189a40e824"
         }
       ]
     }
