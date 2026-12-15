@@ -21538,7 +21538,7 @@
       "evidence": [
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "On disposable PostgreSQL: a later catalog never moves the ask time; each reminder is claimed once per account across every copy of the question, and two devices claiming at once get it once; answering any copy settles the question for every device and stops reminders on every copy asked before then, while a later ask gets its own reminders; an answer before any catalog is still recorded; another owner sees nothing; widget reads exclude question rows; closed records go after a week while an open one keeps its time."
+          "observation": "On disposable PostgreSQL: a later catalog never moves the ask time; each reminder is claimed once per account across every copy of the question, and two devices claiming at once get it once; answering any copy settles the question for every device and stops reminders on every copy asked before then, while a later ask gets its own reminders; an answer before any catalog is still recorded; deleting the answered conversation keeps only the settlement, so other copies don't come back; another owner sees nothing; widget reads exclude question rows; closed records go after a week while an open one keeps its time."
         },
         {
           "path": "src/application/conversations.test.ts",
@@ -21553,12 +21553,12 @@
         {
           "id": "architecture-proposal:docs/owner-requests.md",
           "before": "5184c1a3fca55e8fd26ef6726d6194ddbd0da40f9d26a5b454085845d0cfbdcd",
-          "after": "0bdc694a904771359477609f0660ad357868155d2f9033550d6701cec205928d"
+          "after": "7ef92d2f251adac21c4b5706a0a7178fabfdeba7230d78a8ca7082e07addfc03"
         },
         {
           "id": "artifact:docs/owner-requests.md",
           "before": "5184c1a3fca55e8fd26ef6726d6194ddbd0da40f9d26a5b454085845d0cfbdcd",
-          "after": "0bdc694a904771359477609f0660ad357868155d2f9033550d6701cec205928d"
+          "after": "7ef92d2f251adac21c4b5706a0a7178fabfdeba7230d78a8ca7082e07addfc03"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
@@ -21583,12 +21583,12 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "16e5ee58fea28bf11fe67042b44fd0854406d93886169eba841f74b857fa2047",
-          "after": "1db9f37d3c0c26217ddb644c59408db23c17ceaa1eddae6e5d1642e934eebe3b"
+          "after": "b656ccab6346931852efd1951d74cd6d91b13b6784f9e82ed077c3799c071de7"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "cd7510360ef74e7bda240d89ae3590c7b4cb78b8c45edf495ac02051a4b205bb",
-          "after": "062cf356050047e125f380990646400fc3f7273454fb59ece828870ae7ea63f4"
+          "after": "1090699cec43e997a43b5368df5ec943d1dbe5394fe25dca4d68cf19eb6de5eb"
         },
         {
           "id": "artifact:src/presentation/workspace-data.test.ts",
@@ -21628,7 +21628,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "5e31decad716b2e9e6e3ef9348e209f27ae15ab3b5a44ac4c25c8bd10996031d",
-          "after": "e96801d3a7ad9dd8981912bfac394097a155c019e29e471a73988e9e9ff7b5af"
+          "after": "fbf86bb96d725729b2f416892877be7c654bafd86478f7feffa1278aa1821680"
         },
         {
           "id": "public-interface:src/presentation/workspace.tsx",
@@ -21638,7 +21638,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "ba91ec59680b60f3ea0079cc52d751fe593eaa34d402998c7e8758005be4b421",
-          "after": "03c226ddaa8dcc93fe163cb7844573a7edd79bb1cd3521fe8215d06633c1071d"
+          "after": "3147951357455231f8c7aa58a575f76db473bf9eddd87e41811890cc7f80910e"
         },
         {
           "id": "transport:src/presentation/workspace-data.tsx",

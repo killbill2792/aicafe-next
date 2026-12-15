@@ -2977,6 +2977,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query("delete from aicafe_workforce.widget_interactions where tool_call_id='question:call_4'");
     const after = await run(c => store.ownerQuestions(owner, [open[0]], 30_000, c));
     expect(after.find(r => r.callId === "call_2")).toMatchObject({ askedAt: 1_000, settledAt: 20_000, reminders: 2, key: "k" });
+    // Deleting the answered conversation keeps the settlement, so the question's other copies don't come back;
+    // the rest of that conversation's records go.
+    await run(c => store.ownerQuestions(owner, [{ employeeId: employee, sessionId: "sess_q2", callId: "call_9", key: "other" }], 21_000, c));
+    await run(c => store.deleteWidgetInteractions(owner, employee, "sess_q2", c));
+    expect((await run(c => store.ownerQuestions(owner, [open[0]], 30_000, c))).filter(r => r.conversationId === "sess_q2").map(r => [r.callId, r.settledAt]))
+      .toEqual([["call_2", 20_000]]);
     // An answer to a question no catalog listed yet is still recorded.
     await run(c => store.settleOwnerQuestion(owner, employee, "sess_q3", "call_3", "k", 25_000, c));
     expect((await run(c => store.ownerQuestions(owner, [], 30_000, c))).find(r => r.callId === "call_3")).toMatchObject({ askedAt: 25_000, settledAt: 25_000 });

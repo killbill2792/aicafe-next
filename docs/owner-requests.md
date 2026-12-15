@@ -35,7 +35,9 @@ laptop show the same cards, reminders and answers.
 
 When it was asked is recorded by the server the first time the owner's catalog lists the open question, and never
 moved; conversation activity never dates it. Until a time is recorded a question is shown but not reminded or
-scrapped. Records of questions no longer open are kept two days for the views and removed after a week. A question
+scrapped. Records of questions no longer open are kept two days for the views and removed after a week. Deleting a
+conversation removes its records, except a settled question's, which keeps the question's other copies from coming back
+until it expires. A question
 the employee rewords is a different question; telling rewordings apart would need a model.
 
 Staff texts already have their follow-up rule in `message_coworker` (#119): while the general manager's last text is
