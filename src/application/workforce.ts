@@ -3161,7 +3161,7 @@ export class Workforce {
   }
 
   updateConversationThread(owner: Owner, id: string, change: ConversationThreadChange) {
-    return this.mutateConversation(owner, id, async (session, employee) => {
+    return this.mutateConversation(owner, id, async (session, employee, connection) => {
       // A finished work run can be archived like a chat; the employee's current work session is managed by its routines.
       if (change.status !== undefined && session.metadata.kind === "work" && employee.work_session_id === session.id) {
         throw new AccessError(409, "Manage standing work through the employee's routines.");
@@ -3171,7 +3171,10 @@ export class Workforce {
       if (change.title !== undefined) metadata.title = change.title;
       if (change.status === "archived") metadata.aicafe_archived = "true";
       else if (change.status === "regular") delete metadata.aicafe_archived;
-      return threadSummary(await this.agents.updateSessionMetadata(session.id, metadata), employee);
+      const summary = threadSummary(await this.agents.updateSessionMetadata(session.id, metadata), employee);
+      // An archived conversation's questions are closed (docs/owner-requests.md): they no longer hold the team's next one.
+      if (change.status === "archived") await this.store.closeSessionQuestions(owner, session.id, Date.now(), connection);
+      return summary;
     });
   }
 
@@ -3228,6 +3231,18 @@ export class Workforce {
         title: questionTitle(call.arguments), ownerPresent: c.kind === "conversation" }] : []));
     // Under the owner-authority boundary: a membership revoked after the catalog's own check reads and writes nothing.
     return this.withOwnerRead(owner, connection => this.store.ownerQuestions(owner, open, Date.now(), connection));
+  }
+
+  /** The owner wrote in their own chat past its open questions, which closes them (docs/owner-requests.md). */
+  closeConversationQuestions(owner: Owner, employeeId: string, sessionId: string) {
+    return this.withEmployeeRead(owner, employeeId, (_employee, connection) =>
+      this.store.closeSessionQuestions(owner, sessionId, Date.now(), connection));
+  }
+
+  /** A held question is never answered: its answer would start the run the hold avoids. */
+  ownerQuestionHeld(owner: Owner, employeeId: string, sessionId: string, callId: string) {
+    return this.withEmployeeRead(owner, employeeId, (_employee, connection) =>
+      this.store.ownerQuestionHeld(owner, sessionId, callId, connection));
   }
 
   /** Records the owner questions a session has just asked, from its own pending calls, when the provider reports the

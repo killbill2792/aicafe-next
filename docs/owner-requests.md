@@ -61,6 +61,10 @@ owner's open questions on the account, the staff texts with no reply, and when a
 
 The app, not an employee, then follows up: the owner's in-app reminders above, every 3 hours for 12 hours.
 
+A held question is not shown as waiting in its own thread either, and an answer to it is refused, since that answer
+would start the run the hold avoids. A question the owner closes without answering (archiving its conversation, or
+writing past it in their own chat) is recorded as settled, so it stops holding the team's next question.
+
 Nothing else closes it. The employee finishing its reply, the turn ending, the owner closing the chat or app,
 a colleague's message and a scheduled wake-up all leave it open. This is how Grok and other assistants behave:
 the question stays in the chat until the person deals with it.

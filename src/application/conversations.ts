@@ -747,6 +747,8 @@ export async function managedConversationRequest(request: Request, path: string[
       const question = openOwnerRequests(history).find(item => item.name === "prompt_user" && item.call_id === callId && item.turn_id === turnId);
       if (!question && !history.items.some(item => pendingPreview(item, history.activeTurnId) && "call_id" in item && item.call_id === callId && item.turn_id === turnId))
         throw new AccessError(409, "This question is no longer waiting for an answer.");
+      if (question && await workforce.ownerQuestionHeld(owner, employee.id, session.id, callId))
+        throw new AccessError(409, "This question is on hold: the team already asked you about this. Answer the open question instead.");
       await workforce.submitToolResult(owner, employee.id, session.id, { callId, turnId, output: JSON.stringify(output) });
       // The answer is already delivered; a missed record only leaves older copies until they are scrapped.
       if (question) await workforce.settleOwnerQuestion(owner, employee.id, session.id, question).catch(error =>
@@ -776,6 +778,9 @@ export async function managedConversationRequest(request: Request, path: string[
       const decoded = submittedInput.safeParse(await request.json().catch(() => null));
       if (!decoded.success) throw new AccessError(400, "Send a valid message.");
       await workforce.submitConversation(owner, employee.id, session.id, decoded.data.content, decoded.data.key, ...(decoded.data.documentTool ? [decoded.data.documentTool] as const : []));
+      // Writing in their own chat closes its open questions (openOwnerRequests); a missed record only lasts the 12-hour window.
+      if (session.metadata.kind === "conversation") await workforce.closeConversationQuestions(owner, employee.id, session.id).catch(error =>
+        console.warn("Owner question closure unrecorded", { error: error instanceof Error ? error.message : String(error) }));
       return new Response(null, { status: 202, headers: noCache });
     }
     throw new AccessError(404, "Conversation unavailable.");

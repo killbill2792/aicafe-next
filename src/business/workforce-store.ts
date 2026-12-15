@@ -371,6 +371,23 @@ export class WorkforceStore {
       [owner.businessId, owner.userId, employeeId, sessionId, callId, key, now]);
   }
 
+  /** The owner closed a conversation's open questions without answering them (archived it, or wrote in their own chat
+   * past them, docs/owner-requests.md): they no longer wait, so they can't hold the team's next question. */
+  async closeSessionQuestions(owner: Owner, sessionId: string, now: number, connection: WorkforceConnection) {
+    await connection.query(
+      `update aicafe_workforce.widget_interactions set interaction=jsonb_set(interaction,'{payload,settledAt}',to_jsonb($4::bigint)),updated_at=now()
+       where business_id=$1 and owner_id=$2 and session_id=$3 and tool_call_id like 'question:%' and interaction#>>'{payload,settledAt}' is null`,
+      [owner.businessId, owner.userId, sessionId, now]);
+  }
+
+  /** Whether a question is held: a repeat while the team already waits on the owner, which is never shown or answered. */
+  async ownerQuestionHeld(owner: Owner, sessionId: string, callId: string, connection: WorkforceConnection) {
+    return (await connection.query(
+      `select 1 from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and session_id=$3
+       and tool_call_id='question:'||$4 and interaction#>'{payload,held}' is not null and interaction#>>'{payload,settledAt}' is null`,
+      [owner.businessId, owner.userId, sessionId, callId])).rowCount === 1;
+  }
+
   /** Claims the `count`th reminder of a question for the whole account. A reminder belongs to the question, not to one
    * copy: it is refused when any copy of the same question was settled after this copy was asked, or when any open
    * copy asked since the last settlement already had this reminder. Claims of one question are serialized, so only the

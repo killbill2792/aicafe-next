@@ -234,6 +234,7 @@ it("accepts an open owner request after its turn ends, refuses one the owner sup
   // A result for no visible call never reaches the owner; a result answers its call by call ID only.
   const saved: unknown[] = [prompt, unrelated, { ...result, call_id: "stray", turn_id: "other-turn", output: "private payload" }];
   const settleOwnerQuestion = vi.fn(async () => {});
+  const ownerQuestionHeld = vi.fn(async () => false);
   const submitToolResult = vi.fn(async () => {
     saved.push(result);
   });
@@ -253,6 +254,7 @@ it("accepts an open owner request after its turn ends, refuses one the owner sup
     },
     submitToolResult,
     settleOwnerQuestion,
+    ownerQuestionHeld,
   } as unknown as Parameters<typeof conversationHistory>[0];
   vi.mocked(authorized).mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof authorized>>);
 
@@ -275,6 +277,10 @@ it("accepts an open owner request after its turn ends, refuses one the owner sup
   expect((await send(prompt.call_id)).status).toBe(409);
   saved.pop();
   turn.status = "completed";
+  // A held question (the team already asked the owner) is never answered: that would start the run the hold avoids.
+  ownerQuestionHeld.mockResolvedValueOnce(true);
+  expect((await send(prompt.call_id)).status).toBe(409);
+  expect(submitToolResult).not.toHaveBeenCalled();
   expect((await send(prompt.call_id)).status).toBe(202);
   expect(submitToolResult).toHaveBeenCalledExactlyOnceWith(owner, employee.id, session.id, {
     callId: prompt.call_id, turnId: turn.id, output: JSON.stringify(answer),

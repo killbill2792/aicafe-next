@@ -3100,6 +3100,32 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect((await run(c => store.peopleWaits(owner, Date.now(), c))).questions.filter(q => q.callId.startsWith("q"))).toEqual([]);
   });
 
+  it("lets a question the owner closed without answering stop holding the team, and never accepts an answer to a held one", async () => {
+    const [luna, maya, olivia] = [1, 2, 3].map(n => "57575757-3333-4333-8333-00000000000" + n);
+    const account = { businessId, userId: randomUUID() };
+    const run = <T,>(task: (connection: Parameters<Parameters<typeof store.withConnection>[0]>[0]) => Promise<T>) =>
+      store.withConnection(connection => store.transaction(connection, () => task(connection)));
+    const ask = (employeeId: string, sessionId: string, callId: string, at: number, ownerPresent = false) =>
+      run(async c => (await store.recordAskedOwnerQuestions(account, [{ employeeId, sessionId, callId, key: callId, title: "Patio " + callId, ownerPresent }], at, c))
+        .map(({ held }) => held));
+    const t = Date.now() - 20 * 60_000, min = 60_000;
+    expect(await ask(luna, "chat", "c1", t, true)).toEqual([false]);
+    // Without the closure this repeat would be held behind c1.
+    expect(await ask(olivia, "s-olivia", "c0", t + min)).toEqual([true]);
+    // The owner writes past c1 in their own chat (or archives it): it closes, so it no longer holds the next question.
+    await run(c => store.closeSessionQuestions(account, "chat", t + 2 * min, c));
+    expect(await ask(maya, "s-maya", "c2", t + 3 * min)).toEqual([false]);
+    expect(await ask(olivia, "s-olivia", "c3", t + 4 * min)).toEqual([true]);
+    // The answer boundary refuses held questions only.
+    expect(await run(c => store.ownerQuestionHeld(account, "s-olivia", "c3", c))).toBe(true);
+    expect(await run(c => store.ownerQuestionHeld(account, "s-maya", "c2", c))).toBe(false);
+    expect(await run(c => store.ownerQuestionHeld(owner, "s-olivia", "c3", c))).toBe(false);
+    const waits = await run(c => store.peopleWaits(account, Date.now(), c));
+    expect(waits.questions.map(q => q.callId)).toEqual(["c0", "c2", "c3"]);
+    expect(waits.lastInput).toBeGreaterThanOrEqual(t + 2 * min);
+    await admin.query("delete from aicafe_workforce.widget_interactions where owner_id=$1", [account.userId]);
+  });
+
   it("changes an employee's authority version when its authority changes, not when its work session renews", async () => {
     const id = "abcd1234-abcd-4234-8234-abcd12345678";
     await store.lock(id, async (connection) => {

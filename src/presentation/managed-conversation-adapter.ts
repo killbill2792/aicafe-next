@@ -381,6 +381,8 @@ export function nativeTurnRunning(history: ConversationHistory) {
 
 /** Each employee turn is one assistant message, so a reply's working steps, presentations and words read as
  * one answer with one action bar. Native approval requests are tool-call parts carrying the approval gate. */
+const noPrompts: ReadonlySet<string> = new Set();
+
 export function toAssistantMessages(
   history: ConversationHistory,
   answeredApprovals: Readonly<Record<string, boolean>> = {},
@@ -388,6 +390,7 @@ export function toAssistantMessages(
   feedback: readonly ConversationFeedback[] = [],
   widgetSnapshots?: readonly WidgetSnapshot[] | null,
   conversionCache?: Unstable_ExternalMessageConversionCache,
+  heldPrompts: ReadonlySet<string> = noPrompts,
 ): ThreadMessage[] {
   // Translate the provider's delegation relationship into Assistant UI's
   // native nested tool messages. No separate live/saved grouping or turn store.
@@ -411,7 +414,7 @@ export function toAssistantMessages(
 
   // One owner-request rule (docs/owner-requests.md): questions render as Assistant UI question cards,
   // recurring-routine requests as the Add/Dismiss routine card, until answered or superseded.
-  const openRequests = openOwnerRequests({ ...history, items: rootItems });
+  const openRequests = openOwnerRequests({ ...history, items: rootItems }).filter(item => !(item.name === "prompt_user" && heldPrompts.has(item.call_id)));
   const openPrompts = new Set(openRequests.filter(item => item.name === "prompt_user").map(item => item.call_id));
   const requestApprovals = openRequests.flatMap(item => { const approval = ownerRequestApproval(item); return approval ? [approval] : []; });
   const approvalCalls = new Set(openRequests.flatMap(item => ownerRequestApproval(item) ? [item.call_id] : []));
@@ -679,6 +682,8 @@ export type ManagedConversationOptions = {
   localId?: string;
   documentTool?: () => FrontendDocumentTool | undefined;
   onRoutineDecision?: () => void;
+  /** The account's held questions in this thread (docs/owner-requests.md): never shown as waiting, never answered. */
+  heldPrompts?: ReadonlySet<string>;
 };
 
 /** How long a lost conversation stream may stay down before the owner is told.
@@ -923,7 +928,7 @@ export function useManagedConversation(
 
   async function answerPrompt(callId: string, output: unknown) {
     const call = history.items.find((item) => item.type === "function_call" && item.call_id === callId);
-    const open = call && (openOwnerRequests(history).some(item => item.call_id === callId && item.turn_id === call.turn_id) || pendingPreview(call, history.activeTurnId));
+    const open = call && !options.heldPrompts?.has(callId) && (openOwnerRequests(history).some(item => item.call_id === callId && item.turn_id === call.turn_id) || pendingPreview(call, history.activeTurnId));
     if (!call || !open) throw new Error("This question is no longer waiting for an answer.");
     const response = await postNativeToolResult(fetchAuthorized, endpoint, callId, {turn_id:call.turn_id}, output);
     if (!response.ok) {
@@ -972,12 +977,12 @@ export function useManagedConversation(
   // The native external store renders the host message array. Keep the local
   // row outside provider history, with the upstream optimistic metadata.
   const conversionCache = useMemo(() => unstable_createExternalMessageConversionCache(), [id]);
-  const messages = useMemo(() => [...(id ? toAssistantMessages(history, answeredApprovals, answeredPrompts, visible.feedback, visible.widgetSnapshots ?? null, conversionCache).map(message => {
+  const messages = useMemo(() => [...(id ? toAssistantMessages(history, answeredApprovals, answeredPrompts, visible.feedback, visible.widgetSnapshots ?? null, conversionCache, options.heldPrompts).map(message => {
       if (message.role !== "user" || !message.id) return message;
       const alias = message.id === echoedId ? pending?.id : ids[message.id];
       return alias ? { ...message, id: alias } : message;
     }) : []), ...(pending && !nativeUserArrived ? [fromThreadMessageLike(pending.message,pending.id,{type:"complete",reason:"unknown"})] : [])],
-    [id, history, answeredApprovals, answeredPrompts, visible.feedback, visible.widgetSnapshots, echoedId, pending, ids, nativeUserArrived, conversionCache]);
+    [id, history, answeredApprovals, answeredPrompts, visible.feedback, visible.widgetSnapshots, echoedId, pending, ids, nativeUserArrived, conversionCache, options.heldPrompts]);
   const runtime = useExternalStoreRuntime({
     messages,
     isLoading: !!id && active && !visible.seenSnapshot && !failure && !visible.reconnecting,
