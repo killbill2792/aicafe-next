@@ -244,9 +244,10 @@ export class WorkforceStore {
   }
 
   async deleteWidgetInteractions(owner:Owner,employeeId:string,sessionId:string,connection:WorkforceConnection) {
-    // A settled question's record outlives its conversation until it expires (a week): it is what keeps the question's
-    // other copies from coming back. Everything else of the conversation goes with it.
-    await connection.query("delete from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and employee_id=$3 and session_id=$4 and (tool_call_id not like 'question:%' or interaction#>>'{payload,settledAt}' is null)",[owner.businessId,owner.userId,employeeId,sessionId]);
+    // A question's record that settled it or claimed a reminder outlives its conversation until it expires (a week): it
+    // is the account's evidence for the question's other copies, which must neither come back nor be reminded twice.
+    // Everything else of the conversation goes with it.
+    await connection.query("delete from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and employee_id=$3 and session_id=$4 and (tool_call_id not like 'question:%' or (interaction#>>'{payload,settledAt}' is null and coalesce((interaction#>>'{payload,reminders}')::int,0)=0))",[owner.businessId,owner.userId,employeeId,sessionId]);
   }
 
   /** Owner questions share the owner's per-tool-call interaction record, under `question:<call id>`. The first catalog

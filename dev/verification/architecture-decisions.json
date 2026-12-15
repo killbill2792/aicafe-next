@@ -21553,12 +21553,12 @@
         {
           "id": "architecture-proposal:docs/owner-requests.md",
           "before": "5184c1a3fca55e8fd26ef6726d6194ddbd0da40f9d26a5b454085845d0cfbdcd",
-          "after": "7ef92d2f251adac21c4b5706a0a7178fabfdeba7230d78a8ca7082e07addfc03"
+          "after": "c723d4780a499bdb8e265aab264b1a2e2685263eea07b479665fc3ce225a9cf4"
         },
         {
           "id": "artifact:docs/owner-requests.md",
           "before": "5184c1a3fca55e8fd26ef6726d6194ddbd0da40f9d26a5b454085845d0cfbdcd",
-          "after": "7ef92d2f251adac21c4b5706a0a7178fabfdeba7230d78a8ca7082e07addfc03"
+          "after": "c723d4780a499bdb8e265aab264b1a2e2685263eea07b479665fc3ce225a9cf4"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
@@ -21583,12 +21583,12 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "16e5ee58fea28bf11fe67042b44fd0854406d93886169eba841f74b857fa2047",
-          "after": "b656ccab6346931852efd1951d74cd6d91b13b6784f9e82ed077c3799c071de7"
+          "after": "67522cb7fd3c63ee00a4258921b3ee8e48547377932479bf224b8a1763e5d074"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "cd7510360ef74e7bda240d89ae3590c7b4cb78b8c45edf495ac02051a4b205bb",
-          "after": "1090699cec43e997a43b5368df5ec943d1dbe5394fe25dca4d68cf19eb6de5eb"
+          "after": "807950676f3d072932c6c4f76856230ff18b914c6ebeb68a5fd78a93ac945b8e"
         },
         {
           "id": "artifact:src/presentation/workspace-data.test.ts",
@@ -21628,7 +21628,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "5e31decad716b2e9e6e3ef9348e209f27ae15ab3b5a44ac4c25c8bd10996031d",
-          "after": "fbf86bb96d725729b2f416892877be7c654bafd86478f7feffa1278aa1821680"
+          "after": "b1aa28c6447358333811fd47910b8ff8b202f5c03c7cad7487770c97729de359"
         },
         {
           "id": "public-interface:src/presentation/workspace.tsx",
@@ -21638,7 +21638,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "ba91ec59680b60f3ea0079cc52d751fe593eaa34d402998c7e8758005be4b421",
-          "after": "3147951357455231f8c7aa58a575f76db473bf9eddd87e41811890cc7f80910e"
+          "after": "760d3509016dbd04318fa970b8f8c73a50c0f5c3897e012eae68f73a133ec2a3"
         },
         {
           "id": "transport:src/presentation/workspace-data.tsx",
