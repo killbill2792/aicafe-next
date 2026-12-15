@@ -21428,6 +21428,31 @@
           "after": "8f13a766cb2623180b3ed2b7074d713a7eefa78b9ffac973ec016e0468986aa5"
         }
       ]
+    },
+    {
+      "id": "nm-docs-reconnecting-root-cause-dec15",
+      "title": "Findings on the Reconnecting banner and the established way to fix it: docs/reconnecting-root-cause-dec15.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "A findings document requested by the owner on Dec 15. It changes no code, configuration, store or dependency; each proposal in it needs its own PR and architecture decision.",
+      "evidence": [
+        {
+          "path": "docs/reconnecting-root-cause-dec15.md",
+          "observation": "Vercel production metrics Dec 8-15 and cited OpenAI, ChatKit, AI SDK and Vercel documentation; no executable change."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/reconnecting-root-cause-dec15.md",
+          "before": null,
+          "after": "fde9c9c71533ac975f5effa2cbec5027dad0105c2695c9beeecdf48aaa9a0bf4"
+        },
+        {
+          "id": "artifact:docs/reconnecting-root-cause-dec15.md",
+          "before": null,
+          "after": "fde9c9c71533ac975f5effa2cbec5027dad0105c2695c9beeecdf48aaa9a0bf4"
+        }
+      ]
     }
   ]
 }
