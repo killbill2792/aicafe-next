@@ -2664,39 +2664,47 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(recorded.questions.filter(q => q.callId.startsWith("webhook-ask")).map(q => [q.callId, q.held, q.title]))
       .toEqual([["webhook-ask-1",false,"Milk check before opening: Who is on site?"],["webhook-ask-2",true,"06:58 PT: milk still unverified: Who is on site?"]]);
     await admin.query("delete from aicafe_workforce.widget_interactions where tool_call_id like 'question:webhook-ask%'");
-    // `prompt_user` is async, so most questions never become required actions: when the session settles, its latest
-    // saved history is read, without the owner opening the app. Answered calls are skipped; a repeat is held.
-    // Read through pagination: work after a question (here 150 items) never hides it. The first question already
-    // recorded is the boundary: whatever recorded it read everything before it.
-    const filler = Array.from({length:150},(_,i)=>({type:"message",role:"assistant",turn_id:"t3",content:[{type:"output_text",text:"step "+i}]}));
-    // A question the owner answered before any read recorded it has a record made from that answer alone: it proves
-    // nothing about older questions, so the read goes past it.
-    const saved = [
-      {type:"function_call_output",call_id:"history-settled",turn_id:"t4",output:"{}"},
-      {...prompt("history-settled","Answered before any read"),turn_id:"t4"},
-      {type:"function_call_output",call_id:"history-answered",turn_id:"t3",output:"{}"},
-      ...filler,
-      {...prompt("history-ask-2","Still no milk count"),turn_id:"t3"},
-      ...filler,
-      {...prompt("history-ask-1","Milk count before opening"),turn_id:"t2"},
-      {...prompt("history-answered","Old question"),turn_id:"t1"},
-      {...prompt("webhook-ask-1","Recorded earlier"),turn_id:"t0"},
-      {...prompt("history-before-boundary","Never read"),turn_id:"t0"},
+    // `prompt_user` is async, so most questions never become required actions: when the session settles, its saved
+    // history is read, without the owner opening the app. Answered calls are skipped; a repeat is held. The read goes
+    // through native pagination (work after a question, here 150 items, never hides it) from where the last read
+    // stopped, so nothing is read twice; a question recorded another way (a required action, an answer) never stops it.
+    let n = 0;
+    const withId = <T extends object>(item: T) => ({ ...item, id: "item_" + (++n) });
+    const filler = () => Array.from({length:150},(_,i)=>withId({type:"message",role:"assistant",turn_id:"t2",content:[{type:"output_text",text:"step "+i}]}));
+    const saved: { id: string }[] = [
+      withId({...prompt("history-ask-1","Milk count before opening"),turn_id:"t1"}),
+      ...filler(),
+      withId({...prompt("history-answered","Old question"),turn_id:"t2"}),
+      withId({type:"function_call_output",call_id:"history-answered",turn_id:"t2",output:"{}"}),
+      ...filler(),
+      withId({...prompt("webhook-ask-1","Recorded as a required action"),turn_id:"t3"}),
     ];
     await store.withConnection(c => store.transaction(c, () => store.recordAskedOwnerQuestions(owner,
       [{ employeeId: id, sessionId: standing, callId: "webhook-ask-1", key: "old", title: "Recorded earlier", ownerPresent: false }], Date.now() - 13 * 3600_000, c)));
-    await store.withConnection(c => store.transaction(c, () =>
-      store.settleOwnerQuestion(owner, id, standing, "history-settled", "settled", Date.now() - 60_000, c)));
-    const items = vi.spyOn(workforce.agents, "items").mockImplementation(async function* () { yield* saved; } as never);
+    const reads: (string | undefined)[] = [];
+    const items = vi.spyOn(workforce.agents, "items").mockImplementation(async function* (_s: string, _signal?: AbortSignal, _order?: string, after?: string) {
+      reads.push(after);
+      yield* after ? saved.slice(saved.findIndex(item => item.id === after) + 1) : saved;
+    } as never);
     actions = [];
     expect(await workforce.recordOwnerQuestions(standing, true)).toBe(true);
+    let fromHistory = await store.withConnection(c => store.transaction(c, () => store.peopleWaits(owner, Date.now(), c)));
+    expect(fromHistory.questions.filter(q => q.callId.startsWith("history-")).map(q => [q.callId, q.held])).toEqual([["history-ask-1", false]]);
+    // The next read starts after the last item read: only the new question is read, and as a repeat it is held.
+    const lastRead = saved.at(-1)!.id;
+    saved.push(withId({...prompt("history-ask-2","Still no milk count"),turn_id:"t4"}));
+    expect(await workforce.recordOwnerQuestions(standing, true)).toBe(true);
+    expect(reads).toEqual([undefined, lastRead]);
+    // Nothing new: the read starts after the last item and records nothing.
+    expect(await workforce.recordOwnerQuestions(standing, true)).toBe(true);
+    expect(reads.at(-1)).toBe(saved.at(-1)!.id);
     items.mockRestore();
-    const fromHistory = await store.withConnection(c => store.transaction(c, () => store.peopleWaits(owner, Date.now(), c)));
+    fromHistory = await store.withConnection(c => store.transaction(c, () => store.peopleWaits(owner, Date.now(), c)));
     expect(fromHistory.questions.filter(q => q.callId.startsWith("history-")).map(q => [q.callId, q.held]))
       .toEqual(expect.arrayContaining([["history-ask-2", true], ["history-ask-1", false]]));
-    expect(fromHistory.questions.some(q => ["history-answered", "history-before-boundary", "history-settled"].includes(q.callId))).toBe(false);
+    expect(fromHistory.questions.some(q => q.callId === "history-answered")).toBe(false);
     expect(results).toHaveLength(sent);
-    await admin.query("delete from aicafe_workforce.widget_interactions where tool_call_id like 'question:history-%' or tool_call_id='question:webhook-ask-1'");
+    await admin.query("delete from aicafe_workforce.widget_interactions where tool_call_id like 'question:history-%' or tool_call_id in ('question:webhook-ask-1','history:questions')");
     const extra = {...once,name:"Also check stock",instructions:"Record available stock"};
     actions = [call("other-work",extra)];
     loseResult = true;

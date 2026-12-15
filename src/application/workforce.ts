@@ -3239,8 +3239,12 @@ export class Workforce {
     if (!calls.length && !settled) return true;
     const owner = await this.store.ownerOfNativeEmployee(session.agent.id, business_id, employee_id);
     if (!owner) return true;
-    if (settled) calls.push(...await this.unrecordedQuestions(owner, session.id, kind));
-    if (!calls.length) return true;
+    const read = settled ? await this.unreadQuestions(owner, employee_id, session.id, kind) : undefined;
+    if (read) calls.push(...read.asked);
+    if (!calls.length) {
+      if (read?.last) await this.saveQuestionHistoryCursor(owner, employee_id, session.id, read.last);
+      return true;
+    }
     const seen = new Set<string>();
     const asked: AskedOwnerQuestion[] = calls.flatMap(call => {
       if (seen.has(call.call_id)) return [];
@@ -3260,25 +3264,40 @@ export class Workforce {
       throw error;
     }
     for (const q of recorded) if (q.held) console.info("owner question held", { employee: employee_id, session: session.id, call: q.callId });
+    if (read?.last) await this.saveQuestionHistoryCursor(owner, employee_id, session.id, read.last);
     return true;
   }
 
-  /** The unanswered `prompt_user` calls a session's saved history holds that are not yet recorded, read newest first
-   * through native pagination to a proven boundary: the first question recorded by a read of what was asked (that read
-   * saw everything before it; a record only the owner's answer created proves nothing and is read past), or in the owner's own chat their latest message (which closes what came before). */
-  private async unrecordedQuestions(owner: Owner, sessionId: string, kind: string) {
-    const asked: { call_id: string; arguments: unknown }[] = [];
-    const answered = new Set<string>();
-    for await (const item of this.agents.items(sessionId, undefined, "desc")) {
-      if (item.type === "function_call_output") { answered.add(item.call_id); continue; }
-      if (kind === "conversation" && item.type === "message" && item.role === "user"
-        && !(item.content[0]?.type === "input_text" && item.content[0].text.startsWith(colleaguePrefix))) break;
-      if (item.type !== "function_call" || item.name !== promptUserTool.name || !item.call_id) continue;
-      if (await this.store.withConnection(connection => this.store.questionRecorded(owner, item.call_id, connection))) break;
-      if (!answered.has(item.call_id)) asked.push({ call_id: item.call_id, arguments: item.arguments });
+  /** Remembers how far the session's history was read, once what it asked is recorded. */
+  private async saveQuestionHistoryCursor(owner: Owner, employeeId: string, sessionId: string, after: string) {
+    try {
+      await this.withEmployeeRead(owner, employeeId, (_employee, connection) =>
+        this.store.saveQuestionHistoryCursor(owner, employeeId, sessionId, after, connection));
+    } catch (error) {
+      if (!(error instanceof AccessError)) throw error;
     }
-    // Oldest first, so the first question asked is the one the owner sees.
-    return asked.reverse();
+  }
+
+  /** The unanswered `prompt_user` calls in the part of a session's saved history not read before, through native
+   * pagination from where the last read stopped (the whole history the first time), and the id of the last item read.
+   * In the owner's own chat their latest message closes the questions before it. */
+  private async unreadQuestions(owner: Owner, employeeId: string, sessionId: string, kind: string) {
+    const after = await this.withEmployeeRead(owner, employeeId, (_employee, connection) =>
+      this.store.questionHistoryCursor(owner, employeeId, sessionId, connection)).catch(error => {
+      if (error instanceof AccessError) return undefined;
+      throw error;
+    });
+    let asked: { call_id: string; arguments: unknown }[] = [];
+    let last: string | undefined;
+    for await (const item of this.agents.items(sessionId, undefined, "asc", after)) {
+      if (item.id) last = item.id;
+      if (item.type === "function_call_output") { asked = asked.filter(call => call.call_id !== item.call_id); continue; }
+      if (kind === "conversation" && item.type === "message" && item.role === "user"
+        && !(item.content[0]?.type === "input_text" && item.content[0].text.startsWith(colleaguePrefix))) { asked = []; continue; }
+      if (item.type === "function_call" && item.name === promptUserTool.name && item.call_id)
+        asked.push({ call_id: item.call_id, arguments: item.arguments });
+    }
+    return { asked, last };
   }
 
   /** The shared "has anything changed?" state: what the given employees are waiting on from a person (the owner's

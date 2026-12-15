@@ -247,7 +247,7 @@ export class WorkforceStore {
 
   async widgetInteractions(owner:Owner,employeeId:string,sessionId:string,connection:WorkforceConnection) {
     return (await connection.query<WidgetSnapshot>(
-      'select tool_call_id as "toolCallId", interaction from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and employee_id=$3 and session_id=$4 and tool_call_id not like \'question:%\' order by updated_at',
+      'select tool_call_id as "toolCallId", interaction from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and employee_id=$3 and session_id=$4 and tool_call_id not like \'question:%\' and tool_call_id <> \'history:questions\' order by updated_at',
       [owner.businessId,owner.userId,employeeId,sessionId])).rows;
   }
 
@@ -389,14 +389,22 @@ export class WorkforceStore {
       [owner.businessId, owner.userId, sessionId, now]);
   }
 
-  /** Whether a question was recorded by reading what was asked (a catalog or history read, which saw every question
-   * before it), whatever its state since. A record the owner's answer created first is not such proof: it was made
-   * from that one answer, settled the moment it was asked and with no title, so older questions may be unrecorded. */
-  async questionRecorded(owner: Owner, callId: string, connection: WorkforceConnection) {
-    return (await connection.query(
-      `select 1 from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and tool_call_id='question:'||$3
-         and not (interaction#>'{payload,title}' is null and interaction#>>'{payload,askedAt}' is not distinct from interaction#>>'{payload,settledAt}')`,
-      [owner.businessId, owner.userId, callId])).rowCount === 1;
+  /** How far a session's saved history has been read for owner questions: the id of the last item read, kept with
+   * the conversation's other interaction records so the next read starts after it and never reads an item twice. */
+  async questionHistoryCursor(owner: Owner, employeeId: string, sessionId: string, connection: WorkforceConnection) {
+    const { rows: [row] } = await connection.query<{ after: string | null }>(
+      `select interaction->>'after' as after from aicafe_workforce.widget_interactions
+       where business_id=$1 and owner_id=$2 and employee_id=$3 and session_id=$4 and tool_call_id='history:questions'`,
+      [owner.businessId, owner.userId, employeeId, sessionId]);
+    return row?.after ?? undefined;
+  }
+
+  async saveQuestionHistoryCursor(owner: Owner, employeeId: string, sessionId: string, after: string, connection: WorkforceConnection) {
+    await connection.query(
+      `insert into aicafe_workforce.widget_interactions(business_id,owner_id,employee_id,session_id,tool_call_id,interaction)
+       values($1,$2,$3,$4,'history:questions',jsonb_build_object('type','history','after',$5::text))
+       on conflict(business_id,owner_id,employee_id,session_id,tool_call_id) do update set interaction=excluded.interaction,updated_at=now()`,
+      [owner.businessId, owner.userId, employeeId, sessionId, after]);
   }
 
   /** Whether a question is held: a repeat while the team already waits on the owner, which is never shown or answered. */
