@@ -37,14 +37,16 @@ When it was asked is recorded by the server when the session settles (the `agent
 its saved history through native pagination, starting after the last committed native item (kept with the
 conversation's interaction records). Overlapping readers compare their starting cursor inside the existing mutation
 lock and commit question records and cursor together; a stale reader retries. Late results close known questions.
-Archived or deleted sessions are rechecked at admission and cannot recreate waits and leaving out, in the owner's own chat, questions
-before their latest message, since an async `prompt_user` call is not held as a required action) or reports a pending call
+Archived or deleted sessions are rechecked at admission and cannot recreate waits. Only completed native question calls
+are recorded; an in-progress item stays beyond the checkpoint until it settles. In the owner's own chat, questions
+before their latest message are excluded, since an async `prompt_user` call is not held as a required action), or when the session reports a pending call
 (`agent.session.action_required`), or else the first time the owner's catalog lists the
 open question, whichever comes first, through the same hold decision below, and never moved; conversation activity never dates it. Until a time is recorded a question is shown but not reminded or
 scrapped. Records of questions no longer open are kept two days for the views and removed after a week. Deleting a
 conversation removes its records, except a question's record that settled it or claimed a reminder: until it expires
 it keeps the question's other copies from coming back or being reminded twice. A question
-the employee rewords is a different question; telling rewordings apart would need a model.
+the employee rewords is a different question; telling rewordings apart would need a model. Shared waits use the same
+per-question settlement cutoff as the owner cards: older copies stop waiting, but genuinely new asks remain eligible.
 
 Staff texts already have their follow-up rule in `message_coworker` (#119): while the general manager's last text is
 unanswered and nothing new has reached her, a new one is held, with no delivery and no model run, for 12 hours.

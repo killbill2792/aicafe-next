@@ -3299,6 +3299,9 @@ export class Workforce {
     const answered: string[] = [];
     let last: string | undefined;
     for await (const item of this.agents.items(sessionId, undefined, "asc", after)) {
+      // Native in-progress items may still change in place. Leave them beyond the committed
+      // cursor so the next settled delivery reads the completed item rather than skipping it.
+      if ("status" in item && item.status === "in_progress") break;
       if (item.id) last = item.id;
       if (item.type === "function_call_output") {
         answered.push(item.call_id);
@@ -3307,7 +3310,7 @@ export class Workforce {
       }
       if (kind === "conversation" && item.type === "message" && item.role === "user"
         && !(item.content[0]?.type === "input_text" && item.content[0].text.startsWith(colleaguePrefix))) { asked = []; continue; }
-      if (item.type === "function_call" && item.name === promptUserTool.name && item.call_id)
+      if (item.type === "function_call" && item.status === "completed" && item.name === promptUserTool.name && item.call_id && item.arguments)
         asked.push({ call_id: item.call_id, arguments: item.arguments });
     }
     return { asked, answered, after, last };

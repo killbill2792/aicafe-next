@@ -346,11 +346,18 @@ export class WorkforceStore {
     await connection.query("select set_config('aicafe.staff_business',$1,true)", [owner.businessId]);
     const since = now - heldWindowMs;
     const questions = (await connection.query<{ employeeId: string; callId: string; askedAt: number; title: string | null; held: boolean }>(
-      `select employee_id as "employeeId", substr(tool_call_id,10) as "callId", (interaction#>>'{payload,askedAt}')::float8 as "askedAt",
-         interaction#>>'{payload,title}' as title, interaction#>'{payload,held}' is not null as held
-       from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and tool_call_id like 'question:%'
-         and interaction#>>'{payload,settledAt}' is null and interaction#>'{payload,chat}' is null
-         and (interaction#>>'{payload,askedAt}')::float8 >= $3::float8
+      `select w.employee_id as "employeeId", substr(w.tool_call_id,10) as "callId", (w.interaction#>>'{payload,askedAt}')::float8 as "askedAt",
+         w.interaction#>>'{payload,title}' as title, w.interaction#>'{payload,held}' is not null as held
+       from aicafe_workforce.widget_interactions w
+       where w.business_id=$1 and w.owner_id=$2 and w.tool_call_id like 'question:%'
+         and w.interaction#>>'{payload,settledAt}' is null and w.interaction#>'{payload,chat}' is null
+         and (w.interaction#>>'{payload,askedAt}')::float8 >= $3::float8
+         -- Same strict earlier-than-settlement cutoff as owner follow-up cards and reminder claims.
+         and not exists (select 1 from aicafe_workforce.widget_interactions settled
+           where settled.business_id=w.business_id and settled.owner_id=w.owner_id and settled.employee_id=w.employee_id
+             and settled.tool_call_id like 'question:%'
+             and settled.interaction#>>'{payload,key}' = w.interaction#>>'{payload,key}'
+             and (settled.interaction#>>'{payload,settledAt}')::float8 > (w.interaction#>>'{payload,askedAt}')::float8)
        order by 3`, [owner.businessId, owner.userId, since])).rows;
     const staff = (await connection.query<{ staffUserId: string; at: number; body: string }>(
       `select staff_user_id as "staffUserId", extract(epoch from created_at)*1000 as at, body from (

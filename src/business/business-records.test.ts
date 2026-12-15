@@ -2653,7 +2653,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(created[1]).not.toHaveProperty("purpose");
     // The provider's report that a session needs a function result carries the questions just asked: the first is
     // recorded for the owner, a second asked while nothing has changed is held. Nothing is sent back for either.
-    const prompt = (callId: string, title: string) => ({type:"function_call",name:"prompt_user",turn_id:"turn",call_id:callId,
+    const prompt = (callId: string, title: string) => ({type:"function_call",status:"completed",name:"prompt_user",turn_id:"turn",call_id:callId,
       arguments:JSON.stringify({title,questions:[{id:"q",prompt:"Who is on site?"}]})});
     const sent = results.length;
     actions = [prompt("webhook-ask-1","Milk check before opening")];
@@ -2674,6 +2674,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const filler = () => Array.from({length:150},(_,i)=>withId({type:"message",role:"assistant",turn_id:"t2",content:[{type:"output_text",text:"step "+i}]}));
     const saved: { id: string }[] = [
       withId({...prompt("history-ask-1","Milk count before opening"),turn_id:"t1"}),
+      withId({...prompt("history-cancelled","Cancelled question"),status:"incomplete",turn_id:"t1"}),
       ...filler(),
       withId({...prompt("history-answered","Old question"),turn_id:"t2"}),
       withId({type:"function_call_output",call_id:"history-answered",turn_id:"t2",output:"{}"}),
@@ -2691,6 +2692,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await workforce.recordOwnerQuestions(standing, true)).toBe(true);
     let fromHistory = await store.withConnection(c => store.transaction(c, () => store.peopleWaits(owner, Date.now(), c)));
     expect(fromHistory.questions.filter(q => q.callId.startsWith("history-")).map(q => [q.callId, q.held])).toEqual([["history-ask-1", false]]);
+    const recordsBeforeCompletion = await store.withConnection(c => store.transaction(c, () => store.ownerQuestions(owner,[],Date.now(),c)));
+    expect(recordsBeforeCompletion.some(q => q.callId === "history-cancelled")).toBe(false);
     // The next read starts after the last item read: only the new question is read, and as a repeat it is held.
     const lastRead = saved.at(-1)!.id;
     saved.push(withId({...prompt("history-ask-2","Milk count before opening"),turn_id:"t4"}));
@@ -2706,6 +2709,20 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // Two deliveries start from the same opaque cursor. The later reader sees a longer snapshot and commits first.
     // The delayed reader must retry without replacing the committed cursor or writing stale records.
     const cursor = () => store.withConnection(c => store.transaction(c, () => store.questionHistoryCursor(owner,id,standing,c)));
+    // An overlapping live turn can expose a mutable item in history even after an idle delivery.
+    // Do not record it or advance past it. The same native ID is seen once the call completes.
+    const beforeMutable = await cursor();
+    const mutable = withId({...prompt("history-mutable","New decision"),status:"in_progress",turn_id:"t5"});
+    saved.push(mutable);
+    expect(await workforce.recordOwnerQuestions(standing,true)).toBe(true);
+    expect(await cursor()).toBe(beforeMutable);
+    const beforeCompletion = await store.withConnection(c => store.transaction(c, () => store.ownerQuestions(owner,[],Date.now(),c)));
+    expect(beforeCompletion.some(q=>q.callId==="history-mutable")).toBe(false);
+    mutable.status="completed";
+    expect(await workforce.recordOwnerQuestions(standing,true)).toBe(true);
+    expect(await cursor()).toBe(mutable.id);
+    const afterCompletion = await store.withConnection(c => store.transaction(c, () => store.ownerQuestions(owner,[],Date.now(),c)));
+    expect(afterCompletion.find(q=>q.callId==="history-mutable")).toMatchObject({callId:"history-mutable"});
     const checkpoint = await cursor();
     saved.push(withId({...prompt("history-race-1","Permit documents"),turn_id:"t5"}));
     let entered!: () => void, release!: () => void;
@@ -3163,8 +3180,17 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect((await run(c => store.peopleWaits(account, Date.now(), c))).lastInput).toBe(Math.max(base, t0 + 10 * min));
     expect(await ask(maya, "s-maya-2", "q6", "Toss the milk?", t0 + 11 * min)).toEqual([{ callId: "q6", held: false }]);
     expect(await ask(maya, "s-maya-3", "q7", "Toss the milk?", t0 + 12 * min)).toEqual([{ callId: "q7", held: true }]);
+    // An unrelated answer permits a new unheld copy of A. Answering that copy must clear
+    // both earlier copies from shared waits, not just the particular call that was answered.
+    await run(c => store.settleOwnerQuestion(account,luna,"s-luna-permit","q-permit",luna+"Approve permit renewal?",t0+13*min,c));
+    expect(await ask(maya,"s-maya-new","q-new","Toss the milk?",t0+14*min)).toEqual([{callId:"q-new",held:false}]);
+    await run(c => store.settleOwnerQuestion(account,maya,"s-maya-new","q-new",maya+"Toss the milk?",t0+15*min,c));
+    const afterCopies = await run(c=>store.peopleWaits(account,Date.now(),c));
+    expect(afterCopies.questions.some(q=>["q6","q7","q-new"].includes(q.callId))).toBe(false);
+    expect(afterCopies.questions.some(q=>q.callId==="q2")).toBe(true);
+    expect(await ask(maya,"s-maya-next","q-next","Toss the milk?",t0+16*min)).toEqual([{callId:"q-next",held:false}]);
     // After 12 hours without an answer the wait is over: a new ask is shown.
-    expect(await ask(maya, "s-maya-4", "q8", "Toss the milk?", t0 + 11 * min + 12 * 60 * min + 1)).toEqual([{ callId: "q8", held: false }]);
+    expect(await ask(maya, "s-maya-4", "q8", "Toss the milk?", t0 + 16 * min + 12 * 60 * min + 1)).toEqual([{ callId: "q8", held: false }]);
     // A staff text with no reply is a wait too; the reply is a change.
     const staffId = randomUUID();
     await admin.query("insert into auth.users (id,email,raw_user_meta_data) values ($1,'opener@example.test','{}')", [staffId]);
@@ -3215,7 +3241,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // Olivia's question may be a different decision: never held behind another employee's.
     expect(await ask(olivia, "s-olivia", "c5", t + 5 * min)).toEqual([false]);
     const waits = await run(c => store.peopleWaits(account, Date.now(), c));
-    expect(waits.questions.map(q => q.callId)).toEqual(["c3", "c4", "c5"]);
+    expect(waits.questions.map(q => q.callId)).toEqual(["c4", "c5"]);
     expect(waits.lastInput).toBeGreaterThanOrEqual(t + 3 * min);
     await admin.query("delete from aicafe_workforce.widget_interactions where owner_id=$1", [account.userId]);
   });
