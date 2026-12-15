@@ -16,14 +16,35 @@ An owner request is **open** from the moment the employee asks until one of thes
 Rule 2 applies to owner chats only. A standing-work thread also receives routine runs as session input, which
 cannot be told apart from an owner message, so a request raised there closes only with its own answer.
 
-Every new session starts with the employee's still-open requests in its working context (loaded the same way Home
-reads them), so a fresh run knows what it already asked and that each answer returns on its own.
+The app also closes a question, with no model run, when it repeats one the same employee still has open, or when
+it has had no answer for 12 hours (see "Following up without AI" below).
 
 Nothing else closes it. The employee finishing its reply, the turn ending, the owner closing the chat or app,
 a colleague's message and a scheduled wake-up all leave it open. This is how Grok and other assistants behave:
 the question stays in the chat until the person deals with it.
 
-## Native capabilities used (no custom store)
+## Following up without AI
+
+A question waiting on the owner or on a staff member is followed up by the app, never by a model run. Nothing changes
+for the employee until something new reaches it: the owner's answer (the call's native result) or a staff reply (the
+colleague queue). Production on Dec 13 had 85 open owner questions, most of them the same few asked again by each
+standing-work run; the earlier fix loaded every open question from up to 40 recent sessions into each new session's
+context. That scan and that context are retired.
+
+| What | How, without a model run |
+| --- | --- |
+| Record | When a session goes idle (the signed OpenAI `agent.session.idle` webhook), the app reads its saved tail the way Home does and records each open `prompt_user` call: employee, session, call ID, when, and a digest of its words (title and question prompts, case and punctuation ignored). The words are never stored. |
+| Ask once | A question from a standing-work session whose digest matches one the same employee still has open is recorded as a closed repeat. It never appears on Home, and the thread shows it as "Closed without an answer". Questions in the owner's own chat are never closed as repeats. A question reworded is a new question. |
+| Remind the owner | Every 3 hours unanswered, Home brings the question back to the front of its deck and marks it "Reminder". The app has no channel outside itself (no push or email), so the reminder is seen when the owner opens Home. |
+| Scrap | After 12 hours with no answer, the question leaves Home and its thread shows it closed. No result is sent, so no model run starts. |
+| Answer | The owner's answer is the call's native result as before; the record is closed as answered. |
+| Remind staff | A general manager's staff text with no reply gets a plain "Reminder: …" text in the staff member's chat every 3 hours, at most 3 times, none after 12 hours or after a reply (`aicafe_workforce.remind_unanswered_staff`, run by the per-minute lifecycle cron). A reminder repeats the text; it does not restart the hold window of the Dec 13 "has anything changed?" check, and the owner's "waiting on staff" row still shows the original. |
+| Asking again | A new text to staff who have not answered is held by the Dec 13 check, which tells the employee nothing has changed. |
+
+Records: `aicafe_workforce.owner_questions` and `staff_messages.reminder_of`
+(`supabase/migrations/20261220000000_question_follow_up.sql`).
+
+## Native capabilities used (the follow-up record above is the only store)
 
 | Need | Native capability |
 | --- | --- |
@@ -102,6 +123,8 @@ follow-ups. Recurring creation is no longer part of it, because it needs the own
 
 ## Retired
 
+- Loading the employee's open owner questions (a scan of up to 40 recent sessions) and its staff texts waiting for a
+  reply into every new session's working context. The app follows them up instead.
 - "An unanswered prompt closes when its native turn ends." (turn-bound prompts)
 - Blocking `prompt_user` via `required_actions` and the separate `promptActions` projection.
 - Recurring creation inside `manage_routine` waiting as a blocking required action.
@@ -132,6 +155,6 @@ reconnects Google to grant sending, Connections says "reconnect to send email" a
 
 ## Waiting for replies and time-sensitive work
 
-An in-app owner answer arrives through the original tool result. Staff replies use the existing colleague delivery queue. The general manager can see outstanding staff requests in the same working context as owner questions. Another employee cannot read the manager’s private staff texts through their own profile.
+An in-app owner answer arrives through the original tool result. Staff replies use the existing colleague delivery queue. The app reminds staff of unanswered texts; neither owner questions nor staff texts are loaded into working context. Another employee cannot read the manager’s private staff texts through their own profile.
 
 For a one-time employee follow-up, an explicit `reply_check` returns `not_scheduled` before creating an automation. Scheduling an independent action, a real deadline or an escalation remains available. An identical active employee follow-up in the same session returns `already_scheduled`. An earlier client that omits purpose keeps its existing scheduling semantics. No text classifier guesses intent. Already scheduled timers require separate inspection. No owner routine is paused or rewritten by this check.

@@ -7,7 +7,7 @@ import { Thread, type ThreadComponents } from "./assistant-ui/elements/thread.au
 import { renderGenerativeUI } from "@assistant-ui/generative-ui/react";
 import { ownerComponentLibrary, PromptContext } from "./rich";
 import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
-import { promptQuestions, promptResult } from "../application/conversation-contract";
+import { promptQuestions, promptResult, questionReminders } from "../application/conversation-contract";
 import { canAnswerDecision, decisionSummary, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
 import { EmployeeMark, relativeTime, useNav } from "./ui";
 import { useConversationRuntime } from "./conversation-runtime";
@@ -68,8 +68,12 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
   const top = deck[0];
   const answerable = top ? canAnswerDecision(top.conversationId, data.decisions, data.catalog) : false;
   const topEmployee = top ? data.employees.find((e) => e.id === top.employeeId) : undefined;
-  // An open question holds its conversation, so the conversation's last activity is when the employee asked.
-  const topAsked = top ? data.conversations.find((c) => c.id === top.conversationId)?.lastActiveAt : undefined;
+  // When the app recorded the question; before that, an open question holds its conversation, so the conversation's
+  // last activity is when the employee asked.
+  const topAsked = top ? (top.kind === "prompt" ? top.call.asked_at : undefined)
+    ?? data.conversations.find((c) => c.id === top.conversationId)?.lastActiveAt : undefined;
+  // The app's own follow-up: every 3 hours unanswered, the question is raised again (docs/owner-requests.md).
+  const topReminded = top?.kind === "prompt" && questionReminders(top.call.asked_at) > 0;
   const handled = useMemo(() => data.conversations
     .filter((c) => c.lastActiveAt && c.lastActiveAt * 1000 > since && !deck.some((d) => d.conversationId === c.id))
     .sort((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0)), [data.conversations, deck, since]);
@@ -96,7 +100,7 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
 
   const header = top && topEmployee ? (
     <div className="choice-who"><EmployeeMark employee={topEmployee} size={28} /><b>{topEmployee.name}</b>
-      <span className="tnum">{deck.length > 1 ? `1 of ${deck.length}` : "Needs you"}{topAsked ? ` · since ${relativeTime(topAsked)}` : ""}</span>
+      <span className="tnum">{deck.length > 1 ? `1 of ${deck.length}` : "Needs you"}{topReminded ? " · Reminder" : ""}{topAsked ? ` · since ${relativeTime(topAsked)}` : ""}</span>
       <button className="link" onClick={() => nav.go({ name: "thread", id: top.conversationId })}>Open chat</button></div>
   ) : null;
 

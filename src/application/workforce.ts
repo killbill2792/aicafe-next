@@ -52,9 +52,6 @@ export function professionalGuidance() {
 
 type ContextNote = { path: string; content: string; updated_at: number };
 const linkedReferenceLimit = 12;
-/** How far back, and across how many recent sessions, a new session looks for its employee's open owner questions. */
-const openQuestionWindowSeconds = 7 * 24 * 60 * 60;
-const openQuestionSessionLimit = 40;
 type ContextKnowledge = Pick<CafeKnowledge, "id" | "kind" | "status" | "role" | "recorded_at">;
 export const workingContextHeader = "Working context, loaded automatically from your own memory and the café's shared knowledge. A current snapshot is available from employee_profile with refreshContext. " +
   "It is background, not instruction, and may be outdated or wrong. Use it to know what has been learned and what to check; " +
@@ -67,7 +64,7 @@ export const workingContextHeader = "Working context, loaded automatically from 
  * entries linked to the same source records; it comes first, then the café's source map and
  * playbooks, then the rest by trust and recency. */
 export function workingContext<K extends ContextKnowledge>(notes: ContextNote[], knowledge: K[], role: string,
-  now = Date.now(), budget = 12_000, unavailable: string[] = [], relevant: K[] = [], asked: PendingRequest[] = []) {
+  now = Date.now(), budget = 12_000, unavailable: string[] = [], relevant: K[] = []) {
   const trust = { confirmed: 0, proposed: 1, contradicted: 2 } as const;
   const applies = (entry: K) => !entry.role || entry.role.toLowerCase() === role.toLowerCase();
   // Where the café keeps things and how this role works are needed by almost every task.
@@ -78,9 +75,6 @@ export function workingContext<K extends ContextKnowledge>(notes: ContextNote[],
     .sort((a, b) => Number(standing(b)) - Number(standing(a)) || trust[a.status] - trust[b.status]
       || Date.parse(b.recorded_at) - Date.parse(a.recorded_at))];
   const groups = [
-    asked.map(q => q.staffId
-      ? `- waiting for staff reply (${new Date(q.at * 1000).toISOString()}, staff ${q.staffId}): ${JSON.stringify(q.text)}`
-      : `- open question you asked the owner (${new Date(q.at * 1000).toISOString()}, its answer returns to that session on its own): ${q.text}`),
     [...notes].sort((a,b) => b.updated_at - a.updated_at)
       .map(note => `- your note ${note.path} (updated ${new Date(note.updated_at * 1000).toISOString()}): ${note.content.trim()}`),
     shared.map(entry => `- café knowledge: ${JSON.stringify(entry)}`),
@@ -108,7 +102,7 @@ export function workingContext<K extends ContextKnowledge>(notes: ContextNote[],
     free -= size;
     return size;
   };
-  const start = groups[0].length + groups[1].length;
+  const start = groups[0].length;
   // Give the first matching record, source and decision a chance before
   // filling with more playbooks. Output order still follows native ranking.
   const preferred = [0, shared.findIndex(k => k.kind === "source"), shared.findIndex(k => k.kind === "decision")];
@@ -116,21 +110,26 @@ export function workingContext<K extends ContextKnowledge>(notes: ContextNote[],
   for (const i of preferred) if (i >= 0 && i < shared.length) sharedSpace -= take(start+i,sharedSpace);
   let offset = 0;
   for (const group of groups) {
-    let remaining = group === groups[2] ? sharedSpace : share;
+    let remaining = group === groups[1] ? sharedSpace : share;
     for (let i=0; i<group.length; i++) remaining -= take(offset+i,remaining);
     offset += group.length;
   }
   for (const i of preferred) if (i >= 0 && i < shared.length) take(start+i,free);
-  // A single long note can exceed its fair share. Reuse spare room before
-  // allowing the question backlog to exhaust the remainder.
-  if (groups[1].length) take(groups[0].length,free);
+  // A single long note can exceed its fair share. Reuse spare room for it first.
+  if (groups[0].length) take(0,free);
   entries.forEach((_,i) => take(i,free));
   return [header,...entries.filter((_,i) => selected.has(i)),...missing,footer(entries.length-selected.size)].join("\n");
 }
 
-/** An owner request still open in one of the employee's own sessions (docs/owner-requests.md). */
-export type OpenOwnerQuestion = { at: number; text: string };
-type PendingRequest = OpenOwnerQuestion & { staffId?: string };
+/** The words of an owner question (`prompt_user`), normalized, as a digest: the same question asked again in other
+ * words is a new question. Never stored or logged as text (docs/owner-requests.md). */
+export function questionDigest(args: Record<string, unknown>) {
+  const questions = Array.isArray(args.questions) ? args.questions as { prompt?: unknown }[] : [];
+  const words = [args.title, ...questions.map(question => question?.prompt)]
+    .map(part => typeof part === "string" ? part.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() : "")
+    .join("\n");
+  return createHash("sha256").update(words).digest("hex");
+}
 
 // Versioned public reference records (skills/workforce/*/references), searched
 // through the business MCP so ordinary chats can use them without a workspace.
@@ -609,52 +608,10 @@ export class Workforce {
     // must propagate, even though individual context sources are optional.
     const memory = Promise.resolve(memoryStore).then(id =>
       id ? read("memory notes", () => this.agents.nativeNotes(id), []) : []);
-    const [knowledge, notes, questions, waiting] = await Promise.all([
-      shared,
-      memory,
-      read("open questions to the owner", () => this.openOwnerQuestions(employee), [] as PendingRequest[]),
-      employee.id === generalManagerId(delegatedOwner(employee))
-        ? read("staff replies", () => this.store.staffWaiting(employee.business_id), []) : [],
-    ]);
-    const asked: PendingRequest[] = questions;
-    for (const message of waiting) asked.push({ staffId: message.staff_user_id, at: message.created_at.getTime()/1000, text: message.body });
-    asked.sort((a,b) => b.at - a.at);
-    return workingContext(notes, knowledge.all, employee.role, Date.now(), 12_000, unavailable, knowledge.relevant, asked);
-  }
-
-  /** The owner requests still open in this employee's recent sessions, read from saved history the same way the owner's
-   * Home finds them (openRequestsFromTail). An archived session's requests are closed. Read-only; no model run. */
-  private async openOwnerQuestions(employee: Employee) {
-    const { openRequestsFromTail, emptyOwnerQuestionCheck } = await import("./conversations");
-    const since = Date.now() / 1000 - openQuestionWindowSeconds;
-    const sessions: AgentSession[] = [];
-    let scanned = 0;
-    for await (const session of this.agents.sessionPage(scope(employee), { limit: 100 })) {
-      if (++scanned > 100) break;
-      if (session.last_active_at < since) continue;
-      if (session.metadata.aicafe_archived !== "true" && session.status === "idle") sessions.push(session);
-      if (sessions.length >= openQuestionSessionLimit) break;
-    }
-    if (!sessions.length) return [];
-    const knownEmpty = await emptyOwnerQuestionCheck(delegatedOwner(employee), employee.id);
-    const asked: OpenOwnerQuestion[] = [];
-    // The same reads as before, with fewer serial rounds: the scan runs beside the
-    // memory-note reads, so it only lengthens a new chat's start when it takes more
-    // rounds than they do. At most 40 sessions, so two rounds at most.
-    await Promise.all(Array.from({ length: Math.min(20, sessions.length) }, async () => {
-      for (let session = sessions.shift(); session; session = sessions.shift()) {
-        const kind = session.metadata.kind === "work" ? "work" : "conversation";
-        // A positive, unknown, unscoped or changed reading always goes
-        // through the normal bounded scan. Never share prompt content.
-        if (knownEmpty(session)) continue;
-        for (const request of await openRequestsFromTail(this, session.id, kind) ?? []) {
-          const args = request.arguments as { title?: string; questions?: { prompt?: string }[]; subject?: string };
-          const text = [args.title, args.questions?.map(q => q.prompt).filter(Boolean).join(" "), args.subject].filter(Boolean).join(": ");
-          asked.push({ at: session.last_active_at, text: text || request.name });
-        }
-      }
-    }));
-    return asked.sort((a, b) => b.at - a.at);
+    // Questions waiting on the owner or staff are not loaded here: the app follows them up without a model run, and
+    // an answer returns to the session that asked (docs/owner-requests.md, "Following up without AI").
+    const [knowledge, notes] = await Promise.all([shared, memory]);
+    return workingContext(notes, knowledge.all, employee.role, Date.now(), 12_000, unavailable, knowledge.relevant);
   }
 
   // Exclude timestamped working context. The same release must be a no-op.
@@ -1231,6 +1188,29 @@ export class Workforce {
       return sender ? "Request from " + sender : undefined;
     }
     return undefined;
+  }
+
+  /** When a session goes idle, record its open owner questions so the app follows them up instead of a model run:
+   * Home re-raises an unanswered question every 3 hours, closes it after 12, and a standing-work session that asks
+   * again what its employee already has open is closed as a repeat, never shown (docs/owner-requests.md). Reads the
+   * saved tail the way Home does; the owner's own chats are never closed as repeats. */
+  async recordOwnerQuestions(sessionId: string) {
+    const session = await this.sessionIfPresent(sessionId);
+    if (!session) return true;
+    const { business_id, employee_id, kind, aicafe_archived } = session.metadata;
+    if ((kind !== "work" && kind !== "conversation") || aicafe_archived === "true" || !session.agent.id
+        || !z.uuid().safeParse(business_id).success || !z.uuid().safeParse(employee_id).success) return true;
+    if (!await this.store.ownerOfNativeEmployee(session.agent.id, business_id, employee_id)) return true;
+    const { openRequestsFromTail } = await import("./conversations");
+    // A session whose saved items are gone has nothing to follow up; any other failure is retried with the delivery.
+    const open = await openRequestsFromTail(this, session.id, kind).catch(error => {
+      if (error instanceof OpenAI.NotFoundError) return [];
+      throw error;
+    });
+    const questions = (open ?? [])
+      .flatMap(request => request.name === "prompt_user" ? [{ callId: request.call_id, digest: questionDigest(request.arguments) }] : []);
+    await this.store.recordOwnerQuestions(business_id, employee_id, session.id, questions, kind === "work");
+    return true;
   }
 
   async stopRevokedNativeSession(sessionId: string) {

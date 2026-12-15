@@ -195,6 +195,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261217000000_cafe_profile.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261218000000_employee_authority_version.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261219000000_colleague_message_depth.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261220000000_question_follow_up.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -2944,6 +2945,58 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await waiting()).toEqual([]);
   });
 
+  it("follows up owner questions and staff texts without a model run: repeats closed, reminders every 3 hours for 12", async () => {
+    const employee = "57575757-1111-4111-8111-000000000001", other = "57575757-1111-4111-8111-000000000002";
+    const milk = "a".repeat(64), grinder = "b".repeat(64);
+    // An owner chat question is always shown; standing work asking the same open question again is a closed repeat.
+    await store.recordOwnerQuestions(businessId, employee, "sess_chat", [{ callId: "call_milk", digest: milk }], false);
+    await store.recordOwnerQuestions(businessId, employee, "sess_run2", [{ callId: "call_milk2", digest: milk }, { callId: "call_grinder", digest: grinder }], true);
+    // Another employee's same words are its own question; recording again changes nothing.
+    await store.recordOwnerQuestions(businessId, other, "sess_other", [{ callId: "call_other", digest: milk }], true);
+    await store.recordOwnerQuestions(businessId, employee, "sess_run2", [{ callId: "call_milk2", digest: milk }], true);
+    const states = async () => Object.fromEntries((await store.ownerQuestionStates(businessId,
+      ["call_milk", "call_milk2", "call_grinder", "call_other", "call_unknown"])).map(s => [s.call_id, s.closed]));
+    expect(await states()).toEqual({ call_milk: false, call_milk2: true, call_grinder: false, call_other: false });
+    expect(await store.ownerQuestionStates(otherBusiness, ["call_milk"])).toEqual([]);
+    // No answer within 12 hours closes a question when read; the owner's answer closes it too.
+    await admin.query("update aicafe_workforce.owner_questions set asked_at = now() - interval '13 hours' where call_id='call_grinder'");
+    await store.answerOwnerQuestion(businessId, "sess_chat", "call_milk");
+    expect(await states()).toEqual({ call_milk: true, call_milk2: true, call_grinder: true, call_other: false });
+    // Once the original is settled, the same question from a new run is asked again.
+    await store.recordOwnerQuestions(businessId, employee, "sess_run3", [{ callId: "call_milk3", digest: milk }], true);
+    expect((await store.ownerQuestionStates(businessId, ["call_milk3"]))[0].closed).toBe(false);
+    expect((await admin.query("select closed_reason from aicafe_workforce.owner_questions where call_id='call_milk'")).rows[0].closed_reason).toBe("answered");
+
+    // Staff texts: a plain reminder every 3 hours without a reply, at most 3, none after 12 hours or after a reply.
+    const staff = "57575757-1111-4111-8111-000000000004", quiet = "57575757-1111-4111-8111-000000000005";
+    const text = "57575757-3333-4333-8333-000000000001";
+    await store.addStaffMessage(businessId, staff, { id: text, author: "manager", body: "How many 12 oz cups are left?", employee_session_id: "sess_gm" });
+    const age = (id: string, hours: number) => admin.query(
+      "update aicafe_workforce.staff_messages set created_at = now() - $2::float8 * interval '1 hour' where id=$1", [id, hours]);
+    const reminders = async (who = staff) => (await store.staffMessages(businessId, who)).filter(m => m.id !== text && m.author === "manager");
+    expect(await store.remindUnansweredStaff()).toBe(0);
+    await age(text, 3.5);
+    expect(await store.remindUnansweredStaff()).toBe(1);
+    expect(await store.remindUnansweredStaff()).toBe(0);
+    expect((await reminders()).map(m => [m.body, m.employee_session_id])).toEqual([["Reminder: How many 12 oz cups are left?", "sess_gm"]]);
+    // A reminder repeats the text: the owner still sees the original waiting, and it does not restart the hold window.
+    expect((await store.staffWaiting(businessId)).filter(w => w.staff_user_id === staff).map(w => w.body)).toEqual(["How many 12 oz cups are left?"]);
+    await age(text, 9.5);
+    expect(await store.remindUnansweredStaff()).toBe(1);
+    expect(await store.remindUnansweredStaff()).toBe(0);
+    expect(await reminders()).toHaveLength(2);
+    await age(text, 12.5);
+    expect(await store.remindUnansweredStaff()).toBe(0);
+    // A reply stops reminders.
+    const asked = "57575757-3333-4333-8333-000000000002";
+    await store.addStaffMessage(businessId, quiet, { id: asked, author: "manager", body: "Is the walk-in at 4°C?", employee_session_id: "sess_gm" });
+    await store.addStaffMessage(businessId, quiet, { id: "57575757-3333-4333-8333-000000000003", author: "staff", body: "Yes, 3.8.", employee_session_id: null });
+    await age(asked, 4);
+    await admin.query("update aicafe_workforce.staff_messages set created_at = now() - interval '1 hour' where id='57575757-3333-4333-8333-000000000003'");
+    expect(await store.remindUnansweredStaff()).toBe(0);
+    expect((await store.staffMessages(businessId, quiet)).filter(m => m.body.startsWith("Reminder"))).toEqual([]);
+  });
+
   it("changes an employee's authority version when its authority changes, not when its work session renews", async () => {
     const id = "abcd1234-abcd-4234-8234-abcd12345678";
     await store.lock(id, async (connection) => {
@@ -3185,7 +3238,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const pending = await Promise.all([ask(),ask()]);
     expect(pending.map(m=>(m as {status:string}).status).sort()).toEqual(["delivered","held"]);
     expect(await store.staffMessages(businessId,staffId)).toHaveLength(1);
-    expect(JSON.stringify(await gm.profile(true))).toContain("Count the sealed cases");
+    // The app follows the text up with the staff member; it is not loaded into anyone's working context.
+    expect(JSON.stringify(await gm.profile(true))).not.toContain("Count the sealed cases");
     expect(JSON.stringify(await (await recipientTools()).profile(true))).not.toContain("Count the sealed cases");
     expect(deliveries).toHaveLength(5);
     const responseId = randomUUID();

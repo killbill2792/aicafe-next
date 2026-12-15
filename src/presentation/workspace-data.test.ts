@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { ConversationHistory } from "../application/conversation-contract";
+import { questionReminders, type ConversationHistory } from "../application/conversation-contract";
 import {
   HistoryCache, LiveReconciler, canAnswer, canAnswerDecision, coalesced, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readHistories, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements,
   type Decisions,
@@ -71,6 +71,21 @@ it("closes owner requests only when the owner writes again in that conversation"
   expect(open(chat(said("u1", "Earlier message"), decision("supplier")))).toEqual(["supplier"]);
   // A work session has no owner chat to supersede its requests.
   expect(open({ ...historyOf(decision("supplier"), said("u1", "Standing work")), kind: "work" })).toEqual(["supplier"]);
+});
+
+it("follows up owner questions without a model run: closed repeats leave, a question unanswered 3 hours comes first", () => {
+  // The app closed a repeat or a 12-hour-old question; the saved call itself has no result.
+  expect(open({ ...historyOf(decision("milk"), decision("milk-again")), kind: "work", closedRequests: ["milk-again"] })).toEqual(["milk"]);
+  expect(questionReminders(undefined)).toBe(0);
+  const now = Date.UTC(2026, 11, 15, 12) / 1000;
+  expect([1, 3, 6, 9, 11.9, 30].map(hours => questionReminders(now - hours * 3600, now * 1000))).toEqual([0, 1, 2, 3, 3, 3]);
+  const asked = (id: string, hours: number) => ({ ...decision(id), asked_at: Math.floor(Date.now() / 1000) - hours * 3600 });
+  const catalog = [
+    { id: "c1", employee: { id: "e1" }, ownerActions: { approvals: [], requests: [asked("fresh", 1)] } },
+    { id: "c2", employee: { id: "e1" }, ownerActions: { approvals: [], requests: [asked("waiting", 4)] } },
+  ] as never[];
+  const decisions = deriveDecisions({ catalog: "confirmed", historyGaps: [], superseded: [], conversations: catalog, employees, histories: {} });
+  expect(decisions.actionable.map(displayedCallId)).toEqual(["waiting", "fresh"]);
 });
 
 it("settles a decision only with its own native result", () => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { workFindingTitle, openOwnerRequests, ownerMessage, promptContext, promptQuestions, ownerRequestTools, ownerRequestApproval, type OwnerPrompt, type ConversationApproval, type ConversationHistory, type ConversationInput, type ConversationItem } from "../application/conversation-contract";
+import { workFindingTitle, openOwnerRequests, questionReminders, ownerMessage, promptContext, promptQuestions, ownerRequestTools, ownerRequestApproval, type OwnerPrompt, type ConversationApproval, type ConversationHistory, type ConversationInput, type ConversationItem } from "../application/conversation-contract";
 import {
   workspaceEndpoints as endpoints,
   type ConversationSummary, type EmployeeAppearance, type EmployeeSummary, type EmployeeTemplate,
@@ -27,7 +27,7 @@ export type Account = {
 /** Something that still waits for the owner: an employee's native `prompt_user` call without a result, or a native
  * approval request that holds the employee's session until the owner answers it in the conversation. */
 export type PendingItem = { conversationId: string; employeeId: string } & (
-  | { kind: "prompt"; call: Pick<OwnerPrompt, "call_id" | "turn_id" | "arguments"> }
+  | { kind: "prompt"; call: Pick<OwnerPrompt, "call_id" | "turn_id" | "arguments" | "asked_at"> }
   | { kind: "approval"; approval: ConversationApproval }
 );
 
@@ -128,8 +128,12 @@ export function deriveDecisions(
   acknowledged: ReadonlySet<string> = new Set(),
 ): Decisions {
   const evidence = state.conversations.map(c => ({ c, history: decisionEvidence(c, state.histories[c.id]?.history) }));
+  const now = Date.now();
+  // The app's reminder: a question unanswered for 3 hours or more comes back to the front (docs/owner-requests.md).
+  const reminded = (p: PendingItem) => p.kind === "prompt" ? questionReminders(p.call.asked_at, now) : 0;
   const all = evidence.flatMap(({ c, history }) => pendingItems(c.id, c.employee.id, history))
-    .filter(p => p.kind === "approval" || !acknowledged.has(pendingKey(p)));
+    .filter(p => p.kind === "approval" || !acknowledged.has(pendingKey(p)))
+    .map((p, i) => ({ p, i, r: reminded(p) })).sort((a, b) => Number(b.r > 0) - Number(a.r > 0) || a.i - b.i).map(({ p }) => p);
   // Missing required-action arguments are incomplete evidence, not an empty list.
   // A native action list is independent of the historical document/title read.
   const historyGaps = state.historyGaps.filter(id => !state.conversations.some(c => c.id === id && c.ownerActions?.requests));

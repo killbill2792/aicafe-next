@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, sep } from "node:path";
 import { expect, it } from "vitest";
 import { ManagedAgents } from "../../../src/ai/managed-agents";
-import { professionalGuidance, universalReference, workingContext, workingContextHeader } from "../../../src/application/workforce";
+import { professionalGuidance, questionDigest, universalReference, workingContext, workingContextHeader } from "../../../src/application/workforce";
 import { createHash } from "node:crypto";
 
 
@@ -135,27 +135,21 @@ it("auto-loads own notes and role-applicable café knowledge as the tool's own r
   expect(small).not.toContain("b".repeat(400));
   expect(small.endsWith("(1 more entries are not shown; search your notes or cafe_knowledge for them.)")).toBe(true);
   expect(workingContext([], [], "Finance Manager", now)).toBe("");
-  // Questions the employee already asked the owner come first, so a fresh session knows what it is waiting on.
-  const waiting = workingContext([], records, "Finance Manager", now, 12_000, [], [],
-    [{ at: now / 1000 - 3600, text: "Find December actual costs: Where are the café's December costs kept?" }]);
-  expect(waiting.split("\n")[1]).toBe("- open question you asked the owner (2026-12-11T11:00:00.000Z, its answer returns to that session on its own): Find December actual costs: Where are the café's December costs kept?");
   // An oversized first entry is skipped, not a reason to stop: later entries that fit still load.
   const packed = workingContext([{ path: "huge.md", content: "x".repeat(20_000), updated_at: now / 1000 }],
     [entry({ subject: "Correction", lesson: "Use 4°C", status: "confirmed", author: "owner" })], "Finance Manager", now);
   expect(packed).toContain('"lesson":"Use 4°C"');
   expect(packed).not.toContain("x".repeat(100));
   expect(packed).toContain("(1 more entries are not shown");
-  // A large private notebook + a backlog of questions must not evict the
-  // shared decision or the source of the physical observation.
+  // A large private notebook must not evict the shared decision or the
+  // source of the physical observation.
   const crowded = workingContext(Array.from({length: 10}, (_,i)=>({
     path: i+".md", content: "n".repeat(2400), updated_at: now/1000-i
   })), [entry({subject:"Repair",kind:"decision",lesson:"Technician booked Tuesday"}),
     entry({subject:"Physical count",kind:"source",lesson:"Closing staff"}),
     ...Array.from({length:25},(_,i)=>entry({subject:"Guide"+i,kind:"playbook",lesson:"g".repeat(500)})),
-    records[3]], "Finance Manager", now, 12000, [], [],
-    Array.from({length:80},(_,i)=>({at: now/1000-i, text:"Pending "+i})));
+    records[3]], "Finance Manager", now, 12000);
   expect(crowded.length).toBeLessThanOrEqual(12000);
-  expect(crowded).toContain("Pending 0");
   expect(crowded).toContain("your note 0.md");
   expect(crowded).toContain("Technician booked Tuesday");
   expect(crowded).toContain("Closing staff");
@@ -165,6 +159,16 @@ it("auto-loads own notes and role-applicable café knowledge as the tool's own r
   expect(partial).toContain('"lesson":"Late deposits"');
   expect(partial).toContain("(Your memory notes could not be loaded for this session; search it directly if needed.)");
   expect(workingContext([], [], "Finance Manager", now, 12_000, ["shared café knowledge"])).toContain("shared café knowledge could not be loaded");
+});
+
+it("recognizes the same owner question asked again, by its words only", () => {
+  const milk = questionDigest({ title: "Oat milk order", questions: [{ id: "q", prompt: "How many cases of oat milk should I order?", options: [{ id: "a", label: "2" }] }] });
+  // Case, spacing and punctuation do not make a new question; choices are not part of what is asked.
+  expect(questionDigest({ title: "oat  milk order!", questions: [{ id: "x", prompt: "How many cases of oat milk should I order" }] })).toBe(milk);
+  expect(questionDigest({ title: "Oat milk order", questions: [{ id: "q", prompt: "How many cases of oat milk for next week?" }] })).not.toBe(milk);
+  expect(questionDigest({ title: "Oat milk order" })).not.toBe(milk);
+  expect(milk).toMatch(/^[a-f0-9]{64}$/);
+  expect(workingContext([], [], "Finance Manager")).toBe("");
 });
 
 it("keeps safety, café evidence and commitments at startup and retrieves detailed sources by reviewed path", () => {

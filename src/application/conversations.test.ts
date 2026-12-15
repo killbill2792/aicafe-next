@@ -1,7 +1,8 @@
 import { expect, it, vi } from "vitest";
 import { AccessError, type Workforce } from "./workforce";
 import { authorized } from "./http";
-import { emptyOwnerQuestionCheck, conversationHistory, openRequestsFromTail, projectColleagueMessages, managedConversationRequest } from "./conversations";
+import { conversationHistory, openRequestsFromTail, projectColleagueMessages, managedConversationRequest } from "./conversations";
+import { openOwnerRequests } from "./conversation-contract";
 
 vi.mock("./http", async (load) => ({
   ...await load<typeof import("./http")>(),
@@ -637,14 +638,6 @@ it("reuses only settled empty owner readings, with scoped encryption and fresh a
     expect(write).toHaveBeenCalledOnce();
     const [key, saved] = write.mock.calls[0];
     expect(JSON.stringify([key, saved])).not.toMatch(/private-session|Private finding/);
-    const knownEmpty = await emptyOwnerQuestionCheck(owner, row.employee.id);
-    const session = { id: row.id, status: row.status, last_active_at: row.lastActiveAt,
-      metadata: { kind: "work", business_id: owner.businessId, employee_id: row.employee.id, requester: owner.userId } };
-    type Native = Parameters<typeof knownEmpty>[0];
-    expect(knownEmpty(session as unknown as Native)).toBe(true);
-    for (const changed of [{ id: "other" }, { status: "in_progress" }, { last_active_at: 105 }, { required_actions: [{}] },
-      ...["kind", "business_id", "employee_id", "requester"].map(field => ({ metadata: { ...session.metadata, [field]: "other" } }))])
-      expect(knownEmpty({ ...session, ...changed } as unknown as Native)).toBe(false);
     const hit = await catalog();
     expect(hit.headers.get("server-timing")).toContain("1 unchanged");
     expect(await hit.json()).toMatchObject({ conversations: [{ title: "Private finding.", requests: [] }] });
@@ -696,4 +689,78 @@ it("overlaps independent turn and artifact reads after loading the saved items",
   const history = await conversationHistory(workforce, "s");
   expect(order).toEqual(["items", "files", "turns", "end"]);
   expect(history.latestTurn?.id).toBe("root");
+});
+
+it("shows a question the app closed (a repeat, or unanswered for 12 hours) as closed, with no model run", async () => {
+  const asked = (call_id: string) => ({ type: "function_call", id: "fc_" + call_id, call_id, turn_id: "t1", name: "prompt_user", status: "completed",
+    arguments: { questions: [{ id: "q", prompt: "How many cases of oat milk?" }] } });
+  const workforce = { agents: {
+    session: async () => ({ status: "idle", environment: { type: "local" }, metadata: { kind: "work" } }),
+    async *items() { yield asked("open"); yield asked("repeat"); yield asked("answered");
+      yield { type: "function_call_output", id: "out", call_id: "answered", turn_id: "t2", status: "completed", output: "{}" }; },
+    async *artifacts() {},
+    async *turns() { yield { id: "t2", status: "completed" }; },
+  } } as unknown as Workforce;
+  const read: string[][] = [];
+  const history = await conversationHistory(workforce, "s", undefined, { readPeer: async () => undefined, questionStates: async callIds => {
+    read.push(callIds);
+    const at = new Date();
+    // Only this session's rows count, even if another session reused a call ID.
+    return [{ session_id: "s", call_id: "repeat", asked_at: at, closed: true }, { session_id: "s", call_id: "open", asked_at: at, closed: false },
+      { session_id: "other", call_id: "open", asked_at: at, closed: true }];
+  } });
+  // Only questions still waiting in saved history are looked up.
+  expect(read).toEqual([["open", "repeat"]]);
+  expect(history.closedRequests).toEqual(["repeat"]);
+  expect(openOwnerRequests(history).map(item => item.call_id)).toEqual(["open"]);
+});
+
+it("drops questions the app closed from Home and says when the others were asked", async () => {
+  const owner = { businessId: "biz", userId: "user" };
+  const call = (call_id: string) => ({ type: "function_call", id: "fc_" + call_id, call_id, turn_id: "t1", name: "prompt_user", status: "completed",
+    arguments: { questions: [{ id: "q", prompt: "Which supplier?" }] } });
+  const workforce = {
+    agents: { async *items() { yield call("kept"); yield call("closed"); yield call("unrecorded"); } },
+    async conversations(_: unknown, _signal: unknown, read: (row: unknown) => Promise<unknown>) {
+      const row = { id: "sess", employee: { id: "emp" }, kind: "work", status: "in_progress", lastActiveAt: 1,
+        ownerActions: { approvals: [] as string[] } as { approvals: string[]; requests?: unknown } };
+      row.ownerActions.requests = await read(row);
+      return [row];
+    },
+    store: { ownerQuestionStates: vi.fn(async () => [
+      { session_id: "sess", call_id: "kept", asked_at: new Date(1_800_000_000_000), closed: false },
+      { session_id: "sess", call_id: "closed", asked_at: new Date(1_800_000_000_000), closed: true }]) },
+  } as unknown as Workforce;
+  vi.mocked(authorized).mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof authorized>>);
+  const { conversations } = await (await managedConversationRequest(new Request("https://example.test"), [])).json();
+  expect(conversations[0].ownerActions.requests.map((r: { call_id: string; asked_at?: number }) => [r.call_id, r.asked_at]))
+    .toEqual([["unrecorded", undefined], ["kept", 1_800_000_000]]);
+  expect(vi.mocked(workforce.store.ownerQuestionStates)).toHaveBeenCalledWith("biz", ["unrecorded", "closed", "kept"]);
+});
+
+it("records an idle session's open owner questions by digest, and closes repeats only outside the owner's chat", async () => {
+  const { Workforce } = await import("./workforce");
+  const business = "11111111-1111-4111-8111-111111111111", employee = "22222222-2222-4222-8222-222222222222";
+  const recorded: unknown[][] = [];
+  const self = (kind: string, extra: Record<string, string> = {}) => ({
+    sessionIfPresent: async () => ({ id: "sess", agent: { id: "agent" }, metadata: { kind, business_id: business, employee_id: employee, ...extra } }),
+    agents: { async *items() {
+      yield { type: "function_call", id: "a", call_id: "routine", turn_id: "t", name: "request_routine", status: "completed", arguments: { name: "Milk check" } };
+      yield { type: "function_call", id: "b", call_id: "milk", turn_id: "t", name: "prompt_user", status: "completed",
+        arguments: { title: "Oat milk", questions: [{ id: "q", prompt: "How many cases?" }] } };
+    } },
+    store: { ownerOfNativeEmployee: async () => ({ businessId: business, userId: "owner" }),
+      recordOwnerQuestions: async (...args: unknown[]) => { recorded.push(args); } },
+  });
+  const record = (kind: string, extra?: Record<string, string>) => Workforce.prototype.recordOwnerQuestions.call(self(kind, extra) as unknown as Workforce, "sess");
+  expect(await record("work")).toBe(true);
+  expect(await record("conversation")).toBe(true);
+  // Archived sessions and other kinds have nothing to follow up.
+  expect(await record("conversation", { aicafe_archived: "true" })).toBe(true);
+  expect(await record("peer")).toBe(true);
+  expect(recorded).toEqual([
+    [business, employee, "sess", [{ callId: "milk", digest: expect.stringMatching(/^[a-f0-9]{64}$/) }], true],
+    [business, employee, "sess", [{ callId: "milk", digest: expect.stringMatching(/^[a-f0-9]{64}$/) }], false],
+  ]);
+  expect(JSON.stringify(recorded)).not.toContain("How many cases");
 });

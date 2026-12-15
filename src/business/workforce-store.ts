@@ -450,7 +450,7 @@ export class WorkforceStore {
          (select max(coalesce(message_first_attempt_at, now())) from aicafe_workforce.work_requests
            where business_id=$1 and kind='message' and requester_id=$2 and recipient_id=$3 and message_status <> 'rejected'),
          (select max(created_at) from aicafe_workforce.staff_messages
-           where business_id=$1 and staff_user_id=$3 and author='manager')) t)
+           where business_id=$1 and staff_user_id=$3 and author='manager' and reminder_of is null)) t)
        select l.t as last,
          exists(select 1 from aicafe_workforce.work_requests w where w.business_id=$1 and w.kind='message'
            and w.requester_id=$3 and w.recipient_id=$2 and w.message_first_attempt_at > l.t
@@ -821,13 +821,13 @@ export class WorkforceStore {
   }
 
   /** Staff texts from the general manager that their staff member hasn't answered yet, newest first: what the owner
-   * sees as "waiting on staff". */
+   * sees as "waiting on staff". The app's own reminders repeat a text; they are not new ones. */
   async staffWaiting(businessId: string) {
     return this.withConnection(connection => this.transaction(connection, async () => {
       await connection.query("select set_config('aicafe.staff_business',$1,true)", [businessId]);
       return (await connection.query<{ staff_user_id: string; body: string; created_at: Date }>(
         `select staff_user_id, body, created_at from (select distinct on (staff_user_id) staff_user_id, author, body, created_at
-           from aicafe_workforce.staff_messages where business_id=$1 order by staff_user_id, created_at desc) latest
+           from aicafe_workforce.staff_messages where business_id=$1 and reminder_of is null order by staff_user_id, created_at desc) latest
          where author='manager' order by created_at desc`, [businessId])).rows;
     }));
   }
@@ -844,6 +844,55 @@ export class WorkforceStore {
       "select author, body from aicafe_workforce.staff_messages where business_id=$1 and staff_user_id=$2 and id=$3",
       [businessId, staffUserId, message.id])).rows[0];
     return saved?.author === message.author && saved.body === message.body;
+  }
+
+  /** Owner questions the app follows up (supabase/migrations/20261220000000_question_follow_up.sql). Only a digest
+   * of each question's words is stored. A question from a session the owner is not in (standing work) that the same
+   * employee already has open is recorded as a closed repeat, so the owner is asked once. */
+  async recordOwnerQuestions(businessId: string, employeeId: string, sessionId: string,
+    questions: readonly { callId: string; digest: string }[], closeRepeats: boolean) {
+    if (!questions.length) return;
+    await this.withConnection(connection => this.transaction(connection, async () => {
+      await connection.query("select set_config('aicafe.question_business',$1,true)", [businessId]);
+      for (const { callId, digest } of questions) {
+        await connection.query(
+          `insert into aicafe_workforce.owner_questions (business_id, employee_id, session_id, call_id, question_digest, closed_at, closed_reason)
+           select $1, $2, $3, $4, $5, case when repeat then now() end, case when repeat then 'repeat' end
+             from (select $6::boolean and exists(select 1 from aicafe_workforce.owner_questions o
+               where o.business_id = $1 and o.employee_id = $2 and o.question_digest = $5 and o.closed_at is null
+                 and o.asked_at > now() - interval '12 hours' and (o.session_id, o.call_id) <> ($3, $4))) as d(repeat)
+           on conflict do nothing`,
+          [businessId, employeeId, sessionId, callId, digest, closeRepeats]);
+      }
+    }));
+  }
+
+  /** When each recorded question was asked and whether the app has closed it: a repeat, the owner's answer, or no answer
+   * within 12 hours. A question with no row is not known to the app and stays as the saved history says. */
+  async ownerQuestionStates(businessId: string, callIds: readonly string[]) {
+    if (!callIds.length) return [];
+    return this.withConnection(connection => this.transaction(connection, async () => {
+      await connection.query("select set_config('aicafe.question_business',$1,true)", [businessId]);
+      return (await connection.query<{ session_id: string; call_id: string; asked_at: Date; closed: boolean }>(
+        `select session_id, call_id, asked_at, closed_at is not null or asked_at <= now() - interval '12 hours' as closed
+           from aicafe_workforce.owner_questions where business_id = $1 and call_id = any($2::text[])`,
+        [businessId, callIds])).rows;
+    }));
+  }
+
+  /** The owner answered: the question is settled and its repeats stay closed. */
+  async answerOwnerQuestion(businessId: string, sessionId: string, callId: string) {
+    await this.withConnection(connection => this.transaction(connection, async () => {
+      await connection.query("select set_config('aicafe.question_business',$1,true)", [businessId]);
+      await connection.query(
+        `update aicafe_workforce.owner_questions set closed_at = now(), closed_reason = 'answered'
+          where business_id = $1 and session_id = $2 and call_id = $3 and closed_at is null`, [businessId, sessionId, callId]);
+    }));
+  }
+
+  /** Reminds staff of general manager texts they have not answered, every 3 hours for 12 hours. Plain text, no model run. */
+  async remindUnansweredStaff() {
+    return (await this.pool.query<{ added: number }>("select aicafe_workforce.remind_unanswered_staff() as added")).rows[0]?.added ?? 0;
   }
 
   /** The café's own name, time zone and currency (supabase/migrations/20261217000000_cafe_profile.sql). */
