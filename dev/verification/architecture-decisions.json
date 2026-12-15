@@ -21532,7 +21532,7 @@
           "result": "Not used for the clock: the existing owner catalog already lists every open question, so it records first sightings and returns the records; the tool-results route settles; the reminder claim reuses the widget-interactions POST. No new endpoint or webhook handler."
         }
       ],
-      "ownership": "The server records when a question was first listed, when it was settled and how many reminders were claimed, scoped to business and owner. Presentation derives grouping, reminders and scrapping from those records; the native session keeps questions, answers and history.",
+      "ownership": "The server records when a question was first listed, when it was settled and how many reminders were claimed, scoped to business and owner, under the existing owner-authority boundary (withOwnerRead / withEmployeeRead). Presentation derives grouping, reminders and scrapping from those records; the native session keeps questions, answers and history.",
       "replacementImpact": "Removes the browser-storage copies of ask times, settled questions and shown reminders. Adds one short owner-scoped database transaction per catalog read and none to OpenAI; no model runs, context or tokens.",
       "authorization": "The owner's Dec 15 request: hiding questions based on account, not device; notifications as in-app notifications, not phone or email.",
       "evidence": [
@@ -21542,7 +21542,7 @@
         },
         {
           "path": "src/application/conversations.test.ts",
-          "observation": "An accepted answer settles the question on the account; the reminder claim on the widget-interactions route accepts 1 to 3 for question records only and never touches widget state."
+          "observation": "An accepted answer settles the question on the account; the catalog carries the account's records, leaves them out when they are unavailable, and is refused whole when owner authority is lost (records are read and written under withOwnerRead); the reminder claim on the widget-interactions route accepts 1 to 3 for question records only and never touches widget state."
         },
         {
           "path": "src/presentation/workspace-data.test.ts",
@@ -21568,17 +21568,17 @@
         {
           "id": "artifact:src/application/conversations.test.ts",
           "before": "92bbf4ac6ca74b52b8c8d9e113760496311a92e69b0220552cc6bad365c749c1",
-          "after": "bf72edb3f35e792471b750ab31a01723577db0f72edfd6b72ef2bfe1bd96f047"
+          "after": "7569d346b615990ac29308d50559455ed207989b7435fb855428e1735f20daa4"
         },
         {
           "id": "artifact:src/application/conversations.ts",
           "before": "a14846f8d3d5084f209f682c64f720640f80d5dc933e462f45b25fec4c5bbe0e",
-          "after": "8236123de9ecde17aec712031e59018361d6415d940ce7a148573e5dcedf9daa"
+          "after": "d4eed40fa35eb80f60c90180b6b2beb98e2accd46de0861329f3a67ff47626aa"
         },
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "d1afb36939b2d07d6ba8c4d6041ae365b4c21da7ca620725221c3060c9b14085",
-          "after": "f10e722f1f31cd174cec8e4e707d8ab43467a46b0fe17ce9e7257f8c24b4d725"
+          "after": "9733146bc66c597bb24ffafb01edd778a6930c9b6f490e16fba8538a07677c85"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",

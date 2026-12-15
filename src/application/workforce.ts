@@ -3235,13 +3235,14 @@ export class Workforce {
   ownerQuestions(owner: Owner, conversations: ConversationSummary[]) {
     const open = conversations.flatMap(c => (c.ownerActions?.requests ?? []).flatMap(call => call.name === "prompt_user"
       ? [{ employeeId: c.employee.id, sessionId: c.id, callId: call.call_id, key: questionKey(c.employee.id, call.arguments) }] : []));
-    return this.transaction(connection => this.store.ownerQuestions(owner, open, Date.now(), connection));
+    // Under the owner-authority boundary: a membership revoked after the catalog's own check reads and writes nothing.
+    return this.withOwnerRead(owner, connection => this.store.ownerQuestions(owner, open, Date.now(), connection));
   }
 
   /** The owner answered or dismissed an authorized question: older copies stop waiting on every device. */
   settleOwnerQuestion(owner: Owner, employeeId: string, sessionId: string, call: Pick<OwnerPrompt, "call_id" | "arguments">) {
-    return this.transaction(connection => this.store.settleOwnerQuestion(owner, employeeId, sessionId, call.call_id,
-      questionKey(employeeId, call.arguments), Date.now(), connection));
+    return this.withEmployeeRead(owner, employeeId, (_employee, connection) => this.store.settleOwnerQuestion(owner, employeeId,
+      sessionId, call.call_id, questionKey(employeeId, call.arguments), Date.now(), connection));
   }
 
   /** Claims the `count`th reminder of an open question for the whole account; false when another device already did. */

@@ -635,6 +635,7 @@ it("reuses only settled empty owner readings, with scoped encryption and fresh a
   const write = vi.spyOn(cache, "set");
   const owner = { businessId: "biz", userId: "user" };
   let reads = 0, checks = 0, revoked = false, ask = false;
+  const ownerQuestions = vi.fn(async (): Promise<unknown[]> => []);
   const row = { id: "private-session", employee: { id: "emp" }, kind: "work", status: "idle", lastActiveAt: 100,
     ownerActions: { approvals: [] as string[] } };
   const workforce = {
@@ -651,7 +652,7 @@ it("reuses only settled empty owner readings, with scoped encryption and fresh a
       if (revoked) throw new AccessError(403, "Revoked");
       return [{ ...entry, requests }];
     },
-    ownerQuestions: async () => [],
+    ownerQuestions,
   } as unknown as Workforce;
   vi.mocked(authorized).mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof authorized>>);
   const catalog = () => managedConversationRequest(new Request("https://example.test"), []);
@@ -676,6 +677,13 @@ it("reuses only settled empty owner readings, with scoped encryption and fresh a
     expect((await catalog()).status).toBe(403);
     expect(checks).toBe(3);
     revoked = false;
+    // The account's question records ride on the catalog. Unavailable records leave them out; lost authority refuses all.
+    ownerQuestions.mockResolvedValueOnce([{ conversationId: row.id, callId: "ask", key: "k", askedAt: 1, reminders: 0 }]);
+    expect(await (await catalog()).json()).toMatchObject({ questions: [{ callId: "ask", askedAt: 1 }] });
+    ownerQuestions.mockRejectedValueOnce(new Error("pool exhausted"));
+    expect(await (await catalog()).json()).not.toHaveProperty("questions");
+    ownerQuestions.mockRejectedValueOnce(new AccessError(403, "Revoked"));
+    expect((await catalog()).status).toBe(403);
     owner.userId = "other";
     vi.spyOn(cache, "get").mockResolvedValueOnce(saved);
     await catalog();

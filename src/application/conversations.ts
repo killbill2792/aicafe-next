@@ -275,6 +275,8 @@ async function ownerCatalog(workforce: Workforce, owner: Owner, signal: AbortSig
   }
   // The owner's question follow-up lives on the account; an unavailable record leaves the views' last copy in place.
   const questions = await workforce.ownerQuestions(owner, conversations).catch(error => {
+    // Lost authority is never an availability gap: the whole catalog is refused.
+    if (error instanceof AccessError) throw error;
     console.warn("Owner question records unavailable", { error: error instanceof Error ? error.message : String(error) });
     return undefined;
   });
