@@ -33,8 +33,9 @@ laptop show the same cards, reminders and answers.
 | Scrap | 12 hours after it was first asked, an unanswered question leaves "Needs you". Its card stays in its chat. Nothing is sent to the employee. |
 | Settled | When the owner answers or dismisses a question, on Home or in its chat, the server records it on the account: copies asked before then no longer wait, on every device. The same question asked later is a new ask. |
 
-When it was asked is recorded by the server when the provider reports the session's pending call (the
-`agent.session.action_required` or `agent.session.idle` webhook), or else the first time the owner's catalog lists the
+When it was asked is recorded by the server when the session settles (the `agent.session.idle` webhook reads
+its latest saved history, since an async `prompt_user` call is not held as a required action) or reports a pending call
+(`agent.session.action_required`), or else the first time the owner's catalog lists the
 open question, whichever comes first, through the same hold decision below, and never moved; conversation activity never dates it. Until a time is recorded a question is shown but not reminded or
 scrapped. Records of questions no longer open are kept two days for the views and removed after a week. Deleting a
 conversation removes its records, except a question's record that settled it or claimed a reminder: until it expires

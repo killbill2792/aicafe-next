@@ -3227,17 +3227,25 @@ export class Workforce {
   /** Records the owner questions a session has just asked, from its own pending calls, when the provider reports the
    * session needs a function result or has settled. Held questions (store.recordAskedOwnerQuestions) get no result:
    * nothing is sent, so no model runs. Read-only toward the provider. */
-  async recordOwnerQuestions(sessionOrId: string | AgentSession) {
+  async recordOwnerQuestions(sessionOrId: string | AgentSession, settled = false) {
     const session = typeof sessionOrId === "string" ? await this.sessionIfPresent(sessionOrId) : sessionOrId;
-    const calls = session?.required_actions?.filter(action => action.type === "function_call" && action.name === promptUserTool.name) ?? [];
-    if (!session || !calls.length) return true;
+    if (!session) return true;
     const { business_id, employee_id, kind } = session.metadata;
     if (!session.agent.id || !z.uuid().safeParse(business_id).success || !z.uuid().safeParse(employee_id).success
       || (kind !== "work" && kind !== "conversation")) return true;
+    const calls: { call_id: string; arguments: unknown }[] = (session.required_actions ?? []).flatMap(action =>
+      action.type === "function_call" && action.name === promptUserTool.name ? [action] : []);
+    // `prompt_user` is async: the turn ends without holding it as a required action, so when a session settles its
+    // questions are read from its latest saved history, without waiting for the owner to open the app.
+    if (!calls.length && !settled) return true;
     const owner = await this.store.ownerOfNativeEmployee(session.agent.id, business_id, employee_id);
     if (!owner) return true;
+    if (settled) calls.push(...await this.recentQuestions(session.id));
+    if (!calls.length) return true;
+    const seen = new Set<string>();
     const asked: AskedOwnerQuestion[] = calls.flatMap(call => {
-      if (call.type !== "function_call") return [];
+      if (seen.has(call.call_id)) return [];
+      seen.add(call.call_id);
       let args: unknown = call.arguments;
       if (typeof args === "string") try { args = JSON.parse(args); } catch { args = {}; }
       return [{ employeeId: employee_id, sessionId: session.id, callId: call.call_id, key: questionKey(employee_id, args),
@@ -3254,6 +3262,21 @@ export class Workforce {
     }
     for (const q of recorded) if (q.held) console.info("owner question held", { employee: employee_id, session: session.id, call: q.callId });
     return true;
+  }
+
+  /** The unanswered `prompt_user` calls among a session's latest saved items: one page, newest first. A turn that
+   * followed another without settling in between is still covered; questions already recorded are skipped. */
+  private async recentQuestions(sessionId: string) {
+    const asked: { call_id: string; arguments: unknown }[] = [];
+    const answered = new Set<string>();
+    let read = 0;
+    for await (const item of this.agents.items(sessionId, undefined, "desc")) {
+      if (++read > 100) break;
+      if (item.type === "function_call_output") answered.add(item.call_id);
+      else if (item.type === "function_call" && item.name === promptUserTool.name && item.call_id) asked.push({ call_id: item.call_id, arguments: item.arguments });
+    }
+    // Oldest first, so the first question asked is the one the owner sees.
+    return asked.filter(call => !answered.has(call.call_id)).reverse();
   }
 
   /** The shared "has anything changed?" state: what the given employees are waiting on from a person (the owner's

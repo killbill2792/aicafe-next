@@ -2252,6 +2252,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         if (path.endsWith(`/sessions/${sessionId}`) && init?.method === "GET") return Response.json(session);
         if (path.endsWith("/sessions")) return Response.json({ data: [session], has_more: false });
         if (path.endsWith("/automations")) return Response.json({ data: [automation], has_more: false });
+        // A settled session's saved history is read for the owner questions it just asked (none here).
+        if (path.endsWith(`/sessions/${sessionId}/items`)) return Response.json({ data: [], has_more: false });
         if (init?.method === "POST") {
           mutations.push(path);
           if (path.endsWith("/pause")) {
@@ -2662,7 +2664,24 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(recorded.questions.filter(q => q.callId.startsWith("webhook-ask")).map(q => [q.callId, q.held, q.title]))
       .toEqual([["webhook-ask-1",false,"Milk check before opening: Who is on site?"],["webhook-ask-2",true,"06:58 PT: milk still unverified: Who is on site?"]]);
     await admin.query("delete from aicafe_workforce.widget_interactions where tool_call_id like 'question:webhook-ask%'");
+    // `prompt_user` is async, so most questions never become required actions: when the session settles, its latest
+    // saved history is read, without the owner opening the app. Answered calls are skipped; a repeat is held.
+    const saved = [
+      {type:"function_call_output",call_id:"history-answered",turn_id:"t3",output:"{}"},
+      {...prompt("history-ask-2","Still no milk count"),turn_id:"t3"},
+      {...prompt("history-ask-1","Milk count before opening"),turn_id:"t2"},
+      {...prompt("history-answered","Old question"),turn_id:"t1"},
+    ];
+    const items = vi.spyOn(workforce.agents, "items").mockImplementation(async function* () { yield* saved; } as never);
     actions = [];
+    expect(await workforce.recordOwnerQuestions(standing, true)).toBe(true);
+    items.mockRestore();
+    const fromHistory = await store.withConnection(c => store.transaction(c, () => store.peopleWaits(owner, Date.now(), c)));
+    expect(fromHistory.questions.filter(q => q.callId.startsWith("history-")).map(q => [q.callId, q.held]))
+      .toEqual(expect.arrayContaining([["history-ask-2", true], ["history-ask-1", false]]));
+    expect(fromHistory.questions.some(q => q.callId === "history-answered")).toBe(false);
+    expect(results).toHaveLength(sent);
+    await admin.query("delete from aicafe_workforce.widget_interactions where tool_call_id like 'question:history-%'");
     const extra = {...once,name:"Also check stock",instructions:"Record available stock"};
     actions = [call("other-work",extra)];
     loseResult = true;
