@@ -229,20 +229,6 @@ async function emptyOwnerReadings(owner: Owner) {
   };
 }
 
-/** Context has a separate, employee-scoped native list. It can only ask
- * whether an exact authorized session was conclusively empty. */
-export async function emptyOwnerQuestionCheck(owner: Owner, employeeId: string) {
-  const batch = await emptyOwnerReadings(owner);
-  return (session: AgentSession) => {
-    const meta = session.metadata;
-    if (meta.business_id !== owner.businessId || meta.employee_id !== employeeId
-      || meta.requester !== owner.userId || session.required_actions?.length
-      || (meta.kind !== "work" && meta.kind !== "conversation")) return false;
-    const key = batch.key(employeeId, session.id, meta.kind, session.status, session.last_active_at);
-    return !!key && batch.known.has(key);
-  };
-}
-
 async function ownerCatalog(workforce: Workforce, owner: Owner, signal: AbortSignal) {
   const batch = await emptyOwnerReadings(owner);
   const { scope, known, crypto } = batch;

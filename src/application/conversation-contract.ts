@@ -68,6 +68,13 @@ export function questionKey(employeeId: string, args: unknown) {
   return employeeId + "\n" + words.join(" ").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 
+/** What an owner question asks, in one line: its title and its questions' prompts. */
+export function questionTitle(args: unknown) {
+  const a = (args && typeof args === "object" ? args : {}) as { title?: unknown; questions?: { prompt?: unknown }[]; subject?: unknown };
+  const prompts = Array.isArray(a.questions) ? a.questions.map(q => typeof q?.prompt === "string" ? q.prompt : "").filter(Boolean).join(" ") : "";
+  return [a.title, prompts, a.subject].filter((part): part is string => typeof part === "string" && !!part).join(": ");
+}
+
 /** The app's own follow-up on one owner question, kept on the owner's account so every device agrees
  * (docs/owner-requests.md): when it was first asked, when the owner answered or dismissed it, and how many
  * reminders were shown. Times are milliseconds. */

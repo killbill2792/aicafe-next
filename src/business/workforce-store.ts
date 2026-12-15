@@ -6,7 +6,19 @@ export type WorkforceConnection = PoolClient;
 /** Persisted UI interaction receipt; storage owns this shape, not the conversation runtime. */
 export type WidgetInteraction = { type:"action"; occurredAt:number; payload:Record<string,unknown> };
 export type WidgetSnapshot = { toolCallId:string; interaction:WidgetInteraction };
-export type OwnerQuestionRecord = { conversationId: string; callId: string; key: string; askedAt: number; settledAt?: number; reminders: number };
+export type OwnerQuestionRecord = { conversationId: string; callId: string; key: string; askedAt: number; settledAt?: number; reminders: number;
+  /** Asked while the team was already waiting on the owner's answer to another question, with nothing from the owner
+   * since: never shown or reminded, and no answer reaches it. */
+  held?: boolean };
+/** An owner question as asked, read from the session's own pending function call. */
+export type AskedOwnerQuestion = { employeeId: string; sessionId: string; callId: string; key: string; title: string; ownerPresent: boolean };
+/** What the team is waiting on from people, and when a person last said anything: the shared "has anything changed?" state. */
+export type PeopleWaits = {
+  questions: { employeeId: string; callId: string; askedAt: number; title: string; held: boolean }[];
+  staff: { staffUserId: string; at: number; body: string }[];
+  /** The latest owner answer or dismissal, or staff reply, in milliseconds; 0 when none. */
+  lastInput: number;
+};
 export type Owner = { userId: string; businessId: string };
 export type ColleagueReceipt = {
   messageId: string; senderId: string; senderName: string | null; recipientId: string; recipientName: string;
@@ -97,6 +109,8 @@ export type ColleagueMessage = {
   sourceSessionId: string; targetSessionId: string; senderVersion: string; recipientVersion: string; ownerVersion: string;
   input: string; delivery: "now" | "when_idle"; digest: string;
 };
+/** How long a message, staff text or owner question that is still waiting keeps a repeat held: a later run may ask once more. */
+export const heldWindowMs = 12 * 60 * 60 * 1000;
 const requestKeys = (request: WorkRequest) => [request.businessId, request.kind, request.requesterId, request.id];
 
 /** An advisory lock key: exclusive by default, or shared with other `{ shared }` holders of the same key. */
@@ -253,27 +267,95 @@ export class WorkforceStore {
   /** Owner questions share the owner's per-tool-call interaction record, under `question:<call id>`. The first catalog
    * that lists an open question fixes when it was asked; nothing later moves it. Records of questions no longer open
    * are kept two days for the views and dropped after a week. */
-  async ownerQuestions(owner: Owner, open: { employeeId: string; sessionId: string; callId: string; key: string }[], now: number,
+  async ownerQuestions(owner: Owner, open: { employeeId: string; sessionId: string; callId: string; key: string; title?: string }[], now: number,
     connection: WorkforceConnection): Promise<OwnerQuestionRecord[]> {
     const ids = open.map(q => "question:" + q.callId);
     if (open.length) await connection.query(
       `insert into aicafe_workforce.widget_interactions(business_id,owner_id,employee_id,session_id,tool_call_id,interaction)
        select $1,$2,o.employee_id,o.session_id,'question:'||o.call_id,
-         jsonb_build_object('type','action','occurredAt',$4::bigint,'payload',jsonb_build_object('type','question','key',o.key,'askedAt',$4::bigint,'reminders',0))
-       from jsonb_to_recordset($3::jsonb) as o(employee_id uuid,session_id text,call_id text,key text)
+         jsonb_build_object('type','action','occurredAt',$4::bigint,'payload',jsonb_strip_nulls(jsonb_build_object('type','question','key',o.key,'askedAt',$4::bigint,'reminders',0,'title',o.title)))
+       from jsonb_to_recordset($3::jsonb) as o(employee_id uuid,session_id text,call_id text,key text,title text)
        join aicafe_workforce.employees e on e.business_id=$1 and e.id=o.employee_id
        on conflict(business_id,owner_id,employee_id,session_id,tool_call_id) do nothing`,
-      [owner.businessId, owner.userId, JSON.stringify(open.map(q => ({ employee_id: q.employeeId, session_id: q.sessionId, call_id: q.callId, key: q.key }))), now]);
+      [owner.businessId, owner.userId, JSON.stringify(open.map(q => ({ employee_id: q.employeeId, session_id: q.sessionId, call_id: q.callId, key: q.key, title: q.title ?? null }))), now]);
     await connection.query(
       `delete from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and tool_call_id like 'question:%'
        and updated_at < now()-interval '7 days' and not (tool_call_id = any($3::text[]))`, [owner.businessId, owner.userId, ids]);
     return (await connection.query<OwnerQuestionRecord>(
       `select session_id as "conversationId", substr(tool_call_id,10) as "callId", interaction#>>'{payload,key}' as key,
          (interaction#>>'{payload,askedAt}')::float8 as "askedAt", (interaction#>>'{payload,settledAt}')::float8 as "settledAt",
-         coalesce((interaction#>>'{payload,reminders}')::int,0) as reminders
+         coalesce((interaction#>>'{payload,reminders}')::int,0) as reminders, interaction#>'{payload,held}' is not null as held
        from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and tool_call_id like 'question:%'
        and (updated_at > now()-interval '2 days' or tool_call_id = any($3::text[]))`, [owner.businessId, owner.userId, ids]))
-      .rows.map(({ settledAt, ...record }) => settledAt == null ? record : { ...record, settledAt });
+      .rows.map(({ settledAt, held, ...record }) => ({ ...record, ...(settledAt == null ? {} : { settledAt }), ...(held ? { held } : {}) }));
+  }
+
+  /** Records owner questions when they are asked, read from the session's pending calls, under one lock for the
+   * owner's account. The central "has anything changed?" check, as for staff texts: a question asked outside the
+   * owner's own chat while the team is already waiting on the owner's answer to another question, asked within 12
+   * hours with no owner answer since, is held. A held question is never shown or reminded and nothing is sent for it,
+   * so no model runs; the open question's answer reaches the employee who asked it. A question already recorded keeps
+   * its record. Returns the questions recorded now. */
+  async recordAskedOwnerQuestions(owner: Owner, asked: AskedOwnerQuestion[], now: number, connection: WorkforceConnection) {
+    if (!asked.length) return [];
+    await connection.query("select pg_advisory_xact_lock(hashtextextended($1::text,0))", ["owner-questions\n" + owner.businessId + "\n" + owner.userId]);
+    const recorded: { callId: string; held: boolean }[] = [];
+    for (const q of asked) {
+      const { rows: [open] } = q.ownerPresent ? { rows: [] } : await connection.query<{ employee_id: string; call_id: string; asked: number }>(
+        `with answered as (select coalesce(max((interaction#>>'{payload,settledAt}')::float8),0) as at from aicafe_workforce.widget_interactions
+           where business_id=$1 and owner_id=$2 and tool_call_id like 'question:%')
+         select w.employee_id, substr(w.tool_call_id,10) as call_id, (w.interaction#>>'{payload,askedAt}')::float8 as asked
+         from aicafe_workforce.widget_interactions w, answered
+         where w.business_id=$1 and w.owner_id=$2 and w.tool_call_id like 'question:%' and w.tool_call_id <> 'question:'||$4
+           and w.interaction#>>'{payload,settledAt}' is null and w.interaction#>'{payload,held}' is null
+           and (w.interaction#>>'{payload,askedAt}')::float8 >= $3::float8 - $5::float8
+           and (w.interaction#>>'{payload,askedAt}')::float8 > answered.at
+         order by asked limit 1`, [owner.businessId, owner.userId, now, q.callId, heldWindowMs]);
+      const inserted = await connection.query(
+        `insert into aicafe_workforce.widget_interactions(business_id,owner_id,employee_id,session_id,tool_call_id,interaction)
+         select $1,$2,e.id,$4,'question:'||$5,jsonb_build_object('type','action','occurredAt',$8::bigint,'payload',
+           jsonb_strip_nulls(jsonb_build_object('type','question','key',$6::text,'askedAt',$8::bigint,'reminders',0,'title',$7::text,'held',$9::jsonb)))
+         from aicafe_workforce.employees e where e.business_id=$1 and e.id=$3
+         on conflict(business_id,owner_id,employee_id,session_id,tool_call_id) do nothing`,
+        [owner.businessId, owner.userId, q.employeeId, q.sessionId, q.callId, q.key, q.title.slice(0, 300), now,
+          open ? JSON.stringify({ callId: open.call_id, employeeId: open.employee_id, askedAt: Number(open.asked) }) : null]);
+      if (inserted.rowCount === 1) recorded.push({ callId: q.callId, held: !!open });
+    }
+    return recorded;
+  }
+
+  /** What the team is waiting on from people within the last 12 hours: the owner's open and held questions and the
+   * staff texts with no reply yet, and when a person last answered anything. */
+  async peopleWaits(owner: Owner, now: number, connection: WorkforceConnection): Promise<PeopleWaits> {
+    await connection.query("select set_config('aicafe.staff_business',$1,true)", [owner.businessId]);
+    const since = now - heldWindowMs;
+    const questions = (await connection.query<{ employeeId: string; callId: string; askedAt: number; title: string | null; held: boolean }>(
+      `select employee_id as "employeeId", substr(tool_call_id,10) as "callId", (interaction#>>'{payload,askedAt}')::float8 as "askedAt",
+         interaction#>>'{payload,title}' as title, interaction#>'{payload,held}' is not null as held
+       from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and tool_call_id like 'question:%'
+         and interaction#>>'{payload,settledAt}' is null and (interaction#>>'{payload,askedAt}')::float8 >= $3::float8
+       order by 3`, [owner.businessId, owner.userId, since])).rows;
+    const staff = (await connection.query<{ staffUserId: string; at: number; body: string }>(
+      `select staff_user_id as "staffUserId", extract(epoch from created_at)*1000 as at, body from (
+         select distinct on (staff_user_id) staff_user_id, author, body, created_at from aicafe_workforce.staff_messages
+         where business_id=$1 order by staff_user_id, created_at desc) latest
+       where author='manager' and created_at >= to_timestamp($2::float8/1000) order by created_at`, [owner.businessId, since])).rows;
+    const { rows: [last] } = await connection.query<{ at: number | null }>(
+      `select greatest(
+         (select max((interaction#>>'{payload,settledAt}')::float8) from aicafe_workforce.widget_interactions
+           where business_id=$1 and owner_id=$2 and tool_call_id like 'question:%'),
+         (select extract(epoch from max(created_at))*1000 from aicafe_workforce.staff_messages where business_id=$1 and author='staff')) as at`,
+      [owner.businessId, owner.userId]);
+    return { questions: questions.map(q => ({ ...q, askedAt: Number(q.askedAt), title: q.title ?? "" })),
+      staff: staff.map(w => ({ ...w, at: Number(w.at) })), lastInput: Number(last?.at ?? 0) };
+  }
+
+  /** Colleague messages one employee sent another since a time, queued ones included. */
+  async messagesSince(connection: WorkforceConnection, businessId: string, senderId: string, recipientId: string, since: number) {
+    return (await connection.query<{ count: number }>(
+      `select count(*)::int as count from aicafe_workforce.work_requests where business_id=$1 and kind='message' and requester_id=$2
+         and recipient_id=$3 and message_status <> 'rejected' and coalesce(message_first_attempt_at, now()) >= to_timestamp($4::float8/1000)`,
+      [businessId, senderId, recipientId, since])).rows[0].count;
   }
 
   /** The owner answered or dismissed a question: its copies asked before now no longer wait, on every device. */
@@ -294,11 +376,12 @@ export class WorkforceStore {
    * first device to claim a reminder gets true. Runs inside the caller's transaction. */
   async remindOwnerQuestion(owner: Owner, employeeId: string, sessionId: string, callId: string, count: number,
     connection: WorkforceConnection) {
-    const target = (await connection.query<{ key: string; asked: string }>(
-      `select interaction#>>'{payload,key}' as key, interaction#>>'{payload,askedAt}' as asked from aicafe_workforce.widget_interactions
+    const target = (await connection.query<{ key: string; asked: string; held: boolean }>(
+      `select interaction#>>'{payload,key}' as key, interaction#>>'{payload,askedAt}' as asked, interaction#>'{payload,held}' is not null as held
+       from aicafe_workforce.widget_interactions
        where business_id=$1 and owner_id=$2 and employee_id=$3 and session_id=$4 and tool_call_id='question:'||$5`,
       [owner.businessId, owner.userId, employeeId, sessionId, callId])).rows[0];
-    if (!target?.key || target.asked == null) return false;
+    if (!target?.key || target.asked == null || target.held) return false;
     await connection.query("select pg_advisory_xact_lock(hashtextextended($1::text,0))", ["owner-question\n" + owner.businessId + "\n" + owner.userId + "\n" + target.key]);
     const { rows: [question] } = await connection.query<{ settled: string | null; reminded: number }>(
       `with copies as (select (interaction#>>'{payload,askedAt}')::float8 as asked, (interaction#>>'{payload,settledAt}')::float8 as settled,

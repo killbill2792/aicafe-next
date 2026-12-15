@@ -2579,7 +2579,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       }
       if (path.endsWith("/automations") && init?.method === "POST") {
         if (rejectCreate) return Response.json({error:{message:"Invalid schedule"}},{status:400});
-        const item = {id:"native-auto-"+created.length,status:"active",...JSON.parse(String(init.body))};
+        const item = {id:"native-auto-"+created.length,status:"active",created_at:Math.floor(Date.now()/1000),...JSON.parse(String(init.body))};
         created.push(item);
         return Response.json(item);
       }
@@ -2648,6 +2648,32 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(created).toHaveLength(2);
     expect(results.at(-1)).toMatchObject({type:"agent.session.input.tool_result",call_id:"one-time"});
     expect(created[1]).not.toHaveProperty("purpose");
+    // While the employee waits on the owner and nothing has changed, a further follow-up is not scheduled: it would
+    // only start another run that finds nothing new. The owner's answer lifts the hold.
+    const ask = (callId: string, now: number) => store.withConnection(c => store.transaction(c, () => store.recordAskedOwnerQuestions(owner,
+      [{ employeeId: id, sessionId: standing, callId, key: "milk", title: "Milk check before opening", ownerPresent: false }], now, c)));
+    await ask("milk-question", Date.now() - 60_000);
+    actions = [call("recheck",{...once,name:"Recheck milk",run_at:once.run_at+120,instructions:"Recheck the milk"})];
+    await workforce.reconcileRoutineAction(standing);
+    expect(created).toHaveLength(2);
+    expect(JSON.parse(results.at(-1).output)).toMatchObject({status:"not_scheduled",reason:expect.stringContaining("waiting on the owner's answer")});
+    await store.withConnection(c => store.transaction(c, () => store.settleOwnerQuestion(owner, id, standing, "milk-question", "milk", Date.now() + 1000, c)));
+    await admin.query("delete from aicafe_workforce.widget_interactions where tool_call_id='question:milk-question'");
+    // The provider's report that a session needs a function result carries the questions just asked: the first is
+    // recorded for the owner, a second asked while nothing has changed is held. Nothing is sent back for either.
+    const prompt = (callId: string, title: string) => ({type:"function_call",name:"prompt_user",turn_id:"turn",call_id:callId,
+      arguments:JSON.stringify({title,questions:[{id:"q",prompt:"Who is on site?"}]})});
+    const sent = results.length;
+    actions = [prompt("webhook-ask-1","Milk check before opening")];
+    expect(await workforce.reconcileRoutineAction(standing)).toBe(true);
+    actions = [prompt("webhook-ask-1","Milk check before opening"),prompt("webhook-ask-2","06:58 PT: milk still unverified")];
+    expect(await workforce.reconcileRoutineAction(standing)).toBe(true);
+    expect(results).toHaveLength(sent);
+    const recorded = await store.withConnection(c => store.transaction(c, () => store.peopleWaits(owner, Date.now(), c)));
+    expect(recorded.questions.filter(q => q.callId.startsWith("webhook-ask")).map(q => [q.callId, q.held, q.title]))
+      .toEqual([["webhook-ask-1",false,"Milk check before opening: Who is on site?"],["webhook-ask-2",true,"06:58 PT: milk still unverified: Who is on site?"]]);
+    await admin.query("delete from aicafe_workforce.widget_interactions where tool_call_id like 'question:webhook-ask%'");
+    actions = [];
     const extra = {...once,name:"Also check stock",instructions:"Record available stock"};
     actions = [call("other-work",extra)];
     loseResult = true;
@@ -3001,6 +3027,72 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect((await run(c => store.ownerQuestions(owner, [open[0]], 99_000, c))).map(r => [r.callId, r.askedAt])).toEqual([["call_1", 1_000]]);
   });
 
+  it("keeps the team from repeating what is waiting on a person: the Dec 14 milk morning, with no model run", async () => {
+    // Luna, Maya and Olivia all owned one urgent problem that only a person could settle. Each woke the others with
+    // "any update?" and each asked the owner again in new words; nothing had changed. The shared state holds all of it.
+    const [luna, maya, olivia] = [1, 2, 3].map(n => "57575757-3333-4333-8333-00000000000" + n);
+    for (const [i, id] of [luna, maya, olivia].entries()) await store.lock(id, connection =>
+      store.reserve(connection, owner, id, { name: ["Luna", "Maya", "Olivia"][i], role: "Manager", objectives: "Open safely", autonomous: true }, "grant-" + id));
+    // Its own account, so other tests' answers on this business don't count as the owner's input here.
+    const account = { businessId, userId: randomUUID() };
+    const run = <T,>(task: (connection: Parameters<Parameters<typeof store.withConnection>[0]>[0]) => Promise<T>) =>
+      store.withConnection(connection => store.transaction(connection, () => task(connection)));
+    const ask = (employeeId: string, sessionId: string, callId: string, title: string, at: number, ownerPresent = false) =>
+      run(c => store.recordAskedOwnerQuestions(account, [{ employeeId, sessionId, callId, key: employeeId + title, title, ownerPresent }], at, c));
+    const t0 = Date.now() - 30 * 60_000, min = 60_000;
+    // Staff replies are shared by the business; earlier tests' replies are this account's baseline.
+    const base = (await run(c => store.peopleWaits(account, Date.now(), c))).lastInput;
+    expect(base).toBeLessThanOrEqual(Date.now());
+    // Luna asks first: the owner sees it.
+    expect(await ask(luna, "s-luna", "q1", "Milk check before opening", t0)).toEqual([{ callId: "q1", held: false }]);
+    // Maya, Olivia and Luna again, each in new words, while nothing has come from the owner: held.
+    expect(await ask(maya, "s-maya", "q2", "Urgent: milk clearance and 07:00 online ordering", t0 + min)).toEqual([{ callId: "q2", held: true }]);
+    expect(await ask(olivia, "s-olivia", "q3", "Owner decision: online orders while milk is unverified", t0 + 2 * min)).toEqual([{ callId: "q3", held: true }]);
+    expect(await ask(luna, "s-luna-2", "q4", "06:58 PT check: orders still live", t0 + 3 * min)).toEqual([{ callId: "q4", held: true }]);
+    // The same call reported again records nothing new; the owner's own chat is never held.
+    expect(await ask(maya, "s-maya", "q2", "Urgent: milk clearance and 07:00 online ordering", t0 + 4 * min)).toEqual([]);
+    expect(await ask(luna, "chat", "q5", "Is the milk safe?", t0 + 5 * min, true)).toEqual([{ callId: "q5", held: false }]);
+    const waits = await run(c => store.peopleWaits(account, Date.now(), c));
+    expect(waits.questions.map(q => [q.callId, q.held])).toEqual([["q1", false], ["q2", true], ["q3", true], ["q4", true], ["q5", false]]);
+    expect(waits.questions[0]).toMatchObject({ employeeId: luna, askedAt: t0, title: "Milk check before opening" });
+    expect(waits.lastInput).toBe(base);
+    // Home and reminders: the owner gets one card per waiting question, never the held copies.
+    const records = await run(c => store.ownerQuestions(account, [], Date.now(), c));
+    expect(records.filter(r => r.held).map(r => r.callId).sort()).toEqual(["q2", "q3", "q4"]);
+    expect(await run(c => store.remindOwnerQuestion(account, maya, "s-maya", "q2", 1, c))).toBe(false);
+    expect(await run(c => store.remindOwnerQuestion(account, luna, "s-luna", "q1", 1, c))).toBe(true);
+    // Colleague messages since the wait began are counted, queued ones included.
+    const message = (from: string, to: string, at: string) => admin.query(`insert into aicafe_workforce.work_requests
+      (business_id,kind,requester_id,request_id,recipient_id,input_digest,message_source_session_id,message_target_session_id,message_status,message_first_attempt_at)
+      values ($1,'message',$2,$3,$4,'test','s','t','delivered',${at})`, [businessId, from, randomUUID(), to]);
+    await message(maya, luna, "now() - interval '40 minutes'");
+    expect(await run(c => store.messagesSince(c, businessId, maya, luna, t0))).toBe(0);
+    await message(maya, luna, "now()");
+    expect(await run(c => store.messagesSince(c, businessId, maya, luna, t0))).toBe(1);
+    expect(await run(c => store.messagesSince(c, businessId, luna, maya, t0))).toBe(0);
+    // The owner answers Luna's question: something has changed, so a new question is shown again.
+    await run(c => store.settleOwnerQuestion(account, luna, "s-luna", "q1", luna + "Milk check before opening", t0 + 10 * min, c));
+    expect((await run(c => store.peopleWaits(account, Date.now(), c))).lastInput).toBe(Math.max(base, t0 + 10 * min));
+    expect(await ask(maya, "s-maya-2", "q6", "Toss the milk?", t0 + 11 * min)).toEqual([{ callId: "q6", held: false }]);
+    expect(await ask(olivia, "s-olivia-2", "q7", "Who opens tomorrow?", t0 + 12 * min)).toEqual([{ callId: "q7", held: true }]);
+    // After 12 hours without an answer the wait is over: a new ask is shown.
+    expect(await ask(olivia, "s-olivia-3", "q8", "Who opens tomorrow?", t0 + 11 * min + 12 * 60 * min + 1)).toEqual([{ callId: "q8", held: false }]);
+    // A staff text with no reply is a wait too; the reply is a change.
+    const staffId = randomUUID();
+    await admin.query("insert into auth.users (id,email,raw_user_meta_data) values ($1,'opener@example.test','{}')", [staffId]);
+    await admin.query("insert into public.memberships values ($1,$2,'staff',false)", [businessId, staffId]);
+    await store.addStaffMessage(businessId, staffId, { id: randomUUID(), author: "manager", body: "Are you on site?", employee_session_id: "s-luna" });
+    const mine = (w: { staff: { staffUserId: string }[] }) => w.staff.filter(x => x.staffUserId === staffId);
+    expect(mine(await run(c => store.peopleWaits(account, Date.now(), c)))).toEqual([expect.objectContaining({ staffUserId: staffId, body: "Are you on site?" })]);
+    const replied = Date.now() - 2000;
+    await store.addStaffMessage(businessId, staffId, { id: randomUUID(), author: "staff", body: "Yes", employee_session_id: null });
+    const after = await run(c => store.peopleWaits(account, Date.now(), c));
+    expect(mine(after)).toEqual([]);
+    expect(after.lastInput).toBeGreaterThanOrEqual(replied);
+    // Another owner's account shares none of it.
+    expect((await run(c => store.peopleWaits(owner, Date.now(), c))).questions.filter(q => q.callId.startsWith("q"))).toEqual([]);
+  });
+
   it("changes an employee's authority version when its authority changes, not when its work session renews", async () => {
     const id = "abcd1234-abcd-4234-8234-abcd12345678";
     await store.lock(id, async (connection) => {
@@ -3275,6 +3367,29 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(deliveries.filter(d=>d.input.includes("Corrected quantity: 96."))).toHaveLength(1);
     expect(await (await recipientTools()).messageCoworker(requester,randomUUID(),"Any update?",undefined,"now"))
       .toMatchObject({status:"held"});
+    // Shared across the team: once both wait on the owner's answer (the colleague's own question is held behind the
+    // requester's), the two may each write the other once; a further message is held until a person answers, even one
+    // marked as new information.
+    expect(await store.withConnection(c=>store.transaction(c,()=>store.recordAskedOwnerQuestions(owner,
+      [{employeeId:requester,sessionId:"session_3",callId:"owner-milk",key:"milk",title:"Milk check before opening",ownerPresent:false},
+        {employeeId:colleague,sessionId:"session_2",callId:"owner-milk-2",key:"milk 2",title:"Urgent milk clearance",ownerPresent:false}],Date.now()+50,c))))
+      .toEqual([{callId:"owner-milk",held:false},{callId:"owner-milk-2",held:true}]);
+    await new Promise(resolve=>setTimeout(resolve,100));
+    sessions.get("session_1").status="idle";
+    const first = randomUUID(), again = randomUUID();
+    expect(await (await recipientTools()).messageCoworker(requester,first,"Fresh read: still online.",undefined,"now",true)).toMatchObject({status:"submitted"});
+    await flush();
+    expect(await (await recipientTools()).messageCoworker(requester,again,"Fresh read at 06:46: still online.",undefined,"now",true))
+      .toMatchObject({status:"held",note:expect.stringContaining("The team is waiting on the owner's answer")});
+    expect(await store.withConnection(c=>store.workRequest(c,{businessId,kind:"message",requesterId:colleague,id:again}))).toBeUndefined();
+    expect(deliveries.filter(d=>d.input.includes("Fresh read at 06:46"))).toHaveLength(0);
+    // Every employee starts from the same shared state: the open question is in the colleague's context too.
+    expect(JSON.stringify(await (await recipientTools()).profile(true))).toContain("waiting on the owner's answer to a question Noor asked");
+    // The owner answers: something has changed, so one more message each way can go.
+    await store.withConnection(c=>store.transaction(c,()=>store.settleOwnerQuestion(owner,requester,"session_3","owner-milk","milk",Date.now()+1000,c)));
+    expect(await (await recipientTools()).messageCoworker(requester,again,"Fresh read at 06:46: still online.",undefined,"now",true)).toMatchObject({status:"submitted"});
+    await flush();
+    await admin.query("delete from aicafe_workforce.widget_interactions where tool_call_id like 'question:owner-milk%'");
     await admin.query("update aicafe_workforce.employees set state='paused' where id=$1",[colleague]);
     for (let i=0;i<12;i++) await flush();
     expect((await admin.query("select count(*)::int as count from pgmq.q_aicafe_colleague_messages")).rows[0].count).toBe(0);

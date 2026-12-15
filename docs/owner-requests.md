@@ -33,8 +33,9 @@ laptop show the same cards, reminders and answers.
 | Scrap | 12 hours after it was first asked, an unanswered question leaves "Needs you". Its card stays in its chat. Nothing is sent to the employee. |
 | Settled | When the owner answers or dismisses a question, on Home or in its chat, the server records it on the account: copies asked before then no longer wait, on every device. The same question asked later is a new ask. |
 
-When it was asked is recorded by the server the first time the owner's catalog lists the open question, and never
-moved; conversation activity never dates it. Until a time is recorded a question is shown but not reminded or
+When it was asked is recorded by the server when the provider reports the session's pending call (the
+`agent.session.action_required` or `agent.session.idle` webhook), or else the first time the owner's catalog lists the
+open question, and never moved; conversation activity never dates it. Until a time is recorded a question is shown but not reminded or
 scrapped. Records of questions no longer open are kept two days for the views and removed after a week. Deleting a
 conversation removes its records, except a question's record that settled it or claimed a reminder: until it expires
 it keeps the question's other copies from coming back or being reminded twice. A question
@@ -42,6 +43,23 @@ the employee rewords is a different question; telling rewordings apart would nee
 
 Staff texts already have their follow-up rule in `message_coworker` (#119): while the general manager's last text is
 unanswered and nothing new has reached her, a new one is held, with no delivery and no model run, for 12 hours.
+
+### Nothing has changed: one shared state for the whole team
+
+The goal is that no employee spends a run asking or chasing what is already waiting on a person. On 14 Dec, one milk
+problem only a person could settle produced 25 owner questions in new words from Luna, Maya and Olivia, 62 colleague
+"any update?" messages and about 50 runs between 3 a.m. and 7:17 a.m., with nothing new in any of them. The same check
+that holds a staff text holds all of it, from one shared record of what the team is waiting on (`peopleWaits`: the
+owner's open questions on the account, the staff texts with no reply, and when a person last answered anything):
+
+| What an employee does | While nothing has changed |
+| --- | --- |
+| Asks the owner (`prompt_user`) outside the owner's own chat | Held when the team already waits on the owner's answer to another question asked within 12 hours, and the owner has answered nothing since. The held question is recorded but never shown or reminded, and nothing is sent back for it, so no model runs; the open question's answer reaches the employee who asked it. Once the owner answers anything, the next question is shown. A question in the owner's own chat is never held. |
+| Messages a colleague (`message_coworker`) | When both of them wait on a person (an owner question, held ones included, or, for the general manager, a staff text), each may write the other once; until a person answers, a further message is held before it wakes anyone, whatever it claims, `newInformation` included. A colleague who is not waiting on anyone can still pass on real work. |
+| Schedules its own follow-up (`manage_routine`) | While it waits on a person, one follow-up per change; another is answered `not_scheduled`, because the answer resumes it on its own. |
+| Starts a new session | Its working context lists what the team is waiting on from the owner and staff (the general manager alone sees staff texts' words), read from the account in one query, so it neither asks nor chases them. This replaces the earlier scan of up to 40 recent sessions through OpenAI. |
+
+The app, not an employee, then follows up: the owner's in-app reminders above, every 3 hours for 12 hours.
 
 Nothing else closes it. The employee finishing its reply, the turn ending, the owner closing the chat or app,
 a colleague's message and a scheduled wake-up all leave it open. This is how Grok and other assistants behave:

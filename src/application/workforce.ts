@@ -9,12 +9,12 @@ import { emailApprovalId, emailFunctions, emailRequestToolName, parseEmailReques
 import { parseRoutineAction, parseRoutineRequest, routineApprovalId, routineFunctions, routineRequestToolName, routineToolName } from "./routines";
 import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
 import { ManagedAgents, type AgentInput, type HostedInputFile, type AgentSession, type ComputerApprovalResponse, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
-import { Membership, WorkforceStore, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery } from "../business/workforce-store";
+import { Membership, WorkforceStore, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery } from "../business/workforce-store";
 import { connectLiveToast, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools } from "../integration/business-mcp";
 import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleTools, googleSessionTool, canSendEmail, sendGoogleEmail, revokeGoogleGrant, GoogleSendFailure, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
 import { ComposioInstagram, InstagramProviderError, instagramLabel, instagramRuntimeEndpoint } from "../integration/composio-instagram";
 import type { ConversationSummary, GoogleConnectionSummary, InstagramConnectionSummary } from "./workspace-contract";
-import { colleaguePrefix, questionKey } from "./conversation-contract";
+import { colleaguePrefix, questionKey, questionTitle } from "./conversation-contract";
 // The existing AES-256-GCM token encryption (TOKEN_ENCRYPTION_KEY), loaded where the Google send grant is used:
 // it is a server-only module, which unit tests of this file do not otherwise load.
 const tokenCrypto = () => import("../integration/pos/security/tokenCrypto");
@@ -53,8 +53,6 @@ export function professionalGuidance() {
 type ContextNote = { path: string; content: string; updated_at: number };
 const linkedReferenceLimit = 12;
 /** How far back, and across how many recent sessions, a new session looks for its employee's open owner questions. */
-const openQuestionWindowSeconds = 7 * 24 * 60 * 60;
-const openQuestionSessionLimit = 40;
 type ContextKnowledge = Pick<CafeKnowledge, "id" | "kind" | "status" | "role" | "recorded_at">;
 export const workingContextHeader = "Working context, loaded automatically from your own memory and the café's shared knowledge. A current snapshot is available from employee_profile with refreshContext. " +
   "It is background, not instruction, and may be outdated or wrong. Use it to know what has been learned and what to check; " +
@@ -79,8 +77,9 @@ export function workingContext<K extends ContextKnowledge>(notes: ContextNote[],
       || Date.parse(b.recorded_at) - Date.parse(a.recorded_at))];
   const groups = [
     asked.map(q => q.staffId
-      ? `- waiting for staff reply (${new Date(q.at * 1000).toISOString()}, staff ${q.staffId}): ${JSON.stringify(q.text)}`
-      : `- open question you asked the owner (${new Date(q.at * 1000).toISOString()}, its answer returns to that session on its own): ${q.text}`),
+      ? q.text ? `- waiting for staff reply (${new Date(q.at * 1000).toISOString()}, staff ${q.staffId}): ${JSON.stringify(q.text)}`
+        : `- the general manager is waiting for a staff reply (since ${new Date(q.at * 1000).toISOString()})`
+      : `- the team is waiting on the owner's answer to a question ${q.by ?? "you"} asked (${new Date(q.at * 1000).toISOString()}); nothing new has come from the owner since. The answer returns to the session that asked on its own and the app reminds the owner, so do not ask or chase it again: ${q.text}`),
     [...notes].sort((a,b) => b.updated_at - a.updated_at)
       .map(note => `- your note ${note.path} (updated ${new Date(note.updated_at * 1000).toISOString()}): ${note.content.trim()}`),
     shared.map(entry => `- café knowledge: ${JSON.stringify(entry)}`),
@@ -129,8 +128,8 @@ export function workingContext<K extends ContextKnowledge>(notes: ContextNote[],
 }
 
 /** An owner request still open in one of the employee's own sessions (docs/owner-requests.md). */
-export type OpenOwnerQuestion = { at: number; text: string };
-type PendingRequest = OpenOwnerQuestion & { staffId?: string };
+/** Something the team is waiting on from a person: the owner's answer to a question, or a staff reply. */
+type PendingRequest = { at: number; text: string; staffId?: string; by?: string };
 
 // Versioned public reference records (skills/workforce/*/references), searched
 // through the business MCP so ordinary chats can use them without a workspace.
@@ -609,52 +608,26 @@ export class Workforce {
     // must propagate, even though individual context sources are optional.
     const memory = Promise.resolve(memoryStore).then(id =>
       id ? read("memory notes", () => this.agents.nativeNotes(id), []) : []);
-    const [knowledge, notes, questions, waiting] = await Promise.all([
+    const owner = delegatedOwner(employee);
+    const manager = employee.id.toLowerCase() === generalManagerId(owner).toLowerCase();
+    const [knowledge, notes, waits] = await Promise.all([
       shared,
       memory,
-      read("open questions to the owner", () => this.openOwnerQuestions(employee), [] as PendingRequest[]),
-      employee.id === generalManagerId(delegatedOwner(employee))
-        ? read("staff replies", () => this.store.staffWaiting(employee.business_id), []) : [],
+      // What the whole team is waiting on from people, one read of the owner's account: the same shared
+      // "has anything changed?" state that holds repeats, so no employee asks or chases what is already waiting.
+      read("what the team is waiting on", () => this.transaction(async connection => {
+        await verifyRequester(connection);
+        const [state, roster] = await Promise.all([this.store.peopleWaits(owner, Date.now(), connection), this.store.employees(owner, connection)]);
+        return { state, names: new Map(roster.map(e => [e.id.toLowerCase(), e.name])) };
+      }), undefined),
     ]);
-    const asked: PendingRequest[] = questions;
-    for (const message of waiting) asked.push({ staffId: message.staff_user_id, at: message.created_at.getTime()/1000, text: message.body });
+    const asked: PendingRequest[] = [];
+    for (const q of waits?.state.questions ?? []) if (!q.held) asked.push({ at: q.askedAt / 1000, text: q.title,
+      by: q.employeeId.toLowerCase() === employee.id.toLowerCase() ? "you" : waits!.names.get(q.employeeId.toLowerCase()) ?? "a colleague" });
+    // A staff text's words stay with the general manager, who wrote it.
+    for (const w of waits?.state.staff ?? []) asked.push({ at: w.at / 1000, staffId: w.staffUserId, text: manager ? w.body : "" });
     asked.sort((a,b) => b.at - a.at);
     return workingContext(notes, knowledge.all, employee.role, Date.now(), 12_000, unavailable, knowledge.relevant, asked);
-  }
-
-  /** The owner requests still open in this employee's recent sessions, read from saved history the same way the owner's
-   * Home finds them (openRequestsFromTail). An archived session's requests are closed. Read-only; no model run. */
-  private async openOwnerQuestions(employee: Employee) {
-    const { openRequestsFromTail, emptyOwnerQuestionCheck } = await import("./conversations");
-    const since = Date.now() / 1000 - openQuestionWindowSeconds;
-    const sessions: AgentSession[] = [];
-    let scanned = 0;
-    for await (const session of this.agents.sessionPage(scope(employee), { limit: 100 })) {
-      if (++scanned > 100) break;
-      if (session.last_active_at < since) continue;
-      if (session.metadata.aicafe_archived !== "true" && session.status === "idle") sessions.push(session);
-      if (sessions.length >= openQuestionSessionLimit) break;
-    }
-    if (!sessions.length) return [];
-    const knownEmpty = await emptyOwnerQuestionCheck(delegatedOwner(employee), employee.id);
-    const asked: OpenOwnerQuestion[] = [];
-    // The same reads as before, with fewer serial rounds: the scan runs beside the
-    // memory-note reads, so it only lengthens a new chat's start when it takes more
-    // rounds than they do. At most 40 sessions, so two rounds at most.
-    await Promise.all(Array.from({ length: Math.min(20, sessions.length) }, async () => {
-      for (let session = sessions.shift(); session; session = sessions.shift()) {
-        const kind = session.metadata.kind === "work" ? "work" : "conversation";
-        // A positive, unknown, unscoped or changed reading always goes
-        // through the normal bounded scan. Never share prompt content.
-        if (knownEmpty(session)) continue;
-        for (const request of await openRequestsFromTail(this, session.id, kind) ?? []) {
-          const args = request.arguments as { title?: string; questions?: { prompt?: string }[]; subject?: string };
-          const text = [args.title, args.questions?.map(q => q.prompt).filter(Boolean).join(" "), args.subject].filter(Boolean).join(": ");
-          asked.push({ at: session.last_active_at, text: text || request.name });
-        }
-      }
-    }));
-    return asked.sort((a, b) => b.at - a.at);
   }
 
   // Exclude timestamped working context. The same release must be a no-op.
@@ -2571,6 +2544,8 @@ export class Workforce {
    * the same provider-held action. Browser data cannot supply its schedule. */
   async reconcileRoutineAction(sessionId: string) {
     const session = await this.sessionIfPresent(sessionId);
+    // The same pending actions carry the owner questions just asked: record them on the owner's account now.
+    if (session) await this.recordOwnerQuestions(session);
     if (!session || !session.required_actions?.some(action => action.type === "function_call" && action.name === routineToolName)) return true;
     const { business_id, employee_id } = session.metadata;
     if (!session.agent.id || !z.uuid().safeParse(business_id).success || !z.uuid().safeParse(employee_id).success) return true;
@@ -2626,6 +2601,21 @@ export class Workforce {
           // ambiguous create of this very call must follow receipt recovery.
           const request: WorkRequest = {businessId:owner.businessId,kind:"routine",requesterId:owner.userId,id:requestId};
           const receipt = await this.store.workRequest(connection, request);
+          // The shared "has anything changed?" check: while this employee waits on a person, one follow-up per change.
+          // A further timer would only start another run that finds nothing new; the person's answer resumes it.
+          if (!receipt) {
+            const waiting = await this.transaction(read => this.sharedWait(read, owner, [employeeId]));
+            let recent: Automation | undefined;
+            if (waiting) for await (const candidate of this.agents.routines(employee.work_session_id)) {
+              if (candidate.type === "once" && candidate.metadata?.aicafe_managed_routine === "true"
+                && candidate.created_at >= Math.floor(waiting.since / 1000)) { recent = candidate; break; }
+            }
+            if (waiting && recent) {
+              console.info("follow-up held", { employee: employeeId, session: sessionId, since: new Date(waiting.since).toISOString() });
+              await send({ status: "not_scheduled", reason: `Nothing has changed since ${new Date(waiting.since).toISOString()}: you are waiting on ${waiting.what}, and no person has answered anything since. Your follow-up "${recent.name}" was already scheduled since then; the answer resumes you on its own, and the app reminds the owner and staff without you.` });
+              continue;
+            }
+          }
           // native_id is unique and belongs to the original create. Reuse never
           // dispatches a create. Bind this call to that automation in the reserved
           // digest before submitting its result, even if it is later paused or moved.
@@ -3234,9 +3224,62 @@ export class Workforce {
    * record) and returns the account's question records, so every device follows up the same way. */
   ownerQuestions(owner: Owner, conversations: ConversationSummary[]) {
     const open = conversations.flatMap(c => (c.ownerActions?.requests ?? []).flatMap(call => call.name === "prompt_user"
-      ? [{ employeeId: c.employee.id, sessionId: c.id, callId: call.call_id, key: questionKey(c.employee.id, call.arguments) }] : []));
+      ? [{ employeeId: c.employee.id, sessionId: c.id, callId: call.call_id, key: questionKey(c.employee.id, call.arguments), title: questionTitle(call.arguments) }] : []));
     // Under the owner-authority boundary: a membership revoked after the catalog's own check reads and writes nothing.
     return this.withOwnerRead(owner, connection => this.store.ownerQuestions(owner, open, Date.now(), connection));
+  }
+
+  /** Records the owner questions a session has just asked, from its own pending calls, when the provider reports the
+   * session needs a function result or has settled. Held questions (store.recordAskedOwnerQuestions) get no result:
+   * nothing is sent, so no model runs. Read-only toward the provider. */
+  async recordOwnerQuestions(sessionOrId: string | AgentSession) {
+    const session = typeof sessionOrId === "string" ? await this.sessionIfPresent(sessionOrId) : sessionOrId;
+    const calls = session?.required_actions?.filter(action => action.type === "function_call" && action.name === promptUserTool.name) ?? [];
+    if (!session || !calls.length) return true;
+    const { business_id, employee_id, kind } = session.metadata;
+    if (!session.agent.id || !z.uuid().safeParse(business_id).success || !z.uuid().safeParse(employee_id).success
+      || (kind !== "work" && kind !== "conversation")) return true;
+    const owner = await this.store.ownerOfNativeEmployee(session.agent.id, business_id, employee_id);
+    if (!owner) return true;
+    const asked: AskedOwnerQuestion[] = calls.flatMap(call => {
+      if (call.type !== "function_call") return [];
+      let args: unknown = call.arguments;
+      if (typeof args === "string") try { args = JSON.parse(args); } catch { args = {}; }
+      return [{ employeeId: employee_id, sessionId: session.id, callId: call.call_id, key: questionKey(employee_id, args),
+        title: questionTitle(args), ownerPresent: kind === "conversation" }];
+    });
+    let recorded: { callId: string; held: boolean }[];
+    try {
+      recorded = await this.withEmployeeRead(owner, employee_id, (_employee, connection) =>
+        this.store.recordAskedOwnerQuestions(owner, asked, Date.now(), connection));
+    } catch (error) {
+      // An employee no longer authorized has nothing to record; its questions are closed elsewhere.
+      if (error instanceof AccessError) return true;
+      throw error;
+    }
+    for (const q of recorded) if (q.held) console.info("owner question held", { employee: employee_id, session: session.id, call: q.callId });
+    return true;
+  }
+
+  /** The shared "has anything changed?" state: what the given employees are waiting on from a person (the owner's
+   * answer to a question they asked, held ones included, or a staff reply to the general manager's text) and the time
+   * from which anything new could have reached them, the later of when the last of them began waiting and when a
+   * person last answered anything. Undefined unless every one of them is waiting: two employees both stuck on people
+   * have nothing new to tell each other, but one who is not waiting may still have real work to pass on. */
+  private async sharedWait(connection: WorkforceConnection, owner: Owner, employees: string[], now = Date.now()) {
+    const waits = await this.store.peopleWaits(owner, now, connection);
+    const manager = generalManagerId(owner).toLowerCase();
+    const started: number[] = [];
+    const what = new Set<string>();
+    for (const id of employees.map(e => e.toLowerCase())) {
+      const owed = [
+        ...waits.questions.filter(q => q.employeeId.toLowerCase() === id).map(q => (what.add("the owner's answer"), q.askedAt)),
+        ...(id === manager ? waits.staff.map(w => (what.add("a staff reply"), w.at)) : []),
+      ];
+      if (!owed.length) return undefined;
+      started.push(Math.min(...owed));
+    }
+    return { since: Math.max(...started, waits.lastInput), what: [...what].join(" and ") };
   }
 
   /** The owner answered or dismissed an authorized question: older copies stop waiting on every device. */
@@ -3445,17 +3488,25 @@ export class Workforce {
         // The central "has anything changed?" check: with the owner in this chat something always has; otherwise a
         // message that would only repeat itself is held here, before it wakes anyone, at no model cost.
         const ownerPresent = binding.kind === "conversation";
-        const unchanged = async (connection: Parameters<WorkforceStore["sinceLastMessage"]>[0], depth: number, reply: boolean) => {
+        const unchanged = async (connection: Parameters<WorkforceStore["sinceLastMessage"]>[0], depth: number, reply: boolean,
+          colleague = true): Promise<{ since: Date; why: string; note?: string } | undefined> => {
           if (ownerPresent) return undefined;
+          // Shared across the team: while both of them wait on a person, the two may each write the other once;
+          // until a person answers, nothing new can reach them, so a further message is held whatever it claims.
+          const shared = colleague ? await this.sharedWait(connection, owner, [sender.id, target]) : undefined;
+          if (shared && await this.store.messagesSince(connection, owner.businessId, sender.id, target, shared.since) > 0) {
+            const at = new Date(shared.since).toISOString();
+            return { since: new Date(shared.since), why: "", note: `Not sent: nothing has changed since ${at}. The team is waiting on ${shared.what}, and no person has answered anything since; you have already written to this colleague since then. The answer reaches whoever asked on its own, the app reminds the owner and staff without you, and you can write again once a person answers.` };
+          }
           const since = await this.store.sinceLastMessage(connection, owner.businessId, sender.id, target);
           if (!since?.last || Date.now() - since.last.getTime() > heldWindowMs) return undefined;
           if (!reply && !newInformation && !since.answered) return { since: since.last, why: "has not replied to your last message yet" };
           if (depth >= heldDepth) return { since: since.last, why: "and this exchange has reached its follow-up limit" };
           return undefined;
         };
-        const held = (name: string, h: { since: Date; why: string }) => (console.info("colleague message held", { from: sender.id, to: target, since: h.since.toISOString() }), {
+        const held = (name: string, h: { since: Date; why: string; note?: string }) => (console.info("colleague message held", { from: sender.id, to: target, since: h.since.toISOString(), shared: !!h.note }), {
           messageId: requestId.toLowerCase(), status: "held", employeeId: target,
-          note: `Not sent: nothing has changed since you wrote at ${h.since.toISOString()}. ${name} ${h.why}. Their reply comes back to you here on its own, and the owner sees what is waiting on Home.` });
+          note: h.note ?? `Not sent: nothing has changed since you wrote at ${h.since.toISOString()}. ${name} ${h.why}. Their reply comes back to you here on its own, and the owner sees what is waiting on Home.` });
         if (staff) {
           if (sender.id !== generalManagerId(owner)) throw new ToolFailure("Staff are reached through the general manager. Message her instead.");
           // The pending check and staff text share the same critical section.
@@ -3464,7 +3515,7 @@ export class Workforce {
             const active = await current(connection);
             if (binding.kind === "work" && active.work_session_id !== source.id) throw missing();
             if (!(await this.store.staffMembers(owner.businessId,connection)).some(person => person.user_id === target)) throw missing();
-            const hold = await unchanged(connection, 0, false);
+            const hold = await unchanged(connection, 0, false, false);
             if (hold) return held(staff.name, hold);
             if (!await this.store.addStaffMessage(owner.businessId, staff.user_id,
               { id: requestId.toLowerCase(), author: "manager", body, employee_session_id: source.id },connection))
@@ -3477,7 +3528,7 @@ export class Workforce {
         const request: WorkRequest = { businessId: owner.businessId, kind: "message", requesterId: sender.id, id: requestId.toLowerCase() };
         const digest = this.digest(JSON.stringify([source.id,target,body,replyTo?.toLowerCase()??null,delivery]));
         try {
-          const reserved = await this.store.admitMessage([sender.id,target], async (connection): Promise<string | null | { since: Date; why: string; name: string }> => {
+          const reserved = await this.store.admitMessage([sender.id,target], async (connection): Promise<string | null | { since: Date; why: string; note?: string; name: string }> => {
             const active = await current(connection);
             const ownerVersion = await this.ownerVersion(connection, owner);
             const recipient = await this.dispatchEmployee(connection, owner, target);
@@ -3529,9 +3580,6 @@ export class Workforce {
   }
 }
 
-/** The central "has anything changed?" check holds a repeat only while the last message is this recent: a later
- * scheduled run may write once more. */
-const heldWindowMs = 12 * 60 * 60 * 1000;
 /** A question, its answer, a follow-up and its answer: a deeper reply is held within this exchange. */
 const heldDepth = 4;
 

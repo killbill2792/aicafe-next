@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { AccessError, type Workforce } from "./workforce";
 import { authorized } from "./http";
-import { emptyOwnerQuestionCheck, conversationHistory, openRequestsFromTail, projectColleagueMessages, managedConversationRequest } from "./conversations";
+import { conversationHistory, openRequestsFromTail, projectColleagueMessages, managedConversationRequest } from "./conversations";
 
 vi.mock("./http", async (load) => ({
   ...await load<typeof import("./http")>(),
@@ -661,14 +661,6 @@ it("reuses only settled empty owner readings, with scoped encryption and fresh a
     expect(write).toHaveBeenCalledOnce();
     const [key, saved] = write.mock.calls[0];
     expect(JSON.stringify([key, saved])).not.toMatch(/private-session|Private finding/);
-    const knownEmpty = await emptyOwnerQuestionCheck(owner, row.employee.id);
-    const session = { id: row.id, status: row.status, last_active_at: row.lastActiveAt,
-      metadata: { kind: "work", business_id: owner.businessId, employee_id: row.employee.id, requester: owner.userId } };
-    type Native = Parameters<typeof knownEmpty>[0];
-    expect(knownEmpty(session as unknown as Native)).toBe(true);
-    for (const changed of [{ id: "other" }, { status: "in_progress" }, { last_active_at: 105 }, { required_actions: [{}] },
-      ...["kind", "business_id", "employee_id", "requester"].map(field => ({ metadata: { ...session.metadata, [field]: "other" } }))])
-      expect(knownEmpty({ ...session, ...changed } as unknown as Native)).toBe(false);
     const hit = await catalog();
     expect(hit.headers.get("server-timing")).toContain("1 unchanged");
     expect(await hit.json()).toMatchObject({ conversations: [{ title: "Private finding.", requests: [] }] });

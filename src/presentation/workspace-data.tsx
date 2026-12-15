@@ -72,14 +72,17 @@ export function questionFollowUpState(items: PendingItem[], records: readonly Ow
   const asked: Record<string, number> = {};
   const reminded: Record<string, number> = {};
   const settled: Record<string, number> = {};
+  // Asked while the team was already waiting on the owner with nothing new: never shown or reminded.
+  const held = new Set<string>();
   for (const item of items) {
     const record = item.kind === "prompt" ? byCall.get(item.conversationId + "\n" + item.call.call_id) : undefined;
     if (!record) continue;
+    if (record.held) held.add(pendingKey(item));
     asked[pendingKey(item)] = record.askedAt / 1000;
     reminded[pendingKey(item)] = record.reminders;
   }
   for (const r of records) if (r.settledAt !== undefined) settled[r.key] = Math.max(settled[r.key] ?? 0, r.settledAt);
-  return { asked, reminded, settled };
+  return { asked, reminded, settled, held };
 }
 
 /** Open copies of one question collapse into its newest copy, which carries when it was first asked. A question
@@ -201,9 +204,9 @@ export function deriveDecisions(
   const evidence = state.conversations.map(c => ({ c, history: decisionEvidence(c, state.histories[c.id]?.history) }));
   const open = evidence.flatMap(({ c, history }) => pendingItems(c.id, c.employee.id, history))
     .filter(p => p.kind === "approval" || !acknowledged.has(pendingKey(p)));
-  const { asked, reminded, settled } = questionFollowUpState(open, state.questions ?? []);
+  const { asked, reminded, settled, held } = questionFollowUpState(open, state.questions ?? []);
   for (const [key, at] of Object.entries(answered)) settled[key] = Math.max(settled[key] ?? 0, at);
-  const all = followUpQuestions(open, settled, now, asked, reminded);
+  const all = followUpQuestions(open.filter(p => !held.has(pendingKey(p))), settled, now, asked, reminded);
   // Missing required-action arguments are incomplete evidence, not an empty list.
   // A native action list is independent of the historical document/title read.
   const historyGaps = state.historyGaps.filter(id => !state.conversations.some(c => c.id === id && c.ownerActions?.requests));
