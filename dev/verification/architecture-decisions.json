@@ -21455,19 +21455,19 @@
       "evidence": [
         {
           "path": "src/presentation/workspace-data.test.ts",
-          "observation": "Copies from the same employee collapse to the newest with the first ask time and count; a 13-hour-old question is scrapped; reminders count 0 to 3; a settled question hides earlier copies only."
+          "observation": "Copies from the same employee collapse to the newest with the first ask time and count; a 13-hour-old question is scrapped; reminders count 0 to 3; a settled question hides earlier copies only; different details or choices stay separate; the ask time is fixed at first sight and later activity never moves it; only an answered copy with a recorded ask time settles others (Codex review findings on #141)."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:docs/owner-requests.md",
           "before": "8ec36e878f3ff4070f86101f13601608f60cef3bb758adaf4fe6b3fec49437d5",
-          "after": "bce382113beac1352caefb2e8a4492801743f268c5efb42fb0df98478564c1df"
+          "after": "47c1fbb5b8d945a40eb3cbb8e203102e70feae0a6655aab45eb5e629bf402742"
         },
         {
           "id": "artifact:docs/owner-requests.md",
           "before": "8ec36e878f3ff4070f86101f13601608f60cef3bb758adaf4fe6b3fec49437d5",
-          "after": "bce382113beac1352caefb2e8a4492801743f268c5efb42fb0df98478564c1df"
+          "after": "47c1fbb5b8d945a40eb3cbb8e203102e70feae0a6655aab45eb5e629bf402742"
         },
         {
           "id": "artifact:src/presentation/home.tsx",
@@ -21482,12 +21482,12 @@
         {
           "id": "artifact:src/presentation/workspace-data.test.ts",
           "before": "4306dd60456d606dcb4dc675fc0c17ba33a3522e5918f2f8bd040fe68b76ac46",
-          "after": "af74b90c1755f84e12d4aa1148182c5eb9627831c106fa1ff37ae0c33845a7f3"
+          "after": "2a453b8f88e0af110fd614e02dbeaa73149e5c816079e427e410792749a80384"
         },
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": "f4be7343a2bc237b8cc38713a60d8c879547c6694d3d87e345e30c0845cee134",
-          "after": "8cdbe11eee6ac61459e6da50ffb5f034453f9dc6bbf7a60fad0cdc56b23b3525"
+          "after": "9869dc784171186220ab85c26e70efe58119e2b36c6871f6483c5317fa7801d7"
         },
         {
           "id": "artifact:src/presentation/workspace.tsx",

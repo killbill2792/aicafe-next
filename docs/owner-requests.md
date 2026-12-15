@@ -26,13 +26,15 @@ Home already reads; nothing is stored apart from them and nothing is sent to an 
 
 | Step | What happens |
 | --- | --- |
-| One card per question | Open questions from the same employee with the same title and questions (case, spacing and punctuation aside) are one card on "Needs you", Work and Team: the newest copy, which is the one answered. It shows when the question was first asked and "asked N times". Older copies get no answer, so no run starts. |
+| One card per question | Open questions from the same employee with the same title, details, questions and choices (case, spacing, punctuation and generated ids aside) are one card on "Needs you", Work and Team: the newest copy, which is the one answered. It shows when the question was first asked and "asked N times". Older copies get no answer, so no run starts. |
 | Remind | Every 3 hours unanswered, while the app is open, a notice pops up ("Reminder: Luna is still waiting for your answer: …") with **Answer**, which opens that chat. Each reminder shows once per device. Home marks the card "Reminder". |
 | Scrap | 12 hours after it was first asked, an unanswered question leaves "Needs you". Its card stays in its chat. Nothing is sent to the employee. |
-| Settled | Once the owner answers or dismisses it, in its chat or on Home, older copies asked before then no longer wait (remembered on that device for a day). The same question asked later is a new ask. |
+| Settled | Once the owner answers or dismisses it on Home, copies asked before then no longer wait; answered in its chat, copies asked before the answered copy no longer wait (remembered on that device for a day). The same question asked later is a new ask. |
 
-When it was asked is the conversation's last activity: an open question holds its conversation. A question the
-employee rewords is a different question; telling rewordings apart would need a model.
+When it was asked is fixed the first time the app sees the open question: the conversation's last activity then (an
+open question holds its conversation). Later activity in that conversation never moves it. A question first seen
+long after it was asked is reminded and scrapped later, never earlier. A question the employee rewords is a
+different question; telling rewordings apart would need a model.
 
 Staff texts already have their follow-up rule in `message_coworker` (#119): while the general manager's last text is
 unanswered and nothing new has reached her, a new one is held, with no delivery and no model run, for 12 hours.

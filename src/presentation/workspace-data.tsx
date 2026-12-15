@@ -50,11 +50,20 @@ export function pendingTitle(pending: PendingItem) {
 /** The app's own follow-up on an owner question, with no model run (docs/owner-requests.md). */
 export const questionFollowUp = { remindEveryMs: 3 * 60 * 60 * 1000, scrapAfterMs: 12 * 60 * 60 * 1000 };
 
-/** The same question from the same employee, however many runs asked it: its title and questions in plain words. */
+/** The same question from the same employee, however many runs asked it: everything the owner decides on (title,
+ * details, questions and their choices) in plain words. Generated ids are left out; any other difference is a
+ * different question. */
 export function questionKey(employeeId: string, args: unknown) {
-  const text = [promptContext(args).title ?? "", ...promptQuestions(args).map(q => q.prompt)].join(" ")
-    .toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-  return employeeId + "\n" + text;
+  const words: string[] = [];
+  const collect = (value: unknown) => {
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") words.push(String(value));
+    else if (Array.isArray(value)) value.forEach(collect);
+    else if (value && typeof value === "object") {
+      for (const key of Object.keys(value).sort()) if (key !== "id") { words.push(key); collect((value as Record<string, unknown>)[key]); }
+    }
+  };
+  collect(args);
+  return employeeId + "\n" + words.join(" ").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 
 /** How many 3-hour reminders a question asked at `askedAt` (seconds) has reached: 0 to 3. */
@@ -65,41 +74,67 @@ export function questionReminders(askedAt: number | undefined, now = Date.now())
 
 /** Questions the owner settled, by `questionKey`, with when (ms). Kept on this device for a day. */
 export type SettledQuestions = Readonly<Record<string, number>>;
+/** When each open question (by `pendingKey`) was asked, in seconds: fixed the first time this device sees it, so later
+ * activity in its conversation never moves it. */
+export type AskedTimes = Readonly<Record<string, number>>;
+
+type Asked = Pick<ConversationSummary, "id" | "kind" | "createdAt" | "lastActiveAt">;
+/** When a question was asked, without another provider read: an open question holds its conversation, so the
+ * conversation's last activity when this device first sees the question. It is recorded then and never moved. */
+const askBaseline = (c: Asked | undefined) => c?.lastActiveAt ?? c?.createdAt;
+
+/** Fixes the ask time of open questions seen for the first time; returns `current` when nothing is new. */
+export function recordAskedTimes(items: PendingItem[], conversations: Asked[], current: AskedTimes, now = Date.now()): AskedTimes {
+  const byId = new Map(conversations.map(c => [c.id, c]));
+  let next: Record<string, number> | undefined;
+  for (const item of items) {
+    if (item.kind !== "prompt" || current[pendingKey(item)] !== undefined) continue;
+    (next ??= { ...current })[pendingKey(item)] = Math.min(askBaseline(byId.get(item.conversationId)) ?? now / 1000, now / 1000);
+  }
+  if (!next) return current;
+  // Keep two days: long enough to settle copies after an answer in the chat, bounded on the device.
+  const keep = now / 1000 - 4 * questionFollowUp.scrapAfterMs / 1000;
+  return Object.fromEntries(Object.entries(next).filter(([, at]) => at > keep));
+}
 
 /** Open copies of one question collapse into its newest copy, which carries when it was first asked. A question
  * left unanswered for 12 hours is scrapped, and copies asked before the owner settled it no longer wait. Nothing is
  * sent to an employee for a hidden or scrapped copy, so no model runs. */
-export function followUpQuestions(items: PendingItem[], conversations: Pick<ConversationSummary, "id" | "lastActiveAt">[],
-  settled: SettledQuestions = {}, now = Date.now()): PendingItem[] {
-  // An open question holds its conversation, so the conversation's last activity is when it was asked.
-  const asked = new Map(conversations.map(c => [c.id, c.lastActiveAt]));
+export function followUpQuestions(items: PendingItem[], conversations: Asked[],
+  settled: SettledQuestions = {}, now = Date.now(), asked: AskedTimes = {}): PendingItem[] {
+  const byId = new Map(conversations.map(c => [c.id, c]));
+  const at = (item: PendingItem) => asked[pendingKey(item)] ?? askBaseline(byId.get(item.conversationId));
   const groups = new Map<string, Extract<PendingItem, { kind: "prompt" }>[]>();
   for (const item of items) {
     if (item.kind !== "prompt") continue;
     const key = questionKey(item.employeeId, item.call.arguments);
-    const at = asked.get(item.conversationId);
-    if (settled[key] !== undefined && (at ?? 0) * 1000 <= settled[key]) continue;
+    // Strictly earlier: a copy asked at or after the settled one is a new ask.
+    if (settled[key] !== undefined && (at(item) ?? 0) * 1000 < settled[key]) continue;
     groups.set(key, [...(groups.get(key) ?? []), item]);
   }
   const shown = new Map<PendingItem, PendingItem>();
   for (const copies of groups.values()) {
-    const times = copies.flatMap(p => { const at = asked.get(p.conversationId); return at === undefined ? [] : [at]; });
+    const times = copies.flatMap(p => { const t = at(p); return t === undefined ? [] : [t]; });
     const first = times.length ? Math.min(...times) : undefined;
     if (first !== undefined && now - first * 1000 >= questionFollowUp.scrapAfterMs) continue;
-    const newest = copies.reduce((a, b) => (asked.get(b.conversationId) ?? 0) >= (asked.get(a.conversationId) ?? 0) ? b : a);
+    const newest = copies.reduce((a, b) => (at(b) ?? 0) >= (at(a) ?? 0) ? b : a);
     shown.set(copies[0], { ...newest, ...(first !== undefined ? { askedAt: first } : {}), copies: copies.length });
   }
   return items.flatMap(item => item.kind !== "prompt" ? [item] : shown.has(item) ? [shown.get(item)!] : []);
 }
 
-/** Owner questions the owner answered or dismissed in a saved history this view has read, keyed by `questionKey`. */
-export function answeredQuestions(state: Pick<State, "conversations" | "histories">): Record<string, number> {
+/** Owner questions answered or dismissed in a saved history this view has read, keyed by `questionKey`, at when the
+ * answered copy was asked: copies asked up to then are the same request. Only a copy whose ask time this device
+ * fixed counts, so later activity in a conversation never settles a newer ask. */
+export function answeredQuestions(state: Pick<State, "conversations" | "histories">, asked: AskedTimes): Record<string, number> {
   const answered: Record<string, number> = {};
   for (const c of state.conversations) {
     for (const item of state.histories[c.id]?.history.items ?? []) {
-      if (item.type !== "function_call" || item.name !== "prompt_user" || item.output === undefined || !c.lastActiveAt) continue;
+      if (item.type !== "function_call" || item.name !== "prompt_user" || item.output === undefined || !item.call_id) continue;
+      const at = asked[nativePromptKey(c.id, item.turn_id, item.call_id)];
+      if (at === undefined) continue;
       const key = questionKey(c.employee.id, item.arguments);
-      answered[key] = Math.max(answered[key] ?? 0, c.lastActiveAt * 1000);
+      answered[key] = Math.max(answered[key] ?? 0, at * 1000);
     }
   }
   return answered;
@@ -190,10 +225,11 @@ export function deriveDecisions(
   acknowledged: ReadonlySet<string> = new Set(),
   settled: SettledQuestions = {},
   now = Date.now(),
+  asked: AskedTimes = {},
 ): Decisions {
   const evidence = state.conversations.map(c => ({ c, history: decisionEvidence(c, state.histories[c.id]?.history) }));
   const all = followUpQuestions(evidence.flatMap(({ c, history }) => pendingItems(c.id, c.employee.id, history))
-    .filter(p => p.kind === "approval" || !acknowledged.has(pendingKey(p))), state.conversations, settled, now);
+    .filter(p => p.kind === "approval" || !acknowledged.has(pendingKey(p))), state.conversations, settled, now, asked);
   // Missing required-action arguments are incomplete evidence, not an empty list.
   // A native action list is independent of the historical document/title read.
   const historyGaps = state.historyGaps.filter(id => !state.conversations.some(c => c.id === id && c.ownerActions?.requests));
@@ -523,6 +559,7 @@ export function coalesced(task: () => Promise<void>) {
 }
 
 const settledQuestionsKey = "aicafe.settled-questions";
+const askedQuestionsKey = "aicafe.asked-questions";
 
 function readLocal<T>(key: string, fallback: T): T {
   try {
@@ -712,12 +749,20 @@ function useWorkspaceState(account: Account) {
     writeLocal(settledQuestionsKey, next);
     return next;
   }), []);
+  // When each open question was asked, fixed when this device first sees it.
+  const [asked, setAsked] = useState<AskedTimes>(() => readLocal(askedQuestionsKey, {}));
   const { conversations, histories: saved } = state;
-  useEffect(() => settle(answeredQuestions({ conversations, histories: saved })), [conversations, saved, settle]);
+  useEffect(() => setAsked(current => {
+    const open = conversations.flatMap(c => pendingItems(c.id, c.employee.id, decisionEvidence(c, saved[c.id]?.history)));
+    const next = recordAskedTimes(open, conversations, current);
+    if (next !== current) writeLocal(askedQuestionsKey, next);
+    return next;
+  }), [conversations, saved]);
+  useEffect(() => settle(answeredQuestions({ conversations, histories: saved }, asked)), [conversations, saved, asked, settle]);
   // A question is scrapped after 12 hours even when nothing else changes.
   const [clock, setClock] = useState(() => Date.now());
   useEffect(() => { const tick = setInterval(() => setClock(Date.now()), 60_000); return () => clearInterval(tick); }, []);
-  const decisions = useMemo(() => deriveDecisions(state, acknowledged, settled, clock), [state, acknowledged, settled, clock]);
+  const decisions = useMemo(() => deriveDecisions(state, acknowledged, settled, clock, asked), [state, acknowledged, settled, clock, asked]);
   const pending = decisions.actionable;
   const routinesOf = useCallback((employeeId: string) => routineView(state, employeeId), [state]);
 

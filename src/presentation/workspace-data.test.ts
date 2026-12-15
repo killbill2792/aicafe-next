@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { ConversationHistory } from "../application/conversation-contract";
 import {
-  HistoryCache, LiveReconciler, canAnswer, canAnswerDecision, coalesced, questionKey, questionReminders, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readHistories, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements,
+  HistoryCache, LiveReconciler, answeredQuestions, canAnswer, canAnswerDecision, coalesced, questionKey, questionReminders, recordAskedTimes, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readHistories, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements,
   type Decisions,
 } from "./workspace-data";
 import type { RoutineSummary } from "../application/workspace-contract";
@@ -461,4 +461,38 @@ it("shows a question asked again by later runs once, reminds every 3 hours and s
   const settled = { [questionKey("luna", ask("x", "Second opener").arguments)]: now - 0.5 * hour * 1000 };
   expect(deriveDecisions(state, new Set(), settled, now).actionable.map(p => p.conversationId)).toEqual(["other"]);
   expect(questionKey("luna", { title: "Second opener!" })).toBe(questionKey("luna", { title: "second   opener" }));
+});
+
+it("keeps different decisions apart, fixes when a question was asked, and settles only from a recorded ask", () => {
+  const hour = 3600;
+  const now = 1_800_000_000 * 1000;
+  const t = now / 1000;
+  const ask = (id: string, details?: { label: string; value: string }[]) =>
+    ({ ...decision(id), arguments: { title: "Milk order", ...(details ? { details } : {}), questions: [{ id: id + "-q", prompt: "Approve this purchase?" }] } });
+  // The same heading and question with different details is a different decision; generated ids never matter.
+  expect(questionKey("luna", ask("a", [{ label: "Cases", value: "4" }]).arguments))
+    .not.toBe(questionKey("luna", ask("b", [{ label: "Cases", value: "9" }]).arguments));
+  expect(questionKey("luna", ask("a").arguments)).toBe(questionKey("luna", ask("b").arguments));
+
+  const conversation = (id: string, lastActive: number) => ({ id, employee: { id: "luna" }, kind: "work", status: "idle", createdAt: t - 20 * hour, lastActiveAt: lastActive });
+  const state = (lastActive: number) => ({
+    catalog: "confirmed" as const, historyGaps: [], superseded: [], employees: [{ id: "luna", state: "active" }],
+    conversations: [conversation("c1", lastActive)],
+    histories: { c1: { history: { status: "idle", artifacts: [], items: [ask("open")] } } },
+  }) as unknown as Parameters<typeof deriveDecisions>[0];
+  // First seen 2 hours after its last activity: the ask time is fixed then, and later activity never moves it.
+  const first = deriveDecisions(state(t - 4 * hour), new Set(), {}, now).actionable;
+  const asked = recordAskedTimes(first, state(t - 4 * hour).conversations as never[], {}, now);
+  expect(Object.values(asked)).toEqual([t - 4 * hour]);
+  expect(recordAskedTimes(first, state(t - hour).conversations as never[], asked, now)).toBe(asked);
+  const later = deriveDecisions(state(t - hour), new Set(), {}, now, asked).actionable;
+  expect(later.map(p => p.kind === "prompt" && p.askedAt)).toEqual([t - 4 * hour]);
+  expect(deriveDecisions(state(t - hour), new Set(), {}, now + 8.5 * hour * 1000, asked).actionable).toEqual([]);
+
+  // An answer settles copies asked before the answered copy was asked; an unrecorded answer settles nothing.
+  const answered = { conversations: [{ id: "c2", employee: { id: "luna" }, lastActiveAt: t }] as never[],
+    histories: { c2: { history: { status: "idle", artifacts: [], items: [ask("done")].map(i => ({ ...i, output: { approved: true } })) } } } } as never;
+  expect(answeredQuestions(answered, {})).toEqual({});
+  const recorded = { [pendingKey({ kind: "prompt", conversationId: "c2", employeeId: "luna", call: ask("done") })]: t - 2 * hour };
+  expect(answeredQuestions(answered, recorded)).toEqual({ [questionKey("luna", ask("x").arguments)]: (t - 2 * hour) * 1000 });
 });
