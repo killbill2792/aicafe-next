@@ -79,31 +79,39 @@ export type SettledQuestions = Readonly<Record<string, number>>;
 export type AskedTimes = Readonly<Record<string, number>>;
 
 type Asked = Pick<ConversationSummary, "id" | "kind" | "createdAt" | "lastActiveAt">;
-/** When a question was asked, without another provider read: an open question holds its conversation, so the
- * conversation's last activity when this device first sees the question. It is recorded then and never moved. */
+/** Before this device has fixed a time: an open question holds its conversation, so its last activity is no earlier
+ * than the ask. */
 const askBaseline = (c: Asked | undefined) => c?.lastActiveAt ?? c?.createdAt;
 
-/** Fixes the ask time of open questions seen for the first time; returns `current` when nothing is new. */
-export function recordAskedTimes(items: PendingItem[], conversations: Asked[], current: AskedTimes, now = Date.now()): AskedTimes {
+/** Fixes the ask time of open questions seen for the first time; returns `current` when nothing is new. On the page's
+ * first complete catalog (`initial`) a question's time is its conversation's last activity, which is no earlier than
+ * the ask. A question that appears later, from a poll or a live stream, is fixed at the moment it appears: a live
+ * stream can deliver it before the catalog's activity time catches up, so an older time is never borrowed. Either way
+ * a question is reminded and scrapped no earlier than it should be. Entries of questions still open are kept; others
+ * are dropped after two days. */
+export function recordAskedTimes(items: PendingItem[], conversations: Asked[], current: AskedTimes, now = Date.now(),
+  initial = false): AskedTimes {
   const byId = new Map(conversations.map(c => [c.id, c]));
+  const open = new Set(items.flatMap(item => item.kind === "prompt" ? [pendingKey(item)] : []));
   let next: Record<string, number> | undefined;
   for (const item of items) {
     if (item.kind !== "prompt" || current[pendingKey(item)] !== undefined) continue;
-    (next ??= { ...current })[pendingKey(item)] = Math.min(askBaseline(byId.get(item.conversationId)) ?? now / 1000, now / 1000);
+    const seen = initial ? askBaseline(byId.get(item.conversationId)) ?? now / 1000 : now / 1000;
+    (next ??= { ...current })[pendingKey(item)] = Math.min(seen, now / 1000);
   }
-  if (!next) return current;
-  // Keep two days: long enough to settle copies after an answer in the chat, bounded on the device.
   const keep = now / 1000 - 4 * questionFollowUp.scrapAfterMs / 1000;
-  return Object.fromEntries(Object.entries(next).filter(([, at]) => at > keep));
+  const stale = Object.entries(next ?? current).some(([key, at]) => at <= keep && !open.has(key));
+  if (!next && !stale) return current;
+  return Object.fromEntries(Object.entries(next ?? current).filter(([key, at]) => at > keep || open.has(key)));
 }
 
 /** Open copies of one question collapse into its newest copy, which carries when it was first asked. A question
  * left unanswered for 12 hours is scrapped, and copies asked before the owner settled it no longer wait. Nothing is
  * sent to an employee for a hidden or scrapped copy, so no model runs. */
-export function followUpQuestions(items: PendingItem[], conversations: Asked[],
+export function followUpQuestions(items: PendingItem[],
   settled: SettledQuestions = {}, now = Date.now(), asked: AskedTimes = {}): PendingItem[] {
-  const byId = new Map(conversations.map(c => [c.id, c]));
-  const at = (item: PendingItem) => asked[pendingKey(item)] ?? askBaseline(byId.get(item.conversationId));
+  // Only a time this device fixed counts: until then a question is shown, never reminded or scrapped.
+  const at = (item: PendingItem) => asked[pendingKey(item)];
   const groups = new Map<string, Extract<PendingItem, { kind: "prompt" }>[]>();
   for (const item of items) {
     if (item.kind !== "prompt") continue;
@@ -229,7 +237,7 @@ export function deriveDecisions(
 ): Decisions {
   const evidence = state.conversations.map(c => ({ c, history: decisionEvidence(c, state.histories[c.id]?.history) }));
   const all = followUpQuestions(evidence.flatMap(({ c, history }) => pendingItems(c.id, c.employee.id, history))
-    .filter(p => p.kind === "approval" || !acknowledged.has(pendingKey(p))), state.conversations, settled, now, asked);
+    .filter(p => p.kind === "approval" || !acknowledged.has(pendingKey(p))), settled, now, asked);
   // Missing required-action arguments are incomplete evidence, not an empty list.
   // A native action list is independent of the historical document/title read.
   const historyGaps = state.historyGaps.filter(id => !state.conversations.some(c => c.id === id && c.ownerActions?.requests));
@@ -752,12 +760,20 @@ function useWorkspaceState(account: Account) {
   // When each open question was asked, fixed when this device first sees it.
   const [asked, setAsked] = useState<AskedTimes>(() => readLocal(askedQuestionsKey, {}));
   const { conversations, histories: saved } = state;
-  useEffect(() => setAsked(current => {
-    const open = conversations.flatMap(c => pendingItems(c.id, c.employee.id, decisionEvidence(c, saved[c.id]?.history)));
-    const next = recordAskedTimes(open, conversations, current);
-    if (next !== current) writeLocal(askedQuestionsKey, next);
-    return next;
-  }), [conversations, saved]);
+  // The first complete catalog of this page may date what it finds; anything that appears later is dated when it does.
+  const firstCatalog = useRef(true);
+  const complete = state.catalog === "confirmed";
+  useEffect(() => {
+    if (!complete) return;
+    const initial = firstCatalog.current;
+    firstCatalog.current = false;
+    setAsked(current => {
+      const open = conversations.flatMap(c => pendingItems(c.id, c.employee.id, decisionEvidence(c, saved[c.id]?.history)));
+      const next = recordAskedTimes(open, conversations, current, Date.now(), initial);
+      if (next !== current) writeLocal(askedQuestionsKey, next);
+      return next;
+    });
+  }, [complete, conversations, saved]);
   useEffect(() => settle(answeredQuestions({ conversations, histories: saved }, asked)), [conversations, saved, asked, settle]);
   // A question is scrapped after 12 hours even when nothing else changes.
   const [clock, setClock] = useState(() => Date.now());

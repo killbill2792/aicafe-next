@@ -31,10 +31,12 @@ Home already reads; nothing is stored apart from them and nothing is sent to an 
 | Scrap | 12 hours after it was first asked, an unanswered question leaves "Needs you". Its card stays in its chat. Nothing is sent to the employee. |
 | Settled | Once the owner answers or dismisses it on Home, copies asked before then no longer wait; answered in its chat, copies asked before the answered copy no longer wait (remembered on that device for a day). The same question asked later is a new ask. |
 
-When it was asked is fixed the first time the app sees the open question: the conversation's last activity then (an
-open question holds its conversation). Later activity in that conversation never moves it. A question first seen
-long after it was asked is reminded and scrapped later, never earlier. A question the employee rewords is a
-different question; telling rewordings apart would need a model.
+When it was asked is fixed on each device the first time the app sees the open question, and never moved. On the
+first complete catalog after the app opens it is the conversation's last activity (an open question holds its
+conversation, so that is no earlier than the ask); a question that appears later, from a refresh or a live chat, is
+dated at that moment. A question is reminded and scrapped no earlier than it should be, and a question still open
+keeps its time however long it waits. A question the employee rewords is a different question; telling rewordings
+apart would need a model.
 
 Staff texts already have their follow-up rule in `message_coworker` (#119): while the general manager's last text is
 unanswered and nothing new has reached her, a new one is held, with no delivery and no model run, for 12 hours.

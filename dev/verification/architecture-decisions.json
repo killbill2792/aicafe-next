@@ -21455,19 +21455,19 @@
       "evidence": [
         {
           "path": "src/presentation/workspace-data.test.ts",
-          "observation": "Copies from the same employee collapse to the newest with the first ask time and count; a 13-hour-old question is scrapped; reminders count 0 to 3; a settled question hides earlier copies only; different details or choices stay separate; the ask time is fixed at first sight and later activity never moves it; only an answered copy with a recorded ask time settles others (Codex review findings on #141)."
+          "observation": "Copies from the same employee collapse to the newest with the first ask time and count; a 13-hour-old question is scrapped; reminders count 0 to 3; a settled question hides earlier copies only; different details or choices stay separate; the ask time is fixed at first sight (on the first complete catalog from its conversation's activity, afterwards at the moment it appears) and later activity never moves it; a still-open question keeps its time; nothing is reminded or scrapped before its time is fixed; only an answered copy with a recorded ask time settles others (Codex review findings on #141)."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:docs/owner-requests.md",
           "before": "8ec36e878f3ff4070f86101f13601608f60cef3bb758adaf4fe6b3fec49437d5",
-          "after": "47c1fbb5b8d945a40eb3cbb8e203102e70feae0a6655aab45eb5e629bf402742"
+          "after": "5184c1a3fca55e8fd26ef6726d6194ddbd0da40f9d26a5b454085845d0cfbdcd"
         },
         {
           "id": "artifact:docs/owner-requests.md",
           "before": "8ec36e878f3ff4070f86101f13601608f60cef3bb758adaf4fe6b3fec49437d5",
-          "after": "47c1fbb5b8d945a40eb3cbb8e203102e70feae0a6655aab45eb5e629bf402742"
+          "after": "5184c1a3fca55e8fd26ef6726d6194ddbd0da40f9d26a5b454085845d0cfbdcd"
         },
         {
           "id": "artifact:src/presentation/home.tsx",
@@ -21482,12 +21482,12 @@
         {
           "id": "artifact:src/presentation/workspace-data.test.ts",
           "before": "4306dd60456d606dcb4dc675fc0c17ba33a3522e5918f2f8bd040fe68b76ac46",
-          "after": "2a453b8f88e0af110fd614e02dbeaa73149e5c816079e427e410792749a80384"
+          "after": "6b2a9e26d651e12573e402629799783ad0a4abf4c0dd3546abb52f84d8a2b30a"
         },
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": "f4be7343a2bc237b8cc38713a60d8c879547c6694d3d87e345e30c0845cee134",
-          "after": "9869dc784171186220ab85c26e70efe58119e2b36c6871f6483c5317fa7801d7"
+          "after": "d993520924172b05d2b100aa79e79061bb6181a62b3ad906e16a50639bfb9ce6"
         },
         {
           "id": "artifact:src/presentation/workspace.tsx",

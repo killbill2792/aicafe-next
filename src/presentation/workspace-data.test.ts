@@ -450,7 +450,12 @@ it("shows a question asked again by later runs once, reminds every 3 hours and s
       stale: { history: { status: "idle", artifacts: [], items: [ask("d", "Milk order")] } },
     },
   } as unknown as Parameters<typeof deriveDecisions>[0];
-  const { actionable } = deriveDecisions(state, new Set(), {}, now);
+  const open = deriveDecisions(state, new Set(), {}, now).actionable;
+  // Nothing is reminded or scrapped before this device fixes when each question was asked.
+  expect(open.map(p => p.conversationId)).toEqual(["new", "other", "stale"]);
+  const raw = state.conversations.flatMap(c => pendingItems(c.id, c.employee.id, state.histories[c.id]?.history));
+  const asked = recordAskedTimes(raw, state.conversations as never[], {}, now, true);
+  const { actionable } = deriveDecisions(state, new Set(), {}, now, asked);
   // One card per employee and question: the newest copy, which keeps when it was first asked. Mia's 13-hour-old question is gone.
   expect(actionable.map(p => [p.conversationId, p.kind === "prompt" ? [p.copies, p.askedAt] : []])).toEqual([
     ["new", [2, now / 1000 - 7 * hour]], ["other", [1, now / 1000 - 2 * hour]]]);
@@ -459,7 +464,7 @@ it("shows a question asked again by later runs once, reminds every 3 hours and s
   expect(questionReminders(undefined, now)).toBe(0);
   // Once the owner settles it, copies asked before then stop waiting; a later ask is new.
   const settled = { [questionKey("luna", ask("x", "Second opener").arguments)]: now - 0.5 * hour * 1000 };
-  expect(deriveDecisions(state, new Set(), settled, now).actionable.map(p => p.conversationId)).toEqual(["other"]);
+  expect(deriveDecisions(state, new Set(), settled, now, asked).actionable.map(p => p.conversationId)).toEqual(["other"]);
   expect(questionKey("luna", { title: "Second opener!" })).toBe(questionKey("luna", { title: "second   opener" }));
 });
 
@@ -482,8 +487,14 @@ it("keeps different decisions apart, fixes when a question was asked, and settle
   }) as unknown as Parameters<typeof deriveDecisions>[0];
   // First seen 2 hours after its last activity: the ask time is fixed then, and later activity never moves it.
   const first = deriveDecisions(state(t - 4 * hour), new Set(), {}, now).actionable;
-  const asked = recordAskedTimes(first, state(t - 4 * hour).conversations as never[], {}, now);
+  const asked = recordAskedTimes(first, state(t - 4 * hour).conversations as never[], {}, now, true);
   expect(Object.values(asked)).toEqual([t - 4 * hour]);
+  // After the first catalog, a new question is dated when it appears, never with an older activity time
+  // (a live stream can deliver it before the catalog catches up).
+  expect(Object.values(recordAskedTimes(first, state(t - 13 * hour).conversations as never[], {}, now))).toEqual([t]);
+  // A still-open question keeps its time however old; other entries go after two days.
+  const old = { ...asked, gone: t - 3 * 24 * hour };
+  expect(recordAskedTimes(first, [], old, now + 5 * 24 * hour * 1000)).toEqual(asked);
   expect(recordAskedTimes(first, state(t - hour).conversations as never[], asked, now)).toBe(asked);
   const later = deriveDecisions(state(t - hour), new Set(), {}, now, asked).actionable;
   expect(later.map(p => p.kind === "prompt" && p.askedAt)).toEqual([t - 4 * hour]);
