@@ -229,20 +229,6 @@ async function emptyOwnerReadings(owner: Owner) {
   };
 }
 
-/** Context has a separate, employee-scoped native list. It can only ask
- * whether an exact authorized session was conclusively empty. */
-export async function emptyOwnerQuestionCheck(owner: Owner, employeeId: string) {
-  const batch = await emptyOwnerReadings(owner);
-  return (session: AgentSession) => {
-    const meta = session.metadata;
-    if (meta.business_id !== owner.businessId || meta.employee_id !== employeeId
-      || meta.requester !== owner.userId || session.required_actions?.length
-      || (meta.kind !== "work" && meta.kind !== "conversation")) return false;
-    const key = batch.key(employeeId, session.id, meta.kind, session.status, session.last_active_at);
-    return !!key && batch.known.has(key);
-  };
-}
-
 async function ownerCatalog(workforce: Workforce, owner: Owner, signal: AbortSignal) {
   const batch = await emptyOwnerReadings(owner);
   const { scope, known, crypto } = batch;
@@ -761,6 +747,8 @@ export async function managedConversationRequest(request: Request, path: string[
       const question = openOwnerRequests(history).find(item => item.name === "prompt_user" && item.call_id === callId && item.turn_id === turnId);
       if (!question && !history.items.some(item => pendingPreview(item, history.activeTurnId) && "call_id" in item && item.call_id === callId && item.turn_id === turnId))
         throw new AccessError(409, "This question is no longer waiting for an answer.");
+      if (question && await workforce.ownerQuestionHeld(owner, employee.id, session.id, callId))
+        throw new AccessError(409, "This question is on hold: the team already asked you about this. Answer the open question instead.");
       await workforce.submitToolResult(owner, employee.id, session.id, { callId, turnId, output: JSON.stringify(output) });
       // The answer is already delivered; a missed record only leaves older copies until they are scrapped.
       if (question) await workforce.settleOwnerQuestion(owner, employee.id, session.id, question).catch(error =>

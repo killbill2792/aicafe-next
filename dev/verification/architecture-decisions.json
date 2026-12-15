@@ -21651,6 +21651,177 @@
           "after": "7ef9f9241a7dad287c35ee437f2d653d2709f4f74a710353a49f8646922b694e"
         }
       ]
+    },
+    {
+      "id": "nothing-changed-shared-state-dec15",
+      "title": "One shared \"nothing has changed\" state holds repeat owner questions and colleague chasing while the team waits on a person",
+      "owner": "application",
+      "necessity": "On 14 Dec production, one milk problem only a person could settle produced 25 reworded owner questions from three employees, 62 colleague \"any update?\" messages and about 50 runs between 3 a.m. and 7:17 a.m., with nothing new in any of them. The #119 hold covered only staff texts and pairwise colleague messages and was bypassed by newInformation and replies; owner questions and self-scheduled rechecks had no hold, and each new session scanned up to 40 sessions through OpenAI to learn its own open questions. The owner asked on Dec 15 for the staff rule to apply to owner questions and to employees chasing each other, so no run is spent when nothing has changed.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "business-auth-data-storage-sync"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Agents API async function tool result for a repeated prompt_user call, checked 2026-12-15",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/functions.md",
+          "result": "Rejected: a result submitted after the turn ends starts a new turn (docs/owner-requests.md, verified 11 Dec), which is the run this change avoids. A held question gets no result."
+        },
+        {
+          "name": "OpenAI Agents API webhooks agent.session.action_required and agent.session.idle, checked 2026-12-15",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/webhooks.md",
+          "result": "Used on the existing action-required and idle handlers. Read native saved items with ascending pagination after the last committed cursor, then revalidate the session before recording under the existing employee mutation lock. Native IDs are opaque, so compare the starting cursor for equality and retry stale reads. The current session is rechecked for newly discovered catalog calls; known calls require no extra provider read."
+        },
+        {
+          "name": "Existing aicafe_workforce.widget_interactions question records (#143), work_requests receipts and staff_messages",
+          "reference": "https://www.postgresql.org/docs/current/functions-json.html",
+          "result": "Used: shared state and checkpoint stay in existing widget_interactions, work_requests and staff_messages; no migration, new table, route, queue, poller, or inference call. The existing account question admission lock now also orders archive/delete cleanup and settlement."
+        },
+        {
+          "name": "OpenAI Agents API saved events and items, checked 2026-12-15",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/events",
+          "result": "Used: saved items are native history. Advance their native pagination checkpoint atomically with question records; late function outputs close existing questions without submitting a tool result. Idle denotes readiness, not turn success. No parallel conversation history store."
+        },
+        {
+          "name": "Native AgentSessionItem status and existing owner-request predicate, checked 2026-12-15",
+          "reference": "https://developers.openai.com/api/reference/typescript/resources/beta/subresources/agents/subresources/sessions/subresources/items/methods/list",
+          "result": "The provider exposes completed, in_progress, failed and incomplete call status. Idle readiness does not prove success. Saved history admits only completed prompt_user calls, matching isOwnerRequest. A mutable in-progress item stays beyond the committed cursor until a later delivery sees it settle. Existing owner follow-up and reminder semantics use the strict earlier-than-settlement cutoff by normalized question identity; shared waits now apply that same cutoff, with account/employee isolation."
+        }
+      ],
+      "ownership": "Existing question admission uses normalized questionKey from #143, business/owner/employee scope and the existing per-owner lock, not employee-wide blanket suppression. Archive/delete cleanup uses that lock; native webhook history is read outside the employee mutation lock, then verified and committed through the existing mutation/authority boundary. Presentation only filters held duplicates. Native OpenAI remains the conversation and result authority.",
+      "replacementImpact": "Retires openOwnerQuestions and emptyOwnerQuestionCheck (up to 40 OpenAI sessions per new session) for existing account records. Native idle/history and required-action reconciliation reuse one checkpoint per session; no history rescan on normal cursor advancement. A delayed reader cannot regress the checkpoint; fresh native session readback fences archive/delete. Catalog validates new sessions only on first record admission. Identical normalized questions can be held without a model call, while different questions remain available. Paraphrases are not deterministically equivalent; working context discourages repeated wording changes. Held duplicates are not independent waits. Existing reply_check refusal and independent scheduled_work stay intact.",
+      "authorization": "The owner's Dec 15 request: build the staff \"nothing has changed\" rule for owner questions and colleague chasing, test it, and keep app reminders without AI.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Regression coverage added (final execution pending): same normalized question held, distinct permit decision from the same employee visible, catalog-first and webhook-first recording, chat exemption, archive cleanup, 12-hour expiry, owner/staff response, owner isolation, colleague hold, native result late after prior checkpoint, overlapping readers with opaque cursor equality and stale webhook retry, archive during history collection, rejected stale catalog admission, and no additional model input in the fixture. Exact architecture inventory for code/test head 7151a9f was emitted by Actions deterministic job 152779440849; this ledger records those actual hashes. That run stopped at the previously stale ledger, before test execution; require exact final-head CI. Follow-up 7ada82d adds native incomplete-call exclusion, same-ID completion after an in-progress snapshot, and the exact A/unrelated answer/new A/answer A regression; older copies disappear from shared waits and a later ask remains available. CI job 152786456490 emitted the exact replacement hashes before stopping at the previously stale ledger; tests on this revision are still pending. Prior ledger head 76f1fb2 passed deterministic CI job 152780941679. Head d9c1dfe passed 42 files/354 tests and exact architecture verification (job 152787811173). Follow-up a4a835a excludes removed employees through the existing employees lifecycle state, leaving original question rows intact for reminder and settlement history; regression proves another employee remains waiting while removed employee disappears. Exact replacement inventory emitted by job 152791014168; final-head tests remain to run."
+        },
+        {
+          "path": "src/presentation/workspace-data.test.ts",
+          "observation": "A held question is never shown or reminded."
+        },
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Working context states what the team is waiting on, asked by whom, and that the answer returns on its own; staff texts' words stay with the general manager."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/owner-requests.md",
+          "before": "c723d4780a499bdb8e265aab264b1a2e2685263eea07b479665fc3ce225a9cf4",
+          "after": "fa4e77a513f5b7fd7711d5be5bce06a5dc1f4bb0308217576a0d467a1055ba84"
+        },
+        {
+          "id": "artifact:docs/owner-requests.md",
+          "before": "c723d4780a499bdb8e265aab264b1a2e2685263eea07b479665fc3ce225a9cf4",
+          "after": "fa4e77a513f5b7fd7711d5be5bce06a5dc1f4bb0308217576a0d467a1055ba84"
+        },
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "43cdcb02b9804c2518524cd2c7f4d6f3eda64250f8e46ce8a799f6f8ff763691",
+          "after": "7b9cd4ff011943e344f2c1eca6998672977dc42d39e3b92b985a35b92f5f58d2"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "480bb6801afe08f3898c52be4614376f0528bc64f2c3fb5e5bb6e1228c39f5fc",
+          "after": "bff46fe2c8c223a7e3595611ca032b2cd2437e2e8f2a0c2955a5942c63baa2a9"
+        },
+        {
+          "id": "artifact:src/application/conversation-contract.ts",
+          "before": "66378b2d83f09b946d3f2ea953ccec4a1c08974f4527ecf4c003602b2e58d8b9",
+          "after": "78bc6c28dbdee4e701d05347853e7edcc764d393908989f277bbad42b4d6a5e4"
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "e47fae841fb5192a61467145a231545fd3734ec5f3d5e77de2c58a9800e87ff1",
+          "after": "82c19fc7f3c7bf279926625d983799e80769edbeecd67c4b85f9b3163b8bfb03"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "b76165894dfd845a7164afbbacece9d00beecd4dfaa6c2f88298a337e54e784a",
+          "after": "880e33276e7e08143a2a74615437f3a9cfcb97a7496d3456cb127c54948e800c"
+        },
+        {
+          "id": "artifact:src/application/managed-lifecycle.ts",
+          "before": "e1487dce91a43a0bf3f1df1ed9dc7340e2f8c62553f19471d5022cb71af3668d",
+          "after": "73f7f2a2d266cc3dd2f55fde3536556b58804fdb57c99871ca66ca77072bfb19"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "9733146bc66c597bb24ffafb01edd778a6930c9b6f490e16fba8538a07677c85",
+          "after": "b7956f0870b5d531be7cbe8a9651e690a31237b11bd35adc2c841a976cc7eb39"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "67522cb7fd3c63ee00a4258921b3ee8e48547377932479bf224b8a1763e5d074",
+          "after": "84fa5a205a32710f7cd6ea7a9bc2b21e7d0043e30587b84d06395dfaeae063b5"
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "807950676f3d072932c6c4f76856230ff18b914c6ebeb68a5fd78a93ac945b8e",
+          "after": "fb17ed4dc4ef204f2d0cc6aee34298b670b0eac48c73bb28ef4542973c059620"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "98dca8fc5f490b8b621752a0f138deec03351ec3bd2272fd2e63a4560c9a18eb",
+          "after": "e8d072779ca89e486a5e6ff5175de2c491a0e8c2fa30a7dfaf02dda5bc37804c"
+        },
+        {
+          "id": "artifact:src/presentation/conversation-runtime.tsx",
+          "before": "3804a88b3c869c178b59829c6b1f3137739e510146bcc0a2cac8fe85ea95088b",
+          "after": "bb9c2a3e3c4d593730817158d9157115a5ef0020ff5a5a553d4eee7ab2325678"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "e463454162c13dd75e6131a2a269626a558f1293ae85d1f4d03fda7abcaac65c",
+          "after": "79d050bb78979ca8b0fba32ab4fdc2fbd82bebbdaba037414727977f0c9e72f8"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "f440d9e4fe2576a623bb9f15dcc31e7fe78102a718f94c010da33c915f95b2ad",
+          "after": "4b88c11572ea91e3054f4b1cb2293fa019f33282c67a64b80acbb88861100e8f"
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.test.ts",
+          "before": "b8a5116408e9cc8b39e86435cf9f2c3f9216857260b7d3397996f99679871115",
+          "after": "ce8b0b67a32502496b2e90d7fd97a500e06152380cb9e9813f0a4dcab4f2dfd8"
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.tsx",
+          "before": "cb62f4cd1483d3b304ac0ed7cd80883771cd32d179d2ed75691b0ea6ec370734",
+          "after": "68c673f3a83a0b489ed82049305374d9114d3c35a2c5247d3a428413800fbb22"
+        },
+        {
+          "id": "cross-block-use:application->src/business/workforce-store.ts",
+          "before": "b912f091796696e979781314391b1528f11b7585790a7aa4d476a2ba9faba346",
+          "after": "2b24f1f4293bd59a1d4a96b2c0c861e44945fd96e1f342893e498f78321caf4d"
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "f6a64b8ad87d9ed0a346ad3d2cd176d51ddc0d572ccae3326df81a054e8b1a20",
+          "after": "eb7cd7f34f3518b9323cd705b0acc614bdabbb1bf2efa8924afb02e209d2519b"
+        },
+        {
+          "id": "public-interface:src/application/conversation-contract.ts",
+          "before": "49a712cbd4366badf413365d740187297257eee3d031074d50911e164afc70b6",
+          "after": "57edf0d2e75b023cf36a0e1745e56a44d3f9c741ea5060de2d89c90dd367925f"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "b1aa28c6447358333811fd47910b8ff8b202f5c03c7cad7487770c97729de359",
+          "after": "0f996ff9190e4745e5c83372d6a1fb3c54c8981c238ce102620c41beaa85350e"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "71b61bc2d442a3cbbf78989b4458d78fb5434c63d8286b90fdd91c66dee61746",
+          "after": "25482024df47b551cbb6ae39757c5842c89924ef188c59fd3521c6aeb24a12f1"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "760d3509016dbd04318fa970b8f8c73a50c0f5c3897e012eae68f73a133ec2a3",
+          "after": "ecff47ef9e5ed05f5c46b315ad9f268421e1d141db26ec94cdbda0d418b61939"
+        }
+      ]
     }
   ]
 }

@@ -16,8 +16,8 @@ An owner request is **open** from the moment the employee asks until one of thes
 Rule 2 applies to owner chats only. A standing-work thread also receives routine runs as session input, which
 cannot be told apart from an owner message, so a request raised there closes only with its own answer.
 
-Every new session starts with the employee's still-open requests in its working context (loaded the same way Home
-reads them), so a fresh run knows what it already asked and that each answer returns on its own.
+Every new session starts with the team's open questions in its working context (from the existing account records),
+so a fresh run knows what is already waiting and that each answer returns on its own.
 
 ## Following up without AI
 
@@ -33,15 +33,45 @@ laptop show the same cards, reminders and answers.
 | Scrap | 12 hours after it was first asked, an unanswered question leaves "Needs you". Its card stays in its chat. Nothing is sent to the employee. |
 | Settled | When the owner answers or dismisses a question, on Home or in its chat, the server records it on the account: copies asked before then no longer wait, on every device. The same question asked later is a new ask. |
 
-When it was asked is recorded by the server the first time the owner's catalog lists the open question, and never
-moved; conversation activity never dates it. Until a time is recorded a question is shown but not reminded or
+When it was asked is recorded by the server when the session settles (the `agent.session.idle` webhook reads
+its saved history through native pagination, starting after the last committed native item (kept with the
+conversation's interaction records). Overlapping readers compare their starting cursor inside the existing mutation
+lock and commit question records and cursor together; a stale reader retries. Late results close known questions.
+Archived or deleted sessions are rechecked at admission and cannot recreate waits. Only completed native question calls
+are recorded; an in-progress item stays beyond the checkpoint until it settles. In the owner's own chat, questions
+before their latest message are excluded, since an async `prompt_user` call is not held as a required action), or when the session reports a pending call
+(`agent.session.action_required`), or else the first time the owner's catalog lists the
+open question, whichever comes first, through the same hold decision below, and never moved; conversation activity never dates it. Until a time is recorded a question is shown but not reminded or
 scrapped. Records of questions no longer open are kept two days for the views and removed after a week. Deleting a
 conversation removes its records, except a question's record that settled it or claimed a reminder: until it expires
 it keeps the question's other copies from coming back or being reminded twice. A question
-the employee rewords is a different question; telling rewordings apart would need a model.
+the employee rewords is a different question; telling rewordings apart would need a model. Shared waits use the same
+per-question settlement cutoff as the owner cards: older copies stop waiting, but genuinely new asks remain eligible.
 
 Staff texts already have their follow-up rule in `message_coworker` (#119): while the general manager's last text is
 unanswered and nothing new has reached her, a new one is held, with no delivery and no model run, for 12 hours.
+
+### Nothing has changed: one shared state for the whole team
+
+The goal is that no employee spends a run asking or chasing what is already waiting on a person. On 14 Dec, one milk
+problem only a person could settle produced 25 owner questions in new words from Luna, Maya and Olivia, 62 colleague
+"any update?" messages and about 50 runs between 3 a.m. and 7:17 a.m., with nothing new in any of them. The same check
+that holds a staff text holds all of it, from one shared record of what the team is waiting on (`peopleWaits`: the
+owner's open questions on the account, the staff texts with no reply, and when a person last answered anything):
+
+| What an employee does | While nothing has changed |
+| --- | --- |
+| Asks the owner (`prompt_user`) outside the owner's own chat | Held when the same employee already waits on the same normalized question asked within 12 hours, and the owner has answered nothing since. Different questions, even from the same employee, remain visible. A paraphrase cannot reliably be classified as a duplicate without additional reasoning; working context names what the team is waiting on so employees can avoid reasking in new words. The held question is recorded but never shown or reminded, and nothing is sent back for it, so no model runs; the open question's answer reaches the employee who asked it. Once the owner answers anything, the next question is shown. A question in the owner's own chat is never held. |
+| Messages a colleague (`message_coworker`) | When both of them wait on a person (a visible owner question, or, for the general manager, a staff text; a held duplicate is not an independent wait), each may write the other once; until a person answers, a further message is held before it wakes anyone, whatever it claims, `newInformation` included. A colleague who is not waiting on anyone can still pass on real work. |
+| Schedules its own follow-up (`manage_routine`) | A timer only to check for the answer (`purpose: reply_check`) is answered `not_scheduled`, because the answer resumes it on its own; its working context says so. Independent work with a real deadline (`scheduled_work`) is still scheduled: the application does not second-guess it. |
+| Starts a new session | Its working context lists what the team is waiting on from the owner and staff (the general manager alone sees staff texts' words), read from the account in one query, so it neither asks nor chases them. This replaces the earlier scan of up to 40 recent sessions through OpenAI. |
+
+The app, not an employee, then follows up: the owner's in-app reminders above, every 3 hours for 12 hours.
+
+A held question is not shown as waiting in its own thread either, and an answer to it is refused, since that answer
+would start the run the hold avoids. A question in the owner's own chat is part of a live conversation, not something
+the team waits on: it never holds another question and never counts as a wait. A question whose conversation the owner
+archives is recorded as settled, so it stops holding the team's next question.
 
 Nothing else closes it. The employee finishing its reply, the turn ending, the owner closing the chat or app,
 a colleague's message and a scheduled wake-up all leave it open. This is how Grok and other assistants behave:

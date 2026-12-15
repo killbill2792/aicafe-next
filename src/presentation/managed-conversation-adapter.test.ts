@@ -134,6 +134,9 @@ it("shows native commentary as text and an accepted answer on its prompt until s
   expect((waiting.content[0] as { approval?: object }).approval).not.toHaveProperty("approved");
   expect(waiting.content[0]).not.toHaveProperty("providerExecuted");
   expect(waiting.content[0]).not.toHaveProperty("result");
+  // A held question (the team already asked the owner) is never shown as waiting in its thread, so it can't be answered.
+  const [held] = toAssistantMessages({ ...initial, items: [prompt] }, {}, {}, [], null, undefined, new Set(["call_1"]));
+  expect(held.content).toMatchObject([{ toolCallId: "call_1", approval: { id: "prompt:call_1", resolution: "expired" } }]);
   // The owner's answer reads back as the request's receipt, from the local record and then from saved history.
   const answer = promptResult(questions, true, { count: { optionIds: ["sheet"] } });
   expect(answer).toEqual({ answers: { count: { question: "Where is the oat milk count kept?", optionIds: ["sheet"], chosen: ["Google Sheet"] } } });

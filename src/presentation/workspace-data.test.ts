@@ -475,6 +475,10 @@ it("shows a question asked again by later runs once, reminds every 3 hours and s
   const local = { [questionKey("luna", ask("x", "Second opener").arguments)]: now };
   expect(deriveDecisions(state(records), new Set(), local, now).actionable.map(p => p.conversationId)).toEqual(["other"]);
   expect(questionKey("luna", { title: "Second opener!" })).toBe(questionKey("luna", { title: "second   opener" }));
+  // A question the account held (asked again, in other words, while the team already waited on the owner) is never
+  // shown or reminded: only the question the team is waiting on is.
+  const held = records.map(r => r.callId === "c" ? { ...r, held: true } : r);
+  expect(deriveDecisions(state(held), new Set(), {}, now).actionable.map(p => p.conversationId)).toEqual(["new"]);
 });
 
 it("keeps different decisions apart and takes when a question was asked from the account, never from activity", () => {
