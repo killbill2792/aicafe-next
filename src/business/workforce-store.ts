@@ -308,18 +308,19 @@ export class WorkforceStore {
          select w.employee_id, substr(w.tool_call_id,10) as call_id, (w.interaction#>>'{payload,askedAt}')::float8 as asked
          from aicafe_workforce.widget_interactions w, answered
          where w.business_id=$1 and w.owner_id=$2 and w.tool_call_id like 'question:%' and w.tool_call_id <> 'question:'||$4
-           and w.interaction#>>'{payload,settledAt}' is null and w.interaction#>'{payload,held}' is null
+           and w.interaction#>>'{payload,settledAt}' is null and w.interaction#>'{payload,held}' is null and w.interaction#>'{payload,chat}' is null
            and (w.interaction#>>'{payload,askedAt}')::float8 >= $3::float8 - $5::float8
            and (w.interaction#>>'{payload,askedAt}')::float8 > answered.at
          order by asked limit 1`, [owner.businessId, owner.userId, now, q.callId, heldWindowMs]);
       const inserted = await connection.query(
         `insert into aicafe_workforce.widget_interactions(business_id,owner_id,employee_id,session_id,tool_call_id,interaction)
          select $1,$2,e.id,$4,'question:'||$5,jsonb_build_object('type','action','occurredAt',$8::bigint,'payload',
-           jsonb_strip_nulls(jsonb_build_object('type','question','key',$6::text,'askedAt',$8::bigint,'reminders',0,'title',$7::text,'held',$9::jsonb)))
+           jsonb_strip_nulls(jsonb_build_object('type','question','key',$6::text,'askedAt',$8::bigint,'reminders',0,'title',$7::text,'held',$9::jsonb,'chat',$10::jsonb)))
          from aicafe_workforce.employees e where e.business_id=$1 and e.id=$3
          on conflict(business_id,owner_id,employee_id,session_id,tool_call_id) do nothing`,
         [owner.businessId, owner.userId, q.employeeId, q.sessionId, q.callId, q.key, q.title.slice(0, 300), now,
-          open ? JSON.stringify({ callId: open.call_id, employeeId: open.employee_id, askedAt: Number(open.asked) }) : null]);
+          open ? JSON.stringify({ callId: open.call_id, employeeId: open.employee_id, askedAt: Number(open.asked) }) : null,
+          q.ownerPresent ? "true" : null]);
       if (inserted.rowCount === 1) recorded.push({ employeeId: q.employeeId, sessionId: q.sessionId, callId: q.callId, held: !!open });
     }
     return recorded;
@@ -334,7 +335,8 @@ export class WorkforceStore {
       `select employee_id as "employeeId", substr(tool_call_id,10) as "callId", (interaction#>>'{payload,askedAt}')::float8 as "askedAt",
          interaction#>>'{payload,title}' as title, interaction#>'{payload,held}' is not null as held
        from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and tool_call_id like 'question:%'
-         and interaction#>>'{payload,settledAt}' is null and (interaction#>>'{payload,askedAt}')::float8 >= $3::float8
+         and interaction#>>'{payload,settledAt}' is null and interaction#>'{payload,chat}' is null
+         and (interaction#>>'{payload,askedAt}')::float8 >= $3::float8
        order by 3`, [owner.businessId, owner.userId, since])).rows;
     const staff = (await connection.query<{ staffUserId: string; at: number; body: string }>(
       `select staff_user_id as "staffUserId", extract(epoch from created_at)*1000 as at, body from (
@@ -371,8 +373,8 @@ export class WorkforceStore {
       [owner.businessId, owner.userId, employeeId, sessionId, callId, key, now]);
   }
 
-  /** The owner closed a conversation's open questions without answering them (archived it, or wrote in their own chat
-   * past them, docs/owner-requests.md): they no longer wait, so they can't hold the team's next question. */
+  /** The owner archived a conversation, closing its open questions unanswered (docs/owner-requests.md): they no longer
+   * wait, so they can't hold the team's next question. */
   async closeSessionQuestions(owner: Owner, sessionId: string, now: number, connection: WorkforceConnection) {
     await connection.query(
       `update aicafe_workforce.widget_interactions set interaction=jsonb_set(interaction,'{payload,settledAt}',to_jsonb($4::bigint)),updated_at=now()

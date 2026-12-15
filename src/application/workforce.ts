@@ -79,7 +79,7 @@ export function workingContext<K extends ContextKnowledge>(notes: ContextNote[],
     asked.map(q => q.staffId
       ? q.text ? `- waiting for staff reply (${new Date(q.at * 1000).toISOString()}, staff ${q.staffId}): ${JSON.stringify(q.text)}`
         : `- the general manager is waiting for a staff reply (since ${new Date(q.at * 1000).toISOString()})`
-      : `- the team is waiting on the owner's answer to a question ${q.by ?? "you"} asked (${new Date(q.at * 1000).toISOString()}); nothing new has come from the owner since. The answer returns to the session that asked on its own and the app reminds the owner, so do not ask or chase it again: ${q.text}`),
+      : `- the team is waiting on the owner's answer to a question ${q.by ?? "you"} asked (${new Date(q.at * 1000).toISOString()}); nothing new has come from the owner since. The answer returns to the session that asked on its own and the app reminds the owner, so do not ask or chase it again, and a timer to check on it is a reply_check: ${q.text}`),
     [...notes].sort((a,b) => b.updated_at - a.updated_at)
       .map(note => `- your note ${note.path} (updated ${new Date(note.updated_at * 1000).toISOString()}): ${note.content.trim()}`),
     shared.map(entry => `- café knowledge: ${JSON.stringify(entry)}`),
@@ -2601,21 +2601,6 @@ export class Workforce {
           // ambiguous create of this very call must follow receipt recovery.
           const request: WorkRequest = {businessId:owner.businessId,kind:"routine",requesterId:owner.userId,id:requestId};
           const receipt = await this.store.workRequest(connection, request);
-          // The shared "has anything changed?" check: while this employee waits on a person, one follow-up per change.
-          // A further timer would only start another run that finds nothing new; the person's answer resumes it.
-          if (!receipt) {
-            const waiting = await this.transaction(read => this.sharedWait(read, owner, [employeeId]));
-            let recent: Automation | undefined;
-            if (waiting) for await (const candidate of this.agents.routines(employee.work_session_id)) {
-              if (candidate.type === "once" && candidate.metadata?.aicafe_managed_routine === "true"
-                && candidate.created_at >= Math.floor(waiting.since / 1000)) { recent = candidate; break; }
-            }
-            if (waiting && recent) {
-              console.info("follow-up held", { employee: employeeId, session: sessionId, since: new Date(waiting.since).toISOString() });
-              await send({ status: "not_scheduled", reason: `Nothing has changed since ${new Date(waiting.since).toISOString()}: you are waiting on ${waiting.what}, and no person has answered anything since. Your follow-up "${recent.name}" was already scheduled since then; the answer resumes you on its own, and the app reminds the owner and staff without you.` });
-              continue;
-            }
-          }
           // native_id is unique and belongs to the original create. Reuse never
           // dispatches a create. Bind this call to that automation in the reserved
           // digest before submitting its result, even if it is later paused or moved.
@@ -3231,12 +3216,6 @@ export class Workforce {
         title: questionTitle(call.arguments), ownerPresent: c.kind === "conversation" }] : []));
     // Under the owner-authority boundary: a membership revoked after the catalog's own check reads and writes nothing.
     return this.withOwnerRead(owner, connection => this.store.ownerQuestions(owner, open, Date.now(), connection));
-  }
-
-  /** The owner wrote in their own chat past its open questions, which closes them (docs/owner-requests.md). */
-  closeConversationQuestions(owner: Owner, employeeId: string, sessionId: string) {
-    return this.withEmployeeRead(owner, employeeId, (_employee, connection) =>
-      this.store.closeSessionQuestions(owner, sessionId, Date.now(), connection));
   }
 
   /** A held question is never answered: its answer would start the run the hold avoids. */

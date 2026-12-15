@@ -778,9 +778,6 @@ export async function managedConversationRequest(request: Request, path: string[
       const decoded = submittedInput.safeParse(await request.json().catch(() => null));
       if (!decoded.success) throw new AccessError(400, "Send a valid message.");
       await workforce.submitConversation(owner, employee.id, session.id, decoded.data.content, decoded.data.key, ...(decoded.data.documentTool ? [decoded.data.documentTool] as const : []));
-      // Writing in their own chat closes its open questions (openOwnerRequests); a missed record only lasts the 12-hour window.
-      if (session.metadata.kind === "conversation") await workforce.closeConversationQuestions(owner, employee.id, session.id).catch(error =>
-        console.warn("Owner question closure unrecorded", { error: error instanceof Error ? error.message : String(error) }));
       return new Response(null, { status: 202, headers: noCache });
     }
     throw new AccessError(404, "Conversation unavailable.");

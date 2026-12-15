@@ -56,14 +56,15 @@ owner's open questions on the account, the staff texts with no reply, and when a
 | --- | --- |
 | Asks the owner (`prompt_user`) outside the owner's own chat | Held when the team already waits on the owner's answer to another question asked within 12 hours, and the owner has answered nothing since. The held question is recorded but never shown or reminded, and nothing is sent back for it, so no model runs; the open question's answer reaches the employee who asked it. Once the owner answers anything, the next question is shown. A question in the owner's own chat is never held. |
 | Messages a colleague (`message_coworker`) | When both of them wait on a person (an owner question, held ones included, or, for the general manager, a staff text), each may write the other once; until a person answers, a further message is held before it wakes anyone, whatever it claims, `newInformation` included. A colleague who is not waiting on anyone can still pass on real work. |
-| Schedules its own follow-up (`manage_routine`) | While it waits on a person, one follow-up per change; another is answered `not_scheduled`, because the answer resumes it on its own. |
+| Schedules its own follow-up (`manage_routine`) | A timer only to check for the answer (`purpose: reply_check`) is answered `not_scheduled`, because the answer resumes it on its own; its working context says so. Independent work with a real deadline (`scheduled_work`) is still scheduled: the application does not second-guess it. |
 | Starts a new session | Its working context lists what the team is waiting on from the owner and staff (the general manager alone sees staff texts' words), read from the account in one query, so it neither asks nor chases them. This replaces the earlier scan of up to 40 recent sessions through OpenAI. |
 
 The app, not an employee, then follows up: the owner's in-app reminders above, every 3 hours for 12 hours.
 
 A held question is not shown as waiting in its own thread either, and an answer to it is refused, since that answer
-would start the run the hold avoids. A question the owner closes without answering (archiving its conversation, or
-writing past it in their own chat) is recorded as settled, so it stops holding the team's next question.
+would start the run the hold avoids. A question in the owner's own chat is part of a live conversation, not something
+the team waits on: it never holds another question and never counts as a wait. A question whose conversation the owner
+archives is recorded as settled, so it stops holding the team's next question.
 
 Nothing else closes it. The employee finishing its reply, the turn ending, the owner closing the chat or app,
 a colleague's message and a scheduled wake-up all leave it open. This is how Grok and other assistants behave:

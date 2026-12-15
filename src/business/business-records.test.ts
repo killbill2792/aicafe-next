@@ -2648,17 +2648,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(created).toHaveLength(2);
     expect(results.at(-1)).toMatchObject({type:"agent.session.input.tool_result",call_id:"one-time"});
     expect(created[1]).not.toHaveProperty("purpose");
-    // While the employee waits on the owner and nothing has changed, a further follow-up is not scheduled: it would
-    // only start another run that finds nothing new. The owner's answer lifts the hold.
-    const ask = (callId: string, now: number) => store.withConnection(c => store.transaction(c, () => store.recordAskedOwnerQuestions(owner,
-      [{ employeeId: id, sessionId: standing, callId, key: "milk", title: "Milk check before opening", ownerPresent: false }], now, c)));
-    await ask("milk-question", Date.now() - 60_000);
-    actions = [call("recheck",{...once,name:"Recheck milk",run_at:once.run_at+120,instructions:"Recheck the milk"})];
-    await workforce.reconcileRoutineAction(standing);
-    expect(created).toHaveLength(2);
-    expect(JSON.parse(results.at(-1).output)).toMatchObject({status:"not_scheduled",reason:expect.stringContaining("waiting on the owner's answer")});
-    await store.withConnection(c => store.transaction(c, () => store.settleOwnerQuestion(owner, id, standing, "milk-question", "milk", Date.now() + 1000, c)));
-    await admin.query("delete from aicafe_workforce.widget_interactions where tool_call_id='question:milk-question'");
     // The provider's report that a session needs a function result carries the questions just asked: the first is
     // recorded for the owner, a second asked while nothing has changed is held. Nothing is sent back for either.
     const prompt = (callId: string, title: string) => ({type:"function_call",name:"prompt_user",turn_id:"turn",call_id:callId,
@@ -3055,7 +3044,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await ask(maya, "s-maya", "q2", "Urgent: milk clearance and 07:00 online ordering", t0 + 4 * min)).toEqual([]);
     expect(await ask(luna, "chat", "q5", "Is the milk safe?", t0 + 5 * min, true)).toEqual([{ callId: "q5", held: false }]);
     const waits = await run(c => store.peopleWaits(account, Date.now(), c));
-    expect(waits.questions.map(q => [q.callId, q.held])).toEqual([["q1", false], ["q2", true], ["q3", true], ["q4", true], ["q5", false]]);
+    // The owner's own chat is a live conversation, not something the team waits on.
+    expect(waits.questions.map(q => [q.callId, q.held])).toEqual([["q1", false], ["q2", true], ["q3", true], ["q4", true]]);
     expect(waits.questions[0]).toMatchObject({ employeeId: luna, askedAt: t0, title: "Milk check before opening" });
     expect(waits.lastInput).toBe(base);
     // Home and reminders: the owner gets one card per waiting question, never the held copies.
@@ -3100,7 +3090,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect((await run(c => store.peopleWaits(owner, Date.now(), c))).questions.filter(q => q.callId.startsWith("q"))).toEqual([]);
   });
 
-  it("lets a question the owner closed without answering stop holding the team, and never accepts an answer to a held one", async () => {
+  it("never lets the owner's own chat or an archived conversation hold the team, and never accepts an answer to a held question", async () => {
     const [luna, maya, olivia] = [1, 2, 3].map(n => "57575757-3333-4333-8333-00000000000" + n);
     const account = { businessId, userId: randomUUID() };
     const run = <T,>(task: (connection: Parameters<Parameters<typeof store.withConnection>[0]>[0]) => Promise<T>) =>
@@ -3109,20 +3099,21 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       run(async c => (await store.recordAskedOwnerQuestions(account, [{ employeeId, sessionId, callId, key: callId, title: "Patio " + callId, ownerPresent }], at, c))
         .map(({ held }) => held));
     const t = Date.now() - 20 * 60_000, min = 60_000;
+    // A question in the owner's own chat is part of a live conversation: it neither holds nor counts as a wait.
     expect(await ask(luna, "chat", "c1", t, true)).toEqual([false]);
-    // Without the closure this repeat would be held behind c1.
-    expect(await ask(olivia, "s-olivia", "c0", t + min)).toEqual([true]);
-    // The owner writes past c1 in their own chat (or archives it): it closes, so it no longer holds the next question.
-    await run(c => store.closeSessionQuestions(account, "chat", t + 2 * min, c));
-    expect(await ask(maya, "s-maya", "c2", t + 3 * min)).toEqual([false]);
-    expect(await ask(olivia, "s-olivia", "c3", t + 4 * min)).toEqual([true]);
+    expect(await ask(maya, "s-maya", "c2", t + min)).toEqual([false]);
+    expect(await ask(olivia, "s-olivia", "c3", t + 2 * min)).toEqual([true]);
+    expect((await run(c => store.peopleWaits(account, Date.now(), c))).questions.map(q => q.callId)).toEqual(["c2", "c3"]);
     // The answer boundary refuses held questions only.
     expect(await run(c => store.ownerQuestionHeld(account, "s-olivia", "c3", c))).toBe(true);
     expect(await run(c => store.ownerQuestionHeld(account, "s-maya", "c2", c))).toBe(false);
     expect(await run(c => store.ownerQuestionHeld(owner, "s-olivia", "c3", c))).toBe(false);
+    // The owner archives Maya's conversation: its question closes, so it no longer holds the next one.
+    await run(c => store.closeSessionQuestions(account, "s-maya", t + 3 * min, c));
+    expect(await ask(olivia, "s-olivia-2", "c4", t + 4 * min)).toEqual([false]);
     const waits = await run(c => store.peopleWaits(account, Date.now(), c));
-    expect(waits.questions.map(q => q.callId)).toEqual(["c0", "c2", "c3"]);
-    expect(waits.lastInput).toBeGreaterThanOrEqual(t + 2 * min);
+    expect(waits.questions.map(q => q.callId)).toEqual(["c3", "c4"]);
+    expect(waits.lastInput).toBeGreaterThanOrEqual(t + 3 * min);
     await admin.query("delete from aicafe_workforce.widget_interactions where owner_id=$1", [account.userId]);
   });
 

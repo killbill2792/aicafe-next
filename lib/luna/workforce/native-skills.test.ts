@@ -140,7 +140,7 @@ it("auto-loads own notes and role-applicable café knowledge as the tool's own r
     [{ at: now / 1000 - 3600, text: "Find December actual costs: Where are the café's December costs kept?", by: "Leo" },
       { at: now / 1000 - 7200, staffId: "staff-1", text: "" }]);
   expect(waiting.split("\n").slice(1, 3)).toEqual([
-    "- the team is waiting on the owner's answer to a question Leo asked (2026-12-11T11:00:00.000Z); nothing new has come from the owner since. The answer returns to the session that asked on its own and the app reminds the owner, so do not ask or chase it again: Find December actual costs: Where are the café's December costs kept?",
+    "- the team is waiting on the owner's answer to a question Leo asked (2026-12-11T11:00:00.000Z); nothing new has come from the owner since. The answer returns to the session that asked on its own and the app reminds the owner, so do not ask or chase it again, and a timer to check on it is a reply_check: Find December actual costs: Where are the café's December costs kept?",
     "- the general manager is waiting for a staff reply (since 2026-12-11T10:00:00.000Z)"]);
   // An oversized first entry is skipped, not a reason to stop: later entries that fit still load.
   const packed = workingContext([{ path: "huge.md", content: "x".repeat(20_000), updated_at: now / 1000 }],
