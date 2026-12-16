@@ -22698,7 +22698,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "769866f19f9e67230aefa09ec1f5f96179d685dcbc47eb781188f94207e261b6",
-          "after": "3027776f66c06c5c4f0421479674ba26c9e64fab3ebe7e19cfaa7808add06a82"
+          "after": "d483f7891c4af2715eeec150565d286cdaa06c10700908dede3cface80b4985f"
         },
         {
           "id": "artifact:docs/chat-delivery-147.md",
@@ -22788,7 +22788,7 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "4b88c11572ea91e3054f4b1cb2293fa019f33282c67a64b80acbb88861100e8f",
-          "after": "945238fb7c926eb9f3dd1fa63726a716eee4594119e6e656f85c60b8ace693a4"
+          "after": "f00514bd33b75f36bf4aac07e93ae01bc8c8f69556cbbacc21becb5ed201d4c4"
         },
         {
           "id": "artifact:src/presentation/thread.tsx",

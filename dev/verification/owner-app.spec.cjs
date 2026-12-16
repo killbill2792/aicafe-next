@@ -1788,6 +1788,37 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
   await expect(nativeInput).toHaveCSS("border-top-width","0px");
   await expect(nativeInput).toHaveCSS("border-left-width","0px");
   await expect(page.locator('[data-slot="aui_composer-shell"]')).toHaveCSS("border-top-width","1px");
+  // Force a browser paint between the new session's authorized text preview
+  // and saved snapshot. They often arrive in the same network chunk locally.
+  await page.evaluate(() => {
+    const original = window.fetch.bind(window);
+    window.fetch = async (url, init) => {
+      const response = await original(url, init);
+      if (!String(url).endsWith("/events") || !response.body || window.splitPreview) return response;
+      let buffered = "";
+      const body = response.body.pipeThrough(new TextDecoderStream()).pipeThrough(new TransformStream({
+        async transform(chunk, controller) {
+          if (window.splitPreview) return controller.enqueue(chunk);
+          buffered += chunk;
+          while (buffered.includes("\n\n")) {
+            const end = buffered.indexOf("\n\n") + 2;
+            const event = buffered.slice(0, end);
+            buffered = buffered.slice(end);
+            controller.enqueue(event);
+            if (event.includes('"aicafe.session.preview"') && event.includes("UI latency first ")) {
+              window.splitPreview = true;
+              await new Promise(resolve => setTimeout(resolve, 400));
+              if (buffered) controller.enqueue(buffered);
+              buffered = "";
+              return;
+            }
+          }
+        },
+        flush(controller) { if (buffered) controller.enqueue(buffered); }
+      })).pipeThrough(new TextEncoderStream());
+      return new Response(body, response);
+    };
+  });
   const delayMs=2000;
   const measurements=[];
   const first="UI latency first "+Date.now(), second="UI latency follow-up "+Date.now();
@@ -1811,7 +1842,9 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
       const visible=el=>!!el&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=="hidden";
       function sample(){
         const elapsed=performance.now()-m.started;
-        const currentUser=[...document.querySelectorAll("[data-slot=aui_user-message-root]")].find(el=>visible(el)&&el.textContent.includes(prompt));
+        const copies=[...document.querySelectorAll("[data-slot=aui_user-message-root]")].filter(el=>visible(el)&&el.textContent.includes(prompt));
+        m.maxCopies=Math.max(m.maxCopies??0,copies.length);
+        const currentUser=copies[0];
         if(m.bubble===null&&currentUser){m.bubble=elapsed;user=currentUser;}
         if(user&&currentUser!==user)m.userReplaced=true;
         const currentRoot=document.querySelector(".thread-root"),currentViewport=document.querySelector("[data-slot=aui_thread-viewport]"),currentComposer=document.querySelector(".aui-composer-root textarea");
@@ -1866,6 +1899,7 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
     Object.assign(result,{genericSending:measured.genericSending,skeletonSeen:measured.skeletonSeen,rootReplaced:measured.rootReplaced,viewportReplaced:measured.viewportReplaced,composerReplaced:measured.composerReplaced,userReplaced:measured.userReplaced,scrollMin:measured.scrollMin,scrollMax:measured.scrollMax});
     console.log("AICAFE_CONTINUITY "+JSON.stringify(result));
     measurements.push(result);
+    expect(measured.maxCopies,phase+" visible copies of the sent message").toBe(1);
     expect(measured.started).toBeGreaterThan(0);
     expect(measured.bubble).not.toBeNull();
     expect(measured.bubble).toBeLessThan(measured.release);
@@ -1879,6 +1913,7 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
   }
 
   await roundTrip(first,firstReply,"**/api/workforce/*/conversations","new-thread");
+  expect(await page.evaluate(() => window.splitPreview), "First send exercised a separate text preview").toBe(true);
   await roundTrip(second,secondReply,"**/api/managed-conversations/*","existing-thread");
   await page.reload();
   for(const prompt of [first,second]) await expect(page.locator("[data-slot=aui_user-message-root]",{hasText:prompt})).toHaveCount(1,{timeout:30000});

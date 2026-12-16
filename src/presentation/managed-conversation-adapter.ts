@@ -807,6 +807,9 @@ export function useManagedConversation(
   const [outgoing, setOutgoing] = useState<{scope:string; id:string; content:ConversationInput["content"]; message:ThreadMessageLike; known:Set<string>} | null>(null);
   const [echoIds, setEchoIds] = useState<{scope:string; ids:Record<string,string>}>({scope, ids:{}});
   const pending = outgoing?.scope === scope ? outgoing : null;
+  // A fast first reply can preview the same owner input as the draft echo.
+  // Keep its mounted row until a saved snapshot can reconcile the native ID.
+  const displayed = pending ? history : visible.preview ?? history;
   const echoedId = pending ? matchingNativeInput(history, pending.known, pending.content) : undefined;
   const nativeUserArrived = echoedId !== undefined;
   const ids = echoIds.scope === scope ? echoIds.ids : emptyEchoIds;
@@ -831,13 +834,13 @@ export function useManagedConversation(
   const openingFrame = useRef<number | undefined>(undefined);
   useLayoutEffect(() => {
     const start = openingClock.current;
-    if (start === undefined || !(visible.preview ?? history).items.length || !active) return;
+    if (start === undefined || !displayed.items.length || !active) return;
     openingClock.current = undefined;
     openingMeasure("commit", start);
     openingFrame.current = requestAnimationFrame(() => {
       openingFrame.current = requestAnimationFrame(() => openingMeasure("frame", start));
     });
-  }, [active, key, visible.preview, history]);
+  }, [active, key, displayed]);
   const [restart, setRestart] = useState(0);
   const repair = useRef<PromiseWithResolvers<void> | undefined>(undefined);
   const refetch = () => {
@@ -1259,7 +1262,6 @@ export function useManagedConversation(
   // The native external store renders the host message array. Keep the local
   // row outside provider history, with the upstream optimistic metadata.
   const conversionCache = useMemo(() => unstable_createExternalMessageConversionCache(), [id]);
-  const displayed = visible.preview ?? history;
   const messages = useMemo(() => [...(id ? toAssistantMessages(displayed, answeredApprovals, answeredPrompts, visible.feedback, visible.widgetSnapshots ?? null, conversionCache, options.heldPrompts).map(message => {
       if (message.role !== "user" || !message.id) return message;
       const alias = message.id === echoedId ? pending?.id : ids[message.id];
@@ -1278,7 +1280,7 @@ export function useManagedConversation(
       });
     },
     messages,
-    isLoading: !!id && active && !visible.preview && !visible.seenSnapshot && !failure && !visible.reconnecting,
+    isLoading: !!id && active && !pending && !visible.preview && !visible.seenSnapshot && !failure && !visible.reconnecting,
     // ExternalStore owns the pending assistant placeholder and progress UI.
     // A dispatched POST is real pending delivery, not an accepted native turn.
     // Keep that placeholder until the native user input arrives, so a new
