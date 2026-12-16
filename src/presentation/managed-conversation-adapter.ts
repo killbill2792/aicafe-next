@@ -983,8 +983,9 @@ export function useManagedConversation(
     try {
       await prepare?.();
       await work();
-      // The owner may send while an earlier idle check is still in flight.
-      if (!prepare) reconcile.current?.();
+      // The prepared subscription can disconnect and park again while the
+      // POST is pending. Wake the current observer, never repeat the input.
+      reconcile.current?.();
       report(null);
     } catch (error) {
       if (prepare && !(error instanceof MessageNotSentError)) setRestart(value => value + 1);

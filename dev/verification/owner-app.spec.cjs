@@ -2323,3 +2323,45 @@ test("returns to saved conversations without idle streams or repeated full reads
   expect(probes).toBeGreaterThan(0);
   await expect(page.getByText("Reconnecting", { exact: true })).toHaveCount(0);
 });
+
+test("a successful send wakes a view that disconnected and parked during admission", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+  await expect(page.getByText("9–11 AM rush is covered")).toBeVisible();
+  // Interrupt only the real observation request. Keep the actual POST in
+  // flight until the next authorized read finishes with the old idle state.
+  await page.evaluate(() => {
+    const original = window.fetch.bind(window);
+    window.fetch = (url, init) => {
+      if (new Headers(init?.headers).get("X-AICafe-Stream") === "sending") {
+        const controller = new AbortController();
+        window.disconnectObserver = () => controller.abort();
+        return original(url, { ...init, signal: AbortSignal.any([controller.signal, init.signal]) });
+      }
+      return original(url, init);
+    };
+  });
+  let sends = 0;
+  page.on("request", r => {
+    if (r.method() === "POST" && /\/api\/managed-conversations\/[^/]+$/.test(r.url())) sends++;
+  });
+  const held = await holdNextRequest(page, "**/api/managed-conversations/*", r => r.method() === "POST");
+  const input = page.getByRole("textbox", { name: /Message Luna/ });
+  try {
+    await input.fill("UI latency follow-up interrupted admission");
+    await input.press("Enter");
+    await held.started;
+    const parked = page.waitForEvent("requestfinished", {
+      predicate: r => r.headers()["x-aicafe-stream"] === "active", timeout: 8000,
+    });
+    await page.evaluate(() => window.disconnectObserver());
+    await parked;
+  } finally {
+    held.release();
+    await held.unroute();
+  }
+  await expect(page.locator('[data-slot="aui_message-text"]', { hasText: "FollowupLatencyReply" }).last()).toBeVisible({ timeout: 8000 });
+  await expect(page.locator('[data-slot="aui_user-message-root"]', { hasText: "interrupted admission" })).toHaveCount(1);
+  expect(sends).toBe(1);
+});
