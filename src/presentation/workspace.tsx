@@ -14,7 +14,7 @@ import { Maximize2, Minimize2 } from "lucide-react";
 import { HostedComputerWorkspace, useDelegatedComputerView } from "./hosted-computer";
 import { RoutineDetail, Work } from "./work";
 import { Profile, Team, employeeActivity } from "./team";
-import { WorkspaceProvider, pendingTitle, questionReminders, useAccount, useWorkspace, type Account, type PendingItem } from "./workspace-data";
+import { WorkspaceProvider, dueReminders, type ReminderClaim, useAccount, useWorkspace, type Account, type PendingItem } from "./workspace-data";
 import { ThreadListPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { clearUnconfirmedConversationInputs, conversationEndpoint } from "./managed-conversation-adapter";
 import { ConversationRuntimeProvider, useConversationRuntime, useManagedConversationView } from "./conversation-runtime";
@@ -172,29 +172,29 @@ function ConversationList() {
 /** The app's own reminder for an unanswered owner question, shown as an in-app notification every 3 hours while the
  * app is open, with no model run. Each reminder is claimed on the owner's account, so it shows once across devices.
  * Answering it, or 12 hours passing, takes it off "Needs you" (docs/owner-requests.md). */
-function useQuestionReminders(pending: PendingItem[], employees: { id: string; name: string }[],
-  remind: (item: Extract<PendingItem, { kind: "prompt" }>, count: number) => Promise<boolean | undefined>, toast: Nav["toast"], go: Nav["go"]) {
+function useQuestionReminders(pending: PendingItem[], remind: (calls: ReminderClaim[]) => Promise<number | undefined>,
+  toast: Nav["toast"], go: Nav["go"]) {
   const [clock, setClock] = useState(() => Date.now());
   useEffect(() => { const tick = setInterval(() => setClock(Date.now()), 60_000); return () => clearInterval(tick); }, []);
-  const claiming = useRef(new Set<string>());
+  const attempted = useRef(0);
+  const confirmed = useRef(new Set<string>());
   useEffect(() => {
-    for (const item of pending) {
-      if (item.kind !== "prompt" || item.askedAt === undefined) continue;
-      const due = questionReminders(item.askedAt, clock);
-      const claim = item.conversationId + "\n" + item.call.call_id + "\n" + due;
-      if (!due || (item.reminded ?? 0) >= due || claiming.current.has(claim)) continue;
-      claiming.current.add(claim);
-      void remind(item, due).then(shown => {
-        // Not confirmed (offline, a failed request): let a later minute try again.
-        if (shown === undefined) claiming.current.delete(claim);
-        if (!shown) return;
-        const name = employees.find(e => e.id === item.employeeId)?.name ?? "Your employee";
-        toast(`Reminder: ${name} is still waiting for your answer: ${pendingTitle(item)}`,
-          { label: "Answer", run: () => go({ name: "thread", id: item.conversationId }) });
-      });
-      return; // One notice at a time; the next one shows on a later minute.
-    }
-  }, [pending, employees, remind, toast, go, clock]);
+    if (attempted.current === clock || document.visibilityState !== "visible") return;
+    const remaining = dueReminders(pending, clock).filter(q => !confirmed.current.has(JSON.stringify(q)));
+    // Rotate large sets so refused early claims cannot starve later requests.
+    const start = Math.floor(clock / 60_000) % Math.max(1, Math.ceil(remaining.length / 200)) * 200;
+    const batch = remaining.slice(start, start + 200);
+    if (!batch.length) return;
+    attempted.current = clock;
+    void remind(batch).then(count => {
+      if (count === undefined) return;
+      // A partial count cannot identify the accepted rows. Retry next minute.
+      // Atomic account claims protect the ones already shown on either device.
+      if (count === batch.length) for (const q of batch) confirmed.current.add(JSON.stringify(q));
+      if (count) toast(count === 1 ? "One question is waiting for your answer." : count + " questions are waiting for your answer.",
+        { label: "Review", run: () => go({ name: "home" }) });
+    });
+  }, [pending, remind, toast, go, clock]);
 }
 
 type ToastMessage = { id: number; text: string; action?: ToastAction };
@@ -257,7 +257,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
   const data = useWorkspace();
   const account = useAccount();
   const { view, go, panel, openPanel: setPanel, toast, family } = useNav();
-  useQuestionReminders(data.pending, data.employees, data.remind, toast, go);
+  useQuestionReminders(data.pending, data.remind, toast, go);
   const google = useExternalConnection("google", view.name === "connections");
   const instagram = useExternalConnection("instagram", view.name === "connections");
   // Keep the native Action alive when the settings dialog closes or reopens.

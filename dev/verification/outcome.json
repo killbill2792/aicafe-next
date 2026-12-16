@@ -1,6 +1,6 @@
 {
   "goal": "Make chat return and message delivery fast, eliminate unnecessary idle reads, and recover active work without losing or duplicating any reply or approval.",
-  "base": "3da9333f0ede1d57490715c27da468ef92884d4e",
+  "base": "a73334de95584f3134ebfb2d84561a854c23a3c1",
   "prior": "097abd9b920ef34cc11d6b7ee99f5aa7db776b40",
   "reason": "The original refresh kept independent employee work visible even without an owner send. An idle workspace still needs a way to discover changes.",
   "failure": "The desktop fixture kept an idle stream open and made 14 further full catalog reads over 245 seconds. A follow-up also resolved its session before native admission resolved it again.",

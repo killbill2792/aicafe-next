@@ -7,7 +7,7 @@ import { NavContext, type Nav } from "./ui";
 import { useWorkspace } from "./workspace-data";
 import type { Account } from "./workspace-data";
 
-type ChatMessage = { id: string; author: "staff" | "manager"; body: string; at: string };
+type ChatMessage = { id: string; awaiting?: boolean; author: "staff" | "manager"; body: string; at: string };
 type StaffChat = { name: string; messages: ChatMessage[] };
 
 const asThread = (message: ChatMessage): ThreadMessageLike => ({ id: message.id, role: message.author === "staff" ? "user" : "assistant",
@@ -18,6 +18,9 @@ const asThread = (message: ChatMessage): ThreadMessageLike => ({ id: message.id,
 export function StaffScreen({ account, initial }: { account: Account; initial: StaffChat }) {
   const [messages, setMessages] = useState(initial.messages);
   const [waiting, setWaiting] = useState<string | null>(null);
+  const open = messages.filter(m => m.awaiting);
+  const [replyTo, setReplyTo] = useState("");
+  const retry = useRef<{ id: string; text: string; replyTo?: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const live = useRef(true);
   const refresh = useCallback(async () => {
@@ -40,14 +43,24 @@ export function StaffScreen({ account, initial }: { account: Account; initial: S
   const onNew = async (message: AppendMessage) => {
     const text = message.content.flatMap(part => part.type === "text" ? [part.text] : []).join("\n").trim();
     if (!text) return;
-    const id = crypto.randomUUID();
+    if (replyTo && !open.some(m => m.id === replyTo)) {
+      setReplyTo("");
+      throw new MessageNotSentError("This request is already answered. Choose another request or send a new message.");
+    }
+    const target = replyTo || undefined;
+    if (retry.current?.text !== text || retry.current.replyTo !== target)
+      retry.current = { id: crypto.randomUUID(), text, replyTo: target };
+    const { id } = retry.current;
     setNotice(null);
     setMessages(current => [...current, { id, author: "staff", body: text, at: new Date().toISOString() }]);
-    const response = await account.fetch("/api/staff", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, text }) });
-    if (!response.ok) {
+    const response = await account.fetch("/api/staff", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(retry.current) }).catch(() => null);
+    if (!response?.ok) {
       setMessages(current => current.filter(item => item.id !== id));
       throw new MessageNotSentError("That message didn't send. Try again.");
     }
+    retry.current = null;
+    setReplyTo("");
+    void refresh();
     setWaiting(id);
   };
   const runtime = useExternalStoreRuntime({ messages, convertMessage: asThread, isRunning: !!waiting, onNew });
@@ -61,7 +74,15 @@ export function StaffScreen({ account, initial }: { account: Account; initial: S
           <header className="staff-head"><b>Luna · General Manager</b><button className="link" onClick={() => void account.signOut()}>Sign out</button></header>
           <Thread components={{ composerPlaceholder: "Message Luna", composerLabel: "Message Luna",
             WelcomeContent: <p className="staff-empty">Hi {initial.name}. Message Luna about shifts, stock or anything on the floor.</p>,
-            BeforeComposer: notice ? <p className="form-error" role="alert">{notice}</p> : undefined,
+            BeforeComposer: open.length || notice ? <>
+              {notice && <p className="form-error" role="alert">{notice}</p>}
+              {open.length > 0 && <label>Reply to
+                <select style={{ width: "100%", minHeight: 44 }} value={replyTo} onChange={event => setReplyTo(event.target.value)}>
+                  <option value="">New message</option>
+                  {open.map(m => <option key={m.id} value={m.id}>{new Date(m.at).toLocaleString()} · {m.body}</option>)}
+                </select>
+              </label>}
+            </> : undefined,
           }} />
         </main>
       </AssistantRuntimeProvider>

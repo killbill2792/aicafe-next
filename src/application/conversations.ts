@@ -671,6 +671,13 @@ export async function managedConversationRequest(request: Request, path: string[
       if (!page.success) throw new AccessError(400, "Invalid conversation page.");
       return json(await workforce.conversationPage(owner, page.data, request.signal));
     }
+    if (id === "question-reminders" && !operation && request.method === "POST") {
+      const batch = z.array(z.object({ employeeId: z.uuid(), sessionId: z.string().min(1).max(512),
+        callId: z.string().min(1).max(512), count: z.number().int().min(1).max(3) })).min(1).max(200)
+        .safeParse(await request.json().catch(() => null));
+      if (!batch.success) throw new AccessError(400, "Invalid reminder batch.");
+      return json({ claimed: await workforce.claimReminders(owner, batch.data) });
+    }
     if (!id) throw new AccessError(405, "Select a conversation.");
     if (operation === "thread") {
       if (request.method === "GET") return json(await workforce.conversationThread(owner, id, request.signal));

@@ -45,7 +45,7 @@ describe("staff chat", () => {
 
   it("sends a staff text to the general manager as the staff member", async () => {
     expect((await staffRequest(request("POST", "  The grinder is fixed  "))).status).toBe(202);
-    expect(workforce.messageFromStaff).toHaveBeenCalledWith(owner, { id: staffUser.id, name: "Sam" }, id, "The grinder is fixed");
+    expect(workforce.messageFromStaff).toHaveBeenCalledWith(owner, { id: staffUser.id, name: "Sam" }, id, "The grinder is fixed", undefined);
   });
 
   it("lets the owner read a staff member's chat, and only their own staff", async () => {

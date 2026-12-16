@@ -1,0 +1,90 @@
+import { expect, it, vi } from "vitest";
+import { generalManagerId, Workforce } from "./workforce";
+
+// Exercise the real admission paths on hosts without the PostgreSQL service.
+// The database tests separately exercise transactions, RLS and concurrent delivery.
+const owner = { businessId: "11111111-1111-4111-8111-111111111111", userId: "22222222-2222-4222-8222-222222222222" };
+const staff = { id: "33333333-3333-4333-8333-333333333333", name: "Opener" };
+const employee = { id: generalManagerId(owner), state: "active", autonomous: true,
+  row_version: "v1", agent_id: "manager", work_session_id: "standing", authorized_by: owner.userId };
+const schedule = { name: "Open", instructions: "Open shop", type: "once", run_at: 2000000000 };
+
+function fixture() {
+  const session = { id: "standing", status: "failed", agent: { id: employee.agent_id }, required_actions: [] as unknown[],
+    metadata: { kind: "work", requester: owner.userId, business_id: owner.businessId, employee_id: employee.id } };
+  const connection = {};
+  const locked = (_key: unknown, run: (c: object) => unknown) => run(connection);
+  const store = {
+    lock: locked, admitMessage: locked, transaction: locked, withConnection: (run: (c: object) => unknown) => run(connection),
+    employee: async () => employee, ownerOfNativeEmployee: async () => owner, ownerAuthorized: async () => true,
+    ownerAuthorizationVersion: async () => "owner-v1", workRequest: async () => undefined,
+    staffDelegate: vi.fn(async () => ({ business_id: owner.businessId, owner_id: owner.userId })),
+    pendingStaff: async () => [{ id: "older", employee_session_id: "first" }, { id: "newer", employee_session_id: "second" }],
+    addStaffMessage: vi.fn(async () => true), reserveColleagueMessage: vi.fn(async () => true),
+    reserveRequest: vi.fn(async () => true),
+    peopleWaits: async () => ({ staff: [{ at: Date.now(), staffUserId: staff.id }], questions: [] }),
+  };
+  const result = vi.fn();
+  const target = { type: "existing_session", session_id: session.id, instructions: schedule.instructions };
+  const routines = [{ ...schedule, target, status: "active", id: "deadline", metadata: { aicafe_managed_routine: "true" } }];
+  const agents = {
+    session: async () => session, routines: async function* () { yield* routines; },
+    submitToolResult: async (_id: string, call: { output: string }) => result(JSON.parse(call.output)),
+    resumeRoutine: vi.fn(), moveRoutine: vi.fn(), schedule: vi.fn(),
+  };
+  const workforce = new Workforce(agents as never, store as never, "fixture", undefined, true);
+  vi.spyOn(workforce, "reconcileColleagueMessages").mockResolvedValue(true);
+  const timer = async (purpose?: string) => {
+    session.status = "requires_action";
+    session.required_actions = [{ type: "function_call", name: "manage_routine", call_id: "call", turn_id: "turn",
+      arguments: JSON.stringify({ action: { operation: "create", schedule: { ...schedule, purpose } } }) }];
+    expect(await workforce.reconcileRoutineAction(session.id)).toBe(true);
+  };
+  return { workforce, session, store, routines, agents, timer, result };
+}
+
+it("keeps intentional pauses and budget limits untouched when a standing target fails", async () => {
+  const { workforce, session, routines, agents } = fixture();
+  routines.push({ ...routines[0], id: "paused", type: "periodic", status: "paused" });
+  for (const status of ["failed", "budget_reached", "requires_action"]) {
+    session.status = status;
+    expect(await workforce.renewStandingWork(session.id)).toBe(true);
+  }
+  expect(agents.resumeRoutine).not.toHaveBeenCalled();
+  expect(agents.moveRoutine).not.toHaveBeenCalled();
+});
+
+it("rejects an ambiguous timer and an explicit reply check while staff input is pending", async () => {
+  const { timer, result, agents, store } = fixture();
+  await timer();
+  await timer("reply_check");
+  expect(result.mock.calls.map(([output]) => output.status)).toEqual(["not_scheduled", "not_scheduled"]);
+  expect(store.reserveRequest).not.toHaveBeenCalled();
+  expect(agents.schedule).not.toHaveBeenCalled();
+});
+
+it("retains one native deadline while the same employee waits on staff", async () => {
+  const { timer, result, agents } = fixture();
+  await timer("scheduled_work");
+  expect(result).toHaveBeenCalledWith(expect.objectContaining({ status: "already_scheduled" }));
+  expect(agents.schedule).not.toHaveBeenCalled();
+});
+
+it("refuses revoked or stale staff replies before writing chat or reserving delivery", async () => {
+  const { workforce, store } = fixture();
+  await expect(workforce.messageFromStaff(owner, staff, "reply", "Five", "unknown")).rejects.toMatchObject({ status: 409 });
+  store.staffDelegate.mockResolvedValue({ business_id: "other", owner_id: owner.userId });
+  await expect(workforce.messageFromStaff(owner, staff, "reply", "Five", "older")).rejects.toMatchObject({ status: 404 });
+  expect(store.addStaffMessage).not.toHaveBeenCalled();
+  expect(store.reserveColleagueMessage).not.toHaveBeenCalled();
+});
+
+it("routes a late answer by request ID and keeps an unrelated staff message on standing work", async () => {
+  const { workforce, store } = fixture();
+  await workforce.messageFromStaff(owner, staff, "one", "Five", "older");
+  await workforce.messageFromStaff(owner, staff, "two", "Running late");
+  expect(store.reserveColleagueMessage).toHaveBeenNthCalledWith(1, expect.anything(),
+    expect.objectContaining({ targetSessionId: "first", input: expect.stringContaining("older") }), 0, "older");
+  expect(store.reserveColleagueMessage).toHaveBeenNthCalledWith(2, expect.anything(),
+    expect.objectContaining({ targetSessionId: "standing" }), 0, undefined);
+});
