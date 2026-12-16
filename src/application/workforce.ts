@@ -2497,6 +2497,7 @@ export class Workforce {
         this.agents.session(sessionId),
         this.externalConfigured ? this.externalBinding(owner) : undefined,
       ]);
+      if (current.id !== sessionId) throw missing();
       let session = current;
       this.verifyNativeSession(owner, employee, session);
       if (session.metadata.aicafe_google_initial === "pending") throw new AccessError(409, "The first message is awaiting confirmation. Retry the original request.");
@@ -3016,7 +3017,8 @@ export class Workforce {
   /** Lists the owner's conversations. `openRequests` reads each listed conversation's open owner requests
    * inside the same authority window: the final owner and employee version check runs after those reads. */
   async conversations(owner: Owner, signal?: AbortSignal,
-    openRequests?: (conversation: ConversationSummary) => Promise<OwnerPrompt[] | undefined>) {
+    openRequests?: (conversation: ConversationSummary) => Promise<OwnerPrompt[] | undefined>,
+    observeActivity?: (revision: string) => void) {
     const snapshot = await this.catalogSnapshot(owner);
     const { employees, pending } = snapshot;
     const indexed: AgentSession[] = [];
@@ -3065,6 +3067,13 @@ export class Workforce {
       }
       catalog.push(...sessions);
     }
+    // Compare the same authorized index before title and question enrichment.
+    // This is a change hint only. Whole-second activity cannot prove continuity.
+    const revision = observeActivity && this.digest(JSON.stringify([
+      owner.businessId, owner.userId, snapshot.ownerVersion,
+      employees.map(e => [e.id, e.row_version]), catalog,
+      indexed.map(s => [s.id, s.metadata.aicafe_archived]),
+    ]));
     if (openRequests) {
       // Bounded concurrency over native reads; no database lock is held meanwhile.
       const queue = catalog.filter(conversation => conversation.ownerActions && !conversation.ownerActions.requests);
@@ -3081,6 +3090,7 @@ export class Workforce {
       }));
     }
     await this.finishCatalog(owner, snapshot, [...observed]);
+    if (revision) observeActivity?.(revision);
     return catalog;
   }
 

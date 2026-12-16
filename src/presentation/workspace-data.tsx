@@ -145,6 +145,7 @@ export type Decisions = {
 export type RoutineView = { certainty: Certainty; routines: RoutineSummary[] };
 
 type State = {
+  activity?: string;
   loaded: boolean;
   failure: string | null;
   startupFailure: string | null;
@@ -485,7 +486,7 @@ export async function readWorkspace(
     if (!histories.catalogSuperseded()) onRoutines?.({ routines, routineGaps });
   });
   const [catalog] = await Promise.all([
-    request<{ conversations: ConversationSummary[]; questions: OwnerQuestionRecord[] }>(endpoints.conversations), schedules,
+    request<{ conversations: ConversationSummary[]; questions: OwnerQuestionRecord[]; activity?: string }>(endpoints.conversations), schedules,
   ]);
   // Only missing native actions or a locally invalidated conversation need saved evidence.
   const invalid = new Set(histories.superseded());
@@ -498,7 +499,7 @@ export async function readWorkspace(
   const current = histories.reconcileCatalog(started);
   return {
     business: workspace.business, employees: team.employees, conversations: catalog.conversations.map(c => histories.applyNativeStatus(c)), routines, routineGaps, historyGaps, superseded,
-    questions: catalog.questions ?? [],
+    activity: catalog.activity, questions: catalog.questions ?? [],
     catalog: current ? "confirmed" as const : "refreshing" as const,
   };
 }
@@ -575,6 +576,8 @@ function useWorkspaceState(account: Account) {
   }, [fetchAuthorized]);
 
   const startup = useRef<{ attempted: boolean; failure: string | null }>({ attempted: false, failure: null });
+  const [recheck, setRecheck] = useState(0);
+  const checked = useRef<{ revision: string; at: number } | undefined>(undefined);
   const loadOnce = useCallback(async () => {
     const started = histories.current.begin();
     let confirmedTeam: { employees: EmployeeSummary[] } | undefined;
@@ -598,9 +601,12 @@ function useWorkspaceState(account: Account) {
         setState(s => s.catalog === "unavailable" && !s.failure && !histories.current.catalogSuperseded()
           ? { ...s, ...snapshot } : s);
       });
+      checked.current = read.catalog === "confirmed" && read.activity && !read.routineGaps.length && !read.historyGaps.length
+        ? { revision: read.activity, at: Date.now() } : undefined;
       setState(s => ({ ...s, ...(read.catalog === "confirmed" ? read : { catalog: read.catalog, business: read.business }),
         routines: mergeRoutineSnapshot(s.routines, read), loaded: true, failure: null, startupFailure: startup.current.failure, histories: histories.current.snapshot() }));
     } catch (error) {
+      checked.current = undefined;
       // A provider catalog outage must not hide the independently persisted employee list.
       // The already confirmed employee read does not need repeating just
       // because the independent conversation catalog failed.
@@ -623,11 +629,42 @@ function useWorkspaceState(account: Account) {
 
   useEffect(() => {
     void load();
-    const timer = setInterval(() => { if (document.visibilityState === "visible") void load(); }, 20_000);
+    // Native listing changes are hints. Same-second edits, routine settings
+    // and account records may not move last_active_at. Reconcile periodically
+    // even when the index is quiet, and immediately after a visibility gap.
+    const controller = new AbortController();
+    let probing = false;
+    const probe = async () => {
+      if (probing || document.visibilityState !== "visible") return;
+      const previous = checked.current;
+      probing = true;
+      try {
+        if (previous && Date.now() - previous.at < 300_000) {
+          const result = await request<{ activity?: string }>(endpoints.conversations + "?activity", { signal: controller.signal });
+          if (result.activity === previous.revision || checked.current !== previous) return;
+        }
+        if (!controller.signal.aborted) {
+          setRecheck(value => value + 1);
+          await load();
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setRecheck(value => value + 1);
+          await load();
+        }
+      } finally { probing = false; }
+    };
+    const timer = setInterval(probe, 20_000);
     const wake = () => { if (document.visibilityState === "visible") void load(); };
     document.addEventListener("visibilitychange", wake);
-    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", wake); };
-  }, [load]);
+    window.addEventListener("online", wake);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", wake);
+      window.removeEventListener("online", wake);
+    };
+  }, [load, request]);
 
   // Files uses the same history cache. Leaving the employee stops both in-flight
   // requests and later batches. Document gaps never invalidate known owner actions.
@@ -856,7 +893,7 @@ function useWorkspaceState(account: Account) {
   // Routines and gaps are exposed only with their certainty, so no surface can mistake unknown for empty.
   const { routines: _routines, historyGaps: _historyGaps, superseded: _superseded, routineGaps: _routineGaps, ...visible } = state;
   return {
-    ...visible, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, observeNativeHistory, releaseNativeHistory, respond, remind, startConversation, employeeMood,
+    ...visible, recheck, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, observeNativeHistory, releaseNativeHistory, respond, remind, startConversation, employeeMood,
     setFilesEmployee,
     loadingFiles: (id: string) => !state.failure && (state.catalog !== "confirmed"
       || filesRead?.employeeId !== id || filesRead.list !== state.conversations),

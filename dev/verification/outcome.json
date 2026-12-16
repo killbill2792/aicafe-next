@@ -1,18 +1,62 @@
 {
-  "goal": "Make the coding agent responsible for finding every affected workflow, understanding prior decisions, fixing consistently and proving business improvement.",
-  "base": "bfb9f305e281d36e9c354b53de0c3ba95595257c",
-  "prior": "6b2e8018d126eafe581ad18cb66a9e99807f0af3",
-  "reason": "Architecture replay already catches missed infrastructure choices from PRs 6 and 9. Its coverage ends at architecture boundaries.",
-  "failure": "All eleven checks on PR 144 passed without testing the ordinary wording and reminder age findings in PR 142.",
-  "preserve": "Keep separate owner decisions, genuine deadlines, existing Vitest and browser coverage, and the native agent runtime.",
-  "retirement": "Extend the existing map, kit and raw test command. An edited checklist alone can no longer satisfy the development check.",
-  "measure": "Reject missing and stale evidence, distinguish failed and unobserved historical cases, and require an independent receipt for the reviewed revision.",
-  "acceptance": "tooling",
+  "goal": "Make chat return and message delivery fast, eliminate unnecessary idle reads, and recover active work without losing or duplicating any reply or approval.",
+  "base": "3da9333f0ede1d57490715c27da468ef92884d4e",
+  "prior": "097abd9b920ef34cc11d6b7ee99f5aa7db776b40",
+  "reason": "The original refresh kept independent employee work visible even without an owner send. An idle workspace still needs a way to discover changes.",
+  "failure": "The desktop fixture kept an idle stream open and made 14 further full catalog reads over 245 seconds. A follow-up also resolved its session before native admission resolved it again.",
+  "preserve": "Keep native ownership, final grant checks, per-call actions, explicit retries with original receipts, background work and continuous observation for legacy consumers.",
+  "retirement": "Replace unconditional visible workspace reloads with authorized index comparisons and reconcile gaps. End settled chat tails explicitly. Keep saved snapshots for uncertain continuity.",
+  "measure": "Count full reads, probes, open streams and sends in the owner fixture. Record first visible messages and local feedback separately from server admission and answer execution. Compare live workloads only after release.",
+  "acceptance": "production",
   "journeys": {
+    "primary": {
+      "expected": "An activity check neither reads item histories nor invokes question settlement. A real catalog read still verifies saved evidence.",
+      "negative": "src/application/conversations.test.ts::checks for catalog activity without scanning saved items or settling questions",
+      "positive": "src/application/conversations.test.ts::reuses only settled empty owner readings, with scoped encryption and fresh authority"
+    },
+    "conversation": {
+      "expected": "A follow-up carries the original receipt into one admission. An explicit retry retains that identity.",
+      "negative": "src/application/conversations.test.ts::routes a follow-up to native admission once with the original receipt",
+      "positive": "src/presentation/managed-conversation-adapter.test.ts::reuses the native input key when retrying an ambiguous send after reload"
+    },
+    "owner": {
+      "expected": "Only the matching native result settles an owner action. Another device cannot claim its reminder twice.",
+      "negative": "src/presentation/workspace-data.test.ts::settles a decision only with its own native result",
+      "positive": "src/application/conversations.test.ts::claims an owner question's reminder once for the account on the same per-tool-call route"
+    },
+    "recovery": {
+      "expected": "Idle observation ends explicitly. A missing saved item during active recovery retains its compatible preview.",
+      "negative": "src/application/conversations.test.ts::closes a quiet native event stream before the Vercel invocation deadline",
+      "positive": "src/presentation/managed-conversation-adapter.test.ts::keeps an unpublished live item visible across recovery without inventing missing deltas"
+    },
+    "coworker": {
+      "expected": "A recovered conversation exposes only receipt-authorized coworker messages paired by native identity.",
+      "negative": "src/application/conversations.test.ts::attributes only exact delivered native colleague items and correlates replies",
+      "positive": "src/application/conversations.test.ts::preserves native child relationships and only the receipt-authorized coworker transcript"
+    },
+    "existing-records": {
+      "expected": "Older records with uncertain coverage still request saved history. Confirmed catalog actions avoid duplicate reads.",
+      "negative": "src/presentation/workspace-data.test.ts::reads saved history when the catalog could not bound a conversation's open requests",
+      "positive": "src/presentation/workspace-data.test.ts::uses native catalog actions without rereading history at the same timestamp and defers to an attached stream"
+    },
+    "routines": {
+      "expected": "Late catalog reads do not reverse a routine change, and failed routine reads stay visibly uncertain.",
+      "negative": "src/presentation/workspace-data.test.ts::does not replace a confirmed routine mutation with an older catalog read",
+      "positive": "src/presentation/workspace-data.test.ts::keeps the last confirmed history and routines, and says when they couldn't be read"
+    },
+    "meetings": {
+      "expected": "Existing clients without the active-stream header keep continuous observation and the original submission contract.",
+      "negative": "src/application/conversations.test.ts::closes a quiet native event stream before the Vercel invocation deadline",
+      "positive": "src/presentation/managed-conversation-adapter.test.ts::reuses the native input key when retrying an ambiguous send after reload"
+    },
     "verification": {
-      "expected": "A missing journey, absent test or unrelated revision fails. A complete pair of executed checks passes.",
+      "expected": "Witness the route regression through application tests and preserve the evidence gate for unrelated changes.",
       "negative": "dev/verification/outcomes.test.cjs::reject missing journeys, missing tests, stale evidence and unsupported exclusions",
       "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
-    }
+    },
+    "deadlines": { "unaffected": "The browser checks an index. No native scheduling, escalation deadlines or reminder clock changes." },
+    "knowledge": { "unaffected": "The new hint excludes knowledge payloads. Context assembly and learning restoration remain on the existing send path." },
+    "staff": { "unaffected": "No employee outreach, staff delivery, grants or staff message receipt semantics change." },
+    "zero-staff": { "unaffected": "Discovery uses the same authorized employee snapshot even when no staff are eligible. No staff selection or collection code changes." }
   }
 }

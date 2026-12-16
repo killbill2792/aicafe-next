@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { AccessError, type Workforce } from "./workforce";
+import { AccessError, Workforce } from "./workforce";
 import { authorized } from "./http";
 import { conversationHistory, openRequestsFromTail, projectColleagueMessages, managedConversationRequest } from "./conversations";
 
@@ -445,6 +445,23 @@ it("closes a quiet native event stream before the Vercel invocation deadline", a
     await vi.advanceTimersByTimeAsync(120_000);
     expect(await pending).toMatchObject({ done: true });
     expect(aborted).toBe(true);
+    const activeOnly = await managedConversationRequest(new Request("https://example.test/events", {
+      headers: { "X-AICafe-Stream": "active" },
+    }), [session.id, "events"]);
+    const quiet = activeOnly.body!.getReader();
+    expect(new TextDecoder().decode((await quiet.read()).value)).toContain("aicafe.session.snapshot");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(new TextDecoder().decode((await quiet.read()).value)).toContain("aicafe.stream.idle");
+    expect((await quiet.read()).done).toBe(true);
+    const sending = await managedConversationRequest(new Request("https://example.test/events", {
+      headers: { "X-AICafe-Stream": "sending" },
+    }), [session.id, "events"]);
+    const ready = sending.body!.getReader();
+    expect(new TextDecoder().decode((await ready.read()).value)).toContain("aicafe.stream.subscribed");
+    expect(new TextDecoder().decode((await ready.read()).value)).toContain("aicafe.session.snapshot");
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(new TextDecoder().decode((await ready.read()).value)).toContain("aicafe.stream.renew");
+    expect((await ready.read()).done).toBe(true);
     await reader.cancel();
   } finally { vi.useRealTimers(); }
 });
@@ -725,4 +742,64 @@ it("overlaps independent turn and artifact reads after loading the saved items",
   const history = await conversationHistory(workforce, "s");
   expect(order).toEqual(["items", "files", "turns", "end"]);
   expect(history.latestTurn?.id).toBe("root");
+});
+
+it("checks for catalog activity without scanning saved items or settling questions", async () => {
+  const owner = { businessId: "business", userId: "owner" };
+  const ownerQuestions = vi.fn();
+  const items = vi.fn();
+  const conversations = vi.fn(async (_owner, _signal, read, observe) => {
+    const entry = { id: "session", employee: { id: "employee" }, kind: "work", status: "idle" };
+    observe?.("revision");
+    if (read) await read(entry);
+    return [entry];
+  });
+  vi.mocked(authorized).mockResolvedValue({ owner, workforce: { conversations, ownerQuestions, agents: { items } } } as unknown as Awaited<ReturnType<typeof authorized>>);
+  const response = await managedConversationRequest(new Request("https://example.test/?activity"), []);
+  expect(await response.json()).toEqual({ activity: "revision" });
+  expect(items).not.toHaveBeenCalled();
+  expect(ownerQuestions).not.toHaveBeenCalled();
+});
+
+it("routes a follow-up to native admission once with the original receipt", async () => {
+  const owner = { businessId: "business", userId: "owner" };
+  const employee = "f39c6e40-4444-4abc-aabb-fb69d2c99999";
+  const conversation = vi.fn();
+  const submitConversation = vi.fn();
+  vi.mocked(authorized).mockResolvedValue({ owner, workforce: { conversation, submitConversation } } as unknown as Awaited<ReturnType<typeof authorized>>);
+  const content = [{ type: "input_text", text: "What changed?" }];
+  const response = await managedConversationRequest(new Request("https://example.test/session", {
+    method: "POST", headers: { "X-AICafe-Employee-Id": employee },
+    body: JSON.stringify({ key: "receipt", content }),
+  }), ["session"]);
+  expect(response.status).toBe(202);
+  expect(conversation).not.toHaveBeenCalled();
+  expect(submitConversation).toHaveBeenCalledExactlyOnceWith(owner, employee, "session", content, "receipt");
+});
+
+it("never treats an employee hint as authority to send to a different session", async () => {
+  const owner = { businessId: "business", userId: "owner" };
+  const employee = { id: "f39c6e40-4444-4abc-aabb-fb69d2c99999", state: "active", agent_id: "agent" };
+  const steer = vi.fn();
+  const session = vi.fn();
+  const workforce = new Workforce({ session, steer } as unknown as Workforce["agents"], {
+    withConnection: (run: (connection: object) => unknown) => run({}),
+    transaction: (_connection: object, run: () => unknown) => run(),
+    ownerAuthorizationVersion: async () => "version",
+    employee: async () => employee,
+  } as unknown as Workforce["store"], "fixture");
+  vi.mocked(authorized).mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof authorized>>);
+  const send = () => managedConversationRequest(new Request("https://example.test/session", {
+    method: "POST", headers: { "X-AICafe-Employee-Id": employee.id },
+    body: JSON.stringify({ key: "receipt", content: [{ type: "input_text", text: "What changed?" }] }),
+  }), ["session"]);
+  const metadata = { business_id: owner.businessId, employee_id: employee.id, kind: "conversation" };
+  for (const change of [{ id: "different" }, { agent: { id: "different" } },
+    { metadata: { ...metadata, employee_id: "other" } }, { metadata: { ...metadata, business_id: "other" } }]) {
+    session.mockResolvedValueOnce({ id: "session", agent: { id: "agent" }, metadata, ...change });
+    expect((await send()).status).toBe(404);
+  }
+  employee.state = "paused";
+  expect((await send()).status).toBe(409);
+  expect(steer).not.toHaveBeenCalled();
 });

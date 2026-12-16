@@ -673,6 +673,8 @@ export function conversationInput(message: Pick<AppendMessage, "content" | "atta
 }
 
 export type ManagedConversationOptions = {
+  employeeId?: string;
+  recheck?: number;
   /** Only the selected native thread attaches a live stream. */
   active?: boolean;
   /** The conversation can't take input now (its employee is paused or not provisioned). */
@@ -731,6 +733,13 @@ export function useManagedConversation(
   const [adapters] = useState(composerAdapters);
   const feedbackWrites = useRef(new Map<string, Promise<void>>());
 
+  // An idle snapshot is usable, but has no live tail. Latch changes that
+  // race a snapshot so a late idle response cannot swallow a successful send.
+  const [restart, setRestart] = useState(0);
+  const beforeSend = useRef<(() => Promise<void>) | undefined>(undefined);
+  const reconcile = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => { reconcile.current?.(); }, [options.recheck]);
+
   const report = (message: string | null) =>
     setView((state) => state.id === key ? { ...state, failure: message } : state);
   useEffect(() => {
@@ -749,7 +758,10 @@ export function useManagedConversation(
     const update = (change: (state: ConversationView) => ConversationView) => {
       if (!signal.aborted) setView((state) => state.id === key ? change(state) : state);
     };
+    let subscribed: ((denied?: boolean) => void) | undefined;
     function showAccessFailure() {
+      subscribed?.(true);
+      subscribed = undefined;
       clearTimeout(outage); outage = undefined;
       if (!signal.aborted) {
         window.sessionStorage.removeItem(submissionStorageKey(endpoint));
@@ -771,24 +783,41 @@ export function useManagedConversation(
         failure: "This conversation is unavailable. Check your sign-in and workspace access.",
       }));
     }
+    let dirty = false;
+    let resume: (() => void) | undefined;
+    const refresh = () => {
+      dirty = true;
+      resume?.();
+    };
+    reconcile.current = refresh;
+    const foreground = () => { if (document.visibilityState === "visible") refresh(); };
+    document.addEventListener("visibilitychange", foreground);
+    window.addEventListener("online", refresh);
     async function connect() {
       let delay = 500;
       let repeatedErrors = 0;
       while (!signal.aborted) {
         const connectedAt = Date.now();
         let providerError = false;
-        // A stream that delivered a snapshot and then simply closed was renewed
-        // on the server's schedule. Any break below is an interruption.
-        let interrupted = false;
+        dirty = false;
+        let planned = false;
+        let idle = false;
         let delivered = false;
         try {
-          const response = await fetchAuthorized(endpoint + "/events", { signal });
+          const response = await fetchAuthorized(endpoint + "/events", {
+            signal, headers: { "X-AICafe-Stream": subscribed ? "sending" : "active" },
+          });
           if ([401, 403, 404].includes(response.status)) {
             showAccessFailure();
             return;
           }
           let firstSnapshot = true;
           for await (const received of readConversationEvents(response)) {
+            if (received.type === "aicafe.stream.subscribed" || received.type === "aicafe.session.snapshot") {
+              subscribed?.();
+              subscribed = undefined;
+              if (received.type === "aicafe.stream.subscribed") continue;
+            }
             // Provenance comes from this actual connection, not from text equality.
             const event: ReconnectEvent = received.type === "aicafe.session.snapshot" && firstSnapshot
               ? { ...received, recoverySnapshot: true } : received;
@@ -796,22 +825,23 @@ export function useManagedConversation(
             if (signal.aborted) return;
             if (event.type === "error") {
               providerError = true;
-              interrupted = true;
               repeatedErrors++;
               // A generic error is not proof that the turn failed. Keep the
               // provider code separate from native execution status.
               if (repeatedErrors >= 2) {
                 const code = event.error?.code;
                 const detail = typeof code === "string" && /^[a-zA-Z0-9_.-]{1,128}$/.test(code) ? " (" + code + ")" : "";
-                update(state => ({ ...state, reconnecting: true, connectionIssue: "The connection repeatedly failed" + detail + ". Check saved work before retrying." }));
+                update(state => ({ ...state, reconnecting: nativeTurnRunning(state.history), connectionIssue: "The connection repeatedly failed" + detail + ". Check saved work before retrying." }));
               }
               break;
             }
-            if (event.type === "aicafe.stream.interrupted") { interrupted = true; break; }
+            if (event.type === "aicafe.stream.interrupted") break;
+            if (event.type === "aicafe.stream.renew") { planned = true; break; }
+            if (event.type === "aicafe.stream.idle") { idle = delivered; break; }
             if (event.type === "aicafe.stream.access_revoked") {
               showAccessFailure();
               // A new request can use Supabase's refreshed browser bearer.
-              if (event.status === 401) { interrupted = true; break; }
+              if (event.status === 401) break;
               return;
             }
             if (event.type !== "aicafe.session.snapshot") {
@@ -826,17 +856,46 @@ export function useManagedConversation(
             update((state) => ({
               ...state,
               history: applyConversationEvent(state.history, event),
-              ...(event.type === "aicafe.session.snapshot" ? { connected: true, seenSnapshot: true, ...(repeatedErrors === 0 ? { reconnecting: false, connectionIssue: undefined } : {}), failure: state.failure === "This conversation is unavailable. Check your sign-in and workspace access." ? null : state.failure } : { reconnecting: false, connectionIssue: undefined }),
+              ...(event.type === "aicafe.session.snapshot" ? { connected: true, seenSnapshot: true, ...(repeatedErrors === 0 ? { reconnecting: false, connectionIssue: undefined } : {}), failure: state.failure === "Waiting for saved messages." || state.failure === "This conversation is unavailable. Check your sign-in and workspace access." ? null : state.failure } : { reconnecting: false, connectionIssue: undefined }),
             }));
             // A failed session ends the stream; the failed reply carries the error as its native status.
             if (event.type === "agent.session.failed"
                 || (event.type === "aicafe.session.snapshot" && event.history.status === "failed")) return;
           }
         } catch {
-          interrupted = true;
           if (signal.aborted) return;
+        } finally {
+          // A failed observation must not strand an owner's explicit send.
+          // Its independent POST still checks current grant and session.
+          subscribed?.();
+          subscribed = undefined;
         }
         if (signal.aborted) return;
+        if (idle) {
+          clearTimeout(outage); outage = undefined;
+          repeatedErrors = 0;
+          delay = 500;
+          if (!dirty) await new Promise<void>(resolve => {
+            resume = resolve;
+            beforeSend.current = () => new Promise<void>((ready, reject) => {
+              subscribed = denied => denied
+                ? reject(new MessageNotSentError("This conversation is unavailable. Check your sign-in and workspace access."))
+                : ready();
+              resolve();
+            });
+          });
+          beforeSend.current = undefined;
+          resume = undefined;
+          continue;
+        }
+        if (planned && delivered) {
+          // Keep steering enabled during scheduled renewal. If the next
+          // authorized snapshot stalls, active work really is disconnected.
+          outage ??= setTimeout(() => update(state => nativeTurnRunning(state.history)
+            ? { ...state, reconnecting: true } : state), reconnectNoticeMs(true));
+          delay = 500;
+          continue;
+        }
         if (!providerError && Date.now() - connectedAt >= 10_000) {
           repeatedErrors = 0;
           delay = 500;
@@ -844,7 +903,9 @@ export function useManagedConversation(
         }
         // Routine renewal is not an execution error. Report sustained interruption only.
         update((state) => ({ ...state, connected: false }));
-        outage ??= setTimeout(() => update(state => ({ ...state, reconnecting: true })), reconnectNoticeMs(delivered && !interrupted));
+        outage ??= setTimeout(() => update(state => nativeTurnRunning(state.history)
+          ? { ...state, reconnecting: true }
+          : state.seenSnapshot ? state : { ...state, failure: "Waiting for saved messages." }), reconnectNoticeMs(false));
         await new Promise<void>((resolve) => {
           wake = resolve;
           wait = setTimeout(resolve, delay);
@@ -855,12 +916,18 @@ export function useManagedConversation(
     update((state) => ({ ...state, unconfirmed: pendingSubmissions(endpoint, window.sessionStorage) }));
     void connect();
     return () => {
+      beforeSend.current = undefined;
+      subscribed?.();
+      reconcile.current = undefined;
+      document.removeEventListener("visibilitychange", foreground);
+      window.removeEventListener("online", refresh);
+      resume?.();
       lifetime.abort();
       clearTimeout(wait);
       clearTimeout(outage);
       wake?.();
     };
-  }, [endpoint, fetchAuthorized, id, key, active]);
+  }, [endpoint, fetchAuthorized, id, key, active, restart]);
 
   // Only show controls after the server has confirmed this conversation's saved ratings.
   useEffect(() => {
@@ -912,10 +979,15 @@ export function useManagedConversation(
   }
 
   async function submit(work: () => Promise<void>) {
+    const prepare = beforeSend.current;
     try {
+      await prepare?.();
       await work();
+      // The owner may send while an earlier idle check is still in flight.
+      if (!prepare) reconcile.current?.();
       report(null);
     } catch (error) {
+      if (prepare && !(error instanceof MessageNotSentError)) setRestart(value => value + 1);
       report(error instanceof MessageNotSentError ? error.message : "The submission was not confirmed. Check saved history or retry the original submission.");
       throw error;
     } finally {
@@ -924,7 +996,9 @@ export function useManagedConversation(
   }
 
   const send = (content: ConversationInput["content"]) =>
-    submit(() => submitConversationInput(fetchAuthorized, endpoint, content, window.sessionStorage, options.documentTool?.()));
+    submit(() => submitConversationInput((url, init) => fetchAuthorized(url, {
+      ...init, headers: { ...init?.headers, ...(options.employeeId ? { "X-AICafe-Employee-Id": options.employeeId } : {}) },
+    }), endpoint, content, window.sessionStorage, options.documentTool?.()));
 
   async function answerPrompt(callId: string, output: unknown) {
     const call = history.items.find((item) => item.type === "function_call" && item.call_id === callId);
@@ -935,6 +1009,7 @@ export function useManagedConversation(
       report("Your answer was not confirmed. Try again.");
       throw new Error("Your answer was not confirmed. Try again.");
     }
+    reconcile.current?.();
     setAnsweredPrompts((answered) => ({ ...answered, [callId]: output }));
   }
 
@@ -955,6 +1030,7 @@ export function useManagedConversation(
       const result = await fetchAuthorized(endpoint + "/computer-approval", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId, response }),
       });
+      reconcile.current?.();
       if (!result.ok) throw new Error("The response was not confirmed. Check the current request before retrying.");
     },
     computerStatus: async (signal?: AbortSignal): Promise<{ status: string }> => {
@@ -1079,6 +1155,7 @@ export function useManagedConversation(
         body: JSON.stringify({ requestId: approvalId, decision: approved ? "approve" : "deny" }),
       });
       if (!response.ok) throw new Error((await response.json().catch(() => null) as { error?: string } | null)?.error ?? "The approval was not confirmed. Try again.");
+      reconcile.current?.();
       setAnsweredApprovals((answered) => ({ ...answered, [approvalId]: approved }));
       if (approvalId.startsWith("routine:")) options.onRoutineDecision?.();
     },

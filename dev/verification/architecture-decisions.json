@@ -21994,6 +21994,130 @@
           "nonMaterialEligible": true
         }
       ]
+    },
+    {
+      "id": "chat-observation-147",
+      "title": "End settled view streams and check the authorized session index before loading owner evidence",
+      "owner": "application",
+      "disposition": "material",
+      "necessity": "The selected view kept an idle native subscription. Four minutes produced 14 extra full catalog GETs. Sending before subscribing lost initial native coverage in all three recovery fixtures.",
+      "ownership": "Managed Sessions owns execution, saved records and native IDs. Application checks owner and employee revisions and exposes only an opaque activity hint on its existing catalog. Assistant UI owns the composer and presentation. A routing hint cannot confer authority.",
+      "replacementImpact": "Existing consumers retain continuous events. Selected browser adapters opt into explicit subscription, idle and renewal signals and reconcile from saved state. No other runtime, durable state, database grant or execution owner is introduced.",
+      "authorization": "Owner request to implement PR #147 across chat delivery and recovery, within the existing native session and authorization boundaries. Production configuration changes and deployment excluded.",
+      "capabilities": [
+        "conversation-presentation",
+        "identity-and-session-mapping",
+        "managed-sessions-and-history",
+        "managed-execution"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Managed Sessions events",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/events",
+          "result": "Reuse live events before saved reads and dispatch. Native deltas cannot be replayed reliably. Preserve full saved recovery."
+        },
+        {
+          "name": "Supabase private Broadcast",
+          "reference": "https://supabase.com/docs/guides/realtime/broadcast",
+          "result": "No authenticated read policy on realtime.messages in the workforce project. Index checks reuse the existing authenticated endpoint without opening public channels."
+        },
+        {
+          "name": "Assistant UI external store",
+          "reference": "https://github.com/assistant-ui/assistant-ui/blob/main/packages/core/src/runtimes/external-store/external-store-adapter.ts",
+          "result": "The optional refetch callback leaves stream coordination and saved state to the host, preserving ongoing execution."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "docs/chat-delivery-147.md",
+          "observation": "Reproduction, upstream versions, limits and separate browser measurements. Warm latency remains open."
+        },
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "Verifies idle and legacy lifetimes, receipt routing, grant mismatch rejection and checks without question settlement."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Measures open requests and full catalog reads across returns, local send feedback and interruption recovery."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/chat-delivery-147.md",
+          "before": null,
+          "after": "e9831181806af394756cb3f48770b711b55c27ca8090ad1358db41109e373d33"
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "f7c88acdae2215b4a03e427a9e70add459cc93737cafc7553c5105b71ae15718",
+          "after": "fe39939ea869bab1f7ce76aaae0147e8ced6b0167eaf2742d6dd84c81176adb9"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "610ff54d839317af99f31d238fde5c92254504658a5f9613b48a7975b7bb7e6c",
+          "after": "1e0d33f3ce3fd3f4cdd3c86914422fb4513e62b9e7272fe0113c539fde658327"
+        },
+        {
+          "id": "artifact:docs/chat-delivery-147.md",
+          "before": null,
+          "after": "e9831181806af394756cb3f48770b711b55c27ca8090ad1358db41109e373d33"
+        },
+        {
+          "id": "artifact:src/application/conversation-contract.ts",
+          "before": "78bc6c28dbdee4e701d05347853e7edcc764d393908989f277bbad42b4d6a5e4",
+          "after": "c458263b6919602310b853d5ca9530bd30f7a4f57034c82b495f17a99dc0098b"
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "82c19fc7f3c7bf279926625d983799e80769edbeecd67c4b85f9b3163b8bfb03",
+          "after": "66c8a502e064933a4b014cf650d6438ba3e3832f89b9b492b878d21078a4469f"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "880e33276e7e08143a2a74615437f3a9cfcb97a7496d3456cb127c54948e800c",
+          "after": "d72a30e08cd47efa75eac4644de039698eea8086116477605faacd8a443dbe44"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "b7956f0870b5d531be7cbe8a9651e690a31237b11bd35adc2c841a976cc7eb39",
+          "after": "c1efa8fbf91dc708d20c5203f4aed63553ad2f7a94eadba0e2648cc12c52e51b"
+        },
+        {
+          "id": "artifact:src/presentation/conversation-runtime.tsx",
+          "before": "bb9c2a3e3c4d593730817158d9157115a5ef0020ff5a5a553d4eee7ab2325678",
+          "after": "73c49538ca5d955e4e20283d8c12059ffe56e65d8c449813c2210b401286693a"
+        },
+        {
+          "id": "artifact:src/presentation/hosted-computer.tsx",
+          "before": "ae318f0da246052aaaf8e1d7f175424446abc70fdc67f102e1698acf75673fb5",
+          "after": "491776273535f33e03911b3276004c3b5bfdff01e696fda9ae989be24716886a"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "4b88c11572ea91e3054f4b1cb2293fa019f33282c67a64b80acbb88861100e8f",
+          "after": "9e62bafc7bc2d955f56d2fe7e34bc504cce7af449c01580714b69aa993ea4e5b"
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.tsx",
+          "before": "68c673f3a83a0b489ed82049305374d9114d3c35a2c5247d3a428413800fbb22",
+          "after": "1852e64b4a262c4aaed43876921fd7fd781c1410c8fc81ca6f8e6eec1d59ce10"
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/managed-conversation-adapter.ts",
+          "before": "d1a07c3ec2dd33a61dd88eb4e65b570a474148241bef12d915df1a5f4fa8378a",
+          "after": "2333763eab2dfac506034921cb141099fd80bb7de5ca53262fc1e66b828eef41"
+        },
+        {
+          "id": "public-interface:src/application/conversation-contract.ts",
+          "before": "57edf0d2e75b023cf36a0e1745e56a44d3f9c741ea5060de2d89c90dd367925f",
+          "after": "5c8520d2567a619967f6b9ed43c5732864df1eb36ba8ed5036fd6dc0b41eea08"
+        },
+        {
+          "id": "transport:src/presentation/workspace-data.tsx",
+          "before": "b52ff0fb2e9575e5b5bc959ea3084eecbc0c648e7c33f6a00d07e0097b8a207d",
+          "after": "33c81089dd365158b6c6cc2ea7ef837502bf02978adc1eb04d1c19947507ed67"
+        }
+      ]
     }
   ]
 }
