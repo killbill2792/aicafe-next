@@ -2409,3 +2409,46 @@ test("a delayed idle tail cannot swallow a later confirmed send", async ({ page 
   await expect(page.locator('[data-slot="aui_user-message-root"]', { hasText: "delayed boundary" })).toHaveCount(1);
   await expect(messages).toHaveCount(prior + 1, { timeout: 8000 });
 });
+
+test("a remote answer and archive during catalog refresh reach the parked reader", async ({ page, browser }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  const writer = await browser.newPage();
+  const title = "Ready for Saturday's rush?";
+  const archived = p => p.locator(".sect", { hasText: "Archived" }).locator("..").locator(".conv-item", { hasText: title });
+  const answers = p => p.locator('[data-slot="aui_message-text"]', { hasText: "FollowupLatencyReply" });
+  const change = async name => {
+    await writer.getByRole("button", { name: "Actions for " + title, exact: true }).click();
+    const saved = writer.waitForResponse(r => r.url().endsWith("/thread") && r.request().method() === "PATCH");
+    await writer.getByRole("menuitem", { name, exact: true }).click();
+    expect((await saved).ok()).toBeTruthy();
+  };
+  try {
+    for (const p of [writer, page]) {
+      await signIn(p);
+      await p.locator(".conv-item", { hasText: title }).click();
+      await expect(p.getByText("9–11 AM rush is covered")).toBeVisible();
+    }
+    const prior = await answers(page).count();
+    // Lose one hint. Hold the resulting full read while another device
+    // changes both the session history and its thread-list classification.
+    await page.route("**/api/managed-conversations?activity", route => route.abort(), { times: 1 });
+    const held = await holdNextRequest(page, "**/api/managed-conversations", r => r.method() === "GET");
+    try {
+      await held.started;
+      const input = writer.getByRole("textbox", { name: /Message Luna/ });
+      await input.fill("UI latency follow-up during catalog refresh");
+      await input.press("Enter");
+      await expect(answers(writer)).toHaveCount(prior + 1);
+      await change("Archive");
+      await expect(archived(writer)).toHaveCount(1);
+    } finally {
+      held.release();
+      await held.unroute();
+    }
+    await expect(answers(page)).toHaveCount(prior + 1, { timeout: 8000 });
+    await expect(archived(page)).toHaveCount(1, { timeout: 8000 });
+    await change("Unarchive");
+  } finally {
+    await writer.close();
+  }
+});

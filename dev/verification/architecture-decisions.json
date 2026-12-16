@@ -22045,7 +22045,7 @@
         {
           "id": "architecture-proposal:docs/chat-delivery-147.md",
           "before": null,
-          "after": "6b5f502e418e615bf9851293b7aebb147d18bac5a5eaf48e1c2bf0a80a849897"
+          "after": "f13bb77c1e278f82b915e796de900c9b77e3f0bbc272a9c619e3ce42e258b849"
         },
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
@@ -22060,12 +22060,12 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "610ff54d839317af99f31d238fde5c92254504658a5f9613b48a7975b7bb7e6c",
-          "after": "396c892bdb81c15ee1ec8fb65b38236b6c6cab90e149a7cb13df161ff1307251"
+          "after": "52aaf6ce101e24cae45ff7f483aedf1c7bb8a3d917e6616fea80f8a3e6e01251"
         },
         {
           "id": "artifact:docs/chat-delivery-147.md",
           "before": null,
-          "after": "6b5f502e418e615bf9851293b7aebb147d18bac5a5eaf48e1c2bf0a80a849897"
+          "after": "f13bb77c1e278f82b915e796de900c9b77e3f0bbc272a9c619e3ce42e258b849"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
@@ -22110,7 +22110,12 @@
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": "68c673f3a83a0b489ed82049305374d9114d3c35a2c5247d3a428413800fbb22",
-          "after": "1852e64b4a262c4aaed43876921fd7fd781c1410c8fc81ca6f8e6eec1d59ce10"
+          "after": "62d6e36e381a6e7c1edfbfcb12e6d836945225da33ddc3d6d06f7874a9afbb3a"
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "1d862a6d494dac64238ec2f565e08b171d51ad8bfc51548f8531d76fccd14cd6",
+          "after": "2fd836f57af031af4ccca52eebbd29ffab2a140fdf81423ce826825a0faba72f"
         },
         {
           "id": "native-capability-candidate:src/presentation/managed-conversation-adapter.ts",
@@ -22121,6 +22126,11 @@
           "id": "public-interface:src/application/conversation-contract.ts",
           "before": "57edf0d2e75b023cf36a0e1745e56a44d3f9c741ea5060de2d89c90dd367925f",
           "after": "5c8520d2567a619967f6b9ed43c5732864df1eb36ba8ed5036fd6dc0b41eea08"
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "5339cfc5aa8a045d344cffced8611e956bb5cd0a55042411d0494a87e9ff3085",
+          "after": "e75095f022a5c81f81512e55b0aca9cb08602f5127835ad8ab61d3b25018038a"
         },
         {
           "id": "transport:src/presentation/workspace-data.tsx",

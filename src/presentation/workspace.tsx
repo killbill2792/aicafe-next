@@ -147,6 +147,13 @@ function ConversationItem() {
 }
 function ConversationList() {
   const aui=useAui();
+  const { recheck } = useWorkspace();
+  const lastCheck = useRef(recheck);
+  useEffect(() => {
+    if (lastCheck.current === recheck) return;
+    lastCheck.current = recheck;
+    void aui.threads.reload();
+  }, [aui, recheck]);
   const archived=useAuiState(s=>s.threads.archivedThreadIds);
   const hasMore=useAuiState(s=>s.threads.hasMore);
   const loadError=useAuiState(s=>s.threads.loadError);

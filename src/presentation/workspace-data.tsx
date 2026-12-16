@@ -579,6 +579,7 @@ function useWorkspaceState(account: Account) {
   const [recheck, setRecheck] = useState(0);
   const checked = useRef<{ revision: string; at: number } | undefined>(undefined);
   const loadOnce = useCallback(async () => {
+    const previousRevision = checked.current?.revision;
     const started = histories.current.begin();
     let confirmedTeam: { employees: EmployeeSummary[] } | undefined;
     try {
@@ -618,6 +619,10 @@ function useWorkspaceState(account: Account) {
         ...(team && !histories.current.catalogSuperseded() ? { employees: team.employees } : {}),
         failure: error instanceof Error ? error.message : "The workspace is unavailable.",
       }));
+    } finally {
+      // A parked observer must read after the catalog that established our
+      // baseline. Remote work can finish while that catalog is loading.
+      if (previousRevision !== checked.current?.revision) setRecheck(value => value + 1);
     }
   }, [request]);
   // One refresh runs at a time, so an older response can never replace newer state.
@@ -640,18 +645,15 @@ function useWorkspaceState(account: Account) {
       probing = true;
       try {
         if (previous && Date.now() - previous.at < 300_000) {
-          const result = await request<{ activity?: string }>(endpoints.conversations + "?activity", { signal: controller.signal });
-          if (result.activity === previous.revision || checked.current !== previous) return;
+          const result = await request<{ activity?: string }>(endpoints.conversations + "?activity", { signal: controller.signal })
+            .catch(() => undefined);
+          if (result?.activity === previous.revision || checked.current !== previous) return;
         }
-        if (!controller.signal.aborted) {
+        if (controller.signal.aborted) return;
+        await load();
+        // Even an unchanged revision needs a fallback check for missed edits.
+        if (!controller.signal.aborted && previous?.revision === checked.current?.revision)
           setRecheck(value => value + 1);
-          await load();
-        }
-      } catch {
-        if (!controller.signal.aborted) {
-          setRecheck(value => value + 1);
-          await load();
-        }
       } finally { probing = false; }
     };
     const timer = setInterval(probe, 20_000);
