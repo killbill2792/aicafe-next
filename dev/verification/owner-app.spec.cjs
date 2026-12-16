@@ -83,7 +83,10 @@ test("returns to saved conversations without idle streams or repeated full reads
   for (const luna of [true, false, true, false]) {
     if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
     const row = page.locator(".conv-item", { hasText: luna ? "Ready for Saturday's rush?" : "Tuesday and Wednesday came in" });
-    await row.evaluate(el => el.addEventListener("click", () => performance.mark("select"), { once: true }));
+    // The authorized list may replace a row between locating and clicking it.
+    // Capture the actual click once on the document, before navigation runs.
+    await page.evaluate(() => document.addEventListener("click", () => performance.mark("select"),
+      { once: true, capture: true }));
     await row.click();
     // Long histories can start with the reference message above the
     // viewport. Measure visible content and separately verify saved identity.
@@ -2451,4 +2454,50 @@ test("a remote answer and archive during catalog refresh reach the parked reader
   } finally {
     await writer.close();
   }
+});
+
+test("a lost POST response while the initial idle marker is in flight reads back the answer once", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  await page.evaluate(() => {
+    const original = window.fetch.bind(window);
+    window.fetch = async (url, init) => {
+      const result = await original(url, init);
+      if (!window.releaseIdle && new Headers(init?.headers).get("X-AICafe-Stream") === "active") {
+        const body = await result.text();
+        const boundary = body.lastIndexOf("data:", body.indexOf("aicafe.stream.idle"));
+        if (boundary < 1) throw new Error("Expected idle after a saved snapshot");
+        const encoder = new TextEncoder();
+        return new Response(new ReadableStream({
+          start(controller) {
+            controller.enqueue(encoder.encode(body.slice(0, boundary)));
+            window.releaseIdle = () => {
+              controller.enqueue(encoder.encode(body.slice(boundary)));
+              controller.close();
+            };
+          },
+        }));
+      }
+      if (init?.method === "POST" && result.status === 202 && /\/managed-conversations\/[^/]+$/.test(url)) {
+        window.lostResponse = true;
+        throw new TypeError("Connection lost after acceptance");
+      }
+      return result;
+    };
+  });
+  await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+  await expect(page.getByText("9–11 AM rush is covered")).toBeVisible();
+  const replies = page.locator('[data-slot="aui_message-text"]', { hasText: "FollowupLatencyReply" });
+  const prior = await replies.count();
+  let sends = 0;
+  page.on("request", r => {
+    if (r.method() === "POST" && /\/api\/managed-conversations\/[^/]+$/.test(r.url())) sends++;
+  });
+  const input = page.getByRole("textbox", { name: /Message Luna/ });
+  await input.fill("UI latency follow-up ambiguous acknowledgement");
+  await input.press("Enter");
+  await page.waitForFunction(() => window.lostResponse, undefined, { timeout: 8000 });
+  await page.evaluate(() => window.releaseIdle());
+  await expect(replies).toHaveCount(prior + 1, { timeout: 8000 });
+  expect(sends).toBe(1);
 });

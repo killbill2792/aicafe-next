@@ -22060,7 +22060,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "610ff54d839317af99f31d238fde5c92254504658a5f9613b48a7975b7bb7e6c",
-          "after": "52aaf6ce101e24cae45ff7f483aedf1c7bb8a3d917e6616fea80f8a3e6e01251"
+          "after": "2e69df81d0bd8d19f8c955ab0c49caa68eaccaf46469c20914211a32b393924a"
         },
         {
           "id": "artifact:docs/chat-delivery-147.md",
@@ -22105,7 +22105,7 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "4b88c11572ea91e3054f4b1cb2293fa019f33282c67a64b80acbb88861100e8f",
-          "after": "8703664ae469ff4683f277b9711f61e1e5ca4e4ceb1acffce41b20b7ae360f8f"
+          "after": "611082b494f0a9cdbc7dd48d918ff89e026e3d4336a7a8e6c832d88e918c432d"
         },
         {
           "id": "artifact:src/presentation/workspace-data.tsx",

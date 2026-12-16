@@ -996,7 +996,10 @@ export function useManagedConversation(
       reconcile.current?.();
       report(null);
     } catch (error) {
-      if (prepare && !(error instanceof MessageNotSentError)) setRestart(value => value + 1);
+      // An accepted input can lose its acknowledgement before the old
+      // observer parks. Reconcile without automatically resending it.
+      if (prepare) setRestart(value => value + 1);
+      else reconcile.current?.();
       report(error instanceof MessageNotSentError ? error.message : "The submission was not confirmed. Check saved history or retry the original submission.");
       throw error;
     } finally {
@@ -1009,16 +1012,19 @@ export function useManagedConversation(
       ...init, headers: { ...init?.headers, ...(options.employeeId ? { "X-AICafe-Employee-Id": options.employeeId } : {}) },
     }), endpoint, content, window.sessionStorage, options.documentTool?.()));
 
+  // Tool actions can also be committed before a transport failure.
+  const postAction: BrowserFetch = (url, init) =>
+    fetchAuthorized(url, init).finally(() => reconcile.current?.());
+
   async function answerPrompt(callId: string, output: unknown) {
     const call = history.items.find((item) => item.type === "function_call" && item.call_id === callId);
     const open = call && !options.heldPrompts?.has(callId) && (openOwnerRequests(history).some(item => item.call_id === callId && item.turn_id === call.turn_id) || pendingPreview(call, history.activeTurnId));
     if (!call || !open) throw new Error("This question is no longer waiting for an answer.");
-    const response = await postNativeToolResult(fetchAuthorized, endpoint, callId, {turn_id:call.turn_id}, output);
+    const response = await postNativeToolResult(postAction, endpoint, callId, {turn_id:call.turn_id}, output);
     if (!response.ok) {
       report("Your answer was not confirmed. Try again.");
       throw new Error("Your answer was not confirmed. Try again.");
     }
-    reconcile.current?.();
     setAnsweredPrompts((answered) => ({ ...answered, [callId]: output }));
   }
 
@@ -1036,10 +1042,9 @@ export function useManagedConversation(
     history,
     connected,
     answerComputerApproval: async (requestId: string, response: ComputerApprovalResponse) => {
-      const result = await fetchAuthorized(endpoint + "/computer-approval", {
+      const result = await postAction(endpoint + "/computer-approval", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId, response }),
       });
-      reconcile.current?.();
       if (!result.ok) throw new Error("The response was not confirmed. Check the current request before retrying.");
     },
     computerStatus: async (signal?: AbortSignal): Promise<{ status: string }> => {
@@ -1158,13 +1163,12 @@ export function useManagedConversation(
         await answerPrompt(callId, promptResult(promptQuestions(call && "arguments" in call ? call.arguments : undefined), approved, answers as never));
         return;
       }
-      const response = await fetchAuthorized(endpoint + "/approvals", {
+      const response = await postAction(endpoint + "/approvals", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ requestId: approvalId, decision: approved ? "approve" : "deny" }),
       });
       if (!response.ok) throw new Error((await response.json().catch(() => null) as { error?: string } | null)?.error ?? "The approval was not confirmed. Try again.");
-      reconcile.current?.();
       setAnsweredApprovals((answered) => ({ ...answered, [approvalId]: approved }));
       if (approvalId.startsWith("routine:")) options.onRoutineDecision?.();
     },
