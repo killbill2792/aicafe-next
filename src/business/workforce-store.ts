@@ -343,7 +343,11 @@ export class WorkforceStore {
          where w.business_id=$1 and w.owner_id=$2 and w.employee_id=$6 and w.tool_call_id like 'question:%' and w.tool_call_id <> 'question:'||$4
            and w.interaction#>>'{payload,key}' = $7
            and w.interaction#>>'{payload,settledAt}' is null and w.interaction#>'{payload,held}' is null and w.interaction#>'{payload,chat}' is null
-           and (w.interaction#>>'{payload,askedAt}')::float8 >= $3::float8 - $5::float8
+           and (w.interaction#>>'{payload,askedAt}')::float8 > $3::float8 - $5::float8
+           and not exists (select 1 from aicafe_workforce.widget_interactions settled
+             where settled.business_id=w.business_id and settled.owner_id=w.owner_id and settled.employee_id=w.employee_id
+               and settled.tool_call_id like 'question:%' and settled.interaction#>>'{payload,key}'=$7
+               and (settled.interaction#>>'{payload,settledAt}')::float8 > (w.interaction#>>'{payload,askedAt}')::float8)
          order by asked limit 1`, [owner.businessId, owner.userId, now, q.callId, heldWindowMs, q.employeeId, q.key]);
       const inserted = await connection.query(
         `insert into aicafe_workforce.widget_interactions(business_id,owner_id,employee_id,session_id,tool_call_id,interaction)

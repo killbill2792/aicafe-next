@@ -52,6 +52,15 @@ test('accept linked passing regressions and preserve independent work',()=>{
   verify(scope,plan,passed,()=>true);
   verify(scope,{...plan,journeys:{...plan.journeys,owner:{unaffected:'Only staff chat delivery changed, owner callbacks retain their own claims.'}}},passed,()=>true);
 });
+test('portable proof stays mandatory and the database runner also needs the linked PostgreSQL result',()=>{
+  const key='src/business/business-records.test.ts::separate staff requests';
+  const linked={...plan,journeys:{...plan.journeys,primary:{...proof,postgres:[key]}}};
+  verify(scope,linked,passed,()=>true,false);
+  assert.throws(()=>verify(scope,linked,passed,()=>true,true),/Missing successful test/);
+  verify(scope,linked,new Set([...passed,key]),()=>true,true);
+  for(const database of [false,true])
+    assert.throws(()=>verify(scope,linked,new Set([proof.positive,key]),()=>true,database),/Missing successful test/);
+});
 test('independent review must come from the connector and identify this head',()=>{
   const comment={created_at:'2026-01-02T10:00:00Z',user:{id:199175422,type:'Bot'},body:"<!-- codex-review-receipt:v1 -->\nCodex Review: Didn't find any major issues.\n**Reviewed commit:** `aaaaaaaaaa`"};
   assert(cleanReview([comment],scope.base));

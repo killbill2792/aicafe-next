@@ -243,3 +243,13 @@ compare equivalent weekdays and assignments for seven days and count each schedu
 accepted input, completed action, duplicate effect, visible notice, sender and recipient turn separately.
 Count unknown outcomes separately and keep them open. No savings estimate is supported.
 Recheck the meeting handoff in #121 when integrated. #147 owns chat delivery and #148 owns knowledge evidence.
+
+### Independent review on 6e234b9
+
+All three findings reproduced locally. A lost resume response followed by owner activation created session 14
+instead of rejoining 13. The activation path now checks the same predecessor receipt first. Answering a
+matching copy in chat left the old background row able to suppress a new question. Hold admission now
+checks settlements for the same owner, employee and question. An early claim returning zero prevented
+a later notification. Chromium now exercises a refusal followed by a successful claim one minute later.
+The portable outcome checks run on every platform. The deterministic job additionally verifies the named
+PostgreSQL cases from the same test report. Missing database evidence fails that job.

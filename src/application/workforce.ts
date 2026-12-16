@@ -453,6 +453,11 @@ export class Workforce {
     return employee;
   }
 
+  private renewalRequest(owner: Owner, employeeId: string, predecessor: string): WorkRequest {
+    return { businessId: owner.businessId, kind: "work", requesterId: owner.userId,
+      id: starterId(owner, "standing-renewal:" + employeeId + ":" + predecessor) };
+  }
+
   private async ensureStandingWork(owner: Owner, employee: Employee, reconcile = false) {
     if (!employee.autonomous || employee.state !== "active") return employee;
     const { id } = employee;
@@ -487,6 +492,11 @@ export class Workforce {
         }
         if (prior.status !== "idle" && prior.status !== "failed")
           throw new AccessError(409, "Pause the earlier standing work before starting its hosted successor.");
+        // A lost move or resume response can leave no evidence on the
+        // predecessor. Rejoin the existing handover before considering a new one.
+        if (prior.status === "failed" && this.nativeLearning &&
+            await this.store.workRequest(connection, this.renewalRequest(owner, id, prior.id)))
+          return { current, replace: false, recover: true };
         for await (const routine of this.agents.routines(prior.id)) {
           if (prior.status === "failed" && this.nativeLearning && routine.type === "periodic" &&
               routine.target.type === "existing_session" && routine.target.session_id === prior.id &&
@@ -1142,8 +1152,7 @@ export class Workforce {
       this.checkedStanding.set(employee_id, { revision: sessionId + ":" + employee.row_version, until: Date.now() + 10 * 60_000 });
       return true;
     }
-    const request: WorkRequest = { businessId: owner.businessId, kind: "work", requesterId: owner.userId,
-      id: starterId(owner, "standing-renewal:" + employee.id + ":" + session.id) };
+    const request = this.renewalRequest(owner, employee.id, session.id);
     if (employee.work_session_id !== session.id) {
       // Only a retry of this session's own renewal continues; any other retired session is left as it is.
       const receipt = await this.withOwnerRead(owner, connection => this.store.workRequest(connection, request));

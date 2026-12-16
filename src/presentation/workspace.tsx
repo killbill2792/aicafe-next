@@ -173,12 +173,17 @@ function useQuestionReminders(pending: PendingItem[], remind: (calls: ReminderCl
   const confirmed = useRef(new Set<string>());
   useEffect(() => {
     if (attempted.current === clock || document.visibilityState !== "visible") return;
-    const batch = dueReminders(pending, clock).filter(q => !confirmed.current.has(JSON.stringify(q))).slice(0, 200);
+    const remaining = dueReminders(pending, clock).filter(q => !confirmed.current.has(JSON.stringify(q)));
+    // Rotate large sets so refused early claims cannot starve later requests.
+    const start = Math.floor(clock / 60_000) % Math.max(1, Math.ceil(remaining.length / 200)) * 200;
+    const batch = remaining.slice(start, start + 200);
     if (!batch.length) return;
     attempted.current = clock;
     void remind(batch).then(count => {
       if (count === undefined) return;
-      for (const q of batch) confirmed.current.add(JSON.stringify(q));
+      // A partial count cannot identify the accepted rows. Retry next minute.
+      // Atomic account claims protect the ones already shown on either device.
+      if (count === batch.length) for (const q of batch) confirmed.current.add(JSON.stringify(q));
       if (count) toast(count === 1 ? "One question is waiting for your answer." : count + " questions are waiting for your answer.",
         { label: "Review", run: () => go({ name: "home" }) });
     });

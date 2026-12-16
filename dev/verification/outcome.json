@@ -12,27 +12,46 @@
     "primary": {
       "expected": "Delayed imports produce no fresh reminders. Two concurrent devices claim exactly one batch for 25 current decisions.",
       "negative": "src/presentation/workspace-data.test.ts::keeps unknown ages visible and batches only current decisions after 25 delayed imports",
-      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization rejects premature reminder claims and corrects delayed imports without waking employees"
+      "positive": "src/presentation/workspace-data.test.ts::shows a question asked again by later runs once, reminds every 3 hours and scraps it after 12, with no model run",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization rejects premature reminder claims and corrects delayed imports without waking employees"
+      ]
     },
     "recovery": {
       "expected": "Resume failed-target recurring work on one idle successor without a replay. Preserve the original automation IDs and an intentional pause.",
-      "negative": "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door",
-      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization reconciles an accepted native routine before a retry or pause can create duplicate work"
+      "negative": "src/application/workforce-reliability.test.ts::keeps intentional pauses and budget limits untouched when a standing target fails",
+      "positive": "src/application/workforce-reliability.test.ts::retains one native deadline while the same employee waits on staff",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization reconciles an accepted native routine before a retry or pause can create duplicate work"
+      ]
     },
     "routines": {
       "expected": "Do not duplicate an accepted create or resume an owner-paused custom routine. Keep authorized native changes.",
-      "negative": "src/business/business-records.test.ts::Disposable PostgreSQL authorization reconciles an accepted native routine before a retry or pause can create duplicate work",
-      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door"
+      "negative": "src/presentation/workspace-data.test.ts::does not replace a confirmed routine mutation with an older catalog read",
+      "positive": "src/application/workforce-reliability.test.ts::retains one native deadline while the same employee waits on staff",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization reconciles an accepted native routine before a retry or pause can create duplicate work",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door"
+      ]
     },
     "deadlines": {
       "expected": "Refuse polling while waiting. Preserve independent scheduled actions and stop duplicate creation.",
-      "negative": "src/business/business-records.test.ts::Disposable PostgreSQL authorization connects an open routine request to one authorized routine creation, including denial and retries, and handles one-time follow-ups natively",
-      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization resumes the exact standing routine after the default reminder changes without weakening normal receipt conflicts"
+      "negative": "src/application/workforce-reliability.test.ts::rejects an ambiguous timer and an explicit reply check while staff input is pending",
+      "positive": "src/application/workforce-reliability.test.ts::retains one native deadline while the same employee waits on staff",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization connects an open routine request to one authorized routine creation, including denial and retries, and handles one-time follow-ups natively",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization resumes the exact standing routine after the default reminder changes without weakening normal receipt conflicts"
+      ]
     },
     "owner": {
       "expected": "An unrelated settlement cannot release a duplicate. Distinct decisions remain answerable by an authorized owner.",
-      "negative": "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps the team from repeating what is waiting on a person: the Dec 14 milk morning, with no model run",
-      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization returns the owner's answers to prompt_user only while the owner and employee are authorized"
+      "negative": "src/presentation/workspace-data.test.ts::keeps different decisions apart and takes when a question was asked from the account, never from activity",
+      "positive": "src/presentation/workspace-data.test.ts::lists native approval requests as waiting for the owner until the session moves on",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps the team from repeating what is waiting on a person: the Dec 14 milk morning, with no model run",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization returns the owner's answers to prompt_user only while the owner and employee are authorized"
+      ]
     },
     "conversation": {
       "expected": "Unknown ages keep cards visible without reminders. Confirmed timestamps govern expiry independently of discovery.",
@@ -41,33 +60,57 @@
     },
     "existing-records": {
       "expected": "Correct original ages once and retain account-wide claims, settlements and history across deletion.",
-      "negative": "src/business/business-records.test.ts::Disposable PostgreSQL authorization rejects premature reminder claims and corrects delayed imports without waking employees",
-      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps the owner's question follow-up on the account, apart from widget state, for every device"
+      "negative": "src/presentation/workspace-data.test.ts::keeps unknown ages visible and batches only current decisions after 25 delayed imports",
+      "positive": "src/presentation/workspace-data.test.ts::does not resurrect an accepted action when the saved result is newer than the catalog",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization rejects premature reminder claims and corrects delayed imports without waking employees",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps the owner's question follow-up on the account, apart from widget state, for every device"
+      ]
     },
     "coworker": {
       "expected": "An unrelated reply cannot acknowledge another request. Explicit replies and corrected evidence reach their destinations once.",
-      "negative": "src/business/business-records.test.ts::Disposable PostgreSQL authorization tells what has changed since an employee last wrote to someone, and which staff texts wait on staff",
-      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization delivers and replies to native colleague messages using existing sessions only, with durable recovery and revocation"
+      "negative": "src/application/conversations.test.ts::attributes only exact delivered native colleague items and correlates replies",
+      "positive": "src/application/workforce-reliability.test.ts::routes a late answer by request ID and keeps an unrelated staff message on standing work",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization tells what has changed since an employee last wrote to someone, and which staff texts wait on staff",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization delivers and replies to native colleague messages using existing sessions only, with durable recovery and revocation"
+      ]
     },
     "staff": {
       "expected": "Retrying a staff response cannot clear a second request or enqueue a second input. Preserve tenant-private chat history.",
-      "negative": "src/business/business-records.test.ts::Disposable PostgreSQL authorization delivers and replies to native colleague messages using existing sessions only, with durable recovery and revocation",
-      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps each staff member's plain-text chat once per message, in order, within their café"
+      "negative": "src/application/workforce-reliability.test.ts::refuses revoked or stale staff replies before writing chat or reserving delivery",
+      "positive": "src/application/workforce-reliability.test.ts::routes a late answer by request ID and keeps an unrelated staff message on standing work",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization delivers and replies to native colleague messages using existing sessions only, with durable recovery and revocation",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps each staff member's plain-text chat once per message, in order, within their café"
+      ]
     },
     "zero-staff": {
       "expected": "Exclude the flagged test identity and staff without membership from waits. Restore eligible staff only for their café.",
-      "negative": "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps each staff member's plain-text chat once per message, in order, within their café",
-      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization tells what has changed since an employee last wrote to someone, and which staff texts wait on staff"
+      "negative": "src/application/staff-http.test.ts::staff chat refuses accounts that are not staff",
+      "positive": "src/application/staff-http.test.ts::staff chat lets the owner read a staff member's chat, and only their own staff",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps each staff member's plain-text chat once per message, in order, within their café",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization tells what has changed since an employee last wrote to someone, and which staff texts wait on staff"
+      ]
     },
     "connector": {
       "expected": "Revoked grants prevent queued delivery. Native scoped reads remain restricted to the current café.",
-      "negative": "src/business/business-records.test.ts::Disposable PostgreSQL authorization delivers and replies to native colleague messages using existing sessions only, with durable recovery and revocation",
-      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization executes joined native SQL and shows only facts from the bound business"
+      "negative": "src/application/workforce-reliability.test.ts::refuses revoked or stale staff replies before writing chat or reserving delivery",
+      "positive": "src/integration/business-mcp.test.ts::binds presentation replay to the existing authenticated employee and exact native receipt",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization delivers and replies to native colleague messages using existing sessions only, with durable recovery and revocation",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization executes joined native SQL and shows only facts from the bound business"
+      ]
     },
     "knowledge": {
       "expected": "Reconciliation retains separate employee history and memory across successors. Authorized shared facts remain available.",
-      "negative": "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door",
-      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      "negative": "tests/cognitive-learning/acceptance.test.ts::Team 4 recorded learning passes the recorded evaluator and shared-evidence oracle checks",
+      "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
     },
     "meetings": {
       "unaffected": "Meeting orchestration remains on draft #121 outside this base tree. The shared colleague delivery and revocation contract is exercised in coworker. Recheck meeting-specific handoffs when the branches integrate."

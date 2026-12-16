@@ -231,7 +231,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // Emulated provider resources; only IDs/metadata are stored by the real application database.
     const resources = new Map<string, { id: string; metadata: Record<string, string> }>();
     let verifyReads = 0, peakVerifyReads = 0;
-    let loseMove = false;
+    let loseMove = false, loseResume = false;
     let deliveryReads = 0;
     let routineReadProbe: (() => Promise<void>) | undefined;
     let routineStatus = "active", routineDeleted = false, standingCreated = 0;
@@ -310,6 +310,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           const auto = standing.get(standingMatch[1]);
           if (!auto) return Response.json({error:{message:"not found"}},{status:404});
           if (method === "POST" && standingMatch[2]) auto.status = standingMatch[2] === "pause" ? "paused" : "active";
+          if (standingMatch[2] === "resume" && loseResume) {
+            loseResume = false;
+            return Response.json({ error: { message: "Lost resume acknowledgement" } }, { status: 503 });
+          }
           // As OpenAI does: a one-time routine that already ran cannot be updated.
           if (method === "POST" && !standingMatch[2] && auto.status === "completed")
             return Response.json({error:{message:"The one-time scheduled invocation already exists; create another automation",type:"conflict_error"}},{status:409});
@@ -629,6 +633,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     loseMove = true;
     await expect(workforce.renewStandingWork(upgraded.id)).rejects.toThrow();
     expect(loseMove).toBe(false);
+    loseResume = true;
+    expect(await workforce.reconcileStandingRevisions(businessId)).toBe(false);
+    expect(loseResume).toBe(false);
+    const handover = sessions.at(-1)!;
+    expect(builtIn.target.session_id).toBe(handover.id);
+    expect((await workforce.changeState(principal, ids[1], "active")).work_session_id).toBe(handover.id);
     expect(await workforce.reconcileStandingRevisions(businessId)).toBe(true);
     await workforce.renewStandingWork(upgraded.id);
     const replacement = sessions.at(-1)!;
@@ -3279,7 +3289,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // An unrelated answer leaves A held. The matching answer releases every older copy.
     await run(c => store.settleOwnerQuestion(account,luna,"s-luna-permit","q-permit",luna+"Approve permit renewal?",t0+13*min,c));
     expect(await ask(maya,"s-maya-new","q-new","Toss the milk?",t0+14*min)).toEqual([{callId:"q-new",held:true}]);
-    await run(c => store.settleOwnerQuestion(account,maya,"s-maya-2","q6",maya+"Toss the milk?",t0+15*min,c));
+    expect(await ask(maya,"chat-copy","q-chat","Toss the milk?",t0+14*min+1,true)).toEqual([{callId:"q-chat",held:false}]);
+    await run(c => store.settleOwnerQuestion(account,maya,"chat-copy","q-chat",maya+"Toss the milk?",t0+15*min,c));
     const afterCopies = await run(c=>store.peopleWaits(account,Date.now(),c));
     expect(afterCopies.questions.some(q=>["q6","q7","q-new"].includes(q.callId))).toBe(false);
     expect(afterCopies.questions.some(q=>q.callId==="q2")).toBe(true);

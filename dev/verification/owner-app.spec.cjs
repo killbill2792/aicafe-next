@@ -2262,6 +2262,7 @@ test("Instagram uses the existing shared connection row and native owner callbac
 });
 
 test("presents 25 due owner questions as one actionable reminder", async ({ page }) => {
+  await page.clock.install();
   // Isolate presentation from account admission. PostgreSQL contention is tested in business-records.
   const batches = [];
   await page.route("**/api/managed-conversations", async route => {
@@ -2281,14 +2282,19 @@ test("presents 25 due owner questions as one actionable reminder", async ({ page
   });
   await page.route("**/api/managed-conversations/question-reminders", async route => {
     batches.push(route.request().postDataJSON());
-    await route.fulfill({ json: { claimed: batches.at(-1).length } });
+    // A fast browser claims early. The authoritative server accepts the next minute.
+    await route.fulfill({ json: { claimed: batches.length === 1 ? 0 : batches.at(-1).length } });
   });
   await signIn(page);
+  await expect.poll(() => batches.length).toBe(1);
+  await expect(page.locator(".deck .choice-who")).toContainText("1 of 25");
+  await page.clock.fastForward(61000);
   const notice = page.locator(".toast");
   await expect(notice).toContainText("25 questions are waiting for your answer.");
   await notice.getByRole("button", { name: "Review" }).click();
   await expect(page.locator(".deck .choice-who")).toContainText("1 of 25");
   await noHorizontalScroll(page);
-  expect(batches).toHaveLength(1);
+  expect(batches).toHaveLength(2);
+  expect(batches[1]).toEqual(batches[0]);
   expect(new Set(batches[0].map(q => q.callId)).size).toBe(25);
 });

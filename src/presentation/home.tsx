@@ -71,7 +71,7 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
   const topEmployee = top ? data.employees.find((e) => e.id === top.employeeId) : undefined;
   // An open question holds its conversation, so the conversation's last activity is when the employee asked;
   // a question asked again by later runs keeps the time it was first asked.
-  const topAsked = top ? (top.kind === "prompt" ? top.askedAt : undefined) ?? data.conversations.find((c) => c.id === top.conversationId)?.lastActiveAt : undefined;
+  const topAsked = top?.kind === "prompt" ? top.askedAt : data.conversations.find(c => c.id === top?.conversationId)?.lastActiveAt;
   const topReminded = top?.kind === "prompt" && questionReminders(top.askedAt) > 0;
   const topCopies = top?.kind === "prompt" ? top.copies ?? 1 : 1;
   const handled = useMemo(() => data.conversations
