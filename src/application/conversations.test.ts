@@ -424,12 +424,12 @@ it("exposes the native thread and feedback adapter operations without altering e
 
 
 it("closes a quiet native event stream before the Vercel invocation deadline", async () => {
-  const session = { id: "quiet", status: "idle", environment: { type: "none" } };
+  const session = { id: "quiet", status: "idle", metadata: { kind: "work" }, environment: { type: "none" } };
   const owner = { businessId: "fixture-business", userId: "fixture-owner" };
   const employee = { id: "fixture-employee" };
   let aborted = false;
   const workforce = {
-    readConversation: async (_owner: unknown, _id: string, read: (session: unknown, employee: unknown) => unknown) => read(session, employee),
+    readConversation: async (_owner: unknown, _id: string, read: (...args: unknown[]) => unknown) => read(session, employee, undefined, undefined, "authorized-view"),
     withEmployeeRead: async (_owner: unknown, _employeeId: string, read: (employee: unknown) => unknown) => read(employee),
     withEmployeeEvidence: async (_owner: unknown, _employeeId: string, read: (employee: unknown, readPeer: () => Promise<undefined>) => Promise<unknown>, emit?: (value: unknown) => void) => { const value = await read(employee, async () => undefined); emit?.(value); return value; },
     employee: async () => employee,
@@ -459,6 +459,7 @@ it("closes a quiet native event stream before the Vercel invocation deadline", a
     const activeOnly = await managedConversationRequest(new Request("https://example.test/events", {
       headers: { "X-AICafe-Stream": "active" },
     }), [session.id, "events"]);
+    expect(activeOnly.headers.get("x-aicafe-view")).toBe("authorized-view");
     const quiet = activeOnly.body!.getReader();
     expect(new TextDecoder().decode((await quiet.read()).value)).toContain("aicafe.session.snapshot");
     await vi.advanceTimersByTimeAsync(1);
@@ -863,11 +864,11 @@ it("starts hosted artifact recovery before the final saved item page arrives", a
   expect(history.latestTurn?.id).toBe("root");
 });
 
-it("shows saved text before slow hosted files without publishing a partial history", async () => {
+it.each(["conversation", "work"])("shows saved text before slow hosted files without publishing a partial history (%s)", async kind => {
   const files = Promise.withResolvers<void>();
   const preview = Promise.withResolvers<void>();
   const workforce = { agents: {
-    session: async () => ({ status: "idle", metadata: { kind: "conversation" }, environment: { type: "openai_hosted" } }),
+    session: async () => ({ status: "idle", metadata: { kind }, environment: { type: "openai_hosted" } }),
     async *items() {
       yield { id: "answer", type: "message", role: "assistant", phase: "final_answer", status: "completed",
         turn_id: "root", content: [{ type: "output_text", text: "Friday is covered." }] };

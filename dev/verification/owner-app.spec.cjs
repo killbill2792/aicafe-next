@@ -2680,12 +2680,19 @@ test("reopens a long supplier history on its recent page and loads older evidenc
   await capture(page, "paged-supplier-history", testInfo);
   if (desktop(testInfo)) {
     await expect.poll(async () => (await (await request.get(history + "?activity&id=" + id)).json()).observers).toBe(0);
-    const result = await request.post(history, { data: { id, completedWhileAway: true } });
-    expect(await result.json()).toEqual([204, 204]);
-    // Lose the socket notification. The ordinary revision check must
-    // re-open the selected session, preserving the expanded window.
-    await expect(page.getByText("Supplier confirmed Saturday delivery.", { exact: true })).toHaveCount(1, { timeout: 35_000 });
-    await expect(oldest).toHaveCount(1);
-    await expect(answer).toHaveCount(1);
+    const held = await holdNextRequest(page, "**/api/managed-conversations", r => r.method() === "GET");
+    try {
+      const result = await request.post(history, { data: { id, completedWhileAway: true } });
+      expect(await result.json()).toEqual([204, 204]);
+      // Lose the socket notification and stall the entire workspace refresh.
+      // The selected view must wake on the revision and retain its expanded window.
+      await held.started;
+      await expect(page.getByText("Supplier confirmed Saturday delivery.", { exact: true })).toHaveCount(1, { timeout: 10_000 });
+      await expect(oldest).toHaveCount(1);
+      await expect(answer).toHaveCount(1);
+    } finally {
+      held.release();
+      await held.unroute();
+    }
   }
 });

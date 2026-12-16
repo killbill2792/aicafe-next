@@ -22609,7 +22609,7 @@
         },
         {
           "path": "src/presentation/workspace-data.test.ts",
-          "observation": "A partial standing-work transcript leaves older catalog decisions and independently read employee documents intact."
+          "observation": "A partial standing-work transcript leaves older catalog decisions and independently read employee documents intact. Subscription during startup checks the first completed revision and a changed revision wakes a parked reader before a slow catalog."
         },
         {
           "path": "src/business/business-records.test.ts",
@@ -22617,7 +22617,7 @@
         },
         {
           "path": "src/presentation/managed-conversation-adapter.test.ts",
-          "observation": "Selection claims the protected GET once. Reuse fails closed for mismatched scopes, work sessions, child output and active turns."
+          "observation": "Selection claims the protected GET once. Reuse fails closed for mismatched scopes, child output and active turns. Standing work previews only the latest eligible employee text."
         },
         {
           "path": "supabase/migrations/20261221000000_workspace_activity.sql",
@@ -22628,7 +22628,7 @@
         {
           "id": "architecture-proposal:docs/chat-delivery-147.md",
           "before": null,
-          "after": "f200cc2e27cbbd4c85fcb80a8912bb59fd6e95b7960ab3d07c320932f1ad76cc"
+          "after": "aa8cc2d28e498db29cae1eb05fa047943e5ce35de1292cb9e021a437918bccc1"
         },
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
@@ -22658,17 +22658,17 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "aa193e75b3ebe5db48ee9a39387b88e34bc5dbbdfe0dc23897a09c08ddd7bd97",
-          "after": "dbd75d15c707eec0c53d082f70d4a04a65457bbe4bd2ece3008573090b0c7c9a"
+          "after": "e1b325b85b61659e7958ce25dcfe83f1f1dbd10be433bb412fd49f8e0c840e2a"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "769866f19f9e67230aefa09ec1f5f96179d685dcbc47eb781188f94207e261b6",
-          "after": "0a5299ba85e5d7efda97b46f8864e7a773a3a36c677ec1b1d6d6e1bbe57bf4a2"
+          "after": "977026e2dd78f73622455fe8c767edc2c38e6acb420b729c4dfa0ccbc0e436f0"
         },
         {
           "id": "artifact:docs/chat-delivery-147.md",
           "before": null,
-          "after": "f200cc2e27cbbd4c85fcb80a8912bb59fd6e95b7960ab3d07c320932f1ad76cc"
+          "after": "aa8cc2d28e498db29cae1eb05fa047943e5ce35de1292cb9e021a437918bccc1"
         },
         {
           "id": "artifact:docs/managed-workforce.md",
@@ -22693,17 +22693,17 @@
         {
           "id": "artifact:src/application/conversation-contract.ts",
           "before": "78bc6c28dbdee4e701d05347853e7edcc764d393908989f277bbad42b4d6a5e4",
-          "after": "a4a0648f4e06a146f7f8e2ffdfa3bb6619bf23205b21a505e54e345215a7ea59"
+          "after": "3c90451e55b9dcc6d7fbe42f163398176e372cabe488a02c0e9264b11c42c198"
         },
         {
           "id": "artifact:src/application/conversations.test.ts",
           "before": "82c19fc7f3c7bf279926625d983799e80769edbeecd67c4b85f9b3163b8bfb03",
-          "after": "94088bb5a5fef57e8b3d5d6b26dc0e44b4cd131af86e7b9ed9f3d714687170b2"
+          "after": "649bf9bee4b93432b5cf7eaa20f399e205774b900b7c5493b2d1f7ebacf27985"
         },
         {
           "id": "artifact:src/application/conversations.ts",
           "before": "415c2bae78a2abe7fdb2d0d89662a22e700825efbde4063ddbdbcd0a324f2171",
-          "after": "a9d987511b2cbc7317725550f6ce8b8f111166ebf841cc7a7ee61478f4ec31c9"
+          "after": "b8e0aa07a96c9ef8cb2294a158ab11a2f3b61a0fa3e2c5da216d2bb2b7ccb9a0"
         },
         {
           "id": "artifact:src/application/managed-lifecycle.ts",
@@ -22718,7 +22718,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "bac4a14cd30a93ffeaf4b3f1efb68b122f85b9d7d34bc66e8be419dae9602f48",
-          "after": "fe94fcd3c4c051890eb68664a64817d94250b859d4a2520674b8ad62ca2f506f"
+          "after": "c86a4408aef890b4dc46906a5ea3b1ed94dd45c3c14a2238321e43830af9b753"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
@@ -22748,12 +22748,12 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
           "before": "79d050bb78979ca8b0fba32ab4fdc2fbd82bebbdaba037414727977f0c9e72f8",
-          "after": "a8b9142c4dfb3b55b0e2ed57bb9be431c5d6a9cc23cc682a4ef7f60cf02f45c1"
+          "after": "07f7d9316538c98ab850407dd6b2664e1d2dce076724db08ccba014b84834f7c"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "4b88c11572ea91e3054f4b1cb2293fa019f33282c67a64b80acbb88861100e8f",
-          "after": "4bbe567fd3e054046ffa4d952a40812d4f7de585c8eccfb5cb98200c834d43b1"
+          "after": "c23c59781252bb80ccba7925ca23664af9499105e6d43329696e52e4bd06fd3e"
         },
         {
           "id": "artifact:src/presentation/thread.tsx",
@@ -22768,12 +22768,12 @@
         {
           "id": "artifact:src/presentation/workspace-data.test.ts",
           "before": "da4f8566c11638956fa552ce75be8152bbce8c6bdbc0dc10bd05871d2bb45bf2",
-          "after": "1f8b3ee7681ee702614881b049932aaa8f6934bf1dc370f35c43b92d06b90dd8"
+          "after": "13cf05147eeeba52356fd4e7091a23a9daf3519f123b484596c04d3dd791a3bf"
         },
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": "c94dc1d31e079421a5df3d5dbe90958a552cee93e00e81dc4254fddd2ff6e33c",
-          "after": "6e22fae46af8d0a4723d4e5ff8526a7108469b967896567d32c12d2b7359564e"
+          "after": "bd48f7271756feb33beb1e66d14b53ad1332371ea6d7d1af18e07d47809ed145"
         },
         {
           "id": "artifact:src/presentation/workspace.tsx",
@@ -22818,7 +22818,7 @@
         {
           "id": "public-interface:src/application/conversation-contract.ts",
           "before": "57edf0d2e75b023cf36a0e1745e56a44d3f9c741ea5060de2d89c90dd367925f",
-          "after": "d153896c1102a3b154eb54b04b344b38e272ce1fb75ca247f0cde9f988554e45"
+          "after": "4c893cafa6d5895fdd91279fe4248910ed1188e9744c0d7ccf7e8119419732f7"
         },
         {
           "id": "public-interface:src/business/workforce-store.ts",

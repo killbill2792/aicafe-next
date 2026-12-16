@@ -6,7 +6,7 @@ import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/ma
 import { AccessError, requiredActions, type Workforce, type EvidenceDelivery } from "./workforce";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { nativeToolResult, retiredPresentTool } from "./generative-ui";
-import { conversationPreview, colleaguePrefix, openOwnerRequests, isOwnerRequest, workFindingTitle, ownerMessage, pendingPreview } from "./conversation-contract";
+import { conversationPreview, conversationKind, colleaguePrefix, openOwnerRequests, isOwnerRequest, workFindingTitle, ownerMessage, pendingPreview } from "./conversation-contract";
 import type {
   ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
   ConversationMessage, ConversationTurn, NativeTraceItem, NativeExecutionError, OwnerPrompt,
@@ -343,6 +343,7 @@ export async function conversationHistory(
   })();
   saved.catch(() => undefined);
   const session = await sessionRead;
+  const kind = conversationKind(session.metadata?.kind);
   // Published artifacts depend on the session's environment, independent of
   // its paginated items. Publish them only with the authorized snapshot.
   const artifacts = (async () => {
@@ -398,8 +399,8 @@ export async function conversationHistory(
     (async () => {
       if (!scope) return messages;
       const items = scope.colleagueReceipts ? await projectColleagueMessages(messages, scope.colleagueReceipts) : messages;
-      if (showText && !delegations.length && session.status === "idle" && session.metadata?.kind === "conversation") {
-        const text = conversationPreview(items);
+      if (showText && !delegations.length && session.status === "idle" && !session.required_actions?.length) {
+        const text = conversationPreview(items, kind);
         if (text.length) await showText(text);
       }
       const peers = new Map<string, ConversationMessage[]>();
@@ -450,7 +451,6 @@ export async function conversationHistory(
     ? session.required_actions?.length ? "requires_action" : "in_progress"
     : session.status;
   const executionError = sessionError(session.error);
-  const kind = session.metadata?.kind === "conversation" || session.metadata?.kind === "work" ? session.metadata.kind : undefined;
   // The complete Files reader has its own use for older artifacts. Keep
   // the selected timeline's payload scoped to turns this window can show.
   const visibleTurns = page?.hasEarlier ? new Set([...items.map(item => item.turn_id), latestTurn?.id]) : undefined;
@@ -849,7 +849,7 @@ export async function managedConversationRequest(request: Request, path: string[
     if (request.method === "GET") {
       return await workforce.readConversation(owner, id, async (session, employee, readPeer, deliver, scope) => {
         if (operation === "events") return eventsResponse(workforce, owner, employee.id, session.id, request, started,
-          session.status === "idle" && session.metadata?.kind === "conversation" && !session.required_actions?.length ? scope : undefined);
+          session.status === "idle" && conversationKind(session.metadata?.kind) && !session.required_actions?.length ? scope : undefined);
         if (operation === "artifacts" && artifact) {
           const file = await workforce.agents.artifact(session.id, artifact, request.signal);
           return artifactResponse(file, deliver);

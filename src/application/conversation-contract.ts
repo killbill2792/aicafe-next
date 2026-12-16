@@ -281,12 +281,21 @@ export function pendingPreview(item: ConversationItem, activeTurnId: string | un
     item.output === undefined && item.turn_id === activeTurnId;
 }
 
-/** A preview is display-only. Exclude tool results, approvals, peer messages and files. */
-export function conversationPreview(items: ConversationItem[]) {
+/** Only the two owner-visible session kinds can reuse text. */
+export function conversationKind(kind: unknown) {
+  return kind === "conversation" || kind === "work" ? kind : undefined;
+}
+
+/** Standing work also receives automated inputs. Show only the latest employee
+ * finding until the complete authorized view can explain who initiated it. */
+export function conversationPreview(items: ConversationItem[], kind: ConversationHistory["kind"]) {
+  if (!conversationKind(kind)) return [];
   return items.filter((item): item is ConversationMessage =>
     item.type === "message" && item.status === "completed" && !item.colleague &&
-    item.phase !== "commentary" && item.content.every(part =>
-      (part.type === "input_text" || part.type === "output_text") && !part.text.startsWith("<attachment "))).slice(-2);
+    (item.role === "assistant" || (kind === "conversation" && ownerMessage(item))) &&
+    item.phase !== "commentary" && item.content.length > 0 && item.content.every(part =>
+      (part.type === "output_text" || (kind === "conversation" && part.type === "input_text")) &&
+      !part.text.startsWith("<attachment "))).slice(kind === "work" ? -1 : -2);
 }
 
 export type ConversationEvent =

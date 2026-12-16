@@ -582,6 +582,33 @@ export function coalesced(task: () => Promise<void>) {
 }
 
 
+// A socket subscription can complete before the initial catalog, and again
+// while a refresh is running. Compare against the completed read in either case.
+export function workspaceProbe(
+  load: () => Promise<void>, current: () => { revision: string } | undefined,
+  check: () => Promise<string | undefined>, notify: (revision: string) => void,
+  visible: () => boolean,
+) {
+  let startup = true;
+  const probe = coalesced(async () => {
+    if (startup) {
+      startup = false;
+      return load();
+    }
+    if (!visible()) return;
+    const previous = current();
+    if (previous) {
+      const revision = await check();
+      if (!visible() || revision === previous.revision) return;
+      if (current() !== previous) { void probe(); return; }
+      // Do not strand the selected session behind every employee's decisions.
+      if (revision) notify(revision);
+    }
+    await load();
+  });
+  return probe;
+}
+
 function readLocal<T>(key: string, fallback: T): T {
   try {
     const value = localStorage.getItem(key);
@@ -622,8 +649,13 @@ function useWorkspaceState(account: Account) {
   const startup = useRef<{ attempted: boolean; failure: string | null }>({ attempted: false, failure: null });
   const [recheck, setRecheck] = useState(0);
   const checked = useRef<{ revision: string } | undefined>(undefined);
+  const announced = useRef<string | undefined>(undefined);
+  const notify = useCallback((revision?: string) => {
+    if (announced.current === revision) return;
+    announced.current = revision;
+    setRecheck(value => value + 1);
+  }, []);
   const loadOnce = useCallback(async () => {
-    const previousRevision = checked.current?.revision;
     const started = histories.current.begin();
     let confirmedTeam: { employees: EmployeeSummary[] } | undefined;
     try {
@@ -664,11 +696,11 @@ function useWorkspaceState(account: Account) {
         failure: error instanceof Error ? error.message : "The workspace is unavailable.",
       }));
     } finally {
-      // A parked observer must read after the catalog that established our
-      // baseline. Remote work can finish while that catalog is loading.
-      if (previousRevision !== checked.current?.revision) setRecheck(value => value + 1);
+      // The catalog can capture a newer revision than the probe. Only wake
+      // again for that newer baseline or if we lost confirmed coverage.
+      notify(checked.current?.revision);
     }
-  }, [request]);
+  }, [request, notify]);
   // One refresh runs at a time, so an older response can never replace newer state.
   const load = useMemo(() => coalesced(loadOnce), [loadOnce]);
   const retryStartup = useCallback(() => {
@@ -677,42 +709,33 @@ function useWorkspaceState(account: Account) {
   }, [load]);
 
   useEffect(() => {
-    void load();
-    // Realtime is a wake-up only. A missed push, lost socket or resumed
-    // browser checks the same durable owner revision without listing sessions.
     const controller = new AbortController();
-    let probing = false;
-    let pending = false;
-    const probe = async () => {
-      if (document.visibilityState !== "visible" || controller.signal.aborted) return;
-      if (probing) { pending = true; return; }
-      probing = true;
-      try {
-        const previous = checked.current;
-        if (previous) {
-          const result = await request<{ activity: string }>(endpoints.conversations + "?activity", { signal: controller.signal })
-            .catch(() => undefined);
-          if (result?.activity === previous.revision) return;
-          if (checked.current !== previous) { pending = true; return; }
-        }
-        if (!controller.signal.aborted) await load();
-      } finally {
-        probing = false;
-        if (pending) { pending = false; void probe(); }
+    const visible = () => document.visibilityState === "visible" && !controller.signal.aborted;
+    const probe = workspaceProbe(load, () => checked.current,
+      () => request<{ activity: string }>(endpoints.conversations + "?activity", { signal: controller.signal })
+        .then(result => result.activity, () => undefined),
+      notify, visible);
+    void probe();
+    const unwatch = account.userId ? account.watchWorkspace?.(account.userId, probe) : undefined;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const visibility = () => {
+      clearInterval(timer);
+      if (visible()) {
+        timer = setInterval(probe, 20_000);
+        void probe();
       }
     };
-    const unwatch = account.userId ? account.watchWorkspace?.(account.userId, probe) : undefined;
-    const timer = setInterval(probe, 20_000);
-    document.addEventListener("visibilitychange", probe);
+    if (visible()) timer = setInterval(probe, 20_000);
+    document.addEventListener("visibilitychange", visibility);
     window.addEventListener("online", probe);
     return () => {
       controller.abort();
       unwatch?.();
       clearInterval(timer);
-      document.removeEventListener("visibilitychange", probe);
+      document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("online", probe);
     };
-  }, [load, request, account.userId, account.watchWorkspace]);
+  }, [load, request, notify, account.userId, account.watchWorkspace]);
 
   // Files uses the same history cache. Leaving the employee stops both in-flight
   // requests and later batches. Document gaps never invalidate known owner actions.

@@ -765,6 +765,14 @@ it("shows only previously settled text after fresh matching workspace and thread
   expect(opening.preview("first", "grant")).toBeUndefined();
   opening.remember("first", "grant", { ...saved, subagentTurns: { [completed.turn_id]: "other" } });
   expect(opening.preview("first", "grant")).toBeUndefined();
-  opening.remember("first", "grant", { ...saved, kind: "work" });
+  const work: ConversationHistory = { ...saved, kind: "work", page: { hasEarlier: true, oldest: "old" },
+    items: [{ ...completed, id: "previous" }, completed, presentation,
+      { ...completed, id: "internal", role: "user", content: [{ type: "input_text", text: "Routine instructions" }] }] };
+  opening.remember("first", "grant", work);
+  expect(opening.preview("first", "grant")).toEqual({ ...initial, items: [completed] });
+  opening.remember("first", "grant", { ...work, items: [...work.items,
+    { type: "function_call", id: "question", turn_id: "t1", call_id: "ask", status: "completed", name: "prompt_user", arguments: {} }] });
+  expect(opening.preview("first", "grant")).toBeUndefined();
+  opening.remember("first", "grant", { ...saved, kind: undefined });
   expect(opening.preview("first", "grant")).toBeUndefined();
 });

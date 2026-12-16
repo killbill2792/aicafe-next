@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { openOwnerRequests, type ConversationHistory } from "../application/conversation-contract";
 import {
-  HistoryCache, LiveReconciler, canAnswer, canAnswerDecision, coalesced, dueReminders, questionKey, questionReminders, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readHistories, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements, workspaceEvidence,
+  HistoryCache, LiveReconciler, canAnswer, canAnswerDecision, coalesced, workspaceProbe, dueReminders, questionKey, questionReminders, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readHistories, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements, workspaceEvidence,
   type Decisions,
 } from "./workspace-data";
 import type { RoutineSummary } from "../application/workspace-contract";
@@ -546,4 +546,38 @@ it("keeps different decisions apart and takes when a question was asked from the
   // A record of another conversation's call never dates this one.
   const elsewhere = [{ ...recorded[0], conversationId: "c9" }];
   expect(deriveDecisions(state(t, elsewhere), new Set(), {}, now + 20 * hour * 1000).actionable).toHaveLength(1);
+});
+
+it("checks an early socket wake after startup and wakes the selected session before a slow catalog", async () => {
+  const startup = Promise.withResolvers<void>();
+  const refreshing = Promise.withResolvers<void>();
+  const slow = Promise.withResolvers<void>();
+  let baseline: { revision: string } | undefined;
+  let revision = "one", visible = true, reads = 0, checks = 0;
+  const notified: string[] = [];
+  const probe = workspaceProbe(async () => {
+    const captured = revision;
+    if (++reads === 1) await startup.promise;
+    else if (reads === 2) { refreshing.resolve(); await slow.promise; }
+    baseline = { revision: captured };
+  }, () => baseline, async () => { checks++; return revision; }, value => notified.push(value), () => visible);
+  const first = probe();
+  void probe(); void probe();
+  startup.resolve();
+  await first;
+  expect([reads, checks]).toEqual([1, 1]);
+  visible = false;
+  revision = "two";
+  await probe();
+  expect([reads, checks]).toEqual([1, 1]);
+  visible = true;
+  const second = probe();
+  await refreshing.promise;
+  expect(notified).toEqual(["two"]);
+  revision = "three";
+  void probe(); void probe();
+  slow.resolve();
+  await second;
+  expect(notified).toEqual(["two", "three"]);
+  expect([reads, checks]).toEqual([3, 3]);
 });

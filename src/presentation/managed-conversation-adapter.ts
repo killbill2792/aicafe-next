@@ -699,9 +699,9 @@ export function conversationOpening(fetchAuthorized: BrowserFetch) {
     forget(id: string) { previews.delete(id); },
     remember(id: string, scope: string | null, history: ConversationHistory) {
       previews.delete(id);
-      if (!scope || history.status !== "idle" || history.activeTurnId || history.kind !== "conversation" ||
+      if (!scope || history.status !== "idle" || history.activeTurnId ||
           history.approvals?.length || history.unsupportedActions || openOwnerRequests(history).length) return;
-      const items = conversationPreview(history.items.filter(item => !history.subagentTurns?.[item.turn_id]));
+      const items = conversationPreview(history.items.filter(item => !history.subagentTurns?.[item.turn_id]), history.kind);
       if (!items.length) return;
       if (previews.size >= 8) previews.delete(previews.keys().next().value!);
       previews.set(id, { scope, history: { ...emptyHistory, items } });

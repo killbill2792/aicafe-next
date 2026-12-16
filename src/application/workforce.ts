@@ -3208,7 +3208,7 @@ export class Workforce {
     return this.withEmployeeEvidence(owner, employee.id,
       (current, readPeer, deliver) => read(session, current, readPeer, deliver,
         this.digest(JSON.stringify([owner.businessId, owner.userId, ownerVersion, employee.id,
-          employee.row_version, session.id, session.last_active_at, session.metadata.aicafe_archived]))), undefined, { employee, ownerVersion });
+          employee.row_version, session.id, session.metadata.kind, session.last_active_at, session.metadata.aicafe_archived]))), undefined, { employee, ownerVersion });
   }
 
   private async nativeAppTools(session:AgentSession,employee:Employee) {
