@@ -22360,6 +22360,191 @@
           "nonMaterialEligible": false
         }
       ]
+    },
+    {
+      "id": "shared-evidence-calendar-pr148",
+      "title": "Find dated café evidence within applicable revisions and distinguish scoped human observations",
+      "owner": "business",
+      "necessity": "The exact key succeeded while the ordinary dated lookup missed a verified record. An earlier ranking could also hide a correction. Two different locations shared one observation lock. The archive and normalized order reads could miss a continuation already validated by the Toast client.",
+      "capabilities": [
+        "business-auth-data-storage-sync",
+        "business-mcp",
+        "managed-sessions-and-history"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "PostgreSQL 17.6 full text search, 2026-12-16",
+          "reference": "https://www.postgresql.org/docs/17/textsearch-controls.html",
+          "result": "Retain web search, phrase matching and ranking. The connected server and disposable replay show that stemming cannot connect the English date with its ISO subject. Expand calendar labels at the existing reader."
+        },
+        {
+          "name": "Managed Sessions, OpenAI Node 7.71.0",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
+          "result": "Retain per-employee history and memory. They do not supply tenant-wide version selection, authorization or source identity. No additional memory or execution service."
+        },
+        {
+          "name": "Toast Orders v2",
+          "reference": "https://doc.toasttab.com/openapi/orders/operation/ordersBulkGet/",
+          "result": "Reuse the connector clock and the existing native order continuations. Location-specific closeout determines the current reporting label. A date alone does not prove source coverage."
+        }
+      ],
+      "ownership": "Supabase owns shared revisions and scoped collection in the grant transaction. Application prepares the latest role-applicable snapshot. MCP exposes the verified location clock and authorized records. OpenAI owns programmatic execution.",
+      "replacementImpact": "Replaces order page-length guesses and fixed traversal caps using validated provider links, date-fragment ranking, stale ranked copies and label-only observation coordination. No alternate search service, second store, new deployment dependency, change to schedules or deletion of historical records. Check existing standing session guidance at renewal.",
+      "authorization": "Owner assignment for PR #148 and its approved investigation of evidence reuse, source correctness and unnecessary outreach. The owner authorized release through normal checks and a paid production comparison without outbound business messages.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Disposable PostgreSQL and MCP reproduce the ordinary date miss and crowded startup. Exercise leading dates, reference scopes, correction, revocation, concurrent claims, competition and no staff delivery."
+        },
+        {
+          "path": "tests/cognitive-learning/disposable-learning.cjs",
+          "observation": "Real app and emulated provider exercise authorized follow-ups through separate chat and standing grants."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Two full synthetic pages distinguish units from distinct orders and cross local closeout. No model selection claim."
+        },
+        {
+          "path": "src/integration/pos/toast/orderArchive.test.ts",
+          "observation": "A short page has a continuation, a full final page has none and missing metadata cannot advance the checkpoint. Adapter tests use the existing Link parser on business-day and modified-time queries."
+        },
+        {
+          "path": "docs/workforce-context-cost.md",
+          "observation": "Read-only reconciliation, native comparisons, trace limitations and outstanding release evidence."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/workforce-context-cost.md",
+          "before": "1eafe47b605b27a11e21d9126044d851b7cc954a58c32691d2e906724a4b9d0f",
+          "after": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab"
+        },
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "d0d75f73cef945e3792debf6ff99856d8178a097f78f2db526578c3c66b106b3",
+          "after": "3c2e9e8f4e1b3d046c862824bdbd3d27efac56766d69e59736ac2fafb03c117f"
+        },
+        {
+          "id": "artifact:dev/verification/feature-map.json",
+          "before": "404b542f4c0a1437806dd550de2f4a7093a052e04928aa13aab84ade90218eb1",
+          "after": "6f6d1c4d0e17ac840b5c6064fe7702c08ee6824b91b24a38bc0b1c67555f7e6f"
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "d50a0df6ac891f3a3f69637b08c4a5a36291b5852c9ef9206ac1b89675eddd09",
+          "after": "89918247948d8d17552d95b7e7893347c6982703711e9cebf08790220303a521"
+        },
+        {
+          "id": "artifact:docs/workforce-context-cost.md",
+          "before": "1eafe47b605b27a11e21d9126044d851b7cc954a58c32691d2e906724a4b9d0f",
+          "after": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab"
+        },
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "7b9cd4ff011943e344f2c1eca6998672977dc42d39e3b92b985a35b92f5f58d2",
+          "after": "905e0de4ea83243695c766d4fa4747a109ae51cc49365edd5c0c86bc63db5c80"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "ee8f1c7930c2bd32f04dd0c909a5c5f936138f71baa3fcc31d65a7e9ca4dfead",
+          "after": "bac4a14cd30a93ffeaf4b3f1efb68b122f85b9d7d34bc66e8be419dae9602f48"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "ef23a1986ba08d655af5b98bb9d03f829f72fd8cf209e2080d8ac24b6bfd3fb0",
+          "after": "9a273e351ad831a9d04465bb2fbb64e24b9c163da3474c95055e19ee0db73b2f"
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "c6eb006a71ed1c64851557d4e57248fd0586c617aecc6802d106f814a5f404a6",
+          "after": "141f8adbc2e47b8bb3b7bc3ec8d7d9d5774c7b3dfeaec1372367dc9a0b46f0b3"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "7b36bfa450530eb65fb749f5e5a12d13ae1cf5f7c18adccf9cd2127da34011a4",
+          "after": "433969e05692f71d80c663328a59239f3e6c5d044f394c03d4fc569802da8ef1"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "4fa60200182ef4c377cf252724c34a1d1eddb98a2408663ef56a170a9f91720e",
+          "after": "faee6029c26c2a60ee91fad67076fcf21f099e75bdf463e9978a2a56fd01f971"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/adapter.test.ts",
+          "before": "797bed2291e44f601a24664ddb09bf54fbddc9bdae3c35848dd9e0e78e1c4740",
+          "after": "7da072953a67a0bf44417cd61f8fd18ec5a1c89e8558dde8778f0b54400f74a5"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/adapter.ts",
+          "before": "41f2e7b59a8d4999a9d6d1751b577a113ba3bb3806753619aefd6d49932e4324",
+          "after": "e33762130520a31a7955e7f85bb4f4536905d4519d1818db79ab64118d7c62b8"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/client.ts",
+          "before": "3649cee16251218939bc65ee439ec4f2c548870b333f2e9beb15e273ea22c508",
+          "after": "f4404801c2fb27febdd4cb6ae1f941936f0f5029428bb31ccc7e7b7229f39861"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/live-read.server.ts",
+          "before": "ee8b39ddfc465343ec4a5b0462de7d604978a4a48d2062a721d1e2bba2c97605",
+          "after": "a274456b278cd6807e3b39da8825a0f46cd7942ad6cfaba0da22c70c07a3a739"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/orderArchive.server.ts",
+          "before": "cf3cdc58e735fc12ee9bf849fdfb8d69c3f8058e0100e67e6f2037a26f42b6ad",
+          "after": "ab5ccddcf96dfa7e3b74b0c361fa0ba4aaf6e93c8d01bdbc723e0d8ff5613d06"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/orderArchive.test.ts",
+          "before": "6d74acdac661d382b602ed1f4bdeb477353c87ae4e6e2247f7c534544fea8a00",
+          "after": "32bf8e99562c2286855dae945f53bd374f368a4be0c0df41a5be962e708b2ee1"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/disposable-learning.cjs",
+          "before": "300349e3c1bc8fc6c51673361f366507460c2644d8b2f1a4ea4345010b5103b1",
+          "after": "eb0e3fabe979ccfab68c017b8db6253fa18c56da003f60a5b9a8f9aa1d28be9b"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "4081091809bd1cb7c73fa3fb0950d2fd6cd6d8908148696fe599a3f9b2ebd6eb",
+          "after": "10a57e6fc56c10b8ad977d7866b19745c676dba5daf991189e1d5e9a9d89a2c6"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "670204b3387ef0f10a5dec4774151181d52fdd5af7c77026dae6adb89a0cab30",
+          "after": "e0a24c8868ccfd539df3326b9b894ab453c328893f1c1217355281325dde4269"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "8710d795b5197d75d4957ecc84d44506378be289b84e0cff939253357458164d",
+          "after": "cc019610eea1258c087ab10057f21a0877b687b5b26295ea94d796d09a141c5c"
+        },
+        {
+          "id": "transport:src/integration/pos/toast/adapter.test.ts",
+          "before": "75df6bb78b42d3dcff034222139881df7f886d26ea89b7248432db41df7d9526",
+          "after": "f6270cb90bcac5971aaa2d5dfdd1c5220ff1d4b5d47c0d0c991a69ac203bb15a"
+        },
+        {
+          "id": "transport:src/integration/pos/toast/adapter.ts",
+          "before": "db2b7a85302f64e58f5ed381c5f96db1cc17e696c6a561569eab3ffe73a00d88",
+          "after": "62e705eeb143a4f44a40dc4292c7299b3be98e61bc951af720bd8cdf06d3a95f"
+        },
+        {
+          "id": "transport:src/integration/pos/toast/client.ts",
+          "before": "426c40d05b0eb91fe977f0163790488744b7a7771e593ead6ad8733d99ac0f81",
+          "after": "256c890002edea830181c10b131574a57628c795751e9f1b15d62884676be2a0"
+        },
+        {
+          "id": "transport:src/integration/pos/toast/orderArchive.server.ts",
+          "before": "892137979274328dbd96ac4e7019186704649a309f3f53269fbcfde75ceaa431",
+          "after": null
+        },
+        {
+          "id": "transport:src/integration/pos/toast/orderArchive.test.ts",
+          "before": "157a1d481976340f99277cdd88f649e549982831e86f201a527d93e2124ad9ea",
+          "after": "abe2faad0cc7c807ea93c8b3c0cf456090cf6c83fc34e7f0f454cbea3f8bf395"
+        }
+      ]
     }
   ]
 }
