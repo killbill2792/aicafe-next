@@ -80,6 +80,7 @@ export type AskedTimes = Readonly<Record<string, number>>;
 export function questionFollowUpState(items: PendingItem[], records: readonly OwnerQuestionRecord[]) {
   const byCall = new Map(records.map(r => [r.conversationId + "\n" + r.callId, r]));
   const asked: Record<string, number> = {};
+  const discovered: Record<string, number> = {};
   const reminded: Record<string, number> = {};
   const settled: Record<string, number> = {};
   // Asked while the team was already waiting on the owner with nothing new: never shown or reminded.
@@ -88,18 +89,22 @@ export function questionFollowUpState(items: PendingItem[], records: readonly Ow
     const record = item.kind === "prompt" ? byCall.get(item.conversationId + "\n" + item.call.call_id) : undefined;
     if (!record) continue;
     if (record.held || record.settledAt !== undefined) held.add(pendingKey(item));
-    if (!record.ageUnknown) asked[pendingKey(item)] = record.askedAt / 1000;
+    // Discovery proves the call existed before a later matching answer,
+    // even when the native turn date is unavailable for reminders or expiry.
+    if (record.ageUnknown) discovered[pendingKey(item)] = record.askedAt;
+    else asked[pendingKey(item)] = record.askedAt / 1000;
     reminded[pendingKey(item)] = record.reminders;
   }
   for (const r of records) if (r.settledAt !== undefined) settled[r.key] = Math.max(settled[r.key] ?? 0, r.settledAt);
-  return { asked, reminded, settled, held };
+  return { asked, reminded, settled, held, discovered };
 }
 
 /** Open copies of one question collapse into its newest copy, which carries when it was first asked. A question
  * left unanswered for 12 hours is scrapped, and copies asked before the owner settled it no longer wait. Nothing is
  * sent to an employee for a hidden or scrapped copy, so no model runs. */
 export function followUpQuestions(items: PendingItem[],
-  settled: SettledQuestions = {}, now = Date.now(), asked: AskedTimes = {}, reminded: Readonly<Record<string, number>> = {}): PendingItem[] {
+  settled: SettledQuestions = {}, now = Date.now(), asked: AskedTimes = {}, reminded: Readonly<Record<string, number>> = {},
+  discovered: Readonly<Record<string, number>> = {}): PendingItem[] {
   // Only a time the account recorded counts: until then a question is shown, never reminded or scrapped.
   const at = (item: PendingItem) => asked[pendingKey(item)];
   const groups = new Map<string, Extract<PendingItem, { kind: "prompt" }>[]>();
@@ -108,8 +113,9 @@ export function followUpQuestions(items: PendingItem[],
     const key = questionKey(item.employeeId, item.call.arguments);
     // Strictly earlier: a copy asked at or after the settled one is a new ask.
     const time = at(item);
-    if (time !== undefined && (now - time * 1000 >= questionFollowUp.scrapAfterMs ||
-        (settled[key] !== undefined && time * 1000 < settled[key]))) continue;
+    const knownBy = time === undefined ? discovered[pendingKey(item)] : time * 1000;
+    if (knownBy !== undefined && settled[key] !== undefined && knownBy < settled[key]) continue;
+    if (time !== undefined && now - time * 1000 >= questionFollowUp.scrapAfterMs) continue;
     groups.set(key, [...(groups.get(key) ?? []), item]);
   }
   const shown = new Map<PendingItem, PendingItem>();
@@ -215,9 +221,9 @@ export function deriveDecisions(
   const evidence = state.conversations.map(c => ({ c, history: decisionEvidence(c, state.histories[c.id]?.history) }));
   const open = evidence.flatMap(({ c, history }) => pendingItems(c.id, c.employee.id, history))
     .filter(p => p.kind === "approval" || !acknowledged.has(pendingKey(p)));
-  const { asked, reminded, settled, held } = questionFollowUpState(open, state.questions ?? []);
+  const { asked, reminded, settled, held, discovered } = questionFollowUpState(open, state.questions ?? []);
   for (const [key, at] of Object.entries(answered)) settled[key] = Math.max(settled[key] ?? 0, at);
-  const all = followUpQuestions(open.filter(p => !held.has(pendingKey(p))), settled, now, asked, reminded);
+  const all = followUpQuestions(open.filter(p => !held.has(pendingKey(p))), settled, now, asked, reminded, discovered);
   // Missing required-action arguments are incomplete evidence, not an empty list.
   // A native action list is independent of the historical document/title read.
   const historyGaps = state.historyGaps.filter(id => !state.conversations.some(c => c.id === id && c.ownerActions?.requests));

@@ -1189,9 +1189,19 @@ export class Workforce {
       if (!ready(current)) throw conflict();
       if (current.work_session_id === successor.id) return current;
       if (current.work_session_id !== session.id || current.row_version !== employee.row_version ||
-          (await this.agents.session(session.id)).status !== session.status || successor.status !== "idle") throw conflict();
+          (await this.agents.session(session.id)).status !== session.status) throw conflict();
       this.verifyNativeSession(owner, employee, successor);
       if (successor.metadata.aicafe_predecessor !== session.id) throw conflict();
+      // A native wake can win the race with a lost handover acknowledgement.
+      // An action on that run waits for this pointer, so waiting for idle here
+      // would deadlock. Bind only the dispatched successor of this exact renewal.
+      if (successor.status !== "idle") {
+        if (successor.status !== "in_progress" && successor.status !== "requires_action") throw conflict();
+        const receipt = await this.store.workRequest(connection, request);
+        if (!receipt?.dispatched || receipt.native_id !== successor.id || receipt.recipient_id !== current.id ||
+            successor.metadata.kind !== "work" || successor.metadata.requester !== owner.userId ||
+            successor.metadata.request !== request.id) throw conflict();
+      }
       const moves = [];
       for await (const routine of this.agents.routines(session.id)) moves.push(routine);
       // Routines first: a retry repeats the same idempotent native moves before the pointer changes.

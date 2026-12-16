@@ -441,14 +441,21 @@ it("keeps unknown ages visible and batches only current decisions after 25 delay
   const rows = Array.from({ length: 25 }, (_, i) => ({ ...decision("call" + i),
     arguments: { title: "Opening " + i, questions: [{ id: "q", prompt: "Confirm item " + i }] } }));
   const history = { status: "idle", artifacts: [], items: rows } as ConversationHistory;
-  const view = (ago: number, unknown = false) => deriveDecisions({
+  const view = (ago: number, unknown = false, settledAt?: number) => deriveDecisions({
     catalog: "confirmed", historyGaps: [], superseded: [], employees: [{ id: "luna", state: "active" }],
     conversations: [{ id: "s", kind: "work", employee: { id: "luna" } }], histories: { s: { history } },
-    questions: rows.map(call => ({ conversationId: "s", callId: call.call_id, key: questionKey("luna", call.arguments),
+    questions: [...rows.map(call => ({ conversationId: "s", callId: call.call_id, key: questionKey("luna", call.arguments),
       askedAt: now - ago * hour, ageUnknown: unknown, reminders: 0 })),
+      ...(settledAt ? [{ conversationId: "chat", callId: "answered", key: questionKey("luna", rows[0].arguments),
+        askedAt: settledAt - 1000, settledAt, reminders: 0 }] : [])],
   } as unknown as Parameters<typeof deriveDecisions>[0], new Set(), {}, now).actionable;
   expect(view(26)).toHaveLength(0);
   expect(view(26, true)).toHaveLength(25);
+  const after = view(26, true, now - hour);
+  expect(after).toHaveLength(24);
+  expect(after.map(displayedCallId)).not.toContain("call0");
+  expect(dueReminders(after, now)).toEqual([]);
+  expect(view(2, true, now - 3 * hour)).toHaveLength(25);
   expect(dueReminders(view(26, true), now)).toEqual([]);
   expect(dueReminders(view(2), now)).toEqual([]);
   expect(dueReminders(view(4), now)).toHaveLength(25);

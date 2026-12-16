@@ -232,6 +232,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const resources = new Map<string, { id: string; metadata: Record<string, string> }>();
     let verifyReads = 0, peakVerifyReads = 0;
     let loseMove = false, loseResume = false;
+    const actionResults: string[] = [];
     let deliveryReads = 0;
     let routineReadProbe: (() => Promise<void>) | undefined;
     let routineStatus = "active", routineDeleted = false, standingCreated = 0;
@@ -348,6 +349,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         if (method === "GET" && path === "/v1/agents/sessions") return Response.json({
           data: sessions.filter(s => s.agent.id === new URL(String(request)).searchParams.get("agent_id")), has_more: false,
         });
+        if (method === "POST" && path.endsWith("/events") && body.events?.[0]?.call_id === "due-action") {
+          actionResults.push(body.events[0].call_id);
+          return new Response(null, { status: 202 });
+        }
         if (path.startsWith("/v1/agents/sessions/")) {
           const session = sessions.find(s => s.id === path.split("/").at(-1));
           if (!session) throw Error("Unknown fixture session " + method + " " + path);
@@ -638,6 +643,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(loseResume).toBe(false);
     const handover = sessions.at(-1)!;
     expect(builtIn.target.session_id).toBe(handover.id);
+    expect(deliveredTo.get(builtIn.id)).toBe(upgraded.id);
+    // The next scheduled run started between provider acceptance and our retry.
+    deliveredTo.set(builtIn.id, handover.id);
+    const actions = [{ type: "function_call", name: "manage_routine", call_id: "due-action", turn_id: "due",
+      arguments: JSON.stringify({ action: { operation: "list" } }) }];
+    Object.assign(handover, { status: "requires_action", required_actions: actions });
+    expect(await workforce.reconcileRoutineAction(handover.id)).toBe(false);
+    expect(actionResults).toHaveLength(0);
     expect((await workforce.changeState(principal, ids[1], "active")).work_session_id).toBe(handover.id);
     expect(await workforce.reconcileStandingRevisions(businessId)).toBe(true);
     await workforce.renewStandingWork(upgraded.id);
@@ -654,9 +667,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const morning = [...standing.values()].filter(r => r.status === "active" && r.target.session_id === replacement.id &&
       r.type === "periodic" && r.expression === "0 9 * * *" && r.timezone === "America/Los_Angeles");
     expect(morning.map(r => r.id)).toEqual([builtIn.id]);
-    expect(deliveredTo.get(builtIn.id)).toBe(upgraded.id);
+    expect(await workforce.reconcileRoutineAction(handover.id)).toBe(true);
+    expect(actionResults).toEqual(["due-action"]);
+    expect(deliveredTo.get(builtIn.id)).toBe(replacement.id);
+    Object.assign(replacement, { status: "idle", required_actions: [] });
     finishedRuns.add(replacement.id);
-    deliveredTo.set(builtIn.id, replacement.id);
     await workforce.renewStandingWork(replacement.id);
     await workforce.renewStandingWork(replacement.id);
     expect(sessions).toHaveLength(beforeSessions + 3);

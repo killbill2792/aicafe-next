@@ -253,3 +253,12 @@ checks settlements for the same owner, employee and question. An early claim ret
 a later notification. Chromium now exercises a refusal followed by a successful claim one minute later.
 The portable outcome checks run on every platform. The deterministic job additionally verifies the named
 PostgreSQL cases from the same test report. Missing database evidence fails that job.
+
+### Independent review on 86c1414
+
+The next native occurrence arrived after a lost resume acknowledgement and before owner activation
+in the fixture. A pending routine action could not settle until the successor became current, while
+the retry required idle. Check the dispatched receipt, requester, employee, session ID and predecessor
+before binding a running or action-required successor. The original routine action then receives one
+result. A separate regression retained 25 cards after a matching answer when only 24 should remain.
+Discovery bounds matching settlements even if the native date is missing. It never starts a reminder clock.
