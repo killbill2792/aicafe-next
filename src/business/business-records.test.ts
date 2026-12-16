@@ -239,7 +239,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const finishedRuns = new Set<string>(), deliveredTo = new Map<string, string>(), inputs = new Map<string, unknown>();
     const standing = new Map<string, { id: string; status: string; target: { type: string; session_id: string; instructions: string }; metadata: Record<string,string>; type: string; expression: string; timezone: string; name: string }>();
     const sessions: Array<{ id: string; status: string; metadata: Record<string, string>; environment: Record<string, unknown>;
-      agent: { id: string; model: string; multi_agent: { enabled: boolean }; tools: Array<{ type: string; store_id?: string; instructions?: string }> } }> = [];
+      agent: { id: string; instructions: string; model: string; multi_agent: { enabled: boolean }; tools: Array<{ type: string; store_id?: string; instructions?: string }> } }> = [];
     const client = fixtureOpenAI({ apiKey: "fixture-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
         const path = new URL(String(request)).pathname;
@@ -677,6 +677,23 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(sessions).toHaveLength(beforeSessions + 3);
     expect(builtIn.target.session_id).toBe(sessions.at(-1)!.id);
     expect(inputs.get(sessions.at(-1)!.id)).toBeUndefined();
+    // New conversations, including a meeting's first handoff, use the same
+    // authorization and ranked startup snapshot. Crowd out unranked entries.
+    const datedId = randomUUID();
+    await admin.query(`insert into aicafe_workforce.cafe_knowledge
+      (business_id,id,revision,contributor_id,contributor_kind,author_id,author,subject,topic,lesson,source,effective_from,status)
+      select $1,case when n=0 then $2::uuid else gen_random_uuid() end,1,$3,'employee',$3,'employee',
+        case when n=0 then 'drinks-sold:2026-01-14' else 'other-day:2026-01-13:'||n end,
+        'Beverage sales',case when n=0 then '9 units across 6 checks ' else 'January total, 14 drinks sold. How many did we sell on January 13? ' end||repeat('x',700),'Synthetic close','2026-06-01','confirmed'
+        from generate_series(0,30) n`, [businessId,datedId,ids[0]]);
+    try {
+      const handoff = await workforce.createConversation(principal, ids[1], "How many drinks did we sell on January 14, 2026?",
+        "New conversation", false, randomUUID());
+      expect(sessions.find(s => s.id === handoff.id)?.agent.instructions).toContain(datedId);
+    } finally {
+      await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and contributor_id=$2 and source='Synthetic close'",
+        [businessId,ids[0]]);
+    }
   });
 
   it("shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating", async () => {
@@ -850,10 +867,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       .toMatchObject({ revision: 4, kind: "decision", status: "confirmed", role: null });
     // Retirement copies the current version, including its kind, status and role.
     const roleBound = randomUUID();
-    await call(3,"remember_cafe_knowledge",{ id: roleBound, ...decided, kind: "playbook" });
+    await call(3,"remember_cafe_knowledge",{ id: roleBound, ...decided, role: "Staffing", kind: "playbook" });
     expect(await call(3,"revise_cafe_knowledge",{ id: roleBound, revision: 1 })).toMatchObject({ revision: 2 });
     expect((await admin.query("select kind,status,role,retired,lesson from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2 order by revision",[businessId,roleBound])).rows)
-      .toEqual([1,2].map(n => ({ kind:"playbook", status:"proposed", role:"Operations", retired: n === 2, lesson: decided.lesson })));
+      .toEqual([1,2].map(n => ({ kind:"playbook", status:"proposed", role:"Staffing", retired: n === 2, lesson: decided.lesson })));
     // A retired proposition reads as withdrawn on a targeted lookup (any-word search included),
     // not as unknown, so it is not re-learned under a new title; listings stay active-only.
     const lookups = [{ subject: decided.subject }, { search: "synthetic stock or unrelatedword" }];
@@ -1054,6 +1071,90 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       selectedBytes:Buffer.byteLength(JSON.stringify(selected)),allBytes:Buffer.byteLength(JSON.stringify(all)),
       selectedMs,allMs,plan,
     }));
+    // The question carries neither a saved key nor a tool hint. A comparison
+    // date in a different day's source is not the reported period.
+    const fixtureIds: string[] = [];
+    const fixtureId = () => {
+      const id = randomUUID();
+      fixtureIds.push(id);
+      return id;
+    };
+    const dated = { id: fixtureId(), subject: "drinks-sold:2026-12-14", topic: "Daily beverage sales count",
+      lesson: "9 beverage units across 6 checks", status: "confirmed", source: "Synthetic close report, all pages",
+      effectiveFrom: "2026-12-14", links: [{ from: itemRef, relation: "reported by", to: recipeRef }] };
+    const ordinary = "How many drinks did we sell on December 14, 2026?";
+    const lookup = (i: number, search: string) => call(i, "cafe_knowledge", { search });
+    await call(1, "remember_cafe_knowledge", dated);
+    await call(1, "remember_cafe_knowledge", { ...dated, id: fixtureId(), subject: "drinks-sold:2026-12-13",
+      lesson: "5 beverage units", source: "Compared with 2026-12-14 drinks sold sales" });
+    // An incidental comparison cannot answer a question about a different day,
+    // even when it is the only row mentioning that date.
+    await call(1, "remember_cafe_knowledge", { ...dated, id: fixtureId(), subject: "drinks-sold:2026-12-12",
+      lesson: "3 units", source: "Compared with 2026-12-15 drinks sold sales" });
+    const expected = [{ id: dated.id, revision: 1, lesson: dated.lesson, status: "confirmed" }];
+    expect(await call(3, "cafe_knowledge", { subject: dated.subject })).toMatchObject(expected);
+    expect(await lookup(3, "December 14 2026 drinks sold sales")).toMatchObject(expected);
+    for (const result of await Promise.all([lookup(1, ordinary), lookup(3, ordinary)]))
+      expect(result).toMatchObject(expected);
+    expect(await lookup(2, ordinary)).toEqual([]);
+    expect(await lookup(3, "December 15 2026 drinks")).toEqual([]);
+    expect(await call(3, "cafe_knowledge", { search: ordinary, reference: itemRef })).toMatchObject(expected);
+    expect(await call(3, "cafe_knowledge", { search: ordinary, reference: { ...itemRef, scope: "other" } })).toEqual([]);
+    expect(await call(3, "cafe_knowledge", { search: ordinary, asOf: "2026-12-13T23:59:59Z" })).toEqual([]);
+    expect(await lookup(3, "December 14 2026 kWh")).toEqual([]);
+    const expired = { ...dated, id: fixtureId(), subject: "expired:2026-12-14",
+      effectiveFrom: "2025-01-01", effectiveUntil: "2025-06-01" };
+    await call(1, "remember_cafe_knowledge", expired);
+    expect(await lookup(3, ordinary)).toMatchObject(expected);
+    expect(await call(3, "cafe_knowledge", { subject: expired.subject })).toEqual([]);
+    expect(await lookup(3, 'December 14 2026 "missing item"')).toEqual([]);
+    expect(await lookup(3, "2026-12-14 drinks -sales")).toEqual([]);
+    // A date on a legacy note can be in the body only. Its reporting period is
+    // independent of the effective time of the verified record.
+    const legacy = { ...dated, id: fixtureId(), subject: "weekly utilities", topic: "Power use",
+      lesson: "December 05, 2026 meter reading", source: "Checked the following week" };
+    await call(1, "remember_cafe_knowledge", legacy);
+    expect(await lookup(3, "power 20261205")).toMatchObject([{ id: legacy.id }]);
+    const { id: factId, ...replacement } = dated;
+    await call(1, "revise_cafe_knowledge", { id: factId, revision: 1,
+      replacement: { ...replacement, lesson: "8 units after correction", source: "Amended close report" } });
+    expect(await lookup(3, "drinks sold 20261214")).toMatchObject([{ id: factId, revision: 2, lesson: "8 units after correction" }]);
+    const meters = { ...replacement, subject: "meters:December 14, 2026", topic: "Electricity consumption",
+      lesson: "12 kWh", source: "Meter A", id: fixtureId() };
+    await call(1, "remember_cafe_knowledge", meters);
+    expect(await lookup(3, "electricity 2026-12-14")).toMatchObject([{ id: meters.id }]);
+    await call(1, "remember_cafe_knowledge", { ...meters, id: fixtureId(), role: "Finance", lesson: "Restricted" });
+    expect(await lookup(3, "electricity 2026-12-14")).toMatchObject([{ id: meters.id, competing_evidence: false }]);
+    const reserve = (i: number, day: string, topic: string) => call(i, "remember_cafe_knowledge",
+      { ...observation, subject: "stock:" + day, topic, id: fixtureId(), collect: true });
+    const races = await Promise.all([reserve(1, "14 Dec 2026", "Units sold"), reserve(3, "2026-12-14", "Units sold")]);
+    expect(races.map(r => r.status).sort()).toEqual(["assigned", "covered"]);
+    expect(races[0].record.id).toBe(races[1].record.id);
+    expect(await reserve(1, "20261214", "Transactions")).toMatchObject({status:"assigned"});
+    expect(await reserve(3, "20261213", "Units sold")).toMatchObject({status:"assigned"});
+    // A historical fact remains discoverable on a later day. Its effective
+    // time is not proof of a current physical observation.
+    const checkNow = { ...observation, subject: "front counter", id: fixtureId(), collect: true };
+    await call(1, "remember_cafe_knowledge", { ...observation, subject: checkNow.subject, id: fixtureId(),
+      status: "confirmed", lesson: "12 cups", effectiveFrom: "2025-01-01" });
+    expect(await call(3, "remember_cafe_knowledge", checkNow)).toMatchObject({status:"assigned"});
+    expect(await call(3, "remember_cafe_knowledge", checkNow)).toMatchObject({record:{id:checkNow.id}});
+    const claimAt = (i: number, ref: typeof itemRef) => call(i, "remember_cafe_knowledge", {
+      ...observation, subject: "store room", id: fixtureId(), collect: true,
+      links: [{ from: ref, relation: "stock of", to: recipeRef }] });
+    const [east, west] = await Promise.all([claimAt(1, itemRef), claimAt(3, { ...itemRef, scope: "west" })]);
+    expect([east.status, west.status]).toEqual(["assigned", "assigned"]);
+    expect(await claimAt(3, itemRef)).toMatchObject({ status: "covered", record: { id: east.record.id } });
+    const counted = { ...observation, subject: "store room", lesson: "16 cups", source: "Onsite count",
+      status: "confirmed", links: [{ from: itemRef, relation: "stock of", to: recipeRef }] };
+    await call(1,"revise_cafe_knowledge",{id:east.record.id,revision:1,replacement:counted});
+    expect(await claimAt(3, itemRef)).toMatchObject({ status: "verified", evidence: [{ lesson: "16 cups" }] });
+    await call(3,"remember_cafe_knowledge",{...counted,id:fixtureId(),kind:"decision",lesson:"Count disputed"});
+    expect(await claimAt(1, itemRef)).toMatchObject({status:"competing"});
+    expect(await store.staffMembers(businessId)).toEqual([]);
+    expect(await admin.query("select count(*)::int n from aicafe_workforce.staff_messages where business_id=$1",[businessId]))
+      .toMatchObject({rows:[{n:0}]});
+    await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=any($2::uuid[])",[businessId,fixtureIds]);
     expect(nativeRequests).toBe(0);
   });
 

@@ -86,6 +86,51 @@ const knowledgeVersion = (actor: KnowledgeActor, value: CafeKnowledgeInput) => [
   value.subject,value.topic,value.lesson,value.source,value.conceptIds ?? [],value.effectiveFrom,value.effectiveUntil ?? null,
   JSON.stringify(value.links ?? []),value.kind ?? "fact",value.status ?? (actor.kind === "owner" ? "confirmed" : "proposed"),value.role ?? null];
 
+// Reporting dates are independent of revision validity and recording time.
+// Accept explicit calendar labels, never infer a locale for numeric dates.
+const months = Array.from({ length: 12 }, (_, i) => {
+  const date = new Date(Date.UTC(2000, i));
+  return (["long", "short"] as const).map(month => date.toLocaleString("en-US", { month, timeZone: "UTC" }));
+});
+const monthName = "(" + months.flat().join("|") + ")\\.?";
+const calendarDate = new RegExp("\\b(?:(\\d{4})-(\\d{2})-(\\d{2})|(\\d{4})(\\d{2})(\\d{2})|(?:" +
+  monthName + "\\s+(\\d{1,2})|(\\d{1,2})\\s+" + monthName + "),?\\s+(\\d{4}))\\b", "gi");
+
+// The PostgreSQL ARE spelling of the same word boundary is \y.
+const subjectDate = calendarDate.source.replaceAll("\\b", "\\y");
+
+function calendarLabels(text: string) {
+  return [...text.matchAll(calendarDate)].flatMap(match => {
+    const year = match[1] ?? match[4] ?? match[11];
+    const month = Number(match[2] ?? match[5] ??
+      (months.findIndex(names => names.some(name => name.toLowerCase() === (match[7] ?? match[10]).toLowerCase())) + 1));
+    const day = Number(match[3] ?? match[6] ?? match[8] ?? match[9]);
+    const iso = [year, String(month).padStart(2, "0"), String(day).padStart(2, "0")].join("-");
+    const parsed = new Date(iso);
+    if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== iso) return [];
+    return [{ literal: match[0], iso, day, month, year }];
+  });
+}
+
+function knowledgeSearch(search: string | undefined, opening: boolean) {
+  if (!search) return {};
+  const dates = calendarLabels(search);
+  // Preserve native quotes, negation, disjunctions and multi-period queries.
+  const date = dates.length === 1 && (opening || !/"|(?:^|\s)-\S|\bor\b/i.test(search)) ? dates[0] : undefined;
+  const rest = date ? search.replace(date.literal, " ") : search;
+  const any = (rest.match(/[\p{L}\p{N}]+/gu) ?? []).join(" or ");
+  if (!date) return { terms: opening ? any || undefined : search };
+  const { iso, year, day, month } = date;
+  const days = new Set([String(day), iso.slice(-2)]);
+  const labels = [iso, iso.replaceAll("-", ""), ...months[month - 1].flatMap(name =>
+    [...days].flatMap(d => [name+" "+d+" "+year, d+" "+name+" "+year]))];
+  return {
+    period: labels.map(label => '"'+label+'"').join(" or "),
+    terms: any ? rest : undefined,
+    any: any || undefined,
+  };
+}
+
 export type WorkRequest = { businessId: string; kind: "conversation" | "peer" | "routine" | "work" | "agent" | "vault" | "credential" | "memory" | "history" | "message" | "email"; requesterId: string; id: string };
 type WorkReceipt = {
   kind: WorkRequest["kind"];
@@ -939,7 +984,9 @@ export class WorkforceStore {
     await connection.query("select set_config('aicafe.knowledge_business',$1,true)", [businessId]);
   }
 
-  async cafeKnowledge(businessId: string, query: CafeKnowledgeQuery, connection: WorkforceConnection) {
+  async cafeKnowledge(businessId: string, query: CafeKnowledgeQuery, connection: WorkforceConnection,
+    reader?: Pick<Employee, "role">, opening = false) {
+    const { terms, period, any } = knowledgeSearch(query.search, opening);
     await this.knowledgeScope(businessId, connection);
     const rows = (await connection.query<CafeKnowledge & { competing_evidence: boolean; owner_evidence: boolean }>(
       `with applicable as (
@@ -955,29 +1002,44 @@ export class WorkforceStore {
         from applicable where
           -- A targeted lookup also returns matching retirements, so a retired proposition reads as
           -- retired rather than unknown and is not re-learned from older conversations.
-          (not retired or $3::text is not null or $4::text is not null or $7::jsonb is not null) and
+          (not retired or $3::text is not null or $4::text is not null or $7::jsonb is not null or $8::text is not null) and
+          ($10::text is null or role is null or lower(role)=lower($10)) and
           (effective_until is null or effective_until > coalesce($2::timestamptz,transaction_timestamp()))
-      ), matches as (
-        select subject,topic,case when $4::text is null then 0::real else
-          greatest(ts_rank(to_tsvector('simple',document),websearch_to_tsquery('simple',$4)),
-                   ts_rank(to_tsvector('english',document),websearch_to_tsquery('english',$4))) end as relevance
+      ), candidates as (
+        select subject,topic,
+          ($4::text is null or to_tsvector('simple',document) @@ websearch_to_tsquery('simple',$4)
+                            or to_tsvector('english',document) @@ websearch_to_tsquery('english',$4)) as precise,
+          case when $4::text is null then 0::real else
+            greatest(ts_rank(to_tsvector('simple',document),websearch_to_tsquery('simple',coalesce($9,$4))),
+                     ts_rank(to_tsvector('english',document),websearch_to_tsquery('english',coalesce($9,$4)))) end as relevance,
+          ($9::text is not null and to_tsvector('english',subject || ' ' || topic)
+             @@ websearch_to_tsquery('english',$9)) as related,
+          ($8::text is not null and to_tsvector('simple',subject) @@ websearch_to_tsquery('simple',$8)) as dated
         from active where ($3::text is null or subject=$3) and
           ($7::jsonb is null or links @> jsonb_build_array(jsonb_build_object('from',$7::jsonb))
                             or links @> jsonb_build_array(jsonb_build_object('to',$7::jsonb))) and
-          ($4::text is null or to_tsvector('simple',document) @@ websearch_to_tsquery('simple',$4)
-                            or to_tsvector('english',document) @@ websearch_to_tsquery('english',$4))
+          -- Prefer the reporting label to incidental dates in a comparison.
+          -- Legacy undated subjects can still be found by the evidence body.
+          ($8::text is null or to_tsvector('simple',case when subject ~* $11 then subject else document end)
+             @@ websearch_to_tsquery('simple',$8))
+      ), matches as (
+        -- A comparison in the body cannot displace the day's own subject.
+        -- A partial match is discovery only, never a verified observation.
+        select * from candidates where precise or (related and $3 is null
+          and not exists (select from candidates where precise))
       ), relevant as (
-        select subject,topic,max(relevance) as relevance from matches group by subject,topic
+        select subject,topic,bool_or(dated) as dated,max(relevance) as relevance
+        from matches group by subject,topic
       )
       select ${knowledgeFields},
         count(*) filter (where not retired) over (partition by subject,topic) > 1 as competing_evidence,
         coalesce(bool_or(author='owner') filter (where not retired) over (partition by subject,topic),false) as owner_evidence
       from active join relevant using(subject,topic)
-      order by relevance desc,retired,subject,topic,(author='owner') desc,id
+      order by dated desc,relevance desc,retired,subject,topic,(author='owner') desc,id
       limit $5::bigint offset $6::bigint`,
-      [businessId, query.asOf ?? null, query.subject ?? null, query.search ?? null,
+      [businessId, query.asOf ?? null, query.subject ?? null, terms ?? null,
         query.pageSize === undefined ? null : query.pageSize + 1, query.offset ?? 0,
-        query.reference === undefined ? null : JSON.stringify(query.reference)],
+        query.reference === undefined ? null : JSON.stringify(query.reference), period ?? null, any ?? null, reader?.role ?? null, subjectDate],
     )).rows;
     // Explicit opt-in pages preserve the legacy array for existing consumers. Window
     // evidence flags are evaluated before LIMIT; no hidden row cap or extra query.
@@ -991,14 +1053,28 @@ export class WorkforceStore {
   /** Serialize the first contribution for a shared observation in the existing
    * grant transaction. Only the café knowledge revision is durable. */
   async collectEvidence(employee: Employee, id: string, value: CafeKnowledgeInput, connection: WorkforceConnection) {
-    const normalize = (s: string) => s.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+    const normalize = (s: string) => {
+      for (const label of calendarLabels(s)) s = s.replace(label.literal, label.iso);
+      return s.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+    };
+    // Preserve case-sensitive provider identities and relationship direction.
+    // Repeating an identical link or concept does not create another location.
+    const scope = (links: KnowledgeLink[], concepts: string[]) => {
+      const key = (ref: KnowledgeReference) => [ref.system, ref.scope, ref.kind, ref.id];
+      const relationships = links.map(l => JSON.stringify([key(l.from),l.relation,key(l.to)]));
+      return JSON.stringify([[...new Set(relationships)].sort(), [...new Set(concepts)].sort()]);
+    };
+    const requested = scope(value.links ?? [], value.conceptIds ?? []);
     const subject = normalize(value.subject), topic = normalize(value.topic);
     if (value.role !== undefined || !subject || !topic || !value.effectiveUntil || !Number.isFinite(Date.parse(value.effectiveFrom))
       || Date.parse(value.effectiveFrom) > Date.now() || !(Date.parse(value.effectiveUntil) > Date.now())) return;
     const business = employee.business_id;
-    await connection.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [JSON.stringify([business,subject,topic])]);
-    const found = await this.cafeKnowledge(business, { asOf: new Date().toISOString() }, connection);
-    const records = (Array.isArray(found) ? found : found.knowledge).filter(r => !r.retired && normalize(r.subject) === subject && normalize(r.topic) === topic && !r.role);
+    await connection.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [JSON.stringify([business,subject,topic,requested])]);
+    const now = new Date();
+    if (Date.parse(value.effectiveUntil) <= now.getTime()) return;
+    const found = await this.cafeKnowledge(business, { asOf: now.toISOString() }, connection, employee);
+    const records = (Array.isArray(found) ? found : found.knowledge).filter(r => !r.retired && normalize(r.subject) === subject && normalize(r.topic) === topic
+      && !r.role && scope(r.links, r.concept_ids) === requested);
     const verified = records.filter(r => r.status === "confirmed" && r.kind === "fact"
       && new Date(r.effective_from).getTime() >= Date.parse(value.effectiveFrom));
     if (verified.length) return { status: records.length === 1 ? "verified" : "competing", evidence: records };

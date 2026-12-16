@@ -210,7 +210,7 @@ it("discovers and reads a café's live Toast resources through grant, token reco
     state:"connected",configuration_version:1,scopes_available:{orders:true,availability:false,ordering:false},
   };
   const locations=[
-    {business_id:alder,restaurant_guid:restaurantId,verified_at:"2026-12-01T00:00:00Z"},
+    {business_id:alder,restaurant_guid:restaurantId,toast_time_zone:"America/Los_Angeles",closeout_hour:4,verified_at:"2026-12-01T00:00:00Z"},
     {business_id:birch,restaurant_guid:birchLocation,verified_at:"2026-12-01T00:00:00Z"},
   ];
   const providerRequests:string[]=[];
@@ -240,7 +240,7 @@ it("discovers and reads a café's live Toast resources through grant, token reco
           guid:"bulk-"+page+"-"+index,entityType:"Order",businessDate:20261201,
           checks:[{
             guid:"check-"+page+"-"+index,
-            selections:[{guid:"selection-"+page+"-"+index,quantity:1,amount:12.5}],
+            selections:[{guid:"selection-"+page+"-"+index,quantity:index===99?3:1,amount:12.5}],
             payments:[{guid:"payment-"+page+"-"+index,amount:12.5,clientSecret:"must-not-leave-connector"}],
           }],
           note:"x".repeat(1050),clientSecret:"must-not-leave-connector",
@@ -342,6 +342,13 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   const orderOperation="orders/v2/orders/{guid}";
   const order={restaurantId,entityId};
   const path="/orders/v2/orders/"+entityId;
+  vi.useFakeTimers({toFake:["Date"]});
+  try {
+    vi.setSystemTime(new Date("2026-12-02T11:59:59Z"));
+    expect(await callToast(alderTools,"locations")).toMatchObject({locations:[{businessDate:"20261201"}]});
+    vi.setSystemTime(new Date("2026-12-02T12:00:00Z"));
+    expect(await callToast(alderTools,"locations")).toMatchObject({locations:[{businessDate:"20261202"}]});
+  } finally { vi.useRealTimers(); }
   const discovery=await callToast(alderTools,"locations");
   expect(discovery).toMatchObject({locations:[{restaurant_guid:restaurantId}],source:"Live Toast API"});
   expect(await callToast(birchTools,"locations")).toMatchObject({locations:[],source:"Live Toast API"});
@@ -408,6 +415,14 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   };
   expect(bulkSecond.payload).toHaveLength(100);
   expect(bulkSecond).toMatchObject({nextPageQuery:null,nextPageToken:null,hasMore:false});
+  // Independent consumer of both complete MCP payloads, including the high
+  // quantity on the final row. Distinct orders and units must not coincide.
+  const orders=[...bulkFirst.payload,...bulkSecond.payload] as Array<{
+    guid:string; checks:Array<{selections:Array<{quantity:number}>}>;
+  }>;
+  expect(new Set(orders.map(o=>o.guid)).size).toBe(200);
+  expect(orders.flatMap(o=>o.checks).flatMap(c=>c.selections).reduce((sum,s)=>sum+s.quantity,0)).toBe(204);
+  expect(providerRequestUrls.filter(url=>url.startsWith("/orders/v2/ordersBulk?"))).toHaveLength(2);
   const bulkSecondText=bulkSecondWire.content[0].text;
   expect(Buffer.byteLength(bulkSecondText)).toBeGreaterThan(116_000);
   expect(bulkSecondText).toBe(JSON.stringify(bulkSecond));

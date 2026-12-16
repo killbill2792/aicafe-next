@@ -1,124 +1,79 @@
 {
-  "goal": "Keep scheduled work running while employees wait, and resume each request exactly once when something relevant changes.",
-  "base": "3da9333f0ede1d57490715c27da468ef92884d4e",
-  "prior": "bfb9f305e281d36e9c354b53de0c3ba95595257c",
-  "reason": "The shared hold from #144 assumed any answer changed the work and the revision cache assumed a healthy schedule target.",
-  "failure": "A failed target stayed cached, a fresh question accepted an early claim and an unrelated answer let a duplicate through on the base tree.",
-  "preserve": "Keep deliberate pauses, current owner instructions, separate staff tasks, genuine deadlines, approval cards, authority checks and historical receipts.",
-  "retirement": "Replace unbounded revision caching, browser authority over claims, account-wide answer cutoffs and last-text reply routing inside the existing native lifecycle.",
-  "measure": "Compare the same eligible assignments, due occurrences, linked replies, actual effects and reminder display before and after release. Keep unobserved deliveries and missing staff exposure open.",
+  "goal": "Help employees find and reuse the right business evidence in ordinary language, and calculate accurate answers without repeated reads or unnecessary human requests.",
+  "base": "a73334de95584f3134ebfb2d84561a854c23a3c1",
+  "prior": "921e59f121145881e7c61b9b74e4f25cf357f70e",
   "acceptance": "production",
+  "reason": "Full-text AND preserved precision and any-word startup tried to maximize recall. Shared observation claims serialized a human check under one business and topic.",
+  "failure": "The ordinary dated query missed an ISO subject, date fragments admitted unrelated hits at startup, and an earlier ranked version masked a concurrent correction. Different locations could share a collector. The archive and POS adapter also treated short pages as terminal even if Toast linked another page.",
+  "preserve": "Keep native statement semantics, source authorization, exact key and reference controls, owner corrections, private memory, independent schedules and legitimate deadlines.",
+  "retirement": "Replace the date-splitting startup call, stale ranked copies and label-only collection lock. Retain immutable history, full payloads and native scheduling. Verify old standing instructions at renewal before release. Retire row-count completion and fixed traversal caps in favor of validated ordersBulk Link continuations.",
+  "measure": "Run the disposable PostgreSQL cases 'shares source-backed café knowledge' and 'gives each employee its own native memory', plus the recorded learning HTTP driver. Compare ordinary and exact results, correction, scope, single collection and complete-page totals. See docs/workforce-context-cost.md for the production reconciliation and matched workload follow-up.",
   "journeys": {
     "primary": {
-      "expected": "Delayed imports produce no fresh reminders. Two concurrent devices claim exactly one batch for 25 current decisions.",
-      "negative": "src/presentation/workspace-data.test.ts::keeps unknown ages visible and batches only current decisions after 25 delayed imports",
-      "positive": "src/presentation/workspace-data.test.ts::shows a question asked again by later runs once, reminds every 3 hours and scraps it after 12, with no model run",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization rejects premature reminder claims and corrects delayed imports without waking employees"
-      ]
-    },
-    "recovery": {
-      "expected": "Resume failed-target recurring work on one idle successor without a replay. Preserve the original automation IDs and an intentional pause.",
-      "negative": "src/application/workforce-reliability.test.ts::keeps intentional pauses and budget limits untouched when a standing target fails",
-      "positive": "src/application/workforce-reliability.test.ts::retains one native deadline while the same employee waits on staff",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization reconciles an accepted native routine before a retry or pause can create duplicate work"
-      ]
-    },
-    "routines": {
-      "expected": "Do not duplicate an accepted create or resume an owner-paused custom routine. Keep authorized native changes.",
-      "negative": "src/presentation/workspace-data.test.ts::does not replace a confirmed routine mutation with an older catalog read",
-      "positive": "src/application/workforce-reliability.test.ts::retains one native deadline while the same employee waits on staff",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization reconciles an accepted native routine before a retry or pause can create duplicate work",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door"
-      ]
-    },
-    "deadlines": {
-      "expected": "Refuse polling while waiting. Preserve independent scheduled actions and stop duplicate creation.",
-      "negative": "src/application/workforce-reliability.test.ts::rejects an ambiguous timer and an explicit reply check while staff input is pending",
-      "positive": "src/application/workforce-reliability.test.ts::retains one native deadline while the same employee waits on staff",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization connects an open routine request to one authorized routine creation, including denial and retries, and handles one-time follow-ups natively",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization resumes the exact standing routine after the default reminder changes without weakening normal receipt conflicts"
-      ]
-    },
-    "owner": {
-      "expected": "An unrelated settlement cannot release a duplicate. Distinct decisions remain answerable by an authorized owner.",
-      "negative": "src/presentation/workspace-data.test.ts::keeps different decisions apart and takes when a question was asked from the account, never from activity",
-      "positive": "src/presentation/workspace-data.test.ts::lists native approval requests as waiting for the owner until the session moves on",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps the team from repeating what is waiting on a person: the Dec 14 milk morning, with no model run",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization returns the owner's answers to prompt_user only while the owner and employee are authorized"
-      ]
-    },
-    "conversation": {
-      "expected": "Unknown ages keep cards visible without reminders. Confirmed timestamps govern expiry independently of discovery.",
-      "negative": "src/presentation/workspace-data.test.ts::keeps unknown ages visible and batches only current decisions after 25 delayed imports",
-      "positive": "src/presentation/workspace-data.test.ts::shows a question asked again by later runs once, reminds every 3 hours and scraps it after 12, with no model run"
-    },
-    "existing-records": {
-      "expected": "Correct original ages once and retain account-wide claims, settlements and history across deletion.",
-      "negative": "src/presentation/workspace-data.test.ts::keeps unknown ages visible and batches only current decisions after 25 delayed imports",
-      "positive": "src/presentation/workspace-data.test.ts::does not resurrect an accepted action when the saved result is newer than the catalog",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization rejects premature reminder claims and corrects delayed imports without waking employees",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps the owner's question follow-up on the account, apart from widget state, for every device"
-      ]
-    },
-    "coworker": {
-      "expected": "An unrelated reply cannot acknowledge another request. Explicit replies and corrected evidence reach their destinations once.",
-      "negative": "src/application/conversations.test.ts::attributes only exact delivered native colleague items and correlates replies",
-      "positive": "src/application/workforce-reliability.test.ts::routes a late answer by request ID and keeps an unrelated staff message on standing work",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization tells what has changed since an employee last wrote to someone, and which staff texts wait on staff",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization delivers and replies to native colleague messages using existing sessions only, with durable recovery and revocation"
-      ]
-    },
-    "staff": {
-      "expected": "Retrying a staff response cannot clear a second request or enqueue a second input. Preserve tenant-private chat history.",
-      "negative": "src/application/workforce-reliability.test.ts::refuses revoked or stale staff replies before writing chat or reserving delivery",
-      "positive": "src/application/workforce-reliability.test.ts::routes a late answer by request ID and keeps an unrelated staff message on standing work",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization delivers and replies to native colleague messages using existing sessions only, with durable recovery and revocation",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps each staff member's plain-text chat once per message, in order, within their café"
-      ]
-    },
-    "zero-staff": {
-      "expected": "Exclude the flagged test identity and staff without membership from waits. Restore eligible staff only for their café.",
-      "negative": "src/application/staff-http.test.ts::staff chat refuses accounts that are not staff",
-      "positive": "src/application/staff-http.test.ts::staff chat lets the owner read a staff member's chat, and only their own staff",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps each staff member's plain-text chat once per message, in order, within their café",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization tells what has changed since an employee last wrote to someone, and which staff texts wait on staff"
-      ]
-    },
-    "connector": {
-      "expected": "Revoked grants prevent queued delivery. Native scoped reads remain restricted to the current café.",
-      "negative": "src/application/workforce-reliability.test.ts::refuses revoked or stale staff replies before writing chat or reserving delivery",
-      "positive": "src/integration/business-mcp.test.ts::binds presentation replay to the existing authenticated employee and exact native receipt",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization delivers and replies to native colleague messages using existing sessions only, with durable recovery and revocation",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization executes joined native SQL and shows only facts from the bound business"
-      ]
-    },
-    "knowledge": {
-      "expected": "Reconciliation retains separate employee history and memory across successors. Authorized shared facts remain available.",
-      "negative": "tests/cognitive-learning/acceptance.test.ts::Team 4 recorded learning passes the recorded evaluator and shared-evidence oracle checks",
+      "expected": "An ordinary single-day question retrieves the same fact as the exact control and hands off its latest applicable revision. Withdrawn evidence cannot be resurrected.",
+      "negative": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
       "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door",
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
       ]
     },
+    "knowledge": {
+      "expected": "Owner corrections and withdrawals take precedence over stale ranked evidence within the existing bounded context.",
+      "negative": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget"
+    },
+    "conversation": {
+      "expected": "Fresh conversations receive current applicable evidence alongside private notes and outstanding questions.",
+      "negative": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget"
+    },
+    "existing-records": {
+      "expected": "Previous evidence remains readable by identity while superseded versions and wrong-role results stay out.",
+      "negative": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget"
+    },
+    "coworker": {
+      "expected": "A second employee receives only the applicable revision and the existing owner request stays visible.",
+      "negative": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget"
+    },
     "meetings": {
-      "unaffected": "Meeting orchestration remains on draft #121 outside this base tree. The shared colleague delivery and revocation contract is exercised in coworker. Recheck meeting-specific handoffs when the branches integrate."
+      "expected": "The shared conversation entry used by #121 preserves corrected evidence and visibility. Voice is absent on main.",
+      "negative": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget"
+    },
+    "routines": {
+      "expected": "The existing standing session can read corrected evidence through its own grant. Startup retains pending decisions without an extra wake.",
+      "negative": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget"
+    },
+    "connector": {
+      "expected": "A short continuing page and a full terminal page preserve all orders across the archive, adapter and authorized MCP. The provider determines completion.",
+      "negative": "src/integration/pos/toast/orderArchive.test.ts::Toast original orders use the universal source path continues a short order page and stops on a full terminal page in the saved scope",
+      "positive": "src/integration/business-mcp.test.ts::discovers and reads a café's live Toast resources through grant, token recovery, rotation and disconnect"
+    },
+    "owner": {
+      "expected": "Protected reads stay scoped. The authorized current snapshot retains outstanding owner questions.",
+      "negative": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
+      "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget"
+    },
+    "staff": {
+      "unaffected": "No staff eligibility or delivery operation changes. A reservation creates only a knowledge record. Disposable PostgreSQL checks that the staff inbox remains empty."
+    },
+    "zero-staff": {
+      "unaffected": "An AI collector is a claim only. No membership lookup becomes delivery authority and no contact or count is fabricated. The #146 roster and delivery boundary stays independent."
+    },
+    "deadlines": {
+      "unaffected": "The validity of a human observation is separate from native scheduling. No due time, reply check or reminder state is updated."
+    },
+    "recovery": {
+      "unaffected": "No session resubmission, schedule repair, approval recovery or receipt handling changes. A new session after recovery uses the tested context reader."
     },
     "verification": {
-      "expected": "A missing journey, absent test or unrelated revision fails. A complete pair of executed checks passes.",
-      "negative": "dev/verification/outcomes.test.cjs::reject missing journeys, missing tests, stale evidence and unsupported exclusions",
-      "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
+      "expected": "The feature map still covers knowledge and ordinary evidence is distinct from a key-only control.",
+      "negative": "dev/verification/outcomes.test.cjs::replay #133 catches the ordinary lookup miss despite an exact-key hit",
+      "positive": "dev/verification/outcomes.test.cjs::impact includes downstream work and a new unclassified path"
     }
   }
 }

@@ -94,6 +94,20 @@ it("searches the versioned universal references with their source, including lin
   expect(() => universalReference({})).toThrow();
 });
 
+it("rechecks a ranked date against the final shared snapshot before handing it to another employee", () => {
+  const hit = { id: "one", revision: 1, kind: "fact" as const, status: "confirmed" as const, role: null,
+    recorded_at: "2026-01-03T01:00:00Z", subject: "meters:2026-01-01", lesson: "Original amount" };
+  const correction = { ...hit, revision: 2, lesson: "Corrected amount" };
+  const snapshot = (latest: typeof hit[]) =>
+    workingContext([], latest, "Operations", Date.parse("2026-01-04"), 12_000, [], [hit, hit]);
+  expect(snapshot([correction])).toContain("Corrected amount");
+  expect(snapshot([correction])).not.toContain("Original amount");
+  expect(snapshot([])).not.toContain("Original amount");
+  expect(snapshot([hit]).match(/Original amount/g)).toHaveLength(1);
+  const retired = { ...correction, retired: true };
+  expect(workingContext([], [], "Operations", Date.now(), 12_000, [], [retired])).toContain('"retired":true');
+});
+
 it("auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget", () => {
   const now = Date.parse("2026-12-11T12:00:00Z");
   const entry = (over: Record<string, unknown>) => ({
@@ -126,7 +140,7 @@ it("auto-loads own notes and role-applicable café knowledge as the tool's own r
   // Where the café keeps things is standing knowledge, recalled with playbooks ahead of other facts;
   // an entry found both by search and through a shared link appears once.
   const recipes = entry({ subject: "Recipes", lesson: "Kept in the Kitchen spreadsheet", kind: "source" });
-  const mapped = workingContext([], [...records, recipes], "Finance Manager", now, 12_000, [], [freezer, freezer]);
+  const mapped = workingContext([], [...records, recipes, freezer], "Finance Manager", now, 12_000, [], [freezer, freezer]);
   expect(mapped.split("\n").slice(1).map(line => JSON.parse(line.replace("- café knowledge: ", "")).subject))
     .toEqual(["Freezer", "Close", "Recipes", "Supplier", "Bank timing", "Old price"]);
   const small = workingContext([], [entry({ lesson: "a".repeat(400) }), entry({ lesson: "b".repeat(400) })], "Finance Manager", now,
