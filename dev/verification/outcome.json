@@ -4,9 +4,9 @@
   "prior": "921e59f121145881e7c61b9b74e4f25cf357f70e",
   "acceptance": "production",
   "reason": "Full-text AND preserved precision and any-word startup tried to maximize recall. Shared observation claims serialized a human check under one business and topic.",
-  "failure": "The ordinary dated query missed an ISO subject, date fragments admitted unrelated hits at startup, and an earlier ranked version masked a concurrent correction. Different locations could share a collector.",
+  "failure": "The ordinary dated query missed an ISO subject, date fragments admitted unrelated hits at startup, and an earlier ranked version masked a concurrent correction. Different locations could share a collector. The archive and POS adapter also treated short pages as terminal even if Toast linked another page.",
   "preserve": "Keep native statement semantics, source authorization, exact key and reference controls, owner corrections, private memory, independent schedules and legitimate deadlines.",
-  "retirement": "Replace the date-splitting startup call, stale ranked copies and label-only collection lock. Retain immutable history, full payloads and native scheduling. Verify old standing instructions at renewal before release.",
+  "retirement": "Replace the date-splitting startup call, stale ranked copies and label-only collection lock. Retain immutable history, full payloads and native scheduling. Verify old standing instructions at renewal before release. Retire row-count completion and fixed traversal caps in favor of validated ordersBulk Link continuations.",
   "measure": "Run the disposable PostgreSQL cases 'shares source-backed café knowledge' and 'gives each employee its own native memory', plus the recorded learning HTTP driver. Compare ordinary and exact results, correction, scope, single collection and complete-page totals. See docs/workforce-context-cost.md for the production reconciliation and matched workload follow-up.",
   "journeys": {
     "primary": {
@@ -45,8 +45,8 @@
       "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget"
     },
     "connector": {
-      "expected": "Only the authorized location yields business-date evidence. Every order and unit survives both complete pages.",
-      "negative": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
+      "expected": "A short continuing page and a full terminal page preserve all orders across the archive, adapter and authorized MCP. The provider determines completion.",
+      "negative": "src/integration/pos/toast/orderArchive.test.ts::Toast original orders use the universal source path continues a short order page and stops on a full terminal page in the saved scope",
       "positive": "src/integration/business-mcp.test.ts::discovers and reads a café's live Toast resources through grant, token recovery, rotation and disconnect"
     },
     "owner": {

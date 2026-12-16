@@ -356,3 +356,16 @@ export function createToastClient(db:SupabaseClient,businessId:string) {
   }
   return {request,fetchRestaurantInfo,assertSourceAccess,sourceConfiguration};
 }
+
+/** The original query scope and fixed page size are retained on resume.
+ * toastNextPageQuery already verifies that only the page number advances. */
+export async function toastOrderPage<T>(client:Pick<ReturnType<typeof createToastClient>,"request">,
+  restaurantGuid:string,search:string,page:number,schema:z.ZodType<T[]>,deadlineAt?:number) {
+  if(!Number.isSafeInteger(page)||page<1)throw new ToastApiError("invalid_response");
+  let next:string|null|undefined;
+  const rows=await client.request("/orders/v2/ordersBulk?"+search+"&pageSize=100&page="+page,restaurantGuid,schema,{
+    deadlineAt,onResponse:meta=>{next=meta.nextPageQuery===null?null:meta.nextPageQuery.page;}
+  });
+  if(next===undefined)throw new ToastApiError("invalid_response");
+  return {rows,next};
+}

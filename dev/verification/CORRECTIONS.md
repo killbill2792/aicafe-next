@@ -154,3 +154,7 @@ In #145, six successful parent turns hid a failed hosted task. The SDK exposes s
 ### 2026-12-16 · Shared evidence on #148
 
 An exact key succeeded while the written date missed. The original PostgreSQL predicates failed the new dated MCP case. Ranking also retained an earlier revision over the final authorized listing. Exercise both with the same revision, an unrelated metric, comparison dates, role and location controls and an actual correction. Keep human claims separate from ordinary source reads. The portable snapshot and connector checks run without PostgreSQL. The database lane additionally runs the real revision, concurrent claim and conversation tests. A transport test cannot prove provider tool choice or savings.
+
+### 2026-12-16 · Toast page completion
+
+The live MCP reader honored the provider's Link header while the order archive and normalized adapter still stopped on a short page. At ff2cf88 the latter paths lost the next page in the same scenario. Reuse validated response metadata across all bulk order consumers. The archive tests require both a short continuing page and a full terminal page, and reject missing transport metadata.

@@ -46,7 +46,7 @@
       "block": "integration",
       "status": "active",
       "paths": [],
-      "evidence": "Official stateless MCP transport and revocable employee-scoped tools. Disposable PostgreSQL covers transient contention, redirected receipt replay, unrelated traffic and revocation.",
+      "evidence": "Official stateless MCP transport and revocable employee-scoped tools. Disposable PostgreSQL covers transient contention, redirected receipt replay, unrelated traffic and revocation. Toast orderArchive and adapter tests exercise continuation through a short page, terminal completion and missing transport metadata.",
       "journey": "Account linking, authorized business tools and effect receipts",
       "roots": [
         "src/integration/"
