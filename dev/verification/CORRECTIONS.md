@@ -148,3 +148,5 @@ An immutable queue envelope still named the retired destination. The PostgreSQL 
 ### Outcome evidence after #124, #133, #143 and #144
 
 A caller-selected reply label, exact-subject control and zero reminder turns each passed narrower checks than the business request. A failed schedule also looks cheap. The [sanitized observations](https://github.com/killbill2792/aicafe-next/pull/142#issuecomment-7755275262) are replayed by outcomes.test.cjs. Preserve the distinctions between an observed miss, an unmatched branch, a positive control and unknown live behavior. No staff exchange was verified in production. This change verifies evidence, it does not repair any runtime defect.
+
+In #145, six successful parent turns hid a failed hosted task. The SDK exposes separate sessions and identifies native subagent turns with `subagent_id`. Compare hosted work separately and skip only already counted subagent turns within eligible sessions. GitHub also moved an inline comment from `2667d66` to `f3e1349`. Use its original commit for review timing and attribution. The ruleset separately requires resolving conversations.

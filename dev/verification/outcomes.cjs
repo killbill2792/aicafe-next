@@ -122,12 +122,16 @@ function evaluate(item) {
     default: throw Error('Unknown outcome');
   }
 }
+// GitHub can move an inline comment to a newer diff without a new review.
+function findingCommit(finding) {
+  return finding.original_commit_id ?? finding.commit_id;
+}
 function cleanReview(comments, sha, reviews=[], findings=[]) {
   const bot=x=>x.user?.id===199175422 && x.user.type==='Bot';
   const current=reviews.filter(r=>r.commit_id===sha);
   if (current.some(r=>r.state==='CHANGES_REQUESTED')) return false;
   const latest=Math.max(0,...current.filter(r=>bot(r)&&r.state==='COMMENTED').map(r=>Date.parse(r.submitted_at)),
-    ...findings.filter(r=>bot(r)&&r.commit_id===sha).map(r=>Date.parse(r.created_at)));
+    ...findings.filter(r=>bot(r)&&findingCommit(r)===sha).map(r=>Date.parse(r.created_at)));
   const receipts=[];
   for (const c of comments.filter(bot)) {
     const m=c.body.match(/<!-- codex-review-state:v1 (.+) -->/);
@@ -203,5 +207,5 @@ async function main([command,ref,vitest]) {
   lines.push('',scope.product?'Production evidence pending deployment.':'Development checks only. No live business improvement claimed.');
   report(lines.join('\n'));
 }
-module.exports={bodies,editorial,discover,verify,evaluate,cleanReview,report,inventory};
+module.exports={bodies,editorial,discover,verify,evaluate,cleanReview,findingCommit,report,inventory};
 if(require.main===module) main(process.argv.slice(2)).catch(e=>{console.error(e.message);process.exitCode=1;});

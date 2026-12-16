@@ -58,6 +58,9 @@ test('independent review must come from the connector and identify this head',()
   const finding={user:comment.user,state:'COMMENTED',commit_id:scope.base,submitted_at:'2026-01-02T10:01:00Z'};
   assert(!cleanReview([comment],scope.base,[finding]));
   assert(!cleanReview([comment],scope.base,[],[{...finding,created_at:finding.submitted_at}]));
+  const moved={...finding,created_at:finding.submitted_at,original_commit_id:'b'.repeat(40)};
+  assert(cleanReview([comment],scope.base,[],[moved]));
+  assert(!cleanReview([comment],scope.base,[],[{...moved,commit_id:moved.original_commit_id,original_commit_id:scope.base}]));
   assert(cleanReview([{...comment,created_at:'2026-01-02T10:02:00Z'}],scope.base,[finding]));
   assert(!cleanReview([comment],'b'.repeat(40)));
   assert(!cleanReview([{...comment,user:{id:1,type:'User'}}],scope.base));
@@ -101,4 +104,30 @@ test('a tooling merge preserves the preceding product deployment boundary',()=>{
   const log=(op,ref)=>op==='log'?'tools\nproduct\nprior':JSON.stringify({acceptance:ref.startsWith('tools:')?'tooling':'production'});
   assert.equal(production.productRelease(log),'product');
   assert.equal(production.productRelease(()=>''),undefined);
+});
+
+test('hosted sessions count separately while native subagents and other scopes stay excluded',async()=>{
+  const release=10000;
+  const metadata={business_id:'cafe',employee_id:'employee',kind:'conversation'};
+  const hosted={...metadata,aicafe_hosted_parent:'parent'};
+  const samples=(session,input)=>[3,2,1,-3,-4,-5].map(offset=>({
+    id:session+offset,created_at:release+offset,started_at:release+offset,completed_at:release+offset+1,
+    status:'completed',usage:{input_tokens:offset>0?input:10,input_tokens_details:{cached_tokens:0},output_tokens:1}
+  }));
+  const failure={id:'failed',created_at:release+4,status:'failed'};
+  const turns={parent:samples('parent',10),child:[failure]};
+  const api={sessions:{
+    list:()=>[{id:'parent',metadata},{id:'child',metadata:hosted},
+      {id:'foreign',metadata:{...hosted,business_id:'other'}},{id:'test',metadata:{...hosted,test:'yes'}},
+      {id:'acceptance',metadata:{...hosted,acceptance:'yes'}}],
+    turns:{list:id=>{assert(Object.hasOwn(turns,id));return turns[id]}}
+  }};
+  const observe=()=>production.observe(api,'cafe',release,release+5000);
+  assert.deepEqual(await observe(),{alerts:['unsuccessful turns'],incomplete:true});
+  turns.child=[{...failure,subagent_id:'native'},...samples('child',10)];
+  assert.deepEqual(await observe(),{alerts:[],incomplete:false});
+  // Cheaper parent turns must not hide a matching increase in hosted usage.
+  turns.parent=samples('parent',5);
+  turns.child=samples('child',15);
+  assert((await observe()).alerts.includes('input increased per completed turn'));
 });

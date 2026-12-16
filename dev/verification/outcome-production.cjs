@@ -48,14 +48,16 @@ async function observe(api,business,release,now) {
   for await(const s of api.sessions.list({metadata:{business_id:business},limit:100})) {
     if (++sessions>300) throw Error('scope limit');
     const m=s.metadata;
-    if (m?.business_id!==business || !m.employee_id || m.acceptance || m.test || m.aicafe_hosted_parent
+    if (m?.business_id!==business || !m.employee_id || m.acceptance || m.test
         || !['conversation','work','peer'].includes(m.kind)) continue;
     if (m.kind==='work') {
       for await (const a of api.automations.list({session_id:s.id,limit:100})) {
         if (a.type==='periodic' && a.pause_reason==='target_session_failed') paused++;
       }
     }
-    const key=JSON.stringify([m.employee_id,m.kind,s.agent?.model]);
+    // Hosted tasks have their own session and usage. Compare them separately
+    // from parent conversations. Native subagent turns are already accounted for.
+    const key=JSON.stringify([m.employee_id,m.kind,s.agent?.model,Boolean(m.aicafe_hosted_parent)]);
     for await (const t of api.sessions.turns.list(s.id,{order:'desc',limit:100})) {
       if (++records>5000) throw Error('scope limit');
       if (t.created_at<release-width) break;

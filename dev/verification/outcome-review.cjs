@@ -1,6 +1,6 @@
 // Read-only GitHub gate. No API token is given to PR test commands.
 const {execFileSync} = require('node:child_process');
-const {cleanReview,editorial} = require('./outcomes.cjs');
+const {cleanReview,editorial,findingCommit} = require('./outcomes.cjs');
 const {setTimeout: sleep} = require('node:timers/promises');
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8'});
 function equivalent(old,head,base) {
@@ -27,7 +27,7 @@ async function check() {
     const approved=sha=>cleanReview(comments,sha,reviews,findings);
     if (approved(head)) { console.log('Independent Codex receipt for '+head); return; }
     if (reviews.some(r=>r.commit_id===head && (r.state==='CHANGES_REQUESTED' || r.user.id===199175422))
-      || findings.some(f=>f.commit_id===head && f.user.id===199175422)) break;
+      || findings.some(f=>findingCommit(f)===head && f.user.id===199175422)) break;
     if (prior && prior!==head && approved(prior) && equivalent(prior,head,pull.base.sha)) {
       console.log('Identical reviewed Git delta at '+prior); return;
     }

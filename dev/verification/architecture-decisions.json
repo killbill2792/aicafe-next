@@ -21832,7 +21832,7 @@
       "evidence": [
         {
           "path": "dev/verification/outcomes.test.cjs",
-          "observation": "Replay observed failure classes and reject incomplete evidence and false success."
+          "observation": "Replay observed failures and reject incomplete evidence. On 2026-12-16, OpenAI SDK 7.71.0 session turns exposed subagent_id while workforce.ts created distinct hosted sessions. Six successful parent turns masked a hosted failure before the fix. GitHub PR #145 returned different original_commit_id and commit_id for the same comment. Tests cover those native distinctions."
         },
         {
           "path": ".github/workflows/production-outcomes.yml",
@@ -21888,7 +21888,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "5cebb3719b93e955029161d35e3b11af36bdc995258278263a9ccbb55e0e90a8",
-          "after": "6a34eec67f37638ea0542af1db79f351751bffc6cdcde5b9d55bc22f2d8d8b12",
+          "after": "d6390e0e1e206303311df2536a24c2953dce0a633d93ace6b5ed05fb15fcc0c0",
           "locations": [
             "dev/verification/CORRECTIONS.md"
           ],
@@ -21915,7 +21915,7 @@
         {
           "id": "artifact:dev/verification/feature-map.json",
           "before": "e3735d9f63a14dcfc070e5ec69747dca95a972b1d4099b8e4b8aa4d8399937b9",
-          "after": "25ba065b13a146ae779bcb30d317a5650e97af51be8988985049b8f950491d92",
+          "after": "4e0e24ba555dae2c00da75da68862dc9fded6aab4afde38e93d01fcfeee13df2",
           "locations": [
             "dev/verification/feature-map.json"
           ],
@@ -21951,7 +21951,7 @@
         {
           "id": "artifact:dev/verification/outcome-production.cjs",
           "before": null,
-          "after": "1f7836af2e98e34daa211a9ad7f02a4211db455e5d3862ec0a1490ca5b4cdef7",
+          "after": "d6ee32c235995adca8248c9b3b1db9fd7dac85da316527a4d5430d9df9ab4ecb",
           "locations": [
             "dev/verification/outcome-production.cjs"
           ],
@@ -21960,7 +21960,7 @@
         {
           "id": "artifact:dev/verification/outcome-review.cjs",
           "before": null,
-          "after": "fe842ff9026dccccca571cde208b843f1f6a7bdbfd3f2fd95ee5794d38e7b0e3",
+          "after": "a17a70fb2631a23f5ed9829651ba419170774549469498cfc0e214d70359f4c3",
           "locations": [
             "dev/verification/outcome-review.cjs"
           ],
@@ -21978,7 +21978,7 @@
         {
           "id": "artifact:dev/verification/outcomes.cjs",
           "before": null,
-          "after": "48e25b24535722f958f8c61fe607c3a76c0d0b2aa04e76b4f0ed5a76dcfea918",
+          "after": "b0e7401809325dd80bc3ef7cbc7369a9a54d1c93b4629847eccc7bd71d5c8741",
           "locations": [
             "dev/verification/outcomes.cjs"
           ],
@@ -21987,7 +21987,7 @@
         {
           "id": "artifact:dev/verification/outcomes.test.cjs",
           "before": null,
-          "after": "840cd73addbebb82fb25b3fcbf2c77ef919afed5cdfcb8b9aa94efee01dc27c9",
+          "after": "35580008b555b9309d587df001efdf86a28388beb2fc5b5abc8c055f4ee1cee7",
           "locations": [
             "dev/verification/outcomes.test.cjs"
           ],
