@@ -82,7 +82,7 @@ function changed(scope, key) {
   const value=current.get(name);
   return !!value && ![...old.values()].includes(value);
 }
-function verify(scope, plan, passed, modified=key=>changed(scope,key)) {
+function verify(scope, plan, passed, modified=key=>changed(scope,key), postgres=!!process.env.AICAFE_TEST_POSTGRES_URL) {
   assert(scope.files.includes(planPath), 'Record this change in '+planPath+' after kit impact');
   for (const field of ['goal','reason','failure','preserve','retirement','measure']) {
     assert(meaningful(plan[field]), 'Explain '+field+' in '+planPath);
@@ -103,7 +103,12 @@ function verify(scope, plan, passed, modified=key=>changed(scope,key)) {
     }
     assert(meaningful(entry.expected),'Specify observable behavior for '+name);
     assert(entry.negative && entry.positive && entry.negative!==entry.positive,'Need distinct regression and preservation tests for '+name);
-    for (const key of [entry.negative,entry.positive]) {
+    // Every runner must execute both portable checks. The deterministic job
+    // also requires every named database case in the same native test report.
+    if (entry.postgres !== undefined) assert(Array.isArray(entry.postgres) && entry.postgres.length &&
+      entry.postgres.every(k => typeof k === 'string' && k.startsWith('src/business/business-records.test.ts::')),
+      'Invalid PostgreSQL evidence for '+name);
+    for (const key of [entry.negative,entry.positive,...(postgres ? entry.postgres ?? [] : [])]) {
       assert(passed.has(key),'Missing successful test for '+name+': '+key);
       if (scope.product && name!=='verification') assert(!key.startsWith(prefix),'Product behavior requires an application test');
     }
@@ -201,7 +206,11 @@ async function main([command,ref,vitest]) {
   }
   const lines=['## Outcome evidence for '+scope.head,'',plan.goal,'','Earlier decision '+plan.prior+' — '+plan.reason,
     'Failure — '+plan.failure,'Preserve — '+plan.preserve,'Old paths — '+plan.retirement,'Measurement — '+plan.measure,''];
-  for(const [name,j] of Object.entries(plan.journeys)) lines.push('- '+name+' — '+(j.unaffected?'review exclusion — '+j.unaffected:j.expected+' ('+j.negative+', '+j.positive+')'));
+  for(const [name,j] of Object.entries(plan.journeys)) {
+    lines.push('- '+name+' — '+(j.unaffected?'review exclusion — '+j.unaffected:j.expected+' ('+j.negative+', '+j.positive+')'));
+    if(j.postgres) lines.push(process.env.AICAFE_TEST_POSTGRES_URL
+      ? '  - PostgreSQL passed — '+j.postgres.join(', ') : '  - PostgreSQL evidence is checked separately in the deterministic job.');
+  }
   lines.push('','Historical audit replay (previous observations only)');
   for (const x of Object.values(require('./outcome-history.json'))) if(x.pr) lines.push('- #'+x.pr+' '+x.kind+' — '+evaluate(x));
   lines.push('',scope.product?'Production evidence pending deployment.':'Development checks only. No live business improvement claimed.');

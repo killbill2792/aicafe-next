@@ -21996,187 +21996,368 @@
       ]
     },
     {
-      "id": "shared-evidence-calendar-pr148",
-      "title": "Find dated café evidence within applicable revisions and distinguish scoped human observations",
-      "owner": "business",
-      "necessity": "The exact key succeeded while the ordinary dated lookup missed a verified record. An earlier ranking could also hide a correction. Two different locations shared one observation lock. The archive and normalized order reads could miss a continuation already validated by the Toast client.",
+      "id": "workforce-reliability-146",
+      "title": "Recover existing recurring targets and admit reminders and replies against their original work",
+      "owner": "application",
+      "disposition": "material",
+      "necessity": "#142 observed failed session targets, delayed discovery of 25 owner questions and ambiguous waiting on people. On the base tree an immediate reminder succeeded and an unrelated settlement released a duplicate. Native sessions cannot serialize claims across signed-in devices or establish which staff request a text answers.",
       "capabilities": [
+        "managed-scheduling-and-recovery",
+        "managed-sessions-and-history",
         "business-auth-data-storage-sync",
-        "business-mcp",
-        "managed-sessions-and-history"
+        "conversation-presentation"
       ],
       "nativeAlternatives": [
         {
-          "name": "PostgreSQL 17.6 full text search, 2026-12-16",
-          "reference": "https://www.postgresql.org/docs/17/textsearch-controls.html",
-          "result": "Retain web search, phrase matching and ranking. The connected server and disposable replay show that stemming cannot connect the English date with its ISO subject. Expand calendar labels at the existing reader."
+          "name": "OpenAI Agents API scheduled automations, SDK 7.71.0, checked 2026-12-16",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/automations",
+          "result": "Use the existing automation IDs and update future targets. A successful delivery acknowledges input only. No missed occurrence is replayed. The provider owns schedules, delivery, pause reasons and resumption."
         },
         {
-          "name": "Managed Sessions, OpenAI Node 7.71.0",
-          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
-          "result": "Retain per-employee history and memory. They do not supply tenant-wide version selection, authorization or source identity. No additional memory or execution service."
+          "name": "OpenAI Agents API failed session and saved turns, checked 2026-12-16",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/errors",
+          "result": "A terminal failed session needs a successor. Retry of a failed turn is a different decision. Native saved turn completion bounds ask time. No timestamp defaults to an unknown reminder age."
         },
         {
-          "name": "Toast Orders v2",
-          "reference": "https://doc.toasttab.com/openapi/orders/operation/ordersBulkGet/",
-          "result": "Reuse the connector clock and the existing native order continuations. Location-specific closeout determines the current reporting label. A date alone does not prove source coverage."
+          "name": "PostgreSQL 17 row and advisory locks, checked 2026-12-16",
+          "reference": "https://www.postgresql.org/docs/17/explicit-locking.html",
+          "result": "Use existing tenant-scoped chat, question and delivery receipts with transactional locks and a composite foreign key. A latest-message timestamp cannot match out-of-order replies."
         }
       ],
-      "ownership": "Supabase owns shared revisions and scoped collection in the grant transaction. Application prepares the latest role-applicable snapshot. MCP exposes the verified location clock and authorized records. OpenAI owns programmatic execution.",
-      "replacementImpact": "Replaces order page-length guesses and fixed traversal caps using validated provider links, date-fragment ranking, stale ranked copies and label-only observation coordination. No alternate search service, second store, new deployment dependency, change to schedules or deletion of historical records. Check existing standing session guidance at renewal.",
-      "authorization": "Owner assignment for PR #148 and its approved investigation of evidence reuse, source correctness and unnecessary outreach. No production changes authorized.",
+      "ownership": "OpenAI owns sessions, automations and history. Supabase Auth and PostgreSQL enforce account identity and receipt integrity. The existing signed lifecycle, managed conversation endpoint and staff route coordinate these checks. Assistant UI renders current requests and the existing toast.",
+      "replacementImpact": "Replaces unbounded caching, last-text routing, global answer cutoffs and individual browser claims. Uses the existing employee and account locks and PGMQ. No additional agent, queue, credential or schedule. Apply the additive migration before deploying app code. Historical ambiguous outcomes remain unresolved.",
+      "authorization": "Owner requested implementation and verification on draft PR #146. Local synthetic fixtures and scoped read-only production comparisons only. Deployment and live follow-up require separate authorization.",
       "evidence": [
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "Disposable PostgreSQL and MCP reproduce the ordinary date miss and crowded startup. Exercise leading dates, reference scopes, correction, revocation, concurrent claims, competition and no staff delivery."
+          "observation": "Real PostgreSQL 17 and recorded native SDK requests cover terminal recovery, lost update response, unchanged custom instructions, budget exhaustion, expired one-time schedules, two concurrent reminder clients, historical correction and staff reply isolation."
         },
         {
-          "path": "tests/cognitive-learning/disposable-learning.cjs",
-          "observation": "Real app and emulated provider exercise authorized follow-ups through separate chat and standing grants."
-        },
-        {
-          "path": "src/integration/business-mcp.test.ts",
-          "observation": "Two full synthetic pages distinguish units from distinct orders and cross local closeout. No model selection claim."
-        },
-        {
-          "path": "src/integration/pos/toast/orderArchive.test.ts",
-          "observation": "A short page has a continuation, a full final page has none and missing metadata cannot advance the checkpoint. Adapter tests use the existing Link parser on business-day and modified-time queries."
-        },
-        {
-          "path": "docs/workforce-context-cost.md",
-          "observation": "Read-only reconciliation, native comparisons, trace limitations and outstanding release evidence."
+          "path": "docs/owner-requests.md",
+          "observation": "Records the provider evidence, limits of turn completion and claim receipts and the migration required before deployment."
         }
       ],
       "changes": [
         {
-          "id": "architecture-proposal:docs/workforce-context-cost.md",
-          "before": "1eafe47b605b27a11e21d9126044d851b7cc954a58c32691d2e906724a4b9d0f",
-          "after": "d39da74f34df01cea06ee60acdc76bbb1fb51cfd50d7458b5ecf3cc797fff5f5"
+          "id": "architecture-proposal:docs/owner-requests.md",
+          "before": "fa4e77a513f5b7fd7711d5be5bce06a5dc1f4bb0308217576a0d467a1055ba84",
+          "after": "31ebcb49e75004f64945ba6f27c0c6bca9ce480acb54a5ea0b90ede7c3588b20",
+          "locations": [
+            "docs/owner-requests.md"
+          ],
+          "nonMaterialEligible": true
         },
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "d6390e0e1e206303311df2536a24c2953dce0a633d93ace6b5ed05fb15fcc0c0",
-          "after": "6c639599ce5af8c27e1447e0b244de9349d69f5896255266fc22ef1795fbf99b"
+          "after": "d0d75f73cef945e3792debf6ff99856d8178a097f78f2db526578c3c66b106b3",
+          "locations": [
+            "dev/verification/CORRECTIONS.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "45243f5dabfb17e42f89b5f3497ca83f30e6d7991c888b4cd642197c73bfb78c",
+          "after": "ab17c88598842ea31ed95e177e0e3fba9d05774ae7df9328d7eb724198b44ac6",
+          "locations": [
+            "dev/verification/app-fixture.cjs"
+          ],
+          "nonMaterialEligible": true
         },
         {
           "id": "artifact:dev/verification/feature-map.json",
           "before": "4e0e24ba555dae2c00da75da68862dc9fded6aab4afde38e93d01fcfeee13df2",
-          "after": "23a4e6e9d0b139563aedce863048c8345995353e749a4875832cf4ed17051d52"
+          "after": "404b542f4c0a1437806dd550de2f4a7093a052e04928aa13aab84ade90218eb1",
+          "locations": [
+            "dev/verification/feature-map.json"
+          ],
+          "nonMaterialEligible": true
         },
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "f7c88acdae2215b4a03e427a9e70add459cc93737cafc7553c5105b71ae15718",
-          "after": "26cef453e3bf5e625dc98c0de89474da7865141d9bfa23b69644e3ab902ba309"
+          "after": "d50a0df6ac891f3a3f69637b08c4a5a36291b5852c9ef9206ac1b89675eddd09",
+          "locations": [
+            "dev/verification/outcome.json"
+          ],
+          "nonMaterialEligible": true
         },
         {
-          "id": "artifact:docs/workforce-context-cost.md",
-          "before": "1eafe47b605b27a11e21d9126044d851b7cc954a58c32691d2e906724a4b9d0f",
-          "after": "d39da74f34df01cea06ee60acdc76bbb1fb51cfd50d7458b5ecf3cc797fff5f5"
+          "id": "artifact:dev/verification/outcomes.cjs",
+          "before": "b0e7401809325dd80bc3ef7cbc7369a9a54d1c93b4629847eccc7bd71d5c8741",
+          "after": "22de5f2c189b25487d6a2b2255409667ac1b2c560ff888a1bae6127eb50f26fc",
+          "locations": [
+            "dev/verification/outcomes.cjs"
+          ],
+          "nonMaterialEligible": true
         },
         {
-          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
-          "before": "7b9cd4ff011943e344f2c1eca6998672977dc42d39e3b92b985a35b92f5f58d2",
-          "after": "905e0de4ea83243695c766d4fa4747a109ae51cc49365edd5c0c86bc63db5c80"
+          "id": "artifact:dev/verification/outcomes.test.cjs",
+          "before": "35580008b555b9309d587df001efdf86a28388beb2fc5b5abc8c055f4ee1cee7",
+          "after": "1d010e5786feff2d0d34a19502f915d2ebd0eb7a048de4c94d49b3823ba1288d",
+          "locations": [
+            "dev/verification/outcomes.test.cjs"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "610ff54d839317af99f31d238fde5c92254504658a5f9613b48a7975b7bb7e6c",
+          "after": "769866f19f9e67230aefa09ec1f5f96179d685dcbc47eb781188f94207e261b6",
+          "locations": [
+            "dev/verification/owner-app.spec.cjs"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:docs/owner-requests.md",
+          "before": "fa4e77a513f5b7fd7711d5be5bce06a5dc1f4bb0308217576a0d467a1055ba84",
+          "after": "31ebcb49e75004f64945ba6f27c0c6bca9ce480acb54a5ea0b90ede7c3588b20",
+          "locations": [
+            "docs/owner-requests.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "880e33276e7e08143a2a74615437f3a9cfcb97a7496d3456cb127c54948e800c",
+          "after": "415c2bae78a2abe7fdb2d0d89662a22e700825efbde4063ddbdbcd0a324f2171",
+          "locations": [
+            "src/application/conversations.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/application/managed-lifecycle.ts",
+          "before": "73f7f2a2d266cc3dd2f55fde3536556b58804fdb57c99871ca66ca77072bfb19",
+          "after": "7c8b77637e9e999ae5b13d4ca81701251f4c6e90c83afab58623a40223e50e4e",
+          "locations": [
+            "src/application/managed-lifecycle.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/application/routines.ts",
+          "before": "030afd308e98a48e55e31ba6f526eae7edaa1421580a72a69a1feb59b3b8806a",
+          "after": "0ae020415a36e213257875419e0c71c955fd548e7fd4521923ec7bf98a0e3141",
+          "locations": [
+            "src/application/routines.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/application/staff-http.test.ts",
+          "before": "2e2f058f1503ed9c4a6216451764e2e8317d6173d6fafdc429bd0ab35a07813a",
+          "after": "fafb768bffa3fd059d881e743f2ac7a73c4700d60d5407a04814507173a9feb3",
+          "locations": [
+            "src/application/staff-http.test.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/application/staff-http.ts",
+          "before": "73372728eba0e427ff8323637486a97cde562c9a3548b906f8c1632c97026d72",
+          "after": "47139e66101934053cca5c8f6482447ea9c6e3557567e9fae56f422e1f28ec34",
+          "locations": [
+            "src/application/staff-http.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/application/workforce-reliability.test.ts",
+          "before": null,
+          "after": "13f212ec6a3e33cf26de56e72ce2245b755de0f64e3d8a6f449992b9fe58cbd8",
+          "locations": [
+            "src/application/workforce-reliability.test.ts"
+          ],
+          "nonMaterialEligible": true
         },
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "b7956f0870b5d531be7cbe8a9651e690a31237b11bd35adc2c841a976cc7eb39",
-          "after": "0a487b6826213526c2cfa51bca5d457b528cb90d5f4d2756318494b68e505e5a"
+          "after": "ee8f1c7930c2bd32f04dd0c909a5c5f936138f71baa3fcc31d65a7e9ca4dfead",
+          "locations": [
+            "src/application/workforce.ts"
+          ],
+          "nonMaterialEligible": true
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "84fa5a205a32710f7cd6ea7a9bc2b21e7d0043e30587b84d06395dfaeae063b5",
-          "after": "90b142185b245e54c0edebe932699883249e2a32ff37c511461652ba89774d45"
+          "after": "ef23a1986ba08d655af5b98bb9d03f829f72fd8cf209e2080d8ac24b6bfd3fb0",
+          "locations": [
+            "src/business/business-records.test.ts"
+          ],
+          "nonMaterialEligible": true
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "fb17ed4dc4ef204f2d0cc6aee34298b670b0eac48c73bb28ef4542973c059620",
-          "after": "fa99e319b29333122bc7767bfb5e66056178808efda3ef5a8d4189a9b5493895"
-        },
-        {
-          "id": "artifact:src/integration/business-mcp.test.ts",
-          "before": "7b36bfa450530eb65fb749f5e5a12d13ae1cf5f7c18adccf9cd2127da34011a4",
-          "after": "433969e05692f71d80c663328a59239f3e6c5d044f394c03d4fc569802da8ef1"
+          "after": "c6eb006a71ed1c64851557d4e57248fd0586c617aecc6802d106f814a5f404a6",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ],
+          "nonMaterialEligible": true
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "e8d072779ca89e486a5e6ff5175de2c491a0e8c2fa30a7dfaf02dda5bc37804c",
-          "after": "113304c59fc7de51f8730da3060b6772e41f6c060a11981b88fa56953eb6e6c3"
+          "after": "4fa60200182ef4c377cf252724c34a1d1eddb98a2408663ef56a170a9f91720e",
+          "locations": [
+            "src/integration/business-mcp.ts"
+          ],
+          "nonMaterialEligible": true
         },
         {
-          "id": "artifact:src/integration/pos/toast/adapter.test.ts",
-          "before": "797bed2291e44f601a24664ddb09bf54fbddc9bdae3c35848dd9e0e78e1c4740",
-          "after": "7da072953a67a0bf44417cd61f8fd18ec5a1c89e8558dde8778f0b54400f74a5"
+          "id": "artifact:src/presentation/home.tsx",
+          "before": "1bfc7704b406cbd33b803b3e8140b26643d00d37f17523fa70919d6883a4db3f",
+          "after": "f0efcc89dfe31b5cbe294635c2c33ab2a26d76dabb62472473846b3600f0af7b",
+          "locations": [
+            "src/presentation/home.tsx"
+          ],
+          "nonMaterialEligible": true
         },
         {
-          "id": "artifact:src/integration/pos/toast/adapter.ts",
-          "before": "41f2e7b59a8d4999a9d6d1751b577a113ba3bb3806753619aefd6d49932e4324",
-          "after": "e33762130520a31a7955e7f85bb4f4536905d4519d1818db79ab64118d7c62b8"
+          "id": "artifact:src/presentation/staff.tsx",
+          "before": "15540de6e9bb64f9bfaedce70cca8d1c075ac6e972f017e73af7e01d0b27e470",
+          "after": "750df82a4f88e097d2c0b502f80da848ae42c63b811bc8ca6fdd14e4ed77171b",
+          "locations": [
+            "src/presentation/staff.tsx"
+          ],
+          "nonMaterialEligible": true
         },
         {
-          "id": "artifact:src/integration/pos/toast/client.ts",
-          "before": "3649cee16251218939bc65ee439ec4f2c548870b333f2e9beb15e273ea22c508",
-          "after": "f4404801c2fb27febdd4cb6ae1f941936f0f5029428bb31ccc7e7b7229f39861"
+          "id": "artifact:src/presentation/workspace-data.test.ts",
+          "before": "ce8b0b67a32502496b2e90d7fd97a500e06152380cb9e9813f0a4dcab4f2dfd8",
+          "after": "da4f8566c11638956fa552ce75be8152bbce8c6bdbc0dc10bd05871d2bb45bf2",
+          "locations": [
+            "src/presentation/workspace-data.test.ts"
+          ],
+          "nonMaterialEligible": true
         },
         {
-          "id": "artifact:src/integration/pos/toast/live-read.server.ts",
-          "before": "ee8b39ddfc465343ec4a5b0462de7d604978a4a48d2062a721d1e2bba2c97605",
-          "after": "a274456b278cd6807e3b39da8825a0f46cd7942ad6cfaba0da22c70c07a3a739"
+          "id": "artifact:src/presentation/workspace-data.tsx",
+          "before": "68c673f3a83a0b489ed82049305374d9114d3c35a2c5247d3a428413800fbb22",
+          "after": "c94dc1d31e079421a5df3d5dbe90958a552cee93e00e81dc4254fddd2ff6e33c",
+          "locations": [
+            "src/presentation/workspace-data.tsx"
+          ],
+          "nonMaterialEligible": true
         },
         {
-          "id": "artifact:src/integration/pos/toast/orderArchive.server.ts",
-          "before": "cf3cdc58e735fc12ee9bf849fdfb8d69c3f8058e0100e67e6f2037a26f42b6ad",
-          "after": "ab5ccddcf96dfa7e3b74b0c361fa0ba4aaf6e93c8d01bdbc723e0d8ff5613d06"
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "1d862a6d494dac64238ec2f565e08b171d51ad8bfc51548f8531d76fccd14cd6",
+          "after": "c2f6b2658479ef3b1e2fa9cf9d961b7c57b8df8dc364218fbdf85eefccc61619",
+          "locations": [
+            "src/presentation/workspace.tsx"
+          ],
+          "nonMaterialEligible": true
         },
         {
-          "id": "artifact:src/integration/pos/toast/orderArchive.test.ts",
-          "before": "6d74acdac661d382b602ed1f4bdeb477353c87ae4e6e2247f7c534544fea8a00",
-          "after": "32bf8e99562c2286855dae945f53bd374f368a4be0c0df41a5be962e708b2ee1"
+          "id": "artifact:supabase/migrations/20261220000000_workforce_replies.sql",
+          "before": null,
+          "after": "c2b55973e48eb2bd2b7d1336853c2c5cc119568fadf82631b67e297921730735",
+          "locations": [
+            "supabase/migrations/20261220000000_workforce_replies.sql"
+          ],
+          "nonMaterialEligible": true
         },
         {
-          "id": "artifact:tests/cognitive-learning/disposable-learning.cjs",
-          "before": "300349e3c1bc8fc6c51673361f366507460c2644d8b2f1a4ea4345010b5103b1",
-          "after": "eb0e3fabe979ccfab68c017b8db6253fa18c56da003f60a5b9a8f9aa1d28be9b"
+          "id": "external-interface:application:vitest",
+          "before": "9becb48a0cab0df6e91ad5032d230b023920156db696d3b7470de44a76161236",
+          "after": "33713740a8756892c2358351c6dd520b608e283005ce5cd07bd6db6f0086536d",
+          "locations": [
+            "app/api/cron/pos-sources/route.test.ts",
+            "app/api/employee-mcp/route.test.ts",
+            "src/application/diagrammatic.test.ts",
+            "src/application/generative-ui.test.ts",
+            "src/application/google-session.test.ts",
+            "src/application/staff-http.test.ts",
+            "src/application/workforce-reliability.test.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "e2c1197c6ea1d4a7c61771ea50bfaacac57e0f284ff52fbc860a3642ab54313f",
+          "after": "de721450993f5f79dc26045710a5527094a33f8409b59c6bf430733f9eea947d",
+          "locations": [
+            "src/application/workforce.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/workspace.tsx",
+          "before": "9a51dc13ed9f4a9355720370c85ae76a2780913c5a66a926f4316cd92551ef68",
+          "after": "b15b9875ebe5be6ea1aad68954009a92d43b15e7f65df678b2d1ee98a009b080",
+          "locations": [
+            "src/presentation/workspace.tsx"
+          ],
+          "nonMaterialEligible": false
         },
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "0f996ff9190e4745e5c83372d6a1fb3c54c8981c238ce102620c41beaa85350e",
-          "after": "e1884de30987f2f938f774022c0bbedc38e50a5a4ae977e37e839424980bef3f"
+          "after": "4081091809bd1cb7c73fa3fb0950d2fd6cd6d8908148696fe599a3f9b2ebd6eb",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ],
+          "nonMaterialEligible": false
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "25482024df47b551cbb6ae39757c5842c89924ef188c59fd3521c6aeb24a12f1",
-          "after": "dfab15bdfab9e6ef734672c21df01d2cab82656e9ef87ed227672cecd9b1f8b5"
+          "after": "670204b3387ef0f10a5dec4774151181d52fdd5af7c77026dae6adb89a0cab30",
+          "locations": [
+            "src/integration/business-mcp.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "5339cfc5aa8a045d344cffced8611e956bb5cd0a55042411d0494a87e9ff3085",
+          "after": "a0aa98481f1571751f440de5f591da0d2306f78327b032a3b697b96bc9d31038",
+          "locations": [
+            "src/presentation/workspace.tsx"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261220000000_workforce_replies.sql",
+          "before": null,
+          "after": "c2b55973e48eb2bd2b7d1336853c2c5cc119568fadf82631b67e297921730735",
+          "locations": [
+            "supabase/migrations/20261220000000_workforce_replies.sql"
+          ],
+          "nonMaterialEligible": true
         },
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "ecff47ef9e5ed05f5c46b315ad9f268421e1d141db26ec94cdbda0d418b61939",
-          "after": "273191c60fd673b9bcdf967407cf3436e430287632cc808f4c64ecc03321df90"
+          "after": "8710d795b5197d75d4957ecc84d44506378be289b84e0cff939253357458164d",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ],
+          "nonMaterialEligible": false
         },
         {
-          "id": "transport:src/integration/pos/toast/adapter.test.ts",
-          "before": "75df6bb78b42d3dcff034222139881df7f886d26ea89b7248432db41df7d9526",
-          "after": "f6270cb90bcac5971aaa2d5dfdd1c5220ff1d4b5d47c0d0c991a69ac203bb15a"
+          "id": "transport:src/presentation/home.tsx",
+          "before": "b3d8dd8ed4e59349efd94c7970603ef63f87138360ac1c4f17cee3d9133fbb0e",
+          "after": "4e3d9d50c670f30fd2a53070ae71bea208c0c4607bf7f3aa3928fb950fd2bcf7",
+          "locations": [
+            "src/presentation/home.tsx"
+          ],
+          "nonMaterialEligible": false
         },
         {
-          "id": "transport:src/integration/pos/toast/adapter.ts",
-          "before": "db2b7a85302f64e58f5ed381c5f96db1cc17e696c6a561569eab3ffe73a00d88",
-          "after": "62e705eeb143a4f44a40dc4292c7299b3be98e61bc951af720bd8cdf06d3a95f"
-        },
-        {
-          "id": "transport:src/integration/pos/toast/client.ts",
-          "before": "426c40d05b0eb91fe977f0163790488744b7a7771e593ead6ad8733d99ac0f81",
-          "after": "256c890002edea830181c10b131574a57628c795751e9f1b15d62884676be2a0"
-        },
-        {
-          "id": "transport:src/integration/pos/toast/orderArchive.server.ts",
-          "before": "892137979274328dbd96ac4e7019186704649a309f3f53269fbcfde75ceaa431",
-          "after": null
-        },
-        {
-          "id": "transport:src/integration/pos/toast/orderArchive.test.ts",
-          "before": "157a1d481976340f99277cdd88f649e549982831e86f201a527d93e2124ad9ea",
-          "after": "abe2faad0cc7c807ea93c8b3c0cf456090cf6c83fc34e7f0f454cbea3f8bf395"
+          "id": "transport:src/presentation/staff.tsx",
+          "before": "2db8ad8606c0a8c4947b531f89285babea355388bbfd898f263e7c9bebefbade",
+          "after": "3daaaea228b1917edbd91b69d8cd1d702df7ac8adf618c4f8d5a521f77d8f2b2",
+          "locations": [
+            "src/presentation/staff.tsx"
+          ],
+          "nonMaterialEligible": false
         }
       ]
     }

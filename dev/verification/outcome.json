@@ -1,6 +1,6 @@
 {
   "goal": "Help employees find and reuse the right business evidence in ordinary language, and calculate accurate answers without repeated reads or unnecessary human requests.",
-  "base": "3da9333f0ede1d57490715c27da468ef92884d4e",
+  "base": "a73334de95584f3134ebfb2d84561a854c23a3c1",
   "prior": "921e59f121145881e7c61b9b74e4f25cf357f70e",
   "acceptance": "production",
   "reason": "Full-text AND preserved precision and any-word startup tried to maximize recall. Shared observation claims serialized a human check under one business and topic.",
@@ -12,7 +12,11 @@
     "primary": {
       "expected": "An ordinary single-day question retrieves the same fact as the exact control and hands off its latest applicable revision. Withdrawn evidence cannot be resurrected.",
       "negative": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
-      "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget"
+      "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget",
+      "postgres": [
+        "src/business/business-records.test.ts::gives each employee its own native memory and history in every session kind, without the private_notes side door",
+        "src/business/business-records.test.ts::shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
     },
     "knowledge": {
       "expected": "Owner corrections and withdrawals take precedence over stale ranked evidence within the existing bounded context.",
