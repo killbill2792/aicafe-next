@@ -25,6 +25,7 @@ export type ToastAction = { label: string; run: () => void };
 export type Nav = {
   view: View;
   go: (view: View) => void;
+  prepareConversation?: (id: string) => void;
   panel: Panel | null;
   openPanel: (panel: Panel | null) => void;
   /** A short notice; with an action it stays longer and offers one button, such as opening a waiting question. */

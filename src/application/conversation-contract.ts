@@ -281,7 +281,17 @@ export function pendingPreview(item: ConversationItem, activeTurnId: string | un
     item.output === undefined && item.turn_id === activeTurnId;
 }
 
+/** A preview is display-only. Exclude tool results, approvals, peer messages and files. */
+export function conversationPreview(items: ConversationItem[]) {
+  return items.filter((item): item is ConversationMessage =>
+    item.type === "message" && item.status === "completed" && !item.colleague &&
+    item.phase !== "commentary" && item.content.every(part =>
+      (part.type === "input_text" || part.type === "output_text") && !part.text.startsWith("<attachment "))).slice(-2);
+}
+
 export type ConversationEvent =
+  | { type: "aicafe.session.preview"; items: ConversationMessage[] }
+  | { type: "agent.session.expired" }
   | { type: "aicafe.session.snapshot"; history: ConversationHistory }
   | { type: "aicafe.stream.idle" | "aicafe.stream.renew" | "aicafe.stream.subscribed" }
   | { type: "aicafe.stream.interrupted" }

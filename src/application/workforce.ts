@@ -1289,7 +1289,7 @@ export class Workforce {
     return undefined;
   }
 
-  async stopRevokedNativeSession(sessionId: string) {
+  async stopRevokedNativeSession(sessionId: string, identified?: (owner: Owner) => void) {
     const session = await this.sessionIfPresent(sessionId);
     if (!session) return true;
     const { business_id, employee_id, kind } = session.metadata;
@@ -1297,6 +1297,7 @@ export class Workforce {
         || !z.uuid().safeParse(business_id).success || !z.uuid().safeParse(employee_id).success) return true;
     const owner = await this.store.ownerOfNativeEmployee(session.agent.id, business_id, employee_id);
     if (!owner) return true;
+    identified?.(owner);
     // A historical peer wake is a retired execution path. Fail closed through
     // the existing positive pause/reconciliation boundary.
     if (kind === "peer" && ["in_progress","requires_action"].includes(session.status)) {
@@ -3018,7 +3019,10 @@ export class Workforce {
     // Once dispatched the provider can accept it; cancellation/reconciliation
     // is native and a later revocation cannot undo an accepted effect.
     const result = await send(admitted.employee, revalidate);
-    await revalidate();
+    await this.transaction(async connection => {
+      await this.checkEmployeeAuthority(connection, owner, admitted, true);
+      await this.store.signalActivity(connection, owner);
+    });
     return result;
   }
 
@@ -3028,6 +3032,19 @@ export class Workforce {
       await this.employee(owner, employeeId, connection);
     });
     await this.agents.cancel(sessionId);
+    await this.signalActivity(owner);
+  }
+
+  workspaceActivity(owner: Owner) {
+    return this.transaction(async connection => {
+      const version = await this.ownerVersion(connection, owner);
+      const revision = await this.store.workspaceRevision(connection, owner);
+      return this.digest(JSON.stringify([owner.businessId, owner.userId, version, revision]));
+    });
+  }
+
+  signalActivity(owner: Owner, delivery?: string) {
+    return this.store.withConnection(connection => this.store.signalActivity(connection, owner, delivery));
   }
 
   withOwnerRead<T>(owner: Owner, run: (connection: WorkforceConnection) => Promise<T>) {
@@ -3106,8 +3123,7 @@ export class Workforce {
   /** Lists the owner's conversations. `openRequests` reads each listed conversation's open owner requests
    * inside the same authority window: the final owner and employee version check runs after those reads. */
   async conversations(owner: Owner, signal?: AbortSignal,
-    openRequests?: (conversation: ConversationSummary) => Promise<OwnerPrompt[] | undefined>,
-    observeActivity?: (revision: string) => void) {
+    openRequests?: (conversation: ConversationSummary) => Promise<OwnerPrompt[] | undefined>) {
     const snapshot = await this.catalogSnapshot(owner);
     const { employees, pending } = snapshot;
     const indexed: AgentSession[] = [];
@@ -3156,13 +3172,6 @@ export class Workforce {
       }
       catalog.push(...sessions);
     }
-    // Compare the same authorized index before title and question enrichment.
-    // This is a change hint only. Whole-second activity cannot prove continuity.
-    const revision = observeActivity && this.digest(JSON.stringify([
-      owner.businessId, owner.userId, snapshot.ownerVersion,
-      employees.map(e => [e.id, e.row_version]), catalog,
-      indexed.map(s => [s.id, s.metadata.aicafe_archived]),
-    ]));
     if (openRequests) {
       // Bounded concurrency over native reads; no database lock is held meanwhile.
       const queue = catalog.filter(conversation => conversation.ownerActions && !conversation.ownerActions.requests);
@@ -3179,7 +3188,6 @@ export class Workforce {
       }));
     }
     await this.finishCatalog(owner, snapshot, [...observed]);
-    if (revision) observeActivity?.(revision);
     return catalog;
   }
 
@@ -3195,10 +3203,12 @@ export class Workforce {
   }
 
   async readConversation<T>(owner: Owner, id: string,
-    read: (session: AgentSession, employee: Employee, readPeer: PeerRead, deliver: EvidenceDelivery) => Promise<T>, signal?: AbortSignal) {
+    read: (session: AgentSession, employee: Employee, readPeer: PeerRead, deliver: EvidenceDelivery, scope: string) => Promise<T>, signal?: AbortSignal) {
     const { session, employee, ownerVersion } = await this.conversation(owner, id, signal);
     return this.withEmployeeEvidence(owner, employee.id,
-      (current, readPeer, deliver) => read(session, current, readPeer, deliver), undefined, { employee, ownerVersion });
+      (current, readPeer, deliver) => read(session, current, readPeer, deliver,
+        this.digest(JSON.stringify([owner.businessId, owner.userId, ownerVersion, employee.id,
+          employee.row_version, session.id, session.last_active_at, session.metadata.aicafe_archived]))), undefined, { employee, ownerVersion });
   }
 
   private async nativeAppTools(session:AgentSession,employee:Employee) {
@@ -3237,7 +3247,9 @@ export class Workforce {
     const result = await this.store.lock(initial.employee.id, (connection) => this.withOwnerAuthority(connection, owner, async () => {
       const { session, employee } = await this.ownedConversation(owner, id, connection);
       if (employee.id !== initial.employee.id) throw missing();
-      return run(session, employee, connection);
+      const value = await run(session, employee, connection);
+      await this.store.signalActivity(connection, owner);
+      return value;
     }));
     if (result === undefined) throw conflict();
     return result;
@@ -3821,7 +3833,16 @@ export function configuredWorkforce() {
   const store = new WorkforceStore(controlUrl);
   return runtime = {
     workforce: new Workforce(
-      new ManagedAgents(new OpenAI({ apiKey: key }), model, url.toString(), [{ type: "function", async: true, ...promptUserTool, parameters: { ...promptUserTool.parameters } }], stagingMcp, employeeInstructions,
+      new ManagedAgents(new OpenAI({
+        apiKey: key,
+        onRetry({ status, reason, plannedDelayMs, attempt }) {
+          console.warn("aicafe.provider.retry", { status, reason, plannedDelayMs, attempt });
+        },
+        onCallFinished({ outcome, status, elapsedMs, attemptsSent, totalWaitMs }) {
+          if (outcome !== "success" || attemptsSent > 1 || elapsedMs >= 500)
+            console.info("aicafe.provider.call", { outcome, status, elapsedMs, attemptsSent, totalWaitMs });
+        },
+      }), model, url.toString(), [{ type: "function", async: true, ...promptUserTool, parameters: { ...promptUserTool.parameters } }], stagingMcp, employeeInstructions,
         { containerSize, promptCacheTtl, spendLimitCents, sessionFunctions: env.OPENAI_WEBHOOK_SECRET ? (metadata: Record<string, string>) => [...routineFunctions(metadata), ...emailFunctions(metadata)] : undefined }),
       store,
       grantSecret,

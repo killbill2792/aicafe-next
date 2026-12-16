@@ -722,6 +722,8 @@ it("opens one authorized event request during selection and gives it only to the
   const opening = conversationOpening(fetch);
   const lifetime = new AbortController();
   opening.begin("a");
+  opening.begin("a"); // controlled selection after the list trigger
+  expect(fetch).toHaveBeenCalledTimes(1);
   expect(fetch).toHaveBeenCalledWith("/api/managed-conversations/a/events",
     { signal: expect.any(AbortSignal), headers: { "X-AICafe-Stream": "active", "X-AICafe-History": "recent" } });
   expect(opening.take("b", lifetime.signal)).toBeUndefined();
@@ -748,4 +750,21 @@ it("abandons replaced and unclaimed selections without reusing their responses",
     expect(fetch.mock.calls[1][1]?.signal?.aborted).toBe(true);
     expect(opening.take("b", new AbortController().signal)).toBeUndefined();
   } finally { vi.useRealTimers(); }
+});
+
+it("shows only previously settled text after fresh matching workspace and thread authorization", () => {
+  const opening = conversationOpening(vi.fn());
+  const saved: ConversationHistory = { ...initial, kind: "conversation", items: [completed, presentation],
+    artifacts: [{ id: "private", name: "sales.pdf", turnId: "t1", size: 42 }] };
+  opening.remember("first", "grant", saved);
+  expect(opening.preview("second", "grant")).toBeUndefined();
+  expect(opening.preview("first", "grant")).toEqual({ ...initial, items: [completed] });
+  expect(opening.preview("first", "other-grant")).toBeUndefined();
+  expect(opening.preview("first", "grant")).toBeUndefined();
+  opening.remember("first", "grant", { ...saved, activeTurnId: "t2" });
+  expect(opening.preview("first", "grant")).toBeUndefined();
+  opening.remember("first", "grant", { ...saved, subagentTurns: { [completed.turn_id]: "other" } });
+  expect(opening.preview("first", "grant")).toBeUndefined();
+  opening.remember("first", "grant", { ...saved, kind: "work" });
+  expect(opening.preview("first", "grant")).toBeUndefined();
 });

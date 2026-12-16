@@ -6,7 +6,7 @@ import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/ma
 import { AccessError, requiredActions, type Workforce, type EvidenceDelivery } from "./workforce";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { nativeToolResult, retiredPresentTool } from "./generative-ui";
-import { colleaguePrefix, openOwnerRequests, isOwnerRequest, workFindingTitle, ownerMessage, pendingPreview } from "./conversation-contract";
+import { conversationPreview, colleaguePrefix, openOwnerRequests, isOwnerRequest, workFindingTitle, ownerMessage, pendingPreview } from "./conversation-contract";
 import type {
   ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
   ConversationMessage, ConversationTurn, NativeTraceItem, NativeExecutionError, OwnerPrompt,
@@ -233,7 +233,8 @@ async function emptyOwnerReadings(owner: Owner) {
 }
 
 async function ownerCatalog(workforce: Workforce, owner: Owner, signal: AbortSignal) {
-  let activity: string | undefined;
+  // Capture before reading. A concurrent change must survive this refresh.
+  const activity = await workforce.workspaceActivity(owner);
   const batch = await emptyOwnerReadings(owner);
   const { scope, known, crypto } = batch;
   const next = new Map<string, string | null>();
@@ -254,7 +255,7 @@ async function ownerCatalog(workforce: Workforce, owner: Owner, signal: AbortSig
     if (summary.title) conversation.title = summary.title;
     if (key && requests?.length === 0) next.set(key, summary.title ?? null);
     return requests;
-  }, revision => { activity = revision; });
+  });
   // Publish only after finishCatalog checked the owner and employee revisions.
   signal.throwIfAborted();
   if (crypto && (next.size !== known.size || next.size > reused)) {
@@ -303,6 +304,7 @@ export async function conversationHistory(
   workforce: Workforce, id: string, signal?: AbortSignal,
   scope?: { readPeer: (id: string, signal?: AbortSignal) => Promise<AgentSession | undefined>; mcpApps?: (session:AgentSession)=>Promise<Record<string,string>>; colleagueReceipts?:ReadColleagueReceipts },
   window?: HistoryWindow,
+  showText?: (items: ConversationMessage[]) => Promise<void>,
 ): Promise<ConversationHistory> {
   const sessionRead = workforce.agents.session(id, signal);
   const saved = (async () => {
@@ -396,6 +398,10 @@ export async function conversationHistory(
     (async () => {
       if (!scope) return messages;
       const items = scope.colleagueReceipts ? await projectColleagueMessages(messages, scope.colleagueReceipts) : messages;
+      if (showText && !delegations.length && session.status === "idle" && session.metadata?.kind === "conversation") {
+        const text = conversationPreview(items);
+        if (text.length) await showText(text);
+      }
       const peers = new Map<string, ConversationMessage[]>();
       for (const item of items) {
         if (item.type !== "mcp_call" || item.server_label !== "aicafe" || item.status !== "completed" || item.failed) continue;
@@ -510,6 +516,7 @@ function visibleEvent(event: AgentSessionEvent, hosted: boolean): ConversationEv
     case "agent.session.environment.failed":
       if (event.environment.error) return { type: event.type, error: nativeError(event.environment.error)! };
       return;
+    case "agent.session.expired":
     case "agent.session.idle":
     case "agent.session.budget_reached":
       return { type: event.type };
@@ -522,7 +529,7 @@ const accessRefreshMs = 30_000;
 // gracefully and let the existing client reconnect to durable native items.
 const streamLifetimeMs = 120_000;
 
-function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, id: string, request: Request) {
+function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, id: string, request: Request, started: number, scope?: string) {
   const readColleagueReceipts:ReadColleagueReceipts=(outgoing,incoming)=>workforce.withEmployeeRead(owner,employeeId,(_employee,connection)=>workforce.store.colleagueReceipts(owner,employeeId,id,outgoing,incoming,connection));
   const mode = request.headers.get("X-AICafe-Stream");
   const activeOnly = mode === "active" || mode === "sending";
@@ -544,6 +551,17 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
         if (!signal.aborted) controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
       }
       let checking: Promise<void> | undefined;
+      let initial = true;
+      let phase = "subscribe";
+      let release: (() => void) | undefined;
+      let subscribedMs: number | undefined;
+      let previewMs: number | undefined;
+      const elapsed = () => Math.round(performance.now() - started);
+      function interrupted(reason: string) {
+        if (signal.aborted) return;
+        console.warn("aicafe.stream.interrupted", { phase, reason, elapsedMs: elapsed() });
+        finish({ type: "aicafe.stream.interrupted" });
+      }
 
       function finish(event?: ConversationEvent) {
         clearInterval(accessTimer);
@@ -557,9 +575,9 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
 
       function stopOnFailure(error: unknown) {
         const status = error instanceof AccessError ? error.status : undefined;
-        finish(status === 401 || status === 403 || status === 404
-          ? { type: "aicafe.stream.access_revoked", status: status === 401 ? 401 : 403 }
-          : { type: "aicafe.stream.interrupted" });
+        if (status === 401 || status === 403 || status === 404)
+          return finish({ type: "aicafe.stream.access_revoked", status: status === 401 ? 401 : 403 });
+        interrupted("read_failed");
       }
 
       function reauthorize() {
@@ -578,9 +596,22 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
       }
 
       async function readSnapshot() {
+        phase = "snapshot";
+        const preview = initial && range && !range.through && mode === "active" && scope;
         const snapshot = await workforce.withEmployeeEvidence(owner, employeeId,
-          (employee, readPeer) => conversationHistory(workforce, id, signal, { readPeer, mcpApps: session=>workforce.nativeMcpApps(session,employee),colleagueReceipts:readColleagueReceipts }, range),
+          (employee, readPeer, deliver) => conversationHistory(workforce, id, signal, {
+            readPeer, mcpApps: session => workforce.nativeMcpApps(session, employee), colleagueReceipts: readColleagueReceipts,
+          }, range, preview ? items => deliver(() => {
+            previewMs = elapsed();
+            emit({ type: "aicafe.session.preview", items });
+          }) : undefined),
           history => emit({ type: "aicafe.session.snapshot", history }));
+        if (initial && !signal.aborted) console.info("aicafe.stream.snapshot", {
+          subscribedMs, previewMs, elapsedMs: elapsed(), items: snapshot.items.length,
+          recent: !!range, earlier: !!range?.before, recovery: !!range?.through,
+        });
+        initial = false;
+        phase = "events";
         if (range) range = { through: snapshot.page?.oldest };
         return snapshot;
       }
@@ -592,14 +623,22 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
       }, accessRefreshMs);
       try {
         // Subscribe before reading persisted state. The provider does not replay deltas.
+        // Flush the authorized response headers before the provider round trips.
+        if (scope && range && mode === "active") controller.enqueue(encoder.encode(": authorized\n\n"));
         const stream = await workforce.agents.subscribe(id, signal);
+        subscribedMs = elapsed();
+        const iterator = stream[Symbol.asyncIterator]();
+        release = () => { void iterator.return?.().catch(() => undefined); };
+        // Start consuming immediately. The SDK buffers the rest of the response.
+        // Observe rejection even if the saved read fails or access is revoked first.
+        let next = iterator.next();
+        next.catch(() => undefined);
         // No protected content. The pending input can be admitted while
         // saved history loads, with the native subscriber already attached.
         if (mode === "sending") emit({ type: "aicafe.stream.subscribed" });
         const snapshot = await readSnapshot();
-        if (snapshot.status === "failed") return;
-        if (mode === "active" && snapshot.status === "idle" && !snapshot.activeTurnId)
-          return finish({ type: "aicafe.stream.idle" });
+        if (snapshot.status === "failed" || snapshot.status === "budget_reached") return;
+        let park = mode === "active" && snapshot.status === "idle" && !snapshot.activeTurnId;
         const complete = new Set(snapshot.items.filter((item) => item.status !== "in_progress").map((item) => item.id));
         // A native delta has no snapshot-relative offset. Recover an ambiguous
         // part from saved items or the provider's full-text completion event.
@@ -608,8 +647,24 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
           : []));
         const existingCommands = new Set(snapshot.items.filter(item => item.type === "command_execution" && typeof item.output === "string" && item.output.length > 0).map(item => item.id));
         let nextSavedRead = 0;
-        for await (const event of stream) {
+        while (!signal.aborted) {
+          // Drain data already waiting on the connection before parking. In
+          // particular, a completed saved computer call can lack its live JPEG.
+          const result = park
+            ? await Promise.race([next, new Promise<undefined>(resolve => setTimeout(resolve, 0))])
+            : await next;
           if (signal.aborted) break;
+          if (!result || result.done) {
+            if (park) return finish({ type: "aicafe.stream.idle" });
+            if (activeOnly) interrupted("unexpected_eof");
+            return;
+          }
+          const event = result.value;
+          next = iterator.next();
+          next.catch(() => undefined);
+          if (event.type === "agent.session.expired" && event.session.id !== id) continue;
+          if ((event.type === "agent.session.turn.in_progress" && !event.turn.subagent_id) ||
+              event.type === "agent.session.requires_action" || event.type === "agent.session.in_progress") park = false;
           if (event.type === "agent.session.turn.in_progress" && !event.turn.subagent_id) await reauthorize();
           else await checking;
           if (signal.aborted) break;
@@ -674,15 +729,17 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
           if (event.type === "agent.session.idle") {
             // The durable snapshot includes completed files and input that had no live item ID.
             const saved = await readSnapshot();
-            if (activeOnly && saved.status === "idle" && !saved.activeTurnId)
-              return finish({ type: "aicafe.stream.idle" });
+            park = activeOnly && saved.status === "idle" && !saved.activeTurnId;
           }
-          if (event.type === "agent.session.failed" || event.type === "error") break;
+          if (event.type === "error") return interrupted("provider_error");
+          if (event.type === "agent.session.failed" || event.type === "agent.session.expired" ||
+              event.type === "agent.session.budget_reached") return;
         }
       } catch (error) {
         stopOnFailure(error);
       } finally {
         finish();
+        release?.();
       }
     },
     cancel() {
@@ -692,7 +749,9 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
     },
   });
   return new Response(body, {
-    headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "private, no-store, no-transform" },
+    headers: { ...(scope ? { "X-AICafe-View": scope } : {}),
+      "Server-Timing": "admission;dur=" + Math.round(performance.now() - started),
+      "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "private, no-store, no-transform" },
   });
 }
 
@@ -731,9 +790,7 @@ export async function managedConversationRequest(request: Request, path: string[
     if (!id && request.method === "GET") {
       const params = new URL(request.url).searchParams;
       if (params.has("activity")) {
-        let activity: string | undefined;
-        await workforce.conversations(owner, request.signal, undefined, revision => { activity = revision; });
-        return json({ activity });
+        return json({ activity: await workforce.workspaceActivity(owner) });
       }
       if (!params.has("after") && !params.has("limit")) {
         return await ownerCatalog(workforce, owner, request.signal);
@@ -790,8 +847,9 @@ export async function managedConversationRequest(request: Request, path: string[
       }
     }
     if (request.method === "GET") {
-      return await workforce.readConversation(owner, id, async (session, employee, readPeer, deliver) => {
-        if (operation === "events") return eventsResponse(workforce, owner, employee.id, session.id, request);
+      return await workforce.readConversation(owner, id, async (session, employee, readPeer, deliver, scope) => {
+        if (operation === "events") return eventsResponse(workforce, owner, employee.id, session.id, request, started,
+          session.status === "idle" && session.metadata?.kind === "conversation" && !session.required_actions?.length ? scope : undefined);
         if (operation === "artifacts" && artifact) {
           const file = await workforce.agents.artifact(session.id, artifact, request.signal);
           return artifactResponse(file, deliver);

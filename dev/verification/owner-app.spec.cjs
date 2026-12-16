@@ -78,8 +78,8 @@ async function loadUntilVisible(page, item) {
 }
 
 // Measure before other scenarios schedule background work in the shared workspace.
-test("returns to saved conversations without idle streams or repeated full reads", async ({ page }, testInfo) => {
-  const idle = process.env.OWNER_LONG_IDLE === "1" ? 245_000 : 22_000;
+test("returns to saved conversations without idle streams or repeated full reads", async ({ page, request }, testInfo) => {
+  const idle = process.env.OWNER_LONG_IDLE === "1" ? 315_000 : 22_000;
   test.setTimeout(idle + 60_000);
   const streams = new Set();
   let catalogs = 0, probes = 0;
@@ -128,8 +128,14 @@ test("returns to saved conversations without idle streams or repeated full reads
   }
   await capture(page, "saved-return", testInfo);
   await page.waitForTimeout(1500);
+  const providerReads = async () => (await request.get(process.env.OWNER_APP_AGENTS.replace(/\/v1$/, "") + "/fixture/history?activity")).json();
+  const initialReads = await providerReads();
   const before = catalogs;
   await page.waitForTimeout(idle);
+  const finalReads = await providerReads();
+  console.log("IDLE_PROVIDER_PAGES", { sessions: finalReads.sessionPages - initialReads.sessionPages,
+    items: finalReads.itemPages - initialReads.itemPages });
+  expect(finalReads).toEqual(initialReads);
   console.log("SAVED_RETURN", { times, frames, idle, streams: streams.size, fullReads: catalogs - before, probes });
   expect(streams.size).toBe(0);
   expect(catalogs).toBe(before);
@@ -1279,8 +1285,21 @@ test("native remote thread lifecycle and feedback persist across reload", async 
   const unarchive = page.waitForResponse((r) => r.url().endsWith("/thread") && r.request().method() === "PATCH");
   await page.getByRole("menuitem", { name: "Unarchive" }).click();
   expect((await unarchive).ok()).toBeTruthy();
+  await expect(page.locator(".sect", { hasText: "Archived" })).toHaveCount(0);
   await openActions(renamed);
-  await page.getByRole("menuitem", { name: "Delete" }).click();
+  const remove = page.getByRole("menuitem", { name: "Delete" });
+  await expect(remove).toBeVisible();
+  // A background rail refresh used to unmount the menu between actions.
+  const refresh = await holdNextRequest(page, "**/api/managed-conversations?limit=20", r => r.method() === "GET");
+  try {
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await refresh.started;
+    await expect(remove).toBeVisible();
+  } finally {
+    refresh.release();
+    await refresh.unroute();
+  }
+  await remove.click();
   const deletion = page.waitForResponse((r) => r.url().endsWith("/thread") && r.request().method() === "DELETE");
   await page.getByRole("alertdialog", { name: "Delete this conversation?" }).getByRole("button", { name: "Delete" }).click();
   expect((await deletion).status()).toBe(204);
@@ -2659,4 +2678,14 @@ test("reopens a long supplier history on its recent page and loads older evidenc
   await expect(earlier).toHaveCount(0);
   expect((await reads()).some(entry => entry.descending && entry.after)).toBe(true);
   await capture(page, "paged-supplier-history", testInfo);
+  if (desktop(testInfo)) {
+    await expect.poll(async () => (await (await request.get(history + "?activity&id=" + id)).json()).observers).toBe(0);
+    const result = await request.post(history, { data: { id, completedWhileAway: true } });
+    expect(await result.json()).toEqual([204, 204]);
+    // Lose the socket notification. The ordinary revision check must
+    // re-open the selected session, preserving the expanded window.
+    await expect(page.getByText("Supplier confirmed Saturday delivery.", { exact: true })).toHaveCount(1, { timeout: 35_000 });
+    await expect(oldest).toHaveCount(1);
+    await expect(answer).toHaveCount(1);
+  }
 });

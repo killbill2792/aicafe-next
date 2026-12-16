@@ -5,14 +5,17 @@
   "reason": "The original refresh kept independent employee work visible even without an owner send. An idle workspace still needs a way to discover changes.",
   "failure": "The desktop fixture kept an idle stream open and made 14 further full catalog reads over 245 seconds. A follow-up resolved its session twice. Reopening waited for a complete saved transcript and rebuilt unrelated evidence on selection changes.",
   "preserve": "Keep native ownership, final grant checks, per-call actions, explicit retries with original receipts, background work and continuous observation for legacy consumers.",
-  "retirement": "Replace unconditional visible workspace reloads with authorized index comparisons and reconcile gaps. Render the selected conversation from a recent saved window and load older evidence on demand. Keep complete reads for Files, legacy consumers and decisions that need them.",
-  "measure": "Measure navigation to rendered text with matched long histories on desktop and mobile. Count provider pages and decoded bytes before rendering, verify older-message expansion and saved corrections, and count idle refreshes and sends. Compare live workloads only after release.",
+  "retirement": "Replace listing-based polling and five-minute rebuilds with a protected owner revision, signed session notifications and app mutations. Serve a recent page on selection with a freshly authorized text preview. Preserve authoritative complete Files, legacy and decision reads.",
+  "measure": "Compare click to a matching rendered message over alternating desktop and mobile builds. Count native item and list requests during quiet time beyond five minutes. Verify signed duplicate delivery with no socket, corrected older history, access loss, ambiguous sends, interruption and preserved computer frames. Measure production independently after release.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "An activity check neither reads item histories nor invokes question settlement. A real catalog read still verifies saved evidence.",
+      "expected": "The quiet probe reads a scoped revision without listing sessions, reading items or settling questions. Full reads still enforce authority.",
       "negative": "src/application/conversations.test.ts::checks for catalog activity without scanning saved items or settling questions",
-      "positive": "src/application/conversations.test.ts::reuses only settled empty owner readings, with scoped encryption and fresh authority"
+      "positive": "src/application/conversations.test.ts::reuses only settled empty owner readings, with scoped encryption and fresh authority",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization tracks missed workspace changes per owner and suppresses duplicate deliveries without listing sessions"
+      ]
     },
     "conversation": {
       "expected": "A follow-up carries the original receipt into one admission. An explicit retry retains that identity.",
@@ -54,9 +57,31 @@
       "negative": "dev/verification/outcomes.test.cjs::reject missing journeys, missing tests, stale evidence and unsupported exclusions",
       "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
     },
-    "deadlines": { "unaffected": "The browser checks an index. No native scheduling, escalation deadlines or reminder clock changes." },
-    "knowledge": { "unaffected": "The new hint excludes knowledge payloads. Context assembly and learning restoration remain on the existing send path." },
-    "staff": { "unaffected": "No employee outreach, staff delivery, grants or staff message receipt semantics change." },
-    "zero-staff": { "unaffected": "Discovery uses the same authorized employee snapshot even when no staff are eligible. No staff selection or collection code changes." }
+    "deadlines": {
+      "unaffected": "The browser checks the owner revision. Native scheduling, deadlines and reminder clocks are unchanged."
+    },
+    "knowledge": {
+      "unaffected": "The new hint excludes knowledge payloads. Context assembly and learning restoration remain on the existing send path."
+    },
+    "staff": {
+      "unaffected": "No employee outreach, staff delivery, grants or staff message receipt semantics change."
+    },
+    "zero-staff": {
+      "unaffected": "Discovery uses the same authorized employee snapshot even when no staff are eligible. No staff selection or collection code changes."
+    },
+    "connector": {
+      "expected": "Signed session transitions signal a durable change after native ownership checks. Incorrect signatures and duplicate events cannot grant access or replay an action.",
+      "negative": "src/application/conversations.test.ts::checks for catalog activity without scanning saved items or settling questions",
+      "positive": "src/application/conversations.test.ts::uses the saved and live root turn outcome when the native session is idle",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization reconciles asynchronous native cancellation on signed idle after membership revocation",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization reconciles asynchronous native cancellation on signed idle after owner revocation"
+      ]
+    },
+    "unmapped": {
+      "expected": "The account boundary fences text reuse. Fresh authorized text can appear before supporting files with the full history delivered independently.",
+      "negative": "src/presentation/managed-conversation-adapter.test.ts::shows only previously settled text after fresh matching workspace and thread authorization",
+      "positive": "src/application/conversations.test.ts::shows saved text before slow hosted files without publishing a partial history"
+    }
   }
 }

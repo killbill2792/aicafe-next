@@ -169,6 +169,7 @@ function emulator() {
   // Test-only provider emulation; the application calls the pinned native SDK.
   const memoryStores = new Map(), historyStores = new Map();
   const subscribers = new Map();
+  let sessionPages = 0, itemPages = 0;
   const reconnectProofs = new Map();
   let webhook;
   let loseEnvironmentAcknowledgement=false, heldHostedInput;
@@ -197,7 +198,7 @@ function emulator() {
   const emit = (sessionId, event) => {
     for (const res of subscribers.get(sessionId) ?? []) res.write(`data: ${JSON.stringify(event)}\n\n`);
     const session=sessions.get(sessionId);
-    if(!webhook || !session || !(session.metadata.aicafe_hosted_parent || session.tools.some(t=>t.name==="run_hosted_task")))return;
+    if(process.env.AICAFE_NATIVE_ON_DEMAND_HOSTED!=="1" || !webhook || !session || !(session.metadata.aicafe_hosted_parent || session.tools.some(t=>t.name==="run_hosted_task")))return;
     const type=event.type==="agent.session.requires_action"?"agent.session.action_required":event.type==="agent.session.idle"?"agent.session.idle":null;
     if(!type)return;
     const replay=signDelivery(sessionId,type);
@@ -441,6 +442,21 @@ function emulator() {
       const proof = reconnectProofs.get(url.searchParams.get("label"));
       return proof ? send(200, proof) : send(404, { error: "Unknown fixture replay" });
     }
+    if (p === "/fixture/history" && req.method === "GET" && url.searchParams.has("activity")) {
+      return send(200, { sessionPages, itemPages, observers: subscribers.get(url.searchParams.get("id"))?.size ?? 0 });
+    }
+    if (p === "/fixture/history" && req.method === "POST" && body.completedWhileAway) {
+      const session = sessions.get(body.id);
+      if (!session?.historyProof || session.status !== "idle" || subscribers.get(body.id)?.size)
+        return send(409, { error: "Expected a parked supplier conversation" });
+      const turn = id("turn");
+      // A new native result in the same timestamp second. No input, client
+      // stream or Supabase socket. Deliver the very same signed event twice.
+      session.turns.push({ id: turn, status: "completed", subagent_id: null });
+      session.items.push(text(turn, "assistant", "Supplier confirmed Saturday delivery.", "final_answer"));
+      const deliver = signDelivery(body.id, "agent.session.idle");
+      return send(200, [(await deliver()).status, (await deliver()).status]);
+    }
     if (p === "/fixture/history" && req.method === "POST") {
       const session = sessions.get(body.id);
       if (!session || session.historyProof || session.status !== "idle") return send(409, { error: "Expected one settled fixture conversation" });
@@ -590,6 +606,7 @@ function emulator() {
       return send(200, sessionView(s));
     }
     if (p === "/agents/sessions" && req.method === "GET") {
+      sessionPages++;
       const filters = [...url.searchParams].filter(([k]) => k.startsWith("metadata[")).map(([k, v]) => [k.slice(9, -1), v]);
       const matches = [...sessions.values()].filter((s) => (!url.searchParams.get("agent_id") || s.agentId === url.searchParams.get("agent_id")) && filters.every(([k, v]) => s.metadata[k] === v));
       const after = url.searchParams.get("after");
@@ -616,6 +633,7 @@ function emulator() {
       if (!rest && req.method === "POST") { if (body.agent?.tools) s.tools = body.agent.tools; if (body.agent?.model) s.model = body.agent.model; if (body.metadata) s.metadata = body.metadata; return send(200, sessionView(s)); }
       if (!rest && req.method === "DELETE") { sessions.delete(s.id); return send(200, { id: s.id, deleted: true, object: "agent.session.deleted" }); }
       if (rest === "items") {
+        itemPages++;
         const descending = url.searchParams.get("order") === "desc";
         const limit = Number(url.searchParams.get("limit")) || 100;
         const proof = s.activeReconnectProof;
@@ -904,7 +922,7 @@ async function startApp({ port, build = true } = {}) {
     try { if ((await fetch(url)).ok) break; } catch { /* starting */ }
     await new Promise((r) => setTimeout(r, 500));
   }
-  if(process.env.AICAFE_NATIVE_ON_DEMAND_HOSTED==="1")agents.api.setWebhook(url+"/api/managed-lifecycle/openai",webhookSecret);
+  agents.api.setWebhook(url+"/api/managed-lifecycle/openai",webhookSecret);
   return {
     url, ownerEmail, ownerPassword, pg, supabase, agents,
     async stop() { server.kill("SIGTERM"); await agents.stop(); await supabase.stop(); await pg.stop(); },

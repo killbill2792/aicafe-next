@@ -129,7 +129,7 @@ function ConversationItem() {
   const unread=!!id&&!!lastActiveAt&&(data.seen[id]??0)<lastActiveAt/1000&&!open;
   if(!id)return null;
   return <>
-    <ThreadListItem leading={employee&&<EmployeeMark employee={employee} size={24}/>}
+    <ThreadListItem onSelectStart={open ? undefined : () => nav.prepareConversation?.(id)} leading={employee&&<EmployeeMark employee={employee} size={24}/>}
       titleContent={item.custom?.kind==="work"&&conversation?data.titleOf(conversation):undefined}
       trailing={unread&&<span className="dot" aria-label="unread"/>} active={open}
       canManage={item.custom?.kind==="conversation"} actionLabel={"Actions for "+(item.title??"conversation")} onDelete={()=>setDeleting(true)}/>
@@ -241,7 +241,7 @@ function Shell({ themeState }: { themeState: ReturnType<typeof useTheme> }) {
     return () => removeEventListener("keydown", key);
   }, [search, settings, drawer, panel]);
 
-  const nav: Nav = useMemo(() => ({ view, go, panel, openPanel: setPanel, toast, openSettings: () => setSettings(true), openSearch: () => setSearch(true), family }), [view, go, panel, toast, family]);
+  const nav: Nav = useMemo(() => ({ view, go, prepareConversation: opening.begin, panel, openPanel: setPanel, toast, openSettings: () => setSettings(true), openSearch: () => setSearch(true), family }), [view, go, opening, panel, toast, family]);
 
   return <NavContext.Provider value={nav}><Toast.Provider swipeDirection="down">
     <ConversationRuntimeProvider opening={opening}>

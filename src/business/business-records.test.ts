@@ -196,6 +196,20 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261218000000_employee_authority_version.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261219000000_colleague_message_depth.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261220000000_workforce_replies.sql", import.meta.url), "utf8"));
+    // Minimal Supabase Broadcast SQL interface. Exercise the migration and
+    // its real RLS predicate with separate account claims, without a socket.
+    await admin.query(`
+      create schema realtime;
+      create table realtime.messages(extension text, payload jsonb, event text, topic text, private boolean);
+      alter table realtime.messages enable row level security;
+      grant usage on schema realtime to authenticated;
+      grant select on realtime.messages to authenticated;
+      create function realtime.topic() returns text stable language sql as $$ select current_setting('realtime.topic') $$;
+      create function realtime.send(jsonb,text,text,boolean) returns void language sql as $$
+        insert into realtime.messages values ('broadcast',$1,$2,$3,$4)
+      $$;
+    `);
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261221000000_workspace_activity.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -220,6 +234,33 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   });
   afterAll(async () => {
     await Promise.all([admin?.end(), reader?.close(), store?.close()]);
+  });
+
+  it("tracks missed workspace changes per owner and suppresses duplicate deliveries without listing sessions", async () => {
+    const workforce = new Workforce({} as ManagedAgents, store, "fixture");
+    const other = { businessId, userId: otherOwner };
+    const before = await workforce.workspaceActivity(owner);
+    const unaffected = await workforce.workspaceActivity(other);
+    await workforce.signalActivity(owner, "evt-one");
+    const changed = await workforce.workspaceActivity(owner);
+    expect(changed).not.toBe(before);
+    await workforce.signalActivity(owner, "evt-two");
+    const current = await workforce.workspaceActivity(owner);
+    expect(current).not.toBe(changed);
+    await workforce.signalActivity(owner, "evt-one");
+    expect(await workforce.workspaceActivity(owner)).toBe(current);
+    expect(await workforce.workspaceActivity(other)).toBe(unaffected);
+    await admin.query("begin");
+    try {
+      await admin.query("set local role authenticated");
+      const topic = "workspace:" + owner.userId;
+      await admin.query("select set_config('realtime.topic',$1,true), set_config('request.jwt.claim.sub',$2,true)", [topic, other.userId]);
+      expect((await admin.query("select * from realtime.messages")).rows).toHaveLength(0);
+      await admin.query("select set_config('request.jwt.claim.sub',$1,true)", [owner.userId]);
+      const hint = { payload: {}, topic, event: "changed", private: true };
+      expect((await admin.query("select payload, topic, event, private from realtime.messages")).rows).toEqual([hint, hint]);
+    } finally { await admin.query("rollback"); }
+    await expect(workforce.workspaceActivity({ businessId: otherBusiness, userId: owner.userId })).rejects.toMatchObject({ status: 403 });
   });
 
   it("gives each employee its own native memory and history in every session kind, without the private_notes side door", async () => {
@@ -2444,7 +2485,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const timestamp = String(Math.floor(Date.now() / 1000));
     const eventId = "msg_disposable_event";
     const deliver = (type: string, valid = true) => {
-      const body = JSON.stringify({ type, data: { id: sessionId } });
+      const body = JSON.stringify({ id: eventId + mode + type, type, data: { id: sessionId } });
       const signature = valid ? createHmac("sha256", signingKey).update(`${eventId}.${timestamp}.${body}`).digest("base64") : "forged";
       return managedLifecycleRequest(new Request("https://fixture.test/lifecycle/openai", {
         method: "POST", body, headers: { "webhook-id": eventId, "webhook-timestamp": timestamp, "webhook-signature": `v1,${signature}` },
@@ -2453,7 +2494,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
     try {
       for (const type of ["agent.session.in_progress", "agent.session.idle", "agent.session.failed"]) {
+        const before = await workforce.workspaceActivity(owner);
         expect((await deliver(type)).status).toBe(204);
+        const after = await workforce.workspaceActivity(owner);
+        expect(after).not.toBe(before);
+        expect((await deliver(type)).status).toBe(204);
+        expect(await workforce.workspaceActivity(owner)).toBe(after);
       }
       expect(mutations).toHaveLength(0);
       expect((await deliver("agent.session.in_progress", false)).status).toBe(401);

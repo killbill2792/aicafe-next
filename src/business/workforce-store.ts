@@ -633,6 +633,18 @@ export class WorkforceStore {
     )).rows[0];
   }
 
+  async workspaceRevision(connection: WorkforceConnection, owner: Owner) {
+    const result = await connection.query<{ revision: string }>(
+      "select revision from aicafe_workforce.workspace_activity where business_id=$1 and owner_id=$2",
+      [owner.businessId, owner.userId]);
+    return result.rows[0]?.revision;
+  }
+
+  async signalActivity(connection: WorkforceConnection, owner: Owner, delivery?: string) {
+    await connection.query("select aicafe_workforce.signal_activity($1,$2,$3)",
+      [owner.businessId, owner.userId, delivery ?? null]);
+  }
+
   async ownerAuthorizationVersion(connection: WorkforceConnection, owner: Owner) {
     const { rows: [row] } = await connection.query<{ version: string | null }>(
       "select aicafe_workforce.owner_authorization_version($1,$2) as version",

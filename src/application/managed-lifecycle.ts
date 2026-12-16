@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import type { Owner } from "../business/workforce-store";
 import { z } from "zod";
 import { bearer, failure, noCache } from "./http";
 import { AccessError, configuredWorkforce } from "./workforce";
@@ -18,13 +19,14 @@ export async function managedLifecycleRequest(request: Request, source: string) 
       const event = await workforce.agents.unwrapWebhook(payload, request.headers, secret).catch(() => {
         throw new AccessError(401, "OpenAI webhook rejected.");
       });
+      let changedOwner: Owner | undefined;
       // Cancel acceptance is asynchronous. The same existing authority/stop
       // reconciliation must also run after the provider settles the turn.
       // An active authorized employee is a no-op in stopRevokedNativeSession.
       if (event?.type === "agent.session.in_progress" || event?.type === "agent.session.action_required" ||
           event?.type === "agent.session.idle" || event?.type === "agent.session.failed") {
         if (!event.data?.id) throw new AccessError(400, "OpenAI session ID is missing.");
-        settled = await workforce.stopRevokedNativeSession(event.data.id);
+        settled = await workforce.stopRevokedNativeSession(event.data.id, owner => { changedOwner = owner; });
         if (settled) settled = await workforce.reconcileGoogleNativeSession(event.data.id);
       }
       if (settled && (event?.type === "agent.session.action_required" || event?.type === "agent.session.idle" || event?.type === "agent.session.failed")) {
@@ -37,6 +39,7 @@ export async function managedLifecycleRequest(request: Request, source: string) 
         // After any message delivery above (which makes the session busy again), a settled run hands over.
         if (settled && (event.type === "agent.session.idle" || event.type === "agent.session.failed")) settled = await workforce.renewStandingWork(event.data.id);
       }
+      if (changedOwner) await workforce.signalActivity(changedOwner, event.id ?? request.headers.get("webhook-id") ?? undefined);
     } else {
       // Vercel Cron makes an authenticated GET. PGMQ leases and acknowledges
       // the durable events directly; no database HTTP queue or bearer exists.

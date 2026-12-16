@@ -16,6 +16,8 @@ export type OwnerPreferences = { avatarFamily?: AvatarFamily; ambient?: boolean 
 
 /** What the application gives the presentation for a signed-in owner. */
 export type Account = {
+  userId?: string;
+  watchWorkspace?: (userId: string, wake: () => void) => (() => void) | undefined;
   email: string | null;
   preferences: OwnerPreferences;
   savePreferences: (change: OwnerPreferences) => Promise<void>;
@@ -619,7 +621,7 @@ function useWorkspaceState(account: Account) {
 
   const startup = useRef<{ attempted: boolean; failure: string | null }>({ attempted: false, failure: null });
   const [recheck, setRecheck] = useState(0);
-  const checked = useRef<{ revision: string; at: number } | undefined>(undefined);
+  const checked = useRef<{ revision: string } | undefined>(undefined);
   const loadOnce = useCallback(async () => {
     const previousRevision = checked.current?.revision;
     const started = histories.current.begin();
@@ -645,7 +647,7 @@ function useWorkspaceState(account: Account) {
           ? { ...s, ...snapshot } : s);
       });
       checked.current = read.catalog === "confirmed" && read.activity && !read.routineGaps.length && !read.historyGaps.length
-        ? { revision: read.activity, at: Date.now() } : undefined;
+        ? { revision: read.activity } : undefined;
       setState(s => ({ ...s, ...(read.catalog === "confirmed" ? read : { catalog: read.catalog, business: read.business }),
         routines: mergeRoutineSnapshot(s.routines, read), loaded: true, failure: null, startupFailure: startup.current.failure, histories: histories.current.snapshot() }));
     } catch (error) {
@@ -676,39 +678,41 @@ function useWorkspaceState(account: Account) {
 
   useEffect(() => {
     void load();
-    // Native listing changes are hints. Same-second edits, routine settings
-    // and account records may not move last_active_at. Reconcile periodically
-    // even when the index is quiet, and immediately after a visibility gap.
+    // Realtime is a wake-up only. A missed push, lost socket or resumed
+    // browser checks the same durable owner revision without listing sessions.
     const controller = new AbortController();
     let probing = false;
+    let pending = false;
     const probe = async () => {
-      if (probing || document.visibilityState !== "visible") return;
-      const previous = checked.current;
+      if (document.visibilityState !== "visible" || controller.signal.aborted) return;
+      if (probing) { pending = true; return; }
       probing = true;
       try {
-        if (previous && Date.now() - previous.at < 300_000) {
-          const result = await request<{ activity?: string }>(endpoints.conversations + "?activity", { signal: controller.signal })
+        const previous = checked.current;
+        if (previous) {
+          const result = await request<{ activity: string }>(endpoints.conversations + "?activity", { signal: controller.signal })
             .catch(() => undefined);
-          if (result?.activity === previous.revision || checked.current !== previous) return;
+          if (result?.activity === previous.revision) return;
+          if (checked.current !== previous) { pending = true; return; }
         }
-        if (controller.signal.aborted) return;
-        await load();
-        // Even an unchanged revision needs a fallback check for missed edits.
-        if (!controller.signal.aborted && previous?.revision === checked.current?.revision)
-          setRecheck(value => value + 1);
-      } finally { probing = false; }
+        if (!controller.signal.aborted) await load();
+      } finally {
+        probing = false;
+        if (pending) { pending = false; void probe(); }
+      }
     };
+    const unwatch = account.userId ? account.watchWorkspace?.(account.userId, probe) : undefined;
     const timer = setInterval(probe, 20_000);
-    const wake = () => { if (document.visibilityState === "visible") void load(); };
-    document.addEventListener("visibilitychange", wake);
-    window.addEventListener("online", wake);
+    document.addEventListener("visibilitychange", probe);
+    window.addEventListener("online", probe);
     return () => {
       controller.abort();
+      unwatch?.();
       clearInterval(timer);
-      document.removeEventListener("visibilitychange", wake);
-      window.removeEventListener("online", wake);
+      document.removeEventListener("visibilitychange", probe);
+      window.removeEventListener("online", probe);
     };
-  }, [load, request]);
+  }, [load, request, account.userId, account.watchWorkspace]);
 
   // Files uses the same history cache. Leaving the employee stops both in-flight
   // requests and later batches. Document gaps never invalidate known owner actions.
