@@ -1,0 +1,34 @@
+name: Production outcome follow-up
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '23 8 * * *'
+permissions:
+  contents: read
+  statuses: read
+concurrency:
+  group: outcome-production-main
+  cancel-in-progress: true
+jobs:
+  production-evidence:
+    if: github.repository == 'killbill2792/aicafe-next' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Install locked SDK without running package scripts
+        if: vars.OUTCOME_AUDIT_ENABLED == 'true'
+        run: npm ci --ignore-scripts --omit=dev --no-audit --no-fund
+      - name: Compare authorized production activity with the prior window
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTCOME_READ_KEY: ${{ vars.OUTCOME_AUDIT_ENABLED == 'true' && secrets.OUTCOME_READ_KEY || '' }}
+          OUTCOME_BUSINESS: ${{ vars.OUTCOME_AUDIT_ENABLED == 'true' && secrets.OUTCOME_BUSINESS || '' }}
+        run: node dev/verification/outcome-production.cjs

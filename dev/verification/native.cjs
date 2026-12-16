@@ -22,7 +22,17 @@ function npm(args){
   if(result.status!==0)throw new Error('Native command failed: npm '+args.join(' ')+' (exit='+String(result.status)+', signal='+String(result.signal)+')');
 }
 npm(['ci','--ignore-scripts','--no-audit','--no-fund']);
+// Capture test identities directly from the same native run. Never consume a
+// previous workspace report, PR attachment or checklist as a test result.
+const tmp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'aicafe-results-'));
+const results=path.join(tmp,'vitest.json');
+try {
 for(const script of ['typecheck','lint','test','build','verify:local']){
-  if(p.scripts?.[script])npm(['run',script]);
+  if(p.scripts?.[script])npm(script==='test' ? ['run',script,'--','--reporter=default','--reporter=json','--outputFile.json='+results] : ['run',script]);
   else console.log('NOT IMPLEMENTED: native '+script+' script');
+}
+const outcome=cp.spawnSync(process.execPath,[path.join(__dirname,'outcomes.cjs'),'check',process.env.AICAFE_ARCH_BASE||'origin/main',results],{cwd:root,stdio:'inherit'});
+if (outcome.status!==0) throw outcome.error || new Error('Verify the business outcome against kit impact');
+} finally {
+  fs.rmSync(tmp,{recursive:true,force:true});
 }

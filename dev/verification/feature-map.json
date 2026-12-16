@@ -220,6 +220,61 @@
       "from": "application"
     }
   ],
+  "outcomes": [
+    {
+      "roots": [
+        "src/application/",
+        "src/ai/",
+        "src/business/workforce",
+        "src/integration/business-mcp",
+        "skills/workforce/",
+        "supabase/migrations/",
+        "app/api/",
+        "src/presentation/",
+        "lib/luna/"
+      ],
+      "journeys": [
+        "owner",
+        "staff",
+        "coworker",
+        "routines",
+        "meetings",
+        "recovery",
+        "existing-records",
+        "zero-staff",
+        "deadlines",
+        "conversation"
+      ]
+    },
+    {
+      "roots": [
+        "src/application/",
+        "src/ai/",
+        "src/business/workforce",
+        "src/integration/business-mcp",
+        "skills/workforce/",
+        "supabase/migrations/",
+        "app/api/",
+        "src/business/",
+        "src/integration/",
+        "lib/"
+      ],
+      "journeys": [
+        "knowledge"
+      ]
+    },
+    {
+      "roots": [
+        "src/integration/",
+        "src/business/",
+        "supabase/",
+        "app/api/"
+      ],
+      "journeys": [
+        "connector"
+      ]
+    }
+  ],
   "excludedPaths": [
     "lib/calc/money.ts",
     "lib/calc/alexPricingMath.ts",
