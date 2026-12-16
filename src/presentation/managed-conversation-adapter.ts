@@ -72,6 +72,12 @@ export function applyConversationEvent(history: ConversationHistory, event: Reco
     case "aicafe.session.snapshot": {
       const saved = event.history;
       const continuingTurn = recoverySnapshot && saved.activeTurnId !== undefined && saved.activeTurnId === history.activeTurnId;
+      // Rechecking after admission can deliver the same settled snapshot
+      // twice. Preserve mounted widget state only for identical wire data.
+      // Native IDs alone cannot establish that an earlier item is unchanged.
+      if (recoverySnapshot && saved.status === "idle" && history.status === "idle" &&
+          saved.items.some(item => item.type === "mcp_call" && item.name === "show_widget") &&
+          JSON.stringify(saved) === JSON.stringify(history)) return history;
       if (!saved.environment && !continuingTurn) return saved;
       const previousItems = new Map(history.items.map(item => [item.id, item]));
       // OpenAI may omit screenshot bytes from history. Preserve only images already
@@ -835,10 +841,8 @@ export function useManagedConversation(
               }
               break;
             }
-            // Native idle always precedes a fresh durable read on this stream.
-            // Avoid a second snapshot remounting interactive content. An input
-            // confirmed after this point still wakes the observer on close.
-            if (event.type === "agent.session.idle") dirty = false;
+            // A queued idle event can predate a successful POST. Keep the
+            // refresh pending until we start a read after that confirmation.
             if (event.type === "aicafe.stream.interrupted") break;
             if (event.type === "aicafe.stream.renew") { planned = true; break; }
             if (event.type === "aicafe.stream.idle") { idle = delivered; break; }

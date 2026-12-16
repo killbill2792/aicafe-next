@@ -2369,3 +2369,43 @@ test("a successful send wakes a view that disconnected and parked during admissi
   await expect(page.locator('[data-slot="aui_user-message-root"]', { hasText: "interrupted admission" })).toHaveCount(1);
   expect(sends).toBe(1);
 });
+
+test("a delayed idle tail cannot swallow a later confirmed send", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+  await expect(page.getByText("9–11 AM rush is covered")).toBeVisible();
+  // Model a subscriber that has already finished on the server. Deliver
+  // the old authorized snapshot and idle boundary only after POST success.
+  await page.evaluate(() => {
+    const original = window.fetch.bind(window);
+    window.fetch = async (url, init) => {
+      const headers = new Headers(init?.headers);
+      if (headers.get("X-AICafe-Stream") !== "sending") return original(url, init);
+      headers.set("X-AICafe-Stream", "active");
+      const tail = await (await original(url, { ...init, headers })).text();
+      if (!tail.includes("aicafe.stream.idle")) throw new Error("Expected a settled conversation");
+      const encoder = new TextEncoder();
+      const event = type => 'data: ' + JSON.stringify({ type }) + '\n\n';
+      return new Response(new ReadableStream({
+        start(controller) {
+          controller.enqueue(encoder.encode(event("aicafe.stream.subscribed")));
+          window.releaseTail = () => {
+            controller.enqueue(encoder.encode(event("agent.session.idle") + tail));
+            controller.close();
+          };
+        },
+      }));
+    };
+  });
+  const input = page.getByRole("textbox", { name: /Message Luna/ });
+  const messages = page.locator('[data-slot="aui_message-text"]', { hasText: "FollowupLatencyReply" });
+  const prior = await messages.count();
+  const accepted = page.waitForResponse(r => r.request().method() === "POST" && /\/api\/managed-conversations\/[^/]+$/.test(r.url()));
+  await input.fill("UI latency follow-up delayed boundary");
+  await input.press("Enter");
+  expect((await accepted).status()).toBe(202);
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => { window.releaseTail(); resolve(); })));
+  await expect(page.locator('[data-slot="aui_user-message-root"]', { hasText: "delayed boundary" })).toHaveCount(1);
+  await expect(messages).toHaveCount(prior + 1, { timeout: 8000 });
+});

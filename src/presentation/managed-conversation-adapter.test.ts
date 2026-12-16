@@ -704,3 +704,14 @@ it("gives a routine stream renewal longer than an unexpected loss before telling
   expect(reconnectNoticeMs(false)).toBe(3_000);
   expect(reconnectNoticeMs(true)).toBe(10_000);
 });
+
+it("retains identical settled widget history and accepts corrections to the same native item", () => {
+  const widget: ConversationItem = { ...presentation, name: "show_widget" };
+  const settled = { ...initial, items: [widget] };
+  const replay = (history: ConversationHistory) => applyConversationEvent(settled,
+    { type: "aicafe.session.snapshot", history }, true);
+  expect(replay(structuredClone(settled))).toBe(settled);
+  expect(replay({ ...initial, items: [{ ...widget, output: "Corrected" }] }).items)
+    .toEqual([{ ...widget, output: "Corrected" }]);
+  expect(replay(initial).items).toEqual([]);
+});
