@@ -74,6 +74,13 @@ function vercel(statuses) {
   // promotion, tenant selection or business success from this signal.
   return statuses.find(s=>s.context==='Vercel' && s.creator?.id===35613825 && s.creator.type==='Bot');
 }
+// Follow the latest product boundary through later tooling and editorial
+// merges. Read Git data only. Never execute a historical revision.
+function productRelease(git) {
+  const file='dev/verification/outcome.json';
+  const revisions=git('log','--first-parent','--format=%H','HEAD','--',file).trim().split('\n').filter(Boolean);
+  return revisions.find(sha=>JSON.parse(git('show',sha+':'+file)).acceptance==='production');
+}
 async function main() {
   const env=process.env;
   const github=env.GITHUB_ACTIONS==='true';
@@ -81,6 +88,7 @@ async function main() {
   if(github) {
     if(env.GITHUB_REF!=='refs/heads/main' || env.GITHUB_REPOSITORY!=='killbill2792/aicafe-next') throw Error('untrusted ref');
     const get=route=>JSON.parse(execFileSync('gh',['api','repos/'+env.GITHUB_REPOSITORY+'/'+route],{encoding:'utf8'}));
+    const product=productRelease((...args)=>execFileSync('git',args,{encoding:'utf8'}));
     let status;
     for(let i=0;i<20;i++){
       if(get('commits/main').sha!==env.GITHUB_SHA) return report('Superseded revision. Live result unknown.');
@@ -89,11 +97,12 @@ async function main() {
       await sleep(15000);
     }
     if(status?.state!=='success') throw Error('deployment not confirmed');
-    release=Math.floor(Date.parse(status.updated_at)/1000);
     report('Vercel completed for '+env.GITHUB_SHA+'. This timestamp is a comparison boundary only.');
-    if (!require('./outcome.json') || require('./outcome.json').acceptance==='tooling') {
-      return report('Tooling release. No change in café performance claimed.');
-    }
+    if (!product) return report('No tracked product release yet. No change in café performance claimed.');
+    if (product!==env.GITHUB_SHA) status=vercel(get('commits/'+product+'/statuses?per_page=100'));
+    if (status?.state!=='success') throw Error('unconfirmed product deployment');
+    release=Math.floor(Date.parse(status.updated_at)/1000);
+    report('Product comparison uses '+product+' at '+status.updated_at+'.');
     if(!env.OUTCOME_READ_KEY || !env.OUTCOME_BUSINESS) {
       report('UNVERIFIED — no authorized production metrics connection. Use the trace audit runbook.');
       process.exitCode=1; return;
@@ -111,5 +120,5 @@ async function main() {
     process.exitCode=1;
   } else report('No measured increase in sampled groups. Business success still requires evidence of the agreed task outcome.');
 }
-module.exports={add,empty,compare,observe,vercel};
+module.exports={productRelease,add,empty,compare,observe,vercel};
 if(require.main===module) main().catch(()=>{report('UNVERIFIED — deployment or authorized read failed. No production success inferred.');process.exitCode=1;});

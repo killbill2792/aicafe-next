@@ -49,12 +49,16 @@ test('reject missing journeys, missing tests, stale evidence and unsupported exc
   assert.throws(()=>verify(scope,{...plan,journeys:{...plan.journeys,primary:{unaffected:'It does not matter here'}}},passed),/explain/i);
 });
 test('accept linked passing regressions and preserve independent work',()=>{
-  verify(scope,plan,passed);
-  verify(scope,{...plan,journeys:{...plan.journeys,owner:{unaffected:'Only staff chat delivery changed, owner callbacks retain their own claims.'}}},passed);
+  verify(scope,plan,passed,()=>true);
+  verify(scope,{...plan,journeys:{...plan.journeys,owner:{unaffected:'Only staff chat delivery changed, owner callbacks retain their own claims.'}}},passed,()=>true);
 });
 test('independent review must come from the connector and identify this head',()=>{
-  const comment={user:{id:199175422,type:'Bot'},body:"<!-- codex-review-receipt:v1 -->\nCodex Review: Didn't find any major issues.\n**Reviewed commit:** `aaaaaaaaaa`"};
+  const comment={created_at:'2026-01-02T10:00:00Z',user:{id:199175422,type:'Bot'},body:"<!-- codex-review-receipt:v1 -->\nCodex Review: Didn't find any major issues.\n**Reviewed commit:** `aaaaaaaaaa`"};
   assert(cleanReview([comment],scope.base));
+  const finding={user:comment.user,state:'COMMENTED',commit_id:scope.base,submitted_at:'2026-01-02T10:01:00Z'};
+  assert(!cleanReview([comment],scope.base,[finding]));
+  assert(!cleanReview([comment],scope.base,[],[{...finding,created_at:finding.submitted_at}]));
+  assert(cleanReview([{...comment,created_at:'2026-01-02T10:02:00Z'}],scope.base,[finding]));
   assert(!cleanReview([comment],'b'.repeat(40)));
   assert(!cleanReview([{...comment,user:{id:1,type:'User'}}],scope.base));
 });
@@ -75,4 +79,26 @@ test('production compares like groups and flags quiet, failed and unknown worklo
 });
 test('deployment status from the wrong actor cannot supply a release boundary',()=>{
   assert.equal(production.vercel([{context:'Vercel',creator:{type:'User',id:1}}]),undefined);
+});
+
+const {bodies,editorial}=require('./outcomes.cjs');
+test('reject comment-only edits to named tests and changes to unrelated assertions',()=>{
+  const source="describe('queue',()=>{it('once',()=>{expect(sent).toBe(1)})})";
+  const read=text=>bodies(text,file).get('queue once');
+  assert(read(source));
+  assert.equal(read(source),read(source.replace('expect','/* new comment */ expect')+"; test('other',()=>true)"));
+  assert.notEqual(read(source),read(source.replace('toBe(1)','toBe(2)')));
+  assert.throws(()=>verify(scope,plan,passed,()=>false),/body/);
+});
+test('review exemptions require explicit reasons and only known editorial changes',()=>{
+  const docs=[{filename:'dev/verification/README.md',status:'modified'}];
+  const reason='Editorial review exemption: correct a spelling mistake';
+  assert(editorial(docs,reason));
+  assert(!editorial(docs,''));
+  assert(!editorial([...docs,{filename:'src/app.ts',status:'modified'}],reason));
+});
+test('a tooling merge preserves the preceding product deployment boundary',()=>{
+  const log=(op,ref)=>op==='log'?'tools\nproduct\nprior':JSON.stringify({acceptance:ref.startsWith('tools:')?'tooling':'production'});
+  assert.equal(production.productRelease(log),'product');
+  assert.equal(production.productRelease(()=>''),undefined);
 });

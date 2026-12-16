@@ -47,7 +47,42 @@ function inventory(ref) {
   return {...scope,base,files,history,head:git('rev-parse','HEAD')};
 }
 
-function verify(scope, plan, passed) {
+// Parse only literal named tests. Compare executable callback syntax, stripping
+// comments and formatting. Unknown/dynamic names cannot satisfy a regression.
+function bodies(text, file) {
+  const ts=require('typescript');
+  const ast=ts.createSourceFile(file,text,ts.ScriptTarget.Latest,true);
+  const printer=ts.createPrinter({removeComments:true});
+  const result=new Map();
+  function walk(node,parents) {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+      const kind=node.expression.text;
+      const [name]=node.arguments;
+      const body=node.arguments.find(n=>ts.isArrowFunction(n)||ts.isFunctionExpression(n));
+      if (name && ts.isStringLiteralLike(name) && body) {
+        const keys=[...parents,name.text];
+        if (kind==='describe' || kind==='suite') return walk(body.body,keys);
+        if (kind==='it' || kind==='test') {
+          const key=keys.join(' ').trim();
+          result.set(key,result.has(key)?null:printer.printNode(ts.EmitHint.Unspecified,body.body,ast));
+          return;
+        }
+      }
+    }
+    ts.forEachChild(node,n=>walk(n,parents));
+  }
+  walk(ast,[]);
+  return result;
+}
+function changed(scope, key) {
+  const sep=key.indexOf('::'),file=key.slice(0,sep),name=key.slice(sep+2);
+  if (!scope.files.includes(file) || !isTest(file)) return false;
+  const before=git('ls-tree',scope.base,'--',file)?git('show',scope.base+':'+file):'';
+  const old=bodies(before,file), current=bodies(fs.readFileSync(path.join(root,file),'utf8'),file);
+  const value=current.get(name);
+  return !!value && ![...old.values()].includes(value);
+}
+function verify(scope, plan, passed, modified=key=>changed(scope,key)) {
   assert(scope.files.includes(planPath), 'Record this change in '+planPath+' after kit impact');
   for (const field of ['goal','reason','failure','preserve','retirement','measure']) {
     assert(meaningful(plan[field]), 'Explain '+field+' in '+planPath);
@@ -73,9 +108,9 @@ function verify(scope, plan, passed) {
       if (scope.product && name!=='verification') assert(!key.startsWith(prefix),'Product behavior requires an application test');
     }
   }
-  const evidence = Object.values(plan.journeys).flatMap(j=>[j.negative,j.positive]).filter(Boolean);
-  assert(evidence.some(k=>scope.files.includes(k.split('::')[0]) && (!scope.product || !k.startsWith(prefix))),
-    'Add or strengthen an executable regression for this change');
+  const primary=scope.product?plan.journeys.primary:plan.journeys.verification;
+  assert(primary && modified(primary.negative),
+    'Change the body of the linked primary regression. Use a unique literal test or it name.');
 }
 function evaluate(item) {
   switch (item.kind) {
@@ -87,11 +122,35 @@ function evaluate(item) {
     default: throw Error('Unknown outcome');
   }
 }
-function cleanReview(comments, sha) {
-  return comments.some(c => c.user?.id===199175422 && c.user.type==='Bot'
-    && c.body.startsWith('<!-- codex-review-receipt:v1 -->')
-    && c.body.includes("Codex Review: Didn't find any major issues.")
-    && c.body.includes('**Reviewed commit:** '+String.fromCharCode(96)+sha.slice(0,10)+String.fromCharCode(96)));
+function cleanReview(comments, sha, reviews=[], findings=[]) {
+  const bot=x=>x.user?.id===199175422 && x.user.type==='Bot';
+  const current=reviews.filter(r=>r.commit_id===sha);
+  if (current.some(r=>r.state==='CHANGES_REQUESTED')) return false;
+  const latest=Math.max(0,...current.filter(r=>bot(r)&&r.state==='COMMENTED').map(r=>Date.parse(r.submitted_at)),
+    ...findings.filter(r=>bot(r)&&r.commit_id===sha).map(r=>Date.parse(r.created_at)));
+  const receipts=[];
+  for (const c of comments.filter(bot)) {
+    const m=c.body.match(/<!-- codex-review-state:v1 (.+) -->/);
+    if (m) {
+      const state=JSON.parse(m[1]);
+      for (const [kind,r] of Object.entries(state)) if (r?.commit_sha===sha) {
+        if (r.status!=='completed' || r.has_unresolved_findings!==false) return false;
+        if (kind==='code_review' && r.has_any_findings===false) receipts.push(Date.parse(c.updated_at));
+      }
+    }
+    if (c.body.startsWith('<!-- codex-review-receipt:v1 -->')
+        && c.body.includes("Codex Review: Didn't find any major issues.")
+        && c.body.includes('**Reviewed commit:** '+String.fromCharCode(96)+sha.slice(0,10)+String.fromCharCode(96))) {
+      receipts.push(Date.parse(c.created_at));
+    }
+  }
+  return receipts.some(time=>time>latest);
+}
+function editorial(files, body) {
+  const allowed=new Set(['docs/native-upstream-maintenance.md','dev/verification/README.md',
+    'dev/verification/HOSTS.md','dev/verification/TOOL-EVALUATION.md']);
+  return /^Editorial review exemption: .{16,}$/m.test(body) && files.length>0 &&
+    files.every(f=>f.status==='modified' && allowed.has(f.filename));
 }
 function report(text) {
   console.log(text);
@@ -144,5 +203,5 @@ async function main([command,ref,vitest]) {
   lines.push('',scope.product?'Production evidence pending deployment.':'Development checks only. No live business improvement claimed.');
   report(lines.join('\n'));
 }
-module.exports={discover,verify,evaluate,cleanReview,report,inventory};
+module.exports={bodies,editorial,discover,verify,evaluate,cleanReview,report,inventory};
 if(require.main===module) main(process.argv.slice(2)).catch(e=>{console.error(e.message);process.exitCode=1;});
