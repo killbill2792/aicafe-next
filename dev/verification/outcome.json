@@ -1,14 +1,77 @@
 {
-  "goal": "Make the coding agent responsible for finding every affected workflow, understanding prior decisions, fixing consistently and proving business improvement.",
-  "base": "bfb9f305e281d36e9c354b53de0c3ba95595257c",
-  "prior": "6b2e8018d126eafe581ad18cb66a9e99807f0af3",
-  "reason": "Architecture replay already catches missed infrastructure choices from PRs 6 and 9. Its coverage ends at architecture boundaries.",
-  "failure": "All eleven checks on PR 144 passed without testing the ordinary wording and reminder age findings in PR 142.",
-  "preserve": "Keep separate owner decisions, genuine deadlines, existing Vitest and browser coverage, and the native agent runtime.",
-  "retirement": "Extend the existing map, kit and raw test command. An edited checklist alone can no longer satisfy the development check.",
-  "measure": "Reject missing and stale evidence, distinguish failed and unobserved historical cases, and require an independent receipt for the reviewed revision.",
-  "acceptance": "tooling",
+  "goal": "Keep scheduled work running while employees wait, and resume each request exactly once when something relevant changes.",
+  "base": "3da9333f0ede1d57490715c27da468ef92884d4e",
+  "prior": "bfb9f305e281d36e9c354b53de0c3ba95595257c",
+  "reason": "The shared hold from #144 assumed any answer changed the work and the revision cache assumed a healthy schedule target.",
+  "failure": "A failed target stayed cached, a fresh question accepted an early claim and an unrelated answer let a duplicate through on the base tree.",
+  "preserve": "Keep deliberate pauses, current owner instructions, separate staff tasks, genuine deadlines, approval cards, authority checks and historical receipts.",
+  "retirement": "Replace unbounded revision caching, browser authority over claims, account-wide answer cutoffs and last-text reply routing inside the existing native lifecycle.",
+  "measure": "Compare the same eligible assignments, due occurrences, linked replies, actual effects and reminder display before and after release. Keep unobserved deliveries and missing staff exposure open.",
+  "acceptance": "production",
   "journeys": {
+    "primary": {
+      "expected": "Delayed imports produce no fresh reminders. Two concurrent devices claim exactly one batch for 25 current decisions.",
+      "negative": "src/presentation/workspace-data.test.ts::keeps unknown ages visible and batches only current decisions after 25 delayed imports",
+      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization rejects premature reminder claims and corrects delayed imports without waking employees"
+    },
+    "recovery": {
+      "expected": "Resume failed-target recurring work on one idle successor without a replay. Preserve the original automation IDs and an intentional pause.",
+      "negative": "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door",
+      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization reconciles an accepted native routine before a retry or pause can create duplicate work"
+    },
+    "routines": {
+      "expected": "Do not duplicate an accepted create or resume an owner-paused custom routine. Keep authorized native changes.",
+      "negative": "src/business/business-records.test.ts::Disposable PostgreSQL authorization reconciles an accepted native routine before a retry or pause can create duplicate work",
+      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door"
+    },
+    "deadlines": {
+      "expected": "Refuse polling while waiting. Preserve independent scheduled actions and stop duplicate creation.",
+      "negative": "src/business/business-records.test.ts::Disposable PostgreSQL authorization connects an open routine request to one authorized routine creation, including denial and retries, and handles one-time follow-ups natively",
+      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization resumes the exact standing routine after the default reminder changes without weakening normal receipt conflicts"
+    },
+    "owner": {
+      "expected": "An unrelated settlement cannot release a duplicate. Distinct decisions remain answerable by an authorized owner.",
+      "negative": "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps the team from repeating what is waiting on a person: the Dec 14 milk morning, with no model run",
+      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization returns the owner's answers to prompt_user only while the owner and employee are authorized"
+    },
+    "conversation": {
+      "expected": "Unknown ages keep cards visible without reminders. Confirmed timestamps govern expiry independently of discovery.",
+      "negative": "src/presentation/workspace-data.test.ts::keeps unknown ages visible and batches only current decisions after 25 delayed imports",
+      "positive": "src/presentation/workspace-data.test.ts::shows a question asked again by later runs once, reminds every 3 hours and scraps it after 12, with no model run"
+    },
+    "existing-records": {
+      "expected": "Correct original ages once and retain account-wide claims, settlements and history across deletion.",
+      "negative": "src/business/business-records.test.ts::Disposable PostgreSQL authorization rejects premature reminder claims and corrects delayed imports without waking employees",
+      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps the owner's question follow-up on the account, apart from widget state, for every device"
+    },
+    "coworker": {
+      "expected": "An unrelated reply cannot acknowledge another request. Explicit replies and corrected evidence reach their destinations once.",
+      "negative": "src/business/business-records.test.ts::Disposable PostgreSQL authorization tells what has changed since an employee last wrote to someone, and which staff texts wait on staff",
+      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization delivers and replies to native colleague messages using existing sessions only, with durable recovery and revocation"
+    },
+    "staff": {
+      "expected": "Retrying a staff response cannot clear a second request or enqueue a second input. Preserve tenant-private chat history.",
+      "negative": "src/business/business-records.test.ts::Disposable PostgreSQL authorization delivers and replies to native colleague messages using existing sessions only, with durable recovery and revocation",
+      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps each staff member's plain-text chat once per message, in order, within their café"
+    },
+    "zero-staff": {
+      "expected": "Exclude the flagged test identity and staff without membership from waits. Restore eligible staff only for their café.",
+      "negative": "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps each staff member's plain-text chat once per message, in order, within their café",
+      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization tells what has changed since an employee last wrote to someone, and which staff texts wait on staff"
+    },
+    "connector": {
+      "expected": "Revoked grants prevent queued delivery. Native scoped reads remain restricted to the current café.",
+      "negative": "src/business/business-records.test.ts::Disposable PostgreSQL authorization delivers and replies to native colleague messages using existing sessions only, with durable recovery and revocation",
+      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization executes joined native SQL and shows only facts from the bound business"
+    },
+    "knowledge": {
+      "expected": "Reconciliation retains separate employee history and memory across successors. Authorized shared facts remain available.",
+      "negative": "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door",
+      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+    },
+    "meetings": {
+      "unaffected": "Meeting orchestration remains on draft #121 outside this base tree. The shared colleague delivery and revocation contract is exercised in coworker. Recheck meeting-specific handoffs when the branches integrate."
+    },
     "verification": {
       "expected": "A missing journey, absent test or unrelated revision fails. A complete pair of executed checks passes.",
       "negative": "dev/verification/outcomes.test.cjs::reject missing journeys, missing tests, stale evidence and unsupported exclusions",

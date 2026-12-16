@@ -3,6 +3,7 @@ Git-authoritative decisions and recurring defect classes. Update only with sanit
 
 | Defect class | Highest effective layer | Regression evidence |
 |---|---|---|
+| Failed target hidden by a revision cache, discovery mistaken for question time and unrelated answers releasing a hold (#146) | Use native failed-target evidence and predecessor receipts, native turn time, transactional account claims and explicit reply identity. | On the base tree, failed renewal returned success without moving work, an immediate claim succeeded and a duplicate escaped after an unrelated answer. Disposable PostgreSQL plus the SDK fixture cover lost acknowledgement, concurrent claims, independent deadlines and request-specific replies. |
 | RTK false-success generic test wrapper | Remove wrapper from eligible operations, preserve canonical raw check | Five alternating paired raw/compact trials; rejected wrapper CI |
 | Git context missed mandatory development authority | Single authoritative development reference in native hook and context | Lifecycle start emits DEVELOPMENT.md, discovery and verification |
 | GBrain skipped documents, stale context | Git content-addressed index; require all imported documents | Real init/import count and recall across processes; no embedding or transcript archive |

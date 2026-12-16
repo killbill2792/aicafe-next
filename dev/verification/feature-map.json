@@ -7,7 +7,7 @@
       "block": "presentation",
       "status": "active",
       "paths": [],
-      "evidence": "Owner workspace on Assistant UI: shell, conversations with generative UI allowlist, Work, Team, profiles, Connections and Settings. Verified by dev/verification/owner-app.spec.cjs against the real application, disposable PostgreSQL and the Agents API emulator.",
+      "evidence": "Owner workspace on Assistant UI: shell, conversations with generative UI allowlist, Work, Team, profiles, Connections and Settings. Verified by dev/verification/owner-app.spec.cjs against the real application, disposable PostgreSQL and the Agents API emulator. The workspace groups due reminders and staff can choose which request to answer.",
       "journey": "Sign-in, home decisions, streamed conversation, rich results, reopen, routines, employee management and settings",
       "roots": [
         "src/presentation/"
@@ -22,7 +22,7 @@
         "next.config.ts",
         "postcss.config.mjs"
       ],
-      "evidence": "Shared Next.js runtime for authorized workforce, conversation and employee MCP endpoints. Regression cases cover reload, authorized cancellation, and native request recovery before and after dispatch. PR #11 owns the approved presentation.",
+      "evidence": "Shared Next.js runtime for authorized workforce, conversation and employee MCP endpoints. Regression cases cover reload, authorized cancellation, and native request recovery before and after dispatch. PR #11 owns the approved presentation. Signed lifecycle events and the existing revision check share failed-target recovery. Owner reminders use native turn dates.",
       "journey": "Sign-in and editable employee identity",
       "roots": [
         "app/",
@@ -46,7 +46,7 @@
       "block": "integration",
       "status": "active",
       "paths": [],
-      "evidence": "Official stateless MCP transport and revocable employee-scoped tools. Disposable PostgreSQL covers transient contention, redirected receipt replay, unrelated traffic and revocation.",
+      "evidence": "Official stateless MCP transport and revocable employee-scoped tools. Disposable PostgreSQL covers transient contention, redirected receipt replay, unrelated traffic and revocation. Colleague reply IDs and unchanged request admission are exercised by the PostgreSQL delivery fixture.",
       "journey": "Account linking, authorized business tools and effect receipts",
       "roots": [
         "src/integration/"
@@ -57,7 +57,7 @@
       "block": "business",
       "status": "active",
       "paths": [],
-      "evidence": "Existing Supabase Auth and business facts, application state and learned records, PostgreSQL privileges exercised on a disposable database.",
+      "evidence": "Existing Supabase Auth and business facts, application state and learned records, PostgreSQL privileges exercised on a disposable database. The existing staff chat and work receipts bind replies to each request, with per-account reminder admission tested under contention.",
       "journey": "Authentication, historical business data and ongoing sync",
       "roots": [
         "src/business/"

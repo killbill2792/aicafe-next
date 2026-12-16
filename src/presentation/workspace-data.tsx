@@ -50,13 +50,23 @@ export function pendingTitle(pending: PendingItem) {
 }
 
 /** The app's own follow-up on an owner question, with no model run (docs/owner-requests.md). */
+export type ReminderClaim = { sessionId: string; employeeId: string; callId: string; count: number };
+
+export function dueReminders(items: PendingItem[], now: number) {
+  return items.flatMap(p => {
+    if (p.kind !== "prompt") return [];
+    const count = questionReminders(p.askedAt, now);
+    return count > (p.reminded ?? 0) ? [{ sessionId: p.conversationId, employeeId: p.employeeId, callId: p.call.call_id, count }] : [];
+  });
+}
+
 export const questionFollowUp = { remindEveryMs: 3 * 60 * 60 * 1000, scrapAfterMs: 12 * 60 * 60 * 1000 };
 
 export { questionKey };
 
 /** How many 3-hour reminders a question asked at `askedAt` (seconds) has reached: 0 to 3. */
 export function questionReminders(askedAt: number | undefined, now = Date.now()) {
-  if (askedAt === undefined) return 0;
+  if (askedAt === undefined || now - askedAt * 1000 >= questionFollowUp.scrapAfterMs) return 0;
   return Math.max(0, Math.min(3, Math.floor((now - askedAt * 1000) / questionFollowUp.remindEveryMs)));
 }
 
@@ -77,8 +87,8 @@ export function questionFollowUpState(items: PendingItem[], records: readonly Ow
   for (const item of items) {
     const record = item.kind === "prompt" ? byCall.get(item.conversationId + "\n" + item.call.call_id) : undefined;
     if (!record) continue;
-    if (record.held) held.add(pendingKey(item));
-    asked[pendingKey(item)] = record.askedAt / 1000;
+    if (record.held || record.settledAt !== undefined) held.add(pendingKey(item));
+    if (!record.ageUnknown) asked[pendingKey(item)] = record.askedAt / 1000;
     reminded[pendingKey(item)] = record.reminders;
   }
   for (const r of records) if (r.settledAt !== undefined) settled[r.key] = Math.max(settled[r.key] ?? 0, r.settledAt);
@@ -97,14 +107,15 @@ export function followUpQuestions(items: PendingItem[],
     if (item.kind !== "prompt") continue;
     const key = questionKey(item.employeeId, item.call.arguments);
     // Strictly earlier: a copy asked at or after the settled one is a new ask.
-    if (settled[key] !== undefined && (at(item) ?? 0) * 1000 < settled[key]) continue;
+    const time = at(item);
+    if (time !== undefined && (now - time * 1000 >= questionFollowUp.scrapAfterMs ||
+        (settled[key] !== undefined && time * 1000 < settled[key]))) continue;
     groups.set(key, [...(groups.get(key) ?? []), item]);
   }
   const shown = new Map<PendingItem, PendingItem>();
   for (const copies of groups.values()) {
     const times = copies.flatMap(p => { const t = at(p); return t === undefined ? [] : [t]; });
     const first = times.length ? Math.min(...times) : undefined;
-    if (first !== undefined && now - first * 1000 >= questionFollowUp.scrapAfterMs) continue;
     const newest = copies.reduce((a, b) => (at(b) ?? 0) >= (at(a) ?? 0) ? b : a);
     const count = Math.max(0, ...copies.map(p => reminded[pendingKey(p)] ?? 0));
     shown.set(copies[0], { ...newest, ...(first !== undefined ? { askedAt: first } : {}), copies: copies.length, reminded: count });
@@ -743,17 +754,13 @@ function useWorkspaceState(account: Account) {
     invalidate(conversationId);
   }, [decisions, invalidate, fetchAuthorized, state.catalog, state.conversations]);
 
-  /** Claims the `count`th reminder of a question for the owner's account. Only the first device to claim it shows it.
-   * True: claimed here; false: the account refused it (already shown or settled); undefined: not confirmed, try again. */
-  const remind = useCallback(async (item: Extract<PendingItem, { kind: "prompt" }>, count: number) => {
-    const toolCallId = "question:" + item.call.call_id;
-    const response = await fetchAuthorized(conversationEndpoint(item.conversationId) + "/widget-interactions", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ toolCallId, interaction: { type: "action", occurredAt: Date.now(), payload: { type: "questionReminded", reminders: count } } }),
+  const remind = useCallback(async (calls: ReminderClaim[]) => {
+    const response = await fetchAuthorized(conversationEndpoint("question-reminders"), {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(calls),
     }).catch(() => null);
     if (!response?.ok) return undefined;
-    const claimed = (await response.json().catch(() => null) as { reminded?: unknown } | null)?.reminded;
-    return typeof claimed === "boolean" ? claimed : undefined;
+    const claimed = (await response.json().catch(() => null) as { claimed?: unknown } | null)?.claimed;
+    return typeof claimed === "number" ? claimed : undefined;
   }, [fetchAuthorized]);
 
   const creating = useRef(new Map<string, string>());

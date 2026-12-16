@@ -16,8 +16,8 @@ async function staffAccess(request: Request) {
 }
 
 /** What a chat shows: who wrote each message and its text, nothing of anyone's work. */
-const chat = (messages: StaffMessage[]) => messages.map(({ id, author, body, created_at }) => ({ id, author, body, at: created_at }));
-const send = z.object({ id: z.uuid(), text: z.string().trim().min(1).max(4000) });
+const chat = (messages: StaffMessage[]) => messages.map(({ id, author, body, created_at, awaiting }) => ({ id, author, body, at: created_at, ...(awaiting ? { awaiting } : {}) }));
+const send = z.object({ id: z.uuid(), replyTo: z.uuid().optional(), text: z.string().trim().min(1).max(4000) });
 
 /** The staff screen: a staff member's plain-text chat with the general manager. */
 export async function staffRequest(request: Request) {
@@ -29,7 +29,7 @@ export async function staffRequest(request: Request) {
     if (request.method !== "POST") throw new AccessError(405, "Send a message.");
     const parsed = send.safeParse(await request.json().catch(() => null));
     if (!parsed.success) throw new AccessError(400, "Write a message.");
-    await staff.workforce.messageFromStaff(staff.owner, { id: staff.id, name: staff.name }, parsed.data.id.toLowerCase(), parsed.data.text);
+    await staff.workforce.messageFromStaff(staff.owner, { id: staff.id, name: staff.name }, parsed.data.id.toLowerCase(), parsed.data.text, parsed.data.replyTo?.toLowerCase());
     return new Response(null, { status: 202 });
   } catch (error) {
     return failure(error);
@@ -57,10 +57,12 @@ export async function ownerStaffRequest(request: Request, owner: Owner, store: W
     const { data, error } = await admin.from("memberships").select("user_id").eq("business_id", owner.businessId).eq("role", "staff");
     if (error) throw error;
     // A text the general manager sent that its staff member hasn't answered: the owner sees it as waiting on them.
-    const waiting = new Map((await store.staffWaiting(owner.businessId)).map(w => [w.staff_user_id, { by: generalManagerId(owner), body: w.body, since: w.created_at.toISOString() }]));
+    const waiting = await store.staffWaiting(owner.businessId);
     const staff = await Promise.all((data ?? []).map(async ({ user_id }) => {
       const { data: found } = await admin.auth.admin.getUserById(user_id);
-      return { id: user_id, email: found.user?.email ?? null, name: found.user?.user_metadata?.full_name ?? null, waiting: waiting.get(user_id) ?? null };
+      const requests = waiting.filter(w => w.staff_user_id === user_id)
+        .map(w => ({ id: w.id, by: generalManagerId(owner), body: w.body, since: w.created_at.toISOString() }));
+      return { id: user_id, email: found.user?.email ?? null, name: found.user?.user_metadata?.full_name ?? null, requests, waiting: requests[0] ?? null };
     }));
     return json({ staff });
   }

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { ConversationHistory } from "../application/conversation-contract";
 import {
-  HistoryCache, LiveReconciler, canAnswer, canAnswerDecision, coalesced, questionKey, questionReminders, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readHistories, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements,
+  HistoryCache, LiveReconciler, canAnswer, canAnswerDecision, coalesced, dueReminders, questionKey, questionReminders, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readHistories, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements,
   type Decisions,
 } from "./workspace-data";
 import type { RoutineSummary } from "../application/workspace-contract";
@@ -433,6 +433,26 @@ it("shows routines before the owner catalog and reads only invalidated or reques
     employeeId: "e1", signal: new AbortController().signal, publish: () => {},
   });
   expect(reads).toEqual(["c7", "c0", "c1", "c2", "c3"]);
+});
+
+it("keeps unknown ages visible and batches only current decisions after 25 delayed imports", () => {
+  const now = 1800000000000;
+  const hour = 3600000;
+  const rows = Array.from({ length: 25 }, (_, i) => ({ ...decision("call" + i),
+    arguments: { title: "Opening " + i, questions: [{ id: "q", prompt: "Confirm item " + i }] } }));
+  const history = { status: "idle", artifacts: [], items: rows } as ConversationHistory;
+  const view = (ago: number, unknown = false) => deriveDecisions({
+    catalog: "confirmed", historyGaps: [], superseded: [], employees: [{ id: "luna", state: "active" }],
+    conversations: [{ id: "s", kind: "work", employee: { id: "luna" } }], histories: { s: { history } },
+    questions: rows.map(call => ({ conversationId: "s", callId: call.call_id, key: questionKey("luna", call.arguments),
+      askedAt: now - ago * hour, ageUnknown: unknown, reminders: 0 })),
+  } as unknown as Parameters<typeof deriveDecisions>[0], new Set(), {}, now).actionable;
+  expect(view(26)).toHaveLength(0);
+  expect(view(26, true)).toHaveLength(25);
+  expect(dueReminders(view(26, true), now)).toEqual([]);
+  expect(dueReminders(view(2), now)).toEqual([]);
+  expect(dueReminders(view(4), now)).toHaveLength(25);
+  expect(dueReminders(view(4), now + 8 * hour)).toEqual([]);
 });
 
 it("shows a question asked again by later runs once, reminds every 3 hours and scraps it after 12, with no model run", () => {

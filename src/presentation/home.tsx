@@ -58,8 +58,9 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
     if (!showingHome) return;
     let live = true;
     const request = data.request;
-    request<{ staff: { id: string; name: string | null; email: string | null; waiting: { by: string; body: string; since: string } | null }[] }>("/api/workforce/staff")
-      .then(({ staff }) => { if (live) setWaitingOnStaff(staff.flatMap(m => m.waiting ? [{ id: m.id, name: m.name ?? m.email ?? "Staff", ...m.waiting }] : [])); })
+    request<{ staff: { id: string; name: string | null; email: string | null; requests?: { id: string; by: string; body: string; since: string }[]; waiting: { by: string; body: string; since: string } | null }[] }>("/api/workforce/staff")
+      .then(({ staff }) => { if (live) setWaitingOnStaff(staff.flatMap(m =>
+        (m.requests ?? (m.waiting ? [{ id: m.id, ...m.waiting }] : [])).map(q => ({ ...q, name: m.name ?? m.email ?? "Staff" })))); })
       .catch(() => undefined);
     return () => { live = false; };
   }, [showingHome, data.request]);
