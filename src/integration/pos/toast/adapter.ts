@@ -2,9 +2,10 @@ import "server-only";
 import {z} from "zod";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {synchronizeSource,type SourceIdentifier} from "../externalData/archive.server";
+import {readProviderPages} from "../externalData/pages";
 import type {PosAdapter,PosOrder,PosCatalogItem,PosEmployee,PosTimecard} from "../types";
 import {PosNotConnectedError} from "../types";
-import {createToastClient,GUID,ToastApiError,toToastTimestamp} from "./client";
+import {createToastClient,GUID,ToastApiError,toastOrderPage,toToastTimestamp} from "./client";
 type Range={since:Date;until:Date};
 type Discount={nonTaxDiscountAmount?:number|null};
 type Selection={salesCategory?:{name?:string|null}|null;displayName?:string|null;item?:{guid:string}|null;quantity:number;price:number;
@@ -361,38 +362,32 @@ export function createToastAdapter(params?:{db:SupabaseClient;businessId:string;
     return {source,data};
   }
   async function statePage(range:Range,page:number):Promise<{facts:ToastOrderFact[];hasMore:boolean}> {
-    if(!Number.isSafeInteger(page)||page<1||page>1000)throw new ToastApiError("invalid_response");
-    const search=query(range);
-    const rows=await request("/orders/v2/ordersBulk?"+search+"&pageSize=100&page="+page,ordersSchema);
-    // One page per invocation. The final short/empty page is authoritative only for
-    // this complete modified-time window; never infer a verified zero-sales day.
-    return {facts:rows.map(row=>classifyToastOrder(row,restaurantGuid)),hasMore:rows.length===100};
+    const {rows,next}=await toastOrderPage(client,restaurantGuid,query(range),page,ordersSchema,deadlineAt);
+    return {facts:rows.map(row=>classifyToastOrder(row,restaurantGuid)),hasMore:next!==null};
+  }
+  async function visitOrders(search:string,visit:(row:Order)=>void) {
+    await readProviderPages(async cursor=>{
+      const {rows,next}=await toastOrderPage(client,restaurantGuid,search,Number(cursor??1),ordersSchema,deadlineAt);
+      rows.forEach(visit);
+      return {items:[],next};
+    });
   }
   async function allStateOrders(search:string):Promise<ToastOrderFact[]> {
     const found=new Map<string,ToastOrderFact>();
-    for(let page=1;page<=20;page++){
-      const rows=await request("/orders/v2/ordersBulk?"+search+"&pageSize=100&page="+page,ordersSchema);
-      for(const row of rows){
-        const fact=classifyToastOrder(row,restaurantGuid);
-        const prior=found.get(fact.orderGuid);
-        if(!prior||prior.modifiedAt<=fact.modifiedAt)found.set(fact.orderGuid,fact);
-      }
-      if(rows.length<100)return [...found.values()];
-    }
-    throw new ToastApiError("invalid_response");
+    await visitOrders(search,row=>{
+      const fact=classifyToastOrder(row,restaurantGuid);
+      const prior=found.get(fact.orderGuid);
+      if(!prior||prior.modifiedAt<=fact.modifiedAt)found.set(fact.orderGuid,fact);
+    });
+    return [...found.values()];
   }
-  async function allOrders(query:string):Promise<PosOrder[]> {
+  async function allOrders(search:string):Promise<PosOrder[]> {
     const result=new Map<string,PosOrder>();
-    for(let page=1;page<=20;page++) {
-      const rows=await request("/orders/v2/ordersBulk?"+query+"&pageSize=100&page="+page,ordersSchema);
-      for(const row of rows) {
-        const normalized=normalizeToastOrder(row,restaurantGuid);
-        if(normalized)result.set(normalized.posOrderId,normalized);
-      }
-      if(rows.length<100)return [...result.values()];
-    }
-    // More than 2,000 orders requires resumable pagination, not an unbounded Vercel request.
-    throw new ToastApiError("invalid_response"); // No partial success.
+    await visitOrders(search,row=>{
+      const normalized=normalizeToastOrder(row,restaurantGuid);
+      if(normalized)result.set(normalized.posOrderId,normalized);
+    });
+    return [...result.values()];
   }
   const query=(range:Range)=>{
     validRange(range);

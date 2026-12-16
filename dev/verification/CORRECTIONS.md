@@ -151,3 +151,11 @@ An immutable queue envelope still named the retired destination. The PostgreSQL 
 A caller-selected reply label, exact-subject control and zero reminder turns each passed narrower checks than the business request. A failed schedule also looks cheap. The [sanitized observations](https://github.com/killbill2792/aicafe-next/pull/142#issuecomment-7755275262) are replayed by outcomes.test.cjs. Preserve the distinctions between an observed miss, an unmatched branch, a positive control and unknown live behavior. No staff exchange was verified in production. This change verifies evidence, it does not repair any runtime defect.
 
 In #145, six successful parent turns hid a failed hosted task. The SDK exposes separate sessions and identifies native subagent turns with `subagent_id`. Compare hosted work separately and skip only already counted subagent turns within eligible sessions. GitHub also moved an inline comment from `2667d66` to `f3e1349`. Use its original commit for review timing and attribution. The ruleset separately requires resolving conversations.
+
+### 2026-12-16 · Shared evidence on #148
+
+An exact key succeeded while the written date missed. The original PostgreSQL predicates failed the new dated MCP case. Ranking also retained an earlier revision over the final authorized listing. Exercise both with the same revision, an unrelated metric, comparison dates, role and location controls and an actual correction. Keep human claims separate from ordinary source reads. The portable snapshot and connector checks run without PostgreSQL. The database lane additionally runs the real revision, concurrent claim and conversation tests. A transport test cannot prove provider tool choice or savings.
+
+### 2026-12-16 · Toast page completion
+
+The live MCP reader honored the provider's Link header while the order archive and normalized adapter still stopped on a short page. At ff2cf88 the latter paths lost the next page in the same scenario. Reuse validated response metadata across all bulk order consumers. The archive tests require both a short continuing page and a full terminal page, and reject missing transport metadata.

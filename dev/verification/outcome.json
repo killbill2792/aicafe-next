@@ -1,12 +1,12 @@
 {
   "goal": "Make chat return and message delivery fast, eliminate unnecessary idle reads, and recover active work without losing or duplicating any reply or approval.",
-  "base": "a73334de95584f3134ebfb2d84561a854c23a3c1",
+  "base": "77f494528a87cd676b77f243a2b5b3919059169e",
   "prior": "097abd9b920ef34cc11d6b7ee99f5aa7db776b40",
   "reason": "The original refresh kept independent employee work visible even without an owner send. An idle workspace still needs a way to discover changes.",
   "failure": "The desktop fixture kept an idle stream open and made 14 further full catalog reads over 245 seconds. A follow-up also resolved its session before native admission resolved it again.",
   "preserve": "Keep native ownership, final grant checks, per-call actions, explicit retries with original receipts, background work and continuous observation for legacy consumers.",
   "retirement": "Replace unconditional visible workspace reloads with authorized index comparisons and reconcile gaps. End settled chat tails explicitly. Keep saved snapshots for uncertain continuity.",
-  "measure": "Count full reads, probes, open streams and sends in the owner fixture. Record first visible messages and local feedback separately from server admission and answer execution. Compare live workloads only after release.",
+  "measure": "Measure navigation to rendered saved text across desktop and mobile. Count full reads, probes, open streams and sends in the owner fixture. Record first visible messages and local feedback separately from server admission and answer execution. Compare live workloads only after release.",
   "acceptance": "production",
   "journeys": {
     "primary": {
