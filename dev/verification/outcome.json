@@ -1,0 +1,18 @@
+{
+  "goal": "Make the coding agent responsible for finding every affected workflow, understanding prior decisions, fixing consistently and proving business improvement.",
+  "base": "bfb9f305e281d36e9c354b53de0c3ba95595257c",
+  "prior": "6b2e8018d126eafe581ad18cb66a9e99807f0af3",
+  "reason": "Architecture replay already catches missed infrastructure choices from PRs 6 and 9. Its coverage ends at architecture boundaries.",
+  "failure": "All eleven checks on PR 144 passed without testing the ordinary wording and reminder age findings in PR 142.",
+  "preserve": "Keep separate owner decisions, genuine deadlines, existing Vitest and browser coverage, and the native agent runtime.",
+  "retirement": "Extend the existing map, kit and raw test command. An edited checklist alone can no longer satisfy the development check.",
+  "measure": "Reject missing and stale evidence, distinguish failed and unobserved historical cases, and require an independent receipt for the reviewed revision.",
+  "acceptance": "tooling",
+  "journeys": {
+    "verification": {
+      "expected": "A missing journey, absent test or unrelated revision fails. A complete pair of executed checks passes.",
+      "negative": "dev/verification/outcomes.test.cjs::reject missing journeys, missing tests, stale evidence and unsupported exclusions",
+      "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
+    }
+  }
+}

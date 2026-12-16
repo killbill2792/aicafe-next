@@ -157,7 +157,7 @@ function context() {
   console.log('AI Cafe | '+get('git',['rev-parse','--short','HEAD'])+' | '+(get('git',['status','--porcelain'])?'dirty checkout':'clean checkout'));
   console.log('Authority: AGENTS.md, DEVELOPMENT.md (mandatory development), ARCHITECTURE.md (product); docs/approved-research.md. Read relevant sections, not historical transfer inventory.');
   for(const f of map.features)console.log(f.id+' | '+f.block+' | '+f.status+' | '+(f.journey||'')+' | '+[...f.paths,...(f.roots||[])].join(', ')+' | '+f.evidence);
-  console.log('Workflow: setup -> brain-search -> gstack-check -> applicable original skills -> check -> local browser evidence for UI -> review <base-ref>; record PR handoff. No subagents.');
+  console.log('Workflow: impact [base] and original goal -> setup -> brain-search -> gstack-check -> applicable original skills -> check -> local browser evidence for UI -> review <base-ref>; record PR handoff. No subagents.');
 }
 function review(ref) {
   if(!ref||ref.startsWith('-'))throw new Error('Usage: kit review <base-ref>');
@@ -184,6 +184,7 @@ async function main(){
     case 'bombadil':{const [url,spec]=args;if(!spec)throw Error('bombadil <loopback URL> <specification>');const trace=path.join(fs.mkdtempSync(path.join(cache,'evidence','bombadil-')),'run.trace');const result=extended().formal().fuzz(url,path.resolve(spec),trace);process.exitCode=result.status??1;break;}
     case 'maintain':extended().skill('pstack','maintain-verification-skill');extended().verify();run(process.execPath,[path.join(__dirname,'browser.cjs'),'smoke',path.join(cache,'evidence','browser')]);run(process.execPath,[__filename,'check']);break;
     case 'doctor':doctor();break;
+    case 'impact':run(process.execPath,[path.join(__dirname,'outcomes.cjs'),'impact',...args]);break;
     case 'architecture-audit':run(process.execPath,[path.join(__dirname,'architecture-audit.cjs'),...args]);break;
     case 'architecture-replay':run(process.execPath,[path.join(__dirname,'architecture-replay.cjs'),...args]);break;
     case 'check':doctor();run(process.execPath,[path.join(__dirname,'architecture-audit.cjs')]);run(process.execPath,[path.join(__dirname,'native.cjs')]);run(process.execPath,[path.join(__dirname,'run.cjs')]);break;
@@ -205,7 +206,7 @@ async function main(){
     case 'benchmark':run(process.execPath,[path.join(__dirname,'benchmark.cjs'),bin]);break;
     case 'design':await installDesign();break;
     case 'design-search':designSearch(args);break;
-    default:throw new Error('Commands: start | finish | bootstrap | setup | doctor | check | context | review <base-ref> | install-rtk | rtk <command> | benchmark | design | design-search <query> | brain-search <query> | brain-sync | gstack-check | gstack-verify | playwright <cli arguments> | skill gstack|pstack <name> | pstack-log <phase> <decision> <why> <evidence> <result> | browser smoke|<localhost URL> | architecture-audit [--base <ref>] [--inventory] | architecture-replay | verify-tools | formal-smoke | statechart <spec> | bombadil-smoke | bombadil <loopback URL> <specification> | maintain');
+    default:throw new Error('Commands: start | finish | bootstrap | setup | doctor | check | context | impact [base] | review <base-ref> | install-rtk | rtk <command> | benchmark | design | design-search <query> | brain-search <query> | brain-sync | gstack-check | gstack-verify | playwright <cli arguments> | skill gstack|pstack <name> | pstack-log <phase> <decision> <why> <evidence> <result> | browser smoke|<localhost URL> | architecture-audit [--base <ref>] [--inventory] | architecture-replay | verify-tools | formal-smoke | statechart <spec> | bombadil-smoke | bombadil <loopback URL> <specification> | maintain');
   }
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1;});

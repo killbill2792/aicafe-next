@@ -21822,6 +21822,178 @@
           "after": "ecff47ef9e5ed05f5c46b315ad9f268421e1d141db26ec94cdbda0d418b61939"
         }
       ]
+    },
+    {
+      "id": "business-outcome-review-145",
+      "title": "Prove the original goal across affected journeys and observe releases",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Only verification and release observation change. Existing GitHub Actions, Git history, Vitest and read-only SDK metadata provide evidence. No employee runtime, permission, schema, product API, or production writer changes.",
+      "evidence": [
+        {
+          "path": "dev/verification/outcomes.test.cjs",
+          "observation": "Replay observed failures and reject incomplete evidence. On 2026-12-16, OpenAI SDK 7.71.0 session turns exposed subagent_id while workforce.ts created distinct hosted sessions. Six successful parent turns masked a hosted failure before the fix. GitHub PR #145 returned different original_commit_id and commit_id for the same comment. Tests cover those native distinctions."
+        },
+        {
+          "path": ".github/workflows/production-outcomes.yml",
+          "observation": "Main-only deployment observation is isolated from pull request jobs."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:.github/pull_request_template.md",
+          "before": "ecfa43d039f3d4fd28695ab495a21415f535e0cf8e837eb49be91d4ef349c768",
+          "after": "8ad1bda9992d05bf7510736c444a54b997cb8bc87cf8cdb9f4f9ea0bd9cb54b4",
+          "locations": [
+            ".github/pull_request_template.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:.github/workflows/development-verification.yml",
+          "before": "0b81f867294a22b2298849a195402e4599b5c1752862c4cb51250747ff3f31e1",
+          "after": "db58b43713693932ba0fb76656747f7afb36df95b5e6cf1e48ebfa10a041d7e6",
+          "locations": [
+            ".github/workflows/development-verification.yml"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:.github/workflows/production-outcomes.yml",
+          "before": null,
+          "after": "b0e4d8674b02c7a8cb2c193cec355dd3a1f59342edf087494f6bbd1a96725da2",
+          "locations": [
+            ".github/workflows/production-outcomes.yml"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:AGENTS.md",
+          "before": "ec873fc87b55e31b28eab2c53ab41dbdc3d72c5b7f502f45c0620ddd69fecaae",
+          "after": "064dbd8f72d35c13c40142e7105a134cd3f119dc0a7de6e8e2433e90766612ba",
+          "locations": [
+            "AGENTS.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:DEVELOPMENT.md",
+          "before": "50937307fa9425f43e6d6832809ab6da59bb35ce68585b81eeb5cd627bddb19c",
+          "after": "acc0974b1324ec680686671aa9cb5438b3f60906a0fb6d9376a3596a1d00c4bc",
+          "locations": [
+            "DEVELOPMENT.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "5cebb3719b93e955029161d35e3b11af36bdc995258278263a9ccbb55e0e90a8",
+          "after": "d6390e0e1e206303311df2536a24c2953dce0a633d93ace6b5ed05fb15fcc0c0",
+          "locations": [
+            "dev/verification/CORRECTIONS.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:dev/verification/README.md",
+          "before": "dae32a798b13e5d47ab89de48054a4a76e1b48fde3235c559fb9d08487f5a402",
+          "after": "9142d09b6ea5ca3c539deecd9743b201b9956d3bbca4407c4e4e04e099149c17",
+          "locations": [
+            "dev/verification/README.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:dev/verification/architecture-scope.json",
+          "before": "9e9dc4c8f736692158dc13780ed1f474e5fd95d7845a555d00277e671ab5f988",
+          "after": "4c7e9563883ff505c25dbf5ad56c6f85b08a525795f313e2e1b939d0916bda71",
+          "locations": [
+            "dev/verification/architecture-scope.json"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:dev/verification/feature-map.json",
+          "before": "e3735d9f63a14dcfc070e5ec69747dca95a972b1d4099b8e4b8aa4d8399937b9",
+          "after": "4e0e24ba555dae2c00da75da68862dc9fded6aab4afde38e93d01fcfeee13df2",
+          "locations": [
+            "dev/verification/feature-map.json"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:dev/verification/kit.cjs",
+          "before": "436910962d0adf9b9ad6cefcb5b92a53253efa5c765ee7a4ed43229e3638415e",
+          "after": "83c21995743e28894f992b5bcbf89048d3c1f4ed59c3f241ab3b711552970748",
+          "locations": [
+            "dev/verification/kit.cjs"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:dev/verification/native.cjs",
+          "before": "5873f98a1a87d3e4fcba436d3710eacf5a5c640f9abf8e4d11bcb92e54c1123a",
+          "after": "a2ad29d47edd465319e3dc1cdcb95ab750d1a9071b1c6fb58e5718eb64878dda",
+          "locations": [
+            "dev/verification/native.cjs"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:dev/verification/outcome-history.json",
+          "before": null,
+          "after": "5d7d7d4561d7a93f5ff953dd0a81ed295865a76c201e0055a5ff6617ce6494cb",
+          "locations": [
+            "dev/verification/outcome-history.json"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:dev/verification/outcome-production.cjs",
+          "before": null,
+          "after": "d6ee32c235995adca8248c9b3b1db9fd7dac85da316527a4d5430d9df9ab4ecb",
+          "locations": [
+            "dev/verification/outcome-production.cjs"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:dev/verification/outcome-review.cjs",
+          "before": null,
+          "after": "a17a70fb2631a23f5ed9829651ba419170774549469498cfc0e214d70359f4c3",
+          "locations": [
+            "dev/verification/outcome-review.cjs"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": null,
+          "after": "f7c88acdae2215b4a03e427a9e70add459cc93737cafc7553c5105b71ae15718",
+          "locations": [
+            "dev/verification/outcome.json"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:dev/verification/outcomes.cjs",
+          "before": null,
+          "after": "b0e7401809325dd80bc3ef7cbc7369a9a54d1c93b4629847eccc7bd71d5c8741",
+          "locations": [
+            "dev/verification/outcomes.cjs"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:dev/verification/outcomes.test.cjs",
+          "before": null,
+          "after": "35580008b555b9309d587df001efdf86a28388beb2fc5b5abc8c055f4ee1cee7",
+          "locations": [
+            "dev/verification/outcomes.test.cjs"
+          ],
+          "nonMaterialEligible": true
+        }
+      ]
     }
   ]
 }

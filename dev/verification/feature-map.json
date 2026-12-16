@@ -35,7 +35,7 @@
       "block": "ai",
       "status": "active",
       "paths": [],
-      "evidence": "Official OpenAI SDK for saved agents, session events, automations, direct service-origin MCP and artifacts. Disposable tests prove retries cannot start duplicate ongoing work and streams close on revoked access. Live acceptance is tracked in docs/managed-workforce.md.",
+      "evidence": "Official OpenAI SDK for saved agents, session events, automations, direct service-origin MCP and artifacts. Disposable tests prove retries cannot start duplicate ongoing work and streams close on revoked access. Development comparisons in outcomes.test.cjs distinguish separate hosted sessions from native subagent turns. Live acceptance is tracked in docs/managed-workforce.md.",
       "journey": "Proactive work, persistence and recovery",
       "roots": [
         "src/ai/"
@@ -218,6 +218,61 @@
       "errors": "Missing key or invalid ciphertext errors",
       "replacementImpact": "Re-encrypt stored send grants with the replacement cipher",
       "from": "application"
+    }
+  ],
+  "outcomes": [
+    {
+      "roots": [
+        "src/application/",
+        "src/ai/",
+        "src/business/workforce",
+        "src/integration/business-mcp",
+        "skills/workforce/",
+        "supabase/migrations/",
+        "app/api/",
+        "src/presentation/",
+        "lib/luna/"
+      ],
+      "journeys": [
+        "owner",
+        "staff",
+        "coworker",
+        "routines",
+        "meetings",
+        "recovery",
+        "existing-records",
+        "zero-staff",
+        "deadlines",
+        "conversation"
+      ]
+    },
+    {
+      "roots": [
+        "src/application/",
+        "src/ai/",
+        "src/business/workforce",
+        "src/integration/business-mcp",
+        "skills/workforce/",
+        "supabase/migrations/",
+        "app/api/",
+        "src/business/",
+        "src/integration/",
+        "lib/"
+      ],
+      "journeys": [
+        "knowledge"
+      ]
+    },
+    {
+      "roots": [
+        "src/integration/",
+        "src/business/",
+        "supabase/",
+        "app/api/"
+      ],
+      "journeys": [
+        "connector"
+      ]
     }
   ],
   "excludedPaths": [

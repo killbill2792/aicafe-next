@@ -1,3 +1,7 @@
+## Business outcome
+
+State the original request in plain language. Link the failing example, the earlier decision it exposes and the independent behavior to preserve. Include the impact inventory and the evidence for each affected journey, including existing records and retries. Separate local results, CI, production observations and unanswered questions. A green build alone establishes no live improvement.
+
 ## Change and ownership
 Feature / user journey, owning block, public connections, and why the smallest native implementation is sufficient.
 
