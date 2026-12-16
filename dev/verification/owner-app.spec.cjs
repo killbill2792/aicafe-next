@@ -62,6 +62,52 @@ async function holdNextRequest(page, pattern, matches) {
 }
 const desktop = (testInfo) => testInfo.project.name === "desktop";
 
+// Measure before other scenarios schedule background work in the shared workspace.
+test("returns to saved conversations without idle streams or repeated full reads", async ({ page }, testInfo) => {
+  const idle = process.env.OWNER_LONG_IDLE === "1" ? 245_000 : 22_000;
+  test.setTimeout(idle + 60_000);
+  const streams = new Set();
+  let catalogs = 0, probes = 0;
+  page.on("request", request => {
+    const url = new URL(request.url());
+    if (/^\/api\/managed-conversations\/[^/]+\/events$/.test(url.pathname)) streams.add(request);
+    if (url.pathname === "/api/managed-conversations") {
+      if (!url.search) catalogs++;
+      if (url.searchParams.has("activity")) probes++;
+    }
+  });
+  page.on("requestfinished", r => streams.delete(r));
+  page.on("requestfailed", r => streams.delete(r));
+  await signIn(page);
+  const times = [];
+  for (const luna of [true, false, true, false]) {
+    if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
+    const row = page.locator(".conv-item", { hasText: luna ? "Ready for Saturday's rush?" : "Tuesday and Wednesday came in" });
+    await row.evaluate(el => el.addEventListener("click", () => performance.mark("select"), { once: true }));
+    await row.click();
+    // Long histories can start with the reference message above the
+    // viewport. Measure visible content and separately verify saved identity.
+    await expect(page.locator(".title-pill")).toContainText(luna ? "Luna" : "Leo");
+    await expect(page.locator('[data-slot="aui_message-text"]').filter({
+      hasText: luna ? "9–11 AM rush is covered" : "Tuesday and Wednesday came in",
+    }).first()).toBeAttached({ timeout: 15_000 });
+    times.push(await page.evaluate(async () => {
+      await new Promise(requestAnimationFrame);
+      return Math.round(performance.now() - performance.getEntriesByName("select").at(-1).startTime);
+    }));
+    await expect(page.locator('[data-slot="aui_message-text"]').last()).toBeVisible();
+  }
+  await capture(page, "saved-return", testInfo);
+  await page.waitForTimeout(1500);
+  const before = catalogs;
+  await page.waitForTimeout(idle);
+  console.log("SAVED_RETURN", { times, idle, streams: streams.size, fullReads: catalogs - before, probes });
+  expect(streams.size).toBe(0);
+  expect(catalogs).toBe(before);
+  expect(probes).toBeGreaterThan(0);
+  await expect(page.getByText("Reconnecting", { exact: true })).toHaveCount(0);
+});
+
 test("rejects a wrong password, then opens the workspace from real data", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await page.goto(url() + "/");
@@ -2279,51 +2325,6 @@ test("Instagram uses the existing shared connection row and native owner callbac
   await noHorizontalScroll(page);
 });
 
-test("returns to saved conversations without idle streams or repeated full reads", async ({ page }, testInfo) => {
-  const idle = process.env.OWNER_LONG_IDLE === "1" ? 245_000 : 22_000;
-  test.setTimeout(idle + 60_000);
-  const streams = new Set();
-  let catalogs = 0, probes = 0;
-  page.on("request", request => {
-    const url = new URL(request.url());
-    if (/^\/api\/managed-conversations\/[^/]+\/events$/.test(url.pathname)) streams.add(request);
-    if (url.pathname === "/api/managed-conversations") {
-      if (!url.search) catalogs++;
-      if (url.searchParams.has("activity")) probes++;
-    }
-  });
-  page.on("requestfinished", r => streams.delete(r));
-  page.on("requestfailed", r => streams.delete(r));
-  await signIn(page);
-  const times = [];
-  for (const luna of [true, false, true, false]) {
-    if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
-    const row = page.locator(".conv-item", { hasText: luna ? "Ready for Saturday's rush?" : "Tuesday and Wednesday came in" });
-    await row.evaluate(el => el.addEventListener("click", () => performance.mark("select"), { once: true }));
-    await row.click();
-    // Long histories can start with the reference message above the
-    // viewport. Measure visible content and separately verify saved identity.
-    await expect(page.locator(".title-pill")).toContainText(luna ? "Luna" : "Leo");
-    await expect(page.locator('[data-slot="aui_message-text"]').filter({
-      hasText: luna ? "9–11 AM rush is covered" : "Tuesday and Wednesday came in",
-    }).first()).toBeAttached({ timeout: 15_000 });
-    times.push(await page.evaluate(async () => {
-      await new Promise(requestAnimationFrame);
-      return Math.round(performance.now() - performance.getEntriesByName("select").at(-1).startTime);
-    }));
-    await expect(page.locator('[data-slot="aui_message-text"]').last()).toBeVisible();
-  }
-  await capture(page, "saved-return", testInfo);
-  await page.waitForTimeout(1500);
-  const before = catalogs;
-  await page.waitForTimeout(idle);
-  console.log("SAVED_RETURN", { times, idle, streams: streams.size, fullReads: catalogs - before, probes });
-  expect(streams.size).toBe(0);
-  expect(catalogs).toBe(before);
-  expect(probes).toBeGreaterThan(0);
-  await expect(page.getByText("Reconnecting", { exact: true })).toHaveCount(0);
-});
-
 test("a successful send wakes a view that disconnected and parked during admission", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);
@@ -2339,6 +2340,12 @@ test("a successful send wakes a view that disconnected and parked during admissi
         window.disconnectObserver = () => controller.abort();
         return original(url, { ...init, signal: AbortSignal.any([controller.signal, init.signal]) });
       }
+      if (window.disconnectObserver && new Headers(init?.headers).get("X-AICafe-Stream") === "active") {
+        return original(url, init).then(response => {
+          response.clone().text().then(body => { window.idleRead = body.includes("aicafe.stream.idle"); });
+          return response;
+        });
+      }
       return original(url, init);
     };
   });
@@ -2352,11 +2359,8 @@ test("a successful send wakes a view that disconnected and parked during admissi
     await input.fill("UI latency follow-up interrupted admission");
     await input.press("Enter");
     await held.started;
-    const parked = page.waitForEvent("requestfinished", {
-      predicate: r => r.headers()["x-aicafe-stream"] === "active", timeout: 8000,
-    });
     await page.evaluate(() => window.disconnectObserver());
-    await parked;
+    await page.waitForFunction(() => window.idleRead, undefined, { timeout: 8000 });
   } finally {
     held.release();
     await held.unroute();

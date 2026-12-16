@@ -266,6 +266,7 @@ function emulator() {
     return { turn, items: script.respond({ agent, session: s, input, answer, task, text: (...a) => text(turn, ...a), present: (...a) => present(turn, ...a), generated: (...a) => generated(turn,...a), reasoning: (...a) => reasoning(turn,...a), prompt: (...a) => prompt(turn, ...a), preview: args => ({...prompt(turn,args),name:"preview_widget"}), document: (name,args) => ({...prompt(turn,args),name}), approve: (...a) => approvalRequest(turn, ...a) }) };
   }
 
+  const pendingFinishes = new WeakMap();
   function completeTurn(s, input, { stream, answer }) {
     const last = s.turns.at(-1);
     const continuing = ["in_progress", "waiting"].includes(last?.status) && (answer || openPrompt(s, last.id));
@@ -276,6 +277,9 @@ function emulator() {
     if (!continuing) s.turns.push({ id: turn, status: "in_progress", subagent_id: null });
     s.status = "in_progress"; s.active = now(); s.required = [];
     s.turns.at(-1).status = "in_progress";
+    // A rapid answer can continue the same turn before the question's
+    // timer fires. Only the latest continuation may declare the session idle.
+    clearTimeout(pendingFinishes.get(s));
     const finish = () => {
       if (openPrompt(s, turn)) {
         s.required = s.items.filter(item => item.type === "function_call" && ["prompt_user","manage_routine"].includes(item.name) && !asyncCall(s, item) && item.turn_id === turn && !s.items.some(result => result.type === "function_call_output" && result.call_id === item.call_id && result.turn_id === turn)).map(item => ({ type: "function_call", name: item.name, call_id: item.call_id, turn_id: item.turn_id, arguments: item.arguments }));
@@ -303,7 +307,7 @@ function emulator() {
       }
       // The initial native create response can precede completion, just like a follow-up.
       // Independent work continues whether a browser returns a result or not.
-      if (preview) { setTimeout(finish, 12000); return; }
+      if (preview) { pendingFinishes.set(s, setTimeout(finish, 12000)); return; }
       return finish();
     }
     emit(s.id, { type: "agent.session.turn.in_progress", turn_id: turn, turn: { id: turn, subagent_id: null } });
@@ -404,7 +408,7 @@ function emulator() {
     }
     // A synthetic async preview keeps this turn busy with independent work.
     // It does not wait for a browser result to finish.
-    setTimeout(finish, delay + (preview ? 12000 : 120));
+    pendingFinishes.set(s, setTimeout(finish, delay + (preview ? 12000 : 120)));
   }
 
   const handler = async (req, res, url) => {

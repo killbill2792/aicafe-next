@@ -22045,7 +22045,12 @@
         {
           "id": "architecture-proposal:docs/chat-delivery-147.md",
           "before": null,
-          "after": "c8daded52b22afc995e2ee6c8b171f4b245812293ec64b4421a2c67bd1a31b3b"
+          "after": "5f8fbb4c8615cc1b95fbad8c07c6b8b0829902a0065a3689c273c2b2333535d2"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "45243f5dabfb17e42f89b5f3497ca83f30e6d7991c888b4cd642197c73bfb78c",
+          "after": "84cfb1bdcf8a5cdf9e0191b8d665f237c5c92e3484affa12254b67bc09567753"
         },
         {
           "id": "artifact:dev/verification/outcome.json",
@@ -22055,12 +22060,12 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "610ff54d839317af99f31d238fde5c92254504658a5f9613b48a7975b7bb7e6c",
-          "after": "6cc356998e2f888c7a274e61a57e98d5b8256881e67f7d61ffcb12977c5dc7f9"
+          "after": "9176344aa367e73e00223b374e38b0474099f71cc498b547a283be80a0ecf830"
         },
         {
           "id": "artifact:docs/chat-delivery-147.md",
           "before": null,
-          "after": "c8daded52b22afc995e2ee6c8b171f4b245812293ec64b4421a2c67bd1a31b3b"
+          "after": "5f8fbb4c8615cc1b95fbad8c07c6b8b0829902a0065a3689c273c2b2333535d2"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
@@ -22095,7 +22100,7 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "4b88c11572ea91e3054f4b1cb2293fa019f33282c67a64b80acbb88861100e8f",
-          "after": "bdfa03c931bd883d0a9d8e9d93a61d6f1d8a95e66f47d2e5e72af12303292464"
+          "after": "181abeb20760eb8b7add53aba308edcc8a687c93316688f2972cee4df02b1a37"
         },
         {
           "id": "artifact:src/presentation/workspace-data.tsx",

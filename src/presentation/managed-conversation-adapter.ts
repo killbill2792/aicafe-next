@@ -835,6 +835,10 @@ export function useManagedConversation(
               }
               break;
             }
+            // Native idle always precedes a fresh durable read on this stream.
+            // Avoid a second snapshot remounting interactive content. An input
+            // confirmed after this point still wakes the observer on close.
+            if (event.type === "agent.session.idle") dirty = false;
             if (event.type === "aicafe.stream.interrupted") break;
             if (event.type === "aicafe.stream.renew") { planned = true; break; }
             if (event.type === "aicafe.stream.idle") { idle = delivered; break; }
