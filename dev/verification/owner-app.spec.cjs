@@ -2260,3 +2260,41 @@ test("Instagram uses the existing shared connection row and native owner callbac
   await expect(row).toBeVisible();
   await noHorizontalScroll(page);
 });
+
+test("presents 25 due owner questions as one actionable reminder", async ({ page }) => {
+  await page.clock.install();
+  // Isolate presentation from account admission. PostgreSQL contention is tested in business-records.
+  const batches = [];
+  await page.route("**/api/managed-conversations", async route => {
+    const response = await route.fetch();
+    const catalog = await response.json();
+    const source = catalog.conversations.find(c => c.kind === "work");
+    const requests = Array.from({ length: 25 }, (_, i) => ({
+      type: "function_call", id: "fixture-" + i, turn_id: "opening", call_id: "opening-" + i,
+      status: "completed", name: "prompt_user", arguments: { title: "Opening " + i,
+        questions: [{ id: "q", prompt: "Confirm supply " + i + "?" }] },
+    }));
+    const questions = requests.map(q => ({ conversationId: source.id, callId: q.call_id,
+      key: q.call_id, askedAt: Date.now() - 4 * 3600000, reminders: 0 }));
+    await route.fulfill({ json: { questions, conversations: [
+      { ...source, status: "idle", ownerActions: { approvals: [], requests } },
+    ] } });
+  });
+  await page.route("**/api/managed-conversations/question-reminders", async route => {
+    batches.push(route.request().postDataJSON());
+    // A fast browser claims early. The authoritative server accepts the next minute.
+    await route.fulfill({ json: { claimed: batches.length === 1 ? 0 : batches.at(-1).length } });
+  });
+  await signIn(page);
+  await expect.poll(() => batches.length).toBe(1);
+  await expect(page.locator(".deck .choice-who")).toContainText("1 of 25");
+  await page.clock.fastForward(61000);
+  const notice = page.locator(".toast");
+  await expect(notice).toContainText("25 questions are waiting for your answer.");
+  await notice.getByRole("button", { name: "Review" }).click();
+  await expect(page.locator(".deck .choice-who")).toContainText("1 of 25");
+  await noHorizontalScroll(page);
+  expect(batches).toHaveLength(2);
+  expect(batches[1]).toEqual(batches[0]);
+  expect(new Set(batches[0].map(q => q.callId)).size).toBe(25);
+});

@@ -52,6 +52,8 @@ async function startPostgres() {
     "-p", String(port), "-U", "postgres", "-d", "aicafe_app_fixture",
     "-f", path.join(root, "supabase/tests/employee_pos_reader_revocation.sql")], { stdio: "inherit" });
   await db.query(fs.readFileSync(path.join(root, "src/business/test/workforce-fixture.sql"), "utf8"));
+  // The staff eligibility check reads the Supabase Auth directory even when no staff are eligible.
+  await db.query("create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb, raw_app_meta_data jsonb)");
   // Use the same pinned upstream PGMQ as the disposable workforce regression.
   await db.query(pgmqSql);
   // The separate workforce regression exercises the entire revocation migration chain.
