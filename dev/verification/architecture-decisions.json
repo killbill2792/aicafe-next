@@ -22432,7 +22432,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "d50a0df6ac891f3a3f69637b08c4a5a36291b5852c9ef9206ac1b89675eddd09",
-          "after": "89918247948d8d17552d95b7e7893347c6982703711e9cebf08790220303a521"
+          "after": "aa193e75b3ebe5db48ee9a39387b88e34bc5dbbdfe0dc23897a09c08ddd7bd97"
         },
         {
           "id": "artifact:docs/workforce-context-cost.md",

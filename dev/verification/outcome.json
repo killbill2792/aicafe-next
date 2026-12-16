@@ -14,8 +14,8 @@
       "negative": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
       "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget",
       "postgres": [
-        "src/business/business-records.test.ts::gives each employee its own native memory and history in every session kind, without the private_notes side door",
-        "src/business/business-records.test.ts::shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
       ]
     },
     "knowledge": {
