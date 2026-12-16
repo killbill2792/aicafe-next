@@ -1,18 +1,75 @@
 {
-  "goal": "Make the coding agent responsible for finding every affected workflow, understanding prior decisions, fixing consistently and proving business improvement.",
-  "base": "bfb9f305e281d36e9c354b53de0c3ba95595257c",
-  "prior": "6b2e8018d126eafe581ad18cb66a9e99807f0af3",
-  "reason": "Architecture replay already catches missed infrastructure choices from PRs 6 and 9. Its coverage ends at architecture boundaries.",
-  "failure": "All eleven checks on PR 144 passed without testing the ordinary wording and reminder age findings in PR 142.",
-  "preserve": "Keep separate owner decisions, genuine deadlines, existing Vitest and browser coverage, and the native agent runtime.",
-  "retirement": "Extend the existing map, kit and raw test command. An edited checklist alone can no longer satisfy the development check.",
-  "measure": "Reject missing and stale evidence, distinguish failed and unobserved historical cases, and require an independent receipt for the reviewed revision.",
-  "acceptance": "tooling",
+  "goal": "Help employees find and reuse the right business evidence in ordinary language, and calculate accurate answers without repeated reads or unnecessary human requests.",
+  "base": "3da9333f0ede1d57490715c27da468ef92884d4e",
+  "prior": "921e59f121145881e7c61b9b74e4f25cf357f70e",
+  "acceptance": "production",
+  "reason": "Full-text AND preserved precision and any-word startup tried to maximize recall. Shared observation claims serialized a human check under one business and topic.",
+  "failure": "The ordinary dated query missed an ISO subject, date fragments admitted unrelated hits at startup, and an earlier ranked version masked a concurrent correction. Different locations could share a collector.",
+  "preserve": "Keep native statement semantics, source authorization, exact key and reference controls, owner corrections, private memory, independent schedules and legitimate deadlines.",
+  "retirement": "Replace the date-splitting startup call, stale ranked copies and label-only collection lock. Retain immutable history, full payloads and native scheduling. Verify old standing instructions at renewal before release.",
+  "measure": "Run the disposable PostgreSQL cases 'shares source-backed café knowledge' and 'gives each employee its own native memory', plus the recorded learning HTTP driver. Compare ordinary and exact results, correction, scope, single collection and complete-page totals. See docs/workforce-context-cost.md for the production reconciliation and matched workload follow-up.",
   "journeys": {
+    "primary": {
+      "expected": "An ordinary single-day question retrieves the same fact as the exact control and hands off its latest applicable revision. Withdrawn evidence cannot be resurrected.",
+      "negative": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget"
+    },
+    "knowledge": {
+      "expected": "Owner corrections and withdrawals take precedence over stale ranked evidence within the existing bounded context.",
+      "negative": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget"
+    },
+    "conversation": {
+      "expected": "Fresh conversations receive current applicable evidence alongside private notes and outstanding questions.",
+      "negative": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget"
+    },
+    "existing-records": {
+      "expected": "Previous evidence remains readable by identity while superseded versions and wrong-role results stay out.",
+      "negative": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget"
+    },
+    "coworker": {
+      "expected": "A second employee receives only the applicable revision and the existing owner request stays visible.",
+      "negative": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget"
+    },
+    "meetings": {
+      "expected": "The shared conversation entry used by #121 preserves corrected evidence and visibility. Voice is absent on main.",
+      "negative": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget"
+    },
+    "routines": {
+      "expected": "The existing standing session can read corrected evidence through its own grant. Startup retains pending decisions without an extra wake.",
+      "negative": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget"
+    },
+    "connector": {
+      "expected": "Only the authorized location yields business-date evidence. Every order and unit survives both complete pages.",
+      "negative": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
+      "positive": "src/integration/business-mcp.test.ts::discovers and reads a café's live Toast resources through grant, token recovery, rotation and disconnect"
+    },
+    "owner": {
+      "expected": "Protected reads stay scoped. The authorized current snapshot retains outstanding owner questions.",
+      "negative": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
+      "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget"
+    },
+    "staff": {
+      "unaffected": "No staff eligibility or delivery operation changes. A reservation creates only a knowledge record. Disposable PostgreSQL checks that the staff inbox remains empty."
+    },
+    "zero-staff": {
+      "unaffected": "An AI collector is a claim only. No membership lookup becomes delivery authority and no contact or count is fabricated. The #146 roster and delivery boundary stays independent."
+    },
+    "deadlines": {
+      "unaffected": "The validity of a human observation is separate from native scheduling. No due time, reply check or reminder state is updated."
+    },
+    "recovery": {
+      "unaffected": "No session resubmission, schedule repair, approval recovery or receipt handling changes. A new session after recovery uses the tested context reader."
+    },
     "verification": {
-      "expected": "A missing journey, absent test or unrelated revision fails. A complete pair of executed checks passes.",
-      "negative": "dev/verification/outcomes.test.cjs::reject missing journeys, missing tests, stale evidence and unsupported exclusions",
-      "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
+      "expected": "The feature map still covers knowledge and ordinary evidence is distinct from a key-only control.",
+      "negative": "dev/verification/outcomes.test.cjs::replay #133 catches the ordinary lookup miss despite an exact-key hit",
+      "positive": "dev/verification/outcomes.test.cjs::impact includes downstream work and a new unclassified path"
     }
   }
 }

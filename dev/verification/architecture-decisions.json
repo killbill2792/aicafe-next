@@ -21994,6 +21994,137 @@
           "nonMaterialEligible": true
         }
       ]
+    },
+    {
+      "id": "shared-evidence-calendar-pr148",
+      "title": "Find dated café evidence within applicable revisions and distinguish scoped human observations",
+      "owner": "business",
+      "necessity": "The exact key succeeded while the ordinary dated lookup missed a verified record. An earlier ranking could also hide a correction. Two different locations shared one observation lock.",
+      "capabilities": [
+        "business-auth-data-storage-sync",
+        "business-mcp",
+        "managed-sessions-and-history"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "PostgreSQL 17.6 full text search, 2026-12-16",
+          "reference": "https://www.postgresql.org/docs/17/textsearch-controls.html",
+          "result": "Retain web search, phrase matching and ranking. The connected server and disposable replay show that stemming cannot connect the English date with its ISO subject. Expand calendar labels at the existing reader."
+        },
+        {
+          "name": "Managed Sessions, OpenAI Node 7.71.0",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
+          "result": "Retain per-employee history and memory. They do not supply tenant-wide version selection, authorization or source identity. No additional memory or execution service."
+        },
+        {
+          "name": "Toast Orders v2",
+          "reference": "https://doc.toasttab.com/openapi/orders/operation/ordersBulkGet/",
+          "result": "Reuse the connector clock and the existing native order continuations. Location-specific closeout determines the current reporting label. A date alone does not prove source coverage."
+        }
+      ],
+      "ownership": "Supabase owns shared revisions and scoped collection in the grant transaction. Application prepares the latest role-applicable snapshot. MCP exposes the verified location clock and authorized records. OpenAI owns programmatic execution.",
+      "replacementImpact": "Replaces date-fragment ranking, stale ranked copies and label-only observation coordination. No alternate search service, second store, new deployment dependency, change to schedules or deletion of historical records. Check existing standing session guidance at renewal.",
+      "authorization": "Owner assignment for PR #148 and its approved investigation of evidence reuse, source correctness and unnecessary outreach. No production changes authorized.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Disposable PostgreSQL and MCP reproduce the ordinary date miss and crowded startup. Exercise leading dates, reference scopes, correction, revocation, concurrent claims, competition and no staff delivery."
+        },
+        {
+          "path": "tests/cognitive-learning/disposable-learning.cjs",
+          "observation": "Real app and emulated provider exercise authorized follow-ups through separate chat and standing grants."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Two full synthetic pages distinguish units from distinct orders and cross local closeout. No model selection claim."
+        },
+        {
+          "path": "docs/workforce-context-cost.md",
+          "observation": "Read-only reconciliation, native comparisons, trace limitations and outstanding release evidence."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/workforce-context-cost.md",
+          "before": "1eafe47b605b27a11e21d9126044d851b7cc954a58c32691d2e906724a4b9d0f",
+          "after": "74f12983e1e8d21ee006bca83f9a9f58c56e0761ad51fa5737bb3faa5e89bedb"
+        },
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "d6390e0e1e206303311df2536a24c2953dce0a633d93ace6b5ed05fb15fcc0c0",
+          "after": "60bca5b2a04f99d7c199628169a535f141dd8d78570e3ad2b011a0c7a719031b"
+        },
+        {
+          "id": "artifact:dev/verification/feature-map.json",
+          "before": "4e0e24ba555dae2c00da75da68862dc9fded6aab4afde38e93d01fcfeee13df2",
+          "after": "e448b4b6ba609944692e4e1c572c4858d9736eb358eeecf1d5ee46f12d60b42b"
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "f7c88acdae2215b4a03e427a9e70add459cc93737cafc7553c5105b71ae15718",
+          "after": "30e2c077ec98ac9daff8f8f9cbd97a88f976d824ca8152048e50579964d34cec"
+        },
+        {
+          "id": "artifact:docs/workforce-context-cost.md",
+          "before": "1eafe47b605b27a11e21d9126044d851b7cc954a58c32691d2e906724a4b9d0f",
+          "after": "74f12983e1e8d21ee006bca83f9a9f58c56e0761ad51fa5737bb3faa5e89bedb"
+        },
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "7b9cd4ff011943e344f2c1eca6998672977dc42d39e3b92b985a35b92f5f58d2",
+          "after": "905e0de4ea83243695c766d4fa4747a109ae51cc49365edd5c0c86bc63db5c80"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "b7956f0870b5d531be7cbe8a9651e690a31237b11bd35adc2c841a976cc7eb39",
+          "after": "0a487b6826213526c2cfa51bca5d457b528cb90d5f4d2756318494b68e505e5a"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "84fa5a205a32710f7cd6ea7a9bc2b21e7d0043e30587b84d06395dfaeae063b5",
+          "after": "90b142185b245e54c0edebe932699883249e2a32ff37c511461652ba89774d45"
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "fb17ed4dc4ef204f2d0cc6aee34298b670b0eac48c73bb28ef4542973c059620",
+          "after": "fa99e319b29333122bc7767bfb5e66056178808efda3ef5a8d4189a9b5493895"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "7b36bfa450530eb65fb749f5e5a12d13ae1cf5f7c18adccf9cd2127da34011a4",
+          "after": "433969e05692f71d80c663328a59239f3e6c5d044f394c03d4fc569802da8ef1"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "e8d072779ca89e486a5e6ff5175de2c491a0e8c2fa30a7dfaf02dda5bc37804c",
+          "after": "113304c59fc7de51f8730da3060b6772e41f6c060a11981b88fa56953eb6e6c3"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/live-read.server.ts",
+          "before": "ee8b39ddfc465343ec4a5b0462de7d604978a4a48d2062a721d1e2bba2c97605",
+          "after": "a274456b278cd6807e3b39da8825a0f46cd7942ad6cfaba0da22c70c07a3a739"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/disposable-learning.cjs",
+          "before": "300349e3c1bc8fc6c51673361f366507460c2644d8b2f1a4ea4345010b5103b1",
+          "after": "eb0e3fabe979ccfab68c017b8db6253fa18c56da003f60a5b9a8f9aa1d28be9b"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "0f996ff9190e4745e5c83372d6a1fb3c54c8981c238ce102620c41beaa85350e",
+          "after": "e1884de30987f2f938f774022c0bbedc38e50a5a4ae977e37e839424980bef3f"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "25482024df47b551cbb6ae39757c5842c89924ef188c59fd3521c6aeb24a12f1",
+          "after": "dfab15bdfab9e6ef734672c21df01d2cab82656e9ef87ed227672cecd9b1f8b5"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "ecff47ef9e5ed05f5c46b315ad9f268421e1d141db26ec94cdbda0d418b61939",
+          "after": "273191c60fd673b9bcdf967407cf3436e430287632cc808f4c64ecc03321df90"
+        }
+      ]
     }
   ]
 }

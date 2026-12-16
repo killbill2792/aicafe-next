@@ -5,6 +5,7 @@ import {ToolFailure,type ToastLiveInput,type ToastLiveTools} from "../../busines
 import {retainProviderPayload} from "../externalData/retainPayload";
 import {createToastClient,GUID,ToastApiError} from "./client";
 import {TOAST_GENERATED_TOOLS,TOAST_KITCHEN_SPEC_GAPS,TOAST_LIVE_READ_OPERATIONS} from "./readOperations";
+import {sourceBusinessDay} from "./sourceDates";
 import {buildHttpRequest} from "mcp-from-openapi";
 
 // Reuse the supported location-scoped inventory exposed as fixed MCP tools.
@@ -98,7 +99,18 @@ export function configuredToastLiveRead(businessId:string):ToastLiveTools {
         client.sourceConfiguration(),
       ]);
       if(error)throw new ToolFailure("The verified Toast locations could not be retrieved.");
-      return {locations:configuration?data??[]:[],source:"Live Toast API"};
+      const now=new Date();
+      const locations=configuration?(data??[]).map(location=>{
+        const {toast_time_zone:zone,closeout_hour:hour}=location;
+        // Missing or obsolete configuration cannot establish a reporting day.
+        let businessDate: string | null = null;
+        if(zone && Number.isInteger(hour)){
+          try { businessDate=sourceBusinessDay(now,zone,hour).replaceAll("-",""); }
+          catch(error){ if(!(error instanceof RangeError)) throw error; }
+        }
+        return {...location,businessDate};
+      }):[];
+      return {locations,asOf:now.toISOString(),source:"Live Toast API"};
     },
     read:async(operationName,input)=>{
       const {operation,path}=toastReadPath(operationName,input);

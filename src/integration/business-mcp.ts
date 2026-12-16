@@ -205,7 +205,7 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
   if (tools.toast) {
     const toast = tools.toast;
     server.registerTool("toast_locations", {
-      description: "List verified Toast restaurant GUIDs and location metadata available to this employee. Individual read-only Toast operations are discovered natively on demand.",
+      description: "List verified Toast restaurant GUIDs and location metadata available to this employee, including the current businessDate at local closeout when known. Individual read-only Toast operations are discovered natively on demand.",
       annotations: { readOnlyHint: true },
     }, () => result(toast.locations));
     for (const operation of TOAST_LIVE_READ_OPERATIONS) {
@@ -230,14 +230,14 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
   if (tools.knowledge) {
     const knowledge = tools.knowledge;
     server.registerTool("cafe_knowledge", {
-      description: "Discover relevant café-owned knowledge directly, including owner corrections and competing evidence. A subject, search or reference lookup also returns matching retired entries, marked retired: true (withdrawn by their contributor or the owner). An entry whose effective_from is later than the effective time is an announced change that is not yet in effect. Optional subject, ranked lexical search, exact linked source reference and effective time. For an explicit page, supply pageSize and continue with nextOffset until null; otherwise returns the complete array. Each page is independently authorized; concurrent corrections can change results. No colleague execution. Not current vendor records or action authority.",
+      description: "Discover relevant café-owned knowledge directly, including owner corrections and competing evidence. A subject, search or reference lookup also returns matching retired entries, marked retired: true (withdrawn by their contributor or the owner). An entry whose effective_from is later than the effective time is an announced change that is not yet in effect. Optional subject, ranked lexical search including dated candidates, exact linked source reference and effective time. asOf selects the revision in effect, independently of a reporting date in search. For an explicit page, supply pageSize and continue with nextOffset until null; otherwise returns the complete array. Each page is independently authorized; concurrent corrections can change results. No colleague execution. Not current vendor records or action authority.",
       inputSchema: cafeKnowledgeQuery,
       annotations: { readOnlyHint: true },
     }, query => result(() => knowledge.discover(query)));
     server.registerTool("remember_cafe_knowledge", {
       description: "Contribute durable café-owned facts, verified reusable experience or source-backed mappings. Retain concise evidence references and applicable time; do not copy vendor records, private context or credentials. Stable ID permits exact retry.",
       inputSchema: z.object({ id: z.uuid(), ...cafeKnowledgeInput.shape,
-        collect: z.boolean().optional().describe("For a shared observation, reserve collection before contacting anyone. Use a stable subject and topic shared across employees, effective now with an expiry. Returns the current collector or verified result when already covered. Only the named collector gathers evidence and revises this same record."),
+        collect: z.boolean().optional().describe("True reserves a single human observation, never a provider lookup. The current observation window requires an expiry. Subject, topic, concept IDs and scoped links identify the observation. A reservation sends no message."),
       }),
       annotations: { destructiveHint: false, idempotentHint: true },
     }, ({ id, collect, ...value }) => result(() => knowledge.remember(id, value, collect)));

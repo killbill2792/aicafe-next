@@ -160,6 +160,19 @@ async function main() {
       lesson:"Count oat milk cartons at delivery; the synthetic supplier shorted them twice.",source:"synthetic verified delivery counts",
       effectiveFrom:"2026-01-01T00:00:00Z",conceptIds:["FOODON:00004515"]});
     assert.equal(learned.contributor_id,peer.id);
+    // Replay the dated lookup through a real chat grant and the other
+    // employee's pre-existing standing session, including a correction by the contributor.
+    const dayId=randomUUID(),day={subject:"drinks-sold:2026-01-14",topic:"Daily beverage sales",
+      lesson:"9 units on 6 checks",source:"Synthetic closed-day report",effectiveFrom:"2026-01-15",status:"confirmed"};
+    await mcp(b,"remember_cafe_knowledge",{...day,id:dayId});
+    const search="How many drinks did we sell on January 14, 2026?";
+    const results=await Promise.all([knowledge(d,{search}),knowledge(workerStanding[0],{search}),knowledge(b,{subject:day.subject})]);
+    for(const result of results)assert.deepEqual(result.map(k=>[k.id,k.revision,k.lesson]),[[dayId,1,day.lesson]]);
+    await mcp(b,"revise_cafe_knowledge",{id:dayId,revision:1,replacement:{...day,lesson:"8 units after correction"}});
+    for(const session of [d,workerStanding[0]]){
+      const followUp=await knowledge(session,{search:"14 Jan 2026 drinks"});
+      assert.deepEqual(followUp.map(k=>[k.id,k.revision,k.lesson]),[[dayId,2,"8 units after correction"]]);
+    }
     const oldToken=credential(a).auth.token;
     await owner("/api/workforce/"+worker.id,"DELETE");
     const denied=await fetch(app.url+"/api/employee-mcp",{method:"POST",headers:{Authorization:"Bearer "+oldToken,"Content-Type":"application/json",Accept:"application/json, text/event-stream"},
@@ -198,7 +211,7 @@ async function main() {
     const oat=await mcp(e,"universal_reference",{id:"FOODON:00004515"});
     assert.ok(oat.some(r=>r.record.label==="oat milk"),"Universal reference resolves the lesson's concept");
     const {rows:[counts]}=await app.pg.db.query("select (select count(*)::int from aicafe_workforce.lessons) as lessons,(select count(*)::int from aicafe_workforce.cafe_knowledge) as facts");
-    assert.deepEqual(counts,{lessons:0,facts:4},"Shared knowledge holds the owner fact and the employees' sourced entries; no legacy AI lessons");
+    assert.deepEqual(counts,{lessons:0,facts:6},"Shared knowledge holds the owner fact and the employees' sourced entries; no legacy AI lessons");
     assert.deepEqual((await persistent.query("select id from aicafe_workforce.cafe_knowledge")).rows,[],"Unscoped RLS denies owner fact");
     const receipts=await app.pg.db.query("select kind,native_id,recipient_id from aicafe_workforce.work_requests where kind in ('memory','history') and business_id=$1",[businessId]);
     const memoryReceipts=receipts.rows.filter(r=>r.kind==="memory");
