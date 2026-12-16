@@ -230,6 +230,7 @@
         "skills/workforce/",
         "supabase/migrations/",
         "app/api/",
+        "app/owner-app.tsx",
         "src/presentation/",
         "lib/luna/"
       ],

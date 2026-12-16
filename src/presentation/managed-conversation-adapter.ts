@@ -678,7 +678,42 @@ export function conversationInput(message: Pick<AppendMessage, "content" | "atta
   return content;
 }
 
+// Navigation and Assistant UI selection can commit in different renders.
+// Hand off only the request for this navigation, never a previous visit's data.
+export function conversationOpening(fetchAuthorized: BrowserFetch) {
+  let pending: { id: string; controller: AbortController; response: Promise<Response>; timer: ReturnType<typeof setTimeout> } | undefined;
+  function cancel() {
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    pending.controller.abort();
+    pending = undefined;
+  }
+  return {
+    cancel,
+    begin(id?: string) {
+      cancel();
+      if (!id) return;
+      const controller = new AbortController();
+      const response = fetchAuthorized(conversationEndpoint(id) + "/events", {
+        signal: controller.signal, headers: { "X-AICafe-Stream": "active" },
+      });
+      // Selection may be cancelled before the runtime attaches.
+      response.catch(() => undefined);
+      pending = { id, controller, response, timer: setTimeout(cancel, 2000) };
+    },
+    take(id: string, signal: AbortSignal) {
+      if (!pending || pending.id !== id || signal.aborted) return;
+      const { controller, response, timer } = pending;
+      pending = undefined;
+      clearTimeout(timer);
+      signal.addEventListener("abort", () => controller.abort(), { once: true });
+      return response;
+    },
+  };
+}
+
 export type ManagedConversationOptions = {
+  opening?: ReturnType<typeof conversationOpening>;
   employeeId?: string;
   recheck?: number;
   /** Only the selected native thread attaches a live stream. */
@@ -800,6 +835,7 @@ export function useManagedConversation(
     document.addEventListener("visibilitychange", foreground);
     window.addEventListener("online", refresh);
     async function connect() {
+      let initial = options.opening?.take(key, signal);
       let delay = 500;
       let repeatedErrors = 0;
       while (!signal.aborted) {
@@ -810,9 +846,11 @@ export function useManagedConversation(
         let idle = false;
         let delivered = false;
         try {
-          const response = await fetchAuthorized(endpoint + "/events", {
+          const request = initial;
+          initial = undefined;
+          const response = await (request ?? fetchAuthorized(endpoint + "/events", {
             signal, headers: { "X-AICafe-Stream": subscribed ? "sending" : "active" },
-          });
+          }));
           if ([401, 403, 404].includes(response.status)) {
             showAccessFailure();
             return;
@@ -935,7 +973,7 @@ export function useManagedConversation(
       clearTimeout(outage);
       wake?.();
     };
-  }, [endpoint, fetchAuthorized, id, key, active, restart]);
+  }, [endpoint, fetchAuthorized, id, key, active, restart, options.opening]);
 
   // Only show controls after the server has confirmed this conversation's saved ratings.
   useEffect(() => {

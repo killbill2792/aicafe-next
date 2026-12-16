@@ -1,10 +1,10 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { unstable_createExternalMessageConversionCache } from "@assistant-ui/react";
 import { HostedDocumentAttachmentAdapter, hostedDocumentFiles } from "./document-attachment";
 import type { ConversationEvent, ConversationHistory, ConversationInput, ConversationItem } from "../application/conversation-contract";
 import { promptContext, promptDecision, promptQuestions, promptResult } from "../application/conversation-contract";
 import {
-  applyConversationEvent, conversationInput, quotedInput, readConversationEvents, readConversationFeedback, writeConversationFeedback, retryConversationInput,
+  conversationOpening, applyConversationEvent, conversationInput, quotedInput, readConversationEvents, readConversationFeedback, writeConversationFeedback, retryConversationInput,
   submitConversationInput, toAssistantMessages, nativeTurnRunning, matchingNativeInput, reconnectNoticeMs,
 } from "./managed-conversation-adapter";
 
@@ -714,4 +714,38 @@ it("retains identical settled widget history and accepts corrections to the same
   expect(replay({ ...initial, items: [{ ...widget, output: "Corrected" }] }).items)
     .toEqual([{ ...widget, output: "Corrected" }]);
   expect(replay(initial).items).toEqual([]);
+});
+
+it("opens one authorized event request during selection and gives it only to the matching view", async () => {
+  const response = new Response("saved");
+  const fetch = vi.fn(async (_url: string, _init?: RequestInit) => response);
+  const opening = conversationOpening(fetch);
+  const lifetime = new AbortController();
+  opening.begin("a");
+  expect(fetch).toHaveBeenCalledWith("/api/managed-conversations/a/events",
+    { signal: expect.any(AbortSignal), headers: { "X-AICafe-Stream": "active" } });
+  expect(opening.take("b", lifetime.signal)).toBeUndefined();
+  expect(await opening.take("a", lifetime.signal)).toBe(response);
+  expect(opening.take("a", lifetime.signal)).toBeUndefined();
+  opening.begin("b");
+  expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(false);
+  lifetime.abort();
+  expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(true);
+  opening.cancel();
+  expect(fetch.mock.calls[1][1]?.signal?.aborted).toBe(true);
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it("abandons replaced and unclaimed selections without reusing their responses", () => {
+  vi.useFakeTimers();
+  try {
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) => new Response("old"));
+    const opening = conversationOpening(fetch);
+    opening.begin("a");
+    opening.begin("b");
+    expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(true);
+    vi.advanceTimersByTime(2000);
+    expect(fetch.mock.calls[1][1]?.signal?.aborted).toBe(true);
+    expect(opening.take("b", new AbortController().signal)).toBeUndefined();
+  } finally { vi.useRealTimers(); }
 });

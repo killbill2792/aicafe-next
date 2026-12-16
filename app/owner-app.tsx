@@ -71,5 +71,6 @@ export function OwnerApp() {
     return { status: "signed-in", account };
   }, [status, user, preferences, showPreferences]);
 
-  return <Workspace session={session} auth={actions} />;
+  // A direct account switch must also abandon any in-flight thread selection.
+  return <Workspace key={user?.id} session={session} auth={actions} />;
 }

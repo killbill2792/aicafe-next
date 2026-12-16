@@ -79,32 +79,47 @@ test("returns to saved conversations without idle streams or repeated full reads
   page.on("requestfinished", r => streams.delete(r));
   page.on("requestfailed", r => streams.delete(r));
   await signIn(page);
-  const times = [];
+  const times = [], frames = [];
   for (const luna of [true, false, true, false]) {
     if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
     const row = page.locator(".conv-item", { hasText: luna ? "Ready for Saturday's rush?" : "Tuesday and Wednesday came in" });
     // The authorized list may replace a row between locating and clicking it.
     // Capture the actual click once on the document, before navigation runs.
-    await page.evaluate(() => document.addEventListener("click", () => performance.mark("select"),
-      { once: true, capture: true }));
+    const text = luna ? "9–11 AM rush is covered" : "Tuesday and Wednesday came in";
+    // Playwright locator polling can add a backoff interval. Keep the original
+    // timing too, and sample the matching rendered message inside the browser.
+    await page.evaluate(text => document.addEventListener("click", () => {
+      performance.mark("select");
+      window.messageFrame = new Promise(resolve => {
+        const observer = new MutationObserver(() => {
+          const rows = document.querySelectorAll('[data-slot="aui_message-text"]');
+          if (![...rows].some(row => row.textContent.includes(text) && row.getClientRects().length)) return;
+          observer.disconnect();
+          requestAnimationFrame(() => requestAnimationFrame(() =>
+            resolve(Math.round(performance.now() - performance.getEntriesByName("select").at(-1).startTime))));
+        });
+        observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true });
+      });
+    }, { once: true, capture: true }), text);
     await row.click();
     // Long histories can start with the reference message above the
     // viewport. Measure visible content and separately verify saved identity.
     await expect(page.locator(".title-pill")).toContainText(luna ? "Luna" : "Leo");
     await expect(page.locator('[data-slot="aui_message-text"]').filter({
-      hasText: luna ? "9–11 AM rush is covered" : "Tuesday and Wednesday came in",
+      hasText: text,
     }).first()).toBeAttached({ timeout: 15_000 });
     times.push(await page.evaluate(async () => {
       await new Promise(requestAnimationFrame);
       return Math.round(performance.now() - performance.getEntriesByName("select").at(-1).startTime);
     }));
     await expect(page.locator('[data-slot="aui_message-text"]').last()).toBeVisible();
+    frames.push(await page.evaluate(() => window.messageFrame));
   }
   await capture(page, "saved-return", testInfo);
   await page.waitForTimeout(1500);
   const before = catalogs;
   await page.waitForTimeout(idle);
-  console.log("SAVED_RETURN", { times, idle, streams: streams.size, fullReads: catalogs - before, probes });
+  console.log("SAVED_RETURN", { times, frames, idle, streams: streams.size, fullReads: catalogs - before, probes });
   expect(streams.size).toBe(0);
   expect(catalogs).toBe(before);
   expect(probes).toBeGreaterThan(0);
