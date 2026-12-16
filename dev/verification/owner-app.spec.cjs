@@ -13,10 +13,13 @@ async function signIn(page) {
   await page.fill("#email", ownerEmail);
   await page.fill("#password", ownerPassword);
   await page.getByRole("button", { name: "Sign in" }).click();
-  // The authenticated Home composer is visible in every viewport; the rail is
-  // intentionally hidden until the mobile owner opens the native dialog.
+  // A closed mobile drawer does not mount a second hidden conversation list.
   await expect(page.locator(".aui-composer-root textarea")).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator(".rail .emp-item").first()).toBeAttached({ timeout: 30_000 });
+  const menu = page.getByRole("button", { name: /Open menu/ });
+  const mobile = await menu.isVisible();
+  if (mobile) await menu.click();
+  await expect(page.locator(".rail .emp-item").first()).toBeVisible({ timeout: 30_000 });
+  if (mobile) await page.getByRole("button", { name: "Close menu" }).click();
 }
 async function noHorizontalScroll(page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
@@ -1292,6 +1295,12 @@ test("native remote thread lifecycle and feedback persist across reload", async 
   // A background rail refresh used to unmount the menu between actions.
   const refresh = await holdNextRequest(page, "**/api/managed-conversations?limit=20", r => r.method() === "GET");
   try {
+    // A real external write invalidates the rail. An unchanged foreground no longer does.
+    const priorWrite = (await unarchive).request();
+    const external = await page.request.patch(priorWrite.url(), {
+      headers: { authorization: priorWrite.headers().authorization }, data: { title: renamed },
+    });
+    expect(external.ok()).toBeTruthy();
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await refresh.started;
     await expect(remove).toBeVisible();
@@ -2680,6 +2689,25 @@ test("reopens a long supplier history on its recent page and loads older evidenc
   await capture(page, "paged-supplier-history", testInfo);
   if (desktop(testInfo)) {
     await expect.poll(async () => (await (await request.get(history + "?activity&id=" + id)).json()).observers).toBe(0);
+    await composer.fill("Keep my draft through repair");
+    const requests = [];
+    const observe = r => {
+      const url = new URL(r.url());
+      if (url.pathname.endsWith("/events") || url.searchParams.has("limit")) requests.push(r.url());
+    };
+    page.on("request", observe);
+    const beforeWake = (await reads()).length;
+    for (const type of ["visibilitychange", "online"]) {
+      const probe = page.waitForResponse(r => r.url().endsWith("?activity"));
+      await page.evaluate(t => (t === "online" ? window : document).dispatchEvent(new Event(t)), type);
+      expect((await probe).ok()).toBeTruthy();
+    }
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    page.off("request", observe);
+    expect(requests).toEqual([]);
+    expect((await reads()).length).toBe(beforeWake);
+    await expect(oldest).toHaveCount(1);
+    await expect(composer).toHaveValue("Keep my draft through repair");
     const held = await holdNextRequest(page, "**/api/managed-conversations", r => r.method() === "GET");
     try {
       const result = await request.post(history, { data: { id, completedWhileAway: true } });
@@ -2690,9 +2718,38 @@ test("reopens a long supplier history on its recent page and loads older evidenc
       await expect(page.getByText("Supplier confirmed Saturday delivery.", { exact: true })).toHaveCount(1, { timeout: 10_000 });
       await expect(oldest).toHaveCount(1);
       await expect(answer).toHaveCount(1);
+      await expect(composer).toHaveValue("Keep my draft through repair");
     } finally {
       held.release();
       await held.unroute();
     }
+    // No webhook, no revision change. Advance only the browser's verification
+    // age. Metadata must notice the new activity and restore the loaded prefix.
+    await expect.poll(async () => (await (await request.get(history + "?activity&id=" + id)).json()).observers).toBe(0);
+    const missed = await request.post(history, { data: { id, completedWhileAway: true, lostDelivery: true } });
+    expect(missed.status()).toBe(204);
+    const verified = page.waitForRequest(r => !!r.headers()["x-aicafe-verify"]);
+    await page.evaluate(() => {
+      const now = Date.now.bind(Date);
+      Date.now = () => now() + 125_000;
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await verified;
+    await expect(page.getByText("Supplier moved delivery to Sunday.", { exact: true })).toHaveCount(1, { timeout: 10_000 });
+    await expect(oldest).toHaveCount(1);
+    await expect(composer).toHaveValue("Keep my draft through repair");
+    // Test the browser's offline and online transitions independently of the
+    // time-based check. Recover once without dispatching the draft.
+    const sent = [];
+    page.on("request", r => { if (r.method() === "POST" && r.url().endsWith("/" + id)) sent.push(r); });
+    const restored = page.waitForResponse(r => r.url().endsWith("/" + id + "/events"));
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event("offline"));
+      window.dispatchEvent(new Event("online"));
+    });
+    expect((await restored).ok()).toBeTruthy();
+    await expect(composer).toHaveValue("Keep my draft through repair");
+    expect(sent).toHaveLength(0);
+
   }
 });

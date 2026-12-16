@@ -790,7 +790,24 @@ export async function managedConversationRequest(request: Request, path: string[
     if (!id && request.method === "GET") {
       const params = new URL(request.url).searchParams;
       if (params.has("activity")) {
-        return json({ activity: await workforce.workspaceActivity(owner) });
+        const previous = request.headers.get("X-AICafe-Revision");
+        const selected = request.headers.get("X-AICafe-Selected");
+        const change = await workforce.activityChange(owner, previous, selected);
+        const verify = request.headers.get("X-AICafe-Verify");
+        // Bound silent upstream loss to a selected session metadata read.
+        // An idle timestamp is only a hint. Never skip a known invalidation.
+        if (verify && selected && previous === change.activity) {
+          const repair = await workforce.readConversation(owner, selected, async (session, _employee, _peer, _deliver, scope) =>
+            scope !== verify || session.status !== "idle" || !!session.required_actions?.length, request.signal);
+          return json({ ...change, repair });
+        }
+        const unresolved = request.headers.get("X-AICafe-Unresolved");
+        if (unresolved && previous === change.activity) {
+          const observed = await workforce.readConversation(owner, unresolved, async session =>
+            ({ status: session.status, lastActiveAt: session.last_active_at }), request.signal);
+          return json({ ...change, observed });
+        }
+        return json(change);
       }
       if (!params.has("after") && !params.has("limit")) {
         return await ownerCatalog(workforce, owner, request.signal);
@@ -876,7 +893,7 @@ export async function managedConversationRequest(request: Request, path: string[
       const decoded = submittedInput.safeParse(await request.json().catch(() => null));
       if (!decoded.success) throw new AccessError(400, "Send a valid message.");
       const admitted = performance.now();
-      await workforce.submitConversation(owner, employeeId, id, decoded.data.content, decoded.data.key, ...(decoded.data.documentTool ? [decoded.data.documentTool] as const : []));
+      await workforce.submitConversation(owner, employeeId, id, decoded.data.content, decoded.data.key, decoded.data.documentTool, request.headers.get("X-AICafe-Retry") === "1");
       // Includes the post-dispatch grant check. This is not generation time.
       const timings = `admission;dur=${Math.round(admitted - started)}, submission;dur=${Math.round(performance.now() - admitted)}`;
       return new Response(null, { status: 202, headers: { ...noCache, "Server-Timing": timings } });

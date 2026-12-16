@@ -2573,8 +2573,8 @@ export class Workforce {
     (connection) => this.verifyOwner(connection, owner));
   }
 
-  submitConversation(owner: Owner, employeeId: string, sessionId: string, input: AgentInput, key: string, documentTool?: FrontendDocumentTool) {
-    return this.submitOwnerInput(owner, employeeId, async (employee, revalidate) => {
+  submitConversation(owner: Owner, employeeId: string, sessionId: string, input: AgentInput, key: string, documentTool?: FrontendDocumentTool, retry = false) {
+    return this.submitOwnerInput(owner, employeeId, sessionId, async (employee, revalidate) => {
       const send = async () => {
       // This admission is inside the employee and shared integration locks.
       // A connection change cannot interleave with confirmation or dispatch.
@@ -2586,6 +2586,9 @@ export class Workforce {
       let session = current;
       this.verifyNativeSession(owner, employee, session);
       if (session.metadata.aicafe_google_initial === "pending") throw new AccessError(409, "The first message is awaiting confirmation. Retry the original request.");
+      const bindingHash = this.digest(JSON.stringify([owner.businessId, owner.userId, employeeId, sessionId, input, documentTool]));
+      if (!await this.store.admitInput(this.digest(key), bindingHash, retry))
+        throw new AccessError(409, "Submission cannot be replayed. Check saved messages before sending again.");
       const google = this.externalConfigured ? external : this.hasExternalTools(session) ? await this.externalBinding(owner) : undefined;
       if (!google && this.hasExternalTools(session)) throw conflict();
       if (google) {
@@ -2957,13 +2960,13 @@ export class Workforce {
 
   /** Answers an employee's `prompt_user` call under the same authority as owner input. */
   submitToolResult(owner: Owner, employeeId: string, sessionId: string, result: { callId: string; turnId: string; output: string }) {
-    return this.submitOwnerInput(owner, employeeId, () => this.agents.submitToolResult(sessionId, result));
+    return this.submitOwnerInput(owner, employeeId, sessionId, () => this.agents.submitToolResult(sessionId, result));
   }
 
   /** Native MCP approvals carry a decision only. */
   async answerApproval(owner: Owner, employeeId: string, sessionId: string, requestId: string, decision: ApprovalDecision) {
     if (requestId.startsWith("routine:")) throw new AccessError(409, "This routine request is answered from its conversation.");
-    return this.submitOwnerInput(owner, employeeId, async (employee, revalidate) => {
+    return this.submitOwnerInput(owner, employeeId, sessionId, async (employee, revalidate) => {
       const session = await this.agents.session(sessionId);
       this.verifyNativeSession(owner, employee, session);
       // The provider's current required_actions is authoritative; never resolve
@@ -2977,7 +2980,7 @@ export class Workforce {
   }
 
   async answerComputerApproval(owner: Owner, employeeId: string, sessionId: string, requestId: string, response: ComputerApprovalResponse) {
-    await this.submitOwnerInput(owner, employeeId, async (employee, revalidate) => {
+    await this.submitOwnerInput(owner, employeeId, sessionId, async (employee, revalidate) => {
       const session = await this.agents.session(sessionId);
       this.verifyNativeSession(owner, employee, session);
       const action = session.required_actions.find(action => action.type === "computer_use_approval_request" && action.request_id === requestId);
@@ -2998,7 +3001,7 @@ export class Workforce {
   }
 
   async uploadComputerFile(owner: Owner, employeeId: string, sessionId: string, path: string, data: string) {
-    return this.submitOwnerInput(owner, employeeId, async (employee, revalidate) => {
+    return this.submitOwnerInput(owner, employeeId, sessionId, async (employee, revalidate) => {
       const session = await this.agents.session(sessionId);
       this.verifyNativeSession(owner, employee, session);
       if (session.environment.type !== "openai_hosted" || session.status !== "idle")
@@ -3008,7 +3011,7 @@ export class Workforce {
     });
   }
 
-  private async submitOwnerInput<T>(owner: Owner, employeeId: string,
+  private async submitOwnerInput<T>(owner: Owner, employeeId: string, sessionId: string,
     send: (employee: Employee, revalidate: () => Promise<void>) => Promise<T>) {
     const admitted = await this.employeeAuthority(owner, employeeId, true);
     const revalidate = async () => {
@@ -3021,7 +3024,7 @@ export class Workforce {
     const result = await send(admitted.employee, revalidate);
     await this.transaction(async connection => {
       await this.checkEmployeeAuthority(connection, owner, admitted, true);
-      await this.store.signalActivity(connection, owner);
+      await this.store.signalActivity(connection, owner, undefined, sessionId);
     });
     return result;
   }
@@ -3032,19 +3035,28 @@ export class Workforce {
       await this.employee(owner, employeeId, connection);
     });
     await this.agents.cancel(sessionId);
-    await this.signalActivity(owner);
+    await this.signalActivity(owner, undefined, sessionId);
   }
 
-  workspaceActivity(owner: Owner) {
+  async workspaceActivity(owner: Owner) {
+    return (await this.activityChange(owner)).activity;
+  }
+
+  activityChange(owner: Owner, previous?: string | null, selected?: string | null) {
     return this.transaction(async connection => {
       const version = await this.ownerVersion(connection, owner);
-      const revision = await this.store.workspaceRevision(connection, owner);
-      return this.digest(JSON.stringify([owner.businessId, owner.userId, version, revision]));
+      const row = await this.store.workspaceRevision(connection, owner);
+      const marker = (revision?: string) => this.digest(JSON.stringify([owner.businessId, owner.userId, version, revision]));
+      // Skip a selected read only for one proven unrelated change under the
+      // same authority. Lost revisions and broad changes invalidate both.
+      const unrelated = !!(selected && row?.changed_session && row.changed_session !== selected &&
+        row.previous_revision && marker(row.previous_revision) === previous);
+      return { activity: marker(row?.revision), ...(unrelated && { unrelated }) };
     });
   }
 
-  signalActivity(owner: Owner, delivery?: string) {
-    return this.store.withConnection(connection => this.store.signalActivity(connection, owner, delivery));
+  signalActivity(owner: Owner, delivery?: string, session?: string) {
+    return this.store.withConnection(connection => this.store.signalActivity(connection, owner, delivery, session));
   }
 
   withOwnerRead<T>(owner: Owner, run: (connection: WorkforceConnection) => Promise<T>) {

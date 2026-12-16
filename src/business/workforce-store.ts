@@ -583,6 +583,26 @@ export class WorkforceStore {
     );
   }
 
+  async enqueueSessionEvent(delivery: string, kind: string, session: string) {
+    const result = await this.pool.query<{ queued: boolean }>(
+      "select aicafe_workforce.enqueue_session_event($1,$2,$3) as queued", [delivery, kind, session]);
+    return result.rows[0].queued;
+  }
+
+  async claimSessionEvents(delivery?: string) {
+    return (await this.pool.query<{ receipt: string; attempt: number; payload: { delivery: string; kind: string; session: string } }>(
+      "select * from aicafe_workforce.claim_session_events($1)", [JSON.stringify({ delivery })])).rows;
+  }
+
+  async finishSessionEvent(receipt: string, delivery: string, retrySeconds: number) {
+    await this.pool.query("select aicafe_workforce.finish_session_event($1,$2,$3)", [receipt, delivery, retrySeconds]);
+  }
+
+  async admitInput(keyHash: string, binding: string, retry: boolean) {
+    return (await this.pool.query<{ allowed: boolean }>(
+      "select aicafe_workforce.admit_input($1,$2,$3) as allowed", [keyHash, binding, retry])).rows[0].allowed;
+  }
+
   async claimMembershipRevocations(businessId: string | null = null) {
     return (await this.pool.query<{ receipt: string; business_id: string; owner_id: string }>(
       "select * from aicafe_workforce.claim_membership_revocations($1)", [businessId],
@@ -634,15 +654,15 @@ export class WorkforceStore {
   }
 
   async workspaceRevision(connection: WorkforceConnection, owner: Owner) {
-    const result = await connection.query<{ revision: string }>(
-      "select revision from aicafe_workforce.workspace_activity where business_id=$1 and owner_id=$2",
+    const result = await connection.query<{ revision: string; previous_revision: string | null; changed_session: string | null }>(
+      "select revision, previous_revision, changed_session from aicafe_workforce.workspace_activity where business_id=$1 and owner_id=$2",
       [owner.businessId, owner.userId]);
-    return result.rows[0]?.revision;
+    return result.rows[0];
   }
 
-  async signalActivity(connection: WorkforceConnection, owner: Owner, delivery?: string) {
-    await connection.query("select aicafe_workforce.signal_activity($1,$2,$3)",
-      [owner.businessId, owner.userId, delivery ?? null]);
+  async signalActivity(connection: WorkforceConnection, owner: Owner, delivery?: string, session?: string) {
+    await connection.query("select aicafe_workforce.signal_activity($1,$2,$3,$4)",
+      [owner.businessId, owner.userId, delivery ?? null, session ?? null]);
   }
 
   async ownerAuthorizationVersion(connection: WorkforceConnection, owner: Owner) {

@@ -453,6 +453,11 @@ function emulator() {
       // A new native result in the same timestamp second. No input, client
       // stream or Supabase socket. Deliver the very same signed event twice.
       session.turns.push({ id: turn, status: "completed", subagent_id: null });
+      if (body.lostDelivery) {
+        session.active = Math.max(session.active + 1, now());
+        session.items.push(text(turn, "assistant", "Supplier moved delivery to Sunday.", "final_answer"));
+        return send(204);
+      }
       session.items.push(text(turn, "assistant", "Supplier confirmed Saturday delivery.", "final_answer"));
       const deliver = signDelivery(body.id, "agent.session.idle");
       return send(200, [(await deliver()).status, (await deliver()).status]);

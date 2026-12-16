@@ -93,6 +93,18 @@ it("projects one proactive lifecycle with text, a widget, a question, browser ac
   expect(toAssistantMessages(history, {}, {}, [], undefined, cache)).toMatchObject([reply, { id: "turn:t2", status: { type: "incomplete", reason: "cancelled" } }]);
 });
 
+it("does not dispatch legacy, future-dated or expired unconfirmed inputs", () => {
+  const send = vi.fn();
+  for (const firstAttempt of [undefined, Date.now() + 60_000, Date.now() - 86_400_000]) {
+    const storage = {
+      getItem: () => JSON.stringify([{ key: "ambiguous", content: [], firstAttempt }]),
+      setItem: vi.fn(), removeItem: vi.fn(),
+    };
+    expect(() => retryConversationInput(send, "/conversation", "ambiguous", storage)).toThrow("replay window");
+  }
+  expect(send).not.toHaveBeenCalled();
+});
+
 it("reuses the native input key when retrying an ambiguous send after reload", async () => {
   const pending = new Map<string, string>();
   const storage = () => ({
@@ -103,6 +115,8 @@ it("reuses the native input key when retrying an ambiguous send after reload", a
   const content: ConversationInput["content"] = [{ type: "input_text", text: "Check the revised delivery window." }];
   const requests: ConversationInput[] = [];
   const fetchAuthorized = async (_endpoint: string, init?: RequestInit) => {
+    expect(new Headers(init?.headers).get("X-AICafe-Retry")).toBe(requests.length === 3 ? "1" : null);
+    expect(JSON.parse(String(init?.body))).not.toHaveProperty("firstAttempt");
     requests.push(JSON.parse(String(init?.body)));
     if (requests.length === 1) throw new Error("Connection lost after acceptance");
     return new Response(null, { status: 202 });

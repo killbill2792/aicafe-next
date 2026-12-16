@@ -145,23 +145,32 @@ function ConversationItem() {
     </AlertDialog.Root>
   </>;
 }
-function ConversationList() {
+function useConversationRefresh() {
   const aui=useAui();
-  const { recheck } = useWorkspace();
+  const { recheck, selectedCheck } = useWorkspace();
   const lastCheck = useRef(recheck);
   useEffect(() => {
     if (lastCheck.current === recheck) return;
     lastCheck.current = recheck;
     void aui.threads.reload();
   }, [aui, recheck]);
+  const lastSelectedCheck = useRef(selectedCheck);
+  useEffect(() => {
+    if (lastSelectedCheck.current === selectedCheck) return;
+    lastSelectedCheck.current = selectedCheck;
+    // Never take the fallback remount path during a selection change.
+    if (aui.thread().getState().capabilities.refetchThread)
+      void aui.threads.reloadMainThread().catch(() => {
+        // The adapter reports access loss and interrupted observation in place.
+      });
+  }, [aui, selectedCheck]);
+}
+
+function ConversationList() {
+  const aui = useAui();
   const archived=useAuiState(s=>s.threads.archivedThreadIds);
   const hasMore=useAuiState(s=>s.threads.hasMore);
   const loadError=useAuiState(s=>s.threads.loadError);
-  useEffect(()=>{
-    const wake=()=>{if(document.visibilityState==="visible")void aui.threads.reload();};
-    document.addEventListener("visibilitychange",wake);
-    return()=>document.removeEventListener("visibilitychange",wake);
-  },[aui]);
   return <ThreadList Item={ConversationItem} persistedOnly showNew={false} footer={<>
     {archived.length>0&&<div><div className="sect">Archived</div><ThreadListPrimitive.Items archived>{()=> <ConversationItem/>}</ThreadListPrimitive.Items></div>}
     {hasMore&&<ThreadListPrimitive.LoadMore className="nav-item">Load more conversations</ThreadListPrimitive.LoadMore>}
@@ -283,10 +292,16 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
   const needsCount = data.pending.length;
   const searchTrigger = useRef<HTMLButtonElement>(null);
   const menuTrigger = useRef<HTMLButtonElement>(null);
+  useConversationRefresh();
+  const [narrow, setNarrow] = useState(false);
   const isThread = (view.name === "thread" || draft) && !!conversation && !!threadEmployee;
   useEffect(() => {
     const mobile = matchMedia("(max-width: 860px)");
-    const closeOnDesktop = () => { if (!mobile.matches) setDrawer(false); };
+    const closeOnDesktop = () => {
+      setNarrow(mobile.matches);
+      if (!mobile.matches) setDrawer(false);
+    };
+    closeOnDesktop();
     mobile.addEventListener("change", closeOnDesktop);
     return () => mobile.removeEventListener("change", closeOnDesktop);
   }, [setDrawer]);
@@ -343,7 +358,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
       <AvatarDefs />
       <div className={"app" + (collapsed ? " collapsed" : "") + (drawer ? " drawer" : "")}>
         {drawer && <Dialog.Overlay className="scrim only-mobile" style={{ zIndex: 54 }} />}
-        {drawer ? <Dialog.Content asChild aria-describedby={undefined}>{rail}</Dialog.Content> : rail}
+        {drawer ? <Dialog.Content asChild aria-describedby={undefined}>{rail}</Dialog.Content> : narrow ? null : rail}
 
         <CanvasSplit className="owner-canvas"><CanvasSplitThread className="owner-canvas-thread">
         <main className={"main" + (view.name === "home" && !draft ? " home-view" : "")}>

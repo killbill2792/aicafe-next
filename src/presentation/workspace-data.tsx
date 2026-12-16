@@ -7,7 +7,7 @@ import {
   type ConversationSummary, type EmployeeAppearance, type EmployeeSummary, type EmployeeTemplate,
   type LessonSummary, type RoutineSummary, type WorkspaceSummary,
 } from "../application/workspace-contract";
-import { conversationEndpoint, postNativeToolResult } from "./managed-conversation-adapter";
+import { conversationEndpoint, postNativeToolResult, type ObservedSelection } from "./managed-conversation-adapter";
 import type { AvatarFamily, AvatarState } from "./avatar";
 
 export type AuthorizedFetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -648,11 +648,22 @@ function useWorkspaceState(account: Account) {
 
   const startup = useRef<{ attempted: boolean; failure: string | null }>({ attempted: false, failure: null });
   const [recheck, setRecheck] = useState(0);
+  const [selectedCheck, setSelectedCheck] = useState(0);
+  const selection = useRef<ObservedSelection | undefined>(undefined);
+  const unresolved = useRef<ConversationSummary[]>([]);
+  useEffect(() => {
+    unresolved.current = state.conversations.filter(c => c.status === "in_progress" || c.status === "requires_action");
+  }, [state.conversations]);
+  const unaffected = useRef<{ revision: string; id: string } | undefined>(undefined);
   const checked = useRef<{ revision: string } | undefined>(undefined);
   const announced = useRef<string | undefined>(undefined);
   const notify = useCallback((revision?: string) => {
     if (announced.current === revision) return;
     announced.current = revision;
+    const skip = unaffected.current;
+    unaffected.current = undefined;
+    if (!skip || skip.revision !== revision || skip.id !== selection.current?.id)
+      setSelectedCheck(value => value + 1);
     setRecheck(value => value + 1);
   }, []);
   const loadOnce = useCallback(async () => {
@@ -711,29 +722,82 @@ function useWorkspaceState(account: Account) {
   useEffect(() => {
     const controller = new AbortController();
     const visible = () => document.visibilityState === "visible" && !controller.signal.aborted;
+    let nextAudit = Date.now() + 120_000;
+    let cursor = 0;
     const probe = workspaceProbe(load, () => checked.current,
-      () => request<{ activity: string }>(endpoints.conversations + "?activity", { signal: controller.signal })
-        .then(result => result.activity, () => undefined),
+      async () => {
+        const selected = selection.current;
+        const previous = checked.current?.revision;
+        const verify = selected && (selected.disconnected ||
+          (selected.parked && Date.now() - selected.verified >= 120_000));
+        // Rotate through known unfinished sessions when a transition may
+        // have been lost upstream. At most one metadata read per probe.
+        const audit = !verify && Date.now() >= nextAudit && unresolved.current.length
+          ? unresolved.current[cursor++ % unresolved.current.length] : undefined;
+        if (audit) nextAudit = Date.now() + 120_000;
+        const result = await request<{ activity: string; unrelated?: boolean; repair?: boolean;
+          observed?: Pick<ConversationSummary, "status" | "lastActiveAt"> }>(
+          endpoints.conversations + "?activity", { signal: controller.signal, headers: {
+            ...(previous && { "X-AICafe-Revision": previous }),
+            ...(audit && { "X-AICafe-Unresolved": audit.id }),
+            ...(selected && { "X-AICafe-Selected": selected.id }),
+            ...(verify && selected.scope && { "X-AICafe-Verify": selected.scope }),
+          } }).catch(() => undefined);
+        if (selected && selected === selection.current && visible()) {
+          if (result?.unrelated && !verify) unaffected.current = { revision: result.activity, id: selected.id };
+          if (verify && result && result.activity === previous) {
+            selected.verified = Date.now();
+            if (result.repair || !selected.scope) {
+              setSelectedCheck(value => value + 1);
+              // A missed upstream notification also invalidates Home and the
+              // list. Do not block the selected refresh behind enrichment.
+              if (result.repair) { setRecheck(value => value + 1); return undefined; }
+            }
+          }
+          // Loss of the ability to check membership must also re-admit the
+          // selected view. A failed catalog alone cannot clear its contents.
+          if (!result) setSelectedCheck(value => value + 1);
+        }
+        if (visible() && audit && result?.observed && (audit.status !== result.observed.status ||
+          audit.lastActiveAt !== result.observed.lastActiveAt)) {
+          if (audit.id === selection.current?.id) setSelectedCheck(value => value + 1);
+          setRecheck(value => value + 1);
+          return undefined;
+        }
+        return result?.activity;
+      },
       notify, visible);
     void probe();
     const unwatch = account.userId ? account.watchWorkspace?.(account.userId, probe) : undefined;
     let timer: ReturnType<typeof setInterval> | undefined;
+    const offline = () => {
+      const selected = selection.current;
+      if (selected) { selected.disconnected = true; selected.scope = undefined; }
+    };
+    let wakeTimer: ReturnType<typeof setTimeout> | undefined;
+    const wake = () => {
+      clearTimeout(wakeTimer);
+      if (visible()) wakeTimer = setTimeout(probe, 0);
+    };
     const visibility = () => {
       clearInterval(timer);
       if (visible()) {
         timer = setInterval(probe, 20_000);
-        void probe();
+        wake();
       }
     };
     if (visible()) timer = setInterval(probe, 20_000);
     document.addEventListener("visibilitychange", visibility);
-    window.addEventListener("online", probe);
+    window.addEventListener("offline", offline);
+    window.addEventListener("online", wake);
     return () => {
       controller.abort();
       unwatch?.();
       clearInterval(timer);
       document.removeEventListener("visibilitychange", visibility);
-      window.removeEventListener("online", probe);
+      window.removeEventListener("offline", offline);
+      window.removeEventListener("online", wake);
+      clearTimeout(wakeTimer);
     };
   }, [load, request, notify, account.userId, account.watchWorkspace]);
 
@@ -960,7 +1024,7 @@ function useWorkspaceState(account: Account) {
   // Routines and gaps are exposed only with their certainty, so no surface can mistake unknown for empty.
   const { routines: _routines, historyGaps: _historyGaps, superseded: _superseded, routineGaps: _routineGaps, ...visible } = state;
   return {
-    ...visible, recheck, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, observeNativeHistory, releaseNativeHistory, respond, remind, startConversation, employeeMood,
+    ...visible, recheck, selection, selectedCheck, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, observeNativeHistory, releaseNativeHistory, respond, remind, startConversation, employeeMood,
     setFilesEmployee,
     loadingFiles: (id: string) => !state.failure && (state.catalog !== "confirmed"
       || filesRead?.employeeId !== id || filesRead.list !== state.conversations),

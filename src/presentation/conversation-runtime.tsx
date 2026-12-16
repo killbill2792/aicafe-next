@@ -72,7 +72,7 @@ function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, ope
   const heldPrompts = useMemo(() => new Set(data.questions.filter(q => q.held && q.settledAt === undefined && q.conversationId === id)
     .map(q => q.callId)), [data.questions, id]);
   const managed = useManagedConversation(id, account.fetch, {
-    employeeId: employee?.id, recheck: data.recheck,
+    employeeId: employee?.id, selection: data.selection,
     active, opening,
     heldPrompts,
     disabled: !employee || employee.state !== "active",

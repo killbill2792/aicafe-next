@@ -934,12 +934,27 @@ it("checks for catalog activity without scanning saved items or settling questio
     if (read) await read(entry);
     return [entry];
   });
-  vi.mocked(authorized).mockResolvedValue({ owner, workforce: { workspaceActivity: async () => "revision", conversations, ownerQuestions, agents: { items } } } as unknown as Awaited<ReturnType<typeof authorized>>);
+  vi.mocked(authorized).mockResolvedValue({ owner, workforce: { activityChange: async () => ({ activity: "revision" }), conversations, ownerQuestions, agents: { items } } } as unknown as Awaited<ReturnType<typeof authorized>>);
   const response = await managedConversationRequest(new Request("https://example.test/?activity"), []);
   expect(await response.json()).toEqual({ activity: "revision" });
   expect(conversations).not.toHaveBeenCalled();
   expect(items).not.toHaveBeenCalled();
   expect(ownerQuestions).not.toHaveBeenCalled();
+});
+
+it("checks only authorized metadata when parked or unresolved work loses its notification", async () => {
+  const owner = { businessId: "business", userId: "owner" };
+  const readConversation = vi.fn(async (_owner, id, read) =>
+    read({ id, status: "idle", last_active_at: 321 }, {}, undefined, undefined, "current"));
+  const workforce = { activityChange: async () => ({ activity: "revision" }), readConversation };
+  vi.mocked(authorized).mockResolvedValue({ owner, workforce } as unknown as Awaited<ReturnType<typeof authorized>>);
+  const check = async (headers: Record<string, string>) => (await managedConversationRequest(new Request(
+    "https://example.test/?activity", { headers: { "X-AICafe-Revision": "revision", ...headers } }), [])).json();
+  expect(await check({ "X-AICafe-Selected": "open", "X-AICafe-Verify": "current" })).toEqual({ activity: "revision", repair: false });
+  expect(await check({ "X-AICafe-Selected": "open", "X-AICafe-Verify": "old" })).toEqual({ activity: "revision", repair: true });
+  expect(await check({ "X-AICafe-Unresolved": "waiting" })).toEqual({ activity: "revision", observed: { status: "idle", lastActiveAt: 321 } });
+  expect(await check({ "X-AICafe-Revision": "stale", "X-AICafe-Unresolved": "waiting" })).toEqual({ activity: "revision" });
+  expect(readConversation.mock.calls.map(call => call[1])).toEqual(["open", "open", "waiting"]);
 });
 
 it("routes a follow-up to native admission once with the original receipt", async () => {
@@ -955,7 +970,7 @@ it("routes a follow-up to native admission once with the original receipt", asyn
   }), ["session"]);
   expect(response.status).toBe(202);
   expect(conversation).not.toHaveBeenCalled();
-  expect(submitConversation).toHaveBeenCalledExactlyOnceWith(owner, employee, "session", content, "receipt");
+  expect(submitConversation).toHaveBeenCalledExactlyOnceWith(owner, employee, "session", content, "receipt", undefined, false);
 });
 
 it("never treats an employee hint as authority to send to a different session", async () => {

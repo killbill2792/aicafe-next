@@ -201,6 +201,7 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed, draft,
             {managed.widgetFailure && <div className="banner" role="status">{managed.widgetFailure}</div>}
             {managed.feedbackFailure && <div className="banner bad" role="status">{managed.feedbackFailure}</div>}
             {managed.earlierFailure && <div className="banner bad" role="status">{managed.earlierFailure}</div>}
+            {managed.connected && managed.expiredInput && <div role="status" className="banner">An earlier send could not be confirmed. Check saved messages before sending again.</div>}
             {managed.connected && employee.state === "active" && history.status !== "failed" && history.status !== "budget_reached" && managed.unconfirmed.length > 0 && (
               <div className="btnrow" aria-label="Unconfirmed submissions">
                 {managed.unconfirmed.map((key, index) => (

@@ -2,6 +2,9 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "functions": {
+    "app/api/managed-conversations/*/events/route.ts": {
+      "supportsCancellation": true
+    },
     "app/api/employee-mcp/route.ts": {
       "supportsCancellation": true
     }
