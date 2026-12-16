@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
-import type { ConversationHistory } from "../application/conversation-contract";
+import { openOwnerRequests, type ConversationHistory } from "../application/conversation-contract";
 import {
-  HistoryCache, LiveReconciler, canAnswer, canAnswerDecision, coalesced, dueReminders, questionKey, questionReminders, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readHistories, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements,
+  HistoryCache, LiveReconciler, canAnswer, canAnswerDecision, coalesced, dueReminders, questionKey, questionReminders, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readHistories, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements, workspaceEvidence,
   type Decisions,
 } from "./workspace-data";
 import type { RoutineSummary } from "../application/workspace-contract";
@@ -362,6 +362,20 @@ it("uses native catalog actions without rereading history at the same timestamp 
   const attached = await readWorkspace(request, cache);
   expect(told(attached, cache)).toEqual({ kind: "clear" });
   expect(reads).toBe(0);
+});
+
+it("keeps older catalog decisions and employee documents independent of a recent work page", () => {
+  const cache = new HistoryCache();
+  const prior = { ...historyOf(decision("old-request")), kind: "work" as const };
+  cache.commit("c1", cache.begin(), recent, prior);
+  const listed = { id: "c1", employee: { id: "e1" }, kind: "work", status: "idle", lastActiveAt: recent,
+    ownerActions: { requests: openOwnerRequests(prior) } } as Parameters<HistoryCache["applyNativeStatus"]>[0];
+  cache.observeNative("c1", { ...historyOf(), kind: "work", page: { hasEarlier: true, oldest: "native" } });
+  expect(cache.applyNativeStatus(listed).ownerActions?.requests).toMatchObject([{ call_id: "old-request" }]);
+  expect(cache.entries.c1.history).toEqual(workspaceEvidence(prior));
+  expect(cache.needsRead("c1", recent)).toBe(true);
+  expect(cache.releaseNative("c1")).toBe(false);
+  expect(cache.superseded()).toEqual([]);
 });
 
 it("scopes owner acknowledgement and React row identity to the native conversation, turn and call", () => {

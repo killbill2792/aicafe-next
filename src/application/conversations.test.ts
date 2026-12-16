@@ -176,7 +176,7 @@ it("reads the saved session and its items together, so a reconnect waits on one 
   } } as unknown as Parameters<typeof conversationHistory>[0];
   const pending = conversationHistory(workforce, "s");
   // The items read starts while the session read is still outstanding.
-  await vi.waitFor(() => expect(started).toEqual(["items", "session"]));
+  await vi.waitFor(() => expect(new Set(started)).toEqual(new Set(["items", "session"])));
   release();
   expect((await pending).items).toMatchObject([{ id: "m", type: "message" }]);
 });
@@ -741,6 +741,63 @@ it("reuses only settled empty owner readings, with scoped encryption and fresh a
   }
 });
 
+
+it("opens on recent native items and revalidates both sides of an older-page boundary", async () => {
+  const nativeMessage = (index: number) => ({ id: `item-${index}`, type: "message", role: "assistant", phase: "final_answer",
+    turn_id: `turn-${index}`, status: "completed", content: [{ type: "output_text", text: `Saved ${index}` }] });
+  let saved = Array.from({ length: 120 }, (_, index) => nativeMessage(index));
+  saved.splice(90, 0, { id: "supplier-question", type: "function_call", name: "prompt_user", arguments: '{"title":"Confirm supplier"}',
+    call_id: "supplier-call", turn_id: "turn-90", status: "completed" } as unknown as ReturnType<typeof nativeMessage>);
+  saved.push({ id: "supplier-answer", type: "function_call_output", call_id: "supplier-call", output: '"Confirmed"', error: null,
+    turn_id: "turn-119", status: "completed" } as unknown as ReturnType<typeof nativeMessage>);
+  saved.splice(114, 0, { id: "check-stock", type: "send_subagent_input_call", turn_id: "turn-114", status: "completed",
+    recipient_agent_id: "stock-helper", content: [] } as unknown as ReturnType<typeof nativeMessage>);
+  let read = 0;
+  let turnReads = 0;
+  let blocking = false;
+  const workforce = { agents: {
+    session: async () => ({ status: blocking ? "requires_action" : "idle", environment: { type: "openai_hosted" },
+      required_actions: blocking ? [{ type: "function_call", name: "prompt_user", call_id: "blocking-call", turn_id: "turn-75" }] : [] }),
+    async *items(_id: string, _signal?: AbortSignal, order?: string) {
+      for (const item of order === "desc" ? [...saved].reverse() : saved) { read++; yield item; }
+    },
+    async *artifacts() {
+      yield { id: "old-report", turn_id: "turn-90", path: "/workspace/old.csv", size_bytes: 20 };
+      yield { id: "current-report", turn_id: "turn-119", path: "/workspace/current.csv", size_bytes: 20 };
+    },
+    async *turns() {
+      for (let index = 119; index >= 0; index--) {
+        turnReads++;
+        yield { id: `turn-${index}`, status: "completed", subagent_id: index === 115 ? "stock-helper" : null };
+      }
+    },
+  } } as unknown as Workforce;
+  const first = await conversationHistory(workforce, "s", undefined, undefined, {});
+  expect(first.items.at(-1)?.id).toBe("item-119");
+  expect(first.page?.hasEarlier).toBe(true);
+  expect(first.page?.unpairedResultTurns).toEqual(["turn-119"]);
+  expect(read).toBeLessThan(40);
+  expect(turnReads).toBeLessThan(40);
+  expect(first.subagentTurns).toEqual({ "turn-115": "stock-helper" });
+  expect(first.artifacts.map(file => file.id)).toEqual(["current-report"]);
+  const previousOldest = first.items[0].id;
+  saved = saved.filter(item => item.id !== "item-118");
+  saved.find(item => item.id === "item-119")!.content[0].text = "Corrected business result";
+  const expanded = await conversationHistory(workforce, "s", undefined, undefined, { before: previousOldest });
+  expect(expanded.items.findIndex(item => item.id === previousOldest)).toBeGreaterThan(0);
+  expect(expanded.items.at(-1)).toMatchObject({ content: [{ text: "Corrected business result" }] });
+  expect(expanded.items.some(item => item.id === "item-118")).toBe(false);
+  expect(expanded.items.find(item => item.id === "supplier-question")).toMatchObject({ output: "Confirmed", answer_turn_id: "turn-119" });
+  expect(expanded.page?.unpairedResultTurns).toBeUndefined();
+  expect(expanded.artifacts.map(file => file.id)).toEqual(["old-report", "current-report"]);
+  blocking = true;
+  saved.splice(75, 0, { id: "blocking-question", type: "function_call", name: "prompt_user", arguments: '{"title":"Confirm access"}',
+    call_id: "blocking-call", turn_id: "turn-75", status: "completed" } as unknown as ReturnType<typeof nativeMessage>);
+  const waiting = await conversationHistory(workforce, "s", undefined, undefined, {});
+  expect(waiting.items.find(item => item.id === "blocking-question")).toMatchObject({ call_id: "blocking-call" });
+  expect(waiting.status).toBe("requires_action");
+  expect(waiting.page?.hasEarlier).toBe(true);
+});
 
 it("starts hosted artifact recovery before the final saved item page arrives", async () => {
   const order: string[] = [];

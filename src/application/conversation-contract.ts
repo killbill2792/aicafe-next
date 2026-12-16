@@ -210,6 +210,8 @@ export type ConversationHistory = {
   unsupportedActions?: number;
   /** Resource URIs discovered from the authorized native MCP tool catalog. */
   mcpApps?: Record<string,string>;
+  /** Earliest native item in a selected history window, when older items exist. */
+  page?: { hasEarlier: boolean; oldest?: string; unpairedResultTurns?: string[] };
   items: ConversationItem[];
   artifacts: ConversationArtifact[];
 };

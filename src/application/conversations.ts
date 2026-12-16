@@ -34,6 +34,9 @@ const widgetInput = z.object({toolCallId:z.string().min(1).max(256),interaction:
 const questionReminder = z.object({ toolCallId: z.string().regex(/^question:.{1,247}$/), interaction: z.object({ type: z.literal("action"),
   occurredAt: z.number().finite(), payload: z.object({ type: z.literal("questionReminded"), reminders: z.number().int().min(1).max(3) }) }) });
 const pageInput = z.object({ after: z.string().min(1).optional(), limit: z.coerce.number().int().positive().optional() });
+const historyAnchor = z.string().min(1).max(512);
+type HistoryWindow = { through?: string; before?: string };
+const historyBatchSize = 24;
 
 const toolResult = z.object({ callId: z.string().min(1), turnId: z.string().min(1), output: z.json() });
 
@@ -299,13 +302,45 @@ export async function openRequestsFromTail(workforce: Workforce, sessionId: stri
 export async function conversationHistory(
   workforce: Workforce, id: string, signal?: AbortSignal,
   scope?: { readPeer: (id: string, signal?: AbortSignal) => Promise<AgentSession | undefined>; mcpApps?: (session:AgentSession)=>Promise<Record<string,string>>; colleagueReceipts?:ReadColleagueReceipts },
+  window?: HistoryWindow,
 ): Promise<ConversationHistory> {
-  // The saved items do not depend on the session read. Start both together:
-  // every reconnect waits on this snapshot, so each serial provider round trip
-  // here is time the owner can see as "Reconnecting".
-  const saved = (async () => { const all = []; for await (const item of workforce.agents.items(id, signal)) all.push(item); return all; })();
+  const sessionRead = workforce.agents.session(id, signal);
+  const saved = (async () => {
+    const items: AgentSessionItem[] = [];
+    if (!window) {
+      for await (const item of workforce.agents.items(id, signal)) items.push(item);
+      return { items, page: undefined };
+    }
+    // OpenAI's cursor advances the current read. Re-read from the newest item
+    // before exposing a larger window: the cursor cannot prove earlier items
+    // were left unchanged, and a newer result can answer an older call.
+    const ids = new Set<string>();
+    let through = !window.through;
+    let before = !window.before;
+    let older = 0;
+    let omitted = false;
+    let pending: Set<string> | undefined;
+    for await (const item of workforce.agents.items(id, signal, "desc", undefined, 32)) {
+      if (item.id && ids.has(item.id)) continue;
+      const oldest = items.at(-1);
+      if (oldest?.id && oldest.turn_id !== item.turn_id && through && before && older >= historyBatchSize) {
+        pending ??= new Set((await sessionRead).required_actions?.flatMap(action =>
+          action.type === "function_call" && !items.some(candidate => candidate.type === "function_call" && candidate.call_id === action.call_id)
+            ? [action.call_id] : []) ?? []);
+        if (!pending.size) { omitted = true; break; }
+      }
+      if (before) older++;
+      if (item.id === window.through) through = true;
+      if (item.id === window.before) before = true;
+      if (item.type === "function_call") pending?.delete(item.call_id);
+      if (item.id) ids.add(item.id);
+      items.push(item);
+    }
+    const oldest = items.at(-1)?.id;
+    return { items: items.reverse(), page: { hasEarlier: omitted, ...(oldest ? { oldest } : {}) } };
+  })();
   saved.catch(() => undefined);
-  const session = await workforce.agents.session(id, signal);
+  const session = await sessionRead;
   // Published artifacts depend on the session's environment, independent of
   // its paginated items. Publish them only with the authorized snapshot.
   const artifacts = (async () => {
@@ -320,8 +355,9 @@ export async function conversationHistory(
   artifacts.catch(() => undefined);
   const messages: ConversationItem[] = [];
   const results = new Map<string, { output: unknown; failed: boolean; turn: string }>();
-  let index = 0;
-  for (const item of await saved) {
+  const { items: nativeItems, page } = await saved;
+  const legacyIndexes = new Map<string, number>();
+  for (const item of nativeItems) {
     if (item.type === "function_call_output") {
       if (item.status !== "in_progress") {
         // A result answers its call by call ID: a late (async) result sits in the turn it starts, not the call's turn.
@@ -330,19 +366,29 @@ export async function conversationHistory(
       }
       continue;
     }
-    const visible = visibleItem(item, index++, session.environment.type === "openai_hosted");
+    let index: number | undefined;
+    if (item.type === "message" && !item.id) {
+      index = legacyIndexes.get(item.turn_id) ?? 0;
+      legacyIndexes.set(item.turn_id, index + 1);
+    }
+    const visible = visibleItem(item, index, session.environment.type === "openai_hosted");
     if (visible) messages.push(visible);
   }
   // A `prompt_user` call is answered exactly when the session holds its native result.
+  const unpaired = page?.hasEarlier ? new Map(results) : undefined;
   for (const [position, item] of messages.entries()) {
     if (item.type !== "function_call" || !item.call_id) continue;
     const result = results.get(item.call_id);
-    if (result) messages[position] = { ...item, output: result.output, failed: result.failed,
-      ...(result.turn && result.turn !== item.turn_id ? { answer_turn_id: result.turn } : {}) };
+    if (result) {
+      unpaired?.delete(item.call_id);
+      messages[position] = { ...item, output: result.output, failed: result.failed,
+        ...(result.turn && result.turn !== item.turn_id ? { answer_turn_id: result.turn } : {}) };
+    }
   }
   let latestTurn: ConversationTurn | undefined;
   const delegations = messages.filter((item): item is NativeTraceItem =>
     item.type === "send_subagent_input_call" || item.type === "wait_for_subagents_call");
+  const visibleTurnIds = page?.hasEarlier && delegations.length ? new Set(messages.map(item => item.turn_id)) : undefined;
   const agentsByTurn = new Map<string, string | null>();
   // Once the saved item boundary is known, read the
   // remaining independent parts together inside the same authorization fence.
@@ -380,8 +426,9 @@ export async function conversationHistory(
     (async () => {
       for await (const turn of workforce.agents.turns(id, undefined, signal)) {
         agentsByTurn.set(turn.id, turn.subagent_id ?? null);
+        visibleTurnIds?.delete(turn.id);
         if (!turn.subagent_id && !latestTurn) latestTurn = nativeTurn(turn);
-        if (latestTurn && !delegations.length) break;
+        if (latestTurn && (!delegations.length || visibleTurnIds?.size === 0)) break;
       }
     })(),
   ]);
@@ -398,8 +445,14 @@ export async function conversationHistory(
     : session.status;
   const executionError = sessionError(session.error);
   const kind = session.metadata?.kind === "conversation" || session.metadata?.kind === "work" ? session.metadata.kind : undefined;
+  // The complete Files reader has its own use for older artifacts. Keep
+  // the selected timeline's payload scoped to turns this window can show.
+  const visibleTurns = page?.hasEarlier ? new Set([...items.map(item => item.turn_id), latestTurn?.id]) : undefined;
+  const visibleFiles = visibleTurns ? files.filter(file => visibleTurns.has(file.turnId)) : files;
   return { status, activeTurnId, latestTurn, ...(kind ? { kind } : {}), ...(Object.keys(subagentTurns).length ? { subagentTurns } : {}), ...(mcpApps&&Object.keys(mcpApps).length?{mcpApps}:{}),
-    ...(session.environment.type === "openai_hosted" ? { environment: { type: "openai_hosted" as const, desktop: session.environment.desktop?.enabled === true } } : {}), ...(executionError ? { executionError } : {}), items, artifacts: files, ...requiredActions(session) };
+    ...(session.environment.type === "openai_hosted" ? { environment: { type: "openai_hosted" as const, desktop: session.environment.desktop?.enabled === true } } : {}), ...(executionError ? { executionError } : {}),
+    ...(page ? { page: { ...page, ...(unpaired?.size ? { unpairedResultTurns: [...new Set([...unpaired.values()].map(result => result.turn))] } : {}) } } : {}),
+    items, artifacts: visibleFiles, ...requiredActions(session) };
 }
 
 function visibleEvent(event: AgentSessionEvent, hosted: boolean): ConversationEvent | undefined {
@@ -473,6 +526,13 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
   const readColleagueReceipts:ReadColleagueReceipts=(outgoing,incoming)=>workforce.withEmployeeRead(owner,employeeId,(_employee,connection)=>workforce.store.colleagueReceipts(owner,employeeId,id,outgoing,incoming,connection));
   const mode = request.headers.get("X-AICafe-Stream");
   const activeOnly = mode === "active" || mode === "sending";
+  const history = request.headers.get("X-AICafe-History");
+  const window = history === "recent" ? z.object({ through: historyAnchor.optional(), before: historyAnchor.optional() }).safeParse({
+    through: request.headers.get("X-AICafe-History-Through") ?? undefined,
+    before: request.headers.get("X-AICafe-History-Before") ?? undefined,
+  }) : undefined;
+  if (window && !window.success) throw new AccessError(400, "Invalid conversation history position.");
+  let range = window?.data;
   const reader = new AbortController();
   const signal = AbortSignal.any([request.signal, reader.signal]);
   const encoder = new TextEncoder();
@@ -517,6 +577,14 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
         return checking;
       }
 
+      async function readSnapshot() {
+        const snapshot = await workforce.withEmployeeEvidence(owner, employeeId,
+          (employee, readPeer) => conversationHistory(workforce, id, signal, { readPeer, mcpApps: session=>workforce.nativeMcpApps(session,employee),colleagueReceipts:readColleagueReceipts }, range),
+          history => emit({ type: "aicafe.session.snapshot", history }));
+        if (range) range = { through: snapshot.page?.oldest };
+        return snapshot;
+      }
+
       lifetimeTimer = setTimeout(() => finish(activeOnly ? { type: "aicafe.stream.renew" } : undefined), streamLifetimeMs);
       accessTimer = setInterval(() => {
         if (signal.aborted) clearInterval(accessTimer);
@@ -528,9 +596,7 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
         // No protected content. The pending input can be admitted while
         // saved history loads, with the native subscriber already attached.
         if (mode === "sending") emit({ type: "aicafe.stream.subscribed" });
-        const snapshot = await workforce.withEmployeeEvidence(owner, employeeId,
-          (employee, readPeer) => conversationHistory(workforce, id, signal, { readPeer, mcpApps: session=>workforce.nativeMcpApps(session,employee),colleagueReceipts:readColleagueReceipts }),
-          history => emit({ type: "aicafe.session.snapshot", history }));
+        const snapshot = await readSnapshot();
         if (snapshot.status === "failed") return;
         if (mode === "active" && snapshot.status === "idle" && !snapshot.activeTurnId)
           return finish({ type: "aicafe.stream.idle" });
@@ -607,9 +673,7 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
           }
           if (event.type === "agent.session.idle") {
             // The durable snapshot includes completed files and input that had no live item ID.
-            const saved = await workforce.withEmployeeEvidence(owner, employeeId,
-              (employee, readPeer) => conversationHistory(workforce, id, signal, { readPeer, mcpApps: session=>workforce.nativeMcpApps(session,employee),colleagueReceipts:readColleagueReceipts }),
-              history => emit({ type: "aicafe.session.snapshot", history }));
+            const saved = await readSnapshot();
             if (activeOnly && saved.status === "idle" && !saved.activeTurnId)
               return finish({ type: "aicafe.stream.idle" });
           }

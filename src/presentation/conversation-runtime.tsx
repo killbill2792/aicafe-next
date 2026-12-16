@@ -97,7 +97,8 @@ function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, ope
     const changed = reconciler.current.observe(connected, managed.view.history);
     if (!id) return;
     if (changed) data.observeNativeHistory(id, managed.view.history);
-    else if (!connected) data.releaseNativeHistory(id);
+    else if (active && !connected) data.releaseNativeHistory(id, true);
+    else if (!active) data.releaseNativeHistory(id);
   }, [id, active, managed.view.history, managed.view.connected, data.observeNativeHistory, data.releaseNativeHistory]);
   useEffect(() => () => { if (id) data.releaseNativeHistory(id); }, [id, data.releaseNativeHistory]);
   return managed.runtime;

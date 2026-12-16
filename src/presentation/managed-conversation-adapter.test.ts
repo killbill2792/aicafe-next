@@ -723,7 +723,7 @@ it("opens one authorized event request during selection and gives it only to the
   const lifetime = new AbortController();
   opening.begin("a");
   expect(fetch).toHaveBeenCalledWith("/api/managed-conversations/a/events",
-    { signal: expect.any(AbortSignal), headers: { "X-AICafe-Stream": "active" } });
+    { signal: expect.any(AbortSignal), headers: { "X-AICafe-Stream": "active", "X-AICafe-History": "recent" } });
   expect(opening.take("b", lifetime.signal)).toBeUndefined();
   expect(await opening.take("a", lifetime.signal)).toBe(response);
   expect(opening.take("a", lifetime.signal)).toBeUndefined();

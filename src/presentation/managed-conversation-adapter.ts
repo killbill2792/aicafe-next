@@ -427,6 +427,9 @@ export function toAssistantMessages(
   // A turn the owner started: by writing, or by answering an earlier request (its result starts a new turn).
   const userTurns = new Set([...rootItems.filter(item => item.type === "message" && item.role === "user").map(item => item.turn_id),
     ...rootItems.flatMap(item => item.type === "function_call" && item.answer_turn_id ? [item.answer_turn_id] : [])]);
+  // A saved result can be visible before its older call. Until that call is
+  // loaded, its turn cannot confidently be labelled as unsolicited work.
+  const unpairedResultTurns = new Set(history.page?.unpairedResultTurns);
   // Fold only completed commentary preceding an answer in the same segment.
   // A steer starts a new segment even when it shares a provider turn ID.
   // Native summaries, owner tools and standalone generative parts keep their types.
@@ -541,7 +544,7 @@ export function toAssistantMessages(
       ? history.artifacts.filter(file => file.turnId === runId) : [];
     return {...message,status,metadata:{...message.metadata,custom:{
       ...(previousAnswers.has(index) ? {earlierAnswer:true} : {}),
-      ...(feedbackItemId?{feedbackItemId}:{}),...(artifacts.length?{artifacts}:{}),...(!userTurns.has(runId??"")&&status.type==="complete"?{proactive:true}:{})},
+      ...(feedbackItemId?{feedbackItemId}:{}),...(artifacts.length?{artifacts}:{}),...(!userTurns.has(runId??"")&&!unpairedResultTurns.has(runId??"")&&status.type==="complete"?{proactive:true}:{})},
       ...(saved?{submittedFeedback:{type:saved.rating,...(saved.comment?{comment:saved.comment}:{})}}:{})}};
   });
 }
@@ -593,6 +596,7 @@ type ConversationView = {
   feedbackFailure?: string;
   widgetSnapshots?: WidgetSnapshot[];
   widgetFailure?: string;
+  earlierFailure?: string;
 };
 
 function newView(id: string): ConversationView {
@@ -695,7 +699,7 @@ export function conversationOpening(fetchAuthorized: BrowserFetch) {
       if (!id) return;
       const controller = new AbortController();
       const response = fetchAuthorized(conversationEndpoint(id) + "/events", {
-        signal: controller.signal, headers: { "X-AICafe-Stream": "active" },
+        signal: controller.signal, headers: { "X-AICafe-Stream": "active", "X-AICafe-History": "recent" },
       });
       // Selection may be cancelled before the runtime attaches.
       response.catch(() => undefined);
@@ -777,6 +781,11 @@ export function useManagedConversation(
   // An idle snapshot is usable, but has no live tail. Latch changes that
   // race a snapshot so a late idle response cannot swallow a successful send.
   const [restart, setRestart] = useState(0);
+  const paging = useRef<{ oldest?: string; earlier?: { before: string; done: () => void } }>({});
+  useEffect(() => () => {
+    paging.current.earlier?.done();
+    paging.current = {};
+  }, [key, active, fetchAuthorized]);
   const beforeSend = useRef<(() => Promise<void>) | undefined>(undefined);
   const reconcile = useRef<(() => void) | undefined>(undefined);
   useEffect(() => { reconcile.current?.(); }, [options.recheck]);
@@ -805,6 +814,8 @@ export function useManagedConversation(
       subscribed = undefined;
       clearTimeout(outage); outage = undefined;
       if (!signal.aborted) {
+        paging.current.earlier?.done();
+        paging.current = {};
         window.sessionStorage.removeItem(submissionStorageKey(endpoint));
         setOutgoing(null);
         setEchoIds({scope, ids:{}});
@@ -821,6 +832,7 @@ export function useManagedConversation(
         feedbackFailure: undefined,
         widgetSnapshots: undefined,
         widgetFailure: undefined,
+        earlierFailure: undefined,
         failure: "This conversation is unavailable. Check your sign-in and workspace access.",
       }));
     }
@@ -839,6 +851,7 @@ export function useManagedConversation(
       let delay = 500;
       let repeatedErrors = 0;
       while (!signal.aborted) {
+        const { oldest, earlier } = paging.current;
         const connectedAt = Date.now();
         let providerError = false;
         dirty = false;
@@ -849,7 +862,11 @@ export function useManagedConversation(
           const request = initial;
           initial = undefined;
           const response = await (request ?? fetchAuthorized(endpoint + "/events", {
-            signal, headers: { "X-AICafe-Stream": subscribed ? "sending" : "active" },
+            signal, headers: {
+              "X-AICafe-Stream": subscribed ? "sending" : "active", "X-AICafe-History": "recent",
+              ...(oldest ? { "X-AICafe-History-Through": oldest } : {}),
+              ...(earlier ? { "X-AICafe-History-Before": earlier.before } : {}),
+            },
           }));
           if ([401, 403, 404].includes(response.status)) {
             showAccessFailure();
@@ -865,8 +882,12 @@ export function useManagedConversation(
             // Provenance comes from this actual connection, not from text equality.
             const event: ReconnectEvent = received.type === "aicafe.session.snapshot" && firstSnapshot
               ? { ...received, recoverySnapshot: true } : received;
-            if (received.type === "aicafe.session.snapshot") { firstSnapshot = false; delivered = true; }
             if (signal.aborted) return;
+            if (received.type === "aicafe.session.snapshot") {
+              firstSnapshot = false;
+              delivered = true;
+              paging.current.oldest = received.history.page?.oldest;
+            }
             if (event.type === "error") {
               providerError = true;
               repeatedErrors++;
@@ -902,8 +923,13 @@ export function useManagedConversation(
             update((state) => ({
               ...state,
               history: applyConversationEvent(state.history, event),
+              ...(earlier && event.type === "aicafe.session.snapshot" ? { earlierFailure: undefined } : {}),
               ...(event.type === "aicafe.session.snapshot" ? { connected: true, seenSnapshot: true, ...(repeatedErrors === 0 ? { reconnecting: false, connectionIssue: undefined } : {}), failure: state.failure === "Waiting for saved messages." || state.failure === "This conversation is unavailable. Check your sign-in and workspace access." ? null : state.failure } : { reconnecting: false, connectionIssue: undefined }),
             }));
+            if (earlier && event.type === "aicafe.session.snapshot" && paging.current.earlier === earlier) {
+              paging.current.earlier = undefined;
+              earlier.done();
+            }
             // A failed session ends the stream; the failed reply carries the error as its native status.
             if (event.type === "agent.session.failed"
                 || (event.type === "aicafe.session.snapshot" && event.history.status === "failed")) return;
@@ -911,6 +937,11 @@ export function useManagedConversation(
         } catch {
           if (signal.aborted) return;
         } finally {
+          if (!signal.aborted && earlier && paging.current.earlier === earlier) {
+            paging.current.earlier = undefined;
+            update(state => ({ ...state, earlierFailure: "Earlier messages could not be loaded. Try again." }));
+            earlier.done();
+          }
           // A failed observation must not strand an owner's explicit send.
           // Its independent POST still checks current grant and session.
           subscribed?.();
@@ -1074,6 +1105,7 @@ export function useManagedConversation(
     connectionIssue: visible.connectionIssue,
     feedbackFailure: visible.feedbackFailure,
     widgetFailure: visible.widgetFailure,
+    earlierFailure: visible.earlierFailure,
     unconfirmed: visible.unconfirmed.map(({ key: input }) => input),
     retryInput: (input: string) => submit(() => retryConversationInput(fetchAuthorized, endpoint, input, window.sessionStorage)),
     artifacts: history.artifacts,
@@ -1112,6 +1144,15 @@ export function useManagedConversation(
     }) : []), ...(pending && !nativeUserArrived ? [fromThreadMessageLike(pending.message,pending.id,{type:"complete",reason:"unknown"})] : [])],
     [id, history, answeredApprovals, answeredPrompts, visible.feedback, visible.widgetSnapshots, echoedId, pending, ids, nativeUserArrived, conversionCache, options.heldPrompts]);
   const runtime = useExternalStoreRuntime({
+    hasEarlier: !!history.page?.hasEarlier,
+    onLoadEarlier: async () => {
+      const before = history.page?.oldest;
+      if (!active || !before || !history.page?.hasEarlier || paging.current.earlier) return;
+      await new Promise<void>(done => {
+        paging.current.earlier = { before, done };
+        setRestart(value => value + 1);
+      });
+    },
     messages,
     isLoading: !!id && active && !visible.seenSnapshot && !failure && !visible.reconnecting,
     // ExternalStore owns the pending assistant placeholder and progress UI.

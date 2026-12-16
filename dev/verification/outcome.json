@@ -3,10 +3,10 @@
   "base": "77f494528a87cd676b77f243a2b5b3919059169e",
   "prior": "097abd9b920ef34cc11d6b7ee99f5aa7db776b40",
   "reason": "The original refresh kept independent employee work visible even without an owner send. An idle workspace still needs a way to discover changes.",
-  "failure": "The desktop fixture kept an idle stream open and made 14 further full catalog reads over 245 seconds. A follow-up resolved its session twice, and reopening serialized independent reads for saved reports and coworker replies.",
+  "failure": "The desktop fixture kept an idle stream open and made 14 further full catalog reads over 245 seconds. A follow-up resolved its session twice. Reopening waited for a complete saved transcript and rebuilt unrelated evidence on selection changes.",
   "preserve": "Keep native ownership, final grant checks, per-call actions, explicit retries with original receipts, background work and continuous observation for legacy consumers.",
-  "retirement": "Replace unconditional visible workspace reloads with authorized index comparisons and reconcile gaps. End settled chat tails explicitly. Keep saved snapshots for uncertain continuity.",
-  "measure": "Measure navigation to rendered saved text across desktop and mobile. Count full reads, probes, open streams and sends in the owner fixture. Record first visible messages and local feedback separately from server admission and answer execution. Compare live workloads only after release.",
+  "retirement": "Replace unconditional visible workspace reloads with authorized index comparisons and reconcile gaps. Render the selected conversation from a recent saved window and load older evidence on demand. Keep complete reads for Files, legacy consumers and decisions that need them.",
+  "measure": "Measure navigation to rendered text with matched long histories on desktop and mobile. Count provider pages and decoded bytes before rendering, verify older-message expansion and saved corrections, and count idle refreshes and sends. Compare live workloads only after release.",
   "acceptance": "production",
   "journeys": {
     "primary": {
@@ -35,9 +35,9 @@
       "positive": "src/application/conversations.test.ts::preserves native child relationships and only the receipt-authorized coworker transcript"
     },
     "existing-records": {
-      "expected": "Recover saved reports without waiting for the final item page to start reading artifacts. Confirmed catalog actions avoid duplicate history reads.",
-      "negative": "src/application/conversations.test.ts::starts hosted artifact recovery before the final saved item page arrives",
-      "positive": "src/presentation/workspace-data.test.ts::uses native catalog actions without rereading history at the same timestamp and defers to an attached stream"
+      "expected": "Open on recent records, recover corrected answers across the older-page boundary and preserve older catalog decisions and profile documents.",
+      "negative": "src/application/conversations.test.ts::opens on recent native items and revalidates both sides of an older-page boundary",
+      "positive": "src/presentation/workspace-data.test.ts::keeps older catalog decisions and employee documents independent of a recent work page"
     },
     "routines": {
       "expected": "Late catalog reads do not reverse a routine change, and failed routine reads stay visibly uncertain.",

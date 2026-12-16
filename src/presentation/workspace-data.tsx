@@ -363,31 +363,56 @@ export class HistoryCache {
   private readonly invalidUntil = new Map<string, number>();
   private readonly committed = new Map<string, number>();
   private sequence = 0;
-  private readonly live = new Set<string>();
+  private readonly live = new Map<string, {
+    status: ConversationHistory["status"];
+    approvals: ConversationHistory["approvals"];
+    requests?: OwnerPrompt[];
+    complete: boolean;
+    windowed: boolean;
+    changed: boolean;
+  }>();
 
   /** A selected authorized stream already supplies native evidence. No second
    * request or transcript while it is attached. A later saved read must not
    * overwrite its state. */
   observeNative(id: string, history: ConversationHistory) {
-    this.live.add(id);
-    this.commit(id, this.begin(), this.entries[id]?.lastActiveAt, history, true);
+    const complete = !history.page?.hasEarlier;
+    // In an owner chat the latest owner input supersedes prior requests. A
+    // standing session has no such boundary, so its earlier requests remain
+    // the responsibility of the authorized catalog while history is partial.
+    const requests = complete || (history.kind === "conversation" && history.items.some(ownerMessage))
+      ? openOwnerRequests(history) : undefined;
+    const previous = this.live.get(id);
+    const approvals = history.approvals;
+    const status = history.status;
+    const changed = !!previous && (previous.changed || JSON.stringify([previous.status, previous.approvals, previous.requests]) !==
+      JSON.stringify([status, approvals, requests]));
+    this.live.set(id, { status, approvals, requests, complete, changed, windowed: history.page !== undefined });
+    if (complete) this.commit(id, this.begin(), this.entries[id]?.lastActiveAt, history, true);
+    else if (!previous && this.entries[id]) {
+      // A recent page cannot refresh the older documents in an existing
+      // profile view. Let an explicit Files visit reconcile that evidence.
+      this.entries[id] = { ...this.entries[id], lastActiveAt: undefined };
+    }
   }
 
-  releaseNative(id: string) {
-    if (!this.live.delete(id)) return false;
-    this.invalidate(id);
-    return true;
+  releaseNative(id: string, disconnected = false) {
+    const last = this.live.get(id);
+    if (!last) return false;
+    this.live.delete(id);
+    if (!last.windowed) this.invalidate(id);
+    return disconnected || last.changed || !last.windowed;
   }
 
   applyNativeStatus(conversation: ConversationSummary): ConversationSummary {
-    const entry = this.live.has(conversation.id) && this.entries[conversation.id];
-    return entry ? { ...conversation, status: entry.history.status,
-      ownerActions: { approvals: entry.history.approvals, requests: openOwnerRequests(entry.history) } } : conversation;
+    const entry = this.live.get(conversation.id);
+    return entry ? { ...conversation, status: entry.status,
+      ownerActions: { approvals: entry.approvals, requests: entry.requests ?? conversation.ownerActions?.requests } } : conversation;
   }
 
   /** Whether a conversation needs reading, given the catalog's latest activity time for it. */
   needsRead(id: string, lastActiveAt: number | undefined) {
-    if (this.live.has(id)) return false;
+    if (this.live.get(id)?.complete) return false;
     const entry = this.entries[id];
     return !entry || lastActiveAt == null || entry.lastActiveAt !== lastActiveAt || this.invalidUntil.has(id);
   }
@@ -405,7 +430,7 @@ export class HistoryCache {
 
   /** Commits a read. Returns false when a read that started later has already been committed. */
   commit(id: string, sequence: number, lastActiveAt: number | undefined, history: ConversationHistory, native = false) {
-    if ((!native && this.live.has(id)) || (this.committed.get(id) ?? 0) > sequence) return false;
+    if ((!native && this.live.get(id)?.complete) || (this.committed.get(id) ?? 0) > sequence) return false;
     this.committed.set(id, sequence);
     this.entries[id] = { lastActiveAt, history: workspaceEvidence(history) };
     const until = this.invalidUntil.get(id);
@@ -731,11 +756,11 @@ function useWorkspaceState(account: Account) {
   const observeNativeHistory = useCallback((id: string, history: ConversationHistory) => {
     histories.current.observeNative(id, history);
     setState(s => ({ ...s, conversations: s.conversations.map(c => histories.current.applyNativeStatus(c)),
-      histories: histories.current.snapshot(), historyGaps: s.historyGaps.filter(cid => cid !== id),
+      histories: histories.current.snapshot(), historyGaps: history.page?.hasEarlier ? s.historyGaps : s.historyGaps.filter(cid => cid !== id),
       superseded: histories.current.superseded().filter(cid => s.conversations.some(c => c.id === cid)) }));
   }, []);
-  const releaseNativeHistory = useCallback((id: string) => {
-    if (!histories.current.releaseNative(id)) return;
+  const releaseNativeHistory = useCallback((id: string, disconnected = false) => {
+    if (!histories.current.releaseNative(id, disconnected)) return;
     // An in-flight list may predate the selected stream's last action. Reuse
     // the existing catalog invalidation and coalesced read on detachment.
     histories.current.invalidateCatalog();

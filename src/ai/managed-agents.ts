@@ -587,8 +587,8 @@ export class ManagedAgents {
     return this.api.sessions.delete(id, { maxRetries: 0 });
   }
 
-  items(sessionId: string, signal?: AbortSignal, order: "asc" | "desc" = "asc", after?: string) {
-    return this.api.sessions.items.list(sessionId, { order, limit: 100, ...(after ? { after } : {}) }, { signal });
+  items(sessionId: string, signal?: AbortSignal, order: "asc" | "desc" = "asc", after?: string, limit = 100) {
+    return this.api.sessions.items.list(sessionId, { order, limit, ...(after ? { after } : {}) }, { signal });
   }
 
   turns(sessionId: string, order?: "asc" | "desc", signal?: AbortSignal) {

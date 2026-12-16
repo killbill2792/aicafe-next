@@ -441,6 +441,25 @@ function emulator() {
       const proof = reconnectProofs.get(url.searchParams.get("label"));
       return proof ? send(200, proof) : send(404, { error: "Unknown fixture replay" });
     }
+    if (p === "/fixture/history" && req.method === "POST") {
+      const session = sessions.get(body.id);
+      if (!session || session.historyProof || session.status !== "idle") return send(409, { error: "Expected one settled fixture conversation" });
+      const archived = Array.from({ length: 80 }, (_, index) => {
+        const turn = id("turn");
+        return { turn: { id: turn, status: "completed", subagent_id: null }, items: [
+          text(turn, "user", `Archived supplier check ${index}`),
+          text(turn, "assistant", `Archived supplier confirmation ${index}. ${"Supplier paperwork is filed. ".repeat(64)}`, "final_answer"),
+        ] };
+      });
+      session.turns.unshift(...archived.map(entry => entry.turn));
+      session.items.unshift(...archived.flatMap(entry => entry.items));
+      session.historyProof = [];
+      return send(204);
+    }
+    if (p === "/fixture/history" && req.method === "GET") {
+      const proof = sessions.get(url.searchParams.get("id"))?.historyProof;
+      return proof ? send(200, proof) : send(404, { error: "Missing history fixture" });
+    }
     let m;
     const matchesMetadata = (value) => [...url.searchParams].filter(([k]) => k.startsWith("metadata["))
       .every(([k, v]) => value.metadata?.[k.slice(9, -1)] === v);
@@ -597,16 +616,24 @@ function emulator() {
       if (!rest && req.method === "POST") { if (body.agent?.tools) s.tools = body.agent.tools; if (body.agent?.model) s.model = body.agent.model; if (body.metadata) s.metadata = body.metadata; return send(200, sessionView(s)); }
       if (!rest && req.method === "DELETE") { sessions.delete(s.id); return send(200, { id: s.id, deleted: true, object: "agent.session.deleted" }); }
       if (rest === "items") {
+        const descending = url.searchParams.get("order") === "desc";
+        const limit = Number(url.searchParams.get("limit")) || 100;
         const proof = s.activeReconnectProof;
         if (proof?.disconnected && proof.renewedSubscriptions && subscribers.get(s.id)?.size) {
           if (proof.completed) proof.settledReads++;
-          else if (url.searchParams.get("order") === "desc") proof.progressReads++;
+          else if (descending && limit !== 32) proof.progressReads++;
           else {
             proof.snapshotReads++;
             if (!s.items.some(item => item.id === proof.itemId)) proof.missingSnapshotReads++;
           }
         }
-        return list(url.searchParams.get("order") === "desc" ? [...s.items].reverse() : s.items);
+        const items = descending ? [...s.items].reverse() : s.items;
+        const after = url.searchParams.get("after");
+        const position = after ? items.findIndex(item => item.id === after) + 1 : 0;
+        if (after && !position) return send(400, { error: "Invalid native cursor" });
+        const data = items.slice(position, position + limit);
+        s.historyProof?.push({ descending, after: !!after, count: data.length, bytes: Buffer.byteLength(JSON.stringify(data)) });
+        return send(200, { object: "list", data, has_more: position + limit < items.length, first_id: data[0]?.id ?? null, last_id: data.at(-1)?.id ?? null });
       }
       if (rest === "turns") return list([...s.turns].reverse());
       if (rest === "artifacts") return list(s.artifacts ?? []);

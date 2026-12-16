@@ -1305,6 +1305,7 @@ test("opens and reloads a native conversation even when the workspace catalog fa
 
 
 test("native hosted computer grants access, signs in privately, streams execution and publishes files", async ({ page, browser }, testInfo) => {
+  test.setTimeout(150_000);
   // Generate a representative, explicitly synthetic browser frame using Chromium.
   // The app itself remains unmodified and receives the real native event shape.
   const preview = await browser.newPage({ viewport: { width: 800, height: 500 }, deviceScaleFactor: 1 });
@@ -1414,8 +1415,19 @@ test("native hosted computer grants access, signs in privately, streams executio
   await answerQuestion(asked.last(), { choose: "Tuesday" });
   await expect(page.getByText(/I'll go ahead with/).last()).toContainText("Tuesday");
   await page.reload();
-  await expect(page.getByRole("button", { name: "Open or download report.csv" })).toBeVisible();
   await expect(page.getByText(/I'll go ahead with/).last()).toContainText("Tuesday");
+  const report = page.getByRole("button", { name: "Open or download report.csv" });
+  const earlier = page.getByRole("button", { name: "Load earlier messages" });
+  // A report can now be in an earlier turn. The saved owner decision should
+  // appear straight away, and the original report must still be reachable.
+  while (!(await report.count()) && await earlier.count()) {
+    await earlier.click();
+    await expect(page.getByRole("button", { name: "Loading earlier messages" })).toHaveCount(0);
+  }
+  await expect(report).toBeVisible();
+  await expect(report).toHaveCount(1);
+  await report.click();
+  await expect(page.getByText("coffee,42")).toBeVisible();
   expect(page.url()).toBe(threadUrl);
   await capture(page, "native-lifecycle-reopened", testInfo);
 });
@@ -2553,4 +2565,78 @@ test("presents 25 due owner questions as one actionable reminder", async ({ page
   expect(batches).toHaveLength(2);
   expect(batches[1]).toEqual(batches[0]);
   expect(new Set(batches[0].map(q => q.callId)).size).toBe(25);
+});
+
+// Use the real owner selection and saved-stream routes with the emulator's native cursor.
+test("reopens a long supplier history on its recent page and loads older evidence without duplicates", async ({ page, request }, testInfo) => {
+  test.setTimeout(120_000);
+  const title = "Review the supplier archive for " + testInfo.project.name;
+  const answerText = "I'll post what I find here, even if you close the app.";
+  const answer = page.locator('[data-slot="aui_message-text"]').filter({ hasText: answerText });
+  const select = async (title) => {
+    if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
+    await page.locator(".conv-item", { hasText: title }).click();
+  };
+  await signIn(page);
+  const opening = page.waitForRequest(r => /\/api\/managed-conversations\/[^/]+\/events$/.test(new URL(r.url()).pathname));
+  const composer = page.locator(".aui-composer-root textarea");
+  await composer.fill(title);
+  await composer.press("Enter");
+  const id = new URL((await opening).url()).pathname.split("/").at(-2);
+  await expect(answer).toBeAttached();
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
+  const history = process.env.OWNER_APP_AGENTS.replace(/\/v1$/, "") + "/fixture/history";
+  const seed = await request.post(history, { data: { id } });
+  expect(seed.status(), await seed.text()).toBe(204);
+  await select("Tuesday and Wednesday came in");
+  await expect(page.locator(".title-pill")).toContainText("Leo");
+  const reads = async () => {
+    const response = await request.get(history + "?id=" + id);
+    expect(response.ok()).toBeTruthy();
+    return response.json();
+  };
+  const countBefore = (await reads()).length;
+  const recent = page.waitForRequest(r => new URL(r.url()).pathname.endsWith("/" + id + "/events"));
+  if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
+  await page.evaluate(expected => document.addEventListener("click", () => {
+    performance.mark("open-long-history");
+    window.longHistoryFrame = new Promise(resolve => {
+      const observer = new MutationObserver(() => {
+        const rows = document.querySelectorAll('[data-slot="aui_message-text"]');
+        if (![...rows].some(row => row.textContent.includes(expected) && row.getClientRects().length)) return;
+        observer.disconnect();
+        requestAnimationFrame(() => requestAnimationFrame(() =>
+          resolve(Math.round(performance.now() - performance.getEntriesByName("open-long-history").at(-1).startTime))));
+      });
+      observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true });
+    });
+  }, { once: true, capture: true }), answerText);
+  await page.locator(".conv-item", { hasText: title }).click();
+  expect((await recent).headers()["x-aicafe-history"]).toBe("recent");
+  await expect(answer).toHaveCount(1);
+  const oldest = page.getByText("Archived supplier check 0", { exact: true });
+  await expect(oldest).toHaveCount(0);
+  const openingReads = (await reads()).slice(countBefore);
+  expect(openingReads.every(entry => entry.descending)).toBe(true);
+  const firstReads = openingReads.filter(entry => entry.count === 32);
+  expect(firstReads.length).toBeLessThanOrEqual(2);
+  expect(firstReads.length).toBeGreaterThan(0);
+  console.log("LONG_HISTORY_RETURN", { browser: testInfo.project.name, frame: await page.evaluate(() => window.longHistoryFrame),
+    pages: firstReads.length, decodedNativeBytes: firstReads.reduce((sum, entry) => sum + entry.bytes, 0) });
+
+  const earlier = page.getByRole("button", { name: "Load earlier messages" });
+  await expect(earlier).toBeEnabled();
+  await earlier.focus();
+  await earlier.press("Enter");
+  await expect(page.getByText("Archived supplier check 60", { exact: true })).toHaveCount(1);
+  await expect(earlier).toBeFocused();
+  for (let pages = 0; pages < 8 && await earlier.count(); pages++) {
+    await earlier.click();
+    await expect(page.getByRole("button", { name: "Loading earlier messages" })).toHaveCount(0);
+  }
+  await expect(oldest).toHaveCount(1);
+  await expect(answer).toHaveCount(1);
+  await expect(earlier).toHaveCount(0);
+  expect((await reads()).some(entry => entry.descending && entry.after)).toBe(true);
+  await capture(page, "paged-supplier-history", testInfo);
 });
