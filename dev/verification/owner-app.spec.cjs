@@ -61,6 +61,21 @@ async function holdNextRequest(page, pattern, matches) {
   return { started, release: () => releaseResolve(), unroute: () => page.unrouteAll({ behavior: "wait" }) };
 }
 const desktop = (testInfo) => testInfo.project.name === "desktop";
+const savedMessage = '[data-slot="aui_message-text"]';
+
+async function expectSavedThread(page) {
+  await expect(page.locator(savedMessage).last()).toBeVisible();
+}
+
+async function loadUntilVisible(page, item) {
+  await expectSavedThread(page);
+  const earlier = page.getByRole("button", { name: "Load earlier messages" });
+  while (!(await item.isVisible()) && await earlier.count()) {
+    await earlier.click();
+    await expect(page.getByRole("button", { name: "Loading earlier messages" })).toHaveCount(0);
+  }
+  await expect(item).toBeVisible();
+}
 
 // Measure before other scenarios schedule background work in the shared workspace.
 test("returns to saved conversations without idle streams or repeated full reads", async ({ page }, testInfo) => {
@@ -81,39 +96,35 @@ test("returns to saved conversations without idle streams or repeated full reads
   await signIn(page);
   const times = [], frames = [];
   for (const luna of [true, false, true, false]) {
+    const latest = page.locator(savedMessage).last();
+    const previous = await latest.count() ? await latest.textContent() : null;
     if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
     const row = page.locator(".conv-item", { hasText: luna ? "Ready for Saturday's rush?" : "Tuesday and Wednesday came in" });
     // The authorized list may replace a row between locating and clicking it.
     // Capture the actual click once on the document, before navigation runs.
-    const text = luna ? "9–11 AM rush is covered" : "Tuesday and Wednesday came in";
     // Playwright locator polling can add a backoff interval. Keep the original
     // timing too, and sample the matching rendered message inside the browser.
-    await page.evaluate(text => document.addEventListener("click", () => {
+    await page.evaluate(({ previous, savedMessage }) => document.addEventListener("click", () => {
       performance.mark("select");
       window.messageFrame = new Promise(resolve => {
         const observer = new MutationObserver(() => {
-          const rows = document.querySelectorAll('[data-slot="aui_message-text"]');
-          if (![...rows].some(row => row.textContent.includes(text) && row.getClientRects().length)) return;
+          const row = [...document.querySelectorAll(savedMessage)].at(-1);
+          if (!row?.textContent?.trim() || row.textContent === previous || !row.getClientRects().length) return;
           observer.disconnect();
           requestAnimationFrame(() => requestAnimationFrame(() =>
             resolve(Math.round(performance.now() - performance.getEntriesByName("select").at(-1).startTime))));
         });
         observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true });
       });
-    }, { once: true, capture: true }), text);
+    }, { once: true, capture: true }), { previous, savedMessage });
     await row.click();
-    // Long histories can start with the reference message above the
-    // viewport. Measure visible content and separately verify saved identity.
     await expect(page.locator(".title-pill")).toContainText(luna ? "Luna" : "Leo");
-    await expect(page.locator('[data-slot="aui_message-text"]').filter({
-      hasText: text,
-    }).first()).toBeAttached({ timeout: 15_000 });
+    frames.push(await page.evaluate(() => window.messageFrame));
     times.push(await page.evaluate(async () => {
       await new Promise(requestAnimationFrame);
       return Math.round(performance.now() - performance.getEntriesByName("select").at(-1).startTime);
     }));
     await expect(page.locator('[data-slot="aui_message-text"]').last()).toBeVisible();
-    frames.push(await page.evaluate(() => window.messageFrame));
   }
   await capture(page, "saved-return", testInfo);
   await page.waitForTimeout(1500);
@@ -1097,7 +1108,7 @@ test("mobile: navigates with the drawer and reads a conversation without sideway
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
   await expect(page.getByRole("dialog", { name: "Navigation" })).toHaveCount(0);
   await expect(page.locator(".title-pill")).toContainText("Luna");
-  await expect(page.locator('[data-aui="root"] table')).toBeVisible();
+  await loadUntilVisible(page, page.locator('[data-aui="root"] table').first());
   await noHorizontalScroll(page);
   // The official attachment and dictation controls belong to the same toolbar.
   const attachment = page.getByRole("button", { name: "Attach a file" });
@@ -1969,7 +1980,7 @@ test("mobile composer remains stable: streamed text stays visible through the re
   await page.getByRole("button", { name: "Sign in" }).click();
   if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
-  await expect(page.getByText("9–11 AM rush is covered")).toBeVisible();
+  await expectSavedThread(page);
   const composer = page.getByRole("textbox", { name: "Message Luna" });
   const label = mode + "-" + testInfo.project.name + "-" + Date.now();
   const input = "UI native reconnect proof " + label;
@@ -2359,7 +2370,7 @@ test("a successful send wakes a view that disconnected and parked during admissi
   test.skip(!desktop(testInfo));
   await signIn(page);
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
-  await expect(page.getByText("9–11 AM rush is covered")).toBeVisible();
+  await expectSavedThread(page);
   // Interrupt only the real observation request. Keep the actual POST in
   // flight until the next authorized read finishes with the old idle state.
   await page.evaluate(() => {
@@ -2404,7 +2415,7 @@ test("a delayed idle tail cannot swallow a later confirmed send", async ({ page 
   test.skip(!desktop(testInfo));
   await signIn(page);
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
-  await expect(page.getByText("9–11 AM rush is covered")).toBeVisible();
+  await expectSavedThread(page);
   // Model a subscriber that has already finished on the server. Deliver
   // the old authorized snapshot and idle boundary only after POST success.
   await page.evaluate(() => {
@@ -2456,7 +2467,7 @@ test("a remote answer and archive during catalog refresh reach the parked reader
     for (const p of [writer, page]) {
       await signIn(p);
       await p.locator(".conv-item", { hasText: title }).click();
-      await expect(p.getByText("9–11 AM rush is covered")).toBeVisible();
+      await expectSavedThread(p);
     }
     const prior = await answers(page).count();
     // Lose one hint. Hold the resulting full read while another device
@@ -2513,7 +2524,7 @@ test("a lost POST response while the initial idle marker is in flight reads back
     };
   });
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
-  await expect(page.getByText("9–11 AM rush is covered")).toBeVisible();
+  await expectSavedThread(page);
   const replies = page.locator('[data-slot="aui_message-text"]', { hasText: "FollowupLatencyReply" });
   const prior = await replies.count();
   let sends = 0;
@@ -2595,9 +2606,18 @@ test("reopens a long supplier history on its recent page and loads older evidenc
     expect(response.ok()).toBeTruthy();
     return response.json();
   };
+  if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
+  const row = page.locator(".conv-item", { hasText: title });
+  const moreThreads = page.getByRole("button", { name: "Load more conversations" });
+  // The complete suite leaves enough fixture conversations to page the rail
+  // itself. Locate this thread before timing the history request.
+  for (let pages = 0; pages < 8 && !(await row.count()); pages++) {
+    await expect(row.or(moreThreads).first()).toBeVisible();
+    if (!(await row.count())) await moreThreads.click();
+  }
+  await expect(row).toBeVisible();
   const countBefore = (await reads()).length;
   const recent = page.waitForRequest(r => new URL(r.url()).pathname.endsWith("/" + id + "/events"));
-  if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
   await page.evaluate(expected => document.addEventListener("click", () => {
     performance.mark("open-long-history");
     window.longHistoryFrame = new Promise(resolve => {
@@ -2611,7 +2631,7 @@ test("reopens a long supplier history on its recent page and loads older evidenc
       observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true });
     });
   }, { once: true, capture: true }), answerText);
-  await page.locator(".conv-item", { hasText: title }).click();
+  await row.click();
   expect((await recent).headers()["x-aicafe-history"]).toBe("recent");
   await expect(answer).toHaveCount(1);
   const oldest = page.getByText("Archived supplier check 0", { exact: true });

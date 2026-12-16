@@ -22594,7 +22594,7 @@
         },
         {
           "path": "dev/verification/owner-app.spec.cjs",
-          "observation": "Measures open requests and full catalog reads across returns, local send feedback and interruption recovery. Verifies the native older-message control, multi-page restoration and saved business content on desktop and mobile."
+          "observation": "Measures open requests and full catalog reads across returns, local send feedback and interruption recovery. Verifies the native older-message control, multi-page restoration and saved business content on desktop and mobile. Full-matrix fixtures now exercise archived tables via older-message pagination and locate later-created conversations via native rail pagination."
         },
         {
           "path": "src/ai/managed-agents.ts",
@@ -22609,7 +22609,7 @@
         {
           "id": "architecture-proposal:docs/chat-delivery-147.md",
           "before": null,
-          "after": "e544fc35ccd15dda08a4e186043b71b06979029bb0223a3ecac0e90f6415d4a4"
+          "after": "c22a207978f598fb5a1bec16c2217d42d0899678b66bcb6e9e4e5d0b195456e6"
         },
         {
           "id": "artifact:app/owner-app.tsx",
@@ -22634,12 +22634,12 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "769866f19f9e67230aefa09ec1f5f96179d685dcbc47eb781188f94207e261b6",
-          "after": "f9c2bff4bfaf704eb7190caa11c4eb74d9a3312534410bab32f76c57e12cbce4"
+          "after": "67c926431860752d50db3335c79d308c7af6ccecbc8fec21013200f57dcc383e"
         },
         {
           "id": "artifact:docs/chat-delivery-147.md",
           "before": null,
-          "after": "e544fc35ccd15dda08a4e186043b71b06979029bb0223a3ecac0e90f6415d4a4"
+          "after": "c22a207978f598fb5a1bec16c2217d42d0899678b66bcb6e9e4e5d0b195456e6"
         },
         {
           "id": "artifact:src/ai/managed-agents.ts",
