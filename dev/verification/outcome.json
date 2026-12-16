@@ -3,7 +3,7 @@
   "base": "77f494528a87cd676b77f243a2b5b3919059169e",
   "prior": "097abd9b920ef34cc11d6b7ee99f5aa7db776b40",
   "reason": "The original refresh kept independent employee work visible even without an owner send. An idle workspace still needs a way to discover changes.",
-  "failure": "The desktop fixture kept an idle stream open and made 14 further full catalog reads over 245 seconds. A follow-up also resolved its session before native admission resolved it again.",
+  "failure": "The desktop fixture kept an idle stream open and made 14 further full catalog reads over 245 seconds. A follow-up resolved its session twice, and reopening serialized independent reads for saved reports and coworker replies.",
   "preserve": "Keep native ownership, final grant checks, per-call actions, explicit retries with original receipts, background work and continuous observation for legacy consumers.",
   "retirement": "Replace unconditional visible workspace reloads with authorized index comparisons and reconcile gaps. End settled chat tails explicitly. Keep saved snapshots for uncertain continuity.",
   "measure": "Measure navigation to rendered saved text across desktop and mobile. Count full reads, probes, open streams and sends in the owner fixture. Record first visible messages and local feedback separately from server admission and answer execution. Compare live workloads only after release.",
@@ -35,8 +35,8 @@
       "positive": "src/application/conversations.test.ts::preserves native child relationships and only the receipt-authorized coworker transcript"
     },
     "existing-records": {
-      "expected": "Older records with uncertain coverage still request saved history. Confirmed catalog actions avoid duplicate reads.",
-      "negative": "src/presentation/workspace-data.test.ts::reads saved history when the catalog could not bound a conversation's open requests",
+      "expected": "Recover saved reports without waiting for the final item page to start reading artifacts. Confirmed catalog actions avoid duplicate history reads.",
+      "negative": "src/application/conversations.test.ts::starts hosted artifact recovery before the final saved item page arrives",
       "positive": "src/presentation/workspace-data.test.ts::uses native catalog actions without rereading history at the same timestamp and defers to an attached stream"
     },
     "routines": {

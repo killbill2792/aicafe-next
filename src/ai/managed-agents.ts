@@ -591,8 +591,8 @@ export class ManagedAgents {
     return this.api.sessions.items.list(sessionId, { order, limit: 100, ...(after ? { after } : {}) }, { signal });
   }
 
-  turns(sessionId: string, order?: "asc" | "desc") {
-    return this.api.sessions.turns.list(sessionId, order ? { order } : undefined);
+  turns(sessionId: string, order?: "asc" | "desc", signal?: AbortSignal) {
+    return this.api.sessions.turns.list(sessionId, order ? { order } : undefined, { signal });
   }
 
   turnItems(sessionId: string, turnId: string) {

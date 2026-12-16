@@ -348,17 +348,21 @@ it("preserves native child relationships and only the receipt-authorized coworke
   const peerCall = (id: string) => ({ type: "mcp_call", id, turn_id: "root", status: "completed",
     server_label: "aicafe", name: "ask_coworker", output: { structuredContent: { sessionId: id } } });
   const readPeerSession = vi.fn(async (id: string) => id === "authorized" ? { id } : undefined);
+  const turnsReady = Promise.withResolvers<void>();
+  const peerCheckedDuringTurnRead = vi.fn();
   const workforce = {
     readPeerSession,
     agents: {
       session: async () => ({ status: "idle", environment: { type: "none" } }),
       async *turns() {
+        await turnsReady.promise;
         yield { id: "child", subagent_id: "agent-2", status: "completed" };
         yield { id: "root", subagent_id: null, status: "completed" };
       },
       async *items(id: string) {
         if (id !== "parent") {
           expect(id).toBe("authorized");
+          peerCheckedDuringTurnRead();
           yield peerMessage;
           return;
         }
@@ -371,7 +375,14 @@ it("preserves native child relationships and only the receipt-authorized coworke
     },
   } as unknown as Parameters<typeof conversationHistory>[0];
   const scope = { readPeer: readPeerSession } as unknown as NonNullable<Parameters<typeof conversationHistory>[3]>;
-  const { items, subagentTurns } = await conversationHistory(workforce, "parent", undefined, scope);
+  const read = conversationHistory(workforce, "parent", undefined, scope);
+  try {
+    await expect.poll(() => peerCheckedDuringTurnRead.mock.calls.length, { timeout: 500 }).toBe(1);
+  } finally {
+    turnsReady.resolve();
+    await read;
+  }
+  const { items, subagentTurns } = await read;
   expect(subagentTurns).toEqual({child:"agent-2"});
   expect(items).toMatchObject([
     { id: "wait", recipient_agent_ids:["agent-2"] },
@@ -731,16 +742,26 @@ it("reuses only settled empty owner readings, with scoped encryption and fresh a
 });
 
 
-it("overlaps independent turn and artifact reads after loading the saved items", async () => {
+it("starts hosted artifact recovery before the final saved item page arrives", async () => {
   const order: string[] = [];
+  const itemsReady = Promise.withResolvers<void>();
+  const { signal } = new AbortController();
   const workforce = { agents: {
     session: async () => ({ status: "idle", environment: { type: "openai_hosted" } }),
-    async *items() { order.push("items"); },
-    async *artifacts() { order.push("files"); await Promise.resolve(); order.push("end"); },
-    async *turns() { order.push("turns"); yield { id: "root", status: "completed" }; },
+    async *items() { order.push("items"); await itemsReady.promise; order.push("last item page"); },
+    async *artifacts() { order.push("files"); yield { id: "file", turn_id: "root", path: "/workspace/report.csv", size_bytes: 10 }; },
+    async *turns(_id: string, _order: unknown, turnSignal: AbortSignal) {
+      expect(turnSignal).toBe(signal);
+      order.push("turns");
+      yield { id: "root", status: "completed" };
+    },
   } } as unknown as Workforce;
-  const history = await conversationHistory(workforce, "s");
-  expect(order).toEqual(["items", "files", "turns", "end"]);
+  const read = conversationHistory(workforce, "s", signal);
+  await Promise.resolve();
+  itemsReady.resolve();
+  const history = await read;
+  expect(order).toEqual(["items", "files", "last item page", "turns"]);
+  expect(history.artifacts).toMatchObject([{ id: "file", name: "report.csv", size: 10 }]);
   expect(history.latestTurn?.id).toBe("root");
 });
 

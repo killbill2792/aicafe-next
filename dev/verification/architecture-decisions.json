@@ -22551,7 +22551,7 @@
       "title": "End settled view streams and check the authorized session index before loading owner evidence",
       "owner": "application",
       "disposition": "material",
-      "necessity": "Selection spent a median 98 ms before even requesting saved content. Start that same request on navigation and claim it once. The selected view kept an idle native subscription. Four minutes produced 14 extra full catalog GETs. Sending before subscribing lost initial native coverage in all three recovery fixtures.",
+      "necessity": "Selection spent a median 98 ms before even requesting saved content. Start that same request on navigation and claim it once. The selected view kept an idle native subscription. Four minutes produced 14 extra full catalog GETs. Sending before subscribing lost initial native coverage in all three recovery fixtures. Hosted artifacts and authorized coworker history also sat behind unrelated native reads. Overlap the independent requests in the shared saved projection and propagate cancellation to the SDK turn iterator.",
       "ownership": "Managed Sessions owns execution, saved records and native IDs. Application checks owner and employee revisions and exposes only an opaque activity hint on its existing catalog. Assistant UI owns the composer and presentation. A routing hint cannot confer authority.",
       "replacementImpact": "Existing consumers retain continuous events. Selected browser adapters opt into explicit subscription, idle and renewal signals and reconcile from saved state. No other runtime, durable state, database grant or execution owner is introduced.",
       "authorization": "Owner request to implement PR #147 across chat delivery and recovery, within the existing native session and authorization boundaries. Production configuration changes and deployment excluded.",
@@ -22570,7 +22570,7 @@
         {
           "name": "OpenAI Managed Sessions events",
           "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/events",
-          "result": "Reuse live events before saved reads and dispatch. Native deltas cannot be replayed reliably. Preserve full saved recovery."
+          "result": "Use native subscription, cursor-paged saved reads and SDK request cancellation. Parallelize independent native lookups within the same authorized snapshot. Native cursors cannot establish an unchanged earlier prefix."
         },
         {
           "name": "Supabase private Broadcast",
@@ -22590,18 +22590,22 @@
         },
         {
           "path": "src/application/conversations.test.ts",
-          "observation": "Verifies idle and legacy lifetimes, receipt routing, grant mismatch rejection and checks without question settlement."
+          "observation": "Verifies idle and legacy lifetimes, receipt routing, grant mismatch rejection and authority-preserving overlap for saved reports and coworker replies."
         },
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Measures open requests and full catalog reads across returns, local send feedback and interruption recovery."
+        },
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "The existing native turn-list adapter accepts the caller abort signal. OpenAI Node 7.71.0 forwards that option to the paginated request."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:docs/chat-delivery-147.md",
           "before": null,
-          "after": "840236289c29e4b185596cf1c2679a52dee21e2af74e30670ef4a1463dcd9a01"
+          "after": "9f24e535736f108a0376bb8c66e5dbc0008818c315f1220354375bff8aa47266"
         },
         {
           "id": "artifact:app/owner-app.tsx",
@@ -22621,7 +22625,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "aa193e75b3ebe5db48ee9a39387b88e34bc5dbbdfe0dc23897a09c08ddd7bd97",
-          "after": "220e892280e27eb92d020e0bab5cb8883b40bb58846a9bb99941e6e42871df85"
+          "after": "53814b5a8e61905761e19f90df2be39e7b8767ae3be26a1c49638adafdf0e099"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
@@ -22631,7 +22635,12 @@
         {
           "id": "artifact:docs/chat-delivery-147.md",
           "before": null,
-          "after": "840236289c29e4b185596cf1c2679a52dee21e2af74e30670ef4a1463dcd9a01"
+          "after": "9f24e535736f108a0376bb8c66e5dbc0008818c315f1220354375bff8aa47266"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "bff46fe2c8c223a7e3595611ca032b2cd2437e2e8f2a0c2955a5942c63baa2a9",
+          "after": "d6cf37d34e0003f5ebf15016a02dbfb02e97c15930eb0b834e4d8227a16f5a73"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
@@ -22641,12 +22650,12 @@
         {
           "id": "artifact:src/application/conversations.test.ts",
           "before": "82c19fc7f3c7bf279926625d983799e80769edbeecd67c4b85f9b3163b8bfb03",
-          "after": "66c8a502e064933a4b014cf650d6438ba3e3832f89b9b492b878d21078a4469f"
+          "after": "92f3bad672616e2dc0dc94e521070cf80cb3708b03ea68dc102f6771b883ccd5"
         },
         {
           "id": "artifact:src/application/conversations.ts",
           "before": "415c2bae78a2abe7fdb2d0d89662a22e700825efbde4063ddbdbcd0a324f2171",
-          "after": "7a477b5513833bbdd31ce095adbe40362bc61554f728986e4ef450c812dadb0f"
+          "after": "2da5706d485237ed4f675e298e06a3144419f2b76a8452ffa5a88e8c02d0b666"
         },
         {
           "id": "artifact:src/application/workforce.ts",
@@ -22687,6 +22696,11 @@
           "id": "native-capability-candidate:src/presentation/managed-conversation-adapter.ts",
           "before": "d1a07c3ec2dd33a61dd88eb4e65b570a474148241bef12d915df1a5f4fa8378a",
           "after": "2333763eab2dfac506034921cb141099fd80bb7de5ca53262fc1e66b828eef41"
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "eb7cd7f34f3518b9323cd705b0acc614bdabbb1bf2efa8924afb02e209d2519b",
+          "after": "4de089bfc62fcc086cddb2cd4ba190419fcffd643f6f6ca3c57b3108c72d472e"
         },
         {
           "id": "public-interface:src/application/conversation-contract.ts",

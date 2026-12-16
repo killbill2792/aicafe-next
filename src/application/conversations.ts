@@ -306,8 +306,19 @@ export async function conversationHistory(
   const saved = (async () => { const all = []; for await (const item of workforce.agents.items(id, signal)) all.push(item); return all; })();
   saved.catch(() => undefined);
   const session = await workforce.agents.session(id, signal);
+  // Published artifacts depend on the session's environment, independent of
+  // its paginated items. Publish them only with the authorized snapshot.
+  const artifacts = (async () => {
+    const files: ConversationArtifact[] = [];
+    if (session.environment.type === "openai_hosted") {
+      for await (const file of workforce.agents.artifacts(id, signal)) {
+        files.push({ id: file.id, turnId: file.turn_id, name: file.path.split("/").at(-1) || file.id, size: file.size_bytes, ...(Number.isFinite(file.created_at) ? { createdAt:file.created_at } : {}) });
+      }
+    }
+    return files;
+  })();
+  artifacts.catch(() => undefined);
   const messages: ConversationItem[] = [];
-  const files: ConversationArtifact[] = [];
   const results = new Map<string, { output: unknown; failed: boolean; turn: string }>();
   let index = 0;
   for (const item of await saved) {
@@ -335,20 +346,39 @@ export async function conversationHistory(
   const agentsByTurn = new Map<string, string | null>();
   // Once the saved item boundary is known, read the
   // remaining independent parts together inside the same authorization fence.
-  const [items, mcpApps] = await Promise.all([
-    scope?.colleagueReceipts ? projectColleagueMessages(messages, scope.colleagueReceipts) : messages,
+  const [items, mcpApps, files] = await Promise.all([
+    (async () => {
+      if (!scope) return messages;
+      const items = scope.colleagueReceipts ? await projectColleagueMessages(messages, scope.colleagueReceipts) : messages;
+      const peers = new Map<string, ConversationMessage[]>();
+      for (const item of items) {
+        if (item.type !== "mcp_call" || item.server_label !== "aicafe" || item.status !== "completed" || item.failed) continue;
+        const peerId = item.name === "ask_coworker" ? object(item.output)?.sessionId
+          : item.name === "coworker_result" ? item.arguments?.sessionId : undefined;
+        if (typeof peerId !== "string") continue;
+        let peerMessages = peers.get(peerId);
+        if (!peerMessages) {
+          peerMessages = [];
+          const peer = await scope.readPeer(peerId, signal);
+          if (peer) {
+            for await (const native of workforce.agents.items(peer.id, signal)) {
+              if (native.type !== "message") continue;
+              const message = visibleItem(native, peerMessages.length);
+              if (message?.type === "message") peerMessages.push(message);
+            }
+          }
+          peers.set(peerId, peerMessages);
+        }
+        if (peerMessages.length) item.messages = peerMessages;
+      }
+      return items;
+    })(),
     scope?.mcpApps && session.agent?.tools?.some(tool => tool.type === "mcp" && tool.server_label === "aicafe")
       && messages.some(item => item.type === "mcp_call" && item.server_label === "aicafe" && item.status === "completed" && !item.failed)
       ? scope.mcpApps(session) : undefined,
+    artifacts,
     (async () => {
-      if (session.environment.type === "openai_hosted") {
-        for await (const file of workforce.agents.artifacts(id, signal)) {
-          files.push({ id: file.id, turnId: file.turn_id, name: file.path.split("/").at(-1) || file.id, size: file.size_bytes, ...(Number.isFinite(file.created_at) ? { createdAt:file.created_at } : {}) });
-        }
-      }
-    })(),
-    (async () => {
-      for await (const turn of workforce.agents.turns(id)) {
+      for await (const turn of workforce.agents.turns(id, undefined, signal)) {
         agentsByTurn.set(turn.id, turn.subagent_id ?? null);
         if (!turn.subagent_id && !latestTurn) latestTurn = nativeTurn(turn);
         if (latestTurn && !delegations.length) break;
@@ -358,29 +388,6 @@ export async function conversationHistory(
   // Keep the provider's items and relationships intact. The native UI
   // converter consumes the same shape during streaming and saved history.
   const subagentTurns = Object.fromEntries([...agentsByTurn].filter((entry): entry is [string, string] => entry[1] !== null));
-  if (scope) {
-    const peers = new Map<string, ConversationMessage[]>();
-    for (const item of items) {
-      if (item.type !== "mcp_call" || item.server_label !== "aicafe" || item.status !== "completed" || item.failed) continue;
-      const peerId = item.name === "ask_coworker" ? object(item.output)?.sessionId
-        : item.name === "coworker_result" ? item.arguments?.sessionId : undefined;
-      if (typeof peerId !== "string") continue;
-      let messages = peers.get(peerId);
-      if (!messages) {
-        messages = [];
-        const peer = await scope.readPeer(peerId, signal);
-        if (peer) {
-          for await (const native of workforce.agents.items(peer.id, signal)) {
-            if (native.type !== "message") continue;
-            const message = visibleItem(native, messages.length);
-            if (message?.type === "message") messages.push(message);
-          }
-        }
-        peers.set(peerId, messages);
-      }
-      if (messages.length) item.messages = messages;
-    }
-  }
   // Session and turn reads can settle at different times. An idle session
   // snapshot can still contain an active root turn.
   const unavailable = session.status === "failed" || session.status === "budget_reached";
