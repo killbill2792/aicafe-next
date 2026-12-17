@@ -2352,6 +2352,49 @@ export class Workforce {
     await this.agents.prepareNativeNotes(storeId, signal);
   }
 
+  /** Reuse chat's scope and working context. The clock and the employee
+   * version are checked inside the same transaction as each knowledge effect. */
+  async meetingEmployee(owner: Owner, id: string, call: string, text: string, signal: AbortSignal, thread?: string) {
+    const admitted = await this.employeeAuthority(owner, id, true);
+    const { employee } = admitted;
+    const verify = async (connection: WorkforceConnection) => {
+      signal.throwIfAborted();
+      await this.checkEmployeeAuthority(connection, owner, admitted, true);
+      if (!(await this.store.meetingClock(connection, owner, "check", call)).lease_ms)
+        throw new AccessError(410, "This meeting has ended.");
+      signal.throwIfAborted();
+    };
+    const deliver: EvidenceDelivery = send => this.transaction(async connection => {
+      await verify(connection);
+      return send();
+    });
+    const context = async (input?: string) => {
+      const receipt = this.nativeLearning && await this.transaction(async connection => {
+        await verify(connection);
+        return this.confirmedLearningStore(employee, "private", "memory", connection);
+      });
+      const memory = receipt ? this.agents.verifyLearningStore("memory", receipt.id, receipt.metadata) : undefined;
+      return this.loadWorkingContext(employee, memory, verify, input);
+    };
+    const recent = thread && this.readConversation(owner, thread, async (session, current) => {
+      if (current.id !== employee.id || session.metadata.kind !== "conversation") throw missing();
+      // A pending approval or unfinished native task belongs to the original thread.
+      if (session.status !== "idle" || session.required_actions?.length) return null;
+      const page = await this.agents.items(session.id, signal, "desc");
+      return page.data.reverse().flatMap(item => {
+        if (item.type !== "message" || item.status !== "completed" || item.phase === "commentary") return [];
+        const value = item.content.map(part => part.type === "input_text" || part.type === "output_text" ? part.text : "").join("");
+        if (item.role === "user" && value.startsWith(colleaguePrefix)) return [];
+        return value ? [{ role: item.role, text: value }] : [];
+      });
+    }, signal);
+    const [tools, snapshot, history] = await Promise.all([
+      this.tools(this.token(employee.id), undefined, { verify, context }), context(text), recent || [],
+    ]);
+    if (!tools) throw missing();
+    return { tools, deliver, history, instructions: [this.responsibility(employee), snapshot].join("\n\n") };
+  }
+
   async nativeLessons(owner: Owner, id: string) {
     return this.withEmployeeEvidence(owner, id, async employee => {
       const result = [];
@@ -3702,7 +3745,9 @@ export class Workforce {
       throw missing();
   }
 
-  async tools(bearer: string, presentationBinding?: string | null): Promise<EmployeeTools | null> {
+  async tools(bearer: string, presentationBinding?: string | null, meeting?: {
+    verify: (connection: WorkforceConnection) => Promise<void>; context: () => Promise<string>;
+  }): Promise<EmployeeTools | null> {
     const id = bearer.split(".")[0];
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
     const digest = this.digest(bearer);
@@ -3728,7 +3773,11 @@ export class Workforce {
     };
     const current = async (connection?: WorkforceConnection) => check(await this.store.grant(id, digest, connection));
     const withCurrent = <T>(run: (employee: Employee, connection: WorkforceConnection) => Promise<T>) =>
-      this.store.withGrant(id, digest, (employee, connection) => run(check(employee), connection));
+      this.store.withGrant(id, digest, async (employee, connection) => {
+        const active = check(employee);
+        if (meeting) await meeting.verify(connection);
+        return run(active, connection);
+      });
     const toast = this.liveToast;
     const boundSession = presentation ? async () => {
         const request = { ...presentation!, businessId: admitted.business_id };
@@ -3814,7 +3863,8 @@ export class Workforce {
       profile: async (refreshContext = false) => {
         const employee = await current();
         let snapshot: string | undefined;
-        if (refreshContext) {
+        if (refreshContext && meeting) snapshot = await meeting.context();
+        else if (refreshContext) {
           if (!boundSession) throw new ToolFailure("Refreshing working context requires an authorized session.");
           const session = await boundSession();
           const receipt = await withCurrent((active,c) => this.confirmedLearningStore(active,"private","memory",c));

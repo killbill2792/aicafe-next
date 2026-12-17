@@ -93,6 +93,12 @@ export class ManagedAgents {
     this.api = client.beta.agents;
   }
 
+  /** Advertise the configured durable functions for a handoff. Only the
+   * managed conversation may execute them or accept an owner's approval. */
+  conversationFunctions() {
+    return this.sessionOptions.sessionFunctions?.({ kind: "conversation" }) ?? [];
+  }
+
   private tools(): PersistedAgentToolParam[] {
     const tools: PersistedAgentToolParam[] = [{
       type: "mcp",

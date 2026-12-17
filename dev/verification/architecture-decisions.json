@@ -20783,11 +20783,16 @@
           "name": "LiveKit preemptive generation and NVIDIA speculative speech",
           "reference": "https://docs.livekit.io/agents/multimodality/audio/#preemptive-speech-generation",
           "result": "Rechecked 2026-12-17. Overlap cancellable preparation. The .wave stream lacks Riva stability and the employee session owns durable effects. Do not duplicate employee execution."
+        },
+        {
+          "name": "OpenAI 7.77.0 Realtime text sessions and native function calling",
+          "reference": "https://developers.openai.com/api/docs/guides/realtime-conversations/",
+          "result": "Checked 2026-12-17. Managed Agents rejected Mini. Realtime text and tool callbacks passed a live fixture. Realtime cannot import its answers as managed history. Native remote MCP defer_loading does not apply to in-process function definitions or enforce our lease."
         }
       ],
-      "ownership": "Application checks existing owner and employee authority. Presentation owns temporary audio, response correlation and microphone lifetime. Managed Agents alone own learning, business actions and approvals.",
-      "replacementImpact": "Retire per-employee reference sockets, repeated chat reads and the single abort signal that dropped pending replies. Preserve native input order and receipt matching, complete the current phrase before quoting it, and close all delivery on End. No additional server, SDK or persistent state. Replace the additional history wait with chat admission and the live echo. Bound held speech, retire indefinite fragment carry and reuse only revalidated employee notes.",
-      "authorization": "PR 121 and owner implementation direction on 2026-12-14 authorize local Silero, streamed delivery and automatic spoken context. All authorized owners are eligible. No production deployment or use of catalog trial with real data. Owner requested live retesting and overlapping work with dictation on PR 121, 2026-12-17.",
+      "ownership": "Application binds the same employee authority, owner and lease. Integration exposes the existing granted MCP tools. Realtime owns ephemeral text generation. Managed Agents own private memory writes, ongoing work, approvals and chat. Presentation owns temporary captions, microphone and playback.",
+      "replacementImpact": "Retire per-employee reference sockets, repeated chat reads and the single abort signal that dropped pending replies. Preserve native input order and receipt matching, complete the current phrase before quoting it, and close all delivery on End. No additional server, SDK or persistent state. Replace the additional history wait with chat admission and the live echo. Bound held speech, retire indefinite fragment carry and reuse only revalidated employee notes. Direct Mini answers replace automatic managed chat submission for every utterance. Only durable requests cross to chat. Keep the existing knowledge authority and original transcript for handoff.",
+      "authorization": "PR 121 and owner implementation direction on 2026-12-14 authorize local Silero, streamed delivery and automatic spoken context. All authorized owners are eligible. No production deployment or use of catalog trial with real data. Owner requested live retesting and overlapping work with dictation on PR 121, 2026-12-17. Owner explicitly authorized the meeting-only Realtime Mini connector following the paired comparison on 2026-12-17.",
       "evidence": [
         {
           "path": "src/business/business-records.test.ts",
@@ -20828,18 +20833,26 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "PostgreSQL exercises private store preparation, foreign owner denial and no new sessions."
+        },
+        {
+          "path": "src/ai/realtime-meeting.test.ts",
+          "observation": "SDK event regressions cover speculative reads, exact provider schemas, handoff without generated commands, and cancellation."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Granted shared records are visible across modalities. End prevents a late revision and result release."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:ARCHITECTURE.md",
           "before": "2b31ebe85d00fbe240aef9dc6bf55aabfe0e840c356a735e7dd3c93a6dd4a85e",
-          "after": "04b43b206bb800fb4555a64d6e9736e8758fad23c3930fc1553d89706b3627d8"
+          "after": "0d8b8263dda8115f78d1af611cfa1927e30d05fa459cf60445a86a4cf8a6ebff"
         },
         {
           "id": "architecture-proposal:docs/native-team-meeting-plan.md",
           "before": null,
-          "after": "1500e37329d78bb4f612e6c514df7daad133a830f310917f3f2c245651630a9e"
+          "after": "2243671c75cc1f909f4fa9e86376c60ed87fc2eefbfce7889d58283df5c37418"
         },
         {
           "id": "artifact:.gitignore",
@@ -20849,7 +20862,7 @@
         {
           "id": "artifact:ARCHITECTURE.md",
           "before": "2b31ebe85d00fbe240aef9dc6bf55aabfe0e840c356a735e7dd3c93a6dd4a85e",
-          "after": "04b43b206bb800fb4555a64d6e9736e8758fad23c3930fc1553d89706b3627d8"
+          "after": "0d8b8263dda8115f78d1af611cfa1927e30d05fa459cf60445a86a4cf8a6ebff"
         },
         {
           "id": "artifact:app/api/workspace/meeting/route.ts",
@@ -20858,8 +20871,8 @@
         },
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
-          "before": "3c2e9e8f4e1b3d046c862824bdbd3d27efac56766d69e59736ac2fafb03c117f",
-          "after": "fbef524917a9418d9d2fdb31a26dff0cdc38ddf8b206cd9187c3d12a6d75f794"
+          "before": "9bf1d1494c8bd687b85e720261078d8a476b6eb10722bb4ecba90f556f119ad1",
+          "after": "8086c881c0cbe89496e2b7b4a377e3b899c5162dcb8ab66709a129952d9c9683"
         },
         {
           "id": "artifact:dev/verification/app-fixture-script.cjs",
@@ -20878,8 +20891,8 @@
         },
         {
           "id": "artifact:dev/verification/feature-map.json",
-          "before": "19e264cc744d5c4461fe8ada98fab920fd7895ddda1f9f4f78276b38f2e54bad",
-          "after": "13655a1a13afe9ee9197bb3f064bce4aa7c70965c996f1e6bc36c0b8787a2af4"
+          "before": "e5cd08ff716b8f4338987852a3a22de506353ad1700e275c6cc42b99ddd09938",
+          "after": "a7b3bb42578f551bdbfd4834ada0265aa720da1ed86d514179ef2bc77028d3ba"
         },
         {
           "id": "artifact:dev/verification/meeting-stop.mp3",
@@ -20888,18 +20901,18 @@
         },
         {
           "id": "artifact:dev/verification/outcome.json",
-          "before": "e1b325b85b61659e7958ce25dcfe83f1f1dbd10be433bb412fd49f8e0c840e2a",
-          "after": "4dfcb13e71aa04b2f6ef9a65530d053e7a354bb8650d045dc776ce1e8e2e97d0"
+          "before": "70685ec2860550abe68a75a7f593d1b64e969f877c0341ad378b76b9783295f1",
+          "after": "e5a6ac098ee87b52c0c3fe042e6ffaabfdfe2be398f55eee80fb2f885759f0e2"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
-          "before": "d483f7891c4af2715eeec150565d286cdaa06c10700908dede3cface80b4985f",
-          "after": "874db754b7255a82a7dbdb9df2233a22afcd0ed0567b51374da60c149a6407f0"
+          "before": "70af711e6f80569e9f85687fe883c48d121c668b4e570b16fb6033d8517d4bc0",
+          "after": "75cb513095e1b55b75418e6d56092e0c10b2c52c7c99286a9c3e19cc6255a71f"
         },
         {
           "id": "artifact:docs/native-team-meeting-plan.md",
           "before": null,
-          "after": "1500e37329d78bb4f612e6c514df7daad133a830f310917f3f2c245651630a9e"
+          "after": "2243671c75cc1f909f4fa9e86376c60ed87fc2eefbfce7889d58283df5c37418"
         },
         {
           "id": "artifact:next.config.ts",
@@ -20934,57 +20947,77 @@
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": "8c0ed0a3f044475f908d91481d08b46c690c8f5e61740686ed1889fa1b872041",
-          "after": "613937143f9144dd960963fed9944c1fc20c311b2ee35a742d8c6c95cbf89bf4"
+          "after": "d84b628b8a73565fdedfe8c89fd77c169919a56821f45bc4c91dc181a112b27a"
+        },
+        {
+          "id": "artifact:src/ai/realtime-meeting.test.ts",
+          "before": null,
+          "after": "b07ff54dfa18c8c85d50914c8f80aa6778ac4cbc2982ed04b68a5826b60218ae"
+        },
+        {
+          "id": "artifact:src/ai/realtime-meeting.ts",
+          "before": null,
+          "after": "0e48c120e705b43c1e382891dc2c58770157e93a77efa35e6d22097aea3d3961"
         },
         {
           "id": "artifact:src/application/conversations.test.ts",
-          "before": "bad060f1920e10378cab1d8887a2d1602c1b7f70ca620a6133e3fc47e33f7761",
-          "after": "c238a0151c2ea436e88ecc9e694ddabd9233f259eddf993d1f126659b865284a"
+          "before": "9bc04806c37071d8d6a2ca05b199b89bdbfba53a57c716bfcb08d39f1c95dc3d",
+          "after": "e73f39044ff94b7626a5a74011deda4cf4a354a1527feb9078c214c32aa8e905"
         },
         {
           "id": "artifact:src/application/conversations.ts",
-          "before": "114734984f95ffe42f46e2e85e2b9de9d29a5db39706e8eab5e2047ac0dd9a0c",
-          "after": "8411fe866c12c6f53547effaf9a5de3755996b28a78902984831e27b5c709f3c"
+          "before": "26f997e23e692ed24355cff59c287f0b4bb72653b56c2278552a514de4a7b064",
+          "after": "49b8b3c4756a5788ee57585a92e4c6700f017a95a8efd947169e688e24de934c"
         },
         {
           "id": "artifact:src/application/meeting.test.ts",
           "before": null,
-          "after": "1dd6a3874d4f07106d0ff1d1a71d3854a869386627697f602ccb3e705cf69803"
+          "after": "d8bab8e018ed25e092d2fc87b34be23ade4ae4d0133c3dc513a13133f484f03c"
         },
         {
           "id": "artifact:src/application/meeting.ts",
           "before": null,
-          "after": "139b7ba52c4c4d911109eea6597d25db444722bf8d140ab3bc3790df7b31734f"
+          "after": "d4b2134a45701d3886e432edbfe7f92f6f146afbf6b982489a0611ab96f7a4f7"
         },
         {
           "id": "artifact:src/application/workforce.ts",
-          "before": "9629f2b8cdb0f801fc5d13ec26a80ca5d9064ee71602c99eaa2fbbce9ed2e4d7",
-          "after": "4ab235734c1bbc64f1cd42249372fba2eb59b9ec2101376ccac62d052f2cb56e"
+          "before": "4ab9a61819917781579a01ef496406a672b4fcfb3f9e47ddeaad952f944f702e",
+          "after": "e26c1f8860a102200cd7a39665f958fbb97e2574938ba7c8cede492412f0ad9e"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
-          "before": "c08371f9e9ac570d0c363c62b0a02c08e9d01b29f48f727e50e34ba129377aa2",
-          "after": "45da195cefc0d590582ae6332c904f1ed24524c4d2ed3129670f3244fa1c9b45"
+          "before": "e247e397e9ea3173e00ae00db03b8106c6375dacfd7b8ca81a167a6aa06beab3",
+          "after": "e53f8cf11a3e20ab480d7c3d3f07a2e43a04c2cad5a3d4433afee5a8380ed4b2"
         },
         {
           "id": "artifact:src/application/workspace-http.ts",
-          "before": "613400a579d086c18792904aee2eca32a21302a3d4fa0c9b86a66a697f81aaeb",
-          "after": "a5d4dcec7ee600cdc3c7fc5137f774659e934c1f119f7d983562ca6697d62584"
+          "before": "00c88902c9bd173e83be6a81b6f3d644c7f454b7da18711feac5b699168d39d8",
+          "after": "9c65afdcd5a999a755ab3286365857a10df1bbc1b7cdad5e771889732bb124d5"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
-          "before": "1e61d3c639549db8ed8a9e7056ae8fae17e2b788679b5d68d609a0ba41ee9ed6",
-          "after": "0e025f310ce3b7fc6713f4025b0a3a1900e725bc981359fee661924e08dffa5a"
+          "before": "b6378da41ac4ac55e5f99043b056d02965515c515ce95d6e7aab2efc3b177269",
+          "after": "e001ad0eb190235d4d3069285cfc0e21603df5e492612a47a96cff054289f329"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
-          "before": "5215b0c148257cb6d001efcfa118b9224af70c5974cadc3165716e19c67038ee",
-          "after": "9dc9ea86498ec6e334fd06ae18724325b508bb732215de1df68dd127fb1484c4"
+          "before": "32174613354efe199bf7a185c88b89667e6d31025be4759b492661f53200db2b",
+          "after": "fa6338f88406f8fb891b022bd65255397a384b5bbae0273e697f7325effbf76f"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "2835c83f65c0e019b29df8fbf129ca309615650c624c5cac12797ba7217f9553",
+          "after": "dfd2efcb3f0bb41604534e116079ac0983fb85fbc8db44340ed30ee82be275de"
         },
         {
           "id": "artifact:src/presentation/design/system.css",
           "before": "38fb205555ff534d1a2f28937554b91e63c246cc18a2d2250f368db412914838",
           "after": "946e7d968d3f05163c0ff9fcd29d2640c18be6dd8a182b87d57ee3e9569613b9"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "b2c80bbed32d85e89ebe656a133a000005c0b38b03b02c8ddd246c81402bd490",
+          "after": "e3fec9b02e11730557416b74414c0610bcba73410d2c809afe323d316275cf92"
         },
         {
           "id": "artifact:src/presentation/meeting-audio.ts",
@@ -20994,12 +21027,12 @@
         {
           "id": "artifact:src/presentation/meeting-call.test.ts",
           "before": null,
-          "after": "d5f55a50f4bf8064b9e38160e6442e69b5c611cbfcc30d4246839d650a6f6bf1"
+          "after": "d38a16cb571b588738d02c265087185fb2895dcd0030e99392d0c95802747702"
         },
         {
           "id": "artifact:src/presentation/meeting-call.ts",
           "before": null,
-          "after": "0ead1f4b0b5baef36ead2b44032243cc078151efcca6267bd6e6301a176a2b2d"
+          "after": "3a3362dc66d372a3ff55a86812f0224b47cb0354f6cc7cec7d36935118f6a476"
         },
         {
           "id": "artifact:src/presentation/meeting.tsx",
@@ -21008,18 +21041,33 @@
         },
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
-          "before": "bca07dea5e2e87dcea4283532724768544870e3dd0d68edecadb10464bba970b",
-          "after": "52ea49ec460516c0f8fcbee89faa098f66572c1f034f479536e330baa6043673"
+          "before": "ffe173851f13c520a982aa04782ef9ed919f9e6d9034fe4a848eb426d6f905fa",
+          "after": "aff62301644e8b0ab0853d59a719c7015532a300305c2a3cf7a734e324b318b1"
         },
         {
           "id": "artifact:src/presentation/workspace.tsx",
-          "before": "104455370571aa0102d5839a9e959cd3f3c859d17bfe2e4855634345502a85fe",
-          "after": "d0cdd8f39d4711a5c2666461e1aafac35509f2ff2b8f9810a7deeeae74e7503a"
+          "before": "763952e74497335a7b6b1ff224019b2720c380b98301e0081d45e8022f2b567a",
+          "after": "b466f7ccc6029feaa15f6bf36f5dfc653ebd2f0f5b8ece9724e0b48b6fdfd329"
         },
         {
-          "id": "artifact:supabase/migrations/20261222000000_meeting_time.sql",
+          "id": "artifact:supabase/migrations/20261223000000_meeting_time.sql",
           "before": null,
-          "after": "a14e4b4aa4b694a4b481c737d500d3128544f9d9f0c95b1e8475928c348d101e"
+          "after": "dc85c395fbd7058d3d6361389320c8ba8b1ff2209ea60f42148c7f6904110315"
+        },
+        {
+          "id": "contract:application->src/ai/realtime-meeting.ts",
+          "before": null,
+          "after": "8863a121f1a9323de5d4f617b38f88b04ab4678039ad288209df24040d0d2e6f"
+        },
+        {
+          "id": "cross-block-use:application->src/ai/realtime-meeting.ts",
+          "before": null,
+          "after": "f6389f6078b668ead9bc4a4d7f85b1c3df08e51e0a1a0216f8640b2e7c9dec8d"
+        },
+        {
+          "id": "cross-block-use:application->src/integration/business-mcp.ts",
+          "before": "8f8457819102b79e983f368c52f649cd68460bad000bc9a105091096e7832fde",
+          "after": "6069081119af6e0312f4131b71b2698a8208edb04eefee36dad85bfe46aa1d7c"
         },
         {
           "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
@@ -21029,7 +21077,7 @@
         {
           "id": "cross-block-use:presentation->src/application/workspace-contract.ts",
           "before": "c5599993c281a6e52115a97b43355e91ee9853fc2ea4ee7fabca00b6881f46d3",
-          "after": "2fdc890107da0546c988f09fb12d3cde0e7f972a16285e10cf651d2359def145"
+          "after": "2fcf6561f1e80dd2b5290179b724a8aff40332e73739f13ce8338c5ff48f60d9"
         },
         {
           "id": "endpoint:app/api/workspace/meeting/route.ts",
@@ -21037,9 +21085,29 @@
           "after": "0bcee7e6edab4ff2c1cb4413a694bf805db72956a85b4ba237085c91ec654505"
         },
         {
+          "id": "external-interface:ai:node:events",
+          "before": null,
+          "after": "73beb8a475ed8276adcb3ee9b5e47516285699ca3f91374f4bb4b70df4d12258"
+        },
+        {
+          "id": "external-interface:ai:openai/realtime/websocket",
+          "before": null,
+          "after": "13d18a4ee62c82a00e5830108fc184dff3f1fa0d96c900fc6cee09bc3b9c1b4e"
+        },
+        {
           "id": "external-interface:ai:openai/resources/beta/agents/memory-stores/notes",
           "before": null,
           "after": "79dbecafd34affb39353c5ed197f2085ca2730f9b805a875660f0d75aad0e73c"
+        },
+        {
+          "id": "external-interface:ai:openai/resources/realtime/realtime",
+          "before": null,
+          "after": "cd72c83655e45d1029a81a3e8dadce6f396eb60dda3c419a00038dc5204cf76b"
+        },
+        {
+          "id": "external-interface:ai:vitest",
+          "before": null,
+          "after": "9841e29c0f8e2515c8901b74404b35d462bf02f7166fe8d7f3ef1b9fb5d28871"
         },
         {
           "id": "external-interface:application:next/constants",
@@ -21063,8 +21131,8 @@
         },
         {
           "id": "external-interface:presentation:@assistant-ui/react",
-          "before": "0560a17105cae492f20f7c2ef9c6984f5e0cb600626904a072a7f0a6f316534d",
-          "after": "8d787137a0932b84e413f3a9d276c7ff5228d64a3a52a813ef4748f0736a2de3"
+          "before": "a17682b79175da17ebec30c8a81d69eda2de745e786d10f2df433b3ef86081a3",
+          "after": "58a1a120dd5fae69710d73d35283dad5a50a209184575a4d828a8922de8b3545"
         },
         {
           "id": "external-interface:presentation:@ricky0123/vad-web",
@@ -21097,9 +21165,14 @@
           "after": "4f49e7f6ae8783d5b34b5798c677393ee571902eb4c5380f11334e827908ce4a"
         },
         {
+          "id": "native-capability-candidate:src/ai/realtime-meeting.ts",
+          "before": null,
+          "after": "2a98146694f4a749900e5e70b3dc7e82ade7566ba679d06db0cff7419902b173"
+        },
+        {
           "id": "native-capability-candidate:src/application/meeting.ts",
           "before": null,
-          "after": "cead7e1a9e3f56403a18ea1faff6155f99549b4067e2e5af85dd5d8883062356"
+          "after": "c80d72e18172255b911d3a298087efa8670c7ea530f3f72f47c7bc7740c60b49"
         },
         {
           "id": "native-capability-candidate:src/presentation/meeting-audio.ts",
@@ -21109,7 +21182,7 @@
         {
           "id": "native-capability-candidate:src/presentation/meeting-call.ts",
           "before": null,
-          "after": "6eb711dc25c7a1affd3c5fed8b81f3f775531098ac154082222f0b620229c7a1"
+          "after": "b70b704b904b6ac50af63927f8e2ebdc36f0ccd7aa3e7edf5d442cc4c32e04c2"
         },
         {
           "id": "ownership:presentation.conversation",
@@ -21119,22 +21192,32 @@
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "79aa0b91564a9b8b44eb1054ed0fb4f280dbee23b6c577abaa60da34e7c1cd60",
-          "after": "3087dbd6c3c415783d4f7d489c50d4e9cda6307c9df7172a29c3fdad34b25894"
+          "after": "a8bf6d8922a7d0d9a61fb93b79652aa86f7f084b1025216244703efe8cba8c44"
+        },
+        {
+          "id": "public-interface:src/ai/realtime-meeting.ts",
+          "before": null,
+          "after": "1c0ed34290f3c7ae77be3bd234d90e975cbe4899f8e028bfc030ccebe2e28dbd"
         },
         {
           "id": "public-interface:src/application/workspace-contract.ts",
-          "before": "4e2d2b941a0c054b2684799e6950a4c2ce7be2e5cce8ff00d304db824d98e25b",
-          "after": "ca06cc8968f62439bacff9e482ba4e193f53570db0d75c88ce134f4a5c2a58e7"
+          "before": "564371129c6d20a4d7397e7d5fa6809952ed398213ec640d7b4d7187b088710a",
+          "after": "d593c5f197adc0fce1bc65785ae19e0f8828429bdf26b864209f7308714bed9a"
         },
         {
           "id": "public-interface:src/business/workforce-store.ts",
-          "before": "6fcd5fc2176c0ba2ab928a446c04a1befcaf653c973e685d3d2559f5ae6e8cd1",
-          "after": "0f878fe4fe3293db9443e20b5ac17151c55d275c22a5b13702c3e03ff8db6a11"
+          "before": "0e4188e151529d7ffccbdb2b8cb309b6ea73fff260a049792ce32a95d7027078",
+          "after": "757a0fb526ad428747ce26c86272e8cc4a3a764c471ee78086d0bdd8652d4509"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "b5be839dc9315b72f49f70dccd619aed7fc1615d94b0bb34cc4d1be5a5fac1f3",
+          "after": "caeade981191baafb874c3360eca50d911f9ccb41d7e217899ee5e7d0470c6bf"
         },
         {
           "id": "public-interface:src/presentation/workspace.tsx",
-          "before": "91499c984cbfefc99b610964432fddd4907ebb2c26b15de7b2e9caa835aaf51e",
-          "after": "3ae2dd5e4e207789388d711233a4ed1c7c1880a1ea201d50222ed17c949c5634"
+          "before": "22dbd33ceffb5c25e62c8c94d1a990f8b345fc39d69d6302b340d126ee31fc77",
+          "after": "9d2a6d1a30ecb979015956167bd44c49cfe7998e3b3939aadddae81d58461435"
         },
         {
           "id": "runtime-dependency:package.json:@ricky0123/vad-web",
@@ -21168,8 +21251,8 @@
         },
         {
           "id": "runtime-env:application:VERCEL_ENV",
-          "before": "aca6d34464fd7e8d52bdfa6532fb8c07dac3285b24d37514eb039383420c287c",
-          "after": "36f2e2638372a7f042f9b4eb3c36916eeee11fcb71d716d28395c3672cf0feae"
+          "before": "d2bf3ac7647cb400f05aedf8b484d5f5039ab7820c431fcd75ca48d2088971e6",
+          "after": "e9bc3b9aeaea6a3e4a585dce716a19dbb56813d8de33520c4950d41ef2dee32d"
         },
         {
           "id": "runtime-lock:package-lock.json",
@@ -21177,9 +21260,14 @@
           "after": "f8d698ee819f0adaa1194ab24f5a06c3e6347fd209fad4427911882da0b001db"
         },
         {
-          "id": "service-or-data-config:supabase/migrations/20261222000000_meeting_time.sql",
+          "id": "service-or-data-config:supabase/migrations/20261223000000_meeting_time.sql",
           "before": null,
-          "after": "a14e4b4aa4b694a4b481c737d500d3128544f9d9f0c95b1e8475928c348d101e"
+          "after": "dc85c395fbd7058d3d6361389320c8ba8b1ff2209ea60f42148c7f6904110315"
+        },
+        {
+          "id": "transport:src/ai/realtime-meeting.ts",
+          "before": null,
+          "after": "ae9dbd406fc660d52b71982f1c93b5e9f5265c8040ef1eba1063f4abe6555f53"
         },
         {
           "id": "transport:src/application/meeting.ts",
@@ -21188,8 +21276,8 @@
         },
         {
           "id": "transport:src/business/workforce-store.ts",
-          "before": "bfc22f24cd9c253df5e563bc1f0d030f413ae3f3319dd5ad518f2ac13b83a9a5",
-          "after": "3bfd897013cf1594508d2992b6bd47f6735e39ffacacce476d57e2a9854a271e"
+          "before": "3c006d8f254106b0b8242961a152656e75ab4326236dafd7a246985037afa7d3",
+          "after": "c780dcc4a7884eeda6f51f4b015ceb718fd566a3b6da0219204087d39b68d637"
         },
         {
           "id": "transport:src/presentation/meeting-audio.ts",
@@ -21219,7 +21307,7 @@
         {
           "id": "wire-format:src/application/meeting.ts",
           "before": null,
-          "after": "d503910f96bfe1c88e8fc9eb1829b8bd5779139c44693315049ea02668584569"
+          "after": "bd54b2a35d600c67de2887547778e96650bc036d1e595200cd371793df0685a1"
         },
         {
           "id": "wire-format:src/presentation/meeting-audio.ts",

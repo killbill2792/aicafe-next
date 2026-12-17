@@ -564,7 +564,11 @@ export function toAssistantMessages(
   });
 }
 
-export async function* readConversationEvents(response: Response): AsyncGenerator<ConversationEvent> {
+export function readConversationEvents(response: Response) {
+  return readServerEvents<ConversationEvent>(response);
+}
+
+export async function* readServerEvents<T>(response: Response): AsyncGenerator<T> {
   if (!response.ok || !response.body) throw new Error("Unable to connect to this conversation.");
   const reader = response.body
     .pipeThrough(new TextDecoderStream())
@@ -574,7 +578,7 @@ export async function* readConversationEvents(response: Response): AsyncGenerato
     while (true) {
       const { done, value } = await reader.read();
       if (done) return;
-      yield JSON.parse(value.data) as ConversationEvent;
+      yield JSON.parse(value.data) as T;
     }
   } finally {
     await reader.cancel().catch(() => {});

@@ -1,3 +1,8 @@
+import { realtimeMeeting } from "../ai/realtime-meeting";
+import { withMeetingTools } from "../integration/business-mcp";
+import { promptUserTool } from "./generative-ui";
+import { ownerQuestions } from "./conversation-contract";
+import type { MeetingEvent } from "./workspace-contract";
 import OpenAI from "openai";
 import { z } from "zod";
 import { authorized, failure, json, noCache } from "./http";
@@ -19,6 +24,17 @@ export function meetingAvailable() {
   return !!(speechEndpoint() && process.env.DOTWAVE_API_KEY && process.env.NVIDIA_API_KEY && process.env.OPENAI_API_KEY);
 }
 
+export const spokenQuestion = {
+  ...promptUserTool,
+  description: "Ask the owner directly for missing facts or clarification aloud. This does not grant approval. The owner may reply on their next turn.",
+  speak(input: unknown) {
+    const { title, details, questions } = ownerQuestions.parse(input);
+    return [title, ...details?.map(row => row.label + " " + row.value) ?? [],
+      ...questions.flatMap(q => [q.prompt, ...q.options?.map(o => [o.label, o.description].filter(Boolean).join(" ")) ?? []])]
+      .filter(Boolean).join(" ");
+  },
+};
+
 const voices = ["Aria", "Jason", "Mia", "Leo", "Sofia", "Ray"];
 const input = z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("usage") }),
@@ -27,6 +43,8 @@ const input = z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("leave"), call: z.uuid() }),
   z.object({ operation: z.literal("listen"), call: z.uuid() }),
   z.object({ operation: z.literal("prepare"), call: z.uuid(), employee: z.uuid() }),
+  z.object({ operation: z.literal("turn"), call: z.uuid(), employee: z.uuid(), text: z.string().trim().min(1),
+    draft: z.boolean(), thread: z.string().min(1).optional() }).strict(),
   z.object({ operation: z.literal("floor"), call: z.uuid(), text: z.string().trim().min(1), previous: z.string().optional(), contributions: z.array(z.object({ speaker: z.uuid(), text: z.string() })).optional() }),
   z.object({ operation: z.literal("speak"), call: z.uuid(), employee: z.uuid(), text: z.string().min(1) }),
 ]);
@@ -83,7 +101,7 @@ async function speech(text: string, voice: string, signal: AbortSignal, deliver:
   return new Response(stream, { headers: { ...noCache, "Content-Type": "application/octet-stream" } });
 }
 
-/** Audio only. No meeting endpoint can submit business input, grant tools or approve work. */
+/** The browser submits speech only. Employee authority and tool invocation stay server-side. */
 export async function meetingRequest(request: Request) {
   try {
     const { owner, workforce } = await authorized(request);
@@ -162,6 +180,35 @@ export async function meetingRequest(request: Request) {
     }
     const index = team.findIndex(p => p.id === data.employee);
     if (index < 0) throw new AccessError(403, "That employee is unavailable.");
+    if (data.operation === "turn") {
+      const cancel = new AbortController();
+      const live = AbortSignal.any([signal, cancel.signal]);
+      const employee = await workforce.meetingEmployee(owner, data.employee, data.call, data.text, live, data.thread);
+      const encoder = new TextEncoder();
+      const body = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          const emit = (event: MeetingEvent) => {
+            live.throwIfAborted();
+            controller.enqueue(encoder.encode("data: " + JSON.stringify(event) + "\n\n"));
+          };
+          try {
+            const { history, instructions, deliver } = employee;
+            const type = history === null ? "managed" : await withMeetingTools(employee.tools, (catalog, invoke) =>
+              realtimeMeeting({ history, instructions, catalog, invoke, managed: workforce.agents.conversationFunctions(),
+                question: spokenQuestion, release: deliver,
+                output: part => emit({ type: "speech", ...part }), text: data.text, draft: data.draft }, live));
+            await deliver(() => emit({ type }));
+          } catch (error) {
+            if (!live.aborted) emit({ type: error instanceof AccessError ? "revoked" : "failed" });
+          } finally {
+            if (!live.aborted) controller.close();
+            cancel.abort();
+          }
+        },
+        cancel: () => cancel.abort(),
+      });
+      return new Response(body, { headers: { ...noCache, "Content-Type": "text/event-stream" } });
+    }
     if (data.operation === "prepare") {
       await workforce.prepareConversation(owner, data.employee, signal);
       return new Response(null, { status: 204, headers: noCache });

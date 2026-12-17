@@ -2954,6 +2954,13 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
     }
     expect(input.call).toBe(clocks.filter(c => c.operation === "join").at(-1).call);
     if (input.operation === "listen") return route.fulfill({ json: { value: "test", participants: team } });
+    if (input.operation === "turn") {
+      const events = input.text === "Any spare boards?" ? [
+        { type: "speech", id: "meeting", text: "In the copper cabinet.", complete: true },
+        { type: "done" },
+      ] : [{ type: "managed" }];
+      return route.fulfill({ contentType: "text/event-stream", body: events.map(e => "data: " + JSON.stringify(e) + "\n\n").join("") });
+    }
     if (input.operation === "prepare") {
       expect(input).toEqual({ operation: "prepare", employee: team[target].id, call: input.call });
       preparations.push(input.employee);
@@ -3217,10 +3224,15 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
   target = delayed;
   holding = false;
   gate = new Promise(resolve => { releaseRead = resolve; });
-  const beforeQuiet = spoken.length;
+
   await page.getByRole("button", { name: "Team meeting" }).click();
   await dialog.getByText("Join call").click();
   await expect(dialog.getByText("Mute", { exact: true })).toBeEnabled();
+  await say("mini", "Any spare boards?");
+  await expect(captions).toContainText("In the copper cabinet.");
+  expect(steered).toBe(3);
+  expect(created).toBe(team.length);
+  const afterMini = spoken.length;
   await say("waiting", "Check the schedule");
   await expect.poll(() => holding).toBe(true);
   const colleague = dialog.getByRole("listitem").filter({ hasText: team[target].name });
@@ -3232,7 +3244,7 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
   await end.click();
   await confirm.getByRole("button", { name: "End meeting" }).click();
   await expect.poll(() => clocks.filter(c => c.operation === "leave").length).toBe(3);
-  expect(spoken).toHaveLength(beforeQuiet);
+  expect(spoken).toHaveLength(afterMini);
   shortCall = true;
   await page.getByRole("button", { name: "Team meeting" }).click();
   await dialog.getByText("Join call").click();

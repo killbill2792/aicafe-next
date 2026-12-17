@@ -24,7 +24,7 @@
         "next.config.ts",
         "postcss.config.mjs"
       ],
-      "evidence": "Shared Next.js runtime for authorized workforce, conversation and employee MCP endpoints. Regression cases cover reload, authorized cancellation, and native request recovery before and after dispatch. PR #11 owns the approved presentation. Signed lifecycle events and the existing revision check share failed-target recovery. Owner reminders use native turn dates. The authenticated meeting route issues ephemeral credentials, uses native assistant and user message roles to select from active employees and streams revocable audio for authorized owners with a configured speech endpoint. The workforce database enforces one call at a time and 30 minutes per café day.",
+      "evidence": "Shared Next.js runtime for authorized workforce, conversation and employee MCP endpoints. Regression cases cover reload, authorized cancellation, and native request recovery before and after dispatch. PR #11 owns the approved presentation. Signed lifecycle events and the existing revision check share failed-target recovery. Owner reminders use native turn dates. The authenticated meeting route issues ephemeral credentials, uses native assistant and user message roles to select from active employees and streams revocable audio for authorized owners with a configured speech endpoint. The workforce database enforces one call at a time and 30 minutes per café day. The meeting turn rechecks owner, employee and lease for delivery and shared knowledge writes.",
       "journey": "Sign-in and editable employee identity",
       "roots": [
         "app/",
@@ -37,7 +37,7 @@
       "block": "ai",
       "status": "active",
       "paths": [],
-      "evidence": "Official OpenAI SDK for saved agents, session events, automations, direct service-origin MCP and artifacts. Disposable tests prove retries cannot start duplicate ongoing work and streams close on revoked access. Development comparisons in outcomes.test.cjs distinguish separate hosted sessions from native subagent turns. Live acceptance is tracked in docs/managed-workforce.md.",
+      "evidence": "Official OpenAI SDK for saved agents, session events, automations, direct service-origin MCP and artifacts. Disposable tests prove retries cannot start duplicate ongoing work and streams close on revoked access. Development comparisons in outcomes.test.cjs distinguish separate hosted sessions from native subagent turns. Live acceptance is tracked in docs/managed-workforce.md. The meeting-only Realtime SDK connection streams Mini text, discovers employee tools and hands durable work to existing chat.",
       "journey": "Proactive work, persistence and recovery",
       "roots": [
         "src/ai/"
@@ -68,6 +68,7 @@
   ],
   "publicInterfaces": [
     "src/ai/managed-agents.ts",
+    "src/ai/realtime-meeting.ts",
     "src/integration/business-mcp.ts",
     "src/business/workforce-store.ts",
     "src/business/business-records.ts",
@@ -90,6 +91,16 @@
       "identity": "Server-only API credential and checked session ownership",
       "errors": "Provider SDK errors",
       "replacementImpact": "Replace native calls and migrate provider state",
+      "from": "application"
+    },
+    {
+      "to": "src/ai/realtime-meeting.ts",
+      "reason": "Use Realtime Mini for ephemeral spoken employee turns",
+      "inputs": "Employee instructions, authorized context, discovered MCP definitions, release and invocation callbacks, owner transcript and abort signal",
+      "outputs": "Text deltas, completed speech, confirmation required or original request handoff",
+      "identity": "Server-only Realtime credential. Application rechecks membership, employee revision and meeting lease before release and effects.",
+      "errors": "Provider failures terminate the turn without replaying business effects",
+      "replacementImpact": "Replace the Realtime transport and retire meeting-only model selection without migrating employee state",
       "from": "application"
     },
     {

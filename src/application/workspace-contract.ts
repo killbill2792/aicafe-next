@@ -72,6 +72,10 @@ export type LessonSummary = {
 
 export type EmployeeTemplate = { name: string; role: string; objectives: string };
 
+export type MeetingEvent =
+  | { type: "speech"; id: string; text: string; complete: boolean }
+  | { type: "done" | "managed" | "confirm" | "failed" | "revoked" };
+
 export type WorkspaceSummary = {
   meeting?: boolean;
   recordedQuestions?: { employeeId: string; count: number }[];

@@ -13,7 +13,7 @@ import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { BusinessRecords } from "./business-records";
-import { serveBusinessMcp } from "../integration/business-mcp";
+import { serveBusinessMcp, withMeetingTools } from "../integration/business-mcp";
 import { ComposioInstagram, instagramTools } from "../integration/composio-instagram";
 import { Membership, WorkforceStore } from "./workforce-store";
 
@@ -559,6 +559,31 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const token = ids[0] + "." + createHmac("sha256", secret).update(ids[0]).digest("base64url");
     const tools = await workforce.tools(token);
     expect(tools).not.toBeNull();
+    // An ephemeral Realtime connection has the same granted knowledge
+    // operations and personal memory scope. End fences even an admitted tool.
+    const call = randomUUID(), note = randomUUID(), signal = new AbortController().signal;
+    const clock = (op: "join" | "leave") => workforce.withOwnerRead(principal, c => store.meetingClock(c, principal, op, call));
+    expect((await clock("join")).lease_ms).toBeGreaterThan(0);
+    const meetingReader = await workforce.meetingEmployee(principal, ids[0], call, "menu board", signal);
+    expect(noteReads.at(-1)).toBe(memory(0));
+    await expect(workforce.meetingEmployee(foreign, ids[0], call, "menu board", signal)).rejects.toThrow();
+    const args = { id: note, subject: "Menu board", topic: "Storage", lesson: "Copper cabinet",
+      source: "Owner", effectiveFrom: "2026-01-01T00:00:00Z" };
+    await withMeetingTools(meetingReader.tools, async (catalog, invoke) => {
+      expect(catalog.some(t => t.name === "message_coworker")).toBe(false);
+      await invoke("remember_cafe_knowledge", args, signal);
+      await invoke("remember_cafe_knowledge", args, signal);
+    });
+    expect(await tools!.knowledge!.discover({ subject: args.subject })).toMatchObject([{ id: note, lesson: args.lesson }]);
+    const otherReader = await workforce.meetingEmployee(principal, ids[1], call, "menu board", signal);
+    expect(noteReads.at(-1)).toBe(memory(1));
+    expect(otherReader.instructions).toContain("Copper cabinet");
+    await clock("leave");
+    await expect(meetingReader.deliver(() => "late")).rejects.toMatchObject({ status: 410 });
+    await expect(meetingReader.tools.knowledge!.revise(note, 1)).rejects.toMatchObject({ status: 410 });
+    expect(await tools!.knowledge!.discover({ subject: args.subject })).toMatchObject([{ id: note, revision: 1 }]);
+    await tools!.knowledge!.revise(note, 1);
+    await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2",[businessId,note]);
     const listing = await serveBusinessMcp(new Request("https://fixture.test/mcp", {
       method: "POST", headers: {"Content-Type":"application/json", Accept:"application/json, text/event-stream"},
       body: JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/list",params:{}}),

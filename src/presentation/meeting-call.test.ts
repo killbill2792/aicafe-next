@@ -138,14 +138,15 @@ function fixture() {
   vi.stubGlobal("window", { setTimeout, clearTimeout });
   const update = vi.fn();
   const start = vi.fn(async () => "session");
-  const call = new MeetingCall(vi.fn(), { startConversation: start, refreshCatalog: vi.fn() }, update);
+  const transport = vi.fn(async () => new Response('data: {"type":"managed"}\n\n'));
+  const call = new MeetingCall(transport, { startConversation: start, refreshCatalog: vi.fn() }, update);
   const select = vi.fn(async (text: string) => ({ participants: team, floor: text.startsWith("Sage") ? "b" : "a" }));
   const state = Object.assign(call as object, { participants: team, expires: Date.now()+1800000, select,
     openConversation: vi.fn(async () => { throw Error("fixture ends after submission"); }) }) as unknown as {
-    respond(text: string): Promise<void>; pending: string; segments: Map<string, string>; prepare(): void;
+    respond(text: string): Promise<void>; pending: string; segments: Map<string, string>; prepare(pause?: boolean): void;
     post: ReturnType<typeof vi.fn>; discardSpeech(): void;
   };
-  return { state, start, update, select };
+  return { state, start, update, select, transport };
 }
 
 it("retains an isolated roster name through the next pause and sends exactly one complete question", async () => {
@@ -197,4 +198,32 @@ it("only considers completed, visible progress from the selected active root", (
   expect(updates("idle", update)).toEqual([]);
   expect(updates("in_progress", { ...update, status: "in_progress" })).toEqual([]);
   expect(updates("in_progress", { ...update, turn_id: "other" })).toEqual([]);
+});
+
+it("uses one exact pause prediction and never submits a Mini answer to managed chat", async () => {
+  const { state, transport, start } = fixture();
+  const speak = vi.fn(async () => {});
+  Object.assign(state, { audio: { speak, drain: async () => {} } });
+  try {
+    transport.mockImplementation(async () => new Response('data: {"type":"speech","id":"a","text":"Four.","complete":true}\n\ndata: {"type":"done"}\n\n'));
+    state.segments.set("partial", "Río, how many?");
+    state.prepare(true);
+    await vi.waitFor(() => expect(transport).toHaveBeenCalledTimes(2));
+    expect(speak).not.toHaveBeenCalled();
+    await state.respond("Río, how many?");
+    expect(speak).toHaveBeenCalledTimes(1);
+    expect(transport).toHaveBeenCalledTimes(2);
+    expect(start).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it("drops an obsolete Mini draft and hands off only the confirmed owner request", async () => {
+  const { state, transport, start } = fixture();
+  try {
+    state.segments.set("partial", "Río, save this");
+    state.prepare(true);
+    await vi.waitFor(() => expect(transport).toHaveBeenCalledTimes(2));
+    await state.respond("Sage, schedule my review");
+    expect(start).toHaveBeenCalledExactlyOnceWith("b", [{ type: "input_text", text: "Sage, schedule my review" }]);
+  } finally { vi.unstubAllGlobals(); }
 });

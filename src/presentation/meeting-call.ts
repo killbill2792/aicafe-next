@@ -1,7 +1,7 @@
 import { openOwnerRequests, ownerMessage, type ConversationHistory, type ConversationInput } from "../application/conversation-contract";
-import type { ConversationSummary, EmployeeSummary } from "../application/workspace-contract";
+import type { ConversationSummary, EmployeeSummary, MeetingEvent } from "../application/workspace-contract";
 import {
-  applyConversationEvent, conversationEndpoint, matchingNativeInput, quotedInput, readConversationEvents, submitConversationInput,
+  applyConversationEvent, conversationEndpoint, matchingNativeInput, quotedInput, readConversationEvents, readServerEvents, submitConversationInput,
 } from "./managed-conversation-adapter";
 import { MeetingAudio, meetingTransport, speechPhrases } from "./meeting-audio";
 import type { AuthorizedFetch, WorkspaceData } from "./workspace-data";
@@ -123,6 +123,7 @@ type Preparation = {
   result: Promise<Selection | undefined>;
   employee?: string;
   refreshed?: boolean;
+  mini?: { cancel: AbortController; employee: string; message: string; response: Promise<Response | undefined> };
   read?: { thread: Promise<string>; connection: Promise<Connection | undefined> };
 };
 
@@ -152,6 +153,7 @@ export class MeetingCall {
   private seen = new Set<string>();
   private previous?: string;
   private heard: Heard[] = [];
+  private lastQuestion = new Map<string, string>();
   private skipContext = false;
   private muted = false;
   private captions: Caption[] = [];
@@ -410,12 +412,12 @@ export class MeetingCall {
     const partial = [this.pending, ...this.segments.values()].filter(Boolean).join(" ");
     const text = partial.trim();
     if (!text || text === this.pending || !hasWordBoundary(partial)) return;
-    if (prior?.text === text) return;
+    if (prior?.text === text && !pause) return;
     // The initial prediction may cover only a few syllables. During the
     // existing end pause, refresh once without losing a warmed reader.
     const controller = prior?.controller ?? new AbortController();
     const prepared: Preparation = { ...prior, text, controller, refreshed: pause,
-      result: this.select(text, controller.signal).catch(() => undefined) };
+      result: prior?.text === text ? prior.result : this.select(text, controller.signal).catch(() => undefined) };
     this.preparation = prepared;
     const begin = (id: string) => {
       if (prepared.employee || controller.signal.aborted || this.preparation !== prepared) return;
@@ -429,8 +431,32 @@ export class MeetingCall {
     const names = this.addressed(text);
     if (names.length === 1) begin(names[0].id);
     void prepared.result.then(choice => {
-      if (choice?.participants?.some(p => p.id === choice.floor)) begin(choice.floor);
+      if (!choice?.participants?.some(p => p.id === choice.floor) || this.preparation !== prepared || controller.signal.aborted) return;
+      begin(choice.floor);
+      // During the end pause Mini can start real employee reads. Never treat
+      // a prediction as a confirmed statement or play a draft before final ASR.
+      if (!pause || this.addressed(text, true).length) return;
+      const message = this.spokenInput(text, choice.floor, choice.participants, choice.reference);
+      const cancel = new AbortController();
+      prepared.mini = { cancel, employee: choice.floor, message,
+        response: this.mini(choice.floor, message, true, AbortSignal.any([controller.signal, cancel.signal])).catch(() => undefined) };
     });
+  }
+
+  private spokenInput(text: string, id: string, team: Participant[], reference?: string | null) {
+    if (this.skipContext) return text;
+    const quote = handoffQuotes(this.heard, id, team, reference).at(-1);
+    const own = this.heard.findLast(item => item.speaker === id);
+    const question = this.lastQuestion.get(id);
+    const context = [question && "Owner — " + question, own && own.name + " — " + own.text, quote].filter(Boolean).join("\n");
+    return context ? quotedInput(context, text) : text;
+  }
+
+  private async mini(employee: string, text: string, draft: boolean, signal: AbortSignal) {
+    const thread = await this.threads.get(employee);
+    signal.throwIfAborted();
+    if (!this.live()) throw new Error("Call ended.");
+    return this.post({ operation: "turn", employee, text, draft, thread }, signal);
   }
 
   // Use chat's admission handshake. Keep consuming this subscriber so a
@@ -525,18 +551,106 @@ export class MeetingCall {
       }
       if (!this.live() || !participants?.some(p => p.id === floor)) throw new Error("Participant unavailable.");
       this.previous = floor;
+      const spokenInput = this.spokenInput(text, floor, participants, reference);
       const quote = !this.skipContext && handoffQuotes(this.heard, floor, participants, reference).at(-1);
       const message = quote ? quotedInput(quote, text) : text;
       this.skipContext = false;
       this.choosing = undefined;
-      // Supersede only this employee's earlier read. Accepted work is
-      // owned by the same chat service, even after interruption or End.
+      // Supersede this employee’s earlier delivery. Accepted durable work outlives the call.
       employee = floor;
       this.requests.get(floor)?.abort();
       this.requests.set(floor, request);
-      this.working.delete(floor);
-      this.update({ speaker: floor, status: "Sending…", thread: undefined, skipContext: false, working: [...this.working] });
+      this.update({ speaker: floor, thread: undefined, skipContext: false });
       this.releaseSpeaker();
+      const spoken = new Map<string, string>();
+      const heard = new Map<string, Heard>();
+      let playback = Promise.resolve();
+      let sequence = 0;
+      const play = (reply: { id: string; text: string; complete: boolean; employee?: string; progress?: boolean }, id?: string) => {
+        const speaker = reply.employee ?? floor;
+        const person = participants.find((p: Participant) => p.id === speaker);
+        if (!person) return;
+        const prior = spoken.get(reply.id) ?? "";
+        const prefix = playablePrefix(reply.text, reply.complete, prior);
+        const next = prefix.slice(prior.length);
+        if (!next.trim()) return;
+        spoken.set(reply.id, prefix);
+        // Reading native events never waits on synthesis. Queue
+        // phrases in order and release the floor across work gaps.
+        const position = ++sequence;
+        playback = playback.then(async () => {
+          await this.takeFloor(request);
+          signal.throwIfAborted();
+          if (!this.live()) return;
+          if (!this.playingCaption) this.update({ speaker, status: "Preparing audio…", thread: id });
+          await this.audio.speak(speaker, next, signal, (phrase, token) => {
+            if (!this.live() || signal.aborted) return;
+            if (!phrase) return this.update({ talking: undefined, status: "Preparing audio…" });
+            this.previous = speaker;
+            this.caption(person.name, phrase, token);
+            this.update({ status: "Speaking", talking: speaker, speaker });
+          }, (phrase, token) => {
+            if (!this.live() || signal.aborted) return;
+            if (this.playingCaption?.token === token) this.playingCaption = undefined;
+            if (reply.progress) return;
+            let entry = heard.get(reply.id);
+            if (!entry) {
+              entry = { speaker, name: person.name, audience: participants.map(p => p.id), text: "" };
+              heard.set(reply.id, entry);
+              this.heard.push(entry);
+              this.update({ hasContext: true });
+            }
+            entry.text = [entry.text, phrase].filter(Boolean).join(" ");
+          });
+          if (position === sequence) void this.audio.drain(signal).then(() => {
+            if (position !== sequence || signal.aborted) return;
+            this.releaseSpeaker(request);
+            if (!this.output) this.update({ status: "Listening", talking: undefined, speaker: undefined });
+          });
+        }).catch(() => {
+          if (!signal.aborted) this.turnError(request);
+        });
+      };
+      this.working.add(floor);
+      this.update({ status: "Working…", working: [...this.working] });
+      const draft = prepared?.text === text && prepared.mini?.employee === floor &&
+        prepared.mini.message === spokenInput ? prepared.mini : undefined;
+      if (prepared?.mini && !draft) prepared.mini.cancel.abort();
+      const speculative = draft && await draft.response;
+      signal.throwIfAborted();
+      const receiveMini = async (response: Response, predicted: boolean) => {
+        const parts = new Map<string, string>();
+        for await (const event of readServerEvents<MeetingEvent>(response)) {
+          signal.throwIfAborted();
+          if (!this.live()) throw new Error("Call ended.");
+          if (event.type === "revoked") {
+            this.fail("Meeting access changed.");
+            throw new Error("Meeting ended.");
+          }
+          if (event.type === "failed") throw new Error("Meeting turn interrupted.");
+          if (event.type !== "speech") return event.type;
+          const full = event.complete ? event.text : (parts.get(event.id) ?? "") + event.text;
+          parts.set(event.id, full);
+          // A draft may still request a write. Wait for a complete answer
+          // before using it so confirmation cannot cause duplicate speech.
+          if (!predicted || event.complete) play({ ...event, text: full });
+        }
+        throw new Error("Meeting answer interrupted.");
+      };
+      const first = speculative && await receiveMini(speculative, true);
+      const result = !first || first === "confirm"
+        ? await receiveMini(await this.mini(floor, spokenInput, false, signal), false) : first;
+      if (result === "done") {
+        this.lastQuestion.set(floor, text);
+        await playback;
+        signal.throwIfAborted();
+        if (this.output === request) await this.audio.drain(signal);
+        return;
+      }
+      if (result !== "managed" || !this.live()) throw new Error("Unconfirmed handoff.");
+      // Only this explicit handoff invokes managed execution. Never relay
+      // model-generated instructions, guessed tool arguments or a draft.
+      signal.throwIfAborted();
       const content: ConversationInput["content"] = [{ type: "input_text", text: message }];
       const previous = this.threads.get(floor);
       const known = new Set<string>();
@@ -566,17 +680,11 @@ export class MeetingCall {
       });
       const id = await thread;
       signal.throwIfAborted();
-      this.working.add(floor);
-      this.update({ working: [...this.working] });
       signal.addEventListener("abort", () => reader.abort(), { once: true });
       if (!this.output && !this.speaking && !this.choosing && this.previous === floor)
         this.update({ status: "Working…", thread: id });
 
       let history: ConversationHistory = { items: [], artifacts: [], status: "idle" };
-      const spoken = new Map<string, string>();
-      const heard = new Map<string, Heard>();
-      let playback = Promise.resolve();
-      let sequence = 0;
       let baseline = !!previous;
       let progressSpoken = false;
       while (!signal.aborted) {
@@ -618,52 +726,10 @@ export class MeetingCall {
                   event.type !== "agent.session.turn.item.done" || event.item.id !== reply.id) continue;
               progressSpoken = true;
             }
-            const speaker = reply.employee ?? floor;
-            const person = participants.find((p: Participant) => p.id === speaker);
-            if (!person) continue;
             // A saved preview can change on recovery. Stream only actual
             // native final-answer deltas, or a completed message/receipt.
             if (!reply.complete && (event.type !== "agent.session.turn.output_text.delta" || event.item_id !== reply.id)) continue;
-            const prior = spoken.get(reply.id) ?? "";
-            const prefix = playablePrefix(reply.text, reply.complete, prior);
-            const next = prefix.slice(prior.length);
-            if (!next.trim()) continue;
-            spoken.set(reply.id, prefix);
-            // Reading native events never waits on synthesis. Queue
-            // phrases in order and release the floor across work gaps.
-            const position = ++sequence;
-            playback = playback.then(async () => {
-              await this.takeFloor(request);
-              signal.throwIfAborted();
-              if (!this.live()) return;
-              if (!this.playingCaption) this.update({ speaker, status: "Preparing audio…", thread: id });
-              await this.audio.speak(speaker, next, signal, (phrase, token) => {
-                if (!this.live() || signal.aborted) return;
-                if (!phrase) return this.update({ talking: undefined, status: "Preparing audio…" });
-                this.previous = speaker;
-                this.caption(person.name, phrase, token);
-                this.update({ status: "Speaking", talking: speaker, speaker });
-              }, (phrase, token) => {
-                if (!this.live() || signal.aborted) return;
-                if (this.playingCaption?.token === token) this.playingCaption = undefined;
-                if (reply.progress) return;
-                let entry = heard.get(reply.id);
-                if (!entry) {
-                  entry = { speaker, name: person.name, audience: participants.map(p => p.id), text: "" };
-                  heard.set(reply.id, entry);
-                  this.heard.push(entry);
-                  this.update({ hasContext: true });
-                }
-                entry.text = [entry.text, phrase].filter(Boolean).join(" ");
-              });
-              if (position === sequence) void this.audio.drain(signal).then(() => {
-                if (position !== sequence || signal.aborted) return;
-                this.releaseSpeaker(request);
-                if (!this.output) this.update({ status: "Listening", talking: undefined, speaker: undefined });
-              });
-            }).catch(() => {
-              if (!signal.aborted) this.turnError(request);
-            });
+            play(reply, id);
           }
           if (!answer.done) continue;
           await playback;
@@ -689,7 +755,7 @@ export class MeetingCall {
         this.update({ working: [...this.working] });
       }
       this.releaseSpeaker(request);
-      if (employee && !this.lifetime.signal.aborted) void this.workspace.refreshCatalog();
+      if (employee && this.threads.has(employee) && !this.lifetime.signal.aborted) void this.workspace.refreshCatalog();
     }
   }
 
@@ -750,6 +816,7 @@ export class MeetingCall {
     this.requests.clear();
     this.working.clear();
     this.heard = [];
+    this.lastQuestion.clear();
     window.clearTimeout(this.expiry);
     window.clearTimeout(this.renewal);
     this.release();

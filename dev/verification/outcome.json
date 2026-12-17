@@ -1,12 +1,12 @@
 {
   "goal": "Enable the owner to open a natural 30-minute team meeting with the existing AI employees: talk, interrupt, discuss business, collaborate, take notes, decide and act. Work continues after the meeting.",
-  "base": "fdc94f83b4a8776e3b6a6a646b6a399f58981059",
+  "base": "131a46cf7799cf340b1a4be2b6754563cbe36004",
   "prior": "facd0de61091683eb567158f86221b0e15fa8ca0",
-  "reason": "Chat subscribes before sending to avoid missing the native owner echo. The earlier meeting also waited for the full history to distinguish old identical inputs and held fragments to support pauses.",
-  "failure": "The live baseline lost a delivery-code question and attached it to later speech. First chats did no early read, and a second history wait delayed follow-ups.",
+  "reason": "Keep the existing employee grant, tools, knowledge and durable execution while allowing Mini to answer the owner directly in a meeting.",
+  "failure": "Live Managed Agents rejected Mini. Repeated full provider catalogs exhausted the token rate limit. Cancelling a prediction also reopened an already prepared chat stream.",
   "preserve": "Preserve membership, daily call accounting, conversation receipts, revision checks, ordinary chat and independent work. Only confirmed owner words can authorize a submission.",
-  "retirement": "Remove indefinite fragment carry and the extra mandatory history wait. Reuse native chat admission, active stream echoes and revalidated employee notes. Close all meeting delivery on End.",
-  "measure": "Compare the same six answered prompts from microphone end to audible output and separately to answer onset. Check the seventh receipt, interruption, speaker order, elapsed time, isolation and typed follow-up.",
+  "retirement": "Remove unconditional managed execution for spoken questions. Retain managed chat for private memory changes, approvals and ongoing work. Use the discovered provider schema on demand.",
+  "measure": "Check draft safety, number of writes, first and final Mini text, correct sales amount, shared recall, private handoff, active speaker, cancellation and one subscription on a revised final.",
   "acceptance": "production",
   "journeys": {
     "primary": {
@@ -45,11 +45,12 @@
       "positive": "src/presentation/workspace-data.test.ts::keeps the last confirmed history and routines, and says when they couldn't be read"
     },
     "meetings": {
-      "expected": "An authorized call can prepare a read before finalization while the clock guards the shared daily balance.",
-      "negative": "src/application/meeting.test.ts::limits preparation to a live meeting and an active employee, returning no memory or transcript",
-      "positive": "src/presentation/meeting-call.test.ts::starts a new employee's read before finalization without sending interim words",
+      "expected": "Mini answers during an active meeting. Drafts cannot save facts, and an exact prediction never repeats the question in managed chat.",
+      "negative": "src/ai/realtime-meeting.test.ts::starts a granted read during dictation and withholds all effects in a mixed batch",
+      "positive": "src/presentation/meeting-call.test.ts::uses one exact pause prediction and never submits a Mini answer to managed chat",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares the café day across calls, rejects concurrent and stale callers, and bounds abandoned time"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares the café day across calls, rejects concurrent and stale callers, and bounds abandoned time",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door"
       ]
     },
     "verification": {

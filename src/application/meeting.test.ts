@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { meetingRequest } from "./meeting";
+import { meetingRequest, spokenQuestion } from "./meeting";
 import type { EvidenceDelivery } from "./workforce";
 
 const owner = { businessId: crypto.randomUUID(), userId: crypto.randomUUID() };
@@ -190,4 +190,20 @@ it("limits preparation to a live meeting and an active employee, returning no me
   expect(response.body).toBeNull();
   expect(workforce.prepareConversation).toHaveBeenCalledExactlyOnceWith(owner, active.id, expect.any(AbortSignal));
   expect(provider).not.toHaveBeenCalled();
+});
+
+it("rejects forged tool calls, inactive employees and expired meeting turns before Mini admission", async () => {
+  const body = { operation: "turn", employee: active.id, text: "Check sales", draft: false };
+  expect((await request({ ...body, tools: ["write"] })).status).toBe(400);
+  expect((await request({ ...body, employee: paused.id })).status).toBe(403);
+  workforce.store.meetingClock.mockResolvedValueOnce({ lease_ms: 0, remaining_ms: 1000, busy: false });
+  expect((await request(body)).status).toBe(410);
+  expect(provider).not.toHaveBeenCalled();
+});
+
+it("voices the existing question format including choices without an approval receipt", () => {
+  expect(spokenQuestion.speak({ questions: [{ id: "q", prompt: "How many are left?", options: [
+    { id: "a", label: "One box" }, { id: "b", label: "Two boxes" },
+  ] }] })).toBe("How many are left? One box Two boxes");
+  expect(() => spokenQuestion.speak({ approved: true })).toThrow();
 });
