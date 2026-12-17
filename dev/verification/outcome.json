@@ -15,7 +15,6 @@
       "positive": "src/application/conversations.test.ts::reuses only settled empty owner readings, with scoped encryption and fresh authority",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization tracks missed workspace changes per owner and suppresses duplicate deliveries without listing sessions",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps the owner's question follow-up on the account, apart from widget state, for every device",
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps the owner's question follow-up on the account, apart from widget state, for every device"
       ]
     },

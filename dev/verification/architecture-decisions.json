@@ -22969,7 +22969,7 @@
       "disposition": "material",
       "necessity": "A 379-session live preview blocked decision discovery for 9.45 seconds before even checking saved requests. A single older turn caused the long chat to load a second large page. Staff detection and Toast tool compilation ran on unrelated reads.",
       "ownership": "OpenAI owns session and turn content. The existing workforce store reads only grouped question counts for authorized owners. Assistant UI retains the active view and pagination. Real staff permissions, answers and validation stay on their existing paths.",
-      "replacementImpact": "Only the employee-scoped list traversal, recent window, owner opening summary and optional staff lookup change. No service, table, credential, dependency or second source for approvals is introduced.",
+      "replacementImpact": "Only the employee-scoped list traversal, recent window, owner opening summary optional staff lookup and preparation of the existing send subscription change. No service, table, credential, dependency or second source for approvals is introduced.",
       "authorization": "Owner requested isolated Vercel testing and fixes to sign-in, Work, long chats, Toast warnings and staff errors following #147.",
       "capabilities": [
         "conversation-presentation",
@@ -22997,7 +22997,7 @@
       "evidence": [
         {
           "path": "dev/verification/owner-app.spec.cjs",
-          "observation": "Hold the catalog across a reload and check both owner views, staff response and read-only status before reconciliation."
+          "observation": "Hold the catalog across a reload and check both owner views, staff response and read-only status before reconciliation. Hold the initial idle marker and lose one POST response. Require subscribe-before-send and exactly one input."
         },
         {
           "path": "src/application/conversations.test.ts",
@@ -23022,12 +23022,12 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "e1b325b85b61659e7958ce25dcfe83f1f1dbd10be433bb412fd49f8e0c840e2a",
-          "after": "49b7254d1483bc128c76bb14e3855f0fc51e34fea2ac027e5ac17d62be5807bf"
+          "after": "0b2415972bb4c534f771fc0c75734fd973af41f63d91106c213f06b657082840"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "d483f7891c4af2715eeec150565d286cdaa06c10700908dede3cface80b4985f",
-          "after": "b30aba47644481ba9df09a22a62d4b1c1e855dabe34d205f38209b7dee60cd94"
+          "after": "c1e16f229dd3822923568136d5a58e71a9ca6393aed06f42164ff8daa49e18c5"
         },
         {
           "id": "artifact:src/application/conversations.test.ts",
@@ -23088,6 +23088,11 @@
           "id": "artifact:src/presentation/home.tsx",
           "before": "f0efcc89dfe31b5cbe294635c2c33ab2a26d76dabb62472473846b3600f0af7b",
           "after": "8e7c9af582a4358cee2218a37dc9169fdb606134fd3e296318c1789098f3b12c"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "f00514bd33b75f36bf4aac07e93ae01bc8c8f69556cbbacc21becb5ed201d4c4",
+          "after": "02eeb20dfb1eb2581ceb23aa009b0bf94534436fd0e68de0687dec34e7460821"
         },
         {
           "id": "artifact:src/presentation/staff.tsx",

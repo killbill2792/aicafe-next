@@ -185,18 +185,27 @@ test("shows saved questions on Home and Work before the complete catalog without
   const held = await holdNextRequest(page, "**/api/managed-conversations", request => request.method() === "GET");
   try {
     const start = Date.now();
+    const opening = page.waitForResponse(r => r.url().endsWith("/api/workspace") && r.request().headers()["x-aicafe-opening"]);
     await page.reload();
     await held.started;
+    const { recordedQuestions } = await (await opening).json();
+    const count = recordedQuestions.reduce((sum, group) => sum + group.count, 0);
+    // The desktop journeys answer the seeded questions before mobile runs.
+    if (desktop(testInfo)) expect(count).toBeGreaterThan(0);
     await expect(page.locator(".lede")).toContainText("Checking what needs you");
     await expect(page.locator(".deck")).toHaveCount(0);
-    await expect(page.locator(".lede")).toContainText(/saved question/i);
+    if (count) await expect(page.locator(".lede")).toContainText(count === 1 ? "One saved question." : count + " saved questions.");
+    else await expect(page.locator(".lede")).toHaveText("Checking what needs you…");
     console.log("SAVED_QUESTIONS_BEFORE_CATALOG", testInfo.project.name, Date.now() - start);
     await capture(page, "home-checking-questions", testInfo);
     if (!desktop(testInfo)) await page.getByRole("button", { name: "Open menu" }).click();
     await page.locator(".nav-item", {hasText:"Work"}).click();
     const preview = page.getByRole("region", { name:"Saved questions" });
-    await expect(preview).toBeVisible();
+    await expect(preview).toHaveCount(count ? 1 : 0);
+    if (count) await expect(preview).toBeVisible();
     await expect(preview.getByRole("button")).toHaveCount(0);
+    await expect(page.locator(".banner")).toContainText(/Checking conversations|Loading your team's work/);
+    await expect(page.getByText("Nothing to show yet")).toHaveCount(0);
     await noHorizontalScroll(page);
     await capture(page, "work-checking-questions", testInfo);
     expect(statuses).toContain(204);
@@ -2622,9 +2631,10 @@ test("a lost POST response while the initial idle marker is in flight reads back
   await expectSavedThread(page);
   const replies = page.locator('[data-slot="aui_message-text"]', { hasText: "FollowupLatencyReply" });
   const prior = await replies.count();
-  let sends = 0;
+  const delivery = [];
   page.on("request", r => {
-    if (r.method() === "POST" && /\/api\/managed-conversations\/[^/]+$/.test(r.url())) sends++;
+    if (r.headers()["x-aicafe-stream"] === "sending") delivery.push("subscribe");
+    if (r.method() === "POST" && /\/api\/managed-conversations\/[^/]+$/.test(r.url())) delivery.push("send");
   });
   const input = page.getByRole("textbox", { name: /Message Luna/ });
   await input.fill("UI latency follow-up ambiguous acknowledgement");
@@ -2632,7 +2642,7 @@ test("a lost POST response while the initial idle marker is in flight reads back
   await page.waitForFunction(() => window.lostResponse, undefined, { timeout: 8000 });
   await page.evaluate(() => window.releaseIdle());
   await expect(replies).toHaveCount(prior + 1, { timeout: 8000 });
-  expect(sends).toBe(1);
+  expect(delivery).toEqual(["subscribe", "send"]);
 });
 
 test("presents 25 due owner questions as one actionable reminder", async ({ page }) => {
@@ -2650,7 +2660,7 @@ test("presents 25 due owner questions as one actionable reminder", async ({ page
     }));
     const questions = requests.map(q => ({ conversationId: source.id, callId: q.call_id,
       key: q.call_id, askedAt: Date.now() - 4 * 3600000, reminders: 0 }));
-    await route.fulfill({ json: { questions, conversations: [
+    await route.fulfill({ json: { activity: catalog.activity, questions, conversations: [
       { ...source, status: "idle", ownerActions: { approvals: [], requests } },
     ] } });
   });
@@ -2671,6 +2681,7 @@ test("presents 25 due owner questions as one actionable reminder", async ({ page
   expect(batches).toHaveLength(2);
   expect(batches[1]).toEqual(batches[0]);
   expect(new Set(batches[0].map(q => q.callId)).size).toBe(25);
+  await page.unrouteAll({ behavior: "wait" });
 });
 
 // Use the real owner selection and saved-stream routes with the emulator's native cursor.
