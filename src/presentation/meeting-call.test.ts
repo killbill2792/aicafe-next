@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import type { ConversationHistory, ConversationMessage } from "../application/conversation-contract";
-import { meetingReply, handoffQuotes, playablePrefix, hasWordBoundary } from "./meeting-call";
+import { MeetingCall, meetingReply, handoffQuotes, playablePrefix, hasWordBoundary } from "./meeting-call";
 
 const content = [{ type: "input_text" as const, text: "Any update?" }];
 const owner: ConversationMessage = { id: "in", type: "message", turn_id: "turn", status: "completed", role: "user", phase: null, content };
@@ -129,4 +129,72 @@ it("reserves early preparation for a word boundary, even with a one-letter name"
   expect(hasWordBoundary("Maya,")).toBe(true);
   expect(hasWordBoundary("Q ")).toBe(true);
   expect(hasWordBoundary("مها هل")).toBe(true);
+});
+
+
+const team = [{ id: "a", name: "Río", role: "Buyer" }, { id: "b", name: "Sage", role: "Partner" }];
+function fixture() {
+  vi.stubGlobal("AudioContext", class {});
+  vi.stubGlobal("window", { setTimeout, clearTimeout });
+  const update = vi.fn();
+  const start = vi.fn(async () => "session");
+  const call = new MeetingCall(vi.fn(), { startConversation: start, refreshCatalog: vi.fn() }, update);
+  const select = vi.fn(async (text: string) => ({ participants: team, floor: text.startsWith("Sage") ? "b" : "a" }));
+  const state = Object.assign(call as object, { participants: team, expires: Date.now()+1800000, select,
+    openConversation: vi.fn(async () => { throw Error("fixture ends after submission"); }) }) as unknown as {
+    respond(text: string): Promise<void>; pending: string; segments: Map<string, string>; prepare(): void;
+    post: ReturnType<typeof vi.fn>; discardSpeech(): void;
+  };
+  return { state, start, update, select };
+}
+
+it("retains an isolated roster name through the next pause and sends exactly one complete question", async () => {
+  const { state, start } = fixture();
+  try {
+    await state.respond("RÍO,");
+    expect(start).not.toHaveBeenCalled();
+    await state.respond("How many deliveries?");
+    expect(start).toHaveBeenCalledExactlyOnceWith("a", [{ type: "input_text", text: "RÍO, How many deliveries?" }]);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it("expires a hold and never relays it to the next employee, even before expiry", async () => {
+  vi.useFakeTimers();
+  const { state, start, select, update } = fixture();
+  try {
+    select.mockResolvedValueOnce({ participants: team, floor: "hold" });
+    await state.respond("What was the delivery code?");
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(state.pending).toBe("");
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ error: expect.stringMatching(/repeat/i) }));
+    await state.respond("Río");
+    await state.respond("Sage, how much?");
+    expect(start).toHaveBeenCalledExactlyOnceWith("b", [{ type: "input_text", text: "Sage, how much?" }]);
+  } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
+});
+
+it("starts a new employee's read before finalization without sending interim words", async () => {
+  const { state, start, select } = fixture();
+  try {
+    select.mockResolvedValueOnce({ participants: team, floor: "hold" });
+    state.post = vi.fn(async () => new Response());
+    state.segments.set("partial", "Río, how many");
+    state.prepare();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(state.post).toHaveBeenCalledWith({ operation: "prepare", employee: "a" }, expect.any(AbortSignal));
+    expect(start).not.toHaveBeenCalled();
+    state.discardSpeech();
+    expect(state.post.mock.calls[0][1].aborted).toBe(true);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it("only considers completed, visible progress from the selected active root", () => {
+  const update = { ...reply, phase: "commentary" as const };
+  const updates = (status: ConversationHistory["status"], item: ConversationMessage) =>
+    meetingReply({ ...saved, status, items: [owner, item] }, new Set(), content)?.replies;
+  expect(updates("in_progress", update)).toMatchObject([{ id: "out", progress: true, text: "Checking." }]);
+  expect(updates("idle", update)).toEqual([]);
+  expect(updates("in_progress", { ...update, status: "in_progress" })).toEqual([]);
+  expect(updates("in_progress", { ...update, turn_id: "other" })).toEqual([]);
 });

@@ -2815,7 +2815,7 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
     AudioBufferSourceNode.prototype.stop = function(...args) { window.stops++; return stop.apply(this, args); };
   }, fs.readFileSync(path.join(__dirname, "meeting-stop.mp3")).toString("base64"));
   let commits = 0, references = 0;
-  const choices = [];
+  const choices = [], preparations = [];
   let team, socket, frames = 0, created = 0, steered = 0, target = 0;
   const spoken = [], submissions = [];
   const clocks = [], closed = [];
@@ -2838,6 +2838,11 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
     }
     expect(input.call).toBe(clocks.filter(c => c.operation === "join").at(-1).call);
     if (input.operation === "listen") return route.fulfill({ json: { value: "test", participants: team } });
+    if (input.operation === "prepare") {
+      expect(input).toEqual({ operation: "prepare", employee: team[target].id, call: input.call });
+      preparations.push(input.employee);
+      return route.continue();
+    }
     if (input.operation === "floor") {
       choices.push(input.text);
       const floor = input.text === "No reply needed" ? "quiet" : input.text === "Unclear name" ? "clarify" : input.text === "About" ? "hold" : team[target].id;
@@ -2921,6 +2926,7 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
   await dialog.getByRole("button", { name: "Transcript" }).click();
   await expect(dialog.getByRole("log")).toContainText("About Satur");
   await expect.poll(() => choices).toContain("About Satur");
+  await expect.poll(() => preparations).toContain(team[0].id);
   expect([created, steered, spoken.length]).toEqual([0, 0, 0]);
   await dialog.getByRole("button", { name: "Transcript" }).click();
   await committed("b");
@@ -3006,7 +3012,13 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
   const reads = [];
   const trackRead = request => {
     // The workspace can independently refresh its catalog after a submission.
-    if (steered === 0 && request.method() === "GET" && request.url().includes("/api/managed-conversations/")) reads.push(request.url());
+    if (steered === 0 && request.method() === "GET" && request.url().includes("/api/managed-conversations/")) {
+      if (request.url().endsWith("/events")) {
+        expect(request.headers()["x-aicafe-stream"]).toBe("sending");
+        expect(request.headers()["x-aicafe-history"]).toBe("recent");
+      }
+      reads.push(request.url());
+    }
   };
   page.on("request", trackRead);
   socket.send(JSON.stringify({ type: "conversation.item.input_audio_transcription.delta", item_id: "c", delta: "What about next" }));

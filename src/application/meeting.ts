@@ -26,6 +26,7 @@ const input = z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("renew"), call: z.uuid() }),
   z.object({ operation: z.literal("leave"), call: z.uuid() }),
   z.object({ operation: z.literal("listen"), call: z.uuid() }),
+  z.object({ operation: z.literal("prepare"), call: z.uuid(), employee: z.uuid() }),
   z.object({ operation: z.literal("floor"), call: z.uuid(), text: z.string().trim().min(1), previous: z.string().optional(), contributions: z.array(z.object({ speaker: z.uuid(), text: z.string() })).optional() }),
   z.object({ operation: z.literal("speak"), call: z.uuid(), employee: z.uuid(), text: z.string().min(1) }),
 ]);
@@ -161,6 +162,10 @@ export async function meetingRequest(request: Request) {
     }
     const index = team.findIndex(p => p.id === data.employee);
     if (index < 0) throw new AccessError(403, "That employee is unavailable.");
+    if (data.operation === "prepare") {
+      await workforce.prepareConversation(owner, data.employee, signal);
+      return new Response(null, { status: 204, headers: noCache });
+    }
     return await workforce.withEmployeeEvidence(owner, data.employee, async (employee, _, deliver) => {
       if (!ready(employee)) throw new AccessError(409, "That employee is unavailable.");
       return speech(data.text, voices[index % voices.length], signal, async send => {

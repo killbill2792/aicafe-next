@@ -91,14 +91,18 @@ export function meetingReply(history: ConversationHistory, known: Set<string>, c
     return outgoing.some(sent => sent.messageId === peer.replyTo && sent.senderId === peer.recipientId &&
       sent.recipientId === peer.senderId) ? [{ ...peer, turn: item.turn_id, itemId: item.id }] : [];
   });
-  const replies = items.flatMap<{ id: string; employee?: string; text: string; complete: boolean }>(item => {
+  const replies = items.flatMap<{ id: string; employee?: string; text: string; complete: boolean; progress?: boolean }>(item => {
     if (item.type !== "message" || known.has(item.id) || history.subagentTurns?.[item.turn_id]) return [];
     const peer = peers.find(p => p.itemId === item.id);
     if (peer) return [{ id: item.id, employee: peer.senderId, text: peer.message, complete: true }];
-    if (item.role !== "assistant" || item.phase === "commentary" ||
+    if (item.role !== "assistant" ||
       (item.turn_id !== turn && !peers.some(p => p.turn === item.turn_id))) return [];
     if (item.status !== "completed" && (item.status !== "in_progress" || item.phase !== "final_answer")) return [];
     const text = item.content.map(part => part.type === "output_text" ? part.text : "").join("");
+    if (item.phase === "commentary") {
+      return item.turn_id === turn && item.status === "completed" && history.status === "in_progress"
+        ? [{ id: item.id, text, complete: true, progress: true }] : [];
+    }
     return [{ id: item.id, text, complete: item.status === "completed" }];
   });
   const waiting = history.status === "requires_action" || openOwnerRequests(history).some(item => item.turn_id === turn);
@@ -112,11 +116,13 @@ export function meetingReply(history: ConversationHistory, known: Set<string>, c
 }
 
 type Selection = { floor: string; participants?: Participant[]; reference?: string | null };
-type Connection = { events: ReturnType<typeof readConversationEvents>; snapshot: ConversationHistory };
+type Connection = { events: ReturnType<typeof readConversationEvents>; snapshot?: ConversationHistory };
 type Preparation = {
   text: string;
   controller: AbortController;
   result: Promise<Selection | undefined>;
+  employee?: string;
+  refreshed?: boolean;
   read?: { thread: Promise<string>; connection: Promise<Connection | undefined> };
 };
 
@@ -129,6 +135,8 @@ export class MeetingCall {
   private output?: AbortController;
   private waiting = new Map<AbortController, () => void>();
   private ownerAt?: number;
+  private participants: Participant[] = [];
+  private continuation?: number;
   private playingCaption?: { token: object; caption: Caption };
   private post;
   private audio;
@@ -234,10 +242,11 @@ export class MeetingCall {
         onFrameProcessed: ({ isSpeech }) => {
           if (!this.speaking) return;
           quietFrames = isSpeech < 0.25 ? quietFrames + 1 : 0;
-          if (quietFrames >= 6 && !this.preparation && !this.commits) this.prepare();
+          if (quietFrames >= 6 && !this.commits && !this.preparation?.refreshed) this.prepare(true);
         },
         onSpeechRealStart: () => {
           if (this.muted || this.socket?.readyState !== WebSocket.OPEN || !this.live()) return;
+          window.clearTimeout(this.continuation);
           this.speaking = true;
           quietFrames = 0;
           this.interrupt();
@@ -278,6 +287,7 @@ export class MeetingCall {
       if (!this.live()) return;
       if (!this.muted) void this.detector?.start().catch(() => this.fail("Microphone unavailable."));
       reconnect = true;
+      this.participants = participants;
       this.update({ status: "Listening", listening: true, team: participants });
     };
     socket.onmessage = ({ data }) => {
@@ -302,14 +312,14 @@ export class MeetingCall {
         if (this.commits) this.commits--;
       }
       const text = [...this.segments.values()].filter(Boolean).join(" ");
-      // With a warm thread we can start the native read while speech
-      // is still arriving. A prediction cannot post an employee message.
-      if (this.speaking && this.threads.size && event.type === "conversation.item.input_audio_transcription.delta")
+      // Start read-only employee work on a word boundary, including first chats.
+      if (this.speaking && event.type === "conversation.item.input_audio_transcription.delta")
         this.prepare();
       this.update({ owner: [this.pending, text].filter(Boolean).join(" ") });
       if (!this.speaking && !this.commits && [...this.segments.keys()].every(key => this.seen.has(key))) {
         this.segments.clear();
         if (text) void this.respond(text);
+        else if (this.pending) this.hold();
         else this.releaseSpeaker();
       }
     };
@@ -336,6 +346,7 @@ export class MeetingCall {
   }
 
   private discardSpeech() {
+    window.clearTimeout(this.continuation);
     this.cancelPreparation();
     this.ownerAt = undefined;
     void this.detector?.pause();
@@ -354,6 +365,32 @@ export class MeetingCall {
 
   private pending = "";
 
+  // A VAD boundary can fall between a person's name and the request.
+  // Only combine adjacent speech. Never carry a fragment into a new address.
+  private hold() {
+    window.clearTimeout(this.continuation);
+    if (this.speaking || this.commits) return;
+    this.continuation = window.setTimeout(() => {
+      if (!this.pending || this.speaking || this.commits || this.lifetime.signal.aborted) return;
+      this.pending = "";
+      this.ownerAt = undefined;
+      this.update({ owner: undefined, ownerAt: undefined, status: "Listening",
+        error: "I missed part of that. Please repeat the full question." });
+      this.releaseSpeaker();
+    }, 1600);
+  }
+
+  private addressed(text: string, exact = false) {
+    const tokens = (s: string) => Array.from(words.segment(s.normalize("NFKC").toLowerCase()))
+      .filter(w => w.isWordLike).map(w => w.segment);
+    const input = tokens(text);
+    return this.participants.filter(p => {
+      const name = tokens(p.name);
+      return name.length > 0 && (!exact || input.length === name.length) &&
+        name.every((word, i) => word === input[i]);
+    });
+  }
+
   private select(text: string, signal: AbortSignal): Promise<Selection> {
     const recent = new Map<string, string>();
     if (!this.skipContext) for (const entry of this.heard) {
@@ -365,32 +402,48 @@ export class MeetingCall {
     }, signal).then(response => response.json());
   }
 
-  private prepare() {
-    if (this.preparation || this.commits || this.muted || !this.live()) return;
+  private prepare(pause = false) {
+    const prior = this.preparation;
+    if ((prior && (!pause || prior.refreshed)) || this.commits || this.muted || !this.live()) return;
     // All speculative paths, including a VAD pause and commit, share
     // this gate. A one-word final still goes straight to respond().
     const partial = [this.pending, ...this.segments.values()].filter(Boolean).join(" ");
     const text = partial.trim();
     if (!text || text === this.pending || !hasWordBoundary(partial)) return;
-    const controller = new AbortController();
-    const prepared: Preparation = { text, controller, result: this.select(text, controller.signal).catch(() => undefined) };
+    if (prior?.text === text) return;
+    // The initial prediction may cover only a few syllables. During the
+    // existing end pause, refresh once without losing a warmed reader.
+    const controller = prior?.controller ?? new AbortController();
+    const prepared: Preparation = { ...prior, text, controller, refreshed: pause,
+      result: this.select(text, controller.signal).catch(() => undefined) };
     this.preparation = prepared;
+    const begin = (id: string) => {
+      if (prepared.employee || controller.signal.aborted || this.preparation !== prepared) return;
+      prepared.employee = id;
+      const thread = this.threads.get(id);
+      if (thread) prepared.read = { thread, connection: thread.then(session =>
+        this.openConversation(session, controller.signal, true)).catch(() => undefined) };
+      else void this.post({ operation: "prepare", employee: id }, controller.signal).catch(() => {});
+    };
+    // An unambiguous roster prefix is enough to pre-read, never to submit.
+    const names = this.addressed(text);
+    if (names.length === 1) begin(names[0].id);
     void prepared.result.then(choice => {
-      if (!choice || controller.signal.aborted || !choice.participants?.some(p => p.id === choice.floor)) return;
-      const thread = this.threads.get(choice.floor);
-      if (thread) prepared.read = { thread, connection: thread.then(id =>
-        this.openConversation(id, controller.signal)).catch(() => undefined) };
+      if (choice?.participants?.some(p => p.id === choice.floor)) begin(choice.floor);
     });
   }
 
-  // The normal authorized event stream starts with the native snapshot.
-  // Use its IDs for echo matching and keep this same reader for the reply.
-  private async openConversation(id: string, signal: AbortSignal): Promise<Connection> {
+  // Use chat's admission handshake. Keep consuming this subscriber so a
+  // fast native reply cannot disappear between history and submission.
+  private async openConversation(id: string, signal: AbortSignal, sending = false): Promise<Connection> {
     signal.throwIfAborted();
-    const response = await this.fetch(conversationEndpoint(id) + "/events", { signal });
+    const response = await this.fetch(conversationEndpoint(id) + "/events", {
+      signal, headers: { "X-AICafe-History": "recent", ...(sending && { "X-AICafe-Stream": "sending" }) },
+    });
     if ([401, 403].includes(response.status)) this.fail("Workspace access changed.");
     const events = readConversationEvents(response);
     const { value: first } = await events.next();
+    if (sending && first?.type === "aicafe.stream.subscribed") return { events };
     if (first?.type === "aicafe.stream.access_revoked") this.fail("Workspace access changed.");
     if (first?.type !== "aicafe.session.snapshot") {
       await events.return(undefined);
@@ -434,6 +487,8 @@ export class MeetingCall {
   private async respond(segment: string) {
     const request = new AbortController();
     const { signal } = this.choosing = request;
+    window.clearTimeout(this.continuation);
+    if (this.pending && this.addressed(segment).length) this.pending = "";
     const text = this.pending = [this.pending, segment].filter(Boolean).join(" ");
     this.update({ owner: text, speaker: undefined, status: "Listening" });
     let employee: string | undefined;
@@ -444,14 +499,18 @@ export class MeetingCall {
     const discard = () => prepared?.controller.abort();
     signal.addEventListener("abort", discard, { once: true });
     try {
+      if (this.addressed(text, true).length) return this.hold();
       // Never wait for a stale prediction. A changed final gets its
       // own decision and can reuse only a read of the exact same thread.
       const early = prepared?.text === text ? await prepared.result : undefined;
       signal.throwIfAborted();
       const { floor, participants, reference } = early ?? await this.select(text, signal);
       signal.throwIfAborted();
-      if (participants) this.update({ team: participants });
-      if (floor === "hold") return;
+      if (participants) {
+        this.participants = participants;
+        this.update({ team: participants });
+      }
+      if (floor === "hold") return this.hold();
       this.caption("You", text);
       this.pending = "";
       this.ownerAt = undefined;
@@ -482,7 +541,7 @@ export class MeetingCall {
       const previous = this.threads.get(floor);
       const known = new Set<string>();
       const read = prepared?.read;
-      if (!read || read.thread !== previous) discard();
+      if (prepared?.employee !== floor || read?.thread !== previous) discard();
       // Keep rapid follow-ups in microphone order per employee. Only wait for
       // the POST acknowledgement, never for the employee's work to finish.
       const thread = previous ? previous.then(async id => {
@@ -491,11 +550,12 @@ export class MeetingCall {
         // The accepted owner's input remains ordered even if a later
         // question supersedes its audio before this request is acknowledged.
         initial = (read?.thread === previous ? await read.connection : undefined)
-          ?? await this.openConversation(id, AbortSignal.any([this.lifetime.signal, reader.signal]));
-        for (const item of initial.snapshot.items) known.add(item.id);
+          ?? await this.openConversation(id, AbortSignal.any([this.lifetime.signal, reader.signal]), true);
         this.lifetime.signal.throwIfAborted();
         if (!this.live()) throw new Error("Call ended.");
-        await submitConversationInput(this.fetch, endpoint, content, sessionStorage);
+        await submitConversationInput((url, init) => this.fetch(url, {
+          ...init, headers: { ...init?.headers, "X-AICafe-Employee-Id": floor },
+        }), endpoint, content, sessionStorage);
         return id;
       }) : this.workspace.startConversation(floor, content);
       this.threads.set(floor, thread);
@@ -517,12 +577,14 @@ export class MeetingCall {
       const heard = new Map<string, Heard>();
       let playback = Promise.resolve();
       let sequence = 0;
+      let baseline = !!previous;
+      let progressSpoken = false;
       while (!signal.aborted) {
         const connection = initial ?? await this.openConversation(id, signal);
         initial = undefined;
         const receive = async function* () {
           try {
-            yield { type: "aicafe.session.snapshot" as const, history: connection.snapshot };
+            if (connection.snapshot) yield { type: "aicafe.session.snapshot" as const, history: connection.snapshot };
             yield* connection.events;
           } finally {
             await connection.events.return(undefined);
@@ -532,6 +594,14 @@ export class MeetingCall {
           signal.throwIfAborted();
           if (event.type === "aicafe.stream.access_revoked") return this.fail("Workspace access changed.");
           if (event.type === "aicafe.stream.interrupted" || event.type === "error") break;
+          // The first snapshot can already include our own input. Only a
+          // native live echo can disambiguate it from old identical messages.
+          if (baseline && event.type === "aicafe.session.snapshot") {
+            for (const item of event.history.items) if (ownerMessage(item)) known.add(item.id);
+            baseline = false;
+          }
+          if (event.type === "agent.session.turn.item.added" && event.item.type === "message" && ownerMessage(event.item))
+            known.delete(event.item.id);
           history = applyConversationEvent(history, event);
           const answer = meetingReply(history, known, content);
 
@@ -541,6 +611,13 @@ export class MeetingCall {
           }
           if (!answer) continue;
           for (const reply of answer.replies) {
+            // Speak one fresh, complete, owner-visible update only while
+            // the job is running. Never voice old commentary on recovery.
+            if (reply.progress) {
+              if (progressSpoken || answer.done || answer.replies.some(r => !r.progress) ||
+                  event.type !== "agent.session.turn.item.done" || event.item.id !== reply.id) continue;
+              progressSpoken = true;
+            }
             const speaker = reply.employee ?? floor;
             const person = participants.find((p: Participant) => p.id === speaker);
             if (!person) continue;
@@ -569,6 +646,7 @@ export class MeetingCall {
               }, (phrase, token) => {
                 if (!this.live() || signal.aborted) return;
                 if (this.playingCaption?.token === token) this.playingCaption = undefined;
+                if (reply.progress) return;
                 let entry = heard.get(reply.id);
                 if (!entry) {
                   entry = { speaker, name: person.name, audience: participants.map(p => p.id), text: "" };
@@ -666,6 +744,7 @@ export class MeetingCall {
 
   close() {
     if (this.lifetime.signal.aborted) return;
+    window.clearTimeout(this.continuation);
     this.lifetime.abort();
     for (const request of this.requests.values()) request.abort();
     this.requests.clear();

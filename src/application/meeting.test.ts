@@ -9,6 +9,7 @@ const employees = vi.fn(async () => [active, paused]);
 const membership = { authorize: vi.fn() };
 const deliver = vi.fn(async (send: () => unknown) => send());
 const workforce = {
+  prepareConversation: vi.fn(async () => undefined),
   store: { employees, meetingClock: vi.fn(async () => ({ lease_ms: 30000, remaining_ms: 1800000, busy: true })) },
   withOwnerRead: (_: unknown, read: () => unknown) => read(),
   withEmployeeEvidence: (_: unknown, id: string, read: (e: typeof active, peer: unknown, release: EvidenceDelivery) => unknown) =>
@@ -176,4 +177,17 @@ it("keeps the previous speaker separate from the owner's new addressee in native
     { role: "user", content: text },
   ]);
   expect(provider).toHaveBeenCalledTimes(1);
+});
+
+it("limits preparation to a live meeting and an active employee, returning no memory or transcript", async () => {
+  const body = { operation: "prepare", employee: active.id };
+  expect((await request({ ...body, employee: paused.id })).status).toBe(403);
+  workforce.store.meetingClock.mockResolvedValueOnce({ lease_ms: 0, remaining_ms: 1, busy: false });
+  expect((await request(body)).status).toBe(410);
+  expect(workforce.prepareConversation).not.toHaveBeenCalled();
+  const response = await request(body);
+  expect(response.status).toBe(204);
+  expect(response.body).toBeNull();
+  expect(workforce.prepareConversation).toHaveBeenCalledExactlyOnceWith(owner, active.id, expect.any(AbortSignal));
+  expect(provider).not.toHaveBeenCalled();
 });

@@ -1026,3 +1026,34 @@ it("never treats an employee hint as authority to send to a different session", 
   expect((await send()).status).toBe(409);
   expect(steer).not.toHaveBeenCalled();
 });
+
+it("preserves a live owner echo when the same input already landed in the sending snapshot", async () => {
+  const owner = { businessId: "b", userId: "u" };
+  const session = { id: "racing-send", status: "in_progress", environment: { type: "none" } };
+  const employee = { id: "e" };
+  const current = { type: "message", role: "user", status: "completed", id: "new", turn_id: "current",
+    content: [{ type: "input_text", text: "Check once more" }] };
+  const workforce = {
+    readConversation: async (_o: unknown, _id: string, read: (...args: unknown[]) => unknown) => read(session, employee),
+    withEmployeeRead: async (_o: unknown, _id: string, read: () => unknown) => read(),
+    withEmployeeEvidence: async (_o: unknown, _id: string, read: () => Promise<unknown>, emit: (value: unknown) => void) => {
+      const value = await read(); emit(value); return value;
+    },
+    agents: {
+      session: async () => session, async *turns() {},
+      async *items() { yield { ...current, id: "old", turn_id: "prior" }; yield current; },
+      async *subscribe() {
+        yield { type: "agent.session.turn.item.added", item: current };
+        yield { type: "agent.session.turn.item.done", item: current };
+      },
+    },
+  } as unknown as Awaited<ReturnType<typeof authorized>>["workforce"];
+  vi.mocked(authorized).mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof authorized>>);
+  const response = await managedConversationRequest(new Request("https://example.test/events", {
+    headers: { "X-AICafe-Stream": "sending" },
+  }), [session.id, "events"]);
+  const frames = (await response.text()).trim().split("\n\n").map(frame => JSON.parse(frame.slice(6)));
+  expect(frames[0].type).toBe("aicafe.stream.subscribed");
+  expect(frames[1].history.items.map((i: typeof current) => i.id)).toEqual(["old", "new"]);
+  expect(frames.filter(e => e.item)).toMatchObject([{ type: "agent.session.turn.item.added", item: { id: "new" } }]);
+});

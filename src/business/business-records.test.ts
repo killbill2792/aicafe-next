@@ -342,6 +342,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     let routineStatus = "active", routineDeleted = false, standingCreated = 0;
     const finishedRuns = new Set<string>(), deliveredTo = new Map<string, string>(), inputs = new Map<string, unknown>();
     const standing = new Map<string, { id: string; status: string; target: { type: string; session_id: string; instructions: string }; metadata: Record<string,string>; type: string; expression: string; timezone: string; name: string }>();
+    const noteReads: string[] = [];
     const sessions: Array<{ id: string; status: string; metadata: Record<string, string>; environment: Record<string, unknown>;
       agent: { id: string; instructions: string; model: string; multi_agent: { enabled: boolean }; tools: Array<{ type: string; store_id?: string; instructions?: string }> } }> = [];
     const client = fixtureOpenAI({ apiKey: "fixture-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
@@ -349,7 +350,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         const path = new URL(String(request)).pathname;
         const method = init?.method ?? "GET";
         const body = init?.body ? JSON.parse(String(init.body)) : {};
-        if (method === "GET" && /^\/v1\/agents\/memory_stores\/[^/]+\/notes$/.test(path)) return Response.json({ data: [], has_more: false });
+        if (method === "GET" && /^\/v1\/agents\/memory_stores\/[^/]+\/notes$/.test(path)) {
+          noteReads.push(path.split("/").at(-2)!);
+          return Response.json({ data: [], has_more: false });
+        }
         const resource = /^\/v1\/agents\/(memory_stores|history_stores)(?:\/([^/]+))?$/.exec(path);
         if (resource) {
           if (method === "POST" && !resource[2]) {
@@ -483,6 +487,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // Each employee owns one memory store; colleagues share through cafe_knowledge.
     expect(memory(0)).not.toBe(memory(1));
     expect(memory(0)).not.toBe(memory(2));
+    noteReads.length = 0;
+    const preparation = new AbortController();
+    await workforce.prepareConversation(principal, ids[0], preparation.signal);
+    await expect(workforce.prepareConversation(foreign, ids[0], preparation.signal)).rejects.toThrow();
+    preparation.abort();
+    expect(noteReads).toEqual([memory(0)]);
+    expect(sessions).toHaveLength(3);
     expect(history(0)).not.toBe(history(1));
     expect(history(0)).not.toBe(history(2));
     const start = (i: number, n: number) => workforce.createConversation(i === 2 ? foreign : principal, ids[i], "Synthetic owner question", "Private", false, "ca352000-0000-4000-8000-" + String(n).padStart(12,"0"));

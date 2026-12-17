@@ -2305,6 +2305,19 @@ export class Workforce {
     return { id: receipt.native_id, metadata: identity.metadata };
   }
 
+  /** Only pre-read an existing, receipt-bound employee memory. No provisioning,
+   * draft messages, approval, tool calls or note contents in the response. */
+  async prepareConversation(owner: Owner, id: string, signal: AbortSignal) {
+    if (!this.nativeLearning) return;
+    const receipt = await this.withEmployeeRead(owner, id, async (employee, connection) => {
+      if (!ready(employee)) throw new AccessError(409, "That employee is unavailable.");
+      return this.confirmedLearningStore(employee, "private", "memory", connection);
+    });
+    if (!receipt || signal.aborted) return;
+    const storeId = await this.agents.verifyLearningStore("memory", receipt.id, receipt.metadata);
+    await this.agents.prepareNativeNotes(storeId, signal);
+  }
+
   async nativeLessons(owner: Owner, id: string) {
     return this.withEmployeeEvidence(owner, id, async employee => {
       const result = [];
