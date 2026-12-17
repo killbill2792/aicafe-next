@@ -1,26 +1,23 @@
 {
-  "goal": "Make chat return and message delivery fast, eliminate unnecessary idle reads, and recover active work without losing or duplicating any reply or approval.",
-  "base": "77f494528a87cd676b77f243a2b5b3919059169e",
-  "prior": "097abd9b920ef34cc11d6b7ee99f5aa7db776b40",
-  "reason": "The original refresh kept independent employee work visible even without an owner send. An idle workspace still needs a way to discover changes.",
-  "failure": "The desktop fixture kept an idle stream open and made 14 further full catalog reads over 245 seconds. A follow-up resolved its session twice. Reopening waited for a complete saved transcript and rebuilt unrelated evidence on selection changes. At 99a43ce an admitted standing work return stayed blank behind the provider item read. A quiet socket subscription during startup could enqueue a second workspace read.",
-  "preserve": "Keep native ownership, final grant checks, per-call actions, explicit retries with original receipts, background work and continuous observation for legacy consumers.",
-  "retirement": "Replace listing-based polling and five-minute rebuilds with a protected owner revision, signed session notifications and app mutations. Serve a recent page on selection with a freshly authorized text preview. Preserve authoritative complete Files, legacy and decision reads.",
-  "measure": "Compare click to a matching rendered message over alternating desktop and mobile builds. Count native item and list requests during quiet time beyond five minutes. Verify signed duplicate delivery with no socket, corrected older history, access loss, ambiguous sends, interruption and preserved computer frames. Measure production independently after release. Hold history during an authorized standing work return and hold the full workspace refresh while a signed event arrives.",
+  "goal": "Enable the owner to open a natural 30-minute team meeting with the existing AI employees: talk, interrupt, discuss business, collaborate, take notes, decide and act. Work continues after the meeting.",
+  "base": "fdc94f83b4a8776e3b6a6a646b6a399f58981059",
+  "prior": "facd0de61091683eb567158f86221b0e15fa8ca0",
+  "reason": "Chat subscribes before sending to avoid missing the native owner echo. The earlier meeting also waited for the full history to distinguish old identical inputs and held fragments to support pauses.",
+  "failure": "The live baseline lost a delivery-code question and attached it to later speech. First chats did no early read, and a second history wait delayed follow-ups.",
+  "preserve": "Preserve membership, daily call accounting, conversation receipts, revision checks, ordinary chat and independent work. Only confirmed owner words can authorize a submission.",
+  "retirement": "Remove indefinite fragment carry and the extra mandatory history wait. Reuse native chat admission, active stream echoes and revalidated employee notes. Close all meeting delivery on End.",
+  "measure": "Compare the same six answered prompts from microphone end to audible output and separately to answer onset. Check the seventh receipt, interruption, speaker order, elapsed time, isolation and typed follow-up.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "The quiet probe reads a scoped revision without listing sessions, reading items or settling questions. Full reads still enforce authority.",
-      "negative": "src/application/conversations.test.ts::checks for catalog activity without scanning saved items or settling questions",
-      "positive": "src/application/conversations.test.ts::reuses only settled empty owner readings, with scoped encryption and fresh authority",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization tracks missed workspace changes per owner and suppresses duplicate deliveries without listing sessions"
-      ]
+      "expected": "A pause can split a request without sending a name alone or attaching an abandoned question to another employee.",
+      "negative": "src/presentation/meeting-call.test.ts::expires a hold and never relays it to the next employee, even before expiry",
+      "positive": "src/presentation/meeting-call.test.ts::retains an isolated roster name through the next pause and sends exactly one complete question"
     },
     "conversation": {
-      "expected": "A follow-up carries the original receipt into one admission. An explicit retry retains that identity.",
-      "negative": "src/application/conversations.test.ts::routes a follow-up to native admission once with the original receipt",
-      "positive": "src/presentation/managed-conversation-adapter.test.ts::reuses the native input key when retrying an ambiguous send after reload"
+      "expected": "Chat may deliver the snapshot after sending. Preserve the current owner echo so only the corresponding employee response plays.",
+      "negative": "src/application/conversations.test.ts::preserves a live owner echo when the same input already landed in the sending snapshot",
+      "positive": "src/presentation/meeting-call.test.ts::only speaks the matching root response, even with identical earlier input and subagent output"
     },
     "owner": {
       "expected": "Only the matching native result settles an owner action. Another device cannot claim its reminder twice.",
@@ -33,9 +30,9 @@
       "positive": "src/presentation/managed-conversation-adapter.test.ts::keeps an unpublished live item visible across recovery without inventing missing deltas"
     },
     "coworker": {
-      "expected": "A recovered conversation exposes only receipt-authorized coworker messages paired by native identity.",
-      "negative": "src/application/conversations.test.ts::attributes only exact delivered native colleague items and correlates replies",
-      "positive": "src/application/conversations.test.ts::preserves native child relationships and only the receipt-authorized coworker transcript"
+      "expected": "Only native coworker receipts can identify a colleague. Context uses speech that played while that colleague was present.",
+      "negative": "src/presentation/meeting-call.test.ts::passes only attributed words heard with the recipient present, excluding revoked speakers",
+      "positive": "src/presentation/meeting-call.test.ts::only attributes peer speech to a confirmed reply to this turn's native coworker message"
     },
     "existing-records": {
       "expected": "Open on recent records, recover corrected answers across the older-page boundary and preserve older catalog decisions and profile documents.",
@@ -48,9 +45,12 @@
       "positive": "src/presentation/workspace-data.test.ts::keeps the last confirmed history and routines, and says when they couldn't be read"
     },
     "meetings": {
-      "expected": "Existing clients without the active-stream header keep continuous observation and the original submission contract.",
-      "negative": "src/application/conversations.test.ts::closes a quiet native event stream before the Vercel invocation deadline",
-      "positive": "src/presentation/managed-conversation-adapter.test.ts::reuses the native input key when retrying an ambiguous send after reload"
+      "expected": "An authorized call can prepare a read before finalization while the clock guards the shared daily balance.",
+      "negative": "src/application/meeting.test.ts::limits preparation to a live meeting and an active employee, returning no memory or transcript",
+      "positive": "src/presentation/meeting-call.test.ts::starts a new employee's read before finalization without sending interim words",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares the café day across calls, rejects concurrent and stale callers, and bounds abandoned time"
+      ]
     },
     "verification": {
       "expected": "Witness the route regression through application tests and preserve the evidence gate for unrelated changes.",
@@ -58,10 +58,15 @@
       "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
     },
     "deadlines": {
-      "unaffected": "The browser checks the owner revision. Native scheduling, deadlines and reminder clocks are unchanged."
+      "unaffected": "The daily meeting clock only gates meeting access. Native scheduling, task deadlines and reminder clocks are unchanged."
     },
     "knowledge": {
-      "unaffected": "The new hint excludes knowledge payloads. Context assembly and learning restoration remain on the existing send path."
+      "expected": "Only a matching private store and current note revision can contribute to the normal employee working context.",
+      "negative": "src/ai/managed-agents.test.ts::uses only current pre-read employee note revisions in chat and never carries one across stores",
+      "positive": "src/ai/managed-agents.test.ts::overlaps bounded note reads in one native store without changing provider order",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door"
+      ]
     },
     "staff": {
       "unaffected": "No employee outreach, staff delivery, grants or staff message receipt semantics change."
@@ -79,9 +84,9 @@
       ]
     },
     "unmapped": {
-      "expected": "The account boundary fences text reuse. Fresh authorized text can appear before supporting files with the full history delivered independently.",
-      "negative": "src/presentation/managed-conversation-adapter.test.ts::shows only previously settled text after fresh matching workspace and thread authorization",
-      "positive": "src/application/conversations.test.ts::shows saved text before slow hosted files without publishing a partial history (work)"
+      "expected": "Call audio, speaker and captions remain ordered. Saved commentary never becomes a new progress update.",
+      "negative": "src/presentation/meeting-call.test.ts::only considers completed, visible progress from the selected active root",
+      "positive": "src/presentation/meeting-call.test.ts::overlaps synthesis with the current stream while keeping audio, captions and completions in order"
     }
   }
 }

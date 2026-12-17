@@ -20839,7 +20839,7 @@
         {
           "id": "architecture-proposal:docs/native-team-meeting-plan.md",
           "before": null,
-          "after": "b41f7f8282d740f4ffb586bdbe7f8ad68a6253a7a160c430055cd02c4c847fba"
+          "after": "1500e37329d78bb4f612e6c514df7daad133a830f310917f3f2c245651630a9e"
         },
         {
           "id": "artifact:.gitignore",
@@ -20887,6 +20887,11 @@
           "after": "526266d0c605d7082b30b9dd316f24c367a015be65881783b6ff38e306ef1801"
         },
         {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "e1b325b85b61659e7958ce25dcfe83f1f1dbd10be433bb412fd49f8e0c840e2a",
+          "after": "4dfcb13e71aa04b2f6ef9a65530d053e7a354bb8650d045dc776ce1e8e2e97d0"
+        },
+        {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "d483f7891c4af2715eeec150565d286cdaa06c10700908dede3cface80b4985f",
           "after": "874db754b7255a82a7dbdb9df2233a22afcd0ed0567b51374da60c149a6407f0"
@@ -20894,7 +20899,7 @@
         {
           "id": "artifact:docs/native-team-meeting-plan.md",
           "before": null,
-          "after": "b41f7f8282d740f4ffb586bdbe7f8ad68a6253a7a160c430055cd02c4c847fba"
+          "after": "1500e37329d78bb4f612e6c514df7daad133a830f310917f3f2c245651630a9e"
         },
         {
           "id": "artifact:next.config.ts",
