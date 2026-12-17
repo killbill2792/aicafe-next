@@ -3,6 +3,7 @@ Git-authoritative decisions and recurring defect classes. Update only with sanit
 
 | Defect class | Highest effective layer | Regression evidence |
 |---|---|---|
+| Slow owner startup despite bounded chat reads (17 Dec 2026) | Separate saved question counts from confirmed native decisions. Partition the existing catalog by employee and stop before an oversized prior turn. | The held-catalog browser journey checks both views. The 91-item regression, nonstaff probe and MCP discovery tests reproduce excessive reads, the 403 and 58 warnings on fdc94f8. |
 | Failed target hidden by a revision cache, discovery mistaken for question time and unrelated answers releasing a hold (#146) | Use native failed-target evidence and predecessor receipts, native turn time, transactional account claims and explicit reply identity. | On the base tree, failed renewal returned success without moving work, an immediate claim succeeded and a duplicate escaped after an unrelated answer. Disposable PostgreSQL plus the SDK fixture cover lost acknowledgement, concurrent claims, independent deadlines and request-specific replies. |
 | RTK false-success generic test wrapper | Remove wrapper from eligible operations, preserve canonical raw check | Five alternating paired raw/compact trials; rejected wrapper CI |
 | Git context missed mandatory development authority | Single authoritative development reference in native hook and context | Lifecycle start emits DEVELOPMENT.md, discovery and verification |
@@ -159,3 +160,15 @@ An exact key succeeded while the written date missed. The original PostgreSQL pr
 ### 2026-12-16 · Toast page completion
 
 The live MCP reader honored the provider's Link header while the order archive and normalized adapter still stopped on a short page. At ff2cf88 the latter paths lost the next page in the same scenario. Reuse validated response metadata across all bulk order consumers. The archive tests require both a short continuing page and a full terminal page, and reject missing transport metadata.
+
+### 2026-12-17 · Simultaneous owner starts and first catalog
+
+Two independently pooled starts failed while another connection held the café key. Private memory and per-employee history now use their own confirmed receipts and the existing bounded lock admission for provisioning. Only a missed lock is retried. Browser verification rejects the first create, requires the original text and request ID on manual retry, and runs ten starts across eight contexts. One authorized migration warm-up can record encrypted evidence of empty idle histories. The regression empties the regional cache and verifies no second item read, checks revocation, and compares independent caller authority before joining live reads.
+
+### 2026-12-17 · Composer on returning from Work
+
+In GitHub run 50085345171 a Work-to-chat route briefly offered the new-thread picker and textbox under an existing chat URL. Playwright filled that textbox before the native selection switched. The saved chat opened with an empty composer and Send disabled. A final screenshot missed the cause. The regression observes each DOM commit, types on the first available input and checks the draft and Send after history arrives. Use the selected Assistant UI runtime ID to gate editing, without waiting on history or replacing the promoted first-send composer.
+
+### 2026-12-17 · A Work link could return to the preceding conversation
+
+In run 50123286090 the open question stayed visible in chat after the browser requested Work. The local fixture reproduced it on the ninth attempt. Next.js 16.4.6 committed the chat URL with replaceState 97 ms after the browser entered Work. The regression follows a Work link at the first thread entry and verifies the destination through Back and Forward. The shell now uses location.hash for same-document navigation and ignores duplicate notifications for the selected fragment. This also preserves prepared subscriptions and Home's employee selection.

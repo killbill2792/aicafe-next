@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { openOwnerRequests, type ConversationHistory } from "../application/conversation-contract";
 import {
-  HistoryCache, LiveReconciler, canAnswer, canAnswerDecision, coalesced, workspaceProbe, dueReminders, questionKey, questionReminders, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readHistories, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements, workspaceEvidence,
+  RequestFailure, HistoryCache, LiveReconciler, canAnswer, canAnswerDecision, coalesced, workspaceProbe, dueReminders, questionKey, questionReminders, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readHistories, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements, workspaceEvidence,
   type Decisions,
 } from "./workspace-data";
 import type { RoutineSummary } from "../application/workspace-contract";
@@ -436,6 +436,25 @@ it("does not resurrect an accepted action when the saved result is newer than th
   expect(reconciledAcknowledgements({ ...settled, catalog: "refreshing" }, acknowledged)).toBe(acknowledged);
   expect(reconciledAcknowledgements(settled, acknowledged).size).toBe(0);
   expect(deriveDecisions(settled).actionable).toEqual([]);
+});
+
+it("recovers one transient catalog outage without replaying denied reads or unrelated requests", async () => {
+  const api = fixture();
+  let catalogs = 0, teams = 0, failure = 503;
+  const request = (async (path: string) => {
+    if (path === "/api/workforce") teams++;
+    if (path === "/api/managed-conversations") {
+      catalogs++;
+      if (catalogs !== 2) throw new RequestFailure(failure, "unavailable");
+      return { conversations: [], questions: [] };
+    }
+    return (api.request as Parameters<typeof readWorkspace>[0])(path);
+  }) as Parameters<typeof readWorkspace>[0];
+  expect((await readWorkspace(request, new HistoryCache())).catalog).toBe("confirmed");
+  expect([catalogs, teams]).toEqual([2, 1]);
+  failure = 403;
+  await expect(readWorkspace(request, new HistoryCache())).rejects.toMatchObject({ status: 403 });
+  expect(catalogs).toBe(3);
 });
 
 it("shows routines before the owner catalog and reads only invalidated or requested histories", async () => {

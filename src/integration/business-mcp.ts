@@ -5,6 +5,7 @@ import { getToolUiResourceUri, McpUiToolMetaSchema } from "@modelcontextprotocol
 import { RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { z } from "zod";
 import { createPresentationTools, ownerPresentationObjective, restorePresentationTools } from "../application/generative-ui";
+import { AjvJsonSchemaValidator } from "@modelcontextprotocol/server/validators/ajv";
 import { fromJsonSchema } from "@modelcontextprotocol/server";
 import { toSdkTool } from "mcp-from-openapi";
 import { TOAST_GENERATED_TOOLS, TOAST_KITCHEN_SPEC_GAPS, TOAST_LIVE_READ_OPERATIONS, toastReadToolName, type ToastReadOperation } from "./pos/toast/readOperations";
@@ -154,6 +155,16 @@ function toastResponseDescription(operation: ToastReadOperation) {
   return " Original provider fields are returned under payload with native continuation metadata."+pagination+" Official Toast reference: "+operation.doc+".";
 }
 
+// App discovery needs the exact provider schemas, but never executes a
+// Toast operation. Let the SDK compile only on the first actual validation.
+const toastValidator = new AjvJsonSchemaValidator();
+const lazyToastValidator = {
+  getValidator<T>(schema: Parameters<typeof fromJsonSchema>[0]) {
+    let validate: ReturnType<typeof toastValidator.getValidator<T>> | undefined;
+    return (input: unknown) => (validate ??= toastValidator.getValidator<T>(schema))(input);
+  },
+};
+
 function nativeToastInput(operation:ToastReadOperation,args:Record<string,unknown>):ToastLiveInput {
   const tool=TOAST_GENERATED_TOOLS[operation.endpoint];
   const location=tool.mapper.find(m=>m.type==="header"&&m.key.toLowerCase()==="toast-restaurant-external-id");
@@ -211,7 +222,7 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
     for (const operation of TOAST_LIVE_READ_OPERATIONS) {
       const generated=TOAST_GENERATED_TOOLS[operation.endpoint];
       if(generated){
-        const [,config]=toSdkTool(generated,{fromJsonSchema: schema=>fromJsonSchema<Record<string,unknown>>(schema as Parameters<typeof fromJsonSchema>[0])});
+        const [,config]=toSdkTool(generated,{fromJsonSchema: schema=>fromJsonSchema<Record<string,unknown>>(schema as Parameters<typeof fromJsonSchema>[0], lazyToastValidator)});
         const {outputSchema: _providerBodySchema,...nativeConfig}=config;
         server.registerTool(toastReadToolName(operation.endpoint), {
           ...nativeConfig, description:generated.description+toastResponseDescription(operation), annotations:{readOnlyHint:true},

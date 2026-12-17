@@ -95,6 +95,14 @@ export async function managedLifecycleRequest(request: Request, source: string, 
       const revisionsSettled = process.env.VERCEL_ENV !== "production" || process.env.VERCEL_GIT_COMMIT_REF !== "main"
         || !business.success || await workforce.reconcileStandingRevisions(business.data);
       settled = sessionsSettled && revisionsSettled && messagesSettled && outcomes.every((outcome) => outcome.status === "fulfilled" && outcome.value);
+      if (settled && schedule && process.env.VERCEL_ENV === "production" && process.env.VERCEL_GIT_COMMIT_REF === "main") {
+        schedule(async () => {
+          try {
+            const { prepareExistingCatalog } = await import("./conversations");
+            await prepareExistingCatalog(workforce);
+          } catch { console.warn("aicafe.catalog.preparation_unavailable"); }
+        });
+      }
     }
     return new Response(null, { status: settled ? 204 : 503, headers: noCache });
   } catch (error) {

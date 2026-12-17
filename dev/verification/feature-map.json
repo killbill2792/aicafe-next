@@ -7,7 +7,7 @@
       "block": "presentation",
       "status": "active",
       "paths": [],
-      "evidence": "Owner workspace on Assistant UI: shell, conversations with generative UI allowlist, Work, Team, profiles, Connections and Settings. Verified by dev/verification/owner-app.spec.cjs against the real application, disposable PostgreSQL and the Agents API emulator. The workspace groups due reminders and staff can choose which request to answer.",
+      "evidence": "Owner workspace on Assistant UI: shell, conversations with generative UI allowlist, Work, Team, profiles, Connections and Settings. Verified by dev/verification/owner-app.spec.cjs against the real application, disposable PostgreSQL and the Agents API emulator. The workspace groups due reminders and staff can choose which request to answer. A held catalog on sign-in verifies saved question counts without action controls and recovery of the confirmed Work view. Verify recovery of a refused draft and two waves of five independent starts from eight browser contexts.",
       "journey": "Sign-in, home decisions, streamed conversation, rich results, reopen, routines, employee management and settings",
       "roots": [
         "src/presentation/"

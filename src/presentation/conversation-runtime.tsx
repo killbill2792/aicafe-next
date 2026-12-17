@@ -63,9 +63,11 @@ function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, ope
       remote.provideFirstInput(localId, { employeeId: employee.id, content, files });
       await aui.threadListItem.initialize();
     } catch (error) {
-      nav.toast(error instanceof Error ? error.message : "The conversation couldn't start. Check your conversations before retrying.");
-      if (error instanceof RequestFailure && error.status === 400) throw new MessageNotSentError(error.message);
-      throw error;
+      // Assistant UI only returns the submission to the composer for this
+      // typed failure. An explicit retry reuses the original request ID.
+      if (error instanceof MessageNotSentError) throw error;
+      const detail = error instanceof RequestFailure ? error.message : "The connection was interrupted.";
+      throw new MessageNotSentError(detail + " Check your conversations before retrying.");
     }
   };
 

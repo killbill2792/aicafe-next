@@ -223,18 +223,30 @@ function Shell({ themeState }: { themeState: ReturnType<typeof useTheme> }) {
   const toast = useCallback((message: string, action?: ToastAction) => setToast((last) => ({ id: (last?.id ?? 0) + 1, text: message, action })), []);
   const opening = useMemo(() => conversationOpening(account.fetch), [account.fetch]);
   useEffect(() => opening.cancel, [opening]);
+  // These are same-document fragments. Next's patched pushState schedules a
+  // router restore that can overwrite a newer hash while a chat is opening.
+  // Mark our own fragment before assigning it, since popstate can fire inline.
+  const selectedHash = useRef(viewToHash(view));
   const go = useCallback((next: View) => {
     const hash = viewToHash(next);
+    selectedHash.current = hash;
     if (location.hash.slice(1) !== hash) {
       opening.begin(next.name === "thread" ? next.id : undefined);
-      history.pushState(null, "", "#" + hash);
+      location.hash = hash;
     }
     setView(next);
     setDrawer(false);
     setPanel((p) => (next.name === "work" && p?.kind === "routine") || (next.name === "connections" && p?.kind === "connection") ? p : null);
   }, [opening]);
   useEffect(() => {
-    const sync = () => { opening.cancel(); setView(hashToView(location.hash)); };
+    const sync = () => {
+      const next = hashToView(location.hash);
+      const hash = viewToHash(next);
+      if (hash === selectedHash.current) return;
+      selectedHash.current = hash;
+      opening.cancel();
+      setView(next);
+    };
     addEventListener("popstate", sync); addEventListener("hashchange", sync);
     return () => { removeEventListener("popstate", sync); removeEventListener("hashchange", sync); };
   }, [opening]);

@@ -15,7 +15,7 @@ function fixture() {
   const connection = {};
   const locked = (_key: unknown, run: (c: object) => unknown) => run(connection);
   const store = {
-    lock: locked, admitMessage: locked, transaction: locked, withConnection: (run: (c: object) => unknown) => run(connection),
+    lock: locked, admitLock: locked, admitMessage: locked, transaction: locked, withConnection: (run: (c: object) => unknown) => run(connection),
     employee: async () => employee, ownerOfNativeEmployee: async () => owner, ownerAuthorized: async () => true,
     ownerAuthorizationVersion: async () => "owner-v1", workRequest: async () => undefined,
     staffDelegate: vi.fn(async () => ({ business_id: owner.businessId, owner_id: owner.userId })),

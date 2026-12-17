@@ -175,6 +175,7 @@ type State = {
   superseded: string[];
   routineGaps: string[];
   business: WorkspaceSummary["business"];
+  recordedQuestions?: WorkspaceSummary["recordedQuestions"];
   employees: EmployeeSummary[];
   conversations: ConversationSummary[];
   /** The account's owner-question follow-up records, read with the catalog and as certain as it. */
@@ -184,7 +185,7 @@ type State = {
 };
 
 export class RequestFailure extends Error {
-  constructor(public readonly status: number, message: string) {
+  constructor(public readonly status: number, message: string, public readonly retryAfter?: string | null) {
     super(message);
   }
 }
@@ -507,8 +508,17 @@ type Catalog = Pick<State, "conversations" | "questions" | "activity">;
 type ConfirmedCatalog = Pick<Catalog, "conversations" | "questions"> & { revision: string };
 
 async function readCatalog(request: Request, previous?: ConfirmedCatalog): Promise<Catalog> {
-  const result = await request<Catalog & { previous?: string }>(endpoints.conversations,
+  const read = () => request<Catalog & { previous?: string }>(endpoints.conversations,
     previous ? { headers: { "X-AICafe-Revision": previous.revision } } : undefined);
+  const result = await read().catch(async error => {
+    // One delayed recovery for a transient catalog GET. Never replay a
+    // mutation, denied request or rate limit. Preserve the signed revision.
+    if (!(error instanceof RequestFailure) || ![502, 503, 504].includes(error.status)) throw error;
+    const seconds = Number(error.retryAfter ?? 1);
+    if (!Number.isFinite(seconds) || seconds > 10) throw error;
+    await new Promise(resolve => setTimeout(resolve, Math.max(1, seconds) * 1000 + Math.random() * 1000));
+    return read();
+  });
   if (result.previous === undefined) return result;
   const [changed] = result.conversations;
   // Never treat a partial response as the entire list. Keep the previous
@@ -662,7 +672,7 @@ function useWorkspaceState(account: Account) {
     });
     if (!response.ok) {
       const detail = await response.json().catch(() => null) as { error?: string } | null;
-      throw new RequestFailure(response.status, detail?.error ?? "The request could not be completed.");
+      throw new RequestFailure(response.status, detail?.error ?? "The request could not be completed.", response.headers.get("Retry-After"));
     }
     // Accepted inputs (202) and deletions (204) carry no body.
     const text = await response.text();
@@ -695,11 +705,12 @@ function useWorkspaceState(account: Account) {
     try {
       // Business profile and employee data are independent of native thread state.
       const [workspace, initialTeam] = await Promise.all([
-        request<WorkspaceSummary>(endpoints.workspace).catch((): WorkspaceSummary => ({ business: null })),
+        request<WorkspaceSummary>(endpoints.workspace, startup.current.attempted ? undefined :
+          { headers: { "X-AICafe-Opening": "1" } }).catch((): WorkspaceSummary => ({ business: null })),
         request<{ employees: EmployeeSummary[] }>(endpoints.employees),
       ]);
       let team = confirmedTeam = initialTeam;
-      setState((s) => ({ ...s, loaded: true, business: workspace.business, employees: histories.current.catalogSuperseded() ? s.employees : team.employees }));
+      setState((s) => ({ ...s, loaded: true, business: workspace.business, recordedQuestions: workspace.recordedQuestions, employees: histories.current.catalogSuperseded() ? s.employees : team.employees }));
       if (!startup.current.attempted) {
         startup.current.attempted = true;
         if (!team.employees.length || team.employees.some((e) => e.state === "provisioning" || (e.state === "active" && e.autonomous && !e.conversationId))) {
@@ -1051,9 +1062,11 @@ function useWorkspaceState(account: Account) {
   }, [state.histories]);
 
   // Routines and gaps are exposed only with their certainty, so no surface can mistake unknown for empty.
+  const recordedQuestions = state.catalog === "unavailable" && !state.failure && !state.startupFailure
+    ? state.recordedQuestions?.filter(q => state.employees.some(e => e.id === q.employeeId && e.state === "active")) ?? [] : [];
   const { routines: _routines, historyGaps: _historyGaps, superseded: _superseded, routineGaps: _routineGaps, ...visible } = state;
   return {
-    ...visible, recheck, selection, selectedCheck, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, observeNativeHistory, releaseNativeHistory, respond, remind, startConversation, employeeMood,
+    ...visible, recordedQuestions, recheck, selection, selectedCheck, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, observeNativeHistory, releaseNativeHistory, respond, remind, startConversation, employeeMood,
     setFilesEmployee,
     loadingFiles: (id: string) => !state.failure && (state.catalog !== "confirmed"
       || filesRead?.employeeId !== id || filesRead.list !== state.conversations),

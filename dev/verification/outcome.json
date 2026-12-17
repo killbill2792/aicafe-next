@@ -1,26 +1,28 @@
 {
-  "goal": "Make chat return and message delivery fast, eliminate unnecessary idle reads, and recover active work without losing or duplicating any reply or approval.",
-  "base": "77f494528a87cd676b77f243a2b5b3919059169e",
-  "prior": "097abd9b920ef34cc11d6b7ee99f5aa7db776b40",
-  "reason": "The original refresh kept independent employee work visible even without an owner send. An idle workspace still needs a way to discover changes.",
-  "failure": "The desktop fixture kept an idle stream open and made 14 further full catalog reads over 245 seconds. A follow-up resolved its session twice. Reopening waited for a complete saved transcript and rebuilt unrelated evidence on selection changes. At 99a43ce an admitted standing work return stayed blank behind the provider item read. A quiet socket subscription during startup could enqueue a second workspace read.",
-  "preserve": "Keep native ownership, final grant checks, per-call actions, explicit retries with original receipts, background work and continuous observation for legacy consumers.",
-  "retirement": "Replace listing-based polling and five-minute rebuilds with a protected owner revision, signed session notifications and app mutations. Serve a recent page on selection with a freshly authorized text preview. Preserve authoritative complete Files, legacy and decision reads.",
-  "measure": "Compare click to a matching rendered message over alternating desktop and mobile builds. Count native item and list requests during quiet time beyond five minutes. Verify signed duplicate delivery with no socket, corrected older history, access loss, ambiguous sends, interruption and preserved computer frames. Measure production independently after release. Hold history during an authorized standing work return and hold the full workspace refresh while a signed event arrives.",
+  "goal": "Show saved questions on Home and Work immediately after sign-in, shorten long chat opens and eliminate unnecessary Toast schema warnings and staff access errors.",
+  "base": "fdc94f83b4a8776e3b6a6a646b6a399f58981059",
+  "prior": "8523c4ccc34c96ab06cacf4cda0c9901b5723273",
+  "reason": "The full owner catalog established which native questions and approvals could safely be answered. Waiting for all of it also delayed every visible count. A fixed history batch protected turn boundaries but could include a very large earlier turn.",
+  "failure": "On 379 real sessions the main branch needed 9.45 seconds to begin history checks. The 91-item regression consumed all 91 items. App discovery produced 58 schema warnings, and the owner probe got HTTP 403. Holding the café lock rejected both synthetic starts. Three simultaneous sign-ins could each start a native scan.",
+  "preserve": "Keep final owner and employee checks, complete pending receipt recovery, held and settled question rules, older evidence, strict staff access and SDK tool input validation. Independent work continues during sign-out.",
+  "retirement": "Replace the serialized catalog and unconditional prior turn traversal with native employee-filtered pages and complete-turn cuts. Use the existing owner receipt table for read-only opening counts. Compile Toast validators only for invoked schemas.",
+  "measure": "Hold the full catalog during desktop and mobile reloads, verify Work and Home can render without answer controls and compare matching session identities, owner requests, bytes and page counts with the pinned SDK in a read-only preview. Measure signed-in production separately. Compare evidence after regional eviction, hold the café lock across concurrent starts and send two waves from eight browser contexts.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "The quiet probe reads a scoped revision without listing sessions, reading items or settling questions. Full reads still enforce authority.",
-      "negative": "src/application/conversations.test.ts::checks for catalog activity without scanning saved items or settling questions",
+      "expected": "Independent employee list reads overlap each other and decision checks. The final result retains stable order, owner isolation and coverage.",
+      "negative": "src/application/conversations.test.ts::checks employee catalogs concurrently and starts decisions before the last list completes",
       "positive": "src/application/conversations.test.ts::reuses only settled empty owner readings, with scoped encryption and fresh authority",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization tracks missed workspace changes per owner and suppresses duplicate deliveries without listing sessions"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization tracks missed workspace changes per owner and suppresses duplicate deliveries without listing sessions",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps the owner's question follow-up on the account, apart from widget state, for every device",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door"
       ]
     },
     "conversation": {
-      "expected": "A follow-up carries the original receipt into one admission. An explicit retry retains that identity.",
-      "negative": "src/application/conversations.test.ts::routes a follow-up to native admission once with the original receipt",
-      "positive": "src/presentation/managed-conversation-adapter.test.ts::reuses the native input key when retrying an ambiguous send after reload"
+      "expected": "A large prior turn remains available through Load earlier. Its older items no longer hold up the newest complete turn.",
+      "negative": "src/application/conversations.test.ts::defers an oversized previous turn without hiding its older evidence",
+      "positive": "src/application/conversations.test.ts::opens on recent native items and revalidates both sides of an older-page boundary"
     },
     "owner": {
       "expected": "Only the matching native result settles an owner action. Another device cannot claim its reminder twice.",
@@ -64,15 +66,17 @@
       "unaffected": "The new hint excludes knowledge payloads. Context assembly and learning restoration remain on the existing send path."
     },
     "staff": {
-      "unaffected": "No employee outreach, staff delivery, grants or staff message receipt semantics change."
+      "expected": "An authenticated nonstaff lookup returns no staff messages, and an actual staff conversation still works.",
+      "negative": "src/application/staff-http.test.ts::staff chat treats a signed-in nonstaff probe as an empty result without granting staff access",
+      "positive": "src/application/staff-http.test.ts::staff chat shows only the two people's messages, without sessions or anyone's work"
     },
     "zero-staff": {
       "unaffected": "Discovery uses the same authorized employee snapshot even when no staff are eligible. No staff selection or collection code changes."
     },
     "connector": {
-      "expected": "Signed session transitions signal a durable change after native ownership checks. Incorrect signatures and duplicate events cannot grant access or replay an action.",
-      "negative": "src/application/conversations.test.ts::checks for catalog activity without scanning saved items or settling questions",
-      "positive": "src/application/conversations.test.ts::uses the saved and live root turn outcome when the native session is idle",
+      "expected": "The chat app catalog discovers resources without eagerly compiling Toast tools. The official transport still enforces grants.",
+      "negative": "src/integration/business-mcp.test.ts::discovers MCP apps on chat open without compiling unused Toast validators",
+      "positive": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization reconciles asynchronous native cancellation on signed idle after membership revocation",
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization reconciles asynchronous native cancellation on signed idle after owner revocation"
