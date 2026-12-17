@@ -6,6 +6,12 @@ Draft #147, based on 3da9333 (the draft at 1308573 has the same product tree). N
 
 The [investigation posted before this change](https://github.com/killbill2792/aicafe-next/pull/147#issuecomment-7763263353) separates the slow selected read from the background catalog. The earlier sections below record intermediate designs, including the retired listing comparison and five-minute fallback. This section supersedes them.
 
+### Streaming SDK follow-up on 17 December
+
+[OpenAI Node 7.77.0](https://github.com/openai/openai-node/compare/v7.76.0...v7.77.0) changed the SSE reader used by Managed Agents. It now shrinks the buffer after a large event and checks for cancellation between records. The new optional outcome commands and evaluation history apply to explicitly configured agent outcomes. They do not replay missed session events or confirm external work just because a turn has gone idle. Keep the current session and saved-item recovery paths. The [Slack example](https://github.com/openai/openai-cookbook/blob/main/examples/agents_api/apps/slack_bot/agent.py) also scopes observation to work and reuses a session for the thread.
+
+A local Node 26.14.0 control compared the actual SDK sessions event streams in separate processes with a fixture fetch. Feed a screenshot-shaped record containing 2 MiB of synthetic base64 characters in 32 KiB chunks, then a short in-progress event. Request the next record, collect garbage and compare process.memoryUsage().arrayBuffers against the waiting stream's baseline. Repeat three times on the same stream. Two runs per release gave a steady 4,194,604 extra bytes on 7.76.0 and 65,836 on 7.77.0. Both returned to baseline after close. This measures retained buffer storage in the synthetic reader, not overall server memory, response speed or a production leak. A regression test through ManagedAgents.subscribe checks fragmented frame content, event order, one GET and reader cancellation.
+
 ### Refreshing one changed session after 9e582d7
 
 The first foreground fix stopped unchanged reads. A separate two-client check found that changing one other conversation still made both clients list every session and recheck the selected conversation's owner requests through the catalog. An unchanged reader had no open stream, so counting streams alone missed this work.

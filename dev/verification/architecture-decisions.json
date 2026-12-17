@@ -22585,7 +22585,7 @@
           "result": "Assistant UI React 0.15.40 and Core 0.3.41 support controlled selection, pre-paint external messages and older pagination. The host reconciles fresh authorized snapshots. Native thread data remains mounted during background reloads."
         },
         {
-          "name": "OpenAI Node 7.76.0 and signed session webhooks",
+          "name": "OpenAI Node 7.77.0 and signed session webhooks",
           "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/webhooks",
           "result": "SDK lifecycle callbacks observe retries and handoff. The signed receiver advances the owner revision after native session and employee lookup. SDK fleet filtering does not expose a changed-since cursor and replaying input is unnecessary."
         },
@@ -22630,7 +22630,7 @@
         },
         {
           "path": "src/ai/managed-agents.ts",
-          "observation": "The native turn iterator accepts cancellation. The installed OpenAI Node 7.76.0 supplies saved-state pagination and cancellable observation."
+          "observation": "The native turn iterator accepts cancellation. OpenAI Node 7.77.0 keeps native saved-state pagination and reduces retained stream memory after a large browser frame."
         },
         {
           "path": "src/presentation/workspace-data.test.ts",
@@ -22653,7 +22653,7 @@
         {
           "id": "architecture-proposal:docs/chat-delivery-147.md",
           "before": null,
-          "after": "8ee5674edd217ce2ab849136c91cf232e3df1486376a93d47bf3463736a5429f"
+          "after": "561112b6f54fd457e9b6e278981ac33b1c46a3c94cbe0390ccdfbeba88126312"
         },
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
@@ -22703,7 +22703,7 @@
         {
           "id": "artifact:docs/chat-delivery-147.md",
           "before": null,
-          "after": "8ee5674edd217ce2ab849136c91cf232e3df1486376a93d47bf3463736a5429f"
+          "after": "561112b6f54fd457e9b6e278981ac33b1c46a3c94cbe0390ccdfbeba88126312"
         },
         {
           "id": "artifact:docs/managed-workforce.md",
@@ -22713,12 +22713,17 @@
         {
           "id": "artifact:package-lock.json",
           "before": "70ff379522d5e8dc23f00cf9d3ffcf4b6ed7d8158de0068e2ce641ad1a674df8",
-          "after": "ef0e1d326bcedd61cb1036c66606a2fb6daecf4cccc59153c0f27255b038426e"
+          "after": "f14c97d5146d1e921d7b34b0ada69093d1db1efd9654c4a071db996099aceb42"
         },
         {
           "id": "artifact:package.json",
           "before": "1c79a836bd7519defcc446180b4d9fac0415adf693ed1fec9f816101987c0f50",
-          "after": "fd19e10a07f04387528896bbe5c0bf48423b000bb9da177836bb857c91915083"
+          "after": "1195ce9a43509b7701bb35460c49cdeb5884452bd5822c1e283f700f6c3ae207"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.test.ts",
+          "before": "abb1fbda055b7a29ab7e12709eb6acb7f72d4a292b23fdb86f87a47f27b5435d",
+          "after": "bd34ddad067934a1b56b5fb4e4b3de06fffa8d9fd7e0d8c1a48235076372d214"
         },
         {
           "id": "artifact:src/ai/managed-agents.ts",
@@ -22918,12 +22923,12 @@
         {
           "id": "runtime-dependency:package.json:openai",
           "before": "c2053d6f04de95eec68926942492d28cbc26d3dc0ea9bf3487e91f264ab7f76f",
-          "after": "078f4c59004b6dcf1c3405de71aa73a0834e62a22c0a024a88799e3230c0a182"
+          "after": "21d00111c839ee04fe663fba2a7f81119afc8987c7c28229ee0829f4ac798760"
         },
         {
           "id": "runtime-lock:package-lock.json",
           "before": "6de16ea6ec4e576c9d700166116f5b86a9b709b3f853d7e732ce433d5ff7fdc1",
-          "after": "837fcb72e8b61c5834ec5f090fc0c2f4467126402a0e8a8f0c7b4c3c15a93f1c"
+          "after": "2ea948467f76c981c014b4bca02427a7909712ff92dbae74b39012440365a92c"
         },
         {
           "id": "service-or-data-config:supabase/migrations/20261221000000_workspace_activity.sql",
