@@ -23272,6 +23272,31 @@
           "after": "178519be7bf5b706f7a315354c3093ae7cca0ab321530f09614be380b81c2557"
         }
       ]
+    },
+    {
+      "id": "nm-docs-owner-outcomes-live-findings-dec17",
+      "title": "Owner outcomes goal and live production findings: docs/owner-outcomes-live-findings-dec17.md",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "A goals and findings document requested by the owner on Dec 17. It changes no code, configuration, store or dependency; each follow-up in it needs its own PR and architecture decision.",
+      "evidence": [
+        {
+          "path": "docs/owner-outcomes-live-findings-dec17.md",
+          "observation": "Live production chats on Dec 17 against deployment 131a46c; draft-only requests, nothing sent or posted; no executable change."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/owner-outcomes-live-findings-dec17.md",
+          "before": null,
+          "after": "0123cafc12c8f8226c229a163a76e0eda333f896a701fb7e2aa012cedcae3a7c"
+        },
+        {
+          "id": "artifact:docs/owner-outcomes-live-findings-dec17.md",
+          "before": null,
+          "after": "0123cafc12c8f8226c229a163a76e0eda333f896a701fb7e2aa012cedcae3a7c"
+        }
+      ]
     }
   ]
 }
