@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
-import type { ConversationHistory } from "../application/conversation-contract";
+import { openOwnerRequests, type ConversationHistory } from "../application/conversation-contract";
 import {
-  HistoryCache, LiveReconciler, canAnswer, canAnswerDecision, coalesced, dueReminders, questionKey, questionReminders, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readHistories, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements,
+  HistoryCache, LiveReconciler, canAnswer, canAnswerDecision, coalesced, workspaceProbe, dueReminders, questionKey, questionReminders, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readHistories, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements, workspaceEvidence,
   type Decisions,
 } from "./workspace-data";
 import type { RoutineSummary } from "../application/workspace-contract";
@@ -143,6 +143,32 @@ function fixture() {
   };
   return { request: request as never, fail: (value: boolean) => { fail = value; }, during: (run?: () => void) => { duringHistory = run; } };
 }
+
+it("merges one verified catalog change without dropping another employee's decisions", async () => {
+  const entry = (id: string) => ({ id, kind: "conversation" as const, employee: { id: "e1", name: "Maya", role: "Operations" },
+    ownerActions: { approvals: [], requests: [decision(id)] } });
+  const record = (conversationId: string) => ({ conversationId, callId: conversationId, key: conversationId, askedAt: 10, reminders: 0 });
+  const previous = { revision: "before", conversations: [entry("open"), entry("other")],
+    questions: [record("open"), record("other")] };
+  const changed = { ...entry("other"), title: "Delivered", ownerActions: { approvals: [], requests: [] } };
+  const result = { previous: "before", activity: "after", conversations: [changed], questions: [] };
+  const request = async <T,>(path: string, init?: RequestInit) => {
+    expect(path).toBe("/api/managed-conversations");
+    expect(init?.headers).toEqual({ "X-AICafe-Revision": "before" });
+    return result as T;
+  };
+  const read = () => readWorkspace(request, new HistoryCache(), {
+    workspace: { business: null }, team: { employees: [] }, previous,
+  });
+  expect(await read()).toMatchObject({ catalog: "confirmed", activity: "after",
+    conversations: [previous.conversations[0], changed], questions: [record("open")] });
+  expect(previous.conversations[1].ownerActions.requests).toHaveLength(1);
+  result.previous = "older";
+  await expect(read()).rejects.toThrow("could not be reconciled");
+  result.previous = "before";
+  result.conversations = [];
+  await expect(read()).rejects.toThrow("could not be reconciled");
+});
 
 it("keeps the last confirmed history and routines, and says when they couldn't be read", async () => {
   const api = fixture();
@@ -364,6 +390,20 @@ it("uses native catalog actions without rereading history at the same timestamp 
   expect(reads).toBe(0);
 });
 
+it("keeps older catalog decisions and employee documents independent of a recent work page", () => {
+  const cache = new HistoryCache();
+  const prior = { ...historyOf(decision("old-request")), kind: "work" as const };
+  cache.commit("c1", cache.begin(), recent, prior);
+  const listed = { id: "c1", employee: { id: "e1" }, kind: "work", status: "idle", lastActiveAt: recent,
+    ownerActions: { requests: openOwnerRequests(prior) } } as Parameters<HistoryCache["applyNativeStatus"]>[0];
+  cache.observeNative("c1", { ...historyOf(), kind: "work", page: { hasEarlier: true, oldest: "native" } });
+  expect(cache.applyNativeStatus(listed).ownerActions?.requests).toMatchObject([{ call_id: "old-request" }]);
+  expect(cache.entries.c1.history).toEqual(workspaceEvidence(prior));
+  expect(cache.needsRead("c1", recent)).toBe(true);
+  expect(cache.releaseNative("c1")).toBe(false);
+  expect(cache.superseded()).toEqual([]);
+});
+
 it("scopes owner acknowledgement and React row identity to the native conversation, turn and call", () => {
   const waiting: ConversationHistory = { status: "idle", artifacts: [], items: [decision("same"), { ...decision("same"), id: "same-2", turn_id: "t2", arguments: { ...question, title: "Approve the second order?" } }] };
   const state = { catalog: "confirmed" as const, historyGaps: [], superseded: [], conversations, employees: [
@@ -532,4 +572,38 @@ it("keeps different decisions apart and takes when a question was asked from the
   // A record of another conversation's call never dates this one.
   const elsewhere = [{ ...recorded[0], conversationId: "c9" }];
   expect(deriveDecisions(state(t, elsewhere), new Set(), {}, now + 20 * hour * 1000).actionable).toHaveLength(1);
+});
+
+it("checks an early socket wake after startup and wakes the selected session before a slow catalog", async () => {
+  const startup = Promise.withResolvers<void>();
+  const refreshing = Promise.withResolvers<void>();
+  const slow = Promise.withResolvers<void>();
+  let baseline: { revision: string } | undefined;
+  let revision = "one", visible = true, reads = 0, checks = 0;
+  const notified: string[] = [];
+  const probe = workspaceProbe(async () => {
+    const captured = revision;
+    if (++reads === 1) await startup.promise;
+    else if (reads === 2) { refreshing.resolve(); await slow.promise; }
+    baseline = { revision: captured };
+  }, () => baseline, async () => { checks++; return revision; }, value => notified.push(value), () => visible);
+  const first = probe();
+  void probe(); void probe();
+  startup.resolve();
+  await first;
+  expect([reads, checks]).toEqual([1, 1]);
+  visible = false;
+  revision = "two";
+  await probe();
+  expect([reads, checks]).toEqual([1, 1]);
+  visible = true;
+  const second = probe();
+  await refreshing.promise;
+  expect(notified).toEqual(["two"]);
+  revision = "three";
+  void probe(); void probe();
+  slow.resolve();
+  await second;
+  expect(notified).toEqual(["two", "three"]);
+  expect([reads, checks]).toEqual([3, 3]);
 });

@@ -1289,7 +1289,7 @@ export class Workforce {
     return undefined;
   }
 
-  async stopRevokedNativeSession(sessionId: string) {
+  async stopRevokedNativeSession(sessionId: string, identified?: (owner: Owner) => void) {
     const session = await this.sessionIfPresent(sessionId);
     if (!session) return true;
     const { business_id, employee_id, kind } = session.metadata;
@@ -1297,6 +1297,7 @@ export class Workforce {
         || !z.uuid().safeParse(business_id).success || !z.uuid().safeParse(employee_id).success) return true;
     const owner = await this.store.ownerOfNativeEmployee(session.agent.id, business_id, employee_id);
     if (!owner) return true;
+    identified?.(owner);
     // A historical peer wake is a retired execution path. Fail closed through
     // the existing positive pause/reconciliation boundary.
     if (kind === "peer" && ["in_progress","requires_action"].includes(session.status)) {
@@ -2572,8 +2573,8 @@ export class Workforce {
     (connection) => this.verifyOwner(connection, owner));
   }
 
-  submitConversation(owner: Owner, employeeId: string, sessionId: string, input: AgentInput, key: string, documentTool?: FrontendDocumentTool) {
-    return this.submitOwnerInput(owner, employeeId, async (employee, revalidate) => {
+  submitConversation(owner: Owner, employeeId: string, sessionId: string, input: AgentInput, key: string, documentTool?: FrontendDocumentTool, retry = false) {
+    return this.submitOwnerInput(owner, employeeId, sessionId, async (employee, revalidate) => {
       const send = async () => {
       // This admission is inside the employee and shared integration locks.
       // A connection change cannot interleave with confirmation or dispatch.
@@ -2581,9 +2582,13 @@ export class Workforce {
         this.agents.session(sessionId),
         this.externalConfigured ? this.externalBinding(owner) : undefined,
       ]);
+      if (current.id !== sessionId) throw missing();
       let session = current;
       this.verifyNativeSession(owner, employee, session);
       if (session.metadata.aicafe_google_initial === "pending") throw new AccessError(409, "The first message is awaiting confirmation. Retry the original request.");
+      const bindingHash = this.digest(JSON.stringify([owner.businessId, owner.userId, employeeId, sessionId, input, documentTool]));
+      if (!await this.store.admitInput(this.digest(key), bindingHash, retry))
+        throw new AccessError(409, "Submission cannot be replayed. Check saved messages before sending again.");
       const google = this.externalConfigured ? external : this.hasExternalTools(session) ? await this.externalBinding(owner) : undefined;
       if (!google && this.hasExternalTools(session)) throw conflict();
       if (google) {
@@ -2955,13 +2960,13 @@ export class Workforce {
 
   /** Answers an employee's `prompt_user` call under the same authority as owner input. */
   submitToolResult(owner: Owner, employeeId: string, sessionId: string, result: { callId: string; turnId: string; output: string }) {
-    return this.submitOwnerInput(owner, employeeId, () => this.agents.submitToolResult(sessionId, result));
+    return this.submitOwnerInput(owner, employeeId, sessionId, () => this.agents.submitToolResult(sessionId, result));
   }
 
   /** Native MCP approvals carry a decision only. */
   async answerApproval(owner: Owner, employeeId: string, sessionId: string, requestId: string, decision: ApprovalDecision) {
     if (requestId.startsWith("routine:")) throw new AccessError(409, "This routine request is answered from its conversation.");
-    return this.submitOwnerInput(owner, employeeId, async (employee, revalidate) => {
+    return this.submitOwnerInput(owner, employeeId, sessionId, async (employee, revalidate) => {
       const session = await this.agents.session(sessionId);
       this.verifyNativeSession(owner, employee, session);
       // The provider's current required_actions is authoritative; never resolve
@@ -2975,7 +2980,7 @@ export class Workforce {
   }
 
   async answerComputerApproval(owner: Owner, employeeId: string, sessionId: string, requestId: string, response: ComputerApprovalResponse) {
-    await this.submitOwnerInput(owner, employeeId, async (employee, revalidate) => {
+    await this.submitOwnerInput(owner, employeeId, sessionId, async (employee, revalidate) => {
       const session = await this.agents.session(sessionId);
       this.verifyNativeSession(owner, employee, session);
       const action = session.required_actions.find(action => action.type === "computer_use_approval_request" && action.request_id === requestId);
@@ -2996,7 +3001,7 @@ export class Workforce {
   }
 
   async uploadComputerFile(owner: Owner, employeeId: string, sessionId: string, path: string, data: string) {
-    return this.submitOwnerInput(owner, employeeId, async (employee, revalidate) => {
+    return this.submitOwnerInput(owner, employeeId, sessionId, async (employee, revalidate) => {
       const session = await this.agents.session(sessionId);
       this.verifyNativeSession(owner, employee, session);
       if (session.environment.type !== "openai_hosted" || session.status !== "idle")
@@ -3006,7 +3011,7 @@ export class Workforce {
     });
   }
 
-  private async submitOwnerInput<T>(owner: Owner, employeeId: string,
+  private async submitOwnerInput<T>(owner: Owner, employeeId: string, sessionId: string,
     send: (employee: Employee, revalidate: () => Promise<void>) => Promise<T>) {
     const admitted = await this.employeeAuthority(owner, employeeId, true);
     const revalidate = async () => {
@@ -3017,7 +3022,10 @@ export class Workforce {
     // Once dispatched the provider can accept it; cancellation/reconciliation
     // is native and a later revocation cannot undo an accepted effect.
     const result = await send(admitted.employee, revalidate);
-    await revalidate();
+    await this.transaction(async connection => {
+      await this.checkEmployeeAuthority(connection, owner, admitted, true);
+      await this.store.signalActivity(connection, owner, undefined, sessionId);
+    });
     return result;
   }
 
@@ -3027,6 +3035,29 @@ export class Workforce {
       await this.employee(owner, employeeId, connection);
     });
     await this.agents.cancel(sessionId);
+    await this.signalActivity(owner, undefined, sessionId);
+  }
+
+  async workspaceActivity(owner: Owner) {
+    return (await this.activityChange(owner)).activity;
+  }
+
+  activityChange(owner: Owner, previous?: string | null, selected?: string | null) {
+    return this.transaction(async connection => {
+      const version = await this.ownerVersion(connection, owner);
+      const row = await this.store.workspaceRevision(connection, owner);
+      const marker = (revision?: string) => this.digest(JSON.stringify([owner.businessId, owner.userId, version, revision]));
+      // Only the immediate predecessor under the same owner authority
+      // proves that a single session is sufficient to repair the catalog.
+      const changedSession = row?.previous_revision && marker(row.previous_revision) === previous
+        ? row.changed_session : undefined;
+      return { activity: marker(row?.revision), changedSession,
+        ...(selected && changedSession && changedSession !== selected && { unrelated: true }) };
+    });
+  }
+
+  signalActivity(owner: Owner, delivery?: string, session?: string) {
+    return this.store.withConnection(connection => this.store.signalActivity(connection, owner, delivery, session));
   }
 
   withOwnerRead<T>(owner: Owner, run: (connection: WorkforceConnection) => Promise<T>) {
@@ -3105,11 +3136,16 @@ export class Workforce {
   /** Lists the owner's conversations. `openRequests` reads each listed conversation's open owner requests
    * inside the same authority window: the final owner and employee version check runs after those reads. */
   async conversations(owner: Owner, signal?: AbortSignal,
-    openRequests?: (conversation: ConversationSummary) => Promise<OwnerPrompt[] | undefined>) {
-    const snapshot = await this.catalogSnapshot(owner);
+    openRequests?: (conversation: ConversationSummary) => Promise<OwnerPrompt[] | undefined>, only?: string) {
+    // Only a server-verified, single revision can name one session. The same
+    // requester, employee and final authority checks apply to direct reads.
+    const snapshot = await this.catalogSnapshot(owner, only ? 0 : undefined);
     const { employees, pending } = snapshot;
     const indexed: AgentSession[] = [];
-    if (employees.some(employee => employee.agent_id)) {
+    if (only) {
+      const session = await this.sessionIfPresent(only, signal);
+      if (session?.id === only) indexed.push(session);
+    } else if (employees.some(employee => employee.agent_id)) {
       for await (const session of this.agents.sessionPage({ business_id: owner.businessId, requester: owner.userId }, { limit: 100 }, signal))
         indexed.push(session);
     }
@@ -3130,10 +3166,11 @@ export class Workforce {
         ...(session.metadata.aicafe_hosted_parent ? { hostedParent: session.metadata.aicafe_hosted_parent } : {}),
       });
       const sessions = indexed.filter(session => this.catalogSession(owner, employee, session)).map(session => {
-        observed.add(session.id);
+        // A direct retrieval cannot retire a pending native index receipt.
+        if (!only) observed.add(session.id);
         return summarize(session);
       });
-      if (employee.work_session_id && !sessions.some(session => session.id === employee.work_session_id)) {
+      if (!only && employee.work_session_id && !sessions.some(session => session.id === employee.work_session_id)) {
         const work = await this.sessionIfPresent(employee.work_session_id, signal).catch(() => {
           signal?.throwIfAborted();
           return undefined;
@@ -3185,10 +3222,12 @@ export class Workforce {
   }
 
   async readConversation<T>(owner: Owner, id: string,
-    read: (session: AgentSession, employee: Employee, readPeer: PeerRead, deliver: EvidenceDelivery) => Promise<T>, signal?: AbortSignal) {
+    read: (session: AgentSession, employee: Employee, readPeer: PeerRead, deliver: EvidenceDelivery, scope: string) => Promise<T>, signal?: AbortSignal) {
     const { session, employee, ownerVersion } = await this.conversation(owner, id, signal);
     return this.withEmployeeEvidence(owner, employee.id,
-      (current, readPeer, deliver) => read(session, current, readPeer, deliver), undefined, { employee, ownerVersion });
+      (current, readPeer, deliver) => read(session, current, readPeer, deliver,
+        this.digest(JSON.stringify([owner.businessId, owner.userId, ownerVersion, employee.id,
+          employee.row_version, session.id, session.metadata.kind, session.last_active_at, session.metadata.aicafe_archived]))), undefined, { employee, ownerVersion });
   }
 
   private async nativeAppTools(session:AgentSession,employee:Employee) {
@@ -3227,7 +3266,9 @@ export class Workforce {
     const result = await this.store.lock(initial.employee.id, (connection) => this.withOwnerAuthority(connection, owner, async () => {
       const { session, employee } = await this.ownedConversation(owner, id, connection);
       if (employee.id !== initial.employee.id) throw missing();
-      return run(session, employee, connection);
+      const value = await run(session, employee, connection);
+      await this.store.signalActivity(connection, owner);
+      return value;
     }));
     if (result === undefined) throw conflict();
     return result;
@@ -3327,7 +3368,7 @@ export class Workforce {
 
   /** Records the catalog's open owner questions on the owner's account (the existing per-tool-call interaction
    * record), through the same shared hold as the webhook path whichever sees a question first, and returns the account's question records, so every device follows up the same way. */
-  async ownerQuestions(owner: Owner, conversations: ConversationSummary[]) {
+  async ownerQuestions(owner: Owner, conversations: ConversationSummary[], only?: string) {
     const open = conversations.flatMap(c => (c.ownerActions?.requests ?? []).flatMap(call => call.name === "prompt_user"
       ? [{ employeeId: c.employee.id, sessionId: c.id, callId: call.call_id, turnId: call.turn_id, key: questionKey(c.employee.id, call.arguments),
         title: questionTitle(call.arguments), ownerPresent: c.kind === "conversation" }] : []));
@@ -3344,7 +3385,7 @@ export class Workforce {
         && session.metadata.kind === (q.ownerPresent ? "conversation" : "work");
       checked.set(q.sessionId, current);
       return current;
-    }));
+    }, only));
   }
 
   /** A held question is never answered: its answer would start the run the hold avoids. */
@@ -3811,7 +3852,16 @@ export function configuredWorkforce() {
   const store = new WorkforceStore(controlUrl);
   return runtime = {
     workforce: new Workforce(
-      new ManagedAgents(new OpenAI({ apiKey: key }), model, url.toString(), [{ type: "function", async: true, ...promptUserTool, parameters: { ...promptUserTool.parameters } }], stagingMcp, employeeInstructions,
+      new ManagedAgents(new OpenAI({
+        apiKey: key,
+        onRetry({ status, reason, plannedDelayMs, attempt }) {
+          console.warn("aicafe.provider.retry", { status, reason, plannedDelayMs, attempt });
+        },
+        onCallFinished({ outcome, status, elapsedMs, attemptsSent, totalWaitMs }) {
+          if (outcome !== "success" || attemptsSent > 1 || elapsedMs >= 500)
+            console.info("aicafe.provider.call", { outcome, status, elapsedMs, attemptsSent, totalWaitMs });
+        },
+      }), model, url.toString(), [{ type: "function", async: true, ...promptUserTool, parameters: { ...promptUserTool.parameters } }], stagingMcp, employeeInstructions,
         { containerSize, promptCacheTtl, spendLimitCents, sessionFunctions: env.OPENAI_WEBHOOK_SECRET ? (metadata: Record<string, string>) => [...routineFunctions(metadata), ...emailFunctions(metadata)] : undefined }),
       store,
       grantSecret,

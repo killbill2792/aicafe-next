@@ -210,6 +210,8 @@ export type ConversationHistory = {
   unsupportedActions?: number;
   /** Resource URIs discovered from the authorized native MCP tool catalog. */
   mcpApps?: Record<string,string>;
+  /** Earliest native item in a selected history window, when older items exist. */
+  page?: { hasEarlier: boolean; oldest?: string; unpairedResultTurns?: string[] };
   items: ConversationItem[];
   artifacts: ConversationArtifact[];
 };
@@ -279,8 +281,28 @@ export function pendingPreview(item: ConversationItem, activeTurnId: string | un
     item.output === undefined && item.turn_id === activeTurnId;
 }
 
+/** Only the two owner-visible session kinds can reuse text. */
+export function conversationKind(kind: unknown) {
+  return kind === "conversation" || kind === "work" ? kind : undefined;
+}
+
+/** Standing work also receives automated inputs. Show only the latest employee
+ * finding until the complete authorized view can explain who initiated it. */
+export function conversationPreview(items: ConversationItem[], kind: ConversationHistory["kind"]) {
+  if (!conversationKind(kind)) return [];
+  return items.filter((item): item is ConversationMessage =>
+    item.type === "message" && item.status === "completed" && !item.colleague &&
+    (item.role === "assistant" || (kind === "conversation" && ownerMessage(item))) &&
+    item.phase !== "commentary" && item.content.length > 0 && item.content.every(part =>
+      (part.type === "output_text" || (kind === "conversation" && part.type === "input_text")) &&
+      !part.text.startsWith("<attachment "))).slice(kind === "work" ? -1 : -2);
+}
+
 export type ConversationEvent =
+  | { type: "aicafe.session.preview"; items: ConversationMessage[] }
+  | { type: "agent.session.expired" }
   | { type: "aicafe.session.snapshot"; history: ConversationHistory }
+  | { type: "aicafe.stream.idle" | "aicafe.stream.renew" | "aicafe.stream.subscribed" }
   | { type: "aicafe.stream.interrupted" }
   | { type: "aicafe.stream.access_revoked"; status: 401 | 403 }
   | { type: "agent.session.turn.item.added"; item: ConversationItem | (Pick<Extract<AgentSessionItem, { type: "function_call_output" }>, "type" | "id" | "turn_id" | "call_id"> & { output: unknown; failed: boolean }) }

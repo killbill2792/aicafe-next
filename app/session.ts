@@ -1,17 +1,29 @@
 "use client";
 
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type Session } from "@supabase/supabase-js";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
 /** Supabase Auth owns sign-in, sessions and account recovery. */
-export const auth = url && key ? createClient(url, key).auth : null;
+const client = url && key ? createClient(url, key) : null;
+export const auth = client?.auth ?? null;
 
-export async function authorizedFetch(input: string, init?: RequestInit) {
-  const session = await auth?.getSession();
-  const token = session?.data.session?.access_token;
-  if (!token) throw new Error("Sign in to continue.");
+export function watchWorkspace(userId: string, wake: () => void) {
+  if (!client) return;
+  const channel = client.channel("workspace:" + userId, { config: { private: true } })
+    .on("broadcast", { event: "changed" }, wake)
+    .subscribe(status => { if (status === "SUBSCRIBED") wake(); });
+  return () => { void client.removeChannel(channel); };
+}
+
+export async function authorizedFetch(input: string, init: RequestInit | undefined, userId: string | undefined, current: Session | null) {
+  // Start the selected GET inside the click. The existing Supabase Auth
+  // listener delivers sign-out and token changes. Let Auth refresh near expiry.
+  const session = input.endsWith("/events") && !init?.method && current?.expires_at && current.expires_at * 1000 > Date.now() + 60_000
+    ? current : (await auth?.getSession())?.data.session;
+  const token = session?.access_token;
+  if (!token || session?.user.id !== userId) throw new Error("Sign in to continue.");
   const headers = new Headers(init?.headers);
   headers.set("Authorization", "Bearer " + token);
   return fetch(input, { ...init, headers, cache: "no-store" });

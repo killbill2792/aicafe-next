@@ -124,7 +124,7 @@ export function workspaceNodes(files: readonly WorkspaceFile[]): FileTreeNode[] 
 /** The selected delegated session has one native view shared by chat and pane. */
 export function useDelegatedComputerView(conversationId: string | null, employee?: EmployeeSummary) {
   const account = useAccount(), data = useWorkspace();
-  const { view } = useManagedConversation(conversationId, account.fetch, { active: !!conversationId, disabled: employee?.state !== "active" });
+  const { view } = useManagedConversation(conversationId, account.fetch, { employeeId: employee?.id, recheck: data.recheck, active: !!conversationId, disabled: employee?.state !== "active" });
   useEffect(() => {
     if (conversationId && view.connected) data.observeNativeHistory(conversationId, view.history);
   }, [conversationId, view.connected, view.history, data.observeNativeHistory]);

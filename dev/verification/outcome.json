@@ -1,79 +1,87 @@
 {
-  "goal": "Help employees find and reuse the right business evidence in ordinary language, and calculate accurate answers without repeated reads or unnecessary human requests.",
-  "base": "a73334de95584f3134ebfb2d84561a854c23a3c1",
-  "prior": "921e59f121145881e7c61b9b74e4f25cf357f70e",
+  "goal": "Make chat return and message delivery fast, eliminate unnecessary idle reads, and recover active work without losing or duplicating any reply or approval.",
+  "base": "77f494528a87cd676b77f243a2b5b3919059169e",
+  "prior": "097abd9b920ef34cc11d6b7ee99f5aa7db776b40",
+  "reason": "The original refresh kept independent employee work visible even without an owner send. An idle workspace still needs a way to discover changes.",
+  "failure": "The desktop fixture kept an idle stream open and made 14 further full catalog reads over 245 seconds. A follow-up resolved its session twice. Reopening waited for a complete saved transcript and rebuilt unrelated evidence on selection changes. At 99a43ce an admitted standing work return stayed blank behind the provider item read. A quiet socket subscription during startup could enqueue a second workspace read.",
+  "preserve": "Keep native ownership, final grant checks, per-call actions, explicit retries with original receipts, background work and continuous observation for legacy consumers.",
+  "retirement": "Replace listing-based polling and five-minute rebuilds with a protected owner revision, signed session notifications and app mutations. Serve a recent page on selection with a freshly authorized text preview. Preserve authoritative complete Files, legacy and decision reads.",
+  "measure": "Compare click to a matching rendered message over alternating desktop and mobile builds. Count native item and list requests during quiet time beyond five minutes. Verify signed duplicate delivery with no socket, corrected older history, access loss, ambiguous sends, interruption and preserved computer frames. Measure production independently after release. Hold history during an authorized standing work return and hold the full workspace refresh while a signed event arrives.",
   "acceptance": "production",
-  "reason": "Full-text AND preserved precision and any-word startup tried to maximize recall. Shared observation claims serialized a human check under one business and topic.",
-  "failure": "The ordinary dated query missed an ISO subject, date fragments admitted unrelated hits at startup, and an earlier ranked version masked a concurrent correction. Different locations could share a collector. The archive and POS adapter also treated short pages as terminal even if Toast linked another page.",
-  "preserve": "Keep native statement semantics, source authorization, exact key and reference controls, owner corrections, private memory, independent schedules and legitimate deadlines.",
-  "retirement": "Replace the date-splitting startup call, stale ranked copies and label-only collection lock. Retain immutable history, full payloads and native scheduling. Verify old standing instructions at renewal before release. Retire row-count completion and fixed traversal caps in favor of validated ordersBulk Link continuations.",
-  "measure": "Run the disposable PostgreSQL cases 'shares source-backed café knowledge' and 'gives each employee its own native memory', plus the recorded learning HTTP driver. Compare ordinary and exact results, correction, scope, single collection and complete-page totals. See docs/workforce-context-cost.md for the production reconciliation and matched workload follow-up.",
   "journeys": {
     "primary": {
-      "expected": "An ordinary single-day question retrieves the same fact as the exact control and hands off its latest applicable revision. Withdrawn evidence cannot be resurrected.",
-      "negative": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
-      "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget",
+      "expected": "The quiet probe reads a scoped revision without listing sessions, reading items or settling questions. Full reads still enforce authority.",
+      "negative": "src/application/conversations.test.ts::checks for catalog activity without scanning saved items or settling questions",
+      "positive": "src/application/conversations.test.ts::reuses only settled empty owner readings, with scoped encryption and fresh authority",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization tracks missed workspace changes per owner and suppresses duplicate deliveries without listing sessions"
       ]
     },
-    "knowledge": {
-      "expected": "Owner corrections and withdrawals take precedence over stale ranked evidence within the existing bounded context.",
-      "negative": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
-      "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget"
-    },
     "conversation": {
-      "expected": "Fresh conversations receive current applicable evidence alongside private notes and outstanding questions.",
-      "negative": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
-      "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget"
-    },
-    "existing-records": {
-      "expected": "Previous evidence remains readable by identity while superseded versions and wrong-role results stay out.",
-      "negative": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
-      "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget"
-    },
-    "coworker": {
-      "expected": "A second employee receives only the applicable revision and the existing owner request stays visible.",
-      "negative": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
-      "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget"
-    },
-    "meetings": {
-      "expected": "The shared conversation entry used by #121 preserves corrected evidence and visibility. Voice is absent on main.",
-      "negative": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
-      "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget"
-    },
-    "routines": {
-      "expected": "The existing standing session can read corrected evidence through its own grant. Startup retains pending decisions without an extra wake.",
-      "negative": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
-      "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget"
-    },
-    "connector": {
-      "expected": "A short continuing page and a full terminal page preserve all orders across the archive, adapter and authorized MCP. The provider determines completion.",
-      "negative": "src/integration/pos/toast/orderArchive.test.ts::Toast original orders use the universal source path continues a short order page and stops on a full terminal page in the saved scope",
-      "positive": "src/integration/business-mcp.test.ts::discovers and reads a café's live Toast resources through grant, token recovery, rotation and disconnect"
+      "expected": "A follow-up carries the original receipt into one admission. An explicit retry retains that identity.",
+      "negative": "src/application/conversations.test.ts::routes a follow-up to native admission once with the original receipt",
+      "positive": "src/presentation/managed-conversation-adapter.test.ts::reuses the native input key when retrying an ambiguous send after reload"
     },
     "owner": {
-      "expected": "Protected reads stay scoped. The authorized current snapshot retains outstanding owner questions.",
-      "negative": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
-      "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget"
-    },
-    "staff": {
-      "unaffected": "No staff eligibility or delivery operation changes. A reservation creates only a knowledge record. Disposable PostgreSQL checks that the staff inbox remains empty."
-    },
-    "zero-staff": {
-      "unaffected": "An AI collector is a claim only. No membership lookup becomes delivery authority and no contact or count is fabricated. The #146 roster and delivery boundary stays independent."
-    },
-    "deadlines": {
-      "unaffected": "The validity of a human observation is separate from native scheduling. No due time, reply check or reminder state is updated."
+      "expected": "Only the matching native result settles an owner action. Another device cannot claim its reminder twice.",
+      "negative": "src/presentation/workspace-data.test.ts::settles a decision only with its own native result",
+      "positive": "src/application/conversations.test.ts::claims an owner question's reminder once for the account on the same per-tool-call route"
     },
     "recovery": {
-      "unaffected": "No session resubmission, schedule repair, approval recovery or receipt handling changes. A new session after recovery uses the tested context reader."
+      "expected": "Idle observation ends explicitly. A missing saved item during active recovery retains its compatible preview.",
+      "negative": "src/application/conversations.test.ts::closes a quiet native event stream before the Vercel invocation deadline",
+      "positive": "src/presentation/managed-conversation-adapter.test.ts::keeps an unpublished live item visible across recovery without inventing missing deltas"
+    },
+    "coworker": {
+      "expected": "A recovered conversation exposes only receipt-authorized coworker messages paired by native identity.",
+      "negative": "src/application/conversations.test.ts::attributes only exact delivered native colleague items and correlates replies",
+      "positive": "src/application/conversations.test.ts::preserves native child relationships and only the receipt-authorized coworker transcript"
+    },
+    "existing-records": {
+      "expected": "Open on recent records, recover corrected answers across the older-page boundary and preserve older catalog decisions and profile documents.",
+      "negative": "src/application/conversations.test.ts::opens on recent native items and revalidates both sides of an older-page boundary",
+      "positive": "src/presentation/workspace-data.test.ts::keeps older catalog decisions and employee documents independent of a recent work page"
+    },
+    "routines": {
+      "expected": "Late catalog reads do not reverse a routine change, and failed routine reads stay visibly uncertain.",
+      "negative": "src/presentation/workspace-data.test.ts::does not replace a confirmed routine mutation with an older catalog read",
+      "positive": "src/presentation/workspace-data.test.ts::keeps the last confirmed history and routines, and says when they couldn't be read"
+    },
+    "meetings": {
+      "expected": "Existing clients without the active-stream header keep continuous observation and the original submission contract.",
+      "negative": "src/application/conversations.test.ts::closes a quiet native event stream before the Vercel invocation deadline",
+      "positive": "src/presentation/managed-conversation-adapter.test.ts::reuses the native input key when retrying an ambiguous send after reload"
     },
     "verification": {
-      "expected": "The feature map still covers knowledge and ordinary evidence is distinct from a key-only control.",
-      "negative": "dev/verification/outcomes.test.cjs::replay #133 catches the ordinary lookup miss despite an exact-key hit",
-      "positive": "dev/verification/outcomes.test.cjs::impact includes downstream work and a new unclassified path"
+      "expected": "Witness the route regression through application tests and preserve the evidence gate for unrelated changes.",
+      "negative": "dev/verification/outcomes.test.cjs::reject missing journeys, missing tests, stale evidence and unsupported exclusions",
+      "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
+    },
+    "deadlines": {
+      "unaffected": "The browser checks the owner revision. Native scheduling, deadlines and reminder clocks are unchanged."
+    },
+    "knowledge": {
+      "unaffected": "The new hint excludes knowledge payloads. Context assembly and learning restoration remain on the existing send path."
+    },
+    "staff": {
+      "unaffected": "No employee outreach, staff delivery, grants or staff message receipt semantics change."
+    },
+    "zero-staff": {
+      "unaffected": "Discovery uses the same authorized employee snapshot even when no staff are eligible. No staff selection or collection code changes."
+    },
+    "connector": {
+      "expected": "Signed session transitions signal a durable change after native ownership checks. Incorrect signatures and duplicate events cannot grant access or replay an action.",
+      "negative": "src/application/conversations.test.ts::checks for catalog activity without scanning saved items or settling questions",
+      "positive": "src/application/conversations.test.ts::uses the saved and live root turn outcome when the native session is idle",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization reconciles asynchronous native cancellation on signed idle after membership revocation",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization reconciles asynchronous native cancellation on signed idle after owner revocation"
+      ]
+    },
+    "unmapped": {
+      "expected": "The account boundary fences text reuse. Fresh authorized text can appear before supporting files with the full history delivered independently.",
+      "negative": "src/presentation/managed-conversation-adapter.test.ts::shows only previously settled text after fresh matching workspace and thread authorization",
+      "positive": "src/application/conversations.test.ts::shows saved text before slow hosted files without publishing a partial history (work)"
     }
   }
 }

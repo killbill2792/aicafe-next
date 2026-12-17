@@ -322,12 +322,14 @@ export class WorkforceStore {
   }
 
   async ownerQuestions(owner: Owner, open: AskedOwnerQuestion[], now: number,
-    connection: WorkforceConnection, verifyFresh?: (q: AskedOwnerQuestion) => Promise<boolean>): Promise<OwnerQuestionRecord[]> {
+    connection: WorkforceConnection, verifyFresh?: (q: AskedOwnerQuestion) => Promise<boolean>, only?: string): Promise<OwnerQuestionRecord[]> {
     const ids = open.map(q => "question:" + q.callId);
     // A question the catalog sees before its webhook is recorded through the same hold decision.
     for (const q of await this.recordAskedOwnerQuestions(owner, open, now, connection, verifyFresh))
       if (q.held) console.info("owner question held", { employee: q.employeeId, session: q.sessionId, call: q.callId, from: "catalog" });
-    await connection.query(
+    // Prune only after a complete catalog. A single session cannot prove
+    // that an older question in another conversation is no longer open.
+    if (!only) await connection.query(
       `delete from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and tool_call_id like 'question:%'
        and updated_at < now()-interval '7 days' and not (tool_call_id = any($3::text[]))`, [owner.businessId, owner.userId, ids]);
     return (await connection.query<OwnerQuestionRecord>(
@@ -335,7 +337,8 @@ export class WorkforceStore {
          (interaction#>>'{payload,askedAt}')::float8 as "askedAt", (interaction#>>'{payload,settledAt}')::float8 as "settledAt",
          coalesce((interaction#>>'{payload,reminders}')::int,0) as reminders, interaction#>>'{payload,dated}' is distinct from 'true' as "ageUnknown", interaction#>'{payload,held}' is not null as held
        from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and tool_call_id like 'question:%'
-       and (updated_at > now()-interval '2 days' or tool_call_id = any($3::text[]))`, [owner.businessId, owner.userId, ids]))
+       and ($4::text is null or session_id = $4)
+       and (updated_at > now()-interval '2 days' or tool_call_id = any($3::text[]))`, [owner.businessId, owner.userId, ids, only ?? null]))
       .rows.map(({ settledAt, held, ...record }) => ({ ...record, ...(settledAt == null ? {} : { settledAt }), ...(held ? { held } : {}) }));
   }
 
@@ -583,6 +586,26 @@ export class WorkforceStore {
     );
   }
 
+  async enqueueSessionEvent(delivery: string, kind: string, session: string) {
+    const result = await this.pool.query<{ queued: boolean }>(
+      "select aicafe_workforce.enqueue_session_event($1,$2,$3) as queued", [delivery, kind, session]);
+    return result.rows[0].queued;
+  }
+
+  async claimSessionEvents(delivery?: string) {
+    return (await this.pool.query<{ receipt: string; attempt: number; payload: { delivery: string; kind: string; session: string } }>(
+      "select * from aicafe_workforce.claim_session_events($1)", [JSON.stringify({ delivery })])).rows;
+  }
+
+  async finishSessionEvent(receipt: string, delivery: string, retrySeconds: number) {
+    await this.pool.query("select aicafe_workforce.finish_session_event($1,$2,$3)", [receipt, delivery, retrySeconds]);
+  }
+
+  async admitInput(keyHash: string, binding: string, retry: boolean) {
+    return (await this.pool.query<{ allowed: boolean }>(
+      "select aicafe_workforce.admit_input($1,$2,$3) as allowed", [keyHash, binding, retry])).rows[0].allowed;
+  }
+
   async claimMembershipRevocations(businessId: string | null = null) {
     return (await this.pool.query<{ receipt: string; business_id: string; owner_id: string }>(
       "select * from aicafe_workforce.claim_membership_revocations($1)", [businessId],
@@ -631,6 +654,18 @@ export class WorkforceStore {
        for share of e`,
       [id, digest],
     )).rows[0];
+  }
+
+  async workspaceRevision(connection: WorkforceConnection, owner: Owner) {
+    const result = await connection.query<{ revision: string; previous_revision: string | null; changed_session: string | null }>(
+      "select revision, previous_revision, changed_session from aicafe_workforce.workspace_activity where business_id=$1 and owner_id=$2",
+      [owner.businessId, owner.userId]);
+    return result.rows[0];
+  }
+
+  async signalActivity(connection: WorkforceConnection, owner: Owner, delivery?: string, session?: string) {
+    await connection.query("select aicafe_workforce.signal_activity($1,$2,$3,$4)",
+      [owner.businessId, owner.userId, delivery ?? null, session ?? null]);
   }
 
   async ownerAuthorizationVersion(connection: WorkforceConnection, owner: Owner) {

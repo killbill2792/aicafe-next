@@ -265,7 +265,11 @@ export async function workforceRequest(request: Request, path: string[]) {
     if (operation === "appearance" && !child && request.method === "PATCH") {
       return json(employeeSummary(await workforce.setAppearance(owner, id, await input(request, appearance))));
     }
-    if (operation === "routines") return await schedules(request, workforce, owner, employee, child);
+    if (operation === "routines") {
+      const result = await schedules(request, workforce, owner, employee, child);
+      if (request.method !== "GET" && result.ok) await workforce.signalActivity(owner);
+      return result;
+    }
     if (operation === "lessons") {
       if (request.method === "GET" && !child) return json({ lessons: await workforce.nativeLessons(owner, id) });
       if (request.method === "PATCH" && child) {

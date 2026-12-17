@@ -2,11 +2,12 @@ import { createHash } from "node:crypto";
 import { getCache, waitUntil } from "@vercel/functions";
 import { z } from "zod";
 import type { Owner, ColleagueReceipt } from "../business/workforce-store";
+import type { ConversationSummary } from "./workspace-contract";
 import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/managed-agents";
 import { AccessError, requiredActions, type Workforce, type EvidenceDelivery } from "./workforce";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { nativeToolResult, retiredPresentTool } from "./generative-ui";
-import { colleaguePrefix, openOwnerRequests, isOwnerRequest, workFindingTitle, ownerMessage, pendingPreview } from "./conversation-contract";
+import { conversationPreview, conversationKind, colleaguePrefix, openOwnerRequests, isOwnerRequest, workFindingTitle, ownerMessage, pendingPreview } from "./conversation-contract";
 import type {
   ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
   ConversationMessage, ConversationTurn, NativeTraceItem, NativeExecutionError, OwnerPrompt,
@@ -34,6 +35,9 @@ const widgetInput = z.object({toolCallId:z.string().min(1).max(256),interaction:
 const questionReminder = z.object({ toolCallId: z.string().regex(/^question:.{1,247}$/), interaction: z.object({ type: z.literal("action"),
   occurredAt: z.number().finite(), payload: z.object({ type: z.literal("questionReminded"), reminders: z.number().int().min(1).max(3) }) }) });
 const pageInput = z.object({ after: z.string().min(1).optional(), limit: z.coerce.number().int().positive().optional() });
+const historyAnchor = z.string().min(1).max(512);
+type HistoryWindow = { through?: string; before?: string };
+const historyBatchSize = 24;
 
 const toolResult = z.object({ callId: z.string().min(1), turnId: z.string().min(1), output: z.json() });
 
@@ -229,7 +233,28 @@ async function emptyOwnerReadings(owner: Owner) {
   };
 }
 
-async function ownerCatalog(workforce: Workforce, owner: Owner, signal: AbortSignal) {
+async function ownerCatalog(workforce: Workforce, owner: Owner, signal: AbortSignal, headers?: Headers) {
+  const readTail = async (entry: ConversationSummary, summary: { title?: string } = {}) => {
+    const requests = await openRequestsFromTail(workforce, entry.id, entry.kind, signal, summary);
+    if (summary.title) entry.title = summary.title;
+    return requests;
+  };
+  // Capture before reading. A concurrent change must survive this refresh.
+  const previous = headers?.get("X-AICafe-Revision");
+  if (previous) {
+    // Recheck at catalog time. A second change after the probe invalidates
+    // the shortcut. Never use a client-supplied session as the changed ID.
+    const { activity, changedSession } = await workforce.activityChange(owner, previous);
+    if (changedSession) {
+      const conversations = await workforce.conversations(owner, signal, readTail, changedSession);
+      signal.throwIfAborted();
+      if (conversations.length === 1 && conversations[0].id === changedSession && conversations[0].ownerActions?.requests) {
+        const questions = await workforce.ownerQuestions(owner, conversations, changedSession);
+        return json({ conversations, questions, activity, previous });
+      }
+    }
+  }
+  const activity = await workforce.workspaceActivity(owner);
   const batch = await emptyOwnerReadings(owner);
   const { scope, known, crypto } = batch;
   const next = new Map<string, string | null>();
@@ -246,8 +271,7 @@ async function ownerCatalog(workforce: Workforce, owner: Owner, signal: AbortSig
       return [];
     }
     const summary: { title?: string } = {};
-    const requests = await openRequestsFromTail(workforce, id, kind, signal, summary);
-    if (summary.title) conversation.title = summary.title;
+    const requests = await readTail(conversation, summary);
     if (key && requests?.length === 0) next.set(key, summary.title ?? null);
     return requests;
   });
@@ -262,7 +286,7 @@ async function ownerCatalog(workforce: Workforce, owner: Owner, signal: AbortSig
   // The owner's question follow-up lives on the account and is part of the catalog: a catalog without it is not
   // confirmed, so a failed read fails the catalog (lost authority stays a 403), and the views keep their last copy as stale.
   const questions = await workforce.ownerQuestions(owner, conversations);
-  const response = json({ conversations, questions });
+  const response = json({ conversations, questions, activity });
   response.headers.set("Server-Timing", `history;desc="${reused} unchanged histories reused"`);
   return response;
 }
@@ -298,18 +322,64 @@ export async function openRequestsFromTail(workforce: Workforce, sessionId: stri
 export async function conversationHistory(
   workforce: Workforce, id: string, signal?: AbortSignal,
   scope?: { readPeer: (id: string, signal?: AbortSignal) => Promise<AgentSession | undefined>; mcpApps?: (session:AgentSession)=>Promise<Record<string,string>>; colleagueReceipts?:ReadColleagueReceipts },
+  window?: HistoryWindow,
+  showText?: (items: ConversationMessage[]) => Promise<void>,
 ): Promise<ConversationHistory> {
-  // The saved items do not depend on the session read. Start both together:
-  // every reconnect waits on this snapshot, so each serial provider round trip
-  // here is time the owner can see as "Reconnecting".
-  const saved = (async () => { const all = []; for await (const item of workforce.agents.items(id, signal)) all.push(item); return all; })();
+  const sessionRead = workforce.agents.session(id, signal);
+  const saved = (async () => {
+    const items: AgentSessionItem[] = [];
+    if (!window) {
+      for await (const item of workforce.agents.items(id, signal)) items.push(item);
+      return { items, page: undefined };
+    }
+    // OpenAI's cursor advances the current read. Re-read from the newest item
+    // before exposing a larger window: the cursor cannot prove earlier items
+    // were left unchanged, and a newer result can answer an older call.
+    const ids = new Set<string>();
+    let through = !window.through;
+    let before = !window.before;
+    let older = 0;
+    let omitted = false;
+    let pending: Set<string> | undefined;
+    for await (const item of workforce.agents.items(id, signal, "desc", undefined, 32)) {
+      if (item.id && ids.has(item.id)) continue;
+      const oldest = items.at(-1);
+      if (oldest?.id && oldest.turn_id !== item.turn_id && through && before && older >= historyBatchSize) {
+        pending ??= new Set((await sessionRead).required_actions?.flatMap(action =>
+          action.type === "function_call" && !items.some(candidate => candidate.type === "function_call" && candidate.call_id === action.call_id)
+            ? [action.call_id] : []) ?? []);
+        if (!pending.size) { omitted = true; break; }
+      }
+      if (before) older++;
+      if (item.id === window.through) through = true;
+      if (item.id === window.before) before = true;
+      if (item.type === "function_call") pending?.delete(item.call_id);
+      if (item.id) ids.add(item.id);
+      items.push(item);
+    }
+    const oldest = items.at(-1)?.id;
+    return { items: items.reverse(), page: { hasEarlier: omitted, ...(oldest ? { oldest } : {}) } };
+  })();
   saved.catch(() => undefined);
-  const session = await workforce.agents.session(id, signal);
+  const session = await sessionRead;
+  const kind = conversationKind(session.metadata?.kind);
+  // Published artifacts depend on the session's environment, independent of
+  // its paginated items. Publish them only with the authorized snapshot.
+  const artifacts = (async () => {
+    const files: ConversationArtifact[] = [];
+    if (session.environment.type === "openai_hosted") {
+      for await (const file of workforce.agents.artifacts(id, signal)) {
+        files.push({ id: file.id, turnId: file.turn_id, name: file.path.split("/").at(-1) || file.id, size: file.size_bytes, ...(Number.isFinite(file.created_at) ? { createdAt:file.created_at } : {}) });
+      }
+    }
+    return files;
+  })();
+  artifacts.catch(() => undefined);
   const messages: ConversationItem[] = [];
-  const files: ConversationArtifact[] = [];
   const results = new Map<string, { output: unknown; failed: boolean; turn: string }>();
-  let index = 0;
-  for (const item of await saved) {
+  const { items: nativeItems, page } = await saved;
+  const legacyIndexes = new Map<string, number>();
+  for (const item of nativeItems) {
     if (item.type === "function_call_output") {
       if (item.status !== "in_progress") {
         // A result answers its call by call ID: a late (async) result sits in the turn it starts, not the call's turn.
@@ -318,68 +388,79 @@ export async function conversationHistory(
       }
       continue;
     }
-    const visible = visibleItem(item, index++, session.environment.type === "openai_hosted");
+    let index: number | undefined;
+    if (item.type === "message" && !item.id) {
+      index = legacyIndexes.get(item.turn_id) ?? 0;
+      legacyIndexes.set(item.turn_id, index + 1);
+    }
+    const visible = visibleItem(item, index, session.environment.type === "openai_hosted");
     if (visible) messages.push(visible);
   }
   // A `prompt_user` call is answered exactly when the session holds its native result.
+  const unpaired = page?.hasEarlier ? new Map(results) : undefined;
   for (const [position, item] of messages.entries()) {
     if (item.type !== "function_call" || !item.call_id) continue;
     const result = results.get(item.call_id);
-    if (result) messages[position] = { ...item, output: result.output, failed: result.failed,
-      ...(result.turn && result.turn !== item.turn_id ? { answer_turn_id: result.turn } : {}) };
+    if (result) {
+      unpaired?.delete(item.call_id);
+      messages[position] = { ...item, output: result.output, failed: result.failed,
+        ...(result.turn && result.turn !== item.turn_id ? { answer_turn_id: result.turn } : {}) };
+    }
   }
   let latestTurn: ConversationTurn | undefined;
   const delegations = messages.filter((item): item is NativeTraceItem =>
     item.type === "send_subagent_input_call" || item.type === "wait_for_subagents_call");
+  const visibleTurnIds = page?.hasEarlier && delegations.length ? new Set(messages.map(item => item.turn_id)) : undefined;
   const agentsByTurn = new Map<string, string | null>();
   // Once the saved item boundary is known, read the
   // remaining independent parts together inside the same authorization fence.
-  const [items, mcpApps] = await Promise.all([
-    scope?.colleagueReceipts ? projectColleagueMessages(messages, scope.colleagueReceipts) : messages,
+  const [items, mcpApps, files] = await Promise.all([
+    (async () => {
+      if (!scope) return messages;
+      const items = scope.colleagueReceipts ? await projectColleagueMessages(messages, scope.colleagueReceipts) : messages;
+      if (showText && !delegations.length && session.status === "idle" && !session.required_actions?.length) {
+        const text = conversationPreview(items, kind);
+        if (text.length) await showText(text);
+      }
+      const peers = new Map<string, ConversationMessage[]>();
+      for (const item of items) {
+        if (item.type !== "mcp_call" || item.server_label !== "aicafe" || item.status !== "completed" || item.failed) continue;
+        const peerId = item.name === "ask_coworker" ? object(item.output)?.sessionId
+          : item.name === "coworker_result" ? item.arguments?.sessionId : undefined;
+        if (typeof peerId !== "string") continue;
+        let peerMessages = peers.get(peerId);
+        if (!peerMessages) {
+          peerMessages = [];
+          const peer = await scope.readPeer(peerId, signal);
+          if (peer) {
+            for await (const native of workforce.agents.items(peer.id, signal)) {
+              if (native.type !== "message") continue;
+              const message = visibleItem(native, peerMessages.length);
+              if (message?.type === "message") peerMessages.push(message);
+            }
+          }
+          peers.set(peerId, peerMessages);
+        }
+        if (peerMessages.length) item.messages = peerMessages;
+      }
+      return items;
+    })(),
     scope?.mcpApps && session.agent?.tools?.some(tool => tool.type === "mcp" && tool.server_label === "aicafe")
       && messages.some(item => item.type === "mcp_call" && item.server_label === "aicafe" && item.status === "completed" && !item.failed)
       ? scope.mcpApps(session) : undefined,
+    artifacts,
     (async () => {
-      if (session.environment.type === "openai_hosted") {
-        for await (const file of workforce.agents.artifacts(id, signal)) {
-          files.push({ id: file.id, turnId: file.turn_id, name: file.path.split("/").at(-1) || file.id, size: file.size_bytes, ...(Number.isFinite(file.created_at) ? { createdAt:file.created_at } : {}) });
-        }
-      }
-    })(),
-    (async () => {
-      for await (const turn of workforce.agents.turns(id)) {
+      for await (const turn of workforce.agents.turns(id, undefined, signal)) {
         agentsByTurn.set(turn.id, turn.subagent_id ?? null);
+        visibleTurnIds?.delete(turn.id);
         if (!turn.subagent_id && !latestTurn) latestTurn = nativeTurn(turn);
-        if (latestTurn && !delegations.length) break;
+        if (latestTurn && (!delegations.length || visibleTurnIds?.size === 0)) break;
       }
     })(),
   ]);
   // Keep the provider's items and relationships intact. The native UI
   // converter consumes the same shape during streaming and saved history.
   const subagentTurns = Object.fromEntries([...agentsByTurn].filter((entry): entry is [string, string] => entry[1] !== null));
-  if (scope) {
-    const peers = new Map<string, ConversationMessage[]>();
-    for (const item of items) {
-      if (item.type !== "mcp_call" || item.server_label !== "aicafe" || item.status !== "completed" || item.failed) continue;
-      const peerId = item.name === "ask_coworker" ? object(item.output)?.sessionId
-        : item.name === "coworker_result" ? item.arguments?.sessionId : undefined;
-      if (typeof peerId !== "string") continue;
-      let messages = peers.get(peerId);
-      if (!messages) {
-        messages = [];
-        const peer = await scope.readPeer(peerId, signal);
-        if (peer) {
-          for await (const native of workforce.agents.items(peer.id, signal)) {
-            if (native.type !== "message") continue;
-            const message = visibleItem(native, messages.length);
-            if (message?.type === "message") messages.push(message);
-          }
-        }
-        peers.set(peerId, messages);
-      }
-      if (messages.length) item.messages = messages;
-    }
-  }
   // Session and turn reads can settle at different times. An idle session
   // snapshot can still contain an active root turn.
   const unavailable = session.status === "failed" || session.status === "budget_reached";
@@ -389,9 +470,14 @@ export async function conversationHistory(
     ? session.required_actions?.length ? "requires_action" : "in_progress"
     : session.status;
   const executionError = sessionError(session.error);
-  const kind = session.metadata?.kind === "conversation" || session.metadata?.kind === "work" ? session.metadata.kind : undefined;
+  // The complete Files reader has its own use for older artifacts. Keep
+  // the selected timeline's payload scoped to turns this window can show.
+  const visibleTurns = page?.hasEarlier ? new Set([...items.map(item => item.turn_id), latestTurn?.id]) : undefined;
+  const visibleFiles = visibleTurns ? files.filter(file => visibleTurns.has(file.turnId)) : files;
   return { status, activeTurnId, latestTurn, ...(kind ? { kind } : {}), ...(Object.keys(subagentTurns).length ? { subagentTurns } : {}), ...(mcpApps&&Object.keys(mcpApps).length?{mcpApps}:{}),
-    ...(session.environment.type === "openai_hosted" ? { environment: { type: "openai_hosted" as const, desktop: session.environment.desktop?.enabled === true } } : {}), ...(executionError ? { executionError } : {}), items, artifacts: files, ...requiredActions(session) };
+    ...(session.environment.type === "openai_hosted" ? { environment: { type: "openai_hosted" as const, desktop: session.environment.desktop?.enabled === true } } : {}), ...(executionError ? { executionError } : {}),
+    ...(page ? { page: { ...page, ...(unpaired?.size ? { unpairedResultTurns: [...new Set([...unpaired.values()].map(result => result.turn))] } : {}) } } : {}),
+    items, artifacts: visibleFiles, ...requiredActions(session) };
 }
 
 function visibleEvent(event: AgentSessionEvent, hosted: boolean): ConversationEvent | undefined {
@@ -449,6 +535,7 @@ function visibleEvent(event: AgentSessionEvent, hosted: boolean): ConversationEv
     case "agent.session.environment.failed":
       if (event.environment.error) return { type: event.type, error: nativeError(event.environment.error)! };
       return;
+    case "agent.session.expired":
     case "agent.session.idle":
     case "agent.session.budget_reached":
       return { type: event.type };
@@ -461,8 +548,17 @@ const accessRefreshMs = 30_000;
 // gracefully and let the existing client reconnect to durable native items.
 const streamLifetimeMs = 120_000;
 
-function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, id: string, request: Request) {
+function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, id: string, request: Request, started: number, scope?: string) {
   const readColleagueReceipts:ReadColleagueReceipts=(outgoing,incoming)=>workforce.withEmployeeRead(owner,employeeId,(_employee,connection)=>workforce.store.colleagueReceipts(owner,employeeId,id,outgoing,incoming,connection));
+  const mode = request.headers.get("X-AICafe-Stream");
+  const activeOnly = mode === "active" || mode === "sending";
+  const history = request.headers.get("X-AICafe-History");
+  const window = history === "recent" ? z.object({ through: historyAnchor.optional(), before: historyAnchor.optional() }).safeParse({
+    through: request.headers.get("X-AICafe-History-Through") ?? undefined,
+    before: request.headers.get("X-AICafe-History-Before") ?? undefined,
+  }) : undefined;
+  if (window && !window.success) throw new AccessError(400, "Invalid conversation history position.");
+  let range = window?.data;
   const reader = new AbortController();
   const signal = AbortSignal.any([request.signal, reader.signal]);
   const encoder = new TextEncoder();
@@ -474,6 +570,17 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
         if (!signal.aborted) controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
       }
       let checking: Promise<void> | undefined;
+      let initial = true;
+      let phase = "subscribe";
+      let release: (() => void) | undefined;
+      let subscribedMs: number | undefined;
+      let previewMs: number | undefined;
+      const elapsed = () => Math.round(performance.now() - started);
+      function interrupted(reason: string) {
+        if (signal.aborted) return;
+        console.warn("aicafe.stream.interrupted", { phase, reason, elapsedMs: elapsed() });
+        finish({ type: "aicafe.stream.interrupted" });
+      }
 
       function finish(event?: ConversationEvent) {
         clearInterval(accessTimer);
@@ -487,9 +594,9 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
 
       function stopOnFailure(error: unknown) {
         const status = error instanceof AccessError ? error.status : undefined;
-        finish(status === 401 || status === 403 || status === 404
-          ? { type: "aicafe.stream.access_revoked", status: status === 401 ? 401 : 403 }
-          : { type: "aicafe.stream.interrupted" });
+        if (status === 401 || status === 403 || status === 404)
+          return finish({ type: "aicafe.stream.access_revoked", status: status === 401 ? 401 : 403 });
+        interrupted("read_failed");
       }
 
       function reauthorize() {
@@ -507,18 +614,50 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
         return checking;
       }
 
-      lifetimeTimer = setTimeout(() => finish(), streamLifetimeMs);
+      async function readSnapshot() {
+        phase = "snapshot";
+        const preview = initial && range && !range.through && mode === "active" && scope;
+        const snapshot = await workforce.withEmployeeEvidence(owner, employeeId,
+          (employee, readPeer, deliver) => conversationHistory(workforce, id, signal, {
+            readPeer, mcpApps: session => workforce.nativeMcpApps(session, employee), colleagueReceipts: readColleagueReceipts,
+          }, range, preview ? items => deliver(() => {
+            previewMs = elapsed();
+            emit({ type: "aicafe.session.preview", items });
+          }) : undefined),
+          history => emit({ type: "aicafe.session.snapshot", history }));
+        if (initial && !signal.aborted) console.info("aicafe.stream.snapshot", {
+          subscribedMs, previewMs, elapsedMs: elapsed(), items: snapshot.items.length,
+          recent: !!range, earlier: !!range?.before, recovery: !!range?.through,
+        });
+        initial = false;
+        phase = "events";
+        if (range) range = { through: snapshot.page?.oldest };
+        return snapshot;
+      }
+
+      lifetimeTimer = setTimeout(() => finish(activeOnly ? { type: "aicafe.stream.renew" } : undefined), streamLifetimeMs);
       accessTimer = setInterval(() => {
         if (signal.aborted) clearInterval(accessTimer);
         else void reauthorize();
       }, accessRefreshMs);
       try {
         // Subscribe before reading persisted state. The provider does not replay deltas.
+        // Flush the authorized response headers before the provider round trips.
+        if (scope && range && mode === "active") controller.enqueue(encoder.encode(": authorized\n\n"));
         const stream = await workforce.agents.subscribe(id, signal);
-        const snapshot = await workforce.withEmployeeEvidence(owner, employeeId,
-          (employee, readPeer) => conversationHistory(workforce, id, signal, { readPeer, mcpApps: session=>workforce.nativeMcpApps(session,employee),colleagueReceipts:readColleagueReceipts }),
-          history => emit({ type: "aicafe.session.snapshot", history }));
-        if (snapshot.status === "failed") return;
+        subscribedMs = elapsed();
+        const iterator = stream[Symbol.asyncIterator]();
+        release = () => { void iterator.return?.().catch(() => undefined); };
+        // Start consuming immediately. The SDK buffers the rest of the response.
+        // Observe rejection even if the saved read fails or access is revoked first.
+        let next = iterator.next();
+        next.catch(() => undefined);
+        // No protected content. The pending input can be admitted while
+        // saved history loads, with the native subscriber already attached.
+        if (mode === "sending") emit({ type: "aicafe.stream.subscribed" });
+        const snapshot = await readSnapshot();
+        if (snapshot.status === "failed" || snapshot.status === "budget_reached") return;
+        let park = mode === "active" && snapshot.status === "idle" && !snapshot.activeTurnId;
         const complete = new Set(snapshot.items.filter((item) => item.status !== "in_progress").map((item) => item.id));
         // A native delta has no snapshot-relative offset. Recover an ambiguous
         // part from saved items or the provider's full-text completion event.
@@ -527,8 +666,24 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
           : []));
         const existingCommands = new Set(snapshot.items.filter(item => item.type === "command_execution" && typeof item.output === "string" && item.output.length > 0).map(item => item.id));
         let nextSavedRead = 0;
-        for await (const event of stream) {
+        while (!signal.aborted) {
+          // Drain data already waiting on the connection before parking. In
+          // particular, a completed saved computer call can lack its live JPEG.
+          const result = park
+            ? await Promise.race([next, new Promise<undefined>(resolve => setTimeout(resolve, 0))])
+            : await next;
           if (signal.aborted) break;
+          if (!result || result.done) {
+            if (park) return finish({ type: "aicafe.stream.idle" });
+            if (activeOnly) interrupted("unexpected_eof");
+            return;
+          }
+          const event = result.value;
+          next = iterator.next();
+          next.catch(() => undefined);
+          if (event.type === "agent.session.expired" && event.session.id !== id) continue;
+          if ((event.type === "agent.session.turn.in_progress" && !event.turn.subagent_id) ||
+              event.type === "agent.session.requires_action" || event.type === "agent.session.in_progress") park = false;
           if (event.type === "agent.session.turn.in_progress" && !event.turn.subagent_id) await reauthorize();
           else await checking;
           if (signal.aborted) break;
@@ -592,16 +747,18 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
           }
           if (event.type === "agent.session.idle") {
             // The durable snapshot includes completed files and input that had no live item ID.
-            await workforce.withEmployeeEvidence(owner, employeeId,
-              (employee, readPeer) => conversationHistory(workforce, id, signal, { readPeer, mcpApps: session=>workforce.nativeMcpApps(session,employee),colleagueReceipts:readColleagueReceipts }),
-              history => emit({ type: "aicafe.session.snapshot", history }));
+            const saved = await readSnapshot();
+            park = activeOnly && saved.status === "idle" && !saved.activeTurnId;
           }
-          if (event.type === "agent.session.failed" || event.type === "error") break;
+          if (event.type === "error") return interrupted("provider_error");
+          if (event.type === "agent.session.failed" || event.type === "agent.session.expired" ||
+              event.type === "agent.session.budget_reached") return;
         }
       } catch (error) {
         stopOnFailure(error);
       } finally {
         finish();
+        release?.();
       }
     },
     cancel() {
@@ -611,7 +768,9 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
     },
   });
   return new Response(body, {
-    headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "private, no-store, no-transform" },
+    headers: { ...(scope ? { "X-AICafe-View": scope } : {}),
+      "Server-Timing": "admission;dur=" + Math.round(performance.now() - started),
+      "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "private, no-store, no-transform" },
   });
 }
 
@@ -643,13 +802,35 @@ function artifactResponse(file: Response, deliver: EvidenceDelivery) {
 
 export async function managedConversationRequest(request: Request, path: string[]) {
   try {
+    const started = performance.now();
     const { owner, workforce } = await authorized(request);
     const [id, operation, artifact, ...rest] = path;
     if (rest.length || (artifact && operation !== "artifacts")) throw new AccessError(404, "Conversation unavailable.");
     if (!id && request.method === "GET") {
       const params = new URL(request.url).searchParams;
+      if (params.has("activity")) {
+        const previous = request.headers.get("X-AICafe-Revision");
+        const selected = request.headers.get("X-AICafe-Selected");
+        const { activity, unrelated } = await workforce.activityChange(owner, previous, selected);
+        const change = { activity, unrelated };
+        const verify = request.headers.get("X-AICafe-Verify");
+        // Bound silent upstream loss to a selected session metadata read.
+        // An idle timestamp is only a hint. Never skip a known invalidation.
+        if (verify && selected && previous === change.activity) {
+          const repair = await workforce.readConversation(owner, selected, async (session, _employee, _peer, _deliver, scope) =>
+            scope !== verify || session.status !== "idle" || !!session.required_actions?.length, request.signal);
+          return json({ ...change, repair });
+        }
+        const unresolved = request.headers.get("X-AICafe-Unresolved");
+        if (unresolved && previous === change.activity) {
+          const observed = await workforce.readConversation(owner, unresolved, async session =>
+            ({ status: session.status, lastActiveAt: session.last_active_at }), request.signal);
+          return json({ ...change, observed });
+        }
+        return json(change);
+      }
       if (!params.has("after") && !params.has("limit")) {
-        return await ownerCatalog(workforce, owner, request.signal);
+        return await ownerCatalog(workforce, owner, request.signal, request.headers);
       }
       const page = pageInput.safeParse({ after: params.get("after") ?? undefined, limit: params.get("limit") ?? undefined });
       if (!page.success) throw new AccessError(400, "Invalid conversation page.");
@@ -703,8 +884,9 @@ export async function managedConversationRequest(request: Request, path: string[
       }
     }
     if (request.method === "GET") {
-      return await workforce.readConversation(owner, id, async (session, employee, readPeer, deliver) => {
-        if (operation === "events") return eventsResponse(workforce, owner, employee.id, session.id, request);
+      return await workforce.readConversation(owner, id, async (session, employee, readPeer, deliver, scope) => {
+        if (operation === "events") return eventsResponse(workforce, owner, employee.id, session.id, request, started,
+          session.status === "idle" && conversationKind(session.metadata?.kind) && !session.required_actions?.length ? scope : undefined);
         if (operation === "artifacts" && artifact) {
           const file = await workforce.agents.artifact(session.id, artifact, request.signal);
           return artifactResponse(file, deliver);
@@ -722,6 +904,19 @@ export async function managedConversationRequest(request: Request, path: string[
         if (!operation) return json(await conversationHistory(workforce, session.id, request.signal, { readPeer, mcpApps: native=>workforce.nativeMcpApps(native,employee), colleagueReceipts:(outgoing,incoming)=>workforce.withEmployeeRead(owner,employee.id,(_current,connection)=>workforce.store.colleagueReceipts(owner,employee.id,session.id,outgoing,incoming,connection)) }));
         throw new AccessError(404, "Conversation unavailable.");
       }, request.signal);
+    }
+    if (request.method === "POST" && !operation) {
+      // Routing hint only. submitConversation admits the active employee and
+      // verifies the native business, employee, agent and session kind before dispatch.
+      const hint = z.uuid().safeParse(request.headers.get("X-AICafe-Employee-Id"));
+      const employeeId = hint.success ? hint.data : (await workforce.conversation(owner, id, request.signal)).employee.id;
+      const decoded = submittedInput.safeParse(await request.json().catch(() => null));
+      if (!decoded.success) throw new AccessError(400, "Send a valid message.");
+      const admitted = performance.now();
+      await workforce.submitConversation(owner, employeeId, id, decoded.data.content, decoded.data.key, decoded.data.documentTool, request.headers.get("X-AICafe-Retry") === "1");
+      // Includes the post-dispatch grant check. This is not generation time.
+      const timings = `admission;dur=${Math.round(admitted - started)}, submission;dur=${Math.round(performance.now() - admitted)}`;
+      return new Response(null, { status: 202, headers: { ...noCache, "Server-Timing": timings } });
     }
     const { session, employee } = await workforce.conversation(owner, id, request.signal);
     if (request.method === "POST" && operation === "computer-approval") {
@@ -778,13 +973,6 @@ export async function managedConversationRequest(request: Request, path: string[
     }
     if (request.method === "POST" && operation === "cancel") {
       await workforce.cancelConversation(owner, employee.id, session.id);
-      return new Response(null, { status: 202, headers: noCache });
-    }
-    if (request.method === "POST" && !operation) {
-      if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
-      const decoded = submittedInput.safeParse(await request.json().catch(() => null));
-      if (!decoded.success) throw new AccessError(400, "Send a valid message.");
-      await workforce.submitConversation(owner, employee.id, session.id, decoded.data.content, decoded.data.key, ...(decoded.data.documentTool ? [decoded.data.documentTool] as const : []));
       return new Response(null, { status: 202, headers: noCache });
     }
     throw new AccessError(404, "Conversation unavailable.");

@@ -1,11 +1,52 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import type { Owner } from "../business/workforce-store";
 import { z } from "zod";
 import { bearer, failure, noCache } from "./http";
-import { AccessError, configuredWorkforce } from "./workforce";
+import { AccessError, configuredWorkforce, type Workforce } from "./workforce";
 
 const digest = (value: string) => createHash("sha256").update(value).digest();
 
-export async function managedLifecycleRequest(request: Request, source: string) {
+const sessionEvents = new Set(["agent.session.created", "agent.session.in_progress",
+  "agent.session.action_required", "agent.session.idle", "agent.session.failed"]);
+
+async function reconcileDelivery(workforce: Workforce, { delivery, kind, session }: {
+  delivery: string; kind: string; session: string;
+}) {
+  let owner: Owner | undefined;
+  // Read current native state, including the stop path after an asynchronous
+  // cancellation. Never take an owner or an instruction from the webhook.
+  const stopped = await workforce.stopRevokedNativeSession(session, identified => { owner = identified; });
+  if (owner) await workforce.signalActivity(owner, delivery, session);
+  if (!stopped || kind === "agent.session.created") return stopped;
+  if (!await workforce.reconcileGoogleNativeSession(session)) return false;
+  if (kind === "agent.session.in_progress") return true;
+  if (!await workforce.reconcileHostedTask(session)) return false;
+  if (kind === "agent.session.action_required") return workforce.reconcileRoutineAction(session);
+  if (kind === "agent.session.idle") {
+    if (!await workforce.recordOwnerQuestions(session, true)) return false;
+    if (!await workforce.reconcileColleagueMessages({ targetSessionId: session })) return false;
+  }
+  return workforce.renewStandingWork(session);
+}
+
+// The POST runs this after durable acceptance. Cron can reclaim an expired
+// lease if the platform terminates the worker, including before it starts.
+export async function drainSessionEvents(workforce: Workforce, delivery?: string) {
+  const claims = await workforce.store.claimSessionEvents(delivery);
+  const outcomes = await Promise.allSettled(claims.map(async ({ receipt, payload, attempt }) => {
+    let settled = false;
+    try {
+      settled = await reconcileDelivery(workforce, payload);
+      return settled;
+    } finally {
+      if (!settled) console.warn("aicafe.lifecycle.retry", { kind: payload.kind, attempt });
+      await workforce.store.finishSessionEvent(receipt, payload.delivery, settled ? 0 : Math.min(300, 5 * 2 ** attempt));
+    }
+  }));
+  return outcomes.every(outcome => outcome.status === "fulfilled" && outcome.value);
+}
+
+export async function managedLifecycleRequest(request: Request, source: string, schedule?: (task: () => Promise<void>) => void) {
   try {
     if (source !== "openai" && source !== "supabase") throw new AccessError(404, "Lifecycle source unavailable.");
     let settled = true;
@@ -18,24 +59,18 @@ export async function managedLifecycleRequest(request: Request, source: string) 
       const event = await workforce.agents.unwrapWebhook(payload, request.headers, secret).catch(() => {
         throw new AccessError(401, "OpenAI webhook rejected.");
       });
-      // Cancel acceptance is asynchronous. The same existing authority/stop
-      // reconciliation must also run after the provider settles the turn.
-      // An active authorized employee is a no-op in stopRevokedNativeSession.
-      if (event?.type === "agent.session.in_progress" || event?.type === "agent.session.action_required" ||
-          event?.type === "agent.session.idle" || event?.type === "agent.session.failed") {
-        if (!event.data?.id) throw new AccessError(400, "OpenAI session ID is missing.");
-        settled = await workforce.stopRevokedNativeSession(event.data.id);
-        if (settled) settled = await workforce.reconcileGoogleNativeSession(event.data.id);
-      }
-      if (settled && (event?.type === "agent.session.action_required" || event?.type === "agent.session.idle" || event?.type === "agent.session.failed")) {
-        if (!event.data?.id) throw new AccessError(400, "OpenAI session ID is missing.");
-        settled = await workforce.reconcileHostedTask(event.data.id);
-        if (settled && event.type === "agent.session.action_required") settled = await workforce.reconcileRoutineAction(event.data.id);
-        // A settled run's unanswered owner questions are recorded on the owner's account (held when nothing has changed).
-        if (settled && event.type === "agent.session.idle") settled = await workforce.recordOwnerQuestions(event.data.id, true);
-        if (settled && event.type === "agent.session.idle") settled = await workforce.reconcileColleagueMessages({targetSessionId:event.data.id});
-        // After any message delivery above (which makes the session busy again), a settled run hands over.
-        if (settled && (event.type === "agent.session.idle" || event.type === "agent.session.failed")) settled = await workforce.renewStandingWork(event.data.id);
+      if (event && sessionEvents.has(event.type)) {
+        const session = z.object({ id: z.string().min(1) }).safeParse(event.data);
+        const delivery = event.id || request.headers.get("webhook-id");
+        if (!session.success || !delivery) throw new AccessError(400, "OpenAI event identity is missing.");
+        if (await workforce.store.enqueueSessionEvent(delivery, event.type, session.data.id)) {
+          const drain = async () => {
+            try { await drainSessionEvents(workforce, delivery); }
+            catch { console.warn("aicafe.lifecycle.worker_unavailable"); }
+          };
+          if (schedule) schedule(drain);
+          else await drain();
+        }
       }
     } else {
       // Vercel Cron makes an authenticated GET. PGMQ leases and acknowledges
@@ -53,12 +88,13 @@ export async function managedLifecycleRequest(request: Request, source: string) 
         await workforce.store.acknowledgeMembershipRevocation(owner, claim.receipt);
         return true;
       }));
+      const sessionsSettled = await drainSessionEvents(workforce);
       const messagesSettled = await workforce.reconcileColleagueMessages();
       // Only the canonical production deployment may upgrade its configured café.
       const business = z.uuid().safeParse(process.env.CAFE_BUSINESS_ID);
       const revisionsSettled = process.env.VERCEL_ENV !== "production" || process.env.VERCEL_GIT_COMMIT_REF !== "main"
         || !business.success || await workforce.reconcileStandingRevisions(business.data);
-      settled = revisionsSettled && messagesSettled && outcomes.every((outcome) => outcome.status === "fulfilled" && outcome.value);
+      settled = sessionsSettled && revisionsSettled && messagesSettled && outcomes.every((outcome) => outcome.status === "fulfilled" && outcome.value);
     }
     return new Response(null, { status: settled ? 204 : 503, headers: noCache });
   } catch (error) {

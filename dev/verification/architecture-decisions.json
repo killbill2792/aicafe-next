@@ -22545,6 +22545,422 @@
           "after": "abe2faad0cc7c807ea93c8b3c0cf456090cf6c83fc34e7f0f454cbea3f8bf395"
         }
       ]
+    },
+    {
+      "id": "chat-observation-147",
+      "title": "Reopen authorized chats on recent saved evidence and wake idle workspaces from verified changes",
+      "owner": "application",
+      "disposition": "material",
+      "necessity": "Selection spent a median 98 ms before even requesting saved content. Start that same request on navigation and claim it once. The selected view kept an idle native subscription. Four minutes produced 14 extra full catalog GETs. Sending before subscribing lost initial native coverage in all three recovery fixtures. Hosted artifacts and authorized coworker history also sat behind unrelated native reads. Overlap the independent requests in the shared saved projection and propagate cancellation to the SDK turn iterator. The previous selected stream also walked the complete transcript before rendering. #142 observed repeat transfers of 31,184 and 389,091 decoded bytes. Expose the recent native window on selection and the existing Assistant UI pagination control for older records. The previous activity check still walked four provider pages for 380 sessions. An idle snapshot discarded queued live computer bytes and an SDK stream handoff could precede a reader failure. Read saved evidence alongside native stream intake. Keep private UI projections temporary, reauthorize before reuse, and observe SDK and reader failures separately. On an unchanged foreground with 161 items loaded, three independent wake handlers issued a listing and six history pages. The prior browser retry lacked an age guard and the existing signed handler could wait for multiple provider actions before acknowledging.",
+      "ownership": "OpenAI owns sessions, saved evidence and the 24-hour input replay guarantee. Supabase Auth and workforce authority checks control access. Postgres holds the owner revision, delivery deduplication and input-binding digests. The existing PGMQ and cron process verified events. Assistant UI owns list metadata, in-place refresh, drafts, input and paging. Only the GET observer opts into Vercel cancellation.",
+      "replacementImpact": "Consolidate foreground and online refresh behind the authorized activity check. Replace inline webhook work with durable acceptance, Next after and leased recovery. Apply the additive migration before rollout, verify all five signed session event types and confirm the GET-only function mapping. Retain complete Files and owner action evidence, revocation, turn-safe pagination and native receipt semantics.",
+      "authorization": "The owner requested a detailed investigation on #147 followed by end-to-end implementation of warm returns, idle discovery, recovery, supporting history, termination and observability through the existing paths. The pre-implementation decision is recorded in issuecomment-7763263353. No live schema changes or rollout are authorized here.",
+      "capabilities": [
+        "conversation-presentation",
+        "identity-and-session-mapping",
+        "managed-sessions-and-history",
+        "managed-execution",
+        "business-auth-data-storage-sync",
+        "managed-scheduling-and-recovery"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "React event handler loading",
+          "reference": "https://react.dev/reference/react/use",
+          "result": "Start the protected GET before the target render. Assistant UI owns selection. Navigation owns only the unclaimed request, and hands it to the runtime once."
+        },
+        {
+          "name": "OpenAI Managed Sessions events",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/events",
+          "result": "Use native subscription, cursor-paged saved reads and SDK request cancellation. Parallelize independent native lookups within the same authorized snapshot. Native cursors cannot establish an unchanged earlier prefix."
+        },
+        {
+          "name": "Supabase private Broadcast",
+          "reference": "https://supabase.com/docs/guides/realtime/broadcast",
+          "result": "Private per-account Broadcast with a receive-only authenticated policy carries an empty changed event. A database revision is still needed because a disconnected client can miss every delivery. Read it through the existing authorized catalog route."
+        },
+        {
+          "name": "Assistant UI external store",
+          "reference": "https://www.assistant-ui.com/docs/runtimes/custom/external-store",
+          "result": "Assistant UI React 0.15.40 and Core 0.3.41 support controlled selection, pre-paint external messages and older pagination. The host reconciles fresh authorized snapshots. Native thread data remains mounted during background reloads."
+        },
+        {
+          "name": "OpenAI Node 7.77.0 and signed session webhooks",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/webhooks",
+          "result": "SDK lifecycle callbacks observe retries and handoff. The signed receiver advances the owner revision after native session and employee lookup. SDK fleet filtering does not expose a changed-since cursor and replaying input is unnecessary."
+        },
+        {
+          "name": "Assistant UI Core 0.3.41 in-place thread refetch",
+          "reference": "https://www.assistant-ui.com/docs/integrations/persistence/thread-list-adapters",
+          "result": "Register onRefetchThread on the existing external store and reuse the protected stream. List reload only refreshes metadata."
+        },
+        {
+          "name": "Vercel Node request termination",
+          "reference": "https://vercel.com/docs/functions/functions-api-reference#cancel-requests",
+          "result": "The mixed catch-all cannot safely opt in for writes. The exact events URL delegates to the same authority in a GET-only function."
+        },
+        {
+          "name": "OpenAI signed webhook acknowledgement",
+          "reference": "https://developers.openai.com/api/docs/guides/webhooks",
+          "result": "Verify the raw delivery, enqueue its identity atomically before acknowledging and retry incomplete work through the existing lifecycle consumer."
+        },
+        {
+          "name": "Supabase Queues",
+          "reference": "https://supabase.com/docs/guides/queues",
+          "result": "Reuse PGMQ leases rather than keeping the webhook request open. Deduplicate outside the visibility interval and keep effect-level authority checks."
+        },
+        {
+          "name": "Managed Sessions input replay",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions",
+          "result": "Bind follow-up retries to the admitted business, user, employee, session, input and first attempt. Do not replay legacy or expired submissions."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "docs/chat-delivery-147.md",
+          "observation": "The #142 production reproduction, complete-read baseline, current official versions and short- and long-thread browser evidence. Production rollout and latency remain open."
+        },
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "Verifies idle and legacy lifetimes, receipt routing, grant mismatch rejection and authority-preserving overlap for saved reports and coworker replies. The bounded first read and older-page regression cover deleted and corrected messages, current legacy blocking questions and exact answers across the boundary."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Measures open requests and full catalog reads across returns, local send feedback and interruption recovery. Verifies the native older-message control, multi-page restoration and saved business content on desktop and mobile. Full-matrix fixtures now exercise archived tables via older-message pagination and locate later-created conversations via native rail pagination."
+        },
+        {
+          "path": "src/ai/managed-agents.ts",
+          "observation": "The native turn iterator accepts cancellation. OpenAI Node 7.77.0 keeps native saved-state pagination and reduces retained stream memory after a large browser frame."
+        },
+        {
+          "path": "src/presentation/workspace-data.test.ts",
+          "observation": "A partial standing-work transcript leaves older catalog decisions and independently read employee documents intact. Subscription during startup checks the first completed revision and a changed revision wakes a parked reader before a slow catalog."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Disposable PostgreSQL checks the private receive policy, owner isolation, duplicate suppression, signed transition delivery and revocation."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.test.ts",
+          "observation": "Selection claims the protected GET once. Reuse fails closed for mismatched scopes, child output and active turns. Standing work previews only the latest eligible employee text."
+        },
+        {
+          "path": "supabase/migrations/20261221000000_workspace_activity.sql",
+          "observation": "The account revision and last 64 delivery identifiers stay outside user-facing schemas. The private topic carries no business content."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/chat-delivery-147.md",
+          "before": null,
+          "after": "561112b6f54fd457e9b6e278981ac33b1c46a3c94cbe0390ccdfbeba88126312"
+        },
+        {
+          "id": "architecture-proposal:docs/managed-workforce.md",
+          "before": "d71689457275f7fc68de2d2af92ac61621c0473b38c7b8af767f809ae7e5fdd2",
+          "after": "047d9bd2e1e115289f3c2492a9fd8612b46b7ed95b167859962a9271bd3b1d3e"
+        },
+        {
+          "id": "artifact:app/api/managed-conversations/[id]/events/route.ts",
+          "before": null,
+          "after": "0906e315e27817ef663cd9dd0e9c40e795157d1a250fbf63b0941ec33b273924"
+        },
+        {
+          "id": "artifact:app/api/managed-lifecycle/[source]/route.ts",
+          "before": "286ab6f8ce580ea422511e2d1e00c40e2e9892890a62da555a65137e4e0af52c",
+          "after": "914cc924354698a36782484eb5c8a4f232d583311cd62cf32f40a7565b4e9567"
+        },
+        {
+          "id": "artifact:app/owner-app.tsx",
+          "before": "e6dff1a460471a3852981f46688d3ccf00cc6e3191959eb9cbcc5c9a5ca3d8fe",
+          "after": "e1ee6bba6f0aa74110cb54fdcbfe99ea0077ce1caf26792bfd1a22e7d8d50df3"
+        },
+        {
+          "id": "artifact:app/session.ts",
+          "before": "426f26ff81840e9f6d2da4998c61822a7762dcc600293081600e689207f2490c",
+          "after": "e102a04a43289dfd21e319550a7d301dfb2a94194f16eb6e04c92907320d7b9c"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "ab17c88598842ea31ed95e177e0e3fba9d05774ae7df9328d7eb724198b44ac6",
+          "after": "309e79a8514a2c0494a232ce95bd9819eee5c1c8a0803b3be86ce470a846da12"
+        },
+        {
+          "id": "artifact:dev/verification/feature-map.json",
+          "before": "6f6d1c4d0e17ac840b5c6064fe7702c08ee6824b91b24a38bc0b1c67555f7e6f",
+          "after": "19e264cc744d5c4461fe8ada98fab920fd7895ddda1f9f4f78276b38f2e54bad"
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "aa193e75b3ebe5db48ee9a39387b88e34bc5dbbdfe0dc23897a09c08ddd7bd97",
+          "after": "e1b325b85b61659e7958ce25dcfe83f1f1dbd10be433bb412fd49f8e0c840e2a"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "769866f19f9e67230aefa09ec1f5f96179d685dcbc47eb781188f94207e261b6",
+          "after": "d483f7891c4af2715eeec150565d286cdaa06c10700908dede3cface80b4985f"
+        },
+        {
+          "id": "artifact:docs/chat-delivery-147.md",
+          "before": null,
+          "after": "561112b6f54fd457e9b6e278981ac33b1c46a3c94cbe0390ccdfbeba88126312"
+        },
+        {
+          "id": "artifact:docs/managed-workforce.md",
+          "before": "d71689457275f7fc68de2d2af92ac61621c0473b38c7b8af767f809ae7e5fdd2",
+          "after": "047d9bd2e1e115289f3c2492a9fd8612b46b7ed95b167859962a9271bd3b1d3e"
+        },
+        {
+          "id": "artifact:package-lock.json",
+          "before": "70ff379522d5e8dc23f00cf9d3ffcf4b6ed7d8158de0068e2ce641ad1a674df8",
+          "after": "f14c97d5146d1e921d7b34b0ada69093d1db1efd9654c4a071db996099aceb42"
+        },
+        {
+          "id": "artifact:package.json",
+          "before": "1c79a836bd7519defcc446180b4d9fac0415adf693ed1fec9f816101987c0f50",
+          "after": "1195ce9a43509b7701bb35460c49cdeb5884452bd5822c1e283f700f6c3ae207"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.test.ts",
+          "before": "abb1fbda055b7a29ab7e12709eb6acb7f72d4a292b23fdb86f87a47f27b5435d",
+          "after": "bd34ddad067934a1b56b5fb4e4b3de06fffa8d9fd7e0d8c1a48235076372d214"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "bff46fe2c8c223a7e3595611ca032b2cd2437e2e8f2a0c2955a5942c63baa2a9",
+          "after": "8c0ed0a3f044475f908d91481d08b46c690c8f5e61740686ed1889fa1b872041"
+        },
+        {
+          "id": "artifact:src/application/conversation-contract.ts",
+          "before": "78bc6c28dbdee4e701d05347853e7edcc764d393908989f277bbad42b4d6a5e4",
+          "after": "3c90451e55b9dcc6d7fbe42f163398176e372cabe488a02c0e9264b11c42c198"
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "82c19fc7f3c7bf279926625d983799e80769edbeecd67c4b85f9b3163b8bfb03",
+          "after": "bad060f1920e10378cab1d8887a2d1602c1b7f70ca620a6133e3fc47e33f7761"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "415c2bae78a2abe7fdb2d0d89662a22e700825efbde4063ddbdbcd0a324f2171",
+          "after": "114734984f95ffe42f46e2e85e2b9de9d29a5db39706e8eab5e2047ac0dd9a0c"
+        },
+        {
+          "id": "artifact:src/application/managed-lifecycle.ts",
+          "before": "7c8b77637e9e999ae5b13d4ca81701251f4c6e90c83afab58623a40223e50e4e",
+          "after": "951b6eefc8df17ab5e1252e299efd7e13ae61e8485f97edcca6945045f2a4d56"
+        },
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "71004af1a22bc5e7ea979a29533d0a048c52e8a419a01ebcd5b71d1c3bb6870e",
+          "after": "2d3cbc060a8791b510ab5a0c9b008a970bec20a3ef4d1a56919321a4b378f55e"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "bac4a14cd30a93ffeaf4b3f1efb68b122f85b9d7d34bc66e8be419dae9602f48",
+          "after": "9629f2b8cdb0f801fc5d13ec26a80ca5d9064ee71602c99eaa2fbbce9ed2e4d7"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "9a273e351ad831a9d04465bb2fbb64e24b9c163da3474c95055e19ee0db73b2f",
+          "after": "1e61d3c639549db8ed8a9e7056ae8fae17e2b788679b5d68d609a0ba41ee9ed6"
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "141f8adbc2e47b8bb3b7bc3ec8d7d9d5774c7b3dfeaec1372367dc9a0b46f0b3",
+          "after": "5215b0c148257cb6d001efcfa118b9224af70c5974cadc3165716e19c67038ee"
+        },
+        {
+          "id": "artifact:src/presentation/assistant-ui/elements/thread-list.aui.tsx",
+          "before": "42a795cb1483a3dfc3d6ab1a4dfeb7ba54630494ef0ee842f69f8f4bdc876a2b",
+          "after": "22843b0d32ec4aae56c333b89e5d561ec4b06750837fbf788b858c9596939575"
+        },
+        {
+          "id": "artifact:src/presentation/conversation-runtime.tsx",
+          "before": "bb9c2a3e3c4d593730817158d9157115a5ef0020ff5a5a553d4eee7ab2325678",
+          "after": "33cf536afa0fed066bca2e7d29270df3d4abb868d1751fd2f90edde0a268fe2d"
+        },
+        {
+          "id": "artifact:src/presentation/hosted-computer.tsx",
+          "before": "ae318f0da246052aaaf8e1d7f175424446abc70fdc67f102e1698acf75673fb5",
+          "after": "491776273535f33e03911b3276004c3b5bfdff01e696fda9ae989be24716886a"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "79d050bb78979ca8b0fba32ab4fdc2fbd82bebbdaba037414727977f0c9e72f8",
+          "after": "3184d437c25fb69dc8fb803abb01f9ed4d0180808e8ac48a2ada56ffa03c2ffe"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "4b88c11572ea91e3054f4b1cb2293fa019f33282c67a64b80acbb88861100e8f",
+          "after": "f00514bd33b75f36bf4aac07e93ae01bc8c8f69556cbbacc21becb5ed201d4c4"
+        },
+        {
+          "id": "artifact:src/presentation/thread.tsx",
+          "before": "ae49eaf19b57476521f1c309933214a8bd12581bc52d23c1fa392e74d8390108",
+          "after": "df294964a3f44476be5109b130463c8cb7a894443458e5f6160db132becd5a9c"
+        },
+        {
+          "id": "artifact:src/presentation/ui.tsx",
+          "before": "69d5af0e22647719e3501982818b09ec8082df5534b099b2dd2a3dbedc57d366",
+          "after": "130e5643354df6f0c7be11d4b5a5291a65d403219dcc14942f384eee7ba943ab"
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.test.ts",
+          "before": "da4f8566c11638956fa552ce75be8152bbce8c6bdbc0dc10bd05871d2bb45bf2",
+          "after": "26bd852a5ea7f4e5da1ef1eedd30271e118b1fe43e221ddca66316a0c3e6df78"
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.tsx",
+          "before": "c94dc1d31e079421a5df3d5dbe90958a552cee93e00e81dc4254fddd2ff6e33c",
+          "after": "bca07dea5e2e87dcea4283532724768544870e3dd0d68edecadb10464bba970b"
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "c2f6b2658479ef3b1e2fa9cf9d961b7c57b8df8dc364218fbdf85eefccc61619",
+          "after": "104455370571aa0102d5839a9e959cd3f3c859d17bfe2e4855634345502a85fe"
+        },
+        {
+          "id": "artifact:supabase/migrations/20261221000000_workspace_activity.sql",
+          "before": null,
+          "after": "b4e2b31a9a30df05762b633ffe2b9aef0d80fc69ba14a839bfa376bcd03c60bd"
+        },
+        {
+          "id": "artifact:vercel.json",
+          "before": "66d14395ca5dd94aa45d1a5b5508a5b188e32111c6cdd7bf4987b2bbcc25e6e8",
+          "after": "f9bed45d1690eae26d3e45fd95693f20da996c5f969a381aa06d39b05ca798cf"
+        },
+        {
+          "id": "cross-block-use:application->src/business/workforce-store.ts",
+          "before": "2b24f1f4293bd59a1d4a96b2c0c861e44945fd96e1f342893e498f78321caf4d",
+          "after": "554b4a214ab28744e698687b06f726b83ada6a45bb238a4751dcdddbee153e87"
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
+          "before": "17f97eb2b612bb58f706dec281258a5b247c3b6b4eb158186888c7d84219264c",
+          "after": "e50e27c0754c1c1fe31af672109821bd69109c7f000c8569309738405a68c183"
+        },
+        {
+          "id": "endpoint:app/api/managed-conversations/[id]/events/route.ts",
+          "before": null,
+          "after": "86edad018d889f472b1ef77b76c4d525bd27723c41b9a9717056826a346ef20f"
+        },
+        {
+          "id": "endpoint:app/api/managed-lifecycle/[source]/route.ts",
+          "before": "b2d804d3e1b1e3d657ef73d04fe45fdd5d92da488ca76a56c804a17329dea032",
+          "after": "dd0268aa33a8af94b681f0e1e9899a5264803df01c1da66f79426d960c2d02ca"
+        },
+        {
+          "id": "external-interface:application:next/server",
+          "before": "aaa219f8a1bfd308893a9fbd9dc63919b6a72f88c0f42294d970c763040358a3",
+          "after": "279e3a28fd3d879a6054a7ac459b49d8a22a1af9c088da01e24b2deedcb2178d"
+        },
+        {
+          "id": "framework-entrypoint:app/api/managed-conversations/[id]/events/route.ts",
+          "before": null,
+          "after": "73ec0af2afd991e142189878d0fb9f800858fae07e6db88f5f6539eaa374962a"
+        },
+        {
+          "id": "native-capability-candidate:src/application/conversations.ts",
+          "before": "063e7776188359e31c430d9f04ba8e7e1439c51996a310bd123ee1611a32ae90",
+          "after": "4a6d25e786a6ad7d2eb7106042289fba61093a3fef5d35fce827ce231306b6d8"
+        },
+        {
+          "id": "native-capability-candidate:src/application/managed-lifecycle.ts",
+          "before": "a5c49eb3cac824520de7cfd8b4f91a643b2fa0504b41b83035b6330be3d15297",
+          "after": "339fc7d04cb60de1a551fd73cf59200c591913d167feae2d2b8c525cc153c9c7"
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/managed-conversation-adapter.ts",
+          "before": "d1a07c3ec2dd33a61dd88eb4e65b570a474148241bef12d915df1a5f4fa8378a",
+          "after": "256b6a2699babc2283b7a78e655cd5486845a83c9e3f86aa42e686280bd12a6b"
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "eb7cd7f34f3518b9323cd705b0acc614bdabbb1bf2efa8924afb02e209d2519b",
+          "after": "79aa0b91564a9b8b44eb1054ed0fb4f280dbee23b6c577abaa60da34e7c1cd60"
+        },
+        {
+          "id": "public-interface:src/application/conversation-contract.ts",
+          "before": "57edf0d2e75b023cf36a0e1745e56a44d3f9c741ea5060de2d89c90dd367925f",
+          "after": "4c893cafa6d5895fdd91279fe4248910ed1188e9744c0d7ccf7e8119419732f7"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "10a57e6fc56c10b8ad977d7866b19745c676dba5daf991189e1d5e9a9d89a2c6",
+          "after": "6fcd5fc2176c0ba2ab928a446c04a1befcaf653c973e685d3d2559f5ae6e8cd1"
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "a0aa98481f1571751f440de5f591da0d2306f78327b032a3b697b96bc9d31038",
+          "after": "91499c984cbfefc99b610964432fddd4907ebb2c26b15de7b2e9caa835aaf51e"
+        },
+        {
+          "id": "runtime-dependency:package.json:@assistant-ui/generative-ui",
+          "before": "eac014f3c6bf05f831743ad9b8e3fa3c33c5922b7e6bcb1e40baad80412419e9",
+          "after": "eaaa0c0b62294ca2657c1649b0ed8afd4fa327874561e14e2c8a258b966cdc10"
+        },
+        {
+          "id": "runtime-dependency:package.json:@assistant-ui/react",
+          "before": "7ae9fd4de4b09897380a082301c0aebe54a2d2a69724b6746562ee2d4e7304d7",
+          "after": "b39b378f1af433e7b9c21af773344bb8925532b261d5c0445a33abdd44fad3c1"
+        },
+        {
+          "id": "runtime-dependency:package.json:@assistant-ui/react-markdown",
+          "before": "a1c1cbc571dac86c729b37d6d686a8ed7b96576b782ffc9ef785ee854dfa6788",
+          "after": "422b1aead673571a8ed8100fc0a424528b92d43375dd86d468020f49eba8fa4f"
+        },
+        {
+          "id": "runtime-dependency:package.json:assistant-stream",
+          "before": "ba56c51894fed3a55463da42ad2d2b2957b4f9a3d7a39d3c827db03c5ceb34ba",
+          "after": "f4c278ba6964aab80e086efe752b5078232b720483c0930d84923286c23e632f"
+        },
+        {
+          "id": "runtime-dependency:package.json:generative-frame",
+          "before": "33548c56c82fdb908b8bce912dc25cec77052109714884d0f1bd4fd966d2ab40",
+          "after": "eac014f3c6bf05f831743ad9b8e3fa3c33c5922b7e6bcb1e40baad80412419e9"
+        },
+        {
+          "id": "runtime-dependency:package.json:openai",
+          "before": "c2053d6f04de95eec68926942492d28cbc26d3dc0ea9bf3487e91f264ab7f76f",
+          "after": "21d00111c839ee04fe663fba2a7f81119afc8987c7c28229ee0829f4ac798760"
+        },
+        {
+          "id": "runtime-lock:package-lock.json",
+          "before": "6de16ea6ec4e576c9d700166116f5b86a9b709b3f853d7e732ce433d5ff7fdc1",
+          "after": "2ea948467f76c981c014b4bca02427a7909712ff92dbae74b39012440365a92c"
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261221000000_workspace_activity.sql",
+          "before": null,
+          "after": "b4e2b31a9a30df05762b633ffe2b9aef0d80fc69ba14a839bfa376bcd03c60bd"
+        },
+        {
+          "id": "service-or-data-config:vercel.json",
+          "before": "66d14395ca5dd94aa45d1a5b5508a5b188e32111c6cdd7bf4987b2bbcc25e6e8",
+          "after": "f9bed45d1690eae26d3e45fd95693f20da996c5f969a381aa06d39b05ca798cf"
+        },
+        {
+          "id": "transport:app/owner-app.tsx",
+          "before": null,
+          "after": "8343970479ed2199a2b0be2b38e2b1fb9229d5004a329a66f6d5e0587457a464"
+        },
+        {
+          "id": "transport:app/session.ts",
+          "before": "e0e2fa8973c9282704f4708c405652674573c23d7e57180c30da6d517422032e",
+          "after": "57d9f3d48311e3fa58d611201485d1b35f92a5eae2d8bc171ec9816d06879b75"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "cc019610eea1258c087ab10057f21a0877b687b5b26295ea94d796d09a141c5c",
+          "after": "bfc22f24cd9c253df5e563bc1f0d030f413ae3f3319dd5ad518f2ac13b83a9a5"
+        },
+        {
+          "id": "transport:src/presentation/workspace-data.tsx",
+          "before": "b52ff0fb2e9575e5b5bc959ea3084eecbc0c648e7c33f6a00d07e0097b8a207d",
+          "after": "120817517772cb9b6db0619e25f671394fbe59e0db04e9035711a8d14242113c"
+        }
+      ]
     }
   ]
 }

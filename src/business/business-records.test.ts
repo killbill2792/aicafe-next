@@ -196,6 +196,20 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261218000000_employee_authority_version.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261219000000_colleague_message_depth.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261220000000_workforce_replies.sql", import.meta.url), "utf8"));
+    // Minimal Supabase Broadcast SQL interface. Exercise the migration and
+    // its real RLS predicate with separate account claims, without a socket.
+    await admin.query(`
+      create schema realtime;
+      create table realtime.messages(extension text, payload jsonb, event text, topic text, private boolean);
+      alter table realtime.messages enable row level security;
+      grant usage on schema realtime to authenticated;
+      grant select on realtime.messages to authenticated;
+      create function realtime.topic() returns text stable language sql as $$ select current_setting('realtime.topic') $$;
+      create function realtime.send(jsonb,text,text,boolean) returns void language sql as $$
+        insert into realtime.messages values ('broadcast',$1,$2,$3,$4)
+      $$;
+    `);
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261221000000_workspace_activity.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -220,6 +234,61 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   });
   afterAll(async () => {
     await Promise.all([admin?.end(), reader?.close(), store?.close()]);
+  });
+
+  it("binds replay to the first admitted payload and refuses missing or expired retry receipts", async () => {
+    expect(await store.admitInput("unseen", "owner-session-content", true)).toBe(false);
+    expect(await store.admitInput("same", "owner-session-content", false)).toBe(true);
+    expect(await store.admitInput("same", "other", true)).toBe(false);
+    expect(await store.admitInput("same", "owner-session-content", true)).toBe(true);
+    await admin.query("update aicafe_workforce.input_receipts set first_attempt = now() - interval '24 hours' where key_hash='same'");
+    expect(await store.admitInput("same", "owner-session-content", true)).toBe(false);
+    expect(await store.admitInput("same", "owner-session-content", false)).toBe(false);
+  });
+
+  it("durably deduplicates simultaneous deliveries, reclaims failed work, and acknowledges once", async () => {
+    const queue = () => store.enqueueSessionEvent("lost-worker", "agent.session.idle", "original");
+    expect((await Promise.all([queue(), queue(), queue()])).filter(Boolean)).toHaveLength(1);
+    const [first] = await store.claimSessionEvents("lost-worker");
+    expect(first.payload.session).toBe("original");
+    expect(await store.claimSessionEvents("lost-worker")).toHaveLength(0);
+    await admin.query("select pgmq.set_vt('aicafe_session_events',$1,0)", [first.receipt]);
+    const [retry] = await store.claimSessionEvents("lost-worker");
+    expect(retry.attempt).toBe(2);
+    await store.finishSessionEvent(retry.receipt, retry.payload.delivery, 0);
+    expect(await queue()).toBe(false);
+    expect(await store.claimSessionEvents("lost-worker")).toHaveLength(0);
+  });
+
+  it("tracks missed workspace changes per owner and suppresses duplicate deliveries without listing sessions", async () => {
+    const workforce = new Workforce({} as ManagedAgents, store, "fixture");
+    const other = { businessId, userId: otherOwner };
+    const before = await workforce.workspaceActivity(owner);
+    const unaffected = await workforce.workspaceActivity(other);
+    await workforce.signalActivity(owner, "evt-one");
+    const changed = await workforce.workspaceActivity(owner);
+    expect(changed).not.toBe(before);
+    await workforce.signalActivity(owner, "evt-two", "other-session");
+    expect(await workforce.activityChange(owner, changed, "selected")).toMatchObject({ unrelated: true, changedSession: "other-session" });
+    expect((await workforce.activityChange(owner, before, "selected")).changedSession).toBeUndefined();
+    expect((await workforce.activityChange(owner, changed)).changedSession).toBe("other-session");
+    expect((await workforce.activityChange(owner, changed, "other-session")).unrelated).toBeUndefined();
+    const current = await workforce.workspaceActivity(owner);
+    expect(current).not.toBe(changed);
+    await workforce.signalActivity(owner, "evt-one");
+    expect(await workforce.workspaceActivity(owner)).toBe(current);
+    expect(await workforce.workspaceActivity(other)).toBe(unaffected);
+    await admin.query("begin");
+    try {
+      await admin.query("set local role authenticated");
+      const topic = "workspace:" + owner.userId;
+      await admin.query("select set_config('realtime.topic',$1,true), set_config('request.jwt.claim.sub',$2,true)", [topic, other.userId]);
+      expect((await admin.query("select * from realtime.messages")).rows).toHaveLength(0);
+      await admin.query("select set_config('request.jwt.claim.sub',$1,true)", [owner.userId]);
+      const hint = { payload: {}, topic, event: "changed", private: true };
+      expect((await admin.query("select payload, topic, event, private from realtime.messages")).rows).toEqual([hint, hint]);
+    } finally { await admin.query("rollback"); }
+    await expect(workforce.workspaceActivity({ businessId: otherBusiness, userId: owner.userId })).rejects.toMatchObject({ status: 403 });
   });
 
   it("gives each employee its own native memory and history in every session kind, without the private_notes side door", async () => {
@@ -1891,6 +1960,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect((await workforce.conversationPage(owner, { limit: 1 })).conversations).toMatchObject([{ id: "receiving-check" }]);
     expect(filteredReceiptLookups).toBe(1);
     expect(directReceiptLookups).toBe(1);
+    expect(await workforce.conversations(owner, undefined, async () => [], "receiving-check"))
+      .toMatchObject([{ id: "receiving-check", ownerActions: { requests: [] } }]);
+    expect(await workforce.conversations(other, undefined, async () => [], "receiving-check")).toEqual([]);
+    expect(directReceiptLookups).toBe(3);
     const catalog = await workforce.conversations(owner);
     expect(catalog).toMatchObject([
       { id: `work-${requester}`, employee: { id: requester } },
@@ -2442,25 +2515,37 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const signingKey = Buffer.from("disposable-webhook-key");
     vi.stubEnv("OPENAI_WEBHOOK_SECRET", "whsec_" + signingKey.toString("base64"));
     const timestamp = String(Math.floor(Date.now() / 1000));
-    const eventId = "msg_disposable_event";
-    const deliver = (type: string, valid = true) => {
-      const body = JSON.stringify({ type, data: { id: sessionId } });
+    let eventId = "msg_disposable_event";
+    const deliver = (type: string, valid = true, schedule?: (task: () => Promise<void>) => void) => {
+      const body = JSON.stringify({ id: eventId + mode + type, type, data: { id: sessionId } });
       const signature = valid ? createHmac("sha256", signingKey).update(`${eventId}.${timestamp}.${body}`).digest("base64") : "forged";
       return managedLifecycleRequest(new Request("https://fixture.test/lifecycle/openai", {
         method: "POST", body, headers: { "webhook-id": eventId, "webhook-timestamp": timestamp, "webhook-signature": `v1,${signature}` },
-      }), "openai");
+      }), "openai", schedule);
     };
     await admin.query("update public.memberships set can_see_profit = true where user_id = $1", [owner.userId]);
     try {
+      const tasks: Array<() => Promise<void>> = [];
+      const baseline = await workforce.workspaceActivity(owner);
+      expect((await deliver("agent.session.created", true, task => tasks.push(task))).status).toBe(204);
+      expect((await deliver("agent.session.created", true, task => tasks.push(task))).status).toBe(204);
+      expect(await workforce.workspaceActivity(owner)).toBe(baseline);
+      expect(tasks).toHaveLength(1);
+      await tasks[0]();
+      expect(await workforce.workspaceActivity(owner)).not.toBe(baseline);
       for (const type of ["agent.session.in_progress", "agent.session.idle", "agent.session.failed"]) {
+        const before = await workforce.workspaceActivity(owner);
         expect((await deliver(type)).status).toBe(204);
+        const after = await workforce.workspaceActivity(owner);
+        expect(after).not.toBe(before);
+        expect((await deliver(type)).status).toBe(204);
+        expect(await workforce.workspaceActivity(owner)).toBe(after);
       }
       expect(mutations).toHaveLength(0);
       expect((await deliver("agent.session.in_progress", false)).status).toBe(401);
       if (mode === "membership") {
         await admin.query("update public.memberships set can_see_profit = false where user_id = $1", [owner.userId]);
-        expect((await deliver("agent.session.created")).status).toBe(204);
-        expect((await deliver("agent.session.action_required")).status).toBe(503);
+        expect((await deliver("agent.session.action_required")).status).toBe(204);
       } else {
         await expect(workforce.changeState(owner, id, "paused")).rejects.toMatchObject({ status: 409 });
       }
@@ -2471,6 +2556,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       // No owner retry, new session, or custom scheduler: native idle wakeup
       // re-enters the same positive stop/detach path after the provider settles.
       session.status = "idle";
+      eventId = "msg_later_turn";
       expect((await deliver("agent.session.idle", false)).status).toBe(401);
       expect(mutations).toEqual(firstEffects);
       expect((await deliver("agent.session.idle")).status).toBe(204);
@@ -3298,6 +3384,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const first = await run(c => store.ownerQuestions(owner, open, 1_000, c));
     expect(first.map(r => [r.conversationId, r.callId, r.askedAt, r.reminders, r.settledAt])).toEqual(expect.arrayContaining([
       ["sess_q1", "call_1", 1_000, 0, undefined], ["sess_q2", "call_2", 1_000, 0, undefined]]));
+    expect((await run(c => store.ownerQuestions(owner, [open[1]], 2_000, c, undefined, "sess_q2")))
+      .map(record => record.callId)).toEqual(["call_2"]);
     // A later catalog, from any device, never moves when a question was first asked.
     expect((await run(c => store.ownerQuestions(owner, open, 9_000, c))).map(r => r.askedAt)).toEqual([1_000, 1_000]);
     // Each reminder is claimed once for the account.
@@ -3341,6 +3429,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await run(c => store.widgetInteractions(owner, employee, "sess_q2", c))).toEqual([]);
     // Records of closed questions go after a week; an open one keeps its time however old.
     await admin.query("update aicafe_workforce.widget_interactions set updated_at=now()-interval '8 days' where tool_call_id like 'question:%'");
+    // A partial refresh cannot expire the other conversation's pending question.
+    await run(c => store.ownerQuestions(owner, [], 98_000, c, undefined, "sess_q2"));
     expect((await run(c => store.ownerQuestions(owner, [open[0]], 99_000, c))).map(r => [r.callId, r.askedAt])).toEqual([["call_1", 1_000]]);
   });
 

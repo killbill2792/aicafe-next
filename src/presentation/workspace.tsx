@@ -16,7 +16,7 @@ import { RoutineDetail, Work } from "./work";
 import { Profile, Team, employeeActivity } from "./team";
 import { WorkspaceProvider, dueReminders, type ReminderClaim, useAccount, useWorkspace, type Account, type PendingItem } from "./workspace-data";
 import { ThreadListPrimitive, useAui, useAuiState } from "@assistant-ui/react";
-import { clearUnconfirmedConversationInputs, conversationEndpoint } from "./managed-conversation-adapter";
+import { clearUnconfirmedConversationInputs, conversationOpening, conversationEndpoint } from "./managed-conversation-adapter";
 import { ConversationRuntimeProvider, useConversationRuntime, useManagedConversationView } from "./conversation-runtime";
 import { workspaceEndpoints, type ConversationSummary, type GoogleConnectionSummary, type InstagramConnectionSummary } from "../application/workspace-contract";
 import { Ambient, EmployeeMark, NavContext, hashToView, useNav, viewToHash, type Nav, type Panel, type ToastAction, type View } from "./ui";
@@ -129,7 +129,7 @@ function ConversationItem() {
   const unread=!!id&&!!lastActiveAt&&(data.seen[id]??0)<lastActiveAt/1000&&!open;
   if(!id)return null;
   return <>
-    <ThreadListItem leading={employee&&<EmployeeMark employee={employee} size={24}/>}
+    <ThreadListItem onSelectStart={open ? undefined : () => nav.prepareConversation?.(id)} leading={employee&&<EmployeeMark employee={employee} size={24}/>}
       titleContent={item.custom?.kind==="work"&&conversation?data.titleOf(conversation):undefined}
       trailing={unread&&<span className="dot" aria-label="unread"/>} active={open}
       canManage={item.custom?.kind==="conversation"} actionLabel={"Actions for "+(item.title??"conversation")} onDelete={()=>setDeleting(true)}/>
@@ -145,16 +145,32 @@ function ConversationItem() {
     </AlertDialog.Root>
   </>;
 }
-function ConversationList() {
+function useConversationRefresh() {
   const aui=useAui();
+  const { recheck, selectedCheck } = useWorkspace();
+  const lastCheck = useRef(recheck);
+  useEffect(() => {
+    if (lastCheck.current === recheck) return;
+    lastCheck.current = recheck;
+    void aui.threads.reload();
+  }, [aui, recheck]);
+  const lastSelectedCheck = useRef(selectedCheck);
+  useEffect(() => {
+    if (lastSelectedCheck.current === selectedCheck) return;
+    lastSelectedCheck.current = selectedCheck;
+    // Never take the fallback remount path during a selection change.
+    if (aui.thread().getState().capabilities.refetchThread)
+      void aui.threads.reloadMainThread().catch(() => {
+        // The adapter reports access loss and interrupted observation in place.
+      });
+  }, [aui, selectedCheck]);
+}
+
+function ConversationList() {
+  const aui = useAui();
   const archived=useAuiState(s=>s.threads.archivedThreadIds);
   const hasMore=useAuiState(s=>s.threads.hasMore);
   const loadError=useAuiState(s=>s.threads.loadError);
-  useEffect(()=>{
-    const wake=()=>{if(document.visibilityState==="visible")void aui.threads.reload();};
-    document.addEventListener("visibilitychange",wake);
-    return()=>document.removeEventListener("visibilitychange",wake);
-  },[aui]);
   return <ThreadList Item={ConversationItem} persistedOnly showNew={false} footer={<>
     {archived.length>0&&<div><div className="sect">Archived</div><ThreadListPrimitive.Items archived>{()=> <ConversationItem/>}</ThreadListPrimitive.Items></div>}
     {hasMore&&<ThreadListPrimitive.LoadMore className="nav-item">Load more conversations</ThreadListPrimitive.LoadMore>}
@@ -205,18 +221,23 @@ function Shell({ themeState }: { themeState: ReturnType<typeof useTheme> }) {
   const family: AvatarFamily = account.preferences.avatarFamily ?? "pantry";
 
   const toast = useCallback((message: string, action?: ToastAction) => setToast((last) => ({ id: (last?.id ?? 0) + 1, text: message, action })), []);
+  const opening = useMemo(() => conversationOpening(account.fetch), [account.fetch]);
+  useEffect(() => opening.cancel, [opening]);
   const go = useCallback((next: View) => {
     const hash = viewToHash(next);
-    if (location.hash.slice(1) !== hash) history.pushState(null, "", "#" + hash);
+    if (location.hash.slice(1) !== hash) {
+      opening.begin(next.name === "thread" ? next.id : undefined);
+      history.pushState(null, "", "#" + hash);
+    }
     setView(next);
     setDrawer(false);
     setPanel((p) => (next.name === "work" && p?.kind === "routine") || (next.name === "connections" && p?.kind === "connection") ? p : null);
-  }, []);
+  }, [opening]);
   useEffect(() => {
-    const sync = () => setView(hashToView(location.hash));
+    const sync = () => { opening.cancel(); setView(hashToView(location.hash)); };
     addEventListener("popstate", sync); addEventListener("hashchange", sync);
     return () => { removeEventListener("popstate", sync); removeEventListener("hashchange", sync); };
-  }, []);
+  }, [opening]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setSearch(true); }
@@ -229,10 +250,10 @@ function Shell({ themeState }: { themeState: ReturnType<typeof useTheme> }) {
     return () => removeEventListener("keydown", key);
   }, [search, settings, drawer, panel]);
 
-  const nav: Nav = useMemo(() => ({ view, go, panel, openPanel: setPanel, toast, openSettings: () => setSettings(true), openSearch: () => setSearch(true), family }), [view, go, panel, toast, family]);
+  const nav: Nav = useMemo(() => ({ view, go, prepareConversation: opening.begin, panel, openPanel: setPanel, toast, openSettings: () => setSettings(true), openSearch: () => setSearch(true), family }), [view, go, opening, panel, toast, family]);
 
   return <NavContext.Provider value={nav}><Toast.Provider swipeDirection="down">
-    <ConversationRuntimeProvider>
+    <ConversationRuntimeProvider opening={opening}>
       <ShellContent {...{ drawer, setDrawer, collapsed, setCollapsed, settings, setSettings, search, setSearch, toastMessage, setToast, headerSlot, setHeaderSlot, themeState }} />
     </ConversationRuntimeProvider>
   </Toast.Provider></NavContext.Provider>;
@@ -271,10 +292,16 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
   const needsCount = data.pending.length;
   const searchTrigger = useRef<HTMLButtonElement>(null);
   const menuTrigger = useRef<HTMLButtonElement>(null);
+  useConversationRefresh();
+  const [narrow, setNarrow] = useState(false);
   const isThread = (view.name === "thread" || draft) && !!conversation && !!threadEmployee;
   useEffect(() => {
     const mobile = matchMedia("(max-width: 860px)");
-    const closeOnDesktop = () => { if (!mobile.matches) setDrawer(false); };
+    const closeOnDesktop = () => {
+      setNarrow(mobile.matches);
+      if (!mobile.matches) setDrawer(false);
+    };
+    closeOnDesktop();
     mobile.addEventListener("change", closeOnDesktop);
     return () => mobile.removeEventListener("change", closeOnDesktop);
   }, [setDrawer]);
@@ -331,7 +358,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
       <AvatarDefs />
       <div className={"app" + (collapsed ? " collapsed" : "") + (drawer ? " drawer" : "")}>
         {drawer && <Dialog.Overlay className="scrim only-mobile" style={{ zIndex: 54 }} />}
-        {drawer ? <Dialog.Content asChild aria-describedby={undefined}>{rail}</Dialog.Content> : rail}
+        {drawer ? <Dialog.Content asChild aria-describedby={undefined}>{rail}</Dialog.Content> : narrow ? null : rail}
 
         <CanvasSplit className="owner-canvas"><CanvasSplitThread className="owner-canvas-thread">
         <main className={"main" + (view.name === "home" && !draft ? " home-view" : "")}>

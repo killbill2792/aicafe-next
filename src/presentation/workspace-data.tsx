@@ -7,7 +7,7 @@ import {
   type ConversationSummary, type EmployeeAppearance, type EmployeeSummary, type EmployeeTemplate,
   type LessonSummary, type RoutineSummary, type WorkspaceSummary,
 } from "../application/workspace-contract";
-import { conversationEndpoint, postNativeToolResult } from "./managed-conversation-adapter";
+import { conversationEndpoint, postNativeToolResult, type ObservedSelection } from "./managed-conversation-adapter";
 import type { AvatarFamily, AvatarState } from "./avatar";
 
 export type AuthorizedFetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -16,6 +16,8 @@ export type OwnerPreferences = { avatarFamily?: AvatarFamily; ambient?: boolean 
 
 /** What the application gives the presentation for a signed-in owner. */
 export type Account = {
+  userId?: string;
+  watchWorkspace?: (userId: string, wake: () => void) => (() => void) | undefined;
   email: string | null;
   preferences: OwnerPreferences;
   savePreferences: (change: OwnerPreferences) => Promise<void>;
@@ -162,6 +164,7 @@ export type Decisions = {
 export type RoutineView = { certainty: Certainty; routines: RoutineSummary[] };
 
 type State = {
+  activity?: string;
   loaded: boolean;
   failure: string | null;
   startupFailure: string | null;
@@ -362,31 +365,56 @@ export class HistoryCache {
   private readonly invalidUntil = new Map<string, number>();
   private readonly committed = new Map<string, number>();
   private sequence = 0;
-  private readonly live = new Set<string>();
+  private readonly live = new Map<string, {
+    status: ConversationHistory["status"];
+    approvals: ConversationHistory["approvals"];
+    requests?: OwnerPrompt[];
+    complete: boolean;
+    windowed: boolean;
+    changed: boolean;
+  }>();
 
   /** A selected authorized stream already supplies native evidence. No second
    * request or transcript while it is attached. A later saved read must not
    * overwrite its state. */
   observeNative(id: string, history: ConversationHistory) {
-    this.live.add(id);
-    this.commit(id, this.begin(), this.entries[id]?.lastActiveAt, history, true);
+    const complete = !history.page?.hasEarlier;
+    // In an owner chat the latest owner input supersedes prior requests. A
+    // standing session has no such boundary, so its earlier requests remain
+    // the responsibility of the authorized catalog while history is partial.
+    const requests = complete || (history.kind === "conversation" && history.items.some(ownerMessage))
+      ? openOwnerRequests(history) : undefined;
+    const previous = this.live.get(id);
+    const approvals = history.approvals;
+    const status = history.status;
+    const changed = !!previous && (previous.changed || JSON.stringify([previous.status, previous.approvals, previous.requests]) !==
+      JSON.stringify([status, approvals, requests]));
+    this.live.set(id, { status, approvals, requests, complete, changed, windowed: history.page !== undefined });
+    if (complete) this.commit(id, this.begin(), this.entries[id]?.lastActiveAt, history, true);
+    else if (!previous && this.entries[id]) {
+      // A recent page cannot refresh the older documents in an existing
+      // profile view. Let an explicit Files visit reconcile that evidence.
+      this.entries[id] = { ...this.entries[id], lastActiveAt: undefined };
+    }
   }
 
-  releaseNative(id: string) {
-    if (!this.live.delete(id)) return false;
-    this.invalidate(id);
-    return true;
+  releaseNative(id: string, disconnected = false) {
+    const last = this.live.get(id);
+    if (!last) return false;
+    this.live.delete(id);
+    if (!last.windowed) this.invalidate(id);
+    return disconnected || last.changed || !last.windowed;
   }
 
   applyNativeStatus(conversation: ConversationSummary): ConversationSummary {
-    const entry = this.live.has(conversation.id) && this.entries[conversation.id];
-    return entry ? { ...conversation, status: entry.history.status,
-      ownerActions: { approvals: entry.history.approvals, requests: openOwnerRequests(entry.history) } } : conversation;
+    const entry = this.live.get(conversation.id);
+    return entry ? { ...conversation, status: entry.status,
+      ownerActions: { approvals: entry.approvals, requests: entry.requests ?? conversation.ownerActions?.requests } } : conversation;
   }
 
   /** Whether a conversation needs reading, given the catalog's latest activity time for it. */
   needsRead(id: string, lastActiveAt: number | undefined) {
-    if (this.live.has(id)) return false;
+    if (this.live.get(id)?.complete) return false;
     const entry = this.entries[id];
     return !entry || lastActiveAt == null || entry.lastActiveAt !== lastActiveAt || this.invalidUntil.has(id);
   }
@@ -404,7 +432,7 @@ export class HistoryCache {
 
   /** Commits a read. Returns false when a read that started later has already been committed. */
   commit(id: string, sequence: number, lastActiveAt: number | undefined, history: ConversationHistory, native = false) {
-    if ((!native && this.live.has(id)) || (this.committed.get(id) ?? 0) > sequence) return false;
+    if ((!native && this.live.get(id)?.complete) || (this.committed.get(id) ?? 0) > sequence) return false;
     this.committed.set(id, sequence);
     this.entries[id] = { lastActiveAt, history: workspaceEvidence(history) };
     const until = this.invalidUntil.get(id);
@@ -475,12 +503,35 @@ export async function readHistories(request: Request, histories: HistoryCache, c
   return gaps;
 }
 
+type Catalog = Pick<State, "conversations" | "questions" | "activity">;
+type ConfirmedCatalog = Pick<Catalog, "conversations" | "questions"> & { revision: string };
+
+async function readCatalog(request: Request, previous?: ConfirmedCatalog): Promise<Catalog> {
+  const result = await request<Catalog & { previous?: string }>(endpoints.conversations,
+    previous ? { headers: { "X-AICafe-Revision": previous.revision } } : undefined);
+  if (result.previous === undefined) return result;
+  const [changed] = result.conversations;
+  // Never treat a partial response as the entire list. Keep the previous
+  // order, open questions and approvals outside the one verified session.
+  if (!previous || result.previous !== previous.revision || !result.activity ||
+      result.conversations.length !== 1 || !changed.ownerActions?.requests ||
+      result.questions.some(question => question.conversationId !== changed.id))
+    throw new Error("The conversation list could not be reconciled.");
+  const known = previous.conversations.some(entry => entry.id === changed.id);
+  return {
+    activity: result.activity,
+    conversations: known ? previous.conversations.map(entry => entry.id === changed.id ? changed : entry)
+      : [changed, ...previous.conversations],
+    questions: [...previous.questions.filter(question => question.conversationId !== changed.id), ...result.questions],
+  };
+}
+
 /** Reads the workspace once. A history or routine read that fails keeps the last confirmed value and is
  * reported as a gap instead of as "none". A failed catalog read throws, and the caller keeps the last copy. */
 export async function readWorkspace(
   request: Request,
   histories: HistoryCache,
-  base?: { workspace: WorkspaceSummary; team: { employees: EmployeeSummary[] }; started?: number },
+  base?: { workspace: WorkspaceSummary; team: { employees: EmployeeSummary[] }; started?: number; previous?: ConfirmedCatalog },
   onRoutines?: (snapshot: Pick<State, "routines" | "routineGaps">) => void,
 ) {
   const started = base?.started ?? histories.begin();
@@ -502,7 +553,7 @@ export async function readWorkspace(
     if (!histories.catalogSuperseded()) onRoutines?.({ routines, routineGaps });
   });
   const [catalog] = await Promise.all([
-    request<{ conversations: ConversationSummary[]; questions: OwnerQuestionRecord[] }>(endpoints.conversations), schedules,
+    readCatalog(request, base?.previous), schedules,
   ]);
   // Only missing native actions or a locally invalidated conversation need saved evidence.
   const invalid = new Set(histories.superseded());
@@ -515,7 +566,7 @@ export async function readWorkspace(
   const current = histories.reconcileCatalog(started);
   return {
     business: workspace.business, employees: team.employees, conversations: catalog.conversations.map(c => histories.applyNativeStatus(c)), routines, routineGaps, historyGaps, superseded,
-    questions: catalog.questions ?? [],
+    activity: catalog.activity, questions: catalog.questions ?? [],
     catalog: current ? "confirmed" as const : "refreshing" as const,
   };
 }
@@ -553,6 +604,33 @@ export function coalesced(task: () => Promise<void>) {
   };
 }
 
+
+// A socket subscription can complete before the initial catalog, and again
+// while a refresh is running. Compare against the completed read in either case.
+export function workspaceProbe(
+  load: () => Promise<void>, current: () => { revision: string } | undefined,
+  check: () => Promise<string | undefined>, notify: (revision: string) => void,
+  visible: () => boolean,
+) {
+  let startup = true;
+  const probe = coalesced(async () => {
+    if (startup) {
+      startup = false;
+      return load();
+    }
+    if (!visible()) return;
+    const previous = current();
+    if (previous) {
+      const revision = await check();
+      if (!visible() || revision === previous.revision) return;
+      if (current() !== previous) { void probe(); return; }
+      // Do not strand the selected session behind every employee's decisions.
+      if (revision) notify(revision);
+    }
+    await load();
+  });
+  return probe;
+}
 
 function readLocal<T>(key: string, fallback: T): T {
   try {
@@ -592,6 +670,25 @@ function useWorkspaceState(account: Account) {
   }, [fetchAuthorized]);
 
   const startup = useRef<{ attempted: boolean; failure: string | null }>({ attempted: false, failure: null });
+  const [recheck, setRecheck] = useState(0);
+  const [selectedCheck, setSelectedCheck] = useState(0);
+  const selection = useRef<ObservedSelection | undefined>(undefined);
+  const unresolved = useRef<ConversationSummary[]>([]);
+  useEffect(() => {
+    unresolved.current = state.conversations.filter(c => c.status === "in_progress" || c.status === "requires_action");
+  }, [state.conversations]);
+  const unaffected = useRef<{ revision: string; id: string } | undefined>(undefined);
+  const checked = useRef<ConfirmedCatalog | undefined>(undefined);
+  const announced = useRef<string | undefined>(undefined);
+  const notify = useCallback((revision?: string) => {
+    if (announced.current === revision) return;
+    announced.current = revision;
+    const skip = unaffected.current;
+    unaffected.current = undefined;
+    if (!skip || skip.revision !== revision || skip.id !== selection.current?.id)
+      setSelectedCheck(value => value + 1);
+    setRecheck(value => value + 1);
+  }, []);
   const loadOnce = useCallback(async () => {
     const started = histories.current.begin();
     let confirmedTeam: { employees: EmployeeSummary[] } | undefined;
@@ -611,13 +708,22 @@ function useWorkspaceState(account: Account) {
           setState((s) => ({ ...s, employees: histories.current.catalogSuperseded() ? s.employees : team.employees, startupFailure: startup.current.failure }));
         }
       }
-      const read = await readWorkspace(request, histories.current, { workspace, team, started }, snapshot => {
+      // Explicit refreshes and local mutations need a complete read. Only
+      // a notification ahead of a confirmed baseline can use a scoped repair.
+      const previous = checked.current && announced.current !== checked.current.revision &&
+        !histories.current.catalogSuperseded() ? checked.current : undefined;
+      const read = await readWorkspace(request, histories.current, {
+        workspace, team, started, previous,
+      }, snapshot => {
         setState(s => s.catalog === "unavailable" && !s.failure && !histories.current.catalogSuperseded()
           ? { ...s, ...snapshot } : s);
       });
+      checked.current = read.catalog === "confirmed" && read.activity && !read.routineGaps.length && !read.historyGaps.length
+        ? { revision: read.activity, conversations: read.conversations, questions: read.questions } : undefined;
       setState(s => ({ ...s, ...(read.catalog === "confirmed" ? read : { catalog: read.catalog, business: read.business }),
         routines: mergeRoutineSnapshot(s.routines, read), loaded: true, failure: null, startupFailure: startup.current.failure, histories: histories.current.snapshot() }));
     } catch (error) {
+      checked.current = undefined;
       // A provider catalog outage must not hide the independently persisted employee list.
       // The already confirmed employee read does not need repeating just
       // because the independent conversation catalog failed.
@@ -629,8 +735,12 @@ function useWorkspaceState(account: Account) {
         ...(team && !histories.current.catalogSuperseded() ? { employees: team.employees } : {}),
         failure: error instanceof Error ? error.message : "The workspace is unavailable.",
       }));
+    } finally {
+      // The catalog can capture a newer revision than the probe. Only wake
+      // again for that newer baseline or if we lost confirmed coverage.
+      notify(checked.current?.revision);
     }
-  }, [request]);
+  }, [request, notify]);
   // One refresh runs at a time, so an older response can never replace newer state.
   const load = useMemo(() => coalesced(loadOnce), [loadOnce]);
   const retryStartup = useCallback(() => {
@@ -639,12 +749,86 @@ function useWorkspaceState(account: Account) {
   }, [load]);
 
   useEffect(() => {
-    void load();
-    const timer = setInterval(() => { if (document.visibilityState === "visible") void load(); }, 20_000);
-    const wake = () => { if (document.visibilityState === "visible") void load(); };
-    document.addEventListener("visibilitychange", wake);
-    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", wake); };
-  }, [load]);
+    const controller = new AbortController();
+    const visible = () => document.visibilityState === "visible" && !controller.signal.aborted;
+    let nextAudit = Date.now() + 120_000;
+    let cursor = 0;
+    const probe = workspaceProbe(load, () => checked.current,
+      async () => {
+        const selected = selection.current;
+        const previous = checked.current?.revision;
+        const verify = selected && (selected.disconnected ||
+          (selected.parked && Date.now() - selected.verified >= 120_000));
+        // Rotate through known unfinished sessions when a transition may
+        // have been lost upstream. At most one metadata read per probe.
+        const audit = !verify && Date.now() >= nextAudit && unresolved.current.length
+          ? unresolved.current[cursor++ % unresolved.current.length] : undefined;
+        if (audit) nextAudit = Date.now() + 120_000;
+        const result = await request<{ activity: string; unrelated?: boolean; repair?: boolean;
+          observed?: Pick<ConversationSummary, "status" | "lastActiveAt"> }>(
+          endpoints.conversations + "?activity", { signal: controller.signal, headers: {
+            ...(previous && { "X-AICafe-Revision": previous }),
+            ...(audit && { "X-AICafe-Unresolved": audit.id }),
+            ...(selected && { "X-AICafe-Selected": selected.id }),
+            ...(verify && selected.scope && { "X-AICafe-Verify": selected.scope }),
+          } }).catch(() => undefined);
+        if (selected && selected === selection.current && visible()) {
+          if (result?.unrelated && !verify) unaffected.current = { revision: result.activity, id: selected.id };
+          if (verify && result && result.activity === previous) {
+            selected.verified = Date.now();
+            if (result.repair || !selected.scope) {
+              setSelectedCheck(value => value + 1);
+              // A missed upstream notification also invalidates Home and the
+              // list. Do not block the selected refresh behind enrichment.
+              if (result.repair) { setRecheck(value => value + 1); return undefined; }
+            }
+          }
+          // Loss of the ability to check membership must also re-admit the
+          // selected view. A failed catalog alone cannot clear its contents.
+          if (!result) setSelectedCheck(value => value + 1);
+        }
+        if (visible() && audit && result?.observed && (audit.status !== result.observed.status ||
+          audit.lastActiveAt !== result.observed.lastActiveAt)) {
+          if (audit.id === selection.current?.id) setSelectedCheck(value => value + 1);
+          setRecheck(value => value + 1);
+          return undefined;
+        }
+        return result?.activity;
+      },
+      notify, visible);
+    void probe();
+    const unwatch = account.userId ? account.watchWorkspace?.(account.userId, probe) : undefined;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const offline = () => {
+      const selected = selection.current;
+      if (selected) { selected.disconnected = true; selected.scope = undefined; }
+    };
+    let wakeTimer: ReturnType<typeof setTimeout> | undefined;
+    const wake = () => {
+      clearTimeout(wakeTimer);
+      if (visible()) wakeTimer = setTimeout(probe, 0);
+    };
+    const visibility = () => {
+      clearInterval(timer);
+      if (visible()) {
+        timer = setInterval(probe, 20_000);
+        wake();
+      }
+    };
+    if (visible()) timer = setInterval(probe, 20_000);
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("offline", offline);
+    window.addEventListener("online", wake);
+    return () => {
+      controller.abort();
+      unwatch?.();
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("offline", offline);
+      window.removeEventListener("online", wake);
+      clearTimeout(wakeTimer);
+    };
+  }, [load, request, notify, account.userId, account.watchWorkspace]);
 
   // Files uses the same history cache. Leaving the employee stops both in-flight
   // requests and later batches. Document gaps never invalidate known owner actions.
@@ -692,11 +876,11 @@ function useWorkspaceState(account: Account) {
   const observeNativeHistory = useCallback((id: string, history: ConversationHistory) => {
     histories.current.observeNative(id, history);
     setState(s => ({ ...s, conversations: s.conversations.map(c => histories.current.applyNativeStatus(c)),
-      histories: histories.current.snapshot(), historyGaps: s.historyGaps.filter(cid => cid !== id),
+      histories: histories.current.snapshot(), historyGaps: history.page?.hasEarlier ? s.historyGaps : s.historyGaps.filter(cid => cid !== id),
       superseded: histories.current.superseded().filter(cid => s.conversations.some(c => c.id === cid)) }));
   }, []);
-  const releaseNativeHistory = useCallback((id: string) => {
-    if (!histories.current.releaseNative(id)) return;
+  const releaseNativeHistory = useCallback((id: string, disconnected = false) => {
+    if (!histories.current.releaseNative(id, disconnected)) return;
     // An in-flight list may predate the selected stream's last action. Reuse
     // the existing catalog invalidation and coalesced read on detachment.
     histories.current.invalidateCatalog();
@@ -869,7 +1053,7 @@ function useWorkspaceState(account: Account) {
   // Routines and gaps are exposed only with their certainty, so no surface can mistake unknown for empty.
   const { routines: _routines, historyGaps: _historyGaps, superseded: _superseded, routineGaps: _routineGaps, ...visible } = state;
   return {
-    ...visible, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, observeNativeHistory, releaseNativeHistory, respond, remind, startConversation, employeeMood,
+    ...visible, recheck, selection, selectedCheck, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, observeNativeHistory, releaseNativeHistory, respond, remind, startConversation, employeeMood,
     setFilesEmployee,
     loadingFiles: (id: string) => !state.failure && (state.catalog !== "confirmed"
       || filesRead?.employeeId !== id || filesRead.list !== state.conversations),

@@ -169,6 +169,7 @@ function emulator() {
   // Test-only provider emulation; the application calls the pinned native SDK.
   const memoryStores = new Map(), historyStores = new Map();
   const subscribers = new Map();
+  let sessionPages = 0, itemPages = 0;
   const reconnectProofs = new Map();
   let webhook;
   let loseEnvironmentAcknowledgement=false, heldHostedInput;
@@ -197,7 +198,7 @@ function emulator() {
   const emit = (sessionId, event) => {
     for (const res of subscribers.get(sessionId) ?? []) res.write(`data: ${JSON.stringify(event)}\n\n`);
     const session=sessions.get(sessionId);
-    if(!webhook || !session || !(session.metadata.aicafe_hosted_parent || session.tools.some(t=>t.name==="run_hosted_task")))return;
+    if(process.env.AICAFE_NATIVE_ON_DEMAND_HOSTED!=="1" || !webhook || !session || !(session.metadata.aicafe_hosted_parent || session.tools.some(t=>t.name==="run_hosted_task")))return;
     const type=event.type==="agent.session.requires_action"?"agent.session.action_required":event.type==="agent.session.idle"?"agent.session.idle":null;
     if(!type)return;
     const replay=signDelivery(sessionId,type);
@@ -268,6 +269,7 @@ function emulator() {
     return { turn, items: script.respond({ agent, session: s, input, answer, task, text: (...a) => text(turn, ...a), present: (...a) => present(turn, ...a), generated: (...a) => generated(turn,...a), reasoning: (...a) => reasoning(turn,...a), prompt: (...a) => prompt(turn, ...a), preview: args => ({...prompt(turn,args),name:"preview_widget"}), document: (name,args) => ({...prompt(turn,args),name}), approve: (...a) => approvalRequest(turn, ...a) }) };
   }
 
+  const pendingFinishes = new WeakMap();
   function completeTurn(s, input, { stream, answer }) {
     const last = s.turns.at(-1);
     const continuing = ["in_progress", "waiting"].includes(last?.status) && (answer || openPrompt(s, last.id));
@@ -278,6 +280,9 @@ function emulator() {
     if (!continuing) s.turns.push({ id: turn, status: "in_progress", subagent_id: null });
     s.status = "in_progress"; s.active = now(); s.required = [];
     s.turns.at(-1).status = "in_progress";
+    // A rapid answer can continue the same turn before the question's
+    // timer fires. Only the latest continuation may declare the session idle.
+    clearTimeout(pendingFinishes.get(s));
     const finish = () => {
       if (openPrompt(s, turn)) {
         s.required = s.items.filter(item => item.type === "function_call" && ["prompt_user","manage_routine"].includes(item.name) && !asyncCall(s, item) && item.turn_id === turn && !s.items.some(result => result.type === "function_call_output" && result.call_id === item.call_id && result.turn_id === turn)).map(item => ({ type: "function_call", name: item.name, call_id: item.call_id, turn_id: item.turn_id, arguments: item.arguments }));
@@ -305,7 +310,7 @@ function emulator() {
       }
       // The initial native create response can precede completion, just like a follow-up.
       // Independent work continues whether a browser returns a result or not.
-      if (preview) { setTimeout(finish, 12000); return; }
+      if (preview) { pendingFinishes.set(s, setTimeout(finish, 12000)); return; }
       return finish();
     }
     emit(s.id, { type: "agent.session.turn.in_progress", turn_id: turn, turn: { id: turn, subagent_id: null } });
@@ -406,7 +411,7 @@ function emulator() {
     }
     // A synthetic async preview keeps this turn busy with independent work.
     // It does not wait for a browser result to finish.
-    setTimeout(finish, delay + (preview ? 12000 : 120));
+    pendingFinishes.set(s, setTimeout(finish, delay + (preview ? 12000 : 120)));
   }
 
   const handler = async (req, res, url) => {
@@ -436,6 +441,45 @@ function emulator() {
     if (p === "/fixture/reconnect-proof" && req.method === "GET") {
       const proof = reconnectProofs.get(url.searchParams.get("label"));
       return proof ? send(200, proof) : send(404, { error: "Unknown fixture replay" });
+    }
+    if (p === "/fixture/history" && req.method === "GET" && url.searchParams.has("activity")) {
+      return send(200, { sessionPages, itemPages, observers: subscribers.get(url.searchParams.get("id"))?.size ?? 0 });
+    }
+    if (p === "/fixture/history" && req.method === "POST" && body.completedWhileAway) {
+      const session = sessions.get(body.id);
+      if (!session?.historyProof || session.status !== "idle" || subscribers.get(body.id)?.size)
+        return send(409, { error: "Expected a parked supplier conversation" });
+      const turn = id("turn");
+      // A new native result in the same timestamp second. No input, client
+      // stream or Supabase socket. Deliver the very same signed event twice.
+      session.turns.push({ id: turn, status: "completed", subagent_id: null });
+      if (body.lostDelivery) {
+        session.active = Math.max(session.active + 1, now());
+        session.items.push(text(turn, "assistant", "Supplier moved delivery to Sunday.", "final_answer"));
+        return send(204);
+      }
+      session.items.push(text(turn, "assistant", "Supplier confirmed Saturday delivery.", "final_answer"));
+      const deliver = signDelivery(body.id, "agent.session.idle");
+      return send(200, [(await deliver()).status, (await deliver()).status]);
+    }
+    if (p === "/fixture/history" && req.method === "POST") {
+      const session = sessions.get(body.id);
+      if (!session || session.historyProof || session.status !== "idle") return send(409, { error: "Expected one settled fixture conversation" });
+      const archived = Array.from({ length: 80 }, (_, index) => {
+        const turn = id("turn");
+        return { turn: { id: turn, status: "completed", subagent_id: null }, items: [
+          text(turn, "user", `Archived supplier check ${index}`),
+          text(turn, "assistant", `Archived supplier confirmation ${index}. ${"Supplier paperwork is filed. ".repeat(64)}`, "final_answer"),
+        ] };
+      });
+      session.turns.unshift(...archived.map(entry => entry.turn));
+      session.items.unshift(...archived.flatMap(entry => entry.items));
+      session.historyProof = [];
+      return send(204);
+    }
+    if (p === "/fixture/history" && req.method === "GET") {
+      const proof = sessions.get(url.searchParams.get("id"))?.historyProof;
+      return proof ? send(200, proof) : send(404, { error: "Missing history fixture" });
     }
     let m;
     const matchesMetadata = (value) => [...url.searchParams].filter(([k]) => k.startsWith("metadata["))
@@ -567,6 +611,7 @@ function emulator() {
       return send(200, sessionView(s));
     }
     if (p === "/agents/sessions" && req.method === "GET") {
+      sessionPages++;
       const filters = [...url.searchParams].filter(([k]) => k.startsWith("metadata[")).map(([k, v]) => [k.slice(9, -1), v]);
       const matches = [...sessions.values()].filter((s) => (!url.searchParams.get("agent_id") || s.agentId === url.searchParams.get("agent_id")) && filters.every(([k, v]) => s.metadata[k] === v));
       const after = url.searchParams.get("after");
@@ -593,16 +638,25 @@ function emulator() {
       if (!rest && req.method === "POST") { if (body.agent?.tools) s.tools = body.agent.tools; if (body.agent?.model) s.model = body.agent.model; if (body.metadata) s.metadata = body.metadata; return send(200, sessionView(s)); }
       if (!rest && req.method === "DELETE") { sessions.delete(s.id); return send(200, { id: s.id, deleted: true, object: "agent.session.deleted" }); }
       if (rest === "items") {
+        itemPages++;
+        const descending = url.searchParams.get("order") === "desc";
+        const limit = Number(url.searchParams.get("limit")) || 100;
         const proof = s.activeReconnectProof;
         if (proof?.disconnected && proof.renewedSubscriptions && subscribers.get(s.id)?.size) {
           if (proof.completed) proof.settledReads++;
-          else if (url.searchParams.get("order") === "desc") proof.progressReads++;
+          else if (descending && limit !== 32) proof.progressReads++;
           else {
             proof.snapshotReads++;
             if (!s.items.some(item => item.id === proof.itemId)) proof.missingSnapshotReads++;
           }
         }
-        return list(url.searchParams.get("order") === "desc" ? [...s.items].reverse() : s.items);
+        const items = descending ? [...s.items].reverse() : s.items;
+        const after = url.searchParams.get("after");
+        const position = after ? items.findIndex(item => item.id === after) + 1 : 0;
+        if (after && !position) return send(400, { error: "Invalid native cursor" });
+        const data = items.slice(position, position + limit);
+        s.historyProof?.push({ descending, after: !!after, count: data.length, bytes: Buffer.byteLength(JSON.stringify(data)) });
+        return send(200, { object: "list", data, has_more: position + limit < items.length, first_id: data[0]?.id ?? null, last_id: data.at(-1)?.id ?? null });
       }
       if (rest === "turns") return list([...s.turns].reverse());
       if (rest === "artifacts") return list(s.artifacts ?? []);
@@ -873,7 +927,7 @@ async function startApp({ port, build = true } = {}) {
     try { if ((await fetch(url)).ok) break; } catch { /* starting */ }
     await new Promise((r) => setTimeout(r, 500));
   }
-  if(process.env.AICAFE_NATIVE_ON_DEMAND_HOSTED==="1")agents.api.setWebhook(url+"/api/managed-lifecycle/openai",webhookSecret);
+  agents.api.setWebhook(url+"/api/managed-lifecycle/openai",webhookSecret);
   return {
     url, ownerEmail, ownerPassword, pg, supabase, agents,
     async stop() { server.kill("SIGTERM"); await agents.stop(); await supabase.stop(); await pg.stop(); },

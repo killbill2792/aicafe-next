@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { AccessError, type Workforce } from "./workforce";
+import { AccessError, Workforce } from "./workforce";
 import { authorized } from "./http";
 import { conversationHistory, openRequestsFromTail, projectColleagueMessages, managedConversationRequest } from "./conversations";
 
@@ -176,7 +176,7 @@ it("reads the saved session and its items together, so a reconnect waits on one 
   } } as unknown as Parameters<typeof conversationHistory>[0];
   const pending = conversationHistory(workforce, "s");
   // The items read starts while the session read is still outstanding.
-  await vi.waitFor(() => expect(started).toEqual(["items", "session"]));
+  await vi.waitFor(() => expect(new Set(started)).toEqual(new Set(["items", "session"])));
   release();
   expect((await pending).items).toMatchObject([{ id: "m", type: "message" }]);
 });
@@ -348,17 +348,21 @@ it("preserves native child relationships and only the receipt-authorized coworke
   const peerCall = (id: string) => ({ type: "mcp_call", id, turn_id: "root", status: "completed",
     server_label: "aicafe", name: "ask_coworker", output: { structuredContent: { sessionId: id } } });
   const readPeerSession = vi.fn(async (id: string) => id === "authorized" ? { id } : undefined);
+  const turnsReady = Promise.withResolvers<void>();
+  const peerCheckedDuringTurnRead = vi.fn();
   const workforce = {
     readPeerSession,
     agents: {
       session: async () => ({ status: "idle", environment: { type: "none" } }),
       async *turns() {
+        await turnsReady.promise;
         yield { id: "child", subagent_id: "agent-2", status: "completed" };
         yield { id: "root", subagent_id: null, status: "completed" };
       },
       async *items(id: string) {
         if (id !== "parent") {
           expect(id).toBe("authorized");
+          peerCheckedDuringTurnRead();
           yield peerMessage;
           return;
         }
@@ -371,7 +375,14 @@ it("preserves native child relationships and only the receipt-authorized coworke
     },
   } as unknown as Parameters<typeof conversationHistory>[0];
   const scope = { readPeer: readPeerSession } as unknown as NonNullable<Parameters<typeof conversationHistory>[3]>;
-  const { items, subagentTurns } = await conversationHistory(workforce, "parent", undefined, scope);
+  const read = conversationHistory(workforce, "parent", undefined, scope);
+  try {
+    await expect.poll(() => peerCheckedDuringTurnRead.mock.calls.length, { timeout: 500 }).toBe(1);
+  } finally {
+    turnsReady.resolve();
+    await read;
+  }
+  const { items, subagentTurns } = await read;
   expect(subagentTurns).toEqual({child:"agent-2"});
   expect(items).toMatchObject([
     { id: "wait", recipient_agent_ids:["agent-2"] },
@@ -413,12 +424,12 @@ it("exposes the native thread and feedback adapter operations without altering e
 
 
 it("closes a quiet native event stream before the Vercel invocation deadline", async () => {
-  const session = { id: "quiet", status: "idle", environment: { type: "none" } };
+  const session = { id: "quiet", status: "idle", metadata: { kind: "work" }, environment: { type: "none" } };
   const owner = { businessId: "fixture-business", userId: "fixture-owner" };
   const employee = { id: "fixture-employee" };
   let aborted = false;
   const workforce = {
-    readConversation: async (_owner: unknown, _id: string, read: (session: unknown, employee: unknown) => unknown) => read(session, employee),
+    readConversation: async (_owner: unknown, _id: string, read: (...args: unknown[]) => unknown) => read(session, employee, undefined, undefined, "authorized-view"),
     withEmployeeRead: async (_owner: unknown, _employeeId: string, read: (employee: unknown) => unknown) => read(employee),
     withEmployeeEvidence: async (_owner: unknown, _employeeId: string, read: (employee: unknown, readPeer: () => Promise<undefined>) => Promise<unknown>, emit?: (value: unknown) => void) => { const value = await read(employee, async () => undefined); emit?.(value); return value; },
     employee: async () => employee,
@@ -445,6 +456,24 @@ it("closes a quiet native event stream before the Vercel invocation deadline", a
     await vi.advanceTimersByTimeAsync(120_000);
     expect(await pending).toMatchObject({ done: true });
     expect(aborted).toBe(true);
+    const activeOnly = await managedConversationRequest(new Request("https://example.test/events", {
+      headers: { "X-AICafe-Stream": "active" },
+    }), [session.id, "events"]);
+    expect(activeOnly.headers.get("x-aicafe-view")).toBe("authorized-view");
+    const quiet = activeOnly.body!.getReader();
+    expect(new TextDecoder().decode((await quiet.read()).value)).toContain("aicafe.session.snapshot");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(new TextDecoder().decode((await quiet.read()).value)).toContain("aicafe.stream.idle");
+    expect((await quiet.read()).done).toBe(true);
+    const sending = await managedConversationRequest(new Request("https://example.test/events", {
+      headers: { "X-AICafe-Stream": "sending" },
+    }), [session.id, "events"]);
+    const ready = sending.body!.getReader();
+    expect(new TextDecoder().decode((await ready.read()).value)).toContain("aicafe.stream.subscribed");
+    expect(new TextDecoder().decode((await ready.read()).value)).toContain("aicafe.session.snapshot");
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(new TextDecoder().decode((await ready.read()).value)).toContain("aicafe.stream.renew");
+    expect((await ready.read()).done).toBe(true);
     await reader.cancel();
   } finally { vi.useRealTimers(); }
 });
@@ -508,7 +537,7 @@ it("claims an owner question's reminder once for the account on the same per-too
   expect(saveWidgetInteraction).not.toHaveBeenCalled();
 });
 
-it("does not discard a native streamed screenshot when saved history already has the completed item without bytes", async () => {
+it.each([false, true])("keeps a queued native screenshot when saved history lacks bytes (selected view %s)", async selected => {
   const session = { id: "browser-race", status: "idle", environment: { type: "openai_hosted", desktop: { enabled: true } } };
   const owner = { businessId: "fixture-business", userId: "fixture-owner" };
   const employee = { id: "fixture-employee" };
@@ -527,12 +556,52 @@ it("does not discard a native streamed screenshot when saved history already has
     },
   } as unknown as Awaited<ReturnType<typeof authorized>>["workforce"];
   vi.mocked(authorized).mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof authorized>>);
-  const response = await managedConversationRequest(new Request("https://example.test/events"), [session.id, "events"]);
+  const response = await managedConversationRequest(new Request("https://example.test/events", {
+    headers: selected ? { "X-AICafe-Stream": "active", "X-AICafe-History": "recent" } : {},
+  }), [session.id, "events"]);
   const frames = (await response.text()).trim().split("\n\n").map((frame) => JSON.parse(frame.slice(6)));
   expect(frames).toMatchObject([
     { type: "aicafe.session.snapshot", history: { items: [{ id: "browser", status: "completed" }] } },
     { type: "agent.session.turn.item.done", item: { id: "browser", screenshot: image_url } },
+    ...(selected ? [{ type: "aicafe.stream.idle" }] : []),
   ]);
+});
+
+it("keeps observing a root turn that starts during an idle snapshot", async () => {
+  const owner = { businessId: "b", userId: "u" };
+  const session = { id: "race", status: "idle", environment: { type: "none" } };
+  const employee = { id: "employee" };
+  const finish = Promise.withResolvers<void>();
+  const workforce = {
+    employee: async () => employee,
+    readConversation: async (_o: unknown, _id: string, read: (...args: unknown[]) => unknown) => read(session, employee),
+    withEmployeeRead: async (_o: unknown, _id: string, read: () => unknown) => read(),
+    withEmployeeEvidence: async (_o: unknown, _id: string, read: () => Promise<unknown>, emit: (value: unknown) => void) => {
+      const value = await read(); emit(value); return value;
+    },
+    agents: {
+      session: async () => session, async *items() {}, async *turns() {},
+      async *subscribe() {
+        yield { type: "agent.session.turn.in_progress", turn_id: "new", turn: { id: "new", status: "in_progress" } };
+        await finish.promise;
+        yield { type: "agent.session.idle", session };
+      },
+    },
+  } as unknown as Workforce;
+  vi.mocked(authorized).mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof authorized>>);
+  const response = await managedConversationRequest(new Request("https://example.test/events", {
+    headers: { "X-AICafe-Stream": "active", "X-AICafe-History": "recent" },
+  }), [session.id, "events"]);
+  const reader = response.body!.getReader();
+  const next = async () => new TextDecoder().decode((await reader.read()).value);
+  expect(await next()).toContain("aicafe.session.snapshot");
+  expect(await next()).toContain("agent.session.turn.in_progress");
+  await new Promise(resolve => setTimeout(resolve, 10));
+  finish.resolve();
+  expect(await next()).toContain("agent.session.idle");
+  expect(await next()).toContain("aicafe.session.snapshot");
+  expect(await next()).toContain("aicafe.stream.idle");
+  expect((await reader.read()).done).toBe(true);
 });
 
 it("accepts a native preview result only for the current pending function, not a stale or unrelated call", async()=>{
@@ -651,6 +720,7 @@ it("reuses only settled empty owner readings, with scoped encryption and fresh a
       yield { type: "message", role: "assistant", phase: "final_answer", status: "completed",
         content: [{ type: "output_text", text: "Private finding. More." }] };
     } },
+    workspaceActivity: async () => "revision",
     async conversations(_: unknown, _signal: unknown, read: (row: unknown) => Promise<unknown>) {
       const entry = { ...row };
       const requests = await read(entry);
@@ -714,15 +784,245 @@ it("reuses only settled empty owner readings, with scoped encryption and fresh a
 });
 
 
-it("overlaps independent turn and artifact reads after loading the saved items", async () => {
+it("opens on recent native items and revalidates both sides of an older-page boundary", async () => {
+  const nativeMessage = (index: number) => ({ id: `item-${index}`, type: "message", role: "assistant", phase: "final_answer",
+    turn_id: `turn-${index}`, status: "completed", content: [{ type: "output_text", text: `Saved ${index}` }] });
+  let saved = Array.from({ length: 120 }, (_, index) => nativeMessage(index));
+  saved.splice(90, 0, { id: "supplier-question", type: "function_call", name: "prompt_user", arguments: '{"title":"Confirm supplier"}',
+    call_id: "supplier-call", turn_id: "turn-90", status: "completed" } as unknown as ReturnType<typeof nativeMessage>);
+  saved.push({ id: "supplier-answer", type: "function_call_output", call_id: "supplier-call", output: '"Confirmed"', error: null,
+    turn_id: "turn-119", status: "completed" } as unknown as ReturnType<typeof nativeMessage>);
+  saved.splice(114, 0, { id: "check-stock", type: "send_subagent_input_call", turn_id: "turn-114", status: "completed",
+    recipient_agent_id: "stock-helper", content: [] } as unknown as ReturnType<typeof nativeMessage>);
+  let read = 0;
+  let turnReads = 0;
+  let blocking = false;
+  const workforce = { agents: {
+    session: async () => ({ status: blocking ? "requires_action" : "idle", environment: { type: "openai_hosted" },
+      required_actions: blocking ? [{ type: "function_call", name: "prompt_user", call_id: "blocking-call", turn_id: "turn-75" }] : [] }),
+    async *items(_id: string, _signal?: AbortSignal, order?: string) {
+      for (const item of order === "desc" ? [...saved].reverse() : saved) { read++; yield item; }
+    },
+    async *artifacts() {
+      yield { id: "old-report", turn_id: "turn-90", path: "/workspace/old.csv", size_bytes: 20 };
+      yield { id: "current-report", turn_id: "turn-119", path: "/workspace/current.csv", size_bytes: 20 };
+    },
+    async *turns() {
+      for (let index = 119; index >= 0; index--) {
+        turnReads++;
+        yield { id: `turn-${index}`, status: "completed", subagent_id: index === 115 ? "stock-helper" : null };
+      }
+    },
+  } } as unknown as Workforce;
+  const first = await conversationHistory(workforce, "s", undefined, undefined, {});
+  expect(first.items.at(-1)?.id).toBe("item-119");
+  expect(first.page?.hasEarlier).toBe(true);
+  expect(first.page?.unpairedResultTurns).toEqual(["turn-119"]);
+  expect(read).toBeLessThan(40);
+  expect(turnReads).toBeLessThan(40);
+  expect(first.subagentTurns).toEqual({ "turn-115": "stock-helper" });
+  expect(first.artifacts.map(file => file.id)).toEqual(["current-report"]);
+  const previousOldest = first.items[0].id;
+  saved = saved.filter(item => item.id !== "item-118");
+  saved.find(item => item.id === "item-119")!.content[0].text = "Corrected business result";
+  const expanded = await conversationHistory(workforce, "s", undefined, undefined, { before: previousOldest });
+  expect(expanded.items.findIndex(item => item.id === previousOldest)).toBeGreaterThan(0);
+  expect(expanded.items.at(-1)).toMatchObject({ content: [{ text: "Corrected business result" }] });
+  expect(expanded.items.some(item => item.id === "item-118")).toBe(false);
+  expect(expanded.items.find(item => item.id === "supplier-question")).toMatchObject({ output: "Confirmed", answer_turn_id: "turn-119" });
+  expect(expanded.page?.unpairedResultTurns).toBeUndefined();
+  expect(expanded.artifacts.map(file => file.id)).toEqual(["old-report", "current-report"]);
+  blocking = true;
+  saved.splice(75, 0, { id: "blocking-question", type: "function_call", name: "prompt_user", arguments: '{"title":"Confirm access"}',
+    call_id: "blocking-call", turn_id: "turn-75", status: "completed" } as unknown as ReturnType<typeof nativeMessage>);
+  const waiting = await conversationHistory(workforce, "s", undefined, undefined, {});
+  expect(waiting.items.find(item => item.id === "blocking-question")).toMatchObject({ call_id: "blocking-call" });
+  expect(waiting.status).toBe("requires_action");
+  expect(waiting.page?.hasEarlier).toBe(true);
+});
+
+it("starts hosted artifact recovery before the final saved item page arrives", async () => {
   const order: string[] = [];
+  const itemsReady = Promise.withResolvers<void>();
+  const { signal } = new AbortController();
   const workforce = { agents: {
     session: async () => ({ status: "idle", environment: { type: "openai_hosted" } }),
-    async *items() { order.push("items"); },
-    async *artifacts() { order.push("files"); await Promise.resolve(); order.push("end"); },
-    async *turns() { order.push("turns"); yield { id: "root", status: "completed" }; },
+    async *items() { order.push("items"); await itemsReady.promise; order.push("last item page"); },
+    async *artifacts() { order.push("files"); yield { id: "file", turn_id: "root", path: "/workspace/report.csv", size_bytes: 10 }; },
+    async *turns(_id: string, _order: unknown, turnSignal: AbortSignal) {
+      expect(turnSignal).toBe(signal);
+      order.push("turns");
+      yield { id: "root", status: "completed" };
+    },
   } } as unknown as Workforce;
-  const history = await conversationHistory(workforce, "s");
-  expect(order).toEqual(["items", "files", "turns", "end"]);
+  const read = conversationHistory(workforce, "s", signal);
+  await Promise.resolve();
+  itemsReady.resolve();
+  const history = await read;
+  expect(order).toEqual(["items", "files", "last item page", "turns"]);
+  expect(history.artifacts).toMatchObject([{ id: "file", name: "report.csv", size: 10 }]);
   expect(history.latestTurn?.id).toBe("root");
+});
+
+it.each(["conversation", "work"])("shows saved text before slow hosted files without publishing a partial history (%s)", async kind => {
+  const files = Promise.withResolvers<void>();
+  const preview = Promise.withResolvers<void>();
+  const workforce = { agents: {
+    session: async () => ({ status: "idle", metadata: { kind }, environment: { type: "openai_hosted" } }),
+    async *items() {
+      yield { id: "answer", type: "message", role: "assistant", phase: "final_answer", status: "completed",
+        turn_id: "root", content: [{ type: "output_text", text: "Friday is covered." }] };
+    },
+    async *artifacts() { await files.promise; yield { id: "report", turn_id: "root", path: "/workspace/report.csv" }; },
+    async *turns() { yield { id: "root", status: "completed" }; },
+  } } as unknown as Workforce;
+  let complete = false;
+  const history = conversationHistory(workforce, "s", undefined, { readPeer: async () => undefined }, {}, async items => {
+    expect(items).toMatchObject([{ id: "answer", content: [{ text: "Friday is covered." }] }]);
+    preview.resolve();
+  }).then(value => { complete = true; return value; });
+  await preview.promise;
+  expect(complete).toBe(false);
+  files.resolve();
+  expect((await history).artifacts).toMatchObject([{ id: "report" }]);
+});
+
+it.each(["expired", "budget_reached", "unexpected_eof", "read_failed"] as const)(
+  "distinguishes native termination from an interrupted reader (%s)", async reason => {
+    const owner = { businessId: "business", userId: "owner" };
+    const employee = { id: "employee" };
+    const session = { id: "selected", status: "in_progress", environment: { type: "none" } };
+    const workforce = {
+      readConversation: async (_o: unknown, _id: string, read: (...args: unknown[]) => unknown) => read(session, employee),
+      withEmployeeRead: async (_o: unknown, _id: string, read: () => unknown) => read(),
+      withEmployeeEvidence: async (_o: unknown, _id: string, read: () => Promise<unknown>, emit: (value: unknown) => void) => {
+        const value = await read(); emit(value); return value;
+      },
+      agents: {
+        session: async () => session, async *items() {}, async *turns() {},
+        async *subscribe() {
+          yield { type: "agent.session.expired", session: { id: "other" } };
+          if (reason === "read_failed") throw new Error("Private contents");
+          if (reason !== "unexpected_eof") yield { type: "agent.session." + reason, session };
+        },
+      },
+    } as unknown as Workforce;
+    vi.mocked(authorized).mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof authorized>>);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const response = await managedConversationRequest(new Request("https://example.test/events", {
+        headers: { "X-AICafe-Stream": "active" },
+      }), [session.id, "events"]);
+      const events = (await response.text()).trim().split("\n\n").map(frame => JSON.parse(frame.slice(6)).type);
+      const interrupted = reason === "unexpected_eof" || reason === "read_failed";
+      expect(events).toEqual(["aicafe.session.snapshot", interrupted ? "aicafe.stream.interrupted" : "agent.session." + reason]);
+      if (interrupted) expect(warn).toHaveBeenCalledWith("aicafe.stream.interrupted", {
+        phase: "events", reason, elapsedMs: expect.any(Number),
+      });
+      else expect(warn).not.toHaveBeenCalled();
+      expect(JSON.stringify(warn.mock.calls)).not.toContain("Private contents");
+    } finally { warn.mockRestore(); }
+  });
+
+it("checks for catalog activity without scanning saved items or settling questions", async () => {
+  const owner = { businessId: "business", userId: "owner" };
+  const ownerQuestions = vi.fn();
+  const items = vi.fn();
+  const conversations = vi.fn(async (_owner, _signal, read, observe) => {
+    const entry = { id: "session", employee: { id: "employee" }, kind: "work", status: "idle" };
+    observe?.("revision");
+    if (read) await read(entry);
+    return [entry];
+  });
+  vi.mocked(authorized).mockResolvedValue({ owner, workforce: { activityChange: async () => ({ activity: "revision" }), conversations, ownerQuestions, agents: { items } } } as unknown as Awaited<ReturnType<typeof authorized>>);
+  const response = await managedConversationRequest(new Request("https://example.test/?activity"), []);
+  expect(await response.json()).toEqual({ activity: "revision" });
+  expect(conversations).not.toHaveBeenCalled();
+  expect(items).not.toHaveBeenCalled();
+  expect(ownerQuestions).not.toHaveBeenCalled();
+});
+
+it("uses only the server's single changed session and falls back when coverage is lost", async () => {
+  const owner = { businessId: "business", userId: "owner" };
+  const other = { id: "other", employee: { id: "e1" }, ownerActions: { requests: [] } };
+  const all = [{ ...other, id: "open" }, other];
+  let single = true;
+  let available = true;
+  const conversations = vi.fn(async (_owner, _signal, _tail, only) => only ? (available ? [other] : []) : all);
+  const ownerQuestions = vi.fn(async () => []);
+  const workforce = { activityChange: async () => ({ activity: "new",
+    ...(single && { unrelated: true, changedSession: "other" }) }), workspaceActivity: async () => "new",
+    conversations, ownerQuestions };
+  vi.mocked(authorized).mockResolvedValue({ owner, workforce } as unknown as Awaited<ReturnType<typeof authorized>>);
+  const get = async (suffix = "") => (await managedConversationRequest(new Request("https://example.test/" + suffix, {
+    headers: { "X-AICafe-Revision": "old", "X-AICafe-Selected": "open" },
+  }), [])).json();
+  expect(await get("?activity")).toEqual({ activity: "new", unrelated: true });
+  expect(await get()).toEqual({ previous: "old", activity: "new", conversations: [other], questions: [] });
+  expect(conversations).toHaveBeenCalledWith(owner, expect.anything(), expect.any(Function), "other");
+  expect(ownerQuestions).toHaveBeenCalledWith(owner, [other], "other");
+  available = false;
+  expect(await get()).toEqual({ activity: "new", conversations: all, questions: [] });
+  single = false;
+  conversations.mockClear();
+  expect(await get()).toEqual({ activity: "new", conversations: all, questions: [] });
+  expect(conversations).toHaveBeenCalledTimes(1);
+});
+
+it("checks only authorized metadata when parked or unresolved work loses its notification", async () => {
+  const owner = { businessId: "business", userId: "owner" };
+  const readConversation = vi.fn(async (_owner, id, read) =>
+    read({ id, status: "idle", last_active_at: 321 }, {}, undefined, undefined, "current"));
+  const workforce = { activityChange: async () => ({ activity: "revision" }), readConversation };
+  vi.mocked(authorized).mockResolvedValue({ owner, workforce } as unknown as Awaited<ReturnType<typeof authorized>>);
+  const check = async (headers: Record<string, string>) => (await managedConversationRequest(new Request(
+    "https://example.test/?activity", { headers: { "X-AICafe-Revision": "revision", ...headers } }), [])).json();
+  expect(await check({ "X-AICafe-Selected": "open", "X-AICafe-Verify": "current" })).toEqual({ activity: "revision", repair: false });
+  expect(await check({ "X-AICafe-Selected": "open", "X-AICafe-Verify": "old" })).toEqual({ activity: "revision", repair: true });
+  expect(await check({ "X-AICafe-Unresolved": "waiting" })).toEqual({ activity: "revision", observed: { status: "idle", lastActiveAt: 321 } });
+  expect(await check({ "X-AICafe-Revision": "stale", "X-AICafe-Unresolved": "waiting" })).toEqual({ activity: "revision" });
+  expect(readConversation.mock.calls.map(call => call[1])).toEqual(["open", "open", "waiting"]);
+});
+
+it("routes a follow-up to native admission once with the original receipt", async () => {
+  const owner = { businessId: "business", userId: "owner" };
+  const employee = "f39c6e40-4444-4abc-aabb-fb69d2c99999";
+  const conversation = vi.fn();
+  const submitConversation = vi.fn();
+  vi.mocked(authorized).mockResolvedValue({ owner, workforce: { conversation, submitConversation } } as unknown as Awaited<ReturnType<typeof authorized>>);
+  const content = [{ type: "input_text", text: "What changed?" }];
+  const response = await managedConversationRequest(new Request("https://example.test/session", {
+    method: "POST", headers: { "X-AICafe-Employee-Id": employee },
+    body: JSON.stringify({ key: "receipt", content }),
+  }), ["session"]);
+  expect(response.status).toBe(202);
+  expect(conversation).not.toHaveBeenCalled();
+  expect(submitConversation).toHaveBeenCalledExactlyOnceWith(owner, employee, "session", content, "receipt", undefined, false);
+});
+
+it("never treats an employee hint as authority to send to a different session", async () => {
+  const owner = { businessId: "business", userId: "owner" };
+  const employee = { id: "f39c6e40-4444-4abc-aabb-fb69d2c99999", state: "active", agent_id: "agent" };
+  const steer = vi.fn();
+  const session = vi.fn();
+  const workforce = new Workforce({ session, steer } as unknown as Workforce["agents"], {
+    withConnection: (run: (connection: object) => unknown) => run({}),
+    transaction: (_connection: object, run: () => unknown) => run(),
+    ownerAuthorizationVersion: async () => "version",
+    employee: async () => employee,
+  } as unknown as Workforce["store"], "fixture");
+  vi.mocked(authorized).mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof authorized>>);
+  const send = () => managedConversationRequest(new Request("https://example.test/session", {
+    method: "POST", headers: { "X-AICafe-Employee-Id": employee.id },
+    body: JSON.stringify({ key: "receipt", content: [{ type: "input_text", text: "What changed?" }] }),
+  }), ["session"]);
+  const metadata = { business_id: owner.businessId, employee_id: employee.id, kind: "conversation" };
+  for (const change of [{ id: "different" }, { agent: { id: "different" } },
+    { metadata: { ...metadata, employee_id: "other" } }, { metadata: { ...metadata, business_id: "other" } }]) {
+    session.mockResolvedValueOnce({ id: "session", agent: { id: "agent" }, metadata, ...change });
+    expect((await send()).status).toBe(404);
+  }
+  employee.state = "paused";
+  expect((await send()).status).toBe(409);
+  expect(steer).not.toHaveBeenCalled();
 });
