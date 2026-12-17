@@ -5,8 +5,8 @@
   "reason": "Keep the existing employee grant, tools, knowledge and durable execution while allowing Mini to answer the owner directly in a meeting.",
   "failure": "Live Managed Agents rejected Mini. Repeated full provider catalogs exhausted the token rate limit. Cancelling a prediction also reopened an already prepared chat stream.",
   "preserve": "Preserve membership, daily call accounting, conversation receipts, revision checks, ordinary chat and independent work. Only confirmed owner words can authorize a submission.",
-  "retirement": "Remove unconditional managed execution for spoken questions. Retain managed chat for private memory changes, approvals and ongoing work. Use the discovered provider schema on demand.",
-  "measure": "Check draft safety, number of writes, first and final Mini text, correct sales amount, shared recall, private handoff, active speaker, cancellation and one subscription on a revised final.",
+  "retirement": "Remove unconditional managed execution for spoken questions. Retain managed chat for edits to existing private notes, approvals and ongoing work. Use the discovered provider schema on demand.",
+  "measure": "Check draft safety, number of writes, first and final Mini text, correct sales amount, shared recall, private note readback and recall in fresh chat, active speaker, cancellation and one subscription on a revised final.",
   "acceptance": "production",
   "journeys": {
     "primary": {
@@ -45,7 +45,7 @@
       "positive": "src/presentation/workspace-data.test.ts::keeps the last confirmed history and routines, and says when they couldn't be read"
     },
     "meetings": {
-      "expected": "Mini answers during an active meeting. Drafts cannot save facts, and an exact prediction never repeats the question in managed chat.",
+      "expected": "Mini can save a verified private note in the same employee memory used by typed chat. Drafts cannot save facts, and an exact prediction never repeats the question in managed chat.",
       "negative": "src/ai/realtime-meeting.test.ts::starts a granted read during dictation and withholds all effects in a mixed batch",
       "positive": "src/presentation/meeting-call.test.ts::uses one exact pause prediction and never submits a Mini answer to managed chat",
       "postgres": [

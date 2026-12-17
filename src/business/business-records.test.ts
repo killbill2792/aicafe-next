@@ -345,6 +345,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const finishedRuns = new Set<string>(), deliveredTo = new Map<string, string>(), inputs = new Map<string, unknown>();
     const standing = new Map<string, { id: string; status: string; target: { type: string; session_id: string; instructions: string }; metadata: Record<string,string>; type: string; expression: string; timezone: string; name: string }>();
     const noteReads: string[] = [];
+    const privateNotes = new Map<string, { id: string; path: string; content: string; revision: number; updated_at: number }>();
+    let changed = false;
     const sessions: Array<{ id: string; status: string; metadata: Record<string, string>; environment: Record<string, unknown>;
       agent: { id: string; instructions: string; model: string; multi_agent: { enabled: boolean }; tools: Array<{ type: string; store_id?: string; instructions?: string }> } }> = [];
     const client = fixtureOpenAI({ apiKey: "fixture-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
@@ -352,9 +354,21 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         const path = new URL(String(request)).pathname;
         const method = init?.method ?? "GET";
         const body = init?.body ? JSON.parse(String(init.body)) : {};
-        if (method === "GET" && /^\/v1\/agents\/memory_stores\/[^/]+\/notes$/.test(path)) {
-          noteReads.push(path.split("/").at(-2)!);
-          return Response.json({ data: [], has_more: false });
+        const notebook = /^\/v1\/agents\/memory_stores\/([^/]+)\/notes(?:\/([^/]+))?$/.exec(path);
+        if (notebook) {
+          const storeId = notebook[1];
+          const prior = privateNotes.get(storeId);
+          if (method === "POST") {
+            const note = { ...body, id: randomUUID(), revision: 1, updated_at: 1796518800 };
+            privateNotes.set(storeId, note);
+            return Response.json(note);
+          }
+          if (notebook[2]) {
+            if (prior?.id !== notebook[2]) throw Error("Wrong employee notebook");
+            return Response.json(changed ? { ...prior, revision: 2 } : prior);
+          }
+          noteReads.push(storeId);
+          return Response.json({ data: prior ? [prior] : [], has_more: false });
         }
         const resource = /^\/v1\/agents\/(memory_stores|history_stores)(?:\/([^/]+))?$/.exec(path);
         if (resource) {
@@ -575,10 +589,20 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await invoke("remember_cafe_knowledge", args, signal);
     });
     expect(await tools!.knowledge!.discover({ subject: args.subject })).toMatchObject([{ id: note, lesson: args.lesson }]);
+    const preference = "My preferred sample label is Cinnamon-47.";
+    changed = true;
+    await expect(meetingReader.remember!(preference)).rejects.toThrow();
+    changed = false;
+    privateNotes.clear();
+    await expect(meetingReader.remember!(preference)).resolves.toMatchObject({ revision: 1 });
+    expect([...privateNotes.keys()]).toEqual([memory(0)]);
     const otherReader = await workforce.meetingEmployee(principal, ids[1], call, "menu board", signal);
     expect(noteReads.at(-1)).toBe(memory(1));
     expect(otherReader.instructions).toContain("Copper cabinet");
+    expect(otherReader.instructions).not.toContain(preference);
     await clock("leave");
+    await expect(meetingReader.remember!("late")).rejects.toMatchObject({ status: 410 });
+    expect((await workforce.nativeLessons(principal, ids[0]))).toMatchObject([{ lesson: preference, scope: "private" }]);
     await expect(meetingReader.deliver(() => "late")).rejects.toMatchObject({ status: 410 });
     await expect(meetingReader.tools.knowledge!.revise(note, 1)).rejects.toMatchObject({ status: 410 });
     expect(await tools!.knowledge!.discover({ subject: args.subject })).toMatchObject([{ id: note, revision: 1 }]);
@@ -681,6 +705,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await workforce.createConversation(principal, ids[0], "Synthetic business correction", "Shared", false, sharedRequest);
     expect(sessions[beforeShared].metadata.aicafe_learning_scope).toBe("employee");
     expect(memory(beforeShared)).toBe(priorMemory);
+    expect(sessions[beforeShared].agent.instructions).toContain(preference);
     expect(history(beforeShared)).toBe(history(6));
     await workforce.createConversation(principal, ids[0], "Synthetic business correction", "Shared", false, sharedRequest);
     expect(sessions).toHaveLength(beforeShared + 1);

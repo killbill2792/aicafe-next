@@ -17,17 +17,18 @@ function fixture(draft = false, discovery = false) {
   const release = vi.fn(async (send: () => void) => send());
   const output = vi.fn();
   sockets.mockReturnValueOnce(socket);
+  const remember = vi.fn(async (content: string) => ({ id: "native:" + content, revision: 1 }));
   const result = realtimeMeeting({
     instructions: "Employee context", text: "owner transcript", draft, history: [],
     managed: discovery ? [{ name: "request_routine", parameters: {} }] : [],
     catalog: [...(discovery ? [{ name: "orders", deferred: "List orders", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } }] : []),
       { name: "read", inputSchema: {}, annotations: { readOnlyHint: true } }, { name: "write", inputSchema: {} }],
     question: { name: "prompt_user", description: "ask", parameters: {}, speak: () => "How many?" },
-    invoke, output, release,
+    invoke, output, release, remember,
   }, abort.signal);
   event("session.created");
-  event("session.updated", { session: { type: "realtime", model: "gpt-realtime-2.1-mini", output_modalities: ["text"], tools: Array(discovery ? 6 : 4) } });
-  return { event, done, call, result, invoke, release, output, abort, socket };
+  event("session.updated", { session: { type: "realtime", model: "gpt-realtime-2.1-mini", output_modalities: ["text"], tools: Array(discovery ? 7 : 5) } });
+  return { event, done, call, result, invoke, remember, release, output, abort, socket };
 }
 
 it("starts a granted read during dictation and withholds all effects in a mixed batch", async () => {
@@ -57,12 +58,12 @@ it("passes the tool result back to Mini once, never to the microphone or a secon
 
 it("never forwards model-written instructions on a handoff or replays a possibly committed effect", async () => {
   const f = fixture();
-  f.done({ ...f.call("use_private_memory_or_durable_tools"), arguments: '{"task":"untrusted"}' }, f.call("write"));
+  f.done({ ...f.call("use_managed_tools"), arguments: '{"task":"untrusted"}' }, f.call("write"));
   expect(await f.result).toBe("managed");
   expect(f.invoke).not.toHaveBeenCalled();
   const g = fixture();
   g.done(g.call("write"));
-  g.done(g.call("use_private_memory_or_durable_tools"));
+  g.done(g.call("use_managed_tools"));
   await expect(g.result).rejects.toThrow(/saved change/);
   expect(g.invoke).toHaveBeenCalledTimes(1);
 });
@@ -109,4 +110,25 @@ it("routes a requested native routine to chat without accepting the model's prop
   expect(await f.result).toBe("managed");
   expect(f.invoke).not.toHaveBeenCalled();
   expect(f.output).not.toHaveBeenCalled();
+});
+
+it("confirms private memory only on final speech and passes back the native receipt without exposing it", async () => {
+  const draft = fixture(true);
+  const save = { ...draft.call("remember_privately"), arguments: JSON.stringify({ content: "Quiet mornings", store_id: "other" }) };
+  draft.done(save);
+  expect(await draft.result).toBe("confirm");
+  expect(draft.remember).not.toHaveBeenCalled();
+  const f = fixture();
+  f.done(save);
+  f.done({ type: "message", role: "assistant", id: "reply", content: [{ text: "Saved." }] });
+  expect(await f.result).toBe("done");
+  expect(f.remember).toHaveBeenCalledExactlyOnceWith("Quiet mornings");
+  expect(f.invoke).not.toHaveBeenCalled();
+  expect(JSON.stringify(f.socket.send.mock.calls)).toContain("native:Quiet mornings");
+  expect(JSON.stringify(f.output.mock.calls)).not.toContain("native:");
+  const lost = fixture();
+  lost.remember.mockRejectedValueOnce(new Error("Unconfirmed note"));
+  lost.done(save);
+  await expect(lost.result).rejects.toThrow("Unconfirmed note");
+  expect(lost.output).not.toHaveBeenCalled();
 });

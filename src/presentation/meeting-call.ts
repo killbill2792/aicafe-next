@@ -768,7 +768,7 @@ export class MeetingCall {
     if (this.output === request) this.interrupt();
     else request.abort();
     this.update({ ...(!this.output && !this.speaking && { status: "Listening" }),
-      error: "Couldn’t finish this turn. Check chat before repeating the request." });
+      error: "Couldn’t finish this turn. Check chat and “Learned from you” before repeating the request." });
   }
 
   mute() {

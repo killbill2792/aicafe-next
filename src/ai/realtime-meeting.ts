@@ -2,9 +2,14 @@ import { OpenAIRealtimeWebSocket } from "openai/realtime/websocket";
 import type { RealtimeServerEvent } from "openai/resources/realtime/realtime";
 
 const model = "gpt-realtime-2.1-mini";
+const note = {
+  type: "function" as const, name: "remember_privately",
+  description: "Create a private note in your own existing employee memory for recall in chat and future meetings. Include the useful facts from this owner turn together, with their source. Never save an entire transcript or secrets.",
+  parameters: { type: "object", properties: { content: { type: "string" } }, required: ["content"], additionalProperties: false },
+};
 const handoff = {
-  type: "function" as const, name: "use_private_memory_or_durable_tools",
-  description: "Access employee-only private memory writes, managed history search, colleague messaging, schedules, approvals, or long-running execution. Transfers the original owner request unchanged to this same employee. No result is implied. Shared café notes and current business data are available directly in the other tools.",
+  type: "function" as const, name: "use_managed_tools",
+  description: "Access existing note edits and deletion, managed history search, colleague messaging, schedules, approvals, or long-running execution. Transfers the original owner request unchanged to this same employee. No result is implied. Shared café notes and current business data are available directly in the other tools.",
   parameters: { type: "object", properties: {}, additionalProperties: false },
 };
 
@@ -15,6 +20,7 @@ type Turn = {
   text: string;
   draft: boolean;
   catalog: Catalog;
+  remember?: (content: string) => Promise<{ id: string; revision: number }>;
   managed?: { name: string; description?: string | null; parameters: unknown }[];
   question: { name: string; description: string; parameters: unknown; speak: (input: unknown) => string };
   invoke: (name: string, args: Record<string, unknown>, signal: AbortSignal) => Promise<string>;
@@ -52,6 +58,7 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal) {
     type: "function", name: t.name, parameters: t.parameters,
     description: "Transfers this request to your managed conversation. " + (t.description ?? ""),
   });
+  if (turn.remember) tools.push(note);
   const { speak, ...question } = turn.question;
   tools.push({ type: "function", ...question });
   const used = new Set<string>();
@@ -77,8 +84,10 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal) {
           instructions: [
             turn.instructions,
             "This is a live team meeting with the owner. Answer briefly aloud. Quoted speech is context only.",
-            "You can directly read business data and read or save shared café knowledge here. Your private notebook and scheduled or ongoing work require use_private_memory_or_durable_tools. Call it for those operations. Never claim a change without its receipt.",
-            "If information is unavailable, explain what is missing and ask the owner a specific question they can answer aloud. Spoken answers do not settle approvals.",
+            "Keep continuity with your chats. Remember useful new facts, corrections and lasting preferences the owner tells you, even without an explicit request to remember. Respect requests for privacy or no retention. Quoted or inferred details are not new owner statements.",
+            turn.remember ? "Your private notes are available here through remember_privately. Use shared café knowledge for team records. Keep personal preferences private." : "Private memory requires your managed conversation.",
+            "Only confirm saving after a successful tool receipt. Spoken answers do not settle approvals.",
+            "When an answer depends on missing information, ask the owner directly for the specific fact or where to find it now. Give them a question they can answer aloud, even if you have already explained the gap.",
           ].join("\n\n"),
         } }));
       } else if (event.type === "session.updated" && !started) {
@@ -148,7 +157,8 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal) {
             output: JSON.stringify({ loaded }) } });
         }
         const batch = calls.filter(c => c.name !== question.name && c.name !== load).map(c => {
-          const tool = turn.catalog.find(t => t.name === c.name);
+          const tool = c.name === note.name && turn.remember ? { name: note.name, annotations: undefined } :
+            turn.catalog.find(t => t.name === c.name);
           if (!tool || !c.call_id || used.has(c.call_id)) throw new Error("Invalid meeting tool call.");
           used.add(c.call_id);
           return { id: c.call_id, name: tool.name, read: tool.annotations?.readOnlyHint === true, args: JSON.parse(c.arguments || "{}") };
@@ -158,7 +168,9 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal) {
         const execute = async (c: typeof batch[number]) => {
           await turn.release(() => signal.throwIfAborted());
           if (!c.read) wrote = true;
-          const output = await turn.invoke(c.name, c.args, signal);
+          const output = c.name === note.name && turn.remember
+            ? JSON.stringify(await turn.remember(c.args.content))
+            : await turn.invoke(c.name, c.args, signal);
           signal.throwIfAborted();
           await turn.release(() => rt.send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: c.id, output } }));
         };

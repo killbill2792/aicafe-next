@@ -20788,11 +20788,16 @@
           "name": "OpenAI 7.77.0 Realtime text sessions and native function calling",
           "reference": "https://developers.openai.com/api/docs/guides/realtime-conversations/",
           "result": "Checked 2026-12-17. Managed Agents rejected Mini. Realtime text and tool callbacks passed a live fixture. Realtime cannot import its answers as managed history. Native remote MCP defer_loading does not apply to in-process function definitions or enforce our lease."
+        },
+        {
+          "name": "OpenAI managed memory stores and history",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
+          "result": "Checked 2026-12-17. The official SDK creates and retrieves private notes. History lists attached managed sessions and does not import Realtime speech. Reuse employee memory, with no additional transcript or inference."
         }
       ],
-      "ownership": "Application binds the same employee authority, owner and lease. Integration exposes the existing granted MCP tools. Realtime owns ephemeral text generation. Managed Agents own private memory writes, ongoing work, approvals and chat. Presentation owns temporary captions, microphone and playback.",
-      "replacementImpact": "Retire per-employee reference sockets, repeated chat reads and the single abort signal that dropped pending replies. Preserve native input order and receipt matching, complete the current phrase before quoting it, and close all delivery on End. No additional server, SDK or persistent state. Replace the additional history wait with chat admission and the live echo. Bound held speech, retire indefinite fragment carry and reuse only revalidated employee notes. Direct Mini answers replace automatic managed chat submission for every utterance. Only durable requests cross to chat. Keep the existing knowledge authority and original transcript for handoff.",
-      "authorization": "PR 121 and owner implementation direction on 2026-12-14 authorize local Silero, streamed delivery and automatic spoken context. All authorized owners are eligible. No production deployment or use of catalog trial with real data. Owner requested live retesting and overlapping work with dictation on PR 121, 2026-12-17. Owner explicitly authorized the meeting-only Realtime Mini connector following the paired comparison on 2026-12-17.",
+      "ownership": "Application binds the same employee authority, owner and lease. Integration exposes existing granted MCP tools. Realtime owns spoken answers. OpenAI Memory Stores own private notes. Managed Agents own existing note edits, ongoing work, approvals and chat. Presentation owns temporary captions, microphone and playback.",
+      "replacementImpact": "Retire per-employee reference sockets, repeated chat reads and the single abort signal that dropped pending replies. Preserve native input order and receipt matching, complete the current phrase before quoting it, and close all delivery on End. No additional server, SDK or persistent state. Replace the additional history wait with chat admission and the live echo. Bound held speech, retire indefinite fragment carry and reuse only revalidated employee notes. Direct Mini answers replace automatic managed chat submission for every utterance. Only durable requests cross to chat. Keep the existing knowledge authority and original transcript for handoff. Replace the private creation handoff with native note creation and readback. Retain the existing receipt, store and context loader.",
+      "authorization": "PR 121 and owner implementation direction on 2026-12-14 authorize local Silero, streamed delivery and automatic spoken context. All authorized owners are eligible. No production deployment or use of catalog trial with real data. Owner requested live retesting and overlapping work with dictation on PR 121, 2026-12-17. Owner explicitly authorized the meeting-only Realtime Mini connector following the paired comparison on 2026-12-17. Owner requested meeting-to-chat recall through the existing employee memory and verification of private notes on 2026-12-17.",
       "evidence": [
         {
           "path": "src/business/business-records.test.ts",
@@ -20841,18 +20846,22 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Granted shared records are visible across modalities. End prevents a late revision and result release."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "A private note reaches subsequent managed chat instructions for that employee. Another employee cannot read it. A changed revision prevents confirmation and End blocks a late write."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:ARCHITECTURE.md",
           "before": "2b31ebe85d00fbe240aef9dc6bf55aabfe0e840c356a735e7dd3c93a6dd4a85e",
-          "after": "0d8b8263dda8115f78d1af611cfa1927e30d05fa459cf60445a86a4cf8a6ebff"
+          "after": "2a3fadefa365525f2467a2600c2161887929796ffc75a6c373878067cffb17c4"
         },
         {
           "id": "architecture-proposal:docs/native-team-meeting-plan.md",
           "before": null,
-          "after": "2243671c75cc1f909f4fa9e86376c60ed87fc2eefbfce7889d58283df5c37418"
+          "after": "7436634552c1e23bad5147b8644c793129643e5fe520387a2c62301410f7183f"
         },
         {
           "id": "artifact:.gitignore",
@@ -20862,7 +20871,7 @@
         {
           "id": "artifact:ARCHITECTURE.md",
           "before": "2b31ebe85d00fbe240aef9dc6bf55aabfe0e840c356a735e7dd3c93a6dd4a85e",
-          "after": "0d8b8263dda8115f78d1af611cfa1927e30d05fa459cf60445a86a4cf8a6ebff"
+          "after": "2a3fadefa365525f2467a2600c2161887929796ffc75a6c373878067cffb17c4"
         },
         {
           "id": "artifact:app/api/workspace/meeting/route.ts",
@@ -20902,7 +20911,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "70685ec2860550abe68a75a7f593d1b64e969f877c0341ad378b76b9783295f1",
-          "after": "e5a6ac098ee87b52c0c3fe042e6ffaabfdfe2be398f55eee80fb2f885759f0e2"
+          "after": "e09cec88adb723ff3940316219fb6b617b4f72105949aefaf31b9e43dd00ca47"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
@@ -20912,7 +20921,7 @@
         {
           "id": "artifact:docs/native-team-meeting-plan.md",
           "before": null,
-          "after": "2243671c75cc1f909f4fa9e86376c60ed87fc2eefbfce7889d58283df5c37418"
+          "after": "7436634552c1e23bad5147b8644c793129643e5fe520387a2c62301410f7183f"
         },
         {
           "id": "artifact:next.config.ts",
@@ -20947,17 +20956,17 @@
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": "8c0ed0a3f044475f908d91481d08b46c690c8f5e61740686ed1889fa1b872041",
-          "after": "d84b628b8a73565fdedfe8c89fd77c169919a56821f45bc4c91dc181a112b27a"
+          "after": "d701af1c23c4d7b48479eee2486df6606f23c26a859fd5d75c97c2a46c7c3253"
         },
         {
           "id": "artifact:src/ai/realtime-meeting.test.ts",
           "before": null,
-          "after": "b07ff54dfa18c8c85d50914c8f80aa6778ac4cbc2982ed04b68a5826b60218ae"
+          "after": "a5063bb21e0801f8f0857e14972f603a3dbf2f0d954fc39063dad8c759b7b45d"
         },
         {
           "id": "artifact:src/ai/realtime-meeting.ts",
           "before": null,
-          "after": "0e48c120e705b43c1e382891dc2c58770157e93a77efa35e6d22097aea3d3961"
+          "after": "6d43f3db3f666f0e3edc0a1ba7c56a2c955dfd857431f41a9bfdb2a5bd0cfb57"
         },
         {
           "id": "artifact:src/application/conversations.test.ts",
@@ -20977,12 +20986,12 @@
         {
           "id": "artifact:src/application/meeting.ts",
           "before": null,
-          "after": "d4b2134a45701d3886e432edbfe7f92f6f146afbf6b982489a0611ab96f7a4f7"
+          "after": "b8ae1dc7c16e79bc80d7b08452c552f9de44a732ac7e7a7cdf7b53092a1a816a"
         },
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "4ab9a61819917781579a01ef496406a672b4fcfb3f9e47ddeaad952f944f702e",
-          "after": "e26c1f8860a102200cd7a39665f958fbb97e2574938ba7c8cede492412f0ad9e"
+          "after": "18670d59d913ca2c2e6f3d5298c29d95be6aaa7d3433b29896ef51decbf59860"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -20997,7 +21006,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "b6378da41ac4ac55e5f99043b056d02965515c515ce95d6e7aab2efc3b177269",
-          "after": "e001ad0eb190235d4d3069285cfc0e21603df5e492612a47a96cff054289f329"
+          "after": "4f387ce18b9ddef9c17e1193213f91decacd3bc4cb63fdccab11da58d7126997"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
@@ -21032,12 +21041,12 @@
         {
           "id": "artifact:src/presentation/meeting-call.ts",
           "before": null,
-          "after": "3a3362dc66d372a3ff55a86812f0224b47cb0354f6cc7cec7d36935118f6a476"
+          "after": "880ade0494eb9c252290cc68e52d660ce16aea80b052bc8b1bf81e36ff334e20"
         },
         {
           "id": "artifact:src/presentation/meeting.tsx",
           "before": null,
-          "after": "30e8f71b0f26858da7999deaffc706595a6c030d595cb019c917bfc84c0d148b"
+          "after": "8b54e82f212e80be405be2e5013d805bdb2b3f9184462def897be39d1dfea0b5"
         },
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
@@ -21182,7 +21191,7 @@
         {
           "id": "native-capability-candidate:src/presentation/meeting-call.ts",
           "before": null,
-          "after": "b70b704b904b6ac50af63927f8e2ebdc36f0ccd7aa3e7edf5d442cc4c32e04c2"
+          "after": "11b6e647cea9ca796a8221a1ff38e98403ad4a9a562f8ecd91161daf7546a7fe"
         },
         {
           "id": "ownership:presentation.conversation",
@@ -21192,12 +21201,12 @@
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "79aa0b91564a9b8b44eb1054ed0fb4f280dbee23b6c577abaa60da34e7c1cd60",
-          "after": "a8bf6d8922a7d0d9a61fb93b79652aa86f7f084b1025216244703efe8cba8c44"
+          "after": "0e86cc0a246086db8503f5e69ffc89461f7b4365e2462d8e86cbdc4bf8176518"
         },
         {
           "id": "public-interface:src/ai/realtime-meeting.ts",
           "before": null,
-          "after": "1c0ed34290f3c7ae77be3bd234d90e975cbe4899f8e028bfc030ccebe2e28dbd"
+          "after": "2fc0d25b92e2ad12ff16fd58f611d6a66d774bf08dea6c928dbeeab92ed98cf8"
         },
         {
           "id": "public-interface:src/application/workspace-contract.ts",
@@ -21267,7 +21276,7 @@
         {
           "id": "transport:src/ai/realtime-meeting.ts",
           "before": null,
-          "after": "ae9dbd406fc660d52b71982f1c93b5e9f5265c8040ef1eba1063f4abe6555f53"
+          "after": "bdaf68e00a9d72dc6a2c7b29ede73525dcb60bd061ca122a5507aad07bf0c8d3"
         },
         {
           "id": "transport:src/application/meeting.ts",

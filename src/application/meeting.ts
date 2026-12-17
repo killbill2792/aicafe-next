@@ -194,7 +194,7 @@ export async function meetingRequest(request: Request) {
           try {
             const { history, instructions, deliver } = employee;
             const type = history === null ? "managed" : await withMeetingTools(employee.tools, (catalog, invoke) =>
-              realtimeMeeting({ history, instructions, catalog, invoke, managed: workforce.agents.conversationFunctions(),
+              realtimeMeeting({ history, instructions, catalog, invoke, remember: employee.remember, managed: workforce.agents.conversationFunctions(),
                 question: spokenQuestion, release: deliver,
                 output: part => emit({ type: "speech", ...part }), text: data.text, draft: data.draft }, live));
             await deliver(() => emit({ type }));

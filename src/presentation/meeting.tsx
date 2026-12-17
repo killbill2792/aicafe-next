@@ -165,8 +165,8 @@ export function TeamMeeting() {
               <span>30 min per day</span></div>}
         </header>
         <Dialog.Description className={state ? "sr" : "call-note"}>
-          {state ? "Ending the meeting stops the call for everyone. Requests stay in each employee’s chat." :
-            "The team can refer to replies heard in this call. Your mic audio goes to .wave. Replies use OpenAI and NVIDIA."}
+          {state ? "Ending the meeting stops the call for everyone. Saved notes and accepted work remain." :
+            "The team can use replies heard here and save notes. The transcript disappears when the call ends. Your mic audio goes to .wave. Replies use OpenAI and NVIDIA."}
         </Dialog.Description>
         <ul ref={gallery} className="meeting-roster" data-connected={!!state} aria-label="Participants">
           {participants.map(person => {

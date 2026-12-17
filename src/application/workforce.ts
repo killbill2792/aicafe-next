@@ -2368,14 +2368,35 @@ export class Workforce {
       await verify(connection);
       return send();
     });
-    const context = async (input?: string) => {
-      const receipt = this.nativeLearning && await this.transaction(async connection => {
+    const privateStore = async () => {
+      if (!this.nativeLearning) return;
+      const receipt = await this.transaction(async connection => {
         await verify(connection);
         return this.confirmedLearningStore(employee, "private", "memory", connection);
       });
-      const memory = receipt ? this.agents.verifyLearningStore("memory", receipt.id, receipt.metadata) : undefined;
-      return this.loadWorkingContext(employee, memory, verify, input);
+      if (receipt) return this.agents.verifyLearningStore("memory", receipt.id, receipt.metadata);
     };
+    const opening = privateStore();
+    const context = (input?: string) => this.loadWorkingContext(employee, privateStore(), verify, input);
+    // Realtime has no native memory tool. Bind creation to the same employee
+    // receipt as chat. Only a confirmed write can provision a first notebook.
+    const remember = this.nativeLearning ? async (content: string) => {
+      if (!content.trim()) throw conflict();
+      const store = await opening ?? (await this.learningResources(employee, verify)).memory;
+      const path = "meetings/" + this.digest(JSON.stringify([call, employee.id, text])) + ".md";
+      const saved = await this.transaction(async connection => {
+        await verify(connection);
+        const current = await this.confirmedLearningStore(employee, "private", "memory", connection);
+        if (current?.id !== store) throw conflict();
+        signal.throwIfAborted();
+        return this.agents.createNativeNote(store, { path, content }, signal);
+      });
+      // A provider acknowledgement alone cannot establish what chat will read.
+      const actual = await deliver(() => this.agents.readNativeNote(store, saved.id, signal));
+      if (actual.id !== saved.id || actual.path !== path || actual.content !== content ||
+          actual.revision !== saved.revision) throw conflict();
+      return { id: actual.id, revision: actual.revision };
+    } : undefined;
     const recent = thread && this.readConversation(owner, thread, async (session, current) => {
       if (current.id !== employee.id || session.metadata.kind !== "conversation") throw missing();
       // A pending approval or unfinished native task belongs to the original thread.
@@ -2389,10 +2410,10 @@ export class Workforce {
       });
     }, signal);
     const [tools, snapshot, history] = await Promise.all([
-      this.tools(this.token(employee.id), undefined, { verify, context }), context(text), recent || [],
+      this.tools(this.token(employee.id), undefined, { verify, context }), this.loadWorkingContext(employee, opening, verify, text), recent || [],
     ]);
     if (!tools) throw missing();
-    return { tools, deliver, history, instructions: [this.responsibility(employee), snapshot].join("\n\n") };
+    return { tools, deliver, remember, history, instructions: [this.responsibility(employee), snapshot].join("\n\n") };
   }
 
   async nativeLessons(owner: Owner, id: string) {

@@ -1,5 +1,5 @@
 import OpenAI, { toFile } from "openai";
-import type { MemoryNote, MemoryNoteMetadata } from "openai/resources/beta/agents/memory-stores/notes";
+import type { MemoryNote, MemoryNoteMetadata, NoteCreateParams } from "openai/resources/beta/agents/memory-stores/notes";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type {
@@ -366,6 +366,10 @@ export class ManagedAgents {
       { type: "memory", store_id: stores.memory },
       { type: "history", store_id: stores.history },
     ]);
+  }
+
+  createNativeNote(storeId: string, note: NoteCreateParams, signal: AbortSignal) {
+    return this.api.memoryStores.notes.create(storeId, note, { signal, maxRetries: 0 });
   }
 
   readNativeNote(storeId: string, noteId: string, signal?: AbortSignal) {
