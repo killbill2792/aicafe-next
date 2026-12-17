@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { AccessError, Workforce } from "./workforce";
 import { authorized } from "./http";
-import { conversationHistory, openRequestsFromTail, projectColleagueMessages, managedConversationRequest } from "./conversations";
+import { prepareExistingCatalog, conversationHistory, openRequestsFromTail, projectColleagueMessages, managedConversationRequest } from "./conversations";
 
 vi.mock("./http", async (load) => ({
   ...await load<typeof import("./http")>(),
@@ -711,6 +711,7 @@ it("reuses only settled empty owner readings, with scoped encryption and fresh a
   const owner = { businessId: "biz", userId: "user" };
   let reads = 0, checks = 0, revoked = false, ask = false;
   const ownerQuestions = vi.fn(async (): Promise<unknown[]> => []);
+  const receipts = new Map<string,string>();
   const row = { id: "private-session", employee: { id: "emp" }, kind: "work", status: "idle", lastActiveAt: 100,
     ownerActions: { approvals: [] as string[] } };
   const workforce = {
@@ -721,6 +722,14 @@ it("reuses only settled empty owner readings, with scoped encryption and fresh a
         content: [{ type: "output_text", text: "Private finding. More." }] };
     } },
     workspaceActivity: async () => "revision",
+    withOwnerRead: async (_owner: unknown, read: () => unknown) => read(),
+    store: {
+      claimCatalogWarmup: vi.fn().mockResolvedValueOnce(owner),
+      idleReadings: async () => [...receipts.values()].map(proof => ({ proof })),
+      saveIdleReadings: async (_owner: unknown, _connection: unknown, entries: Map<string,string>) => {
+        for (const [id, proof] of entries) receipts.set(id, proof);
+      },
+    },
     async conversations(_: unknown, _signal: unknown, read: (row: unknown) => Promise<unknown>) {
       const entry = { ...row };
       const requests = await read(entry);
@@ -733,17 +742,27 @@ it("reuses only settled empty owner readings, with scoped encryption and fresh a
   vi.mocked(authorized).mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof authorized>>);
   const catalog = () => managedConversationRequest(new Request("https://example.test"), []);
   try {
+    await prepareExistingCatalog(workforce);
+    await prepareExistingCatalog(workforce);
+    expect(reads).toBe(1);
+    expect(ownerQuestions).not.toHaveBeenCalled();
+    expect(receipts.size).toBe(1);
     await catalog();
     expect(write).toHaveBeenCalledOnce();
     const [key, saved] = write.mock.calls[0];
     expect(JSON.stringify([key, saved])).not.toMatch(/private-session|Private finding/);
+    expect(receipts.size).toBe(1);
+    expect([...receipts.values()][0]).not.toMatch(/private-session|Private finding/);
+    // Simulate a completely cold Vercel region. The DB receipt alone
+    // must avoid the item read while retaining both grant checks.
+    await cache.delete(key);
     const hit = await catalog();
     expect(hit.headers.get("server-timing")).toContain("1 unchanged");
     expect(await hit.json()).toMatchObject({ conversations: [{ title: "Private finding.", requests: [] }] });
     expect(reads).toBe(1);
     revoked = true;
     expect((await catalog()).status).toBe(403);
-    expect(checks).toBe(3);
+    expect(checks).toBe(4);
     revoked = false;
     // The account's question records are part of the catalog: without them it is not confirmed, and lost authority refuses all.
     ownerQuestions.mockResolvedValueOnce([{ conversationId: row.id, callId: "ask", key: "k", askedAt: 1, reminders: 0 }]);
@@ -757,6 +776,7 @@ it("reuses only settled empty owner readings, with scoped encryption and fresh a
     await catalog();
     expect(reads).toBe(2);
     owner.userId = "user";
+    receipts.set(row.id, "broken");
     await cache.set(key, "broken");
     await catalog();
     expect(reads).toBe(3);
@@ -1025,6 +1045,48 @@ it("never treats an employee hint as authority to send to a different session", 
   employee.state = "paused";
   expect((await send()).status).toBe(409);
   expect(steer).not.toHaveBeenCalled();
+});
+
+it("shares simultaneous scans only for identical authority and releases the reader after disconnect", async () => {
+  const ready = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const finishCatalog = vi.fn();
+  const signals: AbortSignal[] = [];
+  let version = "v1";
+  const employee = { id: "e", agent_id: "a", name: "employee" };
+  const workforce = new Workforce({} as Workforce["agents"], {} as Workforce["store"], "test");
+  Object.assign(workforce, {
+    catalogSnapshot: async () => ({ employees: [employee], ownerVersion: version, pending: [] }),
+    finishCatalog,
+    agents: { async *sessionPage(metadata: Record<string,string>, _options: unknown, signal: AbortSignal) {
+      signals.push(signal);
+      ready.resolve();
+      await release.promise;
+      yield { id: "session", agent: { id: "a" }, status: "idle", metadata: { ...metadata, kind: "conversation" } };
+    } },
+  });
+  const tail = vi.fn(async () => []);
+  const read = (controller: AbortController, revision = "r", userId = "u") =>
+    workforce.conversations({ businessId: "b", userId }, controller.signal, tail, undefined, revision);
+  const first = new AbortController();
+  const left = read(first);
+  await ready.promise;
+  const rest = Array.from({ length: 7 }, () => read(new AbortController()));
+  await Promise.resolve();
+  first.abort();
+  await expect(left).rejects.toMatchObject({ name: "AbortError" });
+  expect(signals).toHaveLength(1);
+  expect(signals[0].aborted).toBe(false);
+  const separate = [read(new AbortController(), "other"), read(new AbortController(), "r", "other")];
+  version = "v2";
+  separate.push(read(new AbortController()));
+  release.resolve();
+  const results = await Promise.all([...rest, ...separate]);
+  expect(results.every(list => list.length === 1)).toBe(true);
+  expect(tail).toHaveBeenCalledTimes(4);
+  expect(finishCatalog).toHaveBeenCalledTimes(10);
+  await read(new AbortController());
+  expect(tail).toHaveBeenCalledTimes(5);
 });
 
 it("checks employee catalogs concurrently and starts decisions before the last list completes", async () => {

@@ -210,6 +210,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       $$;
     `);
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261221000000_workspace_activity.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261222000000_idle_reading.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -464,8 +465,36 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(phases.map(item => item.split(";")[0])).toEqual(expect.arrayContaining(["learning","context","vault","native","confirmation"]));
       expect(peakVerifyReads).toBe(2);
     } finally { admission.mockRestore(); }
-    await start(0, 2);
-    await start(1, 3);
+    // Another instance is updating a café-wide resource. Neither employee
+    // uses that shared resource for their private memory or history.
+    const peerUrl = new URL(url!);
+    peerUrl.username = "aicafe_fixture_auth";
+    const peer = new WorkforceStore(peerUrl.toString());
+    const second = new Workforce(workforce.agents, peer, secret, undefined, true);
+    const lock = "aicafe-workforce:" + businessId;
+    await admin.query("select pg_advisory_lock(hashtextextended($1,0))", [lock]);
+    try {
+      const starts = await Promise.allSettled([start(0, 2),
+        second.createConversation(principal, ids[1], "Synthetic owner question", "Private", false, "ca352000-0000-4000-8000-000000000003")]);
+      expect(starts.map(result => result.status)).toEqual(["fulfilled", "fulfilled"]);
+      // Preserve creation order for the remaining fixture assertions.
+      if (sessions[4].metadata.employee_id !== ids[0]) [sessions[4], sessions[5]] = [sessions[5], sessions[4]];
+    } finally {
+      await admin.query("select pg_advisory_unlock(hashtextextended($1,0))", [lock]);
+      await peer.close();
+    }
+    await store.withConnection(async connection => {
+      const before = await store.workspaceRevision(connection, principal);
+      await admin.query("update aicafe_workforce.work_requests set idle_reading='' where native_id=$1", [sessions[4].id]);
+      const claims = await Promise.all([store.claimCatalogWarmup(), store.claimCatalogWarmup()]);
+      expect(claims.filter(Boolean)).toEqual([principal]);
+      expect(await store.claimCatalogWarmup()).toBeUndefined();
+      const proof = new Map([[sessions[4].id, "own"], [sessions[2].id, "other"]]);
+      await store.saveIdleReadings(principal, connection, proof);
+      expect(await store.idleReadings(principal, connection)).toEqual([{ proof: "own" }]);
+      expect(await store.idleReadings(foreign, connection)).toEqual([]);
+      expect(await store.workspaceRevision(connection, principal)).toEqual(before);
+    });
     // Owner chats and standing work of the same employee share its memory and history.
     expect(memory(3)).toBe(memory(4));
     expect(history(3)).toBe(history(4));
@@ -662,6 +691,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const upgrade = { owner: principal, employeeId: ids[1] };
     expect((await store.standingAssignments(businessId)).some(a => a.work_session_id === fresh.id)).toBe(true);
     expect((await store.standingAssignments(otherBusiness)).some(a => a.work_session_id === fresh.id)).toBe(false);
+    // A new process has no checkedStanding hint. Unchanged declarations
+    // must reuse the current native session, including after a deploy.
+    const restarted = new Workforce(workforce.agents, store, secret, undefined, true);
+    await expect(restarted.renewStandingWork(fresh.id, upgrade)).resolves.toBe(true);
+    expect(sessions.at(-1)).toBe(fresh);
     delete fresh.metadata.aicafe_work_revision;
     await expect(workforce.renewStandingWork(fresh.id, { ...upgrade, owner: foreign })).rejects.toMatchObject({ status: 404 });
     fresh.status = "in_progress";

@@ -1329,6 +1329,7 @@ export function useManagedConversation(
       setSubmitting(true);
       try {
         if (!id) {
+          report(null);
           if (!options.start) throw new MessageNotSentError("Choose a conversation first.");
           await options.start(content, files.length ? files : undefined);
         } else {
@@ -1341,6 +1342,7 @@ export function useManagedConversation(
           await send(content);
         }
       } catch (error) {
+        if (!id && error instanceof MessageNotSentError) report(error.message);
         if (echo) setOutgoing(current => current === echo ? null : current);
         throw error;
       } finally {

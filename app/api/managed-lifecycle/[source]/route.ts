@@ -6,5 +6,5 @@ export async function POST(request: Request, { params }: { params: Promise<{ sou
 }
 
 export async function GET(request: Request, { params }: { params: Promise<{ source: string }> }) {
-  return managedLifecycleRequest(request, (await params).source);
+  return managedLifecycleRequest(request, (await params).source, after);
 }

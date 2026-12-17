@@ -206,13 +206,16 @@ export async function projectColleagueMessages(items:ConversationItem[],read:Rea
 const fingerprint = (parts: unknown[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 const emptyReadings = z.object({ scope: z.string(), entries: z.array(z.tuple([z.string(), z.string().nullable()])) });
 
-/** A negative result is useful for the owner's catalog and the same
- * employee's context. Both must first list the authorized native session. */
-async function emptyOwnerReadings(owner: Owner) {
+const idleProof = z.object({ scope: z.string(), key: z.string(), title: z.string().nullable(), expires: z.number() });
+
+/** Both cache layers require an exact match against the fresh native index.
+ * No open actions or raw session identifiers are stored in the proof. */
+async function emptyOwnerReadings(workforce: Workforce, owner: Owner) {
   const scope = fingerprint(["empty-v1", owner.businessId, owner.userId]);
   const known = new Map<string, string | null>();
   const crypto = process.env.TOKEN_ENCRYPTION_KEY
     ? await import("../integration/pos/security/tokenCrypto").catch(() => undefined) : undefined;
+  let regional = false;
   // A single encrypted batch per owner, never raw IDs, questions or approvals.
   // Missing, corrupt or evicted data simply costs another native read.
   if (crypto) {
@@ -222,11 +225,21 @@ async function emptyOwnerReadings(owner: Owner) {
         const batch = emptyReadings.parse(JSON.parse(crypto.decryptToken(saved)));
         if (batch.scope === scope) for (const [key, title] of batch.entries) known.set(key, title);
       }
-    } catch { /* read from the provider */ }
+    } catch { /* A missing regional cache can still use the session receipt. */ }
+    regional = known.size > 0;
+    if (!regional) {
+      const rows = await workforce.withOwnerRead(owner, c => workforce.store.idleReadings(owner, c));
+      for (const row of rows) {
+        try {
+          const proof = idleProof.parse(JSON.parse(crypto.decryptToken(row.proof)));
+          if (proof.scope === scope && proof.expires > Date.now()) known.set(proof.key, proof.title);
+        } catch { /* Corrupt or rotated ciphertext requires fresh evidence. */ }
+      }
+    }
   }
   const settledBefore = Date.now() / 1000 - 60;
   return {
-    scope, known, crypto,
+    scope, known, crypto, regional,
     key(employee: string, id: string, kind: string, status?: string, at?: number) {
       return status === "idle" && at && at < settledBefore
         ? fingerprint([scope, employee, id, kind, status, at]) : undefined;
@@ -234,9 +247,9 @@ async function emptyOwnerReadings(owner: Owner) {
   };
 }
 
-async function ownerCatalog(workforce: Workforce, owner: Owner, signal: AbortSignal, headers?: Headers) {
-  const readTail = async (entry: ConversationSummary, summary: { title?: string } = {}) => {
-    const requests = await openRequestsFromTail(workforce, entry.id, entry.kind, signal, summary);
+async function ownerCatalog(workforce: Workforce, owner: Owner, signal: AbortSignal, headers?: Headers, warmup = false) {
+  const readTail = async (entry: ConversationSummary, life = signal, summary: { title?: string } = {}) => {
+    const requests = await openRequestsFromTail(workforce, entry.id, entry.kind, life, summary);
     if (summary.title) entry.title = summary.title;
     return requests;
   };
@@ -256,29 +269,49 @@ async function ownerCatalog(workforce: Workforce, owner: Owner, signal: AbortSig
     }
   }
   const activity = await workforce.workspaceActivity(owner);
-  const batch = await emptyOwnerReadings(owner);
+  const batch = await emptyOwnerReadings(workforce, owner);
   const { scope, known, crypto } = batch;
   const next = new Map<string, string | null>();
-  let reused = 0;
-  const conversations = await workforce.conversations(owner, signal, async conversation => {
+  const proofs = new Map<string,string>();
+  const remember = (id: string, key: string, title: string | null) => {
+    next.set(key, title);
+    if (!crypto) return;
+    // Stagger rechecks so an initial import does not expire in one burst.
+    const expires = Date.now() + (6 + Math.random()) * 86_400_000;
+    proofs.set(id, crypto.encryptToken(JSON.stringify({ scope, key, title, expires })));
+  };
+  let reused = 0, checked = 0;
+  const started = performance.now();
+  const conversations = await workforce.conversations(owner, signal, async (conversation, life) => {
     const { id, employee, kind, status, lastActiveAt, ownerActions } = conversation;
     const key = ownerActions?.approvals?.length === 0
       ? batch.key(employee.id, id, kind, status, lastActiveAt) : undefined;
     const title = key ? known.get(key) : undefined;
     if (key && title !== undefined) {
       if (title) conversation.title = title;
-      next.set(key, title);
+      if (warmup) remember(id, key, title);
+      else next.set(key, title);
       reused++;
       return [];
     }
     const summary: { title?: string } = {};
-    const requests = await readTail(conversation, summary);
-    if (key && requests?.length === 0) next.set(key, summary.title ?? null);
+    checked++;
+    const requests = await readTail(conversation, life, summary);
+    if (key && requests?.length === 0) remember(id, key, summary.title ?? null);
     return requests;
-  });
+  }, undefined, activity);
   // Publish only after finishCatalog checked the owner and employee revisions.
   signal.throwIfAborted();
-  if (crypto && (next.size !== known.size || next.size > reused)) {
+  if (warmup) {
+    await workforce.withOwnerRead(owner, c => workforce.store.saveIdleReadings(owner, c, proofs));
+    console.info("aicafe.catalog.prepared", { checked, reused, saved: proofs.size, elapsedMs: Math.round(performance.now() - started) });
+    return new Response(null, { status: 204 });
+  }
+  if (proofs.size) {
+    waitUntil(workforce.withOwnerRead(owner, c => workforce.store.saveIdleReadings(owner, c, proofs))
+      .catch(() => console.warn("aicafe.catalog.receipts_unavailable")));
+  }
+  if (crypto && next.size && (!batch.regional || next.size !== known.size || next.size > reused)) {
     waitUntil((async () => {
       const value = crypto.encryptToken(JSON.stringify({ scope, entries: [...next].slice(0, 5000) }));
       await getCache().set(scope, value, { ttl: 3600, name: "idle-history" });
@@ -287,9 +320,20 @@ async function ownerCatalog(workforce: Workforce, owner: Owner, signal: AbortSig
   // The owner's question follow-up lives on the account and is part of the catalog: a catalog without it is not
   // confirmed, so a failed read fails the catalog (lost authority stays a 403), and the views keep their last copy as stale.
   const questions = await workforce.ownerQuestions(owner, conversations);
+  const elapsed = Math.round(performance.now() - started);
+  console.info("aicafe.catalog", { sessions: conversations.length, checked, reused, elapsedMs: elapsed });
   const response = json({ conversations, questions, activity });
-  response.headers.set("Server-Timing", `history;desc="${reused} unchanged histories reused"`);
+  response.headers.set("Server-Timing", `history;dur=${elapsed};desc="${reused} unchanged histories reused"`);
   return response;
+}
+
+/** Run once for an existing large account after the additive migration.
+ * Discovery comes only from verified database receipts. Read the same
+ * authorized catalog, without recording questions or starting any work. */
+export async function prepareExistingCatalog(workforce: Workforce) {
+  if (!process.env.TOKEN_ENCRYPTION_KEY) return;
+  const owner = await workforce.store.claimCatalogWarmup();
+  if (owner) await ownerCatalog(workforce, owner, AbortSignal.timeout(90_000), undefined, true);
 }
 
 /** Keep context collection bounded. The owner catalog must reach the owner-message

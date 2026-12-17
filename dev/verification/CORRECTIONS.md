@@ -160,3 +160,7 @@ An exact key succeeded while the written date missed. The original PostgreSQL pr
 ### 2026-12-16 · Toast page completion
 
 The live MCP reader honored the provider's Link header while the order archive and normalized adapter still stopped on a short page. At ff2cf88 the latter paths lost the next page in the same scenario. Reuse validated response metadata across all bulk order consumers. The archive tests require both a short continuing page and a full terminal page, and reject missing transport metadata.
+
+### 2026-12-17 · Simultaneous owner starts and first catalog
+
+Two independently pooled starts failed while another connection held the café key. Private memory and per-employee history now use their own confirmed receipts and the existing bounded lock admission for provisioning. Only a missed lock is retried. Browser verification rejects the first create, requires the original text and request ID on manual retry, and runs ten starts across eight contexts. One authorized migration warm-up can record encrypted evidence of empty idle histories. The regression empties the regional cache and verifies no second item read, checks revocation, and compares independent caller authority before joining live reads.

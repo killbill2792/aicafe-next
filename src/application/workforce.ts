@@ -1609,7 +1609,7 @@ export class Workforce {
   /** Existing employee business credential remains separately revocable. */
   private async businessVault(employee: Employee, verifyRequester: (connection: WorkforceConnection) => Promise<unknown>) {
     const owner = delegatedOwner(employee);
-    const result = await this.store.lock(employee.id, async (connection) => {
+    const result = await this.store.admitLock(employee.id, async (connection) => {
       const authorize = () => this.store.transaction(connection, async () => {
         await verifyRequester(connection);
         await this.dispatchEmployee(connection, owner, employee.id);
@@ -2291,9 +2291,31 @@ export class Workforce {
       await authorize();
       return { memory, history };
     };
-    const result = employeeLocked ? await this.store.withConnection(run) : await this.store.lock([employee.business_id, employee.id], run);
-    if (!result) throw conflict();
-    return result;
+    if (employeeLocked) return this.store.withConnection(run);
+    // Both resources are employee-scoped. Only legacy shared café memory
+    // uses a business key. Reuse committed receipts without pinning a
+    // session connection across the two provider verification requests.
+    const authorize = async (connection: WorkforceConnection) => {
+      await verifyRequester(connection);
+      await this.dispatchEmployee(connection, owner, employee.id);
+    };
+    const saved = await this.transaction(async connection => {
+      await authorize(connection);
+      const personal = await this.confirmedLearningStore(employee, "private", "memory", connection);
+      const transcript = await this.confirmedLearningStore(employee, "cafe", "history", connection);
+      return personal && transcript ? { personal, transcript } : undefined;
+    });
+    if (!saved) {
+      const created = await this.store.admitLock(employee.id, run);
+      if (!created) throw conflict();
+      return created;
+    }
+    const [memory, history] = await Promise.all([
+      this.agents.verifyLearningStore("memory", saved.personal.id, saved.personal.metadata),
+      this.agents.verifyLearningStore("history", saved.transcript.id, saved.transcript.metadata),
+    ]);
+    await this.transaction(authorize);
+    return { memory, history };
   }
 
   private async confirmedLearningStore(employee: Employee, learningScope: LearningScope, kind: LearningStoreKind, connection: WorkforceConnection) {
@@ -2456,7 +2478,7 @@ export class Workforce {
         return current;
       };
       if (session.metadata?.aicafe_google_initial === "pending" || this.externalConfigured && assignment.hosted !== false && assignment.input === undefined) {
-        const completed = await this.store.lock([this.externalUse(owner), employee.id], settle);
+        const completed = await this.store.admitLock([this.externalUse(owner), employee.id], settle);
         if (!completed) throw conflict();
         return completed;
       }
@@ -2559,7 +2581,7 @@ export class Workforce {
     return this.finishGoogleInitialInput(owner, employee, session, assignment.input, revalidate);
     };
     if (!this.externalConfigured) return dispatch();
-    const session = await this.store.lock([this.externalUse(owner), employee.id], dispatch);
+    const session = await this.store.admitLock([this.externalUse(owner), employee.id], dispatch);
     if (!session) throw conflict();
     return session;
   }
@@ -3133,13 +3155,55 @@ export class Workforce {
     return { conversations: [...missing, ...conversations], nextCursor: page.hasNextPage() ? page.data.at(-1)?.id : undefined };
   }
 
-  /** Lists the owner's conversations. `openRequests` reads each listed conversation's open owner requests
-   * inside the same authority window: the final owner and employee version check runs after those reads. */
+  // Only simultaneous full scans with the same verified authority, activity
+  // and pending receipts may share native I/O. Every HTTP caller still runs
+  // its own final grant check. Never retain a completed catalog here.
+  private readonly scans = new Map<string, {
+    controller: AbortController; readers: number;
+    result: Promise<{ indexed: string[]; conversations: ConversationSummary[] }>;
+  }>();
+
   async conversations(owner: Owner, signal?: AbortSignal,
-    openRequests?: (conversation: ConversationSummary) => Promise<OwnerPrompt[] | undefined>, only?: string) {
-    // Only a server-verified, single revision can name one session. The same
-    // requester, employee and final authority checks apply to direct reads.
+    openRequests?: (conversation: ConversationSummary, signal?: AbortSignal) => Promise<OwnerPrompt[] | undefined>,
+    only?: string, activity?: string) {
     const snapshot = await this.catalogSnapshot(owner, only ? 0 : undefined);
+    signal?.throwIfAborted();
+    const read = (life?: AbortSignal) => this.readNativeCatalog(owner, snapshot, life, openRequests, only);
+    const join = async (key: string) => {
+      let scan = this.scans.get(key);
+      if (!scan) {
+        const controller = new AbortController();
+        const result = read(controller.signal).finally(() => {
+          controller.abort();
+          if (this.scans.get(key)?.controller === controller) this.scans.delete(key);
+        });
+        scan = { controller, result, readers: 0 };
+        this.scans.set(key, scan);
+      }
+      scan.readers++;
+      const canceled = Promise.withResolvers<never>();
+      const cancel = () => canceled.reject(signal?.reason);
+      signal?.addEventListener("abort", cancel, { once: true });
+      try {
+        return await Promise.race([scan.result, canceled.promise]);
+      } finally {
+        signal?.removeEventListener("abort", cancel);
+        if (--scan.readers === 0 && this.scans.get(key) === scan) {
+          this.scans.delete(key);
+          scan.controller.abort();
+        }
+      }
+    };
+    const { indexed, conversations } = activity && !only && openRequests
+      ? await join(this.digest(JSON.stringify([owner.businessId, owner.userId, activity, snapshot])))
+      : await read(signal);
+    signal?.throwIfAborted();
+    await this.finishCatalog(owner, snapshot, indexed);
+    return conversations;
+  }
+
+  private async readNativeCatalog(owner: Owner, snapshot: Awaited<ReturnType<Workforce["catalogSnapshot"]>>,
+    signal?: AbortSignal, openRequests?: (conversation: ConversationSummary, signal?: AbortSignal) => Promise<OwnerPrompt[] | undefined>, only?: string) {
     const { employees, pending } = snapshot;
     const single = only ? await this.sessionIfPresent(only, signal) : undefined;
     const observed = new Set<string>();
@@ -3155,7 +3219,7 @@ export class Workforce {
       if (!openRequests || !conversation.ownerActions || conversation.ownerActions.requests) return;
       while (checking.size >= 16) await Promise.race(checking);
       signal?.throwIfAborted();
-      const task: Promise<void> = openRequests(conversation).then(requests => {
+      const task: Promise<void> = openRequests(conversation, signal).then(requests => {
         if (requests) conversation.ownerActions = { ...conversation.ownerActions!, requests };
       }, () => { /* One unreadable history stays explicitly unknown. */ })
         .finally(() => checking.delete(task));
@@ -3223,8 +3287,7 @@ export class Workforce {
     }));
     await Promise.all(checking);
     signal?.throwIfAborted();
-    await this.finishCatalog(owner, snapshot, [...observed]);
-    return partitions.flat();
+    return { indexed: [...observed], conversations: partitions.flat() };
   }
 
   async conversation(owner: Owner, id: string, signal?: AbortSignal) {

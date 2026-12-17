@@ -10,6 +10,8 @@ import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
 import { promptQuestions, promptResult } from "../application/conversation-contract";
 import { canAnswerDecision, decisionSummary, pendingKey, pendingTitle, questionReminders, useWorkspace } from "./workspace-data";
 import { EmployeeMark, relativeTime, useNav } from "./ui";
+import { useAuiState } from "@assistant-ui/react";
+import type { ManagedConversation } from "./managed-conversation-adapter";
 import { useConversationRuntime } from "./conversation-runtime";
 
 function greeting() {
@@ -39,6 +41,7 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
   const nav = useNav();
   const active = data.employees.filter((e) => e.state === "active");
   // Home is the native thread list's new thread; its composer starts a conversation with the chosen employee.
+  const startFailure = useAuiState(s => s.threadListItem.remoteId ? null : (s.thread.extras as ManagedConversation | undefined)?.failure);
   const { employee: selected, chooseEmployee } = useConversationRuntime();
   useEffect(() => { if (showingHome && preselect) chooseEmployee(preselect); }, [showingHome, preselect, chooseEmployee]);
   const [leaving, setLeaving] = useState<string | null>(null);
@@ -170,7 +173,7 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
 </div> : threadWelcome,
     BeforeMessages: showingHome ? undefined : beforeMessages,
     AfterMessages: afterMessages,
-    BeforeComposer: showingHome ? (active.length===0 && data.catalog==="confirmed" ? <div className="notice plain"><Icon n="userplus"/><div>Add an employee to start. <button className="link" onClick={()=>nav.go({name:"team"})}>Open Team</button></div></div> : undefined) : threadStatus,
+    BeforeComposer: startFailure ? <div className="banner bad" role="alert"><Icon n="alert"/><span>{startFailure}</span></div> : showingHome ? (active.length===0 && data.catalog==="confirmed" ? <div className="notice plain"><Icon n="userplus"/><div>Add an employee to start. <button className="link" onClick={()=>nav.go({name:"team"})}>Open Team</button></div></div> : undefined) : threadStatus,
     AfterComposer: showingHome ? undefined : threadNote,
     BelowComposer: showingHome ? <div className="home">
       {data.employees.length > 0 && (

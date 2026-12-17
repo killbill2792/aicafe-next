@@ -215,6 +215,29 @@ test("shows saved questions on Home and Work before the complete catalog without
   await expect(page.getByRole("heading", {name:"Work",exact:true})).toBeVisible();
 });
 
+test("a refused conversation start keeps the text, explains the failure and reuses the same request", async ({ page }, testInfo) => {
+  await signIn(page);
+  const starts = [];
+  await page.route("**/api/workforce/*/conversations", async route => {
+    starts.push(route.request().postDataJSON().requestId);
+    if (starts.length === 1) {
+      await route.fulfill({ status: 409, json: { error: "This employee is being updated. Try again." } });
+    } else await route.continue();
+  });
+  const message = "Review counter stock after a refused start " + testInfo.project.name;
+  const composer = page.locator(".aui-composer-root textarea");
+  await composer.fill(message);
+  await composer.press("Enter");
+  await expect(composer).toHaveValue(message);
+  await expect(page.getByRole("alert").filter({ hasText: "This employee is being updated" })).toBeVisible();
+  await capture(page, "refused-start", testInfo);
+  expect(starts).toHaveLength(1);
+  await composer.press("Enter");
+  await expect(page.locator('[data-slot="aui_user-message-root"]', { hasText: message })).toHaveCount(1);
+  await expect(page.locator(".title-pill")).toContainText("Luna");
+  expect(starts).toEqual([starts[0], starts[0]]);
+});
+
 test("owner decision lifecycle: Home answer persists; owner chat in a standing-work thread does not settle its question", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);
@@ -2830,4 +2853,61 @@ test("reopens a long supplier history on its recent page and loads older evidenc
     expect(sent).toHaveLength(0);
 
   }
+});
+
+test("eight sessions can open the workspace and send two waves to all five employees", async ({ browser }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  test.setTimeout(240000);
+  const contexts = await Promise.all(Array.from({length: 8}, () => browser.newContext({ viewport:{width:1440,height:900} })));
+  const pages = await Promise.all(contexts.map(c => c.newPage()));
+  const creations = [], errors = [], ids = new Set();
+  for (const page of pages) page.on("response", response => {
+    const path = new URL(response.url()).pathname;
+    if (response.request().method() === "POST" && /^\/api\/workforce\/[^/]+\/conversations$/.test(path))
+      creations.push(response.status());
+    if (path === "/api/managed-conversations" && !response.ok()) errors.push(response.status());
+  });
+  try {
+    const writers = pages.slice(0,5);
+    const login = async page => {
+      await signIn(page);
+      await expect(page.locator(".lede")).toContainText(/decision.*need|caught up/, { timeout: 60000 });
+    };
+    await Promise.all(pages.map(login));
+    for (const wave of [1,2]) {
+      if (wave === 2) await Promise.all(writers.map(page => page.goto(url() + "/")));
+      const inputs = await Promise.all(writers.map(async (page,index) => {
+        await page.getByRole("button", { name: /Choose who to ask/ }).click();
+        const choice = page.getByRole("menuitemradio").nth(index);
+        await choice.click();
+        await expect(page.getByRole("menu", {name:"Choose who to ask"})).toBeHidden();
+        const input = page.locator(".aui-composer-root textarea");
+        const message = "Stock check for shift " + wave + " counter " + index;
+        await input.fill(message);
+        await expect(input).toHaveValue(message);
+        return { page, input, message };
+      }));
+      const start = Date.now();
+      const employees = new Set();
+      const switchChats = async () => {
+        const list = pages[5].locator(".rail .conv-item");
+        for (const index of [0,1,0]) await list.nth(index).click();
+      };
+      await Promise.all([switchChats(), ...inputs.map(async ({ page, input, message }) => {
+        const [created] = await Promise.all([page.waitForResponse(r => r.request().method() === "POST" &&
+          /\/api\/workforce\/[^/]+\/conversations$/.test(r.url()), {timeout:60000}), input.press("Enter")]);
+        expect(created.status()).toBe(201);
+        employees.add(new URL(created.url()).pathname.split("/").at(-2));
+        ids.add((await created.json()).id);
+        await expect(page.locator('[data-slot="aui_user-message-root"]', {hasText:message})).toHaveCount(1, {timeout:60000});
+        await expect(page.getByText(/I'll post what I find here/).last()).toBeVisible({timeout:60000});
+        await expect(page.getByRole("button", { name:"Stop", exact:true })).toHaveCount(0);
+      })]);
+      console.log("OWNER_WAVE", { wave, employees: employees.size, unique: ids.size, elapsedMs: Date.now()-start });
+      expect(employees.size).toBe(5);
+      expect(ids.size).toBe(5*wave);
+    }
+    expect(creations).toEqual(Array(10).fill(201));
+    expect(errors).toEqual([]);
+  } finally { await Promise.all(contexts.map(c => c.close())); }
 });

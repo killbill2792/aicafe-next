@@ -3,10 +3,10 @@
   "base": "fdc94f83b4a8776e3b6a6a646b6a399f58981059",
   "prior": "8523c4ccc34c96ab06cacf4cda0c9901b5723273",
   "reason": "The full owner catalog established which native questions and approvals could safely be answered. Waiting for all of it also delayed every visible count. A fixed history batch protected turn boundaries but could include a very large earlier turn.",
-  "failure": "On 379 real sessions the main branch needed 9.45 seconds to begin history checks. The 91-item regression consumed all 91 items. App discovery produced 58 schema warnings, and the owner probe got HTTP 403.",
+  "failure": "On 379 real sessions the main branch needed 9.45 seconds to begin history checks. The 91-item regression consumed all 91 items. App discovery produced 58 schema warnings, and the owner probe got HTTP 403. Holding the café lock rejected both synthetic starts. Three simultaneous sign-ins could each start a native scan.",
   "preserve": "Keep final owner and employee checks, complete pending receipt recovery, held and settled question rules, older evidence, strict staff access and SDK tool input validation. Independent work continues during sign-out.",
   "retirement": "Replace the serialized catalog and unconditional prior turn traversal with native employee-filtered pages and complete-turn cuts. Use the existing owner receipt table for read-only opening counts. Compile Toast validators only for invoked schemas.",
-  "measure": "Hold the full catalog during desktop and mobile reloads, verify Work and Home can render without answer controls and compare matching session identities, owner requests, bytes and page counts with the pinned SDK in a read-only preview. Measure signed-in production separately.",
+  "measure": "Hold the full catalog during desktop and mobile reloads, verify Work and Home can render without answer controls and compare matching session identities, owner requests, bytes and page counts with the pinned SDK in a read-only preview. Measure signed-in production separately. Compare evidence after regional eviction, hold the café lock across concurrent starts and send two waves from eight browser contexts.",
   "acceptance": "production",
   "journeys": {
     "primary": {
@@ -15,7 +15,8 @@
       "positive": "src/application/conversations.test.ts::reuses only settled empty owner readings, with scoped encryption and fresh authority",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization tracks missed workspace changes per owner and suppresses duplicate deliveries without listing sessions",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps the owner's question follow-up on the account, apart from widget state, for every device"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps the owner's question follow-up on the account, apart from widget state, for every device",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door"
       ]
     },
     "conversation": {
