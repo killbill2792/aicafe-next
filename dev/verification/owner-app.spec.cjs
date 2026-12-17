@@ -476,6 +476,31 @@ test("an employee's email shows as the email and is sent only by the owner's Sen
   await expect(page.locator(".owner-request").getByRole("button", { name: "Send", exact: true })).toHaveCount(0);
 });
 
+test("a Work link opened during chat navigation survives the transition and browser history", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  // Follow a fragment as soon as the browser installs the chat entry. A delayed
+  // router commit used to replace Work with the previous chat after popstate.
+  await page.evaluate(() => {
+    const follow = () => {
+      if (!location.hash.startsWith("#thread-")) return;
+      navigation.removeEventListener("currententrychange", follow);
+      queueMicrotask(() => { location.hash = "work"; });
+    };
+    navigation.addEventListener("currententrychange", follow);
+  });
+  await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+  const routines = page.locator("section[aria-label='Routines']");
+  await expect(routines).toBeVisible();
+  await expect(page).toHaveURL(/#work$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/#thread-/);
+  await expect(page.locator(".title-pill")).toContainText("Luna");
+  await page.goForward();
+  await expect(routines).toBeVisible();
+  await expect(page).toHaveURL(/#work$/);
+});
+
 test("opening a chat from Work never exposes the Home draft as the chat composer", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);

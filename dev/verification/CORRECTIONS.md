@@ -168,3 +168,7 @@ Two independently pooled starts failed while another connection held the café k
 ### 2026-12-17 · Composer on returning from Work
 
 In GitHub run 50085345171 a Work-to-chat route briefly offered the new-thread picker and textbox under an existing chat URL. Playwright filled that textbox before the native selection switched. The saved chat opened with an empty composer and Send disabled. A final screenshot missed the cause. The regression observes each DOM commit, types on the first available input and checks the draft and Send after history arrives. Use the selected Assistant UI runtime ID to gate editing, without waiting on history or replacing the promoted first-send composer.
+
+### 2026-12-17 · A Work link could return to the preceding conversation
+
+In run 50123286090 the open question stayed visible in chat after the browser requested Work. The local fixture reproduced it on the ninth attempt. Next.js 16.4.6 committed the chat URL with replaceState 97 ms after the browser entered Work. The regression follows a Work link at the first thread entry and verifies the destination through Back and Forward. The shell now uses location.hash for same-document navigation and ignores duplicate notifications for the selected fragment. This also preserves prepared subscriptions and Home's employee selection.

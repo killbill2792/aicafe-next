@@ -23002,6 +23002,11 @@
           "name": "Vercel Runtime Cache",
           "reference": "https://vercel.com/docs/functions/functions-api-reference/vercel-functions-package#getcache",
           "result": "Cache reuse helps a warm region. A cold region needs durable negative evidence. Existing request rows hold it without storing chat content or executable actions."
+        },
+        {
+          "name": "Browser fragment navigation",
+          "reference": "https://developer.mozilla.org/en-US/docs/Web/API/Location/hash",
+          "result": "Next.js 16.4.6 schedules restore on pushState. Its delayed commit overwrote the next Work fragment in reproduced browser tests. Use location.hash for same-document changes with the existing popstate and hashchange listeners."
         }
       ],
       "evidence": [
@@ -23024,6 +23029,10 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Start different employees through two pools under café contention, claim preparation once, and verify fresh-process standing work reuses its current revision."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "A Work link during a thread switch must survive the next router commit, Back and Forward. Keep the previous composer inert during the native selection change."
         }
       ],
       "changes": [
@@ -23035,7 +23044,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "3c2e9e8f4e1b3d046c862824bdbd3d27efac56766d69e59736ac2fafb03c117f",
-          "after": "7f4d4603bd40a5c84bdd869e93e2232cfefaabc4b5258218abf440ec5f592784"
+          "after": "9bf1d1494c8bd687b85e720261078d8a476b6eb10722bb4ecba90f556f119ad1"
         },
         {
           "id": "artifact:dev/verification/feature-map.json",
@@ -23050,7 +23059,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "d483f7891c4af2715eeec150565d286cdaa06c10700908dede3cface80b4985f",
-          "after": "c1395daefa33939504cc60d2f68f13cf235d243ff93813ec6e6fdc87be16ebf8"
+          "after": "70af711e6f80569e9f85687fe883c48d121c668b4e570b16fb6033d8517d4bc0"
         },
         {
           "id": "artifact:src/application/conversations.test.ts",
@@ -23163,6 +23172,11 @@
           "after": "ffe173851f13c520a982aa04782ef9ed919f9e6d9034fe4a848eb426d6f905fa"
         },
         {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "104455370571aa0102d5839a9e959cd3f3c859d17bfe2e4855634345502a85fe",
+          "after": "763952e74497335a7b6b1ff224019b2720c380b98301e0081d45e8022f2b567a"
+        },
+        {
           "id": "artifact:supabase/migrations/20261222000000_idle_reading.sql",
           "before": null,
           "after": "474841ff8a6b695f4aaead1d561e121c8977d87bbae7225e105afd57160ba6d4"
@@ -23206,6 +23220,11 @@
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "e0a24c8868ccfd539df3326b9b894ab453c328893f1c1217355281325dde4269",
           "after": "b5be839dc9315b72f49f70dccd619aed7fc1615d94b0bb34cc4d1be5a5fac1f3"
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "91499c984cbfefc99b610964432fddd4907ebb2c26b15de7b2e9caa835aaf51e",
+          "after": "22dbd33ceffb5c25e62c8c94d1a990f8b345fc39d69d6302b340d126ee31fc77"
         },
         {
           "id": "runtime-env:application:TOKEN_ENCRYPTION_KEY",
