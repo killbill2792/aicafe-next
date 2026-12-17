@@ -158,12 +158,12 @@ export async function meetingRequest(request: Request) {
       }] : [];
       const decision = await new OpenAI().decisions.create({
         model: "gpt-6-luna", input: [...context, { role: "user", content: data.text }],
-        questions: [{ type: "choice", instructions: "Who is the user addressing in their latest message? Hold only if the owner stopped mid-thought. Speech transcripts may lack punctuation. For a complete request, choose the person addressed, even when another person is mentioned. Only infer a follow-up to the previous speaker if nobody else is addressed. Questions about updates need a reply.",
+        questions: [{ type: "choice", instructions: "Who is the user addressing in their latest message? Hold only if the owner stopped mid-thought. Speech transcripts may lack punctuation. For a complete request, choose the person addressed, even when another person is mentioned. Only infer a follow-up to the previous speaker if nobody else is addressed. A direct request for an explanation, an update or an answer needs a reply even if the transcript ends with a period.",
           choices: [
             ...speakers.map(({ value, description }) => ({ value, description })),
             { value: "clarify", description: "The transcript addresses a name that is unclear or not on the team. Ask the owner who they mean." },
             { value: "hold", description: "The last sentence cuts off before the request is clear. Wait for the owner to finish." },
-            { value: "quiet", description: "The owner finishes the discussion or explicitly wants no response." },
+            { value: "quiet", description: "The owner explicitly ends the discussion or asks the team to stay silent." },
           ] }, ...reference],
       }, { signal });
       const answer = decision.answers[0];

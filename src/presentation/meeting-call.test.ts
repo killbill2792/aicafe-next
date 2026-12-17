@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import type { ConversationHistory, ConversationMessage } from "../application/conversation-contract";
-import { MeetingCall, meetingReply, handoffQuotes, playablePrefix, hasWordBoundary } from "./meeting-call";
+import { MeetingInput, MeetingCall, meetingReply, handoffQuotes, playablePrefix, hasWordBoundary } from "./meeting-call";
 
 const content = [{ type: "input_text" as const, text: "Any update?" }];
 const owner: ConversationMessage = { id: "in", type: "message", turn_id: "turn", status: "completed", role: "user", phase: null, content };
@@ -226,4 +226,25 @@ it("drops an obsolete Mini draft and hands off only the confirmed owner request"
     await state.respond("Sage, schedule my review");
     expect(start).toHaveBeenCalledExactlyOnceWith("b", [{ type: "input_text", text: "Sage, schedule my review" }]);
   } finally { vi.unstubAllGlobals(); }
+});
+
+it("clears idle audio without losing the start of speech, replaying frames or clearing a pending commit", () => {
+  const messages: { type: string; audio?: string }[] = [];
+  const socket: Pick<WebSocket, "send"> = { send: message => messages.push(JSON.parse(String(message))) };
+  const mic = new MeetingInput();
+  for (let i = 0; i < 625; i++) mic.append(socket, String(i), false);
+  mic.start(socket, false);
+  mic.append(socket, "live", true);
+  expect(messages[613]).toEqual({ type: "input_audio_buffer.clear" });
+  expect(messages.slice(614).map(m => m.audio)).toEqual([...Array.from({length: 12}, (_,i) => String(613+i)), "live"]);
+  expect(messages.filter(m => m.audio).map(m => m.audio)).toEqual([...Array.from({length: 625}, (_,i) => String(i)), "live"]);
+  messages.length = 0;
+  for (let i = 0; i < 20; i++) mic.append(socket, "next", false);
+  mic.start(socket, true);
+  expect(messages.every(m => m.audio === "next")).toBe(true);
+  expect(messages).toHaveLength(20);
+  mic.append(socket, "discard", false);
+  mic.reset();
+  mic.start(socket, false);
+  expect(messages).toHaveLength(20);
 });

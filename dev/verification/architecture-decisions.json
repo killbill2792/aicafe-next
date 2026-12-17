@@ -20793,6 +20793,11 @@
           "name": "OpenAI managed memory stores and history",
           "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
           "result": "Checked 2026-12-17. The official SDK creates and retrieves private notes. History lists attached managed sessions and does not import Realtime speech. Reuse employee memory, with no additional transcript or inference."
+        },
+        {
+          "name": ".wave manual turn reset",
+          "reference": "https://dotwave.ai/docs/realtime/client-events/",
+          "result": "Checked 2026-12-17. Manual mode accepts input_audio_buffer.clear. Server prefix padding has no effect. Identical audio returned 10 words, 2 after prolonged silence, 10 after clear. Preserve the onset within the 640 ms transport allowance and avoid clearing a pending commit."
         }
       ],
       "ownership": "Application binds the same employee authority, owner and lease. Integration exposes existing granted MCP tools. Realtime owns spoken answers. OpenAI Memory Stores own private notes. Managed Agents own existing note edits, ongoing work, approvals and chat. Presentation owns temporary captions, microphone and playback.",
@@ -20850,18 +20855,26 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "A private note reaches subsequent managed chat instructions for that employee. Another employee cannot read it. A changed revision prevents confirmation and End blocks a late write."
+        },
+        {
+          "path": "src/presentation/meeting-call.test.ts",
+          "observation": "Held frames are sent once after clearing stale audio. An outstanding commit blocks clear. Reset discards the retained onset."
+        },
+        {
+          "path": "docs/native-team-meeting-plan.md",
+          "observation": "Live checks compare a pre-existing chat snapshot to rechecking current memory and cover a generated microphone preference through End to typed chat."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:ARCHITECTURE.md",
           "before": "2b31ebe85d00fbe240aef9dc6bf55aabfe0e840c356a735e7dd3c93a6dd4a85e",
-          "after": "2a3fadefa365525f2467a2600c2161887929796ffc75a6c373878067cffb17c4"
+          "after": "65af71eef16c10dfb2efbda21a5483bdaed68d187de692c537040fc44acc36d5"
         },
         {
           "id": "architecture-proposal:docs/native-team-meeting-plan.md",
           "before": null,
-          "after": "7436634552c1e23bad5147b8644c793129643e5fe520387a2c62301410f7183f"
+          "after": "78a083dc904b3809dcbbe33b7f2025c4c7535ed1ccd8ad41e2009386a59d990f"
         },
         {
           "id": "artifact:.gitignore",
@@ -20871,7 +20884,7 @@
         {
           "id": "artifact:ARCHITECTURE.md",
           "before": "2b31ebe85d00fbe240aef9dc6bf55aabfe0e840c356a735e7dd3c93a6dd4a85e",
-          "after": "2a3fadefa365525f2467a2600c2161887929796ffc75a6c373878067cffb17c4"
+          "after": "65af71eef16c10dfb2efbda21a5483bdaed68d187de692c537040fc44acc36d5"
         },
         {
           "id": "artifact:app/api/workspace/meeting/route.ts",
@@ -20921,7 +20934,7 @@
         {
           "id": "artifact:docs/native-team-meeting-plan.md",
           "before": null,
-          "after": "7436634552c1e23bad5147b8644c793129643e5fe520387a2c62301410f7183f"
+          "after": "78a083dc904b3809dcbbe33b7f2025c4c7535ed1ccd8ad41e2009386a59d990f"
         },
         {
           "id": "artifact:next.config.ts",
@@ -20986,12 +20999,12 @@
         {
           "id": "artifact:src/application/meeting.ts",
           "before": null,
-          "after": "b8ae1dc7c16e79bc80d7b08452c552f9de44a732ac7e7a7cdf7b53092a1a816a"
+          "after": "dfd44b6556bf545634743bc2a7aa1eb2b725c3cdc2b97ee10e8395d74d1a6f34"
         },
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "4ab9a61819917781579a01ef496406a672b4fcfb3f9e47ddeaad952f944f702e",
-          "after": "18670d59d913ca2c2e6f3d5298c29d95be6aaa7d3433b29896ef51decbf59860"
+          "after": "c23beb5997f36d164acde79ecba9cfd19852846a14f31a2c421016a094eaca26"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -21036,12 +21049,12 @@
         {
           "id": "artifact:src/presentation/meeting-call.test.ts",
           "before": null,
-          "after": "d38a16cb571b588738d02c265087185fb2895dcd0030e99392d0c95802747702"
+          "after": "2fc6124def37804b197f15faae9be6e429f6bf34616f98f3e853d7300d6ef246"
         },
         {
           "id": "artifact:src/presentation/meeting-call.ts",
           "before": null,
-          "after": "880ade0494eb9c252290cc68e52d660ce16aea80b052bc8b1bf81e36ff334e20"
+          "after": "44468c47cc767f7064a3aacfc6c0c7463d1c0f736d4731a885bb277a23219837"
         },
         {
           "id": "artifact:src/presentation/meeting.tsx",
@@ -21184,6 +21197,11 @@
           "after": "c80d72e18172255b911d3a298087efa8670c7ea530f3f72f47c7bc7740c60b49"
         },
         {
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "f8b7435ca40e6cf9a72900f74c9c1947b65c399f5b0b05cb92ff3effb7117c79",
+          "after": "ca238d3d49c25f17940c36057cd7b1f37f94aaf4170007fc7a3ab4de4367214b"
+        },
+        {
           "id": "native-capability-candidate:src/presentation/meeting-audio.ts",
           "before": null,
           "after": "f100e5156ba3c0240bb76ffb66c491a55480fafdcc0246a23162427f1d8badcc"
@@ -21296,7 +21314,7 @@
         {
           "id": "transport:src/presentation/meeting-call.ts",
           "before": null,
-          "after": "6c363f090627577ba178a8ccc9b990413610e3c0e01b098c42258ca0c7b8eebd"
+          "after": "89bfebf60a367099611a17173c23243db4859761dd383eaef64abce2a7165193"
         },
         {
           "id": "unclassified-artifact:.gitignore",

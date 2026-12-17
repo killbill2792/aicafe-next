@@ -54,6 +54,9 @@ export function professionalGuidance() {
 
 type ContextNote = { path: string; content: string; updated_at: number };
 const linkedReferenceLimit = 12;
+// A chat's initial snapshot predates later meetings. The managed memory
+// tool keeps its native instructions and remains available on follow-ups.
+const conversationRecall = "Your work continues across meetings and chats. Meeting facts may be in your current private notes or shared café knowledge even if no meeting transcript appears in this conversation. Consult your current memory when recalling what you learned, including changes since this chat began.";
 /** How far back, and across how many recent sessions, a new session looks for its employee's open owner questions. */
 type ContextKnowledge = Pick<CafeKnowledge, "id" | "kind" | "status" | "role" | "recorded_at"> & { retired?: boolean };
 export const workingContextHeader = "Working context, loaded automatically from your own memory and the café's shared knowledge. A current snapshot is available from employee_profile with refreshContext. " +
@@ -2637,7 +2640,8 @@ export class Workforce {
       session = await this.agents.createSession({
         agentId, tools: tools.concat(request.kind === "conversation" ? [previewWidgetTool, documentDraftTool] : [])
           .concat(assignment.hosted === false ? [hostedTaskTool] : []),
-        businessVault, externalVaultIds, mcpScope: { ...this.presentationBinding(employee, request), ...(assignment.hosted === false && google?.tools.length ? { external: google } : {}) }, instructions: [instructions, context].filter(Boolean).join("\n\n"),
+        businessVault, externalVaultIds, mcpScope: { ...this.presentationBinding(employee, request), ...(assignment.hosted === false && google?.tools.length ? { external: google } : {}) },
+        instructions: [instructions, prepared.memory && request.kind === "conversation" && conversationRecall, context].filter(Boolean).join("\n\n"),
         metadata: { ...metadata, ...(request.kind === "work" ? { aicafe_work_revision: this.workRevision(instructions) } : {}), ...(assignment.title ? { title: assignment.title } : {}), ...(assignment.predecessor ? { aicafe_predecessor: assignment.predecessor } : {}), ...(assignment.hostedParent ? { aicafe_hosted_parent: assignment.hostedParent } : {}), ...(this.nativeLearning ? { aicafe_learning_scope: "employee" } : {}), ...(deferredInitial ? { aicafe_google_initial: "pending" } : {}) },
         input: deferredInitial ? undefined : assignment.input, hosted: assignment.hosted,
         ...(assignment.files?.length ? { files: assignment.files } : {}),

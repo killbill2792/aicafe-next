@@ -127,6 +127,35 @@ type Preparation = {
   read?: { thread: Promise<string>; connection: Promise<Connection | undefined> };
 };
 
+// The provider can lose the first words after a long silent manual turn.
+// Keep the newest 12 x 40 ms locally until Silero confirms onset, below
+// .wave's 640 ms send-ahead limit. Older frames keep the socket alive.
+export class MeetingInput {
+  private onset: string[] = [];
+  private streamed = false;
+
+  append(socket: Pick<WebSocket, "send">, audio: string, speaking: boolean) {
+    const message = JSON.stringify({ type: "input_audio_buffer.append", audio });
+    if (speaking) return socket.send(message);
+    this.onset.push(message);
+    if (this.onset.length > 12) {
+      socket.send(this.onset.shift()!);
+      this.streamed = true;
+    }
+  }
+
+  start(socket: Pick<WebSocket, "send">, pending: boolean) {
+    if (this.streamed && !pending) socket.send(JSON.stringify({ type: "input_audio_buffer.clear" }));
+    for (const frame of this.onset) socket.send(frame);
+    this.reset();
+  }
+
+  reset() {
+    this.onset.length = 0;
+    this.streamed = false;
+  }
+}
+
 export class MeetingCall {
   private lifetime = new AbortController();
   private choosing?: AbortController;
@@ -143,6 +172,7 @@ export class MeetingCall {
   private audio;
   private mic?: MediaStream;
   private socket?: WebSocket;
+  private input = new MeetingInput();
   private detector?: import("@ricky0123/vad-web").MicVAD;
   private speaking = false;
   private commits = 0;
@@ -249,6 +279,7 @@ export class MeetingCall {
         onSpeechRealStart: () => {
           if (this.muted || this.socket?.readyState !== WebSocket.OPEN || !this.live()) return;
           window.clearTimeout(this.continuation);
+          this.input.start(this.socket, this.commits > 0);
           this.speaking = true;
           quietFrames = 0;
           this.interrupt();
@@ -265,8 +296,9 @@ export class MeetingCall {
       this.audio.context.createMediaStreamSource(this.mic).connect(mic);
       mic.port.onmessage = ({ data }) => {
         if (this.socket?.readyState === WebSocket.OPEN && this.live()) {
-          const audio = btoa(String.fromCharCode(...new Uint8Array(data)));
-          this.socket.send(JSON.stringify({ type: "input_audio_buffer.append", audio }));
+          // Never retain or transmit a queued microphone frame after mute.
+          const bytes = this.muted ? new Uint8Array(data.byteLength) : new Uint8Array(data);
+          this.input.append(this.socket, btoa(String.fromCharCode(...bytes)), this.speaking);
         }
       };
       signal.throwIfAborted();
@@ -354,6 +386,7 @@ export class MeetingCall {
     void this.detector?.pause();
     this.speaking = false;
     this.commits = 0;
+    this.input.reset();
     for (const id of this.segments.keys()) this.seen.add(id);
     this.segments.clear();
     this.pending = "";
@@ -817,6 +850,7 @@ export class MeetingCall {
     this.working.clear();
     this.heard = [];
     this.lastQuestion.clear();
+    this.input.reset();
     window.clearTimeout(this.expiry);
     window.clearTimeout(this.renewal);
     this.release();
