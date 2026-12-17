@@ -3,6 +3,38 @@ import type { ChatCompletionMessageParam, ChatCompletionTool } from "openai/reso
 import { expect, it } from "vitest";
 import { ManagedAgents } from "./managed-agents";
 
+it("delivers a fragmented browser frame and the following status through the native session stream, then detaches", async () => {
+  const image = "data:image/jpeg;base64," + "A".repeat(256 * 1024);
+  const frame = { type: "agent.session.turn.item.done", item: {
+    id: "frame", type: "computer_use_call", output: { type: "computer_screenshot", image_url: image },
+  } };
+  const status = { type: "agent.session.in_progress" };
+  let requests = 0;
+  let cancelled = false;
+  const api = new OpenAI({ apiKey: "fixture", maxRetries: 0, fetch: async (url, init) => {
+    requests++;
+    expect(init?.method).toBe("GET");
+    expect(new URL(String(url)).pathname).toContain("/agents/sessions/sess_screen/events");
+    return new Response(new ReadableStream({
+      start(controller) {
+        const bytes = new TextEncoder().encode([frame, status].map(event => "data: " + JSON.stringify(event) + "\r\n\r\n").join(""));
+        for (let i = 0; i < bytes.length; i += 8192) controller.enqueue(bytes.slice(i, i + 8192));
+      },
+      cancel() { cancelled = true; },
+    }), { headers: { "Content-Type": "text/event-stream" } });
+  } });
+  const agents = new ManagedAgents(api, "fixture", "https://cafe.test/api/employee-mcp");
+  const controller = new AbortController();
+  const stream = await agents.subscribe("sess_screen", controller.signal);
+  const reader = stream[Symbol.asyncIterator]();
+  expect((await reader.next()).value).toEqual(frame);
+  expect((await reader.next()).value).toEqual(status);
+  controller.abort();
+  await reader.return?.();
+  expect(cancelled).toBe(true);
+  expect(requests).toBe(1);
+});
+
 it("checks synthetic vendor tool use, streamed continuation and context usage through configurable inference", async () => {
   const live = process.env.AICAFE_TEST_VERCEL_GATEWAY === "1";
   const token = live ? process.env.VERCEL_OIDC_TOKEN?.trim() : undefined;
@@ -555,4 +587,22 @@ it("restores a confirmed MCP scope after native header-redacted tool replacement
   expect(session.agent.tools.some((tool:any)=>tool.type==="web_search")).toBe(true);
   await agents.ensureSessionModel(session.id,binding);
   expect(updates).toHaveLength(3);
+});
+
+it("overlaps bounded note reads in one native store without changing provider order", async () => {
+  const ids = ["a","b","c","d","e","f"];
+  let active = 0, peak = 0;
+  const client = new OpenAI({apiKey:"fixture", baseURL:"https://fixture.test/v1", maxRetries:0, fetch:async request => {
+    const url = new URL(String(request));
+    expect(url.pathname).toContain("/store/notes");
+    const id = url.pathname.split("/").at(-1);
+    if (id === "notes") return Response.json({data:ids.map(id => ({id})),has_more:false,object:"list"});
+    peak = Math.max(peak, ++active);
+    await new Promise(resolve => setTimeout(resolve, id === "a" ? 10 : 1));
+    active--;
+    return Response.json({id});
+  }});
+  const agents = new ManagedAgents(client,"m","https://fixture.test/mcp");
+  expect((await agents.nativeNotes("store")).map(note => note.id)).toEqual(ids);
+  expect(peak).toBe(4);
 });

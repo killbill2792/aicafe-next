@@ -1,11 +1,11 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { unstable_createExternalMessageConversionCache } from "@assistant-ui/react";
 import { HostedDocumentAttachmentAdapter, hostedDocumentFiles } from "./document-attachment";
 import type { ConversationEvent, ConversationHistory, ConversationInput, ConversationItem } from "../application/conversation-contract";
 import { promptContext, promptDecision, promptQuestions, promptResult } from "../application/conversation-contract";
 import {
-  applyConversationEvent, conversationInput, quotedInput, readConversationEvents, readConversationFeedback, writeConversationFeedback, retryConversationInput,
-  submitConversationInput, toAssistantMessages, nativeTurnRunning, matchingNativeInput,
+  conversationOpening, applyConversationEvent, conversationInput, quotedInput, readConversationEvents, readConversationFeedback, writeConversationFeedback, retryConversationInput,
+  submitConversationInput, toAssistantMessages, nativeTurnRunning, matchingNativeInput, reconnectNoticeMs,
 } from "./managed-conversation-adapter";
 
 const initial: ConversationHistory = { status: "idle", items: [], artifacts: [] };
@@ -93,6 +93,18 @@ it("projects one proactive lifecycle with text, a widget, a question, browser ac
   expect(toAssistantMessages(history, {}, {}, [], undefined, cache)).toMatchObject([reply, { id: "turn:t2", status: { type: "incomplete", reason: "cancelled" } }]);
 });
 
+it("does not dispatch legacy, future-dated or expired unconfirmed inputs", () => {
+  const send = vi.fn();
+  for (const firstAttempt of [undefined, Date.now() + 60_000, Date.now() - 86_400_000]) {
+    const storage = {
+      getItem: () => JSON.stringify([{ key: "ambiguous", content: [], firstAttempt }]),
+      setItem: vi.fn(), removeItem: vi.fn(),
+    };
+    expect(() => retryConversationInput(send, "/conversation", "ambiguous", storage)).toThrow("replay window");
+  }
+  expect(send).not.toHaveBeenCalled();
+});
+
 it("reuses the native input key when retrying an ambiguous send after reload", async () => {
   const pending = new Map<string, string>();
   const storage = () => ({
@@ -103,6 +115,8 @@ it("reuses the native input key when retrying an ambiguous send after reload", a
   const content: ConversationInput["content"] = [{ type: "input_text", text: "Check the revised delivery window." }];
   const requests: ConversationInput[] = [];
   const fetchAuthorized = async (_endpoint: string, init?: RequestInit) => {
+    expect(new Headers(init?.headers).get("X-AICafe-Retry")).toBe(requests.length === 3 ? "1" : null);
+    expect(JSON.parse(String(init?.body))).not.toHaveProperty("firstAttempt");
     requests.push(JSON.parse(String(init?.body)));
     if (requests.length === 1) throw new Error("Connection lost after acceptance");
     return new Response(null, { status: 202 });
@@ -134,6 +148,9 @@ it("shows native commentary as text and an accepted answer on its prompt until s
   expect((waiting.content[0] as { approval?: object }).approval).not.toHaveProperty("approved");
   expect(waiting.content[0]).not.toHaveProperty("providerExecuted");
   expect(waiting.content[0]).not.toHaveProperty("result");
+  // A held question (the team already asked the owner) is never shown as waiting in its thread, so it can't be answered.
+  const [held] = toAssistantMessages({ ...initial, items: [prompt] }, {}, {}, [], null, undefined, new Set(["call_1"]));
+  expect(held.content).toMatchObject([{ toolCallId: "call_1", approval: { id: "prompt:call_1", resolution: "expired" } }]);
   // The owner's answer reads back as the request's receipt, from the local record and then from saved history.
   const answer = promptResult(questions, true, { count: { optionIds: ["sheet"] } });
   expect(answer).toEqual({ answers: { count: { question: "Where is the oat milk count kept?", optionIds: ["sheet"], chosen: ["Google Sheet"] } } });
@@ -670,4 +687,106 @@ it("folds completed progress into native activity without swallowing answers, ow
   expect(done.content).toMatchObject([{type:"reasoning",text:"Checking the inventory."},{type:"tool-call",toolName:"prompt_user"},{type:"tool-call",toolName:"present"},{type:"text",text:"Stock **verified**."}]);
   expect(toAssistantMessages({...initial,items:[progress,ask]})[0].content[0].type).toBe("text");
   expect(toAssistantMessages({...initial,items:[progress,{...completed,turn_id:"different"}]})[0].content[0].type).toBe("text");
+});
+
+it("pairs only a delivered reciprocal reply and keeps the input boundary, owner and unrelated messages", () => {
+  const sent = {senderName:"Luna",senderId:"luna",recipientId:"leo",recipientName:"Leo",messageId:"check",message:"Check stock",status:"delivered" as const};
+  const item = {id:"send",turn_id:"t",type:"mcp_call" as const,server_label:"aicafe",name:"message_coworker",status:"completed" as const,colleague:sent};
+  const answer = {senderName:"Leo",senderId:"leo",recipientName:"Luna",recipientId:"luna",messageId:"result",replyTo:"check",message:"In stock",status:"delivered" as const};
+  const owner = {id:"owner",type:"message" as const,role:"user" as const,phase:null,status:"completed" as const,turn_id:"next",content:[{type:"input_text" as const,text:"In stock"}]};
+  const reply = {...owner,id:"incoming",colleague:answer};
+  const items = [item,owner,{...reply,id:"unrelated",colleague:{...answer,replyTo:"other"}},
+    {...reply,id:"another",colleague:{...answer,senderId:"another"}},reply];
+  const rows = toAssistantMessages({...initial,items});
+  expect(rows[0].content[0]).toMatchObject({artifact:{colleague:{replies:[answer]}}});
+  expect(rows.slice(1).map(row => (row.metadata.custom.colleague as {grouped?:boolean})?.grouped)).toEqual([undefined,false,false,true]);
+  const returnMessage = {...sent,messageId:"thanks",replyTo:answer.messageId,message:"Thank you"};
+  const chain = toAssistantMessages({...initial,items:[item,reply,{...item,id:"again",turn_id:"next",colleague:returnMessage}]});
+  expect(chain[0].content[0]).toMatchObject({artifact:{colleague:{replies:[answer, returnMessage]}}});
+  expect(chain[2].content[0]).toMatchObject({artifact:{colleague:{grouped:true}}});
+  const recipient = toAssistantMessages({...initial,items:[reply,{...item,colleague:returnMessage}]});
+  expect(recipient[0].metadata.custom.colleague).toMatchObject({replies:[returnMessage]});
+  for (const status of ["queued","uncertain","submitted","rejected"] as const) {
+    const unpaired = toAssistantMessages({...initial,items:[{...item,colleague:{...sent,status}},reply]});
+    expect(unpaired[1].metadata.custom.colleague).toMatchObject({grouped:false});
+  }
+});
+
+it("gives a routine stream renewal longer than an unexpected loss before telling the owner", () => {
+  // The server ends each stream on a schedule; the reopen re-reads saved history first.
+  expect(reconnectNoticeMs(true)).toBeGreaterThan(reconnectNoticeMs(false));
+  expect(reconnectNoticeMs(false)).toBe(3_000);
+  expect(reconnectNoticeMs(true)).toBe(10_000);
+});
+
+it("retains identical settled widget history and accepts corrections to the same native item", () => {
+  const widget: ConversationItem = { ...presentation, name: "show_widget" };
+  const settled = { ...initial, items: [widget] };
+  const replay = (history: ConversationHistory) => applyConversationEvent(settled,
+    { type: "aicafe.session.snapshot", history }, true);
+  expect(replay(structuredClone(settled))).toBe(settled);
+  expect(replay({ ...initial, items: [{ ...widget, output: "Corrected" }] }).items)
+    .toEqual([{ ...widget, output: "Corrected" }]);
+  expect(replay(initial).items).toEqual([]);
+});
+
+it("opens one authorized event request during selection and gives it only to the matching view", async () => {
+  const response = new Response("saved");
+  const fetch = vi.fn(async (_url: string, _init?: RequestInit) => response);
+  const opening = conversationOpening(fetch);
+  const lifetime = new AbortController();
+  opening.begin("a");
+  opening.begin("a"); // controlled selection after the list trigger
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledWith("/api/managed-conversations/a/events",
+    { signal: expect.any(AbortSignal), headers: { "X-AICafe-Stream": "active", "X-AICafe-History": "recent" } });
+  expect(opening.take("b", lifetime.signal)).toBeUndefined();
+  expect(await opening.take("a", lifetime.signal)).toBe(response);
+  expect(opening.take("a", lifetime.signal)).toBeUndefined();
+  opening.begin("b");
+  expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(false);
+  lifetime.abort();
+  expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(true);
+  opening.cancel();
+  expect(fetch.mock.calls[1][1]?.signal?.aborted).toBe(true);
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it("abandons replaced and unclaimed selections without reusing their responses", () => {
+  vi.useFakeTimers();
+  try {
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) => new Response("old"));
+    const opening = conversationOpening(fetch);
+    opening.begin("a");
+    opening.begin("b");
+    expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(true);
+    vi.advanceTimersByTime(2000);
+    expect(fetch.mock.calls[1][1]?.signal?.aborted).toBe(true);
+    expect(opening.take("b", new AbortController().signal)).toBeUndefined();
+  } finally { vi.useRealTimers(); }
+});
+
+it("shows only previously settled text after fresh matching workspace and thread authorization", () => {
+  const opening = conversationOpening(vi.fn());
+  const saved: ConversationHistory = { ...initial, kind: "conversation", items: [completed, presentation],
+    artifacts: [{ id: "private", name: "sales.pdf", turnId: "t1", size: 42 }] };
+  opening.remember("first", "grant", saved);
+  expect(opening.preview("second", "grant")).toBeUndefined();
+  expect(opening.preview("first", "grant")).toEqual({ ...initial, items: [completed] });
+  expect(opening.preview("first", "other-grant")).toBeUndefined();
+  expect(opening.preview("first", "grant")).toBeUndefined();
+  opening.remember("first", "grant", { ...saved, activeTurnId: "t2" });
+  expect(opening.preview("first", "grant")).toBeUndefined();
+  opening.remember("first", "grant", { ...saved, subagentTurns: { [completed.turn_id]: "other" } });
+  expect(opening.preview("first", "grant")).toBeUndefined();
+  const work: ConversationHistory = { ...saved, kind: "work", page: { hasEarlier: true, oldest: "old" },
+    items: [{ ...completed, id: "previous" }, completed, presentation,
+      { ...completed, id: "internal", role: "user", content: [{ type: "input_text", text: "Routine instructions" }] }] };
+  opening.remember("first", "grant", work);
+  expect(opening.preview("first", "grant")).toEqual({ ...initial, items: [completed] });
+  opening.remember("first", "grant", { ...work, items: [...work.items,
+    { type: "function_call", id: "question", turn_id: "t1", call_id: "ask", status: "completed", name: "prompt_user", arguments: {} }] });
+  expect(opening.preview("first", "grant")).toBeUndefined();
+  opening.remember("first", "grant", { ...saved, kind: undefined });
+  expect(opening.preview("first", "grant")).toBeUndefined();
 });

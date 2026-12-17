@@ -94,6 +94,20 @@ it("searches the versioned universal references with their source, including lin
   expect(() => universalReference({})).toThrow();
 });
 
+it("rechecks a ranked date against the final shared snapshot before handing it to another employee", () => {
+  const hit = { id: "one", revision: 1, kind: "fact" as const, status: "confirmed" as const, role: null,
+    recorded_at: "2026-01-03T01:00:00Z", subject: "meters:2026-01-01", lesson: "Original amount" };
+  const correction = { ...hit, revision: 2, lesson: "Corrected amount" };
+  const snapshot = (latest: typeof hit[]) =>
+    workingContext([], latest, "Operations", Date.parse("2026-01-04"), 12_000, [], [hit, hit]);
+  expect(snapshot([correction])).toContain("Corrected amount");
+  expect(snapshot([correction])).not.toContain("Original amount");
+  expect(snapshot([])).not.toContain("Original amount");
+  expect(snapshot([hit]).match(/Original amount/g)).toHaveLength(1);
+  const retired = { ...correction, retired: true };
+  expect(workingContext([], [], "Operations", Date.now(), 12_000, [], [retired])).toContain('"retired":true');
+});
+
 it("auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget", () => {
   const now = Date.parse("2026-12-11T12:00:00Z");
   const entry = (over: Record<string, unknown>) => ({
@@ -126,7 +140,7 @@ it("auto-loads own notes and role-applicable café knowledge as the tool's own r
   // Where the café keeps things is standing knowledge, recalled with playbooks ahead of other facts;
   // an entry found both by search and through a shared link appears once.
   const recipes = entry({ subject: "Recipes", lesson: "Kept in the Kitchen spreadsheet", kind: "source" });
-  const mapped = workingContext([], [...records, recipes], "Finance Manager", now, 12_000, [], [freezer, freezer]);
+  const mapped = workingContext([], [...records, recipes, freezer], "Finance Manager", now, 12_000, [], [freezer, freezer]);
   expect(mapped.split("\n").slice(1).map(line => JSON.parse(line.replace("- café knowledge: ", "")).subject))
     .toEqual(["Freezer", "Close", "Recipes", "Supplier", "Bank timing", "Old price"]);
   const small = workingContext([], [entry({ lesson: "a".repeat(400) }), entry({ lesson: "b".repeat(400) })], "Finance Manager", now,
@@ -135,10 +149,13 @@ it("auto-loads own notes and role-applicable café knowledge as the tool's own r
   expect(small).not.toContain("b".repeat(400));
   expect(small.endsWith("(1 more entries are not shown; search your notes or cafe_knowledge for them.)")).toBe(true);
   expect(workingContext([], [], "Finance Manager", now)).toBe("");
-  // Questions the employee already asked the owner come first, so a fresh session knows what it is waiting on.
+  // What the team is waiting on from people comes first, so a fresh session neither asks nor chases it again.
   const waiting = workingContext([], records, "Finance Manager", now, 12_000, [], [],
-    [{ at: now / 1000 - 3600, text: "Find December actual costs: Where are the café's December costs kept?" }]);
-  expect(waiting.split("\n")[1]).toBe("- open question you asked the owner (2026-12-11T11:00:00.000Z, its answer returns to that session on its own): Find December actual costs: Where are the café's December costs kept?");
+    [{ at: now / 1000 - 3600, text: "Find December actual costs: Where are the café's December costs kept?", by: "Leo" },
+      { at: now / 1000 - 7200, staffId: "staff-1", text: "" }]);
+  expect(waiting.split("\n").slice(1, 3)).toEqual([
+    "- the team is waiting on the owner's answer to a question Leo asked (2026-12-11T11:00:00.000Z); nothing new has come from the owner since. The answer returns to the session that asked on its own and the app reminds the owner, so do not ask or chase it again, and a timer to check on it is a reply_check: Find December actual costs: Where are the café's December costs kept?",
+    "- the general manager is waiting for a staff reply (since 2026-12-11T10:00:00.000Z)"]);
   // An oversized first entry is skipped, not a reason to stop: later entries that fit still load.
   const packed = workingContext([{ path: "huge.md", content: "x".repeat(20_000), updated_at: now / 1000 }],
     [entry({ subject: "Correction", lesson: "Use 4°C", status: "confirmed", author: "owner" })], "Finance Manager", now);

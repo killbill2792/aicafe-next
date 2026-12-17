@@ -16,8 +16,65 @@ An owner request is **open** from the moment the employee asks until one of thes
 Rule 2 applies to owner chats only. A standing-work thread also receives routine runs as session input, which
 cannot be told apart from an owner message, so a request raised there closes only with its own answer.
 
-Every new session starts with the employee's still-open requests in its working context (loaded the same way Home
-reads them), so a fresh run knows what it already asked and that each answer returns on its own.
+Every new session starts with the team's open questions in its working context (from the existing account records),
+so a fresh run knows what is already waiting and that each answer returns on its own.
+
+## Following up without AI
+
+The app, not the model, keeps the owner from losing a question across many chats. Nothing is sent to an employee,
+so no model runs. The follow-up is kept on the owner's account, not on a device: each question has one record in the
+existing per-tool-call owner interaction table (`widget_interactions`, as `question:<call id>`), so the phone and the
+laptop show the same cards, reminders and answers.
+
+| Step | What happens |
+| --- | --- |
+| One card per question | Open questions from the same employee with the same title, details, questions and choices (case, spacing, punctuation and generated ids aside) are one card on "Needs you", Work and Team: the newest copy, which is the one answered. It shows when the question was first asked and "asked N times". Older copies get no answer, so no run starts. |
+| Remind | The visible app asks the server to claim due questions as one batch. At 3, 6 and 9 hours the account can claim the current stage once. One notice links to Home with **Review**. A claim alone cannot prove the owner saw it. |
+| Scrap | 12 hours after it was first asked, an unanswered question leaves "Needs you". Its card stays in its chat. Nothing is sent to the employee. |
+| Settled | When the owner answers or dismisses a question, on Home or in its chat, the server records it on the account: copies asked before then no longer wait, on every device. The same question asked later is a new ask. |
+
+The first webhook or catalog read records discovery separately. Native items give the turn ID.
+The completed turn time bounds the latest possible ask. The server uses the earlier of this bound
+and discovery. Open legacy rows gain this evidence once, keeping settlements and reminder counts.
+Missing times leave the question visible without reminders. Native approvals have their own lifecycle.
+A settled webhook advances the saved history cursor under the employee lock. An overlapping reader
+retries if that cursor changed. Archive and deletion are rechecked before admission.
+Late outputs close matching calls. Only completed calls advance the checkpoint.
+Records of questions no longer open are kept two days for the views and removed after a week. Deleting a
+conversation removes its records, except a question's record that settled it or claimed a reminder: until it expires
+it keeps the question's other copies from coming back or being reminded twice. A question
+the employee rewords is a different question; telling rewordings apart would need a model. Shared waits use the same
+per-question settlement cutoff as the owner cards: older copies stop waiting, but genuinely new asks remain eligible.
+
+A staff member chooses the original message under **Reply to**. A new message leaves other
+requests open. One reply per original is admitted with the chat insert and queue receipt in one
+transaction. Older clients can still send a new message. The general manager sees each pending
+request separately. A repeat of the same normalized text is held within 12 hours while it is open.
+The directory excludes removed memberships and accounts explicitly marked `aicafe_test=true`
+in administrator-controlled Supabase Auth app metadata. An unmarked test account cannot be
+distinguished from a staff account by guessing from its name or email.
+
+### Nothing has changed: one shared state for the whole team
+
+The goal is that no employee spends a run asking or chasing what is already waiting on a person. On 14 Dec, one milk
+problem only a person could settle produced 25 owner questions in new words from Luna, Maya and Olivia, 62 colleague
+"any update?" messages and about 50 runs between 3 a.m. and 7:17 a.m., with nothing new in any of them. The same check
+that holds a staff text holds all of it, from one shared record of what the team is waiting on (`peopleWaits`: the
+owner's open questions on the account, the staff texts with no reply, and when a person last answered anything):
+
+| What an employee does | While nothing has changed |
+| --- | --- |
+| Asks the owner (`prompt_user`) outside the owner's own chat | Held when the same employee already waits on the same normalized question asked within 12 hours, and it still awaits an answer. Different questions, even from the same employee, remain visible. A paraphrase cannot reliably be classified as a duplicate without additional reasoning; working context names what the team is waiting on so employees can avoid reasking in new words. The held question is recorded but never shown or reminded, and nothing is sent back for it, so no model runs; the open question's answer reaches the employee who asked it. A matching settlement permits a new ask. A question in the owner's own chat is never held. |
+| Messages a colleague (`message_coworker`) | When both of them wait on a person (a visible owner question, or, for the general manager, a staff text; a held duplicate is not an independent wait), each may write the other once; a further chase is held while both wait, even with `newInformation`. A verified direct reply follows its original message ID. A colleague who is not waiting on anyone can still pass on real work. |
+| Schedules its own follow-up (`manage_routine`) | A timer only to check for the answer (`purpose: reply_check`) is answered `not_scheduled`, because the answer resumes it on its own; its working context says so. Independent work with a real deadline (`scheduled_work`) is still scheduled: the application does not second-guess it. |
+| Starts a new session | Its working context lists what the team is waiting on from the owner and staff (the general manager alone sees staff texts' words), read from the account in one query, so it neither asks nor chases them. This replaces the earlier scan of up to 40 recent sessions through OpenAI. |
+
+The app, not an employee, then follows up: the owner's in-app reminders above, every 3 hours for 12 hours.
+
+A held question is not shown as waiting in its own thread either, and an answer to it is refused, since that answer
+would start the run the hold avoids. A question in the owner's own chat is part of a live conversation, not something
+the team waits on: it never holds another question and never counts as a wait. A question whose conversation the owner
+archives is recorded as settled, so it stops holding the team's next question.
 
 Nothing else closes it. The employee finishing its reply, the turn ending, the owner closing the chat or app,
 a colleague's message and a scheduled wake-up all leave it open. This is how Grok and other assistants behave:
@@ -134,4 +191,74 @@ reconnects Google to grant sending, Connections says "reconnect to send email" a
 
 An in-app owner answer arrives through the original tool result. Staff replies use the existing colleague delivery queue. The general manager can see outstanding staff requests in the same working context as owner questions. Another employee cannot read the manager’s private staff texts through their own profile.
 
-For a one-time employee follow-up, an explicit `reply_check` returns `not_scheduled` before creating an automation. Scheduling an independent action, a real deadline or an escalation remains available. An identical active employee follow-up in the same session returns `already_scheduled`. An earlier client that omits purpose keeps its existing scheduling semantics. No text classifier guesses intent. Already scheduled timers require separate inspection. No owner routine is paused or rewritten by this check.
+For a one-time employee follow-up, an explicit `reply_check` returns `not_scheduled` before creating an automation. Scheduling an independent action, a real deadline or an escalation remains available. An identical active employee follow-up in the same session returns `already_scheduled`. For an earlier client omitting purpose, a pending human request makes a new timer ambiguous. The resolver returns `not_scheduled` with a reason. An existing receipt stays recoverable and an explicitly independent deadline remains eligible. No text classifier guesses intent. Already scheduled timers require separate inspection. No owner routine is paused or rewritten by this check.
+
+## Workforce reliability investigation for #146 · 2026-12-16
+
+Reproduced on the `3da9333` tree (initial branch `0ecd5d2`). The [original report](https://github.com/killbill2792/aicafe-next/pull/142),
+[measurements](https://github.com/killbill2792/aicafe-next/pull/142#issuecomment-7754833526) and
+[corrections](https://github.com/killbill2792/aicafe-next/pull/142#issuecomment-7755275262)
+describe an earlier deployment. #119 introduced contact holds. #124 and #132 inform the native lifecycle.
+#141 and #143 moved owner follow-up onto the account. #144 shared the wait. #145 added evidence checks.
+The distinction in #65, #23 and #66 still matters. Recovery cannot manufacture a human decision.
+
+| Observation | Reproduction and change | What could disprove it |
+| --- | --- | --- |
+| Two terminal sessions and five paused recurring targets were reported separately from five past one-time jobs. | A current revision stayed cached after failure. The failed webhook skipped renewal. Both now use the same predecessor receipt and idle successor. Recheck healthy metadata after ten minutes. Move the existing schedules. Only a verified native failure pause on a recurring target qualifies for automatic resume. Skip expired occurrences, retain custom instructions and avoid all replay inputs. | An idle session with a failed turn, an intentional pause or spending limit needs a different response. Reconcile existing inputs and destination effects before any manual retry. The change does not diagnose why the provider originally failed. |
+| The scoped read-only database check found 25 open records sharing a timestamp, each with two claims. | The record used discovery time. The server accepted an immediate claim. Importing 25 delayed calls now reads their shared completed turn once, with zero new model inputs. Two transactions against 25 due questions returned 25 and 0. Desktop and mobile Chromium each displayed one summary in a separate presentation fixture. | A missing or still-running turn leaves age unknown. The old native turn times and whether the owner actually saw a notice cannot be established from database rows. |
+| An unrelated settlement released a duplicate. Last-text routing could cancel another task. | Match owner identity and normalized content, original staff message or colleague reply ID. Use the existing owner lock, staff admission transaction and queue. Two concurrent identical staff asks produced one chat insertion. Retrying each linked answer produced one manager input per request and zero additional sender turns. | A paraphrase or changed text can be genuinely new. No text heuristic can prove a business fact changed. An unresolved approval is never answered by this logic. |
+
+### Sources and boundaries
+
+Checked [OpenAI errors](https://developers.openai.com/api/docs/guides/agents-api/errors),
+[automations](https://developers.openai.com/api/docs/guides/agents-api/sessions/automations),
+[events](https://developers.openai.com/api/docs/guides/agents-api/sessions/events) and the
+[SDK release history](https://github.com/openai/openai-node/blob/master/CHANGELOG.md) through 7.75.0.
+The installed OpenAI SDK 7.71.0 exposes `target_session_failed`, invocation delivery status and
+turn completion. Queued delivery can still target the predecessor. The receipt for an accepted input
+and a verified effect in its owning service answer different questions. No SDK upgrade is required.
+
+[Claude’s human approval example](https://github.com/anthropics/claude-cookbooks/blob/main/managed_agents/CMA_gate_human_in_the_loop.ipynb)
+binds approval to an action. [Grok Bot initiative](https://docs.grok.com/grok-bot/initiative) and
+[routines](https://docs.grok.com/grok-bot/skills-routines-and-automations) distinguish ongoing initiative
+from scheduled work. [Slack event retries](https://docs.slack.dev/apis/events-api/) show why repeated delivery
+needs a stable identity. These comparisons confer no permissions or execution guarantees on this café.
+[PostgreSQL 17 transaction locks](https://www.postgresql.org/docs/17/explicit-locking.html) and
+[Supabase row security](https://supabase.com/docs/guides/database/postgres/row-level-security)
+keep existing receipt ownership. Checked the [17.11 release advisory](https://supabase.com/changelog/postgres-15-19-17-11-breaking-changes)
+and used PostgreSQL 17.11, pinned PGMQ, Supabase JS 2.119.2, Assistant UI React 0.15.38 and Node 26.14.0 locally.
+[Apple accessibility guidance](https://developer.apple.com/design/human-interface-guidelines/accessibility)
+informed the labeled reply control and persistent decision cards.
+
+### Acceptance still open
+
+Apply `20261220000000_workforce_replies.sql` before releasing this app. It preserves the previously
+visible wait for each existing staff chat. Check administrator test designations before enabling outreach.
+The read-only baseline found five assignments and no current staff memberships. Earlier staff traffic
+cannot prove live staff performance. No production mutation, outbound contact or paid inference was used.
+The local calendar check observed a single active native `0 9 * * *` in America/Los_Angeles and simulated
+a delivery and repeated idle event. Only native scheduling and the destination can prove the next real
+outcome. Use the [trace runbook](native-openai-trace-audit.md) under the existing authorized preview,
+compare equivalent weekdays and assignments for seven days and count each scheduled occurrence,
+accepted input, completed action, duplicate effect, visible notice, sender and recipient turn separately.
+Count unknown outcomes separately and keep them open. No savings estimate is supported.
+Recheck the meeting handoff in #121 when integrated. #147 owns chat delivery and #148 owns knowledge evidence.
+
+### Independent review on 6e234b9
+
+All three findings reproduced locally. A lost resume response followed by owner activation created session 14
+instead of rejoining 13. The activation path now checks the same predecessor receipt first. Answering a
+matching copy in chat left the old background row able to suppress a new question. Hold admission now
+checks settlements for the same owner, employee and question. An early claim returning zero prevented
+a later notification. Chromium now exercises a refusal followed by a successful claim one minute later.
+The portable outcome checks run on every platform. The deterministic job additionally verifies the named
+PostgreSQL cases from the same test report. Missing database evidence fails that job.
+
+### Independent review on 86c1414
+
+The next native occurrence arrived after a lost resume acknowledgement and before owner activation
+in the fixture. A pending routine action could not settle until the successor became current, while
+the retry required idle. Check the dispatched receipt, requester, employee, session ID and predecessor
+before binding a running or action-required successor. The original routine action then receives one
+result. A separate regression retained 25 cards after a matching answer when only 24 should remain.
+Discovery bounds matching settlements even if the native date is missing. It never starts a reminder clock.

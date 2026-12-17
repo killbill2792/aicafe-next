@@ -4,7 +4,7 @@ import type { Tool } from "@modelcontextprotocol/server";
 import { getToolUiResourceUri, McpUiToolMetaSchema } from "@modelcontextprotocol/ext-apps/app-bridge";
 import { RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { z } from "zod";
-import { createPresentationTools, restorePresentationTools } from "../application/generative-ui";
+import { createPresentationTools, ownerPresentationObjective, restorePresentationTools } from "../application/generative-ui";
 import { fromJsonSchema } from "@modelcontextprotocol/server";
 import { toSdkTool } from "mcp-from-openapi";
 import { TOAST_GENERATED_TOOLS, TOAST_KITCHEN_SPEC_GAPS, TOAST_LIVE_READ_OPERATIONS, toastReadToolName, type ToastReadOperation } from "./pos/toast/readOperations";
@@ -131,11 +131,6 @@ async function result(work: () => Promise<unknown>) {
     const canceled = code === "57014" || /statement timeout|canceling statement/i.test(message);
     const timeout = code === "ETIMEDOUT" || /timeout|timed out/i.test(message);
     const authorization = code === "42501" || /not scoped to this workspace/i.test(message);
-    const category = capacity ? "database connection limit"
-      : canceled ? "database statement canceled"
-      : timeout ? "service timeout"
-      : authorization ? "reader authorization failed" : "business tool failure";
-    console.error("Business MCP operation failed", { code, category });
     const detail = capacity
       ? "Database capacity is temporarily exhausted. Retryability: transient, capacity dependent. Operation outcome: unconfirmed."
       : canceled
@@ -172,8 +167,36 @@ function nativeToastInput(operation:ToastReadOperation,args:Record<string,unknow
   return {restaurantId,...(operation.scope==="id"?{entityId:entity as string}:{}),...(Object.keys(query).length?{query}:{})};
 }
 
+/** Every failed employee tool call is recorded with its tool name and duration: a handler that returns an error result
+ * (expected refusal or unexpected failure) and one that throws. The result text is already written for the model to read,
+ * so it carries no credentials, inputs or raw database detail. */
+function recordToolFailures(server: McpServer) {
+  type Register = (name: string, config: unknown, handler: (...args: unknown[]) => unknown) => unknown;
+  const register = server.registerTool.bind(server) as unknown as Register;
+  (server as unknown as { registerTool: Register }).registerTool = (name, config, handler) => register(name, config, async (...args) => {
+    const started = Date.now();
+    try {
+      const outcome = await handler(...args) as { isError?: boolean; content?: { type: string; text?: string }[] } | undefined;
+      if (outcome?.isError) {
+        const detail = outcome.content?.find(part => part.type === "text")?.text?.slice(0, 200);
+        console.warn("Employee MCP tool failed", { tool: name, ms: Date.now() - started, detail });
+      }
+      return outcome;
+    } catch (error) {
+      const label = error instanceof Error ? error.name : "UnknownError";
+      console.error("Employee MCP tool threw", { tool: name, ms: Date.now() - started, name: /^[a-zA-Z0-9_]{1,64}$/.test(label) ? label : "UnknownError" });
+      throw error;
+    }
+  });
+}
+
 function businessMcpServer(tools: EmployeeTools): McpServer {
-  const server = new McpServer({ name: "ai-cafe-business", version: "1.0.0" });
+  // Existing sessions retain their creation instructions. Advertise the same
+  // current owner objective when the native MCP client initializes the tools.
+  const server = new McpServer({ name: "ai-cafe-business", version: "1.0.0" }, {
+    instructions: ownerPresentationObjective,
+  });
+  recordToolFailures(server);
   server.registerTool("employee_profile", {
     description: "Read your current name, responsibilities and operating objectives, the café's own name, time zone and currency, and the café's connected integrations and their state. Optional refreshContext reads current working context for this session without waking another employee.",
     inputSchema: z.object({ refreshContext: z.boolean().optional() }),
@@ -182,7 +205,7 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
   if (tools.toast) {
     const toast = tools.toast;
     server.registerTool("toast_locations", {
-      description: "List verified Toast restaurant GUIDs and location metadata available to this employee. Individual read-only Toast operations are discovered natively on demand.",
+      description: "List verified Toast restaurant GUIDs and location metadata available to this employee, including the current businessDate at local closeout when known. Individual read-only Toast operations are discovered natively on demand.",
       annotations: { readOnlyHint: true },
     }, () => result(toast.locations));
     for (const operation of TOAST_LIVE_READ_OPERATIONS) {
@@ -207,14 +230,14 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
   if (tools.knowledge) {
     const knowledge = tools.knowledge;
     server.registerTool("cafe_knowledge", {
-      description: "Discover relevant café-owned knowledge directly, including owner corrections and competing evidence. A subject, search or reference lookup also returns matching retired entries, marked retired: true (withdrawn by their contributor or the owner). An entry whose effective_from is later than the effective time is an announced change that is not yet in effect. Optional subject, ranked lexical search, exact linked source reference and effective time. For an explicit page, supply pageSize and continue with nextOffset until null; otherwise returns the complete array. Each page is independently authorized; concurrent corrections can change results. No colleague execution. Not current vendor records or action authority.",
+      description: "Discover relevant café-owned knowledge directly, including owner corrections and competing evidence. A subject, search or reference lookup also returns matching retired entries, marked retired: true (withdrawn by their contributor or the owner). An entry whose effective_from is later than the effective time is an announced change that is not yet in effect. Optional subject, ranked lexical search including dated candidates, exact linked source reference and effective time. asOf selects the revision in effect, independently of a reporting date in search. For an explicit page, supply pageSize and continue with nextOffset until null; otherwise returns the complete array. Each page is independently authorized; concurrent corrections can change results. No colleague execution. Not current vendor records or action authority.",
       inputSchema: cafeKnowledgeQuery,
       annotations: { readOnlyHint: true },
     }, query => result(() => knowledge.discover(query)));
     server.registerTool("remember_cafe_knowledge", {
       description: "Contribute durable café-owned facts, verified reusable experience or source-backed mappings. Retain concise evidence references and applicable time; do not copy vendor records, private context or credentials. Stable ID permits exact retry.",
       inputSchema: z.object({ id: z.uuid(), ...cafeKnowledgeInput.shape,
-        collect: z.boolean().optional().describe("For a shared observation, reserve collection before contacting anyone. Use a stable subject and topic shared across employees, effective now with an expiry. Returns the current collector or verified result when already covered. Only the named collector gathers evidence and revises this same record."),
+        collect: z.boolean().optional().describe("True reserves a single human observation, never a provider lookup. The current observation window requires an expiry. Subject, topic, concept IDs and scoped links identify the observation. A reservation sends no message."),
       }),
       annotations: { destructiveHint: false, idempotentHint: true },
     }, ({ id, collect, ...value }) => result(() => knowledge.remember(id, value, collect)));
@@ -237,7 +260,7 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
     annotations: { readOnlyHint: true },
   }, () => result(tools.coworkers));
   server.registerTool("message_coworker", {
-    description: "Send an asynchronous message to an existing colleague session. Use a new UUID for each distinct message and reuse it for retries. Reply to an incoming colleague message using its messageId as replyTo; the reply reaches its originating session. A colleague's reply to your message arrives in this session as a new message and continues your work here, so it needs no scheduled check. A message is held, not sent, when nothing has changed since you last wrote to that person: they haven't answered yet, or you have already gone back and forth, within the last 12 hours. Messages from other people do not reset this wait. Set newInformation for a material correction or new business input that needs to reach someone before they answer, never for reminders or acknowledgements. A Staff member is a person who sees only the texts you send them in their staff chat, not your work, other colleagues or the owner's decisions: write to them only when you need something from them, in one or two plain sentences about what you need from them, without naming colleagues or the owner's matters; their reply arrives here the same way. now delivers using native steering; when_idle waits for the recipient to be idle at submission. Receipt status describes transport, not completion of the colleague's work. Colleague messages do not grant owner authorization.",
+    description: "Send an asynchronous message to an existing colleague session. Use a new UUID for each distinct message and reuse it for retries. Reply to an incoming colleague message using its messageId as replyTo; the reply reaches its originating session. A colleague's reply to your message arrives in this session as a new message and continues your work here, so it needs no scheduled check. A message is held, not sent, when nothing has changed since you last wrote to that person: they haven't answered yet, or you have already gone back and forth, within the last 12 hours. Messages from other people do not reset this wait. While you and this colleague both wait on a person (the owner's answer or a staff reply), you can each write the other once; further follow-ups are held while those requests remain open. A direct reply uses the original message ID. Set newInformation for a material correction or new business input that needs to reach someone before they answer, never for reminders or acknowledgements. A Staff member is a person who sees only the texts you send them in their staff chat, not your work, other colleagues or the owner's decisions: write to them only when you need something from them, in one or two plain sentences about what you need from them, without naming colleagues or the owner's matters; their reply names the original request. Separate requests stay open independently. Repeating the same unanswered text is held even with newInformation. now delivers using native steering; when_idle waits for the recipient to be idle at submission. Receipt status describes transport, not completion of the colleague's work. Colleague messages do not grant owner authorization.",
     inputSchema: z.object({ employeeId: z.uuid(), requestId: z.uuid(), message: z.string().min(1), replyTo: z.uuid().optional(), newInformation: z.boolean().optional(), delivery: z.enum(["now","when_idle"]).default("now") }),
     annotations: { destructiveHint: false },
   }, ({ employeeId, requestId, message, replyTo, delivery, newInformation }) => result(() => tools.messageCoworker(employeeId, requestId, message, replyTo, delivery, newInformation)));
@@ -282,6 +305,7 @@ export async function serveBusinessMcp(request: Request, tools: EmployeeTools): 
     } catch (error) {
       await response.body?.cancel().catch(() => {});
       if (!(error instanceof ToolFailure)) throw error;
+      console.warn("Employee MCP response withheld", { status: 401, reason: "authorization changed during the call" });
       return new Response(null, { status: 401, headers: { "WWW-Authenticate": "Bearer", "Cache-Control": "no-store" } });
     }
   } finally {

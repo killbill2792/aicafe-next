@@ -21,9 +21,16 @@ it("updates the existing session's Google MCP and vault references without repla
   });
   const agents = new ManagedAgents(api, "configured-model", "https://cafe.test/api/employee-mcp");
   type Session = Parameters<ManagedAgents["updateExternalMcp"]>[0];
-  expect(await agents.updateExternalMcp({ ...native, status: "in_progress" } as unknown as Session, "google-vault", tools, googleEndpoints, "signed-binding", "x-test-binding")).toBe(false);
+  const verified: Session[] = [];
+  const observe = (session: Session) => { verified.push(session); };
+  expect(await agents.updateExternalMcp({ ...native, status: "in_progress" } as unknown as Session, "google-vault", tools, googleEndpoints, "signed-binding", "x-test-binding", observe)).toBe(false);
+  expect(verified).toHaveLength(0);
   expect(calls).toHaveLength(0);
-  expect(await agents.updateExternalMcp(native as unknown as Session, "google-vault", tools, googleEndpoints, "signed-binding", "x-test-binding")).toBe(true);
+  expect(await agents.updateExternalMcp(native as unknown as Session, "google-vault", tools, googleEndpoints, "signed-binding", "x-test-binding", observe)).toBe(true);
+  expect(verified[0].id).toBe(native.id);
+  expect(await agents.updateExternalMcp(verified[0],"google-vault",tools,googleEndpoints,"signed-binding","x-test-binding",observe)).toBe(true);
+  expect(verified[1]).toBe(verified[0]);
+  expect(calls).toHaveLength(1);
   expect(calls[0].vault_ids).toEqual(["business-vault", "google-vault"]);
   expect(calls[0].agent.tools).toHaveLength(8);
   expect(calls[0].agent.tools[0].transport.headers["x-test-binding"]).toBe("signed-binding");

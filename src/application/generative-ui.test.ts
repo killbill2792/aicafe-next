@@ -27,7 +27,7 @@ it("uses unmodified upstream format guidance with on-demand catalog loading",asy
   const onDemand=await buildWidgetInstructions(tools,{preload:{modules:[]}});
   const preloaded=await buildWidgetInstructions(tools,{preload:{modules:["spec"]}});
   const guidance=await tools.read_me.execute({modules:["spec"]});
-  expect(await presentationInstructions()).toBe([ownerPresentationObjective,onDemand].join("\n\n"));
+  expect(await presentationInstructions()).toBe([onDemand,ownerPresentationObjective].join("\n\n"));
   // The guidance stays discoverable, not in every session's initial prompt.
   expect(preloaded).toContain(guidance);
   expect(onDemand).not.toContain(guidance);

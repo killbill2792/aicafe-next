@@ -1,0 +1,9 @@
+{
+  "source": "https://github.com/killbill2792/aicafe-next/pull/142#issuecomment-7755275262",
+  "schedule": {"pr":124, "kind":"coverage", "total":12, "matched":0},
+  "ordinary": {"pr":133, "kind":"reuse", "control":false, "found":0, "reads":5},
+  "exact": {"pr":133, "kind":"reuse", "control":true, "found":1, "reads":0},
+  "reminder": {"pr":143, "kind":"reminder", "claims":25, "expiredClaims":25, "turns":0},
+  "health": {"pr":144, "kind":"schedule", "failedTargets":5, "active":7},
+  "staff": {"pr":144, "kind":"staff", "genuine":0, "resumed":0}
+}

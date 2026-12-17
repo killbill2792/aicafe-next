@@ -4,7 +4,7 @@ import { TextMessagePartProvider, defineToolkit, unstable_interactableTool, useA
 import { Component, useEffect, useState, type ReactNode } from "react";
 import { Chart } from "diagrammatic/spec";
 import { CalendarClock, CheckIcon, ChevronDownIcon, Mail, MinusIcon, Monitor, XIcon } from "lucide-react";
-import { CoworkerCard } from "./assistant-ui/elements/coworker-card";
+import { CoworkerCard, CoworkerExchange, type CoworkerReceipt } from "./assistant-ui/elements/coworker-card";
 import { ApprovalCard } from "./assistant-ui/elements/approval-card";
 import { MarkdownText } from "./assistant-ui/elements/markdown-text";
 import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
@@ -265,22 +265,18 @@ const chartEntry = {
 function CoworkerMessageReceipt(props:PresentProps) {
   const {args,artifact,status,approval}=props;
   const receipt=artifact&&typeof artifact==="object"&&"colleague" in artifact
-    ? artifact.colleague as {senderName:string;recipientName:string;message:string;status:string;replyTo?:string} : undefined;
+    ? artifact.colleague as CoworkerReceipt : undefined;
   // A named toolkit renderer takes precedence over Assistant UI's fallback.
   // Never replace its native approval controls with a delivery receipt.
   const waiting=status.type==="requires-action" || (!!approval && approval.approved===undefined && approval.resolution===undefined);
   // While it waits on the owner it is the owner's card, with the message to be sent; a failed call stays a step.
   if (waiting) return <OwnerApproval {...props}>{typeof args.message==="string"&&<p className="whitespace-pre-wrap wrap-break-word">{args.message}</p>}</OwnerApproval>;
   if (!receipt && (props.isError || status.type==="incomplete")) return <ToolFallback {...props}/>;
-  const labels:Record<string,string>={queued:"Queued · not sent",submitted:"Submitted · delivery not confirmed",delivered:"Delivered",rejected:"Not delivered",uncertain:"Delivery unconfirmed",replied:"Reply received"};
-  const message = receipt?.message ?? args.message;
-  const state = receipt ? labels[receipt.status] ?? "Delivery unconfirmed"
-    : status.type === "running" ? "Sending…" : "Delivery unconfirmed";
+  const state = status.type === "running" ? "Sending…" : "Delivery unconfirmed";
   return <>{approval && <OwnerApproval {...props}/>}
-    {typeof message === "string" ? <CoworkerCard
-      title={receipt ? receipt.senderName + " to " + receipt.recipientName : "Message to a colleague"}
-      status={state + (receipt?.replyTo ? " · Reply" : "")}
-    >{message}</CoworkerCard> : <span role="status">{state}</span>}
+    {receipt ? <CoworkerExchange receipt={receipt}/> : typeof args.message === "string"
+      ? <CoworkerCard title="Message to a colleague" status={state}>{args.message}</CoworkerCard>
+      : <span role="status">{state}</span>}
   </>;
 }
 

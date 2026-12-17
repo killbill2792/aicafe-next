@@ -101,10 +101,11 @@ export const ThreadListItems: FC<
       className={cn("flex flex-col gap-0.5 empty:hidden", className)}
       {...props}
     >
-      <AuiIf condition={(s) => s.threads.isLoading}>
+      {/* Keep the current rows and their open menus mounted through a background reload. */}
+      <AuiIf condition={(s) => s.threads.isLoading && s.threads.threadIds.length === 0}>
         <ThreadListSkeleton />
       </AuiIf>
-      <AuiIf condition={(s) => !s.threads.isLoading}>
+      <AuiIf condition={(s) => !s.threads.isLoading || s.threads.threadIds.length > 0}>
         <ThreadListItemGroups searchQuery={searchQuery} Item={Item} persistedOnly={persistedOnly} />
       </AuiIf>
     </div>
@@ -321,7 +322,7 @@ const ThreadListSkeleton: FC = () => {
   );
 };
 
-export const ThreadListItem: FC<{ leading?:ReactNode; titleContent?:ReactNode; trailing?:ReactNode; canManage?:boolean; active?:boolean; actionLabel?:string; onDelete?:()=>void }> = ({leading,titleContent,trailing,canManage=true,active,actionLabel,onDelete}) => {
+export const ThreadListItem: FC<{ leading?:ReactNode; titleContent?:ReactNode; trailing?:ReactNode; canManage?:boolean; active?:boolean; actionLabel?:string; onDelete?:()=>void; onSelectStart?:()=>void }> = ({leading,titleContent,trailing,canManage=true,active,actionLabel,onDelete,onSelectStart}) => {
   const isRunning = useAuiState((s) => s.threadListItem.isRunning);
   const [isRenaming, setIsRenaming] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -348,6 +349,7 @@ export const ThreadListItem: FC<{ leading?:ReactNode; titleContent?:ReactNode; t
       ) : (
         <ThreadListItemPrimitive.Trigger
           ref={triggerRef}
+          onClickCapture={onSelectStart}
           data-slot="aui_thread-list-item-trigger"
           aria-current={active?"page":undefined}
           className="conv-item focus-visible:ring-ring/50 flex h-full min-w-0 flex-1 items-center rounded-md px-2.5 text-start text-sm outline-none group-hover:pe-9 group-has-focus-visible:pe-9 group-has-data-[state=open]:pe-9 group-data-active:pe-9 focus-visible:ring-1"

@@ -387,6 +387,41 @@
       "reason": "Test-only recorded lifecycle/evaluator driver or constructed evidence assertion loaded only by cognitive-learning acceptance; no product execution."
     },
     {
+      "path": "dev/verification/outcomes.test.cjs",
+      "role": "development",
+      "reason": "Development evidence and release checks only. Never imported by the product runtime."
+    },
+    {
+      "path": "dev/verification/outcomes.cjs",
+      "role": "development",
+      "reason": "Development evidence and release checks only. Never imported by the product runtime."
+    },
+    {
+      "path": "dev/verification/outcome-review.cjs",
+      "role": "development",
+      "reason": "Development evidence and release checks only. Never imported by the product runtime."
+    },
+    {
+      "path": "dev/verification/outcome-production.cjs",
+      "role": "development",
+      "reason": "Development evidence and release checks only. Never imported by the product runtime."
+    },
+    {
+      "path": "dev/verification/outcome-history.json",
+      "role": "development",
+      "reason": "Development evidence and release checks only. Never imported by the product runtime."
+    },
+    {
+      "path": "dev/verification/outcome.json",
+      "role": "development",
+      "reason": "Development evidence and release checks only. Never imported by the product runtime."
+    },
+    {
+      "path": ".github/workflows/production-outcomes.yml",
+      "role": "development",
+      "reason": "Development evidence and release checks only. Never imported by the product runtime."
+    },
+    {
       "path": "dev/verification/meeting-stop.mp3",
       "role": "test",
       "reason": "Synthetic FFmpeg flite utterance used exclusively as microphone input by the owner Playwright journey."

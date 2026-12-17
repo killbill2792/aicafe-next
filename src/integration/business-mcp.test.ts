@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { connectLiveToast, serveBusinessMcp, discoverMcpApps, nativeMcpAppResponse, ToolFailure, type EmployeeTools, type ToastLiveInput } from "./business-mcp";
 import { encryptToken } from "./pos/security/tokenCrypto";
 import { TOAST_LIVE_READ_OPERATIONS, toastReadToolName } from "./pos/toast/readOperations";
-import { createPresentationTools } from "../application/generative-ui";
+import { createPresentationTools, ownerPresentationObjective } from "../application/generative-ui";
 import type { AgentSessionItem, ManagedAgents } from "../ai/managed-agents";
 import { Workforce } from "../application/workforce";
 import type { WorkforceStore } from "../business/workforce-store";
@@ -49,6 +49,7 @@ describe("business MCP over the official HTTP transport", () => {
     });
     try {
       await client.connect(transport);
+      expect(client.getInstructions()).toBe(ownerPresentationObjective);
       const { tools: listed } = await client.listTools();
       expect(listed.map(({ name }) => name)).toEqual(expect.arrayContaining([
         "employee_profile", "message_coworker", "render_spec",
@@ -98,8 +99,12 @@ describe("business MCP over the official HTTP transport", () => {
       expect(await client.callTool({ name: "employee_profile" })).toMatchObject({
         content: [{ type: "text", text: expect.stringContaining("Luna") }],
       });
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
       profileFailure = "unavailable";
       expect(await client.callTool({ name: "employee_profile" })).toMatchObject({ isError: true });
+      // Expected refusals are kept too, under the tool's own name, with the text the model was given.
+      expect(warn).toHaveBeenCalledWith("Employee MCP tool failed",
+        expect.objectContaining({ tool: "employee_profile", ms: expect.any(Number), detail: "The employee profile is unavailable." }));
       for (const [kind, expected, code] of [["capacity", "capacity is temporarily exhausted", "53300"], ["timeout", "service timed out", "ETIMEDOUT"], ["canceled", "statement was canceled", "57014"]]) {
         profileFailure = kind;
         const failure = await client.callTool({ name: "employee_profile" });
@@ -108,6 +113,10 @@ describe("business MCP over the official HTTP transport", () => {
         expect(JSON.stringify(failure)).toContain("Retryability:");
         expect(JSON.stringify(failure)).not.toMatch(/secret-role|private-host|continue independent work|Do not repeat|before retrying/i);
       }
+      // Every failure category is recorded, and the log carries no credentials, role or host detail.
+      expect(warn.mock.calls.filter(([message]) => message === "Employee MCP tool failed")).toHaveLength(4);
+      expect(JSON.stringify(warn.mock.calls)).not.toMatch(/secret-role|private-host/);
+      warn.mockRestore();
       // One card path: Generative Frame spec mode over the same vocabulary. The duplicate `present` tool is retired.
       expect(listed.map(({ name }) => name)).not.toContain("present");
       // Exercise the real MCP transport, not a scripted browser-only widget event.
@@ -201,7 +210,7 @@ it("discovers and reads a café's live Toast resources through grant, token reco
     state:"connected",configuration_version:1,scopes_available:{orders:true,availability:false,ordering:false},
   };
   const locations=[
-    {business_id:alder,restaurant_guid:restaurantId,verified_at:"2026-12-01T00:00:00Z"},
+    {business_id:alder,restaurant_guid:restaurantId,toast_time_zone:"America/Los_Angeles",closeout_hour:4,verified_at:"2026-12-01T00:00:00Z"},
     {business_id:birch,restaurant_guid:birchLocation,verified_at:"2026-12-01T00:00:00Z"},
   ];
   const providerRequests:string[]=[];
@@ -231,7 +240,7 @@ it("discovers and reads a café's live Toast resources through grant, token reco
           guid:"bulk-"+page+"-"+index,entityType:"Order",businessDate:20261201,
           checks:[{
             guid:"check-"+page+"-"+index,
-            selections:[{guid:"selection-"+page+"-"+index,quantity:1,amount:12.5}],
+            selections:[{guid:"selection-"+page+"-"+index,quantity:index===99?3:1,amount:12.5}],
             payments:[{guid:"payment-"+page+"-"+index,amount:12.5,clientSecret:"must-not-leave-connector"}],
           }],
           note:"x".repeat(1050),clientSecret:"must-not-leave-connector",
@@ -333,6 +342,13 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   const orderOperation="orders/v2/orders/{guid}";
   const order={restaurantId,entityId};
   const path="/orders/v2/orders/"+entityId;
+  vi.useFakeTimers({toFake:["Date"]});
+  try {
+    vi.setSystemTime(new Date("2026-12-02T11:59:59Z"));
+    expect(await callToast(alderTools,"locations")).toMatchObject({locations:[{businessDate:"20261201"}]});
+    vi.setSystemTime(new Date("2026-12-02T12:00:00Z"));
+    expect(await callToast(alderTools,"locations")).toMatchObject({locations:[{businessDate:"20261202"}]});
+  } finally { vi.useRealTimers(); }
   const discovery=await callToast(alderTools,"locations");
   expect(discovery).toMatchObject({locations:[{restaurant_guid:restaurantId}],source:"Live Toast API"});
   expect(await callToast(birchTools,"locations")).toMatchObject({locations:[],source:"Live Toast API"});
@@ -399,6 +415,14 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   };
   expect(bulkSecond.payload).toHaveLength(100);
   expect(bulkSecond).toMatchObject({nextPageQuery:null,nextPageToken:null,hasMore:false});
+  // Independent consumer of both complete MCP payloads, including the high
+  // quantity on the final row. Distinct orders and units must not coincide.
+  const orders=[...bulkFirst.payload,...bulkSecond.payload] as Array<{
+    guid:string; checks:Array<{selections:Array<{quantity:number}>}>;
+  }>;
+  expect(new Set(orders.map(o=>o.guid)).size).toBe(200);
+  expect(orders.flatMap(o=>o.checks).flatMap(c=>c.selections).reduce((sum,s)=>sum+s.quantity,0)).toBe(204);
+  expect(providerRequestUrls.filter(url=>url.startsWith("/orders/v2/ordersBulk?"))).toHaveLength(2);
   const bulkSecondText=bulkSecondWire.content[0].text;
   expect(Buffer.byteLength(bulkSecondText)).toBeGreaterThan(116_000);
   expect(bulkSecondText).toBe(JSON.stringify(bulkSecond));

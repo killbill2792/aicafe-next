@@ -6,6 +6,19 @@ export type WorkforceConnection = PoolClient;
 /** Persisted UI interaction receipt; storage owns this shape, not the conversation runtime. */
 export type WidgetInteraction = { type:"action"; occurredAt:number; payload:Record<string,unknown> };
 export type WidgetSnapshot = { toolCallId:string; interaction:WidgetInteraction };
+export type OwnerQuestionRecord = { conversationId: string; callId: string; key: string; askedAt: number; ageUnknown?: boolean; settledAt?: number; reminders: number;
+  /** Asked while the team was already waiting on the owner's answer to another question, with nothing from the owner
+   * since: never shown or reminded, and no answer reaches it. */
+  held?: boolean };
+/** An owner question as asked, read from the session's own pending function call. */
+export type AskedOwnerQuestion = { employeeId: string; sessionId: string; callId: string; key: string; title: string; ownerPresent: boolean; originAt?: number | null };
+/** What the team is waiting on from people, and when a person last said anything: the shared "has anything changed?" state. */
+export type PeopleWaits = {
+  questions: { employeeId: string; callId: string; askedAt: number; title: string; held: boolean }[];
+  staff: { staffUserId: string; at: number; body: string }[];
+  /** The latest owner answer or dismissal, or staff reply, in milliseconds; 0 when none. */
+  lastInput: number;
+};
 export type Owner = { userId: string; businessId: string };
 export type ColleagueReceipt = {
   messageId: string; senderId: string; senderName: string | null; recipientId: string; recipientName: string;
@@ -73,6 +86,51 @@ const knowledgeVersion = (actor: KnowledgeActor, value: CafeKnowledgeInput) => [
   value.subject,value.topic,value.lesson,value.source,value.conceptIds ?? [],value.effectiveFrom,value.effectiveUntil ?? null,
   JSON.stringify(value.links ?? []),value.kind ?? "fact",value.status ?? (actor.kind === "owner" ? "confirmed" : "proposed"),value.role ?? null];
 
+// Reporting dates are independent of revision validity and recording time.
+// Accept explicit calendar labels, never infer a locale for numeric dates.
+const months = Array.from({ length: 12 }, (_, i) => {
+  const date = new Date(Date.UTC(2000, i));
+  return (["long", "short"] as const).map(month => date.toLocaleString("en-US", { month, timeZone: "UTC" }));
+});
+const monthName = "(" + months.flat().join("|") + ")\\.?";
+const calendarDate = new RegExp("\\b(?:(\\d{4})-(\\d{2})-(\\d{2})|(\\d{4})(\\d{2})(\\d{2})|(?:" +
+  monthName + "\\s+(\\d{1,2})|(\\d{1,2})\\s+" + monthName + "),?\\s+(\\d{4}))\\b", "gi");
+
+// The PostgreSQL ARE spelling of the same word boundary is \y.
+const subjectDate = calendarDate.source.replaceAll("\\b", "\\y");
+
+function calendarLabels(text: string) {
+  return [...text.matchAll(calendarDate)].flatMap(match => {
+    const year = match[1] ?? match[4] ?? match[11];
+    const month = Number(match[2] ?? match[5] ??
+      (months.findIndex(names => names.some(name => name.toLowerCase() === (match[7] ?? match[10]).toLowerCase())) + 1));
+    const day = Number(match[3] ?? match[6] ?? match[8] ?? match[9]);
+    const iso = [year, String(month).padStart(2, "0"), String(day).padStart(2, "0")].join("-");
+    const parsed = new Date(iso);
+    if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== iso) return [];
+    return [{ literal: match[0], iso, day, month, year }];
+  });
+}
+
+function knowledgeSearch(search: string | undefined, opening: boolean) {
+  if (!search) return {};
+  const dates = calendarLabels(search);
+  // Preserve native quotes, negation, disjunctions and multi-period queries.
+  const date = dates.length === 1 && (opening || !/"|(?:^|\s)-\S|\bor\b/i.test(search)) ? dates[0] : undefined;
+  const rest = date ? search.replace(date.literal, " ") : search;
+  const any = (rest.match(/[\p{L}\p{N}]+/gu) ?? []).join(" or ");
+  if (!date) return { terms: opening ? any || undefined : search };
+  const { iso, year, day, month } = date;
+  const days = new Set([String(day), iso.slice(-2)]);
+  const labels = [iso, iso.replaceAll("-", ""), ...months[month - 1].flatMap(name =>
+    [...days].flatMap(d => [name+" "+d+" "+year, d+" "+name+" "+year]))];
+  return {
+    period: labels.map(label => '"'+label+'"').join(" or "),
+    terms: any ? rest : undefined,
+    any: any || undefined,
+  };
+}
+
 export type WorkRequest = { businessId: string; kind: "conversation" | "peer" | "routine" | "work" | "agent" | "vault" | "credential" | "memory" | "history" | "message" | "email"; requesterId: string; id: string };
 type WorkReceipt = {
   kind: WorkRequest["kind"];
@@ -89,13 +147,15 @@ type WorkReceipt = {
   message_first_attempt_at: Date | null;
 };
 export type MessageStatus = "queued" | "submitted" | "delivered" | "rejected" | "uncertain";
-export type StaffMessage = { id: string; author: "staff" | "manager"; body: string; employee_session_id: string | null; created_at: string };
+export type StaffMessage = { id: string; reply_to?: string | null; awaiting?: boolean; author: "staff" | "manager"; body: string; employee_session_id: string | null; created_at: string };
 export type CafeImage = { id: string; employee_id: string; revises: string | null; description: string; content_type: string; data: Buffer };
 export type ColleagueMessage = {
   businessId: string; ownerId: string; senderId: string; recipientId: string; requestId: string;
   sourceSessionId: string; targetSessionId: string; senderVersion: string; recipientVersion: string; ownerVersion: string;
   input: string; delivery: "now" | "when_idle"; digest: string;
 };
+/** How long a message, staff text or owner question that is still waiting keeps a repeat held: a later run may ask once more. */
+export const heldWindowMs = 12 * 60 * 60 * 1000;
 const requestKeys = (request: WorkRequest) => [request.businessId, request.kind, request.requesterId, request.id];
 
 /** An advisory lock key: exclusive by default, or shared with other `{ shared }` holders of the same key. */
@@ -232,7 +292,7 @@ export class WorkforceStore {
 
   async widgetInteractions(owner:Owner,employeeId:string,sessionId:string,connection:WorkforceConnection) {
     return (await connection.query<WidgetSnapshot>(
-      'select tool_call_id as "toolCallId", interaction from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and employee_id=$3 and session_id=$4 order by updated_at',
+      'select tool_call_id as "toolCallId", interaction from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and employee_id=$3 and session_id=$4 and tool_call_id not like \'question:%\' and tool_call_id <> \'history:questions\' order by updated_at',
       [owner.businessId,owner.userId,employeeId,sessionId])).rows;
   }
 
@@ -243,7 +303,260 @@ export class WorkforceStore {
   }
 
   async deleteWidgetInteractions(owner:Owner,employeeId:string,sessionId:string,connection:WorkforceConnection) {
-    await connection.query("delete from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and employee_id=$3 and session_id=$4",[owner.businessId,owner.userId,employeeId,sessionId]);
+    await this.lockOwnerQuestions(owner, connection);
+    // A question's record that settled it or claimed a reminder outlives its conversation until it expires (a week): it
+    // is the account's evidence for the question's other copies, which must neither come back nor be reminded twice.
+    // Everything else of the conversation goes with it.
+    await connection.query("delete from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and employee_id=$3 and session_id=$4 and (tool_call_id not like 'question:%' or (interaction#>>'{payload,settledAt}' is null and coalesce((interaction#>>'{payload,reminders}')::int,0)=0))",[owner.businessId,owner.userId,employeeId,sessionId]);
+  }
+
+  /** Owner questions share the owner's per-tool-call interaction record, under `question:<call id>`. The first catalog
+   * that lists an open question fixes when it was asked; nothing later moves it. Records of questions no longer open
+   * are kept two days for the views and dropped after a week. */
+  async datedQuestions(owner: Owner, ids: string[], connection: WorkforceConnection) {
+    const rows = await connection.query<{ session_id: string; call_id: string }>(
+      `select session_id, substr(tool_call_id,10) as call_id from aicafe_workforce.widget_interactions
+       where business_id=$1 and owner_id=$2 and tool_call_id=any($3::text[]) and interaction#>>'{payload,dated}'='true'`,
+      [owner.businessId, owner.userId, ids.map(id => "question:" + id)]);
+    return new Set(rows.rows.map(row => row.session_id + "\n" + row.call_id));
+  }
+
+  async ownerQuestions(owner: Owner, open: AskedOwnerQuestion[], now: number,
+    connection: WorkforceConnection, verifyFresh?: (q: AskedOwnerQuestion) => Promise<boolean>, only?: string): Promise<OwnerQuestionRecord[]> {
+    const ids = open.map(q => "question:" + q.callId);
+    // A question the catalog sees before its webhook is recorded through the same hold decision.
+    for (const q of await this.recordAskedOwnerQuestions(owner, open, now, connection, verifyFresh))
+      if (q.held) console.info("owner question held", { employee: q.employeeId, session: q.sessionId, call: q.callId, from: "catalog" });
+    // Prune only after a complete catalog. A single session cannot prove
+    // that an older question in another conversation is no longer open.
+    if (!only) await connection.query(
+      `delete from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and tool_call_id like 'question:%'
+       and updated_at < now()-interval '7 days' and not (tool_call_id = any($3::text[]))`, [owner.businessId, owner.userId, ids]);
+    return (await connection.query<OwnerQuestionRecord>(
+      `select session_id as "conversationId", substr(tool_call_id,10) as "callId", interaction#>>'{payload,key}' as key,
+         (interaction#>>'{payload,askedAt}')::float8 as "askedAt", (interaction#>>'{payload,settledAt}')::float8 as "settledAt",
+         coalesce((interaction#>>'{payload,reminders}')::int,0) as reminders, interaction#>>'{payload,dated}' is distinct from 'true' as "ageUnknown", interaction#>'{payload,held}' is not null as held
+       from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and tool_call_id like 'question:%'
+       and ($4::text is null or session_id = $4)
+       and (updated_at > now()-interval '2 days' or tool_call_id = any($3::text[]))`, [owner.businessId, owner.userId, ids, only ?? null]))
+      .rows.map(({ settledAt, held, ...record }) => ({ ...record, ...(settledAt == null ? {} : { settledAt }), ...(held ? { held } : {}) }));
+  }
+
+  /** Records owner questions when they are asked, read from the session's pending calls, under one lock for the
+   * owner's account. The central "has anything changed?" check, as for staff texts: a question asked outside the
+   * owner's own chat while the same employee is waiting on the same normalized question, asked within 12 hours
+   * without a matching answer, is held. Unrelated questions, including from that employee, remain visible.
+   * Rewordings are not deterministically equivalent; the working context tells employees what is already pending.
+   * A held question is never shown or reminded and nothing is sent for it,
+   * so no model runs; the open question's answer reaches the employee who asked it. A question already recorded keeps
+   * its record. Returns the questions recorded now. */
+  async recordAskedOwnerQuestions(owner: Owner, asked: AskedOwnerQuestion[], now: number, connection: WorkforceConnection,
+    verifyFresh?: (q: AskedOwnerQuestion) => Promise<boolean>) {
+    if (!asked.length) return [];
+    await this.lockOwnerQuestions(owner, connection);
+    // Most calls report questions already recorded (the catalog repeats every open one): one read skips them.
+    const identity = (q: AskedOwnerQuestion) => [q.employeeId, q.sessionId, "question:" + q.callId].join("\n");
+    const known = new Set((await connection.query<{ employee_id: string; session_id: string; tool_call_id: string }>(
+      `select employee_id, session_id, tool_call_id from aicafe_workforce.widget_interactions
+       where business_id=$1 and owner_id=$2 and tool_call_id = any($3::text[])`,
+      [owner.businessId, owner.userId, asked.map(q => "question:" + q.callId)])).rows
+      .map(r => [r.employee_id, r.session_id, r.tool_call_id].join("\n")));
+    // Repair discovery-time imports once. Preserve claims, holds, settlements and the discovery time.
+    const dates = asked.filter(q => q.originAt != null && known.has(identity(q)));
+    if (dates.length) await connection.query(
+      `update aicafe_workforce.widget_interactions w set interaction=jsonb_set(jsonb_set(interaction,
+          '{payload,askedAt}',to_jsonb(least((interaction#>>'{payload,askedAt}')::bigint,d.origin))),'{payload,dated}','true')
+       from unnest($3::uuid[], $4::text[], $5::text[], $6::bigint[]) d(employee,session,call,origin)
+       where w.business_id=$1 and w.owner_id=$2 and w.employee_id=d.employee and w.session_id=d.session
+         and w.tool_call_id=d.call and interaction#>>'{payload,dated}' is distinct from 'true'
+         and interaction#>>'{payload,settledAt}' is null`,
+      [owner.businessId, owner.userId, dates.map(q => q.employeeId), dates.map(q => q.sessionId),
+        dates.map(q => "question:" + q.callId), dates.map(q => q.originAt)]);
+    // A record made before chat questions were marked gets its mark: the owner's own chat is never a wait.
+    const chat = asked.filter(q => q.ownerPresent && known.has(identity(q))).map(q => "question:" + q.callId);
+    if (chat.length) await connection.query(
+      `update aicafe_workforce.widget_interactions set interaction=jsonb_set(interaction,'{payload,chat}','true')
+       where business_id=$1 and owner_id=$2 and tool_call_id = any($3::text[]) and interaction#>'{payload,chat}' is null`,
+      [owner.businessId, owner.userId, chat]);
+    const fresh = asked.filter(q => !known.has(identity(q)));
+    if (!fresh.length) return [];
+    const recorded: { employeeId: string; sessionId: string; callId: string; held: boolean }[] = [];
+    for (const q of fresh) {
+      // Catalog history can be stale by the time it is recorded. Check native existence/archival only for new calls,
+      // while serialized with archive/delete cleanup, not on every catalog refresh.
+      if (verifyFresh && !await verifyFresh(q)) continue;
+      const { rows: [open] } = q.ownerPresent ? { rows: [] } : await connection.query<{ employee_id: string; call_id: string; asked: number }>(
+        `select w.employee_id, substr(w.tool_call_id,10) as call_id, (w.interaction#>>'{payload,askedAt}')::float8 as asked
+         from aicafe_workforce.widget_interactions w
+         where w.business_id=$1 and w.owner_id=$2 and w.employee_id=$6 and w.tool_call_id like 'question:%' and w.tool_call_id <> 'question:'||$4
+           and w.interaction#>>'{payload,key}' = $7
+           and w.interaction#>>'{payload,settledAt}' is null and w.interaction#>'{payload,held}' is null and w.interaction#>'{payload,chat}' is null
+           and (w.interaction#>>'{payload,askedAt}')::float8 > $3::float8 - $5::float8
+           and not exists (select 1 from aicafe_workforce.widget_interactions settled
+             where settled.business_id=w.business_id and settled.owner_id=w.owner_id and settled.employee_id=w.employee_id
+               and settled.tool_call_id like 'question:%' and settled.interaction#>>'{payload,key}'=$7
+               and (settled.interaction#>>'{payload,settledAt}')::float8 > (w.interaction#>>'{payload,askedAt}')::float8)
+         order by asked limit 1`, [owner.businessId, owner.userId, now, q.callId, heldWindowMs, q.employeeId, q.key]);
+      const inserted = await connection.query(
+        `insert into aicafe_workforce.widget_interactions(business_id,owner_id,employee_id,session_id,tool_call_id,interaction)
+         select $1,$2,e.id,$4,'question:'||$5,jsonb_build_object('type','action','occurredAt',$8::bigint,'payload',
+           jsonb_strip_nulls(jsonb_build_object('type','question','key',$6::text,'askedAt',$11::bigint,'dated',$12::boolean,'reminders',0,'title',$7::text,'held',$9::jsonb,'chat',$10::jsonb)))
+         from aicafe_workforce.employees e where e.business_id=$1 and e.id=$3
+         on conflict(business_id,owner_id,employee_id,session_id,tool_call_id) do nothing`,
+        [owner.businessId, owner.userId, q.employeeId, q.sessionId, q.callId, q.key, q.title.slice(0, 300), now,
+          open ? JSON.stringify({ callId: open.call_id, employeeId: open.employee_id, askedAt: Number(open.asked) }) : null,
+          q.ownerPresent ? "true" : null, Math.min(q.originAt ?? now, now), q.originAt !== null]);
+      if (inserted.rowCount === 1) recorded.push({ employeeId: q.employeeId, sessionId: q.sessionId, callId: q.callId, held: !!open });
+    }
+    return recorded;
+  }
+
+  /** What the team is waiting on from people within the last 12 hours: the owner's open and held questions and the
+   * staff texts with no reply yet, and when a person last answered anything. */
+  async peopleWaits(owner: Owner, now: number, connection: WorkforceConnection): Promise<PeopleWaits> {
+    await connection.query("select set_config('aicafe.staff_business',$1,true)", [owner.businessId]);
+    const since = now - heldWindowMs;
+    const questions = (await connection.query<{ employeeId: string; callId: string; askedAt: number; title: string | null; held: boolean }>(
+      `select w.employee_id as "employeeId", substr(w.tool_call_id,10) as "callId", (w.interaction#>>'{payload,askedAt}')::float8 as "askedAt",
+         w.interaction#>>'{payload,title}' as title, w.interaction#>'{payload,held}' is not null as held
+       from aicafe_workforce.widget_interactions w
+       where w.business_id=$1 and w.owner_id=$2 and w.tool_call_id like 'question:%'
+         and w.interaction#>>'{payload,settledAt}' is null and w.interaction#>'{payload,chat}' is null
+         and (w.interaction#>>'{payload,askedAt}')::float8 >= $3::float8
+         -- Removed employees cannot receive answers; retain their interaction records only for history.
+         and exists (select 1 from aicafe_workforce.employees e
+           where e.business_id=w.business_id and e.id=w.employee_id and e.state <> 'removed')
+         -- Same strict earlier-than-settlement cutoff as owner follow-up cards and reminder claims.
+         and not exists (select 1 from aicafe_workforce.widget_interactions settled
+           where settled.business_id=w.business_id and settled.owner_id=w.owner_id and settled.employee_id=w.employee_id
+             and settled.tool_call_id like 'question:%'
+             and settled.interaction#>>'{payload,key}' = w.interaction#>>'{payload,key}'
+             and (settled.interaction#>>'{payload,settledAt}')::float8 > (w.interaction#>>'{payload,askedAt}')::float8)
+       order by 3`, [owner.businessId, owner.userId, since])).rows;
+    const staff = await this.pendingStaff(owner.businessId, connection, since);
+    const { rows: [last] } = await connection.query<{ at: number | null }>(
+      `select greatest(
+         (select max((interaction#>>'{payload,settledAt}')::float8) from aicafe_workforce.widget_interactions
+           where business_id=$1 and owner_id=$2 and tool_call_id like 'question:%'),
+         (select extract(epoch from max(created_at))*1000 from aicafe_workforce.staff_messages where business_id=$1 and author='staff')) as at`,
+      [owner.businessId, owner.userId]);
+    return { questions: questions.map(q => ({ ...q, askedAt: Number(q.askedAt), title: q.title ?? "" })),
+      staff: staff.map(w => ({ staffUserId: w.staff_user_id, body: w.body, at: w.created_at.getTime() })), lastInput: Number(last?.at ?? 0) };
+  }
+
+  /** Colleague messages one employee sent another since a time, queued ones included. */
+  async messagesSince(connection: WorkforceConnection, businessId: string, senderId: string, recipientId: string, since: number) {
+    return (await connection.query<{ count: number }>(
+      `select count(*)::int as count from aicafe_workforce.work_requests where business_id=$1 and kind='message' and requester_id=$2
+         and recipient_id=$3 and message_status <> 'rejected' and coalesce(message_first_attempt_at, now()) >= to_timestamp($4::float8/1000)`,
+      [businessId, senderId, recipientId, since])).rows[0].count;
+  }
+
+  /** One existing account admission lock also orders archival, deletion and settlement against new records. */
+  private lockOwnerQuestions(owner: Owner, connection: WorkforceConnection) {
+    return connection.query("select pg_advisory_xact_lock(hashtextextended($1::text,0))", ["owner-questions\n" + owner.businessId + "\n" + owner.userId]);
+  }
+
+  /** A late native result can arrive after an earlier history checkpoint. Close only actual existing question rows;
+   * never manufacture a question or replace a previously recorded settlement. */
+  async settleRecordedOwnerQuestions(owner: Owner, employeeId: string, sessionId: string, callIds: string[], now: number, connection: WorkforceConnection) {
+    if (!callIds.length) return;
+    await this.lockOwnerQuestions(owner, connection);
+    await connection.query(
+      `update aicafe_workforce.widget_interactions set interaction=jsonb_set(interaction,'{payload,settledAt}',to_jsonb($5::bigint)),updated_at=now()
+       where business_id=$1 and owner_id=$2 and employee_id=$3 and session_id=$4 and tool_call_id=any($6::text[])
+         and interaction#>>'{payload,settledAt}' is null`,
+      [owner.businessId, owner.userId, employeeId, sessionId, now, callIds.map(id => "question:" + id)]);
+  }
+
+  /** The owner answered or dismissed a question: its copies asked before now no longer wait, on every device. */
+  async settleOwnerQuestion(owner: Owner, employeeId: string, sessionId: string, callId: string, key: string, now: number,
+    connection: WorkforceConnection) {
+    await this.lockOwnerQuestions(owner, connection);
+    await connection.query(
+      `insert into aicafe_workforce.widget_interactions(business_id,owner_id,employee_id,session_id,tool_call_id,interaction)
+       values($1,$2,$3,$4,'question:'||$5,jsonb_build_object('type','action','occurredAt',$7::bigint,'payload',
+         jsonb_build_object('type','question','key',$6::text,'askedAt',$7::bigint,'settledAt',$7::bigint,'reminders',0)))
+       on conflict(business_id,owner_id,employee_id,session_id,tool_call_id) do update
+       set interaction=jsonb_set(widget_interactions.interaction,'{payload,settledAt}',to_jsonb($7::bigint)),updated_at=now()`,
+      [owner.businessId, owner.userId, employeeId, sessionId, callId, key, now]);
+  }
+
+  /** The owner archived a conversation, closing its open questions unanswered (docs/owner-requests.md): they no longer
+   * wait, so they can't hold the team's next question. */
+  async closeSessionQuestions(owner: Owner, sessionId: string, now: number, connection: WorkforceConnection) {
+    await this.lockOwnerQuestions(owner, connection);
+    await connection.query(
+      `update aicafe_workforce.widget_interactions set interaction=jsonb_set(interaction,'{payload,settledAt}',to_jsonb($4::bigint)),updated_at=now()
+       where business_id=$1 and owner_id=$2 and session_id=$3 and tool_call_id like 'question:%' and interaction#>>'{payload,settledAt}' is null`,
+      [owner.businessId, owner.userId, sessionId, now]);
+  }
+
+  /** How far a session's saved history has been read for owner questions: the id of the last item read, kept with
+   * the conversation's other interaction records. A retried or overlapping read may repeat items, but a stale
+   * reader cannot move the committed checkpoint backward. */
+  async questionHistoryCursor(owner: Owner, employeeId: string, sessionId: string, connection: WorkforceConnection) {
+    const { rows: [row] } = await connection.query<{ after: string | null }>(
+      `select interaction->>'after' as after from aicafe_workforce.widget_interactions
+       where business_id=$1 and owner_id=$2 and employee_id=$3 and session_id=$4 and tool_call_id='history:questions'`,
+      [owner.businessId, owner.userId, employeeId, sessionId]);
+    return row?.after ?? undefined;
+  }
+
+  async saveQuestionHistoryCursor(owner: Owner, employeeId: string, sessionId: string, after: string, connection: WorkforceConnection) {
+    await connection.query(
+      `insert into aicafe_workforce.widget_interactions(business_id,owner_id,employee_id,session_id,tool_call_id,interaction)
+       values($1,$2,$3,$4,'history:questions',jsonb_build_object('type','history','after',$5::text))
+       on conflict(business_id,owner_id,employee_id,session_id,tool_call_id) do update set interaction=excluded.interaction,updated_at=now()`,
+      [owner.businessId, owner.userId, employeeId, sessionId, after]);
+  }
+
+  /** Whether a question is held: a repeat while the team already waits on the owner, which is never shown or answered. */
+  async ownerQuestionHeld(owner: Owner, sessionId: string, callId: string, connection: WorkforceConnection) {
+    return (await connection.query(
+      `select 1 from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and session_id=$3
+       and tool_call_id='question:'||$4 and interaction#>'{payload,held}' is not null and interaction#>>'{payload,settledAt}' is null`,
+      [owner.businessId, owner.userId, sessionId, callId])).rowCount === 1;
+  }
+
+  /** Serialize the entire visible batch with settlement, archive and other devices.
+   * The client supplies candidates. Only the server clock determines the current stage. */
+  async claimReminders(owner: Owner, calls: { employeeId: string; sessionId: string; callId: string; count: number }[],
+    connection: WorkforceConnection, now = Date.now()) {
+    if (!calls.length) return 0;
+    await this.lockOwnerQuestions(owner, connection);
+    const result = await connection.query(
+      `with copies as (
+        select w.employee_id, w.session_id, w.tool_call_id, w.interaction#>>'{payload,key}' as key,
+          (w.interaction#>>'{payload,askedAt}')::bigint as asked, (w.interaction#>>'{payload,settledAt}')::bigint as settled,
+          coalesce((w.interaction#>>'{payload,reminders}')::int,0) as reminders,
+          w.interaction#>>'{payload,dated}'='true' and w.interaction#>'{payload,held}' is null as visible
+        from aicafe_workforce.widget_interactions w where w.business_id=$1 and w.owner_id=$2 and w.tool_call_id like 'question:%'
+      ), open as (
+        select c.* from copies c where visible and settled is null and asked > $3::bigint - $4::bigint and asked <= $3
+          and not exists (select 1 from copies s where s.employee_id=c.employee_id and s.key=c.key and s.settled>c.asked)
+      ), stages as (
+        select employee_id,key,($3::bigint-min(asked))/($4::bigint/4) as due,max(reminders) as claimed
+        from open group by employee_id,key
+      ), due as (
+        select distinct on (o.employee_id,o.key) o.employee_id,o.session_id,o.tool_call_id,s.due
+        from open o join stages s using(employee_id,key)
+        join unnest($5::uuid[], $6::text[], $7::text[], $8::int[]) q(employee,session,call,stage)
+          on q.employee=o.employee_id and q.session=o.session_id and q.call=o.tool_call_id and q.stage=s.due
+        join aicafe_workforce.employees e on e.business_id=$1 and e.id=o.employee_id and e.state='active' and e.authorized_by=$2
+        where s.due between 1 and 3 and s.due>s.claimed
+        order by o.employee_id,o.key,o.asked desc,o.tool_call_id
+      )
+      update aicafe_workforce.widget_interactions w set interaction=jsonb_set(interaction,'{payload,reminders}',to_jsonb(d.due)),updated_at=now()
+      from due d where w.business_id=$1 and w.owner_id=$2 and w.employee_id=d.employee_id and w.session_id=d.session_id and w.tool_call_id=d.tool_call_id`,
+      [owner.businessId, owner.userId, now, heldWindowMs, calls.map(q => q.employeeId), calls.map(q => q.sessionId),
+        calls.map(q => "question:" + q.callId), calls.map(q => q.count)]);
+    return result.rowCount ?? 0;
+  }
+
+  async remindOwnerQuestion(owner: Owner, employeeId: string, sessionId: string, callId: string, count: number,
+    connection: WorkforceConnection, now = Date.now()) {
+    return await this.claimReminders(owner, [{ employeeId, sessionId, callId, count }], connection, now) === 1;
   }
 
   async conversationFeedback(owner: Owner, employeeId: string, sessionId: string, connection: WorkforceConnection) {
@@ -271,6 +584,26 @@ export class WorkforceStore {
       "delete from aicafe_workforce.conversation_feedback where business_id = $1 and owner_id = $2 and employee_id = $3 and session_id = $4",
       [owner.businessId, owner.userId, employeeId, sessionId],
     );
+  }
+
+  async enqueueSessionEvent(delivery: string, kind: string, session: string) {
+    const result = await this.pool.query<{ queued: boolean }>(
+      "select aicafe_workforce.enqueue_session_event($1,$2,$3) as queued", [delivery, kind, session]);
+    return result.rows[0].queued;
+  }
+
+  async claimSessionEvents(delivery?: string) {
+    return (await this.pool.query<{ receipt: string; attempt: number; payload: { delivery: string; kind: string; session: string } }>(
+      "select * from aicafe_workforce.claim_session_events($1)", [JSON.stringify({ delivery })])).rows;
+  }
+
+  async finishSessionEvent(receipt: string, delivery: string, retrySeconds: number) {
+    await this.pool.query("select aicafe_workforce.finish_session_event($1,$2,$3)", [receipt, delivery, retrySeconds]);
+  }
+
+  async admitInput(keyHash: string, binding: string, retry: boolean) {
+    return (await this.pool.query<{ allowed: boolean }>(
+      "select aicafe_workforce.admit_input($1,$2,$3) as allowed", [keyHash, binding, retry])).rows[0].allowed;
   }
 
   async claimMembershipRevocations(businessId: string | null = null) {
@@ -321,6 +654,18 @@ export class WorkforceStore {
        for share of e`,
       [id, digest],
     )).rows[0];
+  }
+
+  async workspaceRevision(connection: WorkforceConnection, owner: Owner) {
+    const result = await connection.query<{ revision: string; previous_revision: string | null; changed_session: string | null }>(
+      "select revision, previous_revision, changed_session from aicafe_workforce.workspace_activity where business_id=$1 and owner_id=$2",
+      [owner.businessId, owner.userId]);
+    return result.rows[0];
+  }
+
+  async signalActivity(connection: WorkforceConnection, owner: Owner, delivery?: string, session?: string) {
+    await connection.query("select aicafe_workforce.signal_activity($1,$2,$3,$4)",
+      [owner.businessId, owner.userId, delivery ?? null, session ?? null]);
   }
 
   async ownerAuthorizationVersion(connection: WorkforceConnection, owner: Owner) {
@@ -430,34 +775,30 @@ export class WorkforceStore {
   }
 
   /** Receipt and native queue admission are atomic. No transcript copy survives confirmed delivery. */
-  async reserveColleagueMessage(connection: PoolClient, message: ColleagueMessage, depth = 0) {
+  async reserveColleagueMessage(connection: PoolClient, message: ColleagueMessage, depth = 0, replyTo?: string, bodyDigest?: string) {
     const inserted = await connection.query(
       `insert into aicafe_workforce.work_requests
-       (business_id,kind,requester_id,request_id,recipient_id,input_digest,message_source_session_id,message_target_session_id,message_status,message_depth)
-       values ($1,'message',$2,$3,$4,$5,$6,$7,'queued',$8) on conflict do nothing`,
-      [message.businessId,message.senderId,message.requestId,message.recipientId,message.digest,message.sourceSessionId,message.targetSessionId,depth]);
+       (business_id,kind,requester_id,request_id,recipient_id,input_digest,message_source_session_id,message_target_session_id,message_status,message_depth,message_reply_to,message_body_digest)
+       values ($1,'message',$2,$3,$4,$5,$6,$7,'queued',$8,$9,$10) on conflict do nothing`,
+      [message.businessId,message.senderId,message.requestId,message.recipientId,message.digest,message.sourceSessionId,message.targetSessionId,depth,replyTo,bodyDigest]);
     if (inserted.rowCount !== 1) return false;
     await connection.query("select aicafe_workforce.enqueue_colleague_message($1::jsonb)",[JSON.stringify(message)]);
     return true;
   }
 
-  /** Only an answer from the addressee changes this exchange. An unrelated
-   * third-party message cannot unblock a pending request. */
-  async sinceLastMessage(connection: PoolClient, businessId: string, senderId: string, recipientId: string) {
-    await connection.query("select set_config('aicafe.staff_business',$1,true)", [businessId]);
-    return (await connection.query<{ last: Date | null; answered: boolean }>(
-      `with l as (select greatest(
-         (select max(coalesce(message_first_attempt_at, now())) from aicafe_workforce.work_requests
-           where business_id=$1 and kind='message' and requester_id=$2 and recipient_id=$3 and message_status <> 'rejected'),
-         (select max(created_at) from aicafe_workforce.staff_messages
-           where business_id=$1 and staff_user_id=$3 and author='manager')) t)
-       select l.t as last,
+  /** A reply must name the original request. Another task between the same two people is independent. */
+  async sinceLastMessage(connection: PoolClient, businessId: string, senderId: string, recipientId: string,
+    bodyDigest?: string, replyTo?: string) {
+    return (await connection.query<{ last: Date; answered: boolean }>(
+      `select coalesce(m.message_first_attempt_at,now()) as last,
          exists(select 1 from aicafe_workforce.work_requests w where w.business_id=$1 and w.kind='message'
-           and w.requester_id=$3 and w.recipient_id=$2 and w.message_first_attempt_at > l.t
-           and w.message_status in ('submitted','delivered'))
-         or exists(select 1 from aicafe_workforce.staff_messages s where s.business_id=$1
-           and s.staff_user_id=$3 and s.author='staff' and s.created_at > l.t) as answered
-       from l`, [businessId, senderId, recipientId])).rows[0];
+           and w.requester_id=$3 and w.recipient_id=$2 and w.message_reply_to=m.request_id
+           and w.message_status in ('submitted','delivered')) as answered
+       from aicafe_workforce.work_requests m
+       where m.business_id=$1 and m.kind='message' and m.requester_id=$2 and m.recipient_id=$3 and m.message_status <> 'rejected'
+         and ($4::text is null or (m.message_body_digest=$4 and m.message_reply_to is not distinct from $5::uuid))
+       order by coalesce(m.message_first_attempt_at,now()) desc limit 1`,
+      [businessId, senderId, recipientId, bodyDigest, replyTo])).rows[0] ?? { last: null, answered: false };
   }
 
   async claimColleagueMessages(filter: Partial<Pick<ColleagueMessage,"businessId"|"senderId"|"requestId"|"targetSessionId">> = {}) {
@@ -678,7 +1019,9 @@ export class WorkforceStore {
     await connection.query("select set_config('aicafe.knowledge_business',$1,true)", [businessId]);
   }
 
-  async cafeKnowledge(businessId: string, query: CafeKnowledgeQuery, connection: WorkforceConnection) {
+  async cafeKnowledge(businessId: string, query: CafeKnowledgeQuery, connection: WorkforceConnection,
+    reader?: Pick<Employee, "role">, opening = false) {
+    const { terms, period, any } = knowledgeSearch(query.search, opening);
     await this.knowledgeScope(businessId, connection);
     const rows = (await connection.query<CafeKnowledge & { competing_evidence: boolean; owner_evidence: boolean }>(
       `with applicable as (
@@ -694,29 +1037,44 @@ export class WorkforceStore {
         from applicable where
           -- A targeted lookup also returns matching retirements, so a retired proposition reads as
           -- retired rather than unknown and is not re-learned from older conversations.
-          (not retired or $3::text is not null or $4::text is not null or $7::jsonb is not null) and
+          (not retired or $3::text is not null or $4::text is not null or $7::jsonb is not null or $8::text is not null) and
+          ($10::text is null or role is null or lower(role)=lower($10)) and
           (effective_until is null or effective_until > coalesce($2::timestamptz,transaction_timestamp()))
-      ), matches as (
-        select subject,topic,case when $4::text is null then 0::real else
-          greatest(ts_rank(to_tsvector('simple',document),websearch_to_tsquery('simple',$4)),
-                   ts_rank(to_tsvector('english',document),websearch_to_tsquery('english',$4))) end as relevance
+      ), candidates as (
+        select subject,topic,
+          ($4::text is null or to_tsvector('simple',document) @@ websearch_to_tsquery('simple',$4)
+                            or to_tsvector('english',document) @@ websearch_to_tsquery('english',$4)) as precise,
+          case when $4::text is null then 0::real else
+            greatest(ts_rank(to_tsvector('simple',document),websearch_to_tsquery('simple',coalesce($9,$4))),
+                     ts_rank(to_tsvector('english',document),websearch_to_tsquery('english',coalesce($9,$4)))) end as relevance,
+          ($9::text is not null and to_tsvector('english',subject || ' ' || topic)
+             @@ websearch_to_tsquery('english',$9)) as related,
+          ($8::text is not null and to_tsvector('simple',subject) @@ websearch_to_tsquery('simple',$8)) as dated
         from active where ($3::text is null or subject=$3) and
           ($7::jsonb is null or links @> jsonb_build_array(jsonb_build_object('from',$7::jsonb))
                             or links @> jsonb_build_array(jsonb_build_object('to',$7::jsonb))) and
-          ($4::text is null or to_tsvector('simple',document) @@ websearch_to_tsquery('simple',$4)
-                            or to_tsvector('english',document) @@ websearch_to_tsquery('english',$4))
+          -- Prefer the reporting label to incidental dates in a comparison.
+          -- Legacy undated subjects can still be found by the evidence body.
+          ($8::text is null or to_tsvector('simple',case when subject ~* $11 then subject else document end)
+             @@ websearch_to_tsquery('simple',$8))
+      ), matches as (
+        -- A comparison in the body cannot displace the day's own subject.
+        -- A partial match is discovery only, never a verified observation.
+        select * from candidates where precise or (related and $3 is null
+          and not exists (select from candidates where precise))
       ), relevant as (
-        select subject,topic,max(relevance) as relevance from matches group by subject,topic
+        select subject,topic,bool_or(dated) as dated,max(relevance) as relevance
+        from matches group by subject,topic
       )
       select ${knowledgeFields},
         count(*) filter (where not retired) over (partition by subject,topic) > 1 as competing_evidence,
         coalesce(bool_or(author='owner') filter (where not retired) over (partition by subject,topic),false) as owner_evidence
       from active join relevant using(subject,topic)
-      order by relevance desc,retired,subject,topic,(author='owner') desc,id
+      order by dated desc,relevance desc,retired,subject,topic,(author='owner') desc,id
       limit $5::bigint offset $6::bigint`,
-      [businessId, query.asOf ?? null, query.subject ?? null, query.search ?? null,
+      [businessId, query.asOf ?? null, query.subject ?? null, terms ?? null,
         query.pageSize === undefined ? null : query.pageSize + 1, query.offset ?? 0,
-        query.reference === undefined ? null : JSON.stringify(query.reference)],
+        query.reference === undefined ? null : JSON.stringify(query.reference), period ?? null, any ?? null, reader?.role ?? null, subjectDate],
     )).rows;
     // Explicit opt-in pages preserve the legacy array for existing consumers. Window
     // evidence flags are evaluated before LIMIT; no hidden row cap or extra query.
@@ -730,14 +1088,28 @@ export class WorkforceStore {
   /** Serialize the first contribution for a shared observation in the existing
    * grant transaction. Only the café knowledge revision is durable. */
   async collectEvidence(employee: Employee, id: string, value: CafeKnowledgeInput, connection: WorkforceConnection) {
-    const normalize = (s: string) => s.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+    const normalize = (s: string) => {
+      for (const label of calendarLabels(s)) s = s.replace(label.literal, label.iso);
+      return s.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+    };
+    // Preserve case-sensitive provider identities and relationship direction.
+    // Repeating an identical link or concept does not create another location.
+    const scope = (links: KnowledgeLink[], concepts: string[]) => {
+      const key = (ref: KnowledgeReference) => [ref.system, ref.scope, ref.kind, ref.id];
+      const relationships = links.map(l => JSON.stringify([key(l.from),l.relation,key(l.to)]));
+      return JSON.stringify([[...new Set(relationships)].sort(), [...new Set(concepts)].sort()]);
+    };
+    const requested = scope(value.links ?? [], value.conceptIds ?? []);
     const subject = normalize(value.subject), topic = normalize(value.topic);
     if (value.role !== undefined || !subject || !topic || !value.effectiveUntil || !Number.isFinite(Date.parse(value.effectiveFrom))
       || Date.parse(value.effectiveFrom) > Date.now() || !(Date.parse(value.effectiveUntil) > Date.now())) return;
     const business = employee.business_id;
-    await connection.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [JSON.stringify([business,subject,topic])]);
-    const found = await this.cafeKnowledge(business, { asOf: new Date().toISOString() }, connection);
-    const records = (Array.isArray(found) ? found : found.knowledge).filter(r => !r.retired && normalize(r.subject) === subject && normalize(r.topic) === topic && !r.role);
+    await connection.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [JSON.stringify([business,subject,topic,requested])]);
+    const now = new Date();
+    if (Date.parse(value.effectiveUntil) <= now.getTime()) return;
+    const found = await this.cafeKnowledge(business, { asOf: now.toISOString() }, connection, employee);
+    const records = (Array.isArray(found) ? found : found.knowledge).filter(r => !r.retired && normalize(r.subject) === subject && normalize(r.topic) === topic
+      && !r.role && scope(r.links, r.concept_ids) === requested);
     const verified = records.filter(r => r.status === "confirmed" && r.kind === "fact"
       && new Date(r.effective_from).getTime() >= Date.parse(value.effectiveFrom));
     if (verified.length) return { status: records.length === 1 ? "verified" : "competing", evidence: records };
@@ -798,9 +1170,10 @@ export class WorkforceStore {
 
 
   /** A staff member's café and the owner their messages are delegated to (supabase/migrations/20261214000000_staff_screen.sql). */
-  async staffDelegate(userId: string) {
-    return (await this.pool.query<{ business_id: string; owner_id: string }>(
-      "select business_id, owner_id from aicafe_workforce.staff_delegate($1)", [userId])).rows[0];
+  async staffDelegate(userId: string, connection: Pool | PoolClient = this.pool) {
+    return (await connection.query<{ business_id: string; owner_id: string }>(
+      `select business_id, owner_id from aicafe_workforce.staff_delegate($1) d
+       where exists (select 1 from aicafe_workforce.staff_members(d.business_id) s where s.user_id=$1)`, [userId])).rows[0];
   }
 
   /** The café's staff and their names (supabase/migrations/20261215000000_staff_messages.sql). */
@@ -814,36 +1187,43 @@ export class WorkforceStore {
     return this.withConnection(connection => this.transaction(connection, async () => {
       await connection.query("select set_config('aicafe.staff_business',$1,true)", [businessId]);
       return (await connection.query<StaffMessage>(
-        `select id, author, body, employee_session_id, created_at from (select * from aicafe_workforce.staff_messages
+        `select id, author, body, employee_session_id, created_at, reply_to,
+          request and not exists (select 1 from aicafe_workforce.staff_messages r
+            where r.business_id=$1 and r.staff_user_id=$2 and r.reply_to=recent.id) as awaiting
+         from (select * from aicafe_workforce.staff_messages
          where business_id=$1 and staff_user_id=$2 order by created_at desc limit 200) recent order by created_at`,
         [businessId, staffUserId])).rows;
     }));
   }
 
-  /** Staff texts from the general manager that their staff member hasn't answered yet, newest first: what the owner
-   * sees as "waiting on staff". */
+  async pendingStaff(businessId: string, connection: WorkforceConnection, since = 0, staffId?: string) {
+    await connection.query("select set_config('aicafe.staff_business',$1,true)", [businessId]);
+    return (await connection.query<{ id: string; staff_user_id: string; employee_session_id: string; body: string; created_at: Date }>(
+      `select m.id, m.staff_user_id, m.employee_session_id, m.body, m.created_at
+       from aicafe_workforce.staff_messages m join aicafe_workforce.staff_members($1) s on s.user_id=m.staff_user_id
+       where m.business_id=$1 and m.request and m.created_at >= to_timestamp($2::float8/1000)
+         and ($3::uuid is null or m.staff_user_id=$3)
+         and not exists (select 1 from aicafe_workforce.staff_messages r where r.business_id=$1
+           and r.staff_user_id=m.staff_user_id and r.reply_to=m.id)
+       order by m.created_at desc`, [businessId, since, staffId])).rows;
+  }
+
   async staffWaiting(businessId: string) {
-    return this.withConnection(connection => this.transaction(connection, async () => {
-      await connection.query("select set_config('aicafe.staff_business',$1,true)", [businessId]);
-      return (await connection.query<{ staff_user_id: string; body: string; created_at: Date }>(
-        `select staff_user_id, body, created_at from (select distinct on (staff_user_id) staff_user_id, author, body, created_at
-           from aicafe_workforce.staff_messages where business_id=$1 order by staff_user_id, created_at desc) latest
-         where author='manager' order by created_at desc`, [businessId])).rows;
-    }));
+    return this.withConnection(c => this.transaction(c, () => this.pendingStaff(businessId, c)));
   }
 
   /** Record a staff chat message once per id; false when that id already holds a different message. */
-  async addStaffMessage(businessId: string, staffUserId: string, message: Pick<StaffMessage, "id" | "author" | "body" | "employee_session_id">, connection?: WorkforceConnection): Promise<boolean> {
+  async addStaffMessage(businessId: string, staffUserId: string, message: Pick<StaffMessage, "id" | "author" | "body" | "employee_session_id" | "reply_to">, connection?: WorkforceConnection): Promise<boolean> {
     if (!connection) return this.withConnection(c => this.transaction(c, () => this.addStaffMessage(businessId, staffUserId, message, c)));
     await connection.query("select set_config('aicafe.staff_business',$1,true)", [businessId]);
     await connection.query(
-      `insert into aicafe_workforce.staff_messages (business_id,staff_user_id,id,author,body,employee_session_id)
-       values ($1,$2,$3,$4,$5,$6) on conflict do nothing`,
-      [businessId, staffUserId, message.id, message.author, message.body, message.employee_session_id]);
+      `insert into aicafe_workforce.staff_messages (business_id,staff_user_id,id,author,body,employee_session_id,reply_to,request)
+       values ($1,$2,$3,$4,$5,$6,$7,$4='manager') on conflict do nothing`,
+      [businessId, staffUserId, message.id, message.author, message.body, message.employee_session_id, message.reply_to]);
     const saved = (await connection.query<StaffMessage>(
-      "select author, body from aicafe_workforce.staff_messages where business_id=$1 and staff_user_id=$2 and id=$3",
+      "select author, body, reply_to, employee_session_id from aicafe_workforce.staff_messages where business_id=$1 and staff_user_id=$2 and id=$3",
       [businessId, staffUserId, message.id])).rows[0];
-    return saved?.author === message.author && saved.body === message.body;
+    return saved?.author === message.author && saved.body === message.body && saved.reply_to === (message.reply_to ?? null) && saved.employee_session_id === message.employee_session_id;
   }
 
   async meetingClock(connection: WorkforceConnection, owner: Owner,

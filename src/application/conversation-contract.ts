@@ -52,6 +52,34 @@ export type NativeTraceItem = Pick<NativeTrace, "type" | "id" | "turn_id"> & {
 export const ownerRequestTools = ["prompt_user", "request_routine", "send_email"] as const;
 export type OwnerRequestTool = typeof ownerRequestTools[number];
 
+/** The same question from the same employee, however many runs asked it: everything the owner decides on (title,
+ * details, questions and their choices) in plain words. Generated ids are left out; any other difference is a
+ * different question. Shared by the catalog, which records questions on the owner's account, and the views. */
+export function questionKey(employeeId: string, args: unknown) {
+  const words: string[] = [];
+  const collect = (value: unknown) => {
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") words.push(String(value));
+    else if (Array.isArray(value)) value.forEach(collect);
+    else if (value && typeof value === "object") {
+      for (const key of Object.keys(value).sort()) if (key !== "id") { words.push(key); collect((value as Record<string, unknown>)[key]); }
+    }
+  };
+  collect(args);
+  return employeeId + "\n" + words.join(" ").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+/** What an owner question asks, in one line: its title and its questions' prompts. */
+export function questionTitle(args: unknown) {
+  const a = (args && typeof args === "object" ? args : {}) as { title?: unknown; questions?: { prompt?: unknown }[]; subject?: unknown };
+  const prompts = Array.isArray(a.questions) ? a.questions.map(q => typeof q?.prompt === "string" ? q.prompt : "").filter(Boolean).join(" ") : "";
+  return [a.title, prompts, a.subject].filter((part): part is string => typeof part === "string" && !!part).join(": ");
+}
+
+/** The app's own follow-up on one owner question, kept on the owner's account so every device agrees
+ * (docs/owner-requests.md): when it was first asked, when the owner answered or dismissed it, and how many
+ * reminders were shown. Times are milliseconds. */
+export type { OwnerQuestionRecord } from "../business/workforce-store";
+
 export type OwnerPrompt = NativeTraceItem & {
   type: "function_call";
   name: OwnerRequestTool;
@@ -182,6 +210,8 @@ export type ConversationHistory = {
   unsupportedActions?: number;
   /** Resource URIs discovered from the authorized native MCP tool catalog. */
   mcpApps?: Record<string,string>;
+  /** Earliest native item in a selected history window, when older items exist. */
+  page?: { hasEarlier: boolean; oldest?: string; unpairedResultTurns?: string[] };
   items: ConversationItem[];
   artifacts: ConversationArtifact[];
 };
@@ -251,8 +281,28 @@ export function pendingPreview(item: ConversationItem, activeTurnId: string | un
     item.output === undefined && item.turn_id === activeTurnId;
 }
 
+/** Only the two owner-visible session kinds can reuse text. */
+export function conversationKind(kind: unknown) {
+  return kind === "conversation" || kind === "work" ? kind : undefined;
+}
+
+/** Standing work also receives automated inputs. Show only the latest employee
+ * finding until the complete authorized view can explain who initiated it. */
+export function conversationPreview(items: ConversationItem[], kind: ConversationHistory["kind"]) {
+  if (!conversationKind(kind)) return [];
+  return items.filter((item): item is ConversationMessage =>
+    item.type === "message" && item.status === "completed" && !item.colleague &&
+    (item.role === "assistant" || (kind === "conversation" && ownerMessage(item))) &&
+    item.phase !== "commentary" && item.content.length > 0 && item.content.every(part =>
+      (part.type === "output_text" || (kind === "conversation" && part.type === "input_text")) &&
+      !part.text.startsWith("<attachment "))).slice(kind === "work" ? -1 : -2);
+}
+
 export type ConversationEvent =
+  | { type: "aicafe.session.preview"; items: ConversationMessage[] }
+  | { type: "agent.session.expired" }
   | { type: "aicafe.session.snapshot"; history: ConversationHistory }
+  | { type: "aicafe.stream.idle" | "aicafe.stream.renew" | "aicafe.stream.subscribed" }
   | { type: "aicafe.stream.interrupted" }
   | { type: "aicafe.stream.access_revoked"; status: 401 | 403 }
   | { type: "agent.session.turn.item.added"; item: ConversationItem | (Pick<Extract<AgentSessionItem, { type: "function_call_output" }>, "type" | "id" | "turn_id" | "call_id"> & { output: unknown; failed: boolean }) }

@@ -6,7 +6,7 @@ vi.mock("./client",async(importOriginal)=>{
  return {...original,createToastClient:()=>({request,assertSourceAccess:async()=>"verified"})};
 });
 import {createToastAdapter,normalizeToastOrder,toastMoneyCents} from "./adapter";
-import {ToastApiError} from "./client";
+import {ToastApiError,toastNextPageQuery} from "./client";
 import type {SupabaseClient} from "@supabase/supabase-js";
 const restaurant="00000000-0000-4000-8000-000000000001";
 const base={guid:"00000000-0000-4000-8000-000000000002",
@@ -17,6 +17,26 @@ const base={guid:"00000000-0000-4000-8000-000000000002",
     appliedDiscounts:[],modifiers:[],refundDetails:null}],
   payments:[{tipAmount:2,refundStatus:"NONE",refund:null}]}]};
 describe("Toast read-only normalization",()=>{
+ it("uses Toast continuation for normalized orders and modified state pages",async()=>{
+   const adapter=createToastAdapter({db:{} as SupabaseClient,businessId:restaurant,restaurantGuid:restaurant});
+   const range={since:new Date("2026-10-10T00:00:00Z"),until:new Date("2026-10-11T00:00:00Z")};
+   const first={...base,modifiedDate:base.closedDate};
+   const last={...first,guid:"00000000-0000-4000-8000-000000000003"};
+   request.mockImplementation(async (path,_restaurant,_schema,options)=>{
+     const q=new URL(path,"https://fixture.test").searchParams;
+     const more=q.get("page")==="1";
+     const link="<"+path.replace(/page=1$/, "page=2")+">; rel=next";
+     const nextPageQuery=toastNextPageQuery(more?link:null,"https://fixture.test",path);
+     options.onResponse?.({status:200,nextPageToken:null,nextPageQuery});
+     return [more?first:last];
+   });
+   expect((await adapter.fetchBusinessDayOrders("20261010")).map(o=>o.posOrderId)).toEqual([first,last].map(o=>"toast:"+restaurant+":"+o.guid));
+   expect((await adapter.fetchModifiedOrderStates(range)).map(o=>o.orderGuid)).toEqual([first.guid,last.guid]);
+   expect((await adapter.fetchModifiedOrderStatesPage(range,1)).hasMore).toBe(true);
+   expect((await adapter.fetchModifiedOrderStatesPage(range,2)).hasMore).toBe(false);
+   expect(request).toHaveBeenCalledTimes(6);
+   request.mockReset();
+ });
  it("converts dollars to cents and rounds sub-cent values away from zero",()=>{
    expect(toastMoneyCents(11.05)).toBe(1105);
    expect(toastMoneyCents(0.29)).toBe(29);

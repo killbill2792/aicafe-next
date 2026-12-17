@@ -122,6 +122,7 @@ async function schedules(request: Request, workforce: Workforce, owner: Owner, e
 
 export async function workforceRequest(request: Request, path: string[]) {
   try {
+    const start = performance.now();
     const { owner, workforce } = await authorized(request);
     const [id, operation, child, ...rest] = path;
     if (!id) {
@@ -245,13 +246,30 @@ export async function workforceRequest(request: Request, path: string[]) {
       } else {
         fields = await input(request, schema);
       }
-      const session = await workforce.createConversation(owner, id, fields.input, fields.title, fields.hosted, fields.requestId, files);
-      return json({ id: session.id, status: session.status }, 201);
+      // Successful owner responses only. Expose elapsed time, never
+      // credentials, identifiers, content or the names of connected services.
+      let previous = start;
+      const timings: string[] = [];
+      const mark = (phase: string, since?: number) => {
+        const now = performance.now();
+        timings.push(phase + ";dur=" + Math.round(now - (since ?? previous)));
+        if (since === undefined) previous = now;
+      };
+      mark("admission");
+      const session = await workforce.createConversation(owner, id, fields.input, fields.title, fields.hosted, fields.requestId, files, mark);
+      mark("confirmation");
+      const response = json({ id: session.id, status: session.status }, 201);
+      response.headers.set("Server-Timing", timings.join(", "));
+      return response;
     }
     if (operation === "appearance" && !child && request.method === "PATCH") {
       return json(employeeSummary(await workforce.setAppearance(owner, id, await input(request, appearance))));
     }
-    if (operation === "routines") return await schedules(request, workforce, owner, employee, child);
+    if (operation === "routines") {
+      const result = await schedules(request, workforce, owner, employee, child);
+      if (request.method !== "GET" && result.ok) await workforce.signalActivity(owner);
+      return result;
+    }
     if (operation === "lessons") {
       if (request.method === "GET" && !child) return json({ lessons: await workforce.nativeLessons(owner, id) });
       if (request.method === "PATCH" && child) {

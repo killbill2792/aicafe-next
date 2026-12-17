@@ -13,10 +13,13 @@ async function signIn(page) {
   await page.fill("#email", ownerEmail);
   await page.fill("#password", ownerPassword);
   await page.getByRole("button", { name: "Sign in" }).click();
-  // The authenticated Home composer is visible in every viewport; the rail is
-  // intentionally hidden until the mobile owner opens the native dialog.
+  // A closed mobile drawer does not mount a second hidden conversation list.
   await expect(page.locator(".aui-composer-root textarea")).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator(".rail .emp-item").first()).toBeAttached({ timeout: 30_000 });
+  const menu = page.getByRole("button", { name: /Open menu/ });
+  const mobile = await menu.isVisible();
+  if (mobile) await menu.click();
+  await expect(page.locator(".rail .emp-item").first()).toBeVisible({ timeout: 30_000 });
+  if (mobile) await page.getByRole("button", { name: "Close menu" }).click();
 }
 async function noHorizontalScroll(page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
@@ -61,6 +64,87 @@ async function holdNextRequest(page, pattern, matches) {
   return { started, release: () => releaseResolve(), unroute: () => page.unrouteAll({ behavior: "wait" }) };
 }
 const desktop = (testInfo) => testInfo.project.name === "desktop";
+const savedMessage = '[data-slot="aui_message-text"]';
+
+async function expectSavedThread(page) {
+  await expect(page.locator(savedMessage).last()).toBeVisible();
+}
+
+async function loadUntilVisible(page, item) {
+  await expectSavedThread(page);
+  const earlier = page.getByRole("button", { name: "Load earlier messages" });
+  while (!(await item.isVisible()) && await earlier.count()) {
+    await earlier.click();
+    await expect(page.getByRole("button", { name: "Loading earlier messages" })).toHaveCount(0);
+  }
+  await expect(item).toBeVisible();
+}
+
+// Measure before other scenarios schedule background work in the shared workspace.
+test("returns to saved conversations without idle streams or repeated full reads", async ({ page, request }, testInfo) => {
+  const idle = process.env.OWNER_LONG_IDLE === "1" ? 315_000 : 22_000;
+  test.setTimeout(idle + 60_000);
+  const streams = new Set();
+  let catalogs = 0, probes = 0;
+  page.on("request", request => {
+    const url = new URL(request.url());
+    if (/^\/api\/managed-conversations\/[^/]+\/events$/.test(url.pathname)) streams.add(request);
+    if (url.pathname === "/api/managed-conversations") {
+      if (!url.search) catalogs++;
+      if (url.searchParams.has("activity")) probes++;
+    }
+  });
+  page.on("requestfinished", r => streams.delete(r));
+  page.on("requestfailed", r => streams.delete(r));
+  await signIn(page);
+  const times = [], frames = [];
+  for (const luna of [true, false, true, false]) {
+    const latest = page.locator(savedMessage).last();
+    const previous = await latest.count() ? await latest.textContent() : null;
+    if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
+    const row = page.locator(".conv-item", { hasText: luna ? "Ready for Saturday's rush?" : "Tuesday and Wednesday came in" });
+    // The authorized list may replace a row between locating and clicking it.
+    // Capture the actual click once on the document, before navigation runs.
+    // Playwright locator polling can add a backoff interval. Keep the original
+    // timing too, and sample the matching rendered message inside the browser.
+    await page.evaluate(({ previous, savedMessage }) => document.addEventListener("click", () => {
+      performance.mark("select");
+      window.messageFrame = new Promise(resolve => {
+        const observer = new MutationObserver(() => {
+          const row = [...document.querySelectorAll(savedMessage)].at(-1);
+          if (!row?.textContent?.trim() || row.textContent === previous || !row.getClientRects().length) return;
+          observer.disconnect();
+          requestAnimationFrame(() => requestAnimationFrame(() =>
+            resolve(Math.round(performance.now() - performance.getEntriesByName("select").at(-1).startTime))));
+        });
+        observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true });
+      });
+    }, { once: true, capture: true }), { previous, savedMessage });
+    await row.click();
+    await expect(page.locator(".title-pill")).toContainText(luna ? "Luna" : "Leo");
+    frames.push(await page.evaluate(() => window.messageFrame));
+    times.push(await page.evaluate(async () => {
+      await new Promise(requestAnimationFrame);
+      return Math.round(performance.now() - performance.getEntriesByName("select").at(-1).startTime);
+    }));
+    await expect(page.locator('[data-slot="aui_message-text"]').last()).toBeVisible();
+  }
+  await capture(page, "saved-return", testInfo);
+  await page.waitForTimeout(1500);
+  const providerReads = async () => (await request.get(process.env.OWNER_APP_AGENTS.replace(/\/v1$/, "") + "/fixture/history?activity")).json();
+  const initialReads = await providerReads();
+  const before = catalogs;
+  await page.waitForTimeout(idle);
+  const finalReads = await providerReads();
+  console.log("IDLE_PROVIDER_PAGES", { sessions: finalReads.sessionPages - initialReads.sessionPages,
+    items: finalReads.itemPages - initialReads.itemPages });
+  expect(finalReads).toEqual(initialReads);
+  console.log("SAVED_RETURN", { times, frames, idle, streams: streams.size, fullReads: catalogs - before, probes });
+  expect(streams.size).toBe(0);
+  expect(catalogs).toBe(before);
+  expect(probes).toBeGreaterThan(0);
+  await expect(page.getByText("Reconnecting", { exact: true })).toHaveCount(0);
+});
 
 test("rejects a wrong password, then opens the workspace from real data", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
@@ -179,33 +263,44 @@ test("owner decision lifecycle: Home answer persists; owner chat in a standing-w
 test("streams a reply, shows working state, and keeps history after reload", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);
-  // The provider quickstart keeps only the selected thread's event tail attached.
+  // Idle threads finish their authorized snapshot and release the tail.
   const streams = new Set();
+  const opened = [];
   page.on("request", request => {
-    if (request.method() === "GET" && /^\/api\/managed-conversations\/[^/]+\/events$/.test(new URL(request.url()).pathname)) streams.add(request);
+    if (request.method() === "GET" && /^\/api\/managed-conversations\/[^/]+\/events$/.test(new URL(request.url()).pathname)) { streams.add(request); opened.push(new URL(request.url()).pathname); }
   });
   page.on("requestfinished", request => streams.delete(request));
   page.on("requestfailed", request => streams.delete(request));
   const streamPaths = () => [...streams].map(request => new URL(request.url()).pathname);
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
   await expect(page.locator('[data-aui="root"] table')).toContainText("Espresso bar");
-  await expect.poll(() => streamPaths().length).toBe(1);
-  const lunaStream = streamPaths()[0];
+  await expect.poll(streamPaths).toEqual([]);
+  const lunaStream = opened.at(-1);
+  expect(lunaStream).toBeTruthy();
   const root=page.locator(".aui-thread-root");
   const employeeTone=()=>root.evaluate(el=>getComputedStyle(el).getPropertyValue("--emp").trim());
   const lunaAccent=await employeeTone();
   expect(lunaAccent).toMatch(/^#[0-9a-f]{6}$/i);
   const shell=page.locator('[data-slot="aui_composer-shell"]');
-  // Saved progress uses the native activity disclosure. The answer and its table stay visible.
+  // A saved answer keeps its native text as plain text; a card appears only when the employee composes one.
   await expect(page.getByText("9–11 AM rush is covered")).toBeVisible();
   await expect(page.getByText("Checked Saturday's rota")).toBeHidden();
-  const activity = root.locator('[data-slot="reasoning-trigger"]').first();
-  await activity.click();
-  await expect(page.getByText("Checked Saturday's rota")).toBeVisible();
-  await activity.click();
+  await expect(root.locator('[data-slot="reasoning-trigger"]')).toHaveCount(0);
+  await expect(root.locator('[data-slot="aui_message-text"]').filter({ hasText: "9–11 AM rush is covered" })).toBeVisible();
   const input = page.getByRole("textbox", { name: /Message Luna/ });
   await input.fill("Can you check pastry waste for the last two weeks?");
+  const sent = [];
+  page.on("request", r => {
+    if (r.method() === "POST" && /^\/api\/managed-conversations\/[^/]+$/.test(new URL(r.url()).pathname)) sent.push(r);
+  });
+  await input.evaluate(el => el.addEventListener("keydown", () => performance.mark("submit"), { once: true }));
   await input.press("Enter");
+  const echo = await page.evaluate(async () => {
+    while (![...document.querySelectorAll('[data-slot="aui_user-message-root"]')].some(el => el.innerText.includes("pastry waste")))
+      await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    return Math.round(performance.now() - performance.getEntriesByName("submit").at(-1).startTime);
+  });
   await expect(page.locator("[data-slot=aui_user-message-root]").last()).toContainText("pastry waste");
   await expect(page.locator(".working-pill", { hasText: "Working…" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
@@ -227,14 +322,19 @@ test("streams a reply, shows working state, and keeps history after reload", asy
   await page.emulateMedia({colorScheme:"light"});
   await page.locator(".conv-item", { hasText: "Tuesday and Wednesday came in" }).click();
   await expect(page.locator(".title-pill")).toContainText("Leo");
-  await expect.poll(() => streamPaths().length === 1 && streamPaths()[0] !== lunaStream).toBe(true);
+  await expect.poll(() => opened.at(-1)).not.toBe(lunaStream);
+  await expect.poll(streamPaths).toEqual([]);
   const avatarAccent=await page.locator(".title-pill .mark").evaluate(el=>getComputedStyle(el).getPropertyValue("--hue").trim());
   expect(avatarAccent).toMatch(/^#[0-9a-f]{6}$/i);
   expect(await employeeTone()).toBe(avatarAccent);
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
-  await expect.poll(streamPaths).toEqual([lunaStream]);
+  await expect.poll(() => opened.at(-1)).toBe(lunaStream);
+  await expect.poll(streamPaths).toEqual([]);
   expect(await employeeTone()).toBe(lunaAccent);
   await expect(page.locator("[data-slot=aui_message-text]", { hasText: "I'll post what I find here" })).toBeVisible();
+  expect(sent).toHaveLength(1);
+  expect(sent[0].headers()["x-aicafe-employee-id"]).toBeTruthy();
+  console.log("FOLLOW_UP", { echo, server: (await sent[0].response()).headers()["server-timing"], responseMs: sent[0].timing().responseStart, bytes: sent[0].postDataBuffer()?.length });
   await page.reload();
   await expect(page.locator("[data-slot=aui_user-message-root]", { hasText: "pastry waste" })).toBeVisible({ timeout: 30_000 });
   await expect(page.locator("[data-slot=aui_message-text]", { hasText: "I'll post what I find here" })).toBeVisible();
@@ -1017,7 +1117,7 @@ test("mobile: navigates with the drawer and reads a conversation without sideway
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
   await expect(page.getByRole("dialog", { name: "Navigation" })).toHaveCount(0);
   await expect(page.locator(".title-pill")).toContainText("Luna");
-  await expect(page.locator('[data-aui="root"] table')).toBeVisible();
+  await loadUntilVisible(page, page.locator('[data-aui="root"] table').first());
   await noHorizontalScroll(page);
   // The official attachment and dictation controls belong to the same toolbar.
   const attachment = page.getByRole("button", { name: "Attach a file" });
@@ -1188,8 +1288,27 @@ test("native remote thread lifecycle and feedback persist across reload", async 
   const unarchive = page.waitForResponse((r) => r.url().endsWith("/thread") && r.request().method() === "PATCH");
   await page.getByRole("menuitem", { name: "Unarchive" }).click();
   expect((await unarchive).ok()).toBeTruthy();
+  await expect(page.locator(".sect", { hasText: "Archived" })).toHaveCount(0);
   await openActions(renamed);
-  await page.getByRole("menuitem", { name: "Delete" }).click();
+  const remove = page.getByRole("menuitem", { name: "Delete" });
+  await expect(remove).toBeVisible();
+  // A background rail refresh used to unmount the menu between actions.
+  const refresh = await holdNextRequest(page, "**/api/managed-conversations?limit=20", r => r.method() === "GET");
+  try {
+    // A real external write invalidates the rail. An unchanged foreground no longer does.
+    const priorWrite = (await unarchive).request();
+    const external = await page.request.patch(priorWrite.url(), {
+      headers: { authorization: priorWrite.headers().authorization }, data: { title: renamed },
+    });
+    expect(external.ok()).toBeTruthy();
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await refresh.started;
+    await expect(remove).toBeVisible();
+  } finally {
+    refresh.release();
+    await refresh.unroute();
+  }
+  await remove.click();
   const deletion = page.waitForResponse((r) => r.url().endsWith("/thread") && r.request().method() === "DELETE");
   await page.getByRole("alertdialog", { name: "Delete this conversation?" }).getByRole("button", { name: "Delete" }).click();
   expect((await deletion).status()).toBe(204);
@@ -1225,6 +1344,7 @@ test("opens and reloads a native conversation even when the workspace catalog fa
 
 
 test("native hosted computer grants access, signs in privately, streams execution and publishes files", async ({ page, browser }, testInfo) => {
+  test.setTimeout(150_000);
   // Generate a representative, explicitly synthetic browser frame using Chromium.
   // The app itself remains unmodified and receives the real native event shape.
   const preview = await browser.newPage({ viewport: { width: 800, height: 500 }, deviceScaleFactor: 1 });
@@ -1334,8 +1454,19 @@ test("native hosted computer grants access, signs in privately, streams executio
   await answerQuestion(asked.last(), { choose: "Tuesday" });
   await expect(page.getByText(/I'll go ahead with/).last()).toContainText("Tuesday");
   await page.reload();
-  await expect(page.getByRole("button", { name: "Open or download report.csv" })).toBeVisible();
   await expect(page.getByText(/I'll go ahead with/).last()).toContainText("Tuesday");
+  const report = page.getByRole("button", { name: "Open or download report.csv" });
+  const earlier = page.getByRole("button", { name: "Load earlier messages" });
+  // A report can now be in an earlier turn. The saved owner decision should
+  // appear straight away, and the original report must still be reachable.
+  while (!(await report.count()) && await earlier.count()) {
+    await earlier.click();
+    await expect(page.getByRole("button", { name: "Loading earlier messages" })).toHaveCount(0);
+  }
+  await expect(report).toBeVisible();
+  await expect(report).toHaveCount(1);
+  await report.click();
+  await expect(page.getByText("coffee,42")).toBeVisible();
   expect(page.url()).toBe(threadUrl);
   await capture(page, "native-lifecycle-reopened", testInfo);
 });
@@ -1402,6 +1533,7 @@ test("native sign-in history does not infer closure without a matching result", 
 });
 
 test("coworker messages open only on request in both directions", async ({page}, testInfo) => {
+  let revised = false;
   const request = {senderName:"Luna", senderId:"luna", recipientName:"Leo", recipientId:"leo", messageId:"count", message:"Count sealed cases.\nInclude the pantry.",status:"replied"};
   const reply = {senderName:"Leo", senderId:"leo", recipientName:"Luna", recipientId:"luna", messageId:"answer",replyTo:"count",message:"Five sealed cases in total.",status:"delivered"};
   // Isolate rendering with the same verified receipt shape as projectColleagueMessages.
@@ -1410,10 +1542,16 @@ test("coworker messages open only on request in both directions", async ({page},
     const history = await response.json();
     if (!history.items) return route.fulfill({response});
     const turn = {status:"completed",turn_id:"send"};
+    const step = { ...turn,type:"mcp_call",server_label:"aicafe",name:"cafe_knowledge",arguments:{},output:{count:5} };
     history.items.push(
+      ...(revised ? [{...step,id:"before-step"}] : []),
       {...turn,id:"msg-out",type:"mcp_call",server_label:"aicafe",name:"message_coworker",arguments:{message:request.message},output:{status:"delivered"},colleague:request},
+      ...(revised ? [
+        {...step,id:"after-step"},
+        {...turn,id:"earlier",type:"message",role:"assistant",phase:"final_answer",content:[{type:"output_text",text:"Initial count."}]}
+      ] : []),
       {...turn,turn_id:"receive",id:"msg-in",role:"user",type:"message",phase:null,content:[{type:"input_text",text:reply.message}],colleague:reply},
-      {...turn,turn_id:"receive",id:"result",role:"assistant",type:"message",phase:"final_answer",content:[{type:"output_text",text:"Inventory verified."}]}
+      {...turn,turn_id:"receive",id:"result",role:"assistant",type:"message",phase:"final_answer",content:[{type:"output_text",text:revised ? "**Five sealed cases** verified." : "Inventory verified."}]}
     );
     return route.fulfill({contentType:"text/event-stream",body:"data: "+JSON.stringify({type:"aicafe.session.snapshot",history})+"\n\n"});
   });
@@ -1421,23 +1559,107 @@ test("coworker messages open only on request in both directions", async ({page},
   if (!desktop(testInfo)) await page.getByRole("button",{name:/Open menu/}).click();
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
   await expect(page.getByText("Inventory verified.",{exact:true})).toBeVisible({timeout:15000});
+  await expect(page.locator('[data-slot="aui_message-text"]').filter({ hasText: "Inventory verified." })).toBeVisible();
+  await expect(page.locator('[data-slot="reasoning-trigger"]')).toHaveCount(0);
   const cards = page.locator(".coworker-card");
-  await expect(cards).toHaveCount(2);
+  await expect(cards).toHaveCount(1);
   await expect(page.getByText(request.message,{exact:true})).toHaveCount(0);
   await expect(page.getByText(reply.message,{exact:true})).toHaveCount(0);
   await capture(page,"coworker-closed",testInfo);
-  for (const [index, message, label, status] of [[0,request.message,"Luna to Leo","Reply received"],[1,reply.message,"Leo to Luna","Reply"]]) {
-    const trigger=cards.nth(index).getByRole("button",{name:label});
-    await expect(trigger.getByRole("status")).toHaveText(status);
-    await expect(trigger).toHaveAttribute("aria-expanded","false");
-    await trigger.click();
-    await expect(cards.nth(index)).toContainText(message);
-    await expect(cards.nth(1-index).getByRole("button")).toHaveAttribute("aria-expanded","false");
-    await capture(page,"coworker-open-"+index,testInfo);
-    await noHorizontalScroll(page);
-    await trigger.press("Enter");
-    await expect(trigger).toHaveAttribute("aria-expanded","false");
+  const trigger=cards.getByRole("button",{name:/Luna to Leo/});
+  await expect(trigger.getByRole("status")).toHaveText("Reply received");
+  await expect(trigger).toHaveAttribute("aria-expanded","false");
+  const box = await cards.boundingBox();
+  const answer = await page.locator('[data-slot="aui_message-text"]').filter({hasText:"Inventory verified."}).boundingBox();
+  const gap = answer.y - box.y - box.height;
+  expect(gap).toBeGreaterThanOrEqual(4);
+  expect(gap).toBeLessThanOrEqual(20);
+  await trigger.click();
+  for (const entry of [request,reply]) {
+    await expect(cards.getByText(entry.senderName,{exact:true})).toBeVisible();
+    await expect(cards.getByText(entry.message,{exact:true})).toBeVisible();
   }
+  await capture(page,"coworker-open",testInfo);
+  await noHorizontalScroll(page);
+  await trigger.press("Enter");
+  await expect(trigger).toHaveAttribute("aria-expanded","false");
+  // The sender can publish an answer and get a correction in another native turn.
+  revised = true;
+  await page.reload();
+  await expect(page.locator('[data-slot="aui_message-text"] strong').filter({hasText:"Five sealed cases"})).toBeVisible({timeout:20000});
+  await expect(cards).toHaveCount(1);
+  const sender = page.locator('[data-slot=aui_assistant-message-root]').filter({has:cards});
+  await expect(sender.locator('[data-slot=tool-group-trigger]')).toHaveCount(1);
+  await expect(sender.getByRole("button",{name:/2 tool calls/})).toBeVisible();
+  await expect(sender.getByText("Initial count.")).toBeHidden();
+  await sender.getByRole("button",{name:"Earlier answer"}).click();
+  await expect(sender.getByText("Initial count.")).toBeVisible();
+  await sender.getByRole("button",{name:/2 tool calls/}).click();
+  await expect(sender.locator('[data-slot="tool-group-content"]')).toBeVisible();
+  await capture(page,"coworker-revised",testInfo);
+  await noHorizontalScroll(page);
+});
+
+test("a collapsed tool group still shows when a call failed", async ({page}, testInfo) => {
+  // A failed provider-side tool call (for example an MCP server that never loaded) must stay visible without opening the group.
+  await page.route(/\/api\/managed-conversations\/[^/?]+\/events$/, async route => {
+    // The page cancels superseded stream requests; a cancelled one has nothing left to rewrite.
+    const response = await route.fetch({url:route.request().url().replace(/\/events$/,"")}).catch(() => undefined);
+    const history = await response?.json().catch(() => undefined);
+    if (!response || !history?.items) return route.fulfill(response ? {response} : {status:204}).catch(() => undefined);
+    const turn = {status:"completed",turn_id:"send"};
+    history.items.push(
+      {...turn,id:"ok-call",type:"mcp_call",server_label:"aicafe",name:"cafe_knowledge",arguments:{},output:{count:5}},
+      {...turn,id:"bad-call",type:"mcp_call",server_label:"aicafe",name:"cafe_sales",arguments:{},failed:true},
+      {...turn,id:"result",role:"assistant",type:"message",phase:"final_answer",content:[{type:"output_text",text:"Sales could not be read."}]}
+    );
+    return route.fulfill({contentType:"text/event-stream",body:"data: "+JSON.stringify({type:"aicafe.session.snapshot",history})+"\n\n"}).catch(() => undefined);
+  });
+  await signIn(page);
+  if (!desktop(testInfo)) await page.getByRole("button",{name:/Open menu/}).click();
+  await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+  await expect(page.getByText("Sales could not be read.",{exact:true})).toBeVisible({timeout:15000});
+  const group = page.locator('[data-slot=tool-group-trigger]');
+  await expect(group).toHaveCount(1);
+  await expect(group).toContainText("2 tool calls");
+  await expect(group.locator('[data-slot=tool-group-failed]')).toHaveText("1 failed");
+  await capture(page,"tool-group-failed",testInfo);
+});
+
+test("an active profile distinguishes a pending catalog from an outage and recovers", async ({ page }, testInfo) => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let fail = true;
+  await page.route("**/api/managed-conversations", async route => {
+    if (route.request().method() !== "GET") return route.continue();
+    await gate;
+    if (fail) return route.abort("failed");
+    return route.continue();
+  });
+  const profile = page.locator(".profile-hero");
+  const status = profile.locator(".mood");
+  try {
+    await signIn(page);
+    if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
+    await page.locator(".rail .emp-item", { hasText: "Luna" }).click();
+    await expect(status).toHaveText("Active · Checking activity…");
+    await expect(page.locator(".pulse-row .tnum")).toHaveText(["…", "…", "…"]);
+    await expect(profile.getByText("Retry")).toHaveCount(0);
+    await page.locator(".g-row", { hasText: "Routines" }).click();
+    await expect(page.getByText("Checking for the latest schedule.")).toBeVisible();
+    await page.getByRole("button", { name: "Back to Luna" }).click();
+    await noHorizontalScroll(page);
+    await page.screenshot({ path: path.join(shots, testInfo.project.name + "-activity-loading.png") });
+    await page.locator(".pulse-row button", { hasText: "Needs you" }).click();
+    await expect(page.getByText("Checking activity…", { exact: true })).toBeVisible();
+    await expect(page.getByText("Nothing needs you.")).toHaveCount(0);
+    await page.getByRole("button", { name: "Back to Luna" }).click();
+  } finally { release(); }
+  await expect(status).toHaveText("Activity unavailable");
+  fail = false;
+  await profile.getByRole("button", { name: "Retry" }).click();
+  await expect(status).toHaveText(/Ready for work|Waiting for you|Working/, { timeout: 15000 });
+  await expect(profile.getByText("Retry")).toHaveCount(0);
 });
 
 test("employee edits confirm a successful save and retain failed edits", async ({page},testInfo)=>{
@@ -1566,6 +1788,37 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
   await expect(nativeInput).toHaveCSS("border-top-width","0px");
   await expect(nativeInput).toHaveCSS("border-left-width","0px");
   await expect(page.locator('[data-slot="aui_composer-shell"]')).toHaveCSS("border-top-width","1px");
+  // Force a browser paint between the new session's authorized text preview
+  // and saved snapshot. They often arrive in the same network chunk locally.
+  await page.evaluate(() => {
+    const original = window.fetch.bind(window);
+    window.fetch = async (url, init) => {
+      const response = await original(url, init);
+      if (!String(url).endsWith("/events") || !response.body || window.splitPreview) return response;
+      let buffered = "";
+      const body = response.body.pipeThrough(new TextDecoderStream()).pipeThrough(new TransformStream({
+        async transform(chunk, controller) {
+          if (window.splitPreview) return controller.enqueue(chunk);
+          buffered += chunk;
+          while (buffered.includes("\n\n")) {
+            const end = buffered.indexOf("\n\n") + 2;
+            const event = buffered.slice(0, end);
+            buffered = buffered.slice(end);
+            controller.enqueue(event);
+            if (event.includes('"aicafe.session.preview"') && event.includes("UI latency first ")) {
+              window.splitPreview = true;
+              await new Promise(resolve => setTimeout(resolve, 400));
+              if (buffered) controller.enqueue(buffered);
+              buffered = "";
+              return;
+            }
+          }
+        },
+        flush(controller) { if (buffered) controller.enqueue(buffered); }
+      })).pipeThrough(new TextEncoderStream());
+      return new Response(body, response);
+    };
+  });
   const delayMs=2000;
   const measurements=[];
   const first="UI latency first "+Date.now(), second="UI latency follow-up "+Date.now();
@@ -1589,7 +1842,9 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
       const visible=el=>!!el&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=="hidden";
       function sample(){
         const elapsed=performance.now()-m.started;
-        const currentUser=[...document.querySelectorAll("[data-slot=aui_user-message-root]")].find(el=>visible(el)&&el.textContent.includes(prompt));
+        const copies=[...document.querySelectorAll("[data-slot=aui_user-message-root]")].filter(el=>visible(el)&&el.textContent.includes(prompt));
+        m.maxCopies=Math.max(m.maxCopies??0,copies.length);
+        const currentUser=copies[0];
         if(m.bubble===null&&currentUser){m.bubble=elapsed;user=currentUser;}
         if(user&&currentUser!==user)m.userReplaced=true;
         const currentRoot=document.querySelector(".thread-root"),currentViewport=document.querySelector("[data-slot=aui_thread-viewport]"),currentComposer=document.querySelector(".aui-composer-root textarea");
@@ -1644,6 +1899,7 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
     Object.assign(result,{genericSending:measured.genericSending,skeletonSeen:measured.skeletonSeen,rootReplaced:measured.rootReplaced,viewportReplaced:measured.viewportReplaced,composerReplaced:measured.composerReplaced,userReplaced:measured.userReplaced,scrollMin:measured.scrollMin,scrollMax:measured.scrollMax});
     console.log("AICAFE_CONTINUITY "+JSON.stringify(result));
     measurements.push(result);
+    expect(measured.maxCopies,phase+" visible copies of the sent message").toBe(1);
     expect(measured.started).toBeGreaterThan(0);
     expect(measured.bubble).not.toBeNull();
     expect(measured.bubble).toBeLessThan(measured.release);
@@ -1657,6 +1913,7 @@ test("mobile composer remains responsive across first and follow-up sends", asyn
   }
 
   await roundTrip(first,firstReply,"**/api/workforce/*/conversations","new-thread");
+  expect(await page.evaluate(() => window.splitPreview), "First send exercised a separate text preview").toBe(true);
   await roundTrip(second,secondReply,"**/api/managed-conversations/*","existing-thread");
   await page.reload();
   for(const prompt of [first,second]) await expect(page.locator("[data-slot=aui_user-message-root]",{hasText:prompt})).toHaveCount(1,{timeout:30000});
@@ -1786,7 +2043,7 @@ test("mobile composer remains stable: streamed text stays visible through the re
   await page.getByRole("button", { name: "Sign in" }).click();
   if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
-  await expect(page.getByText("9–11 AM rush is covered")).toBeVisible();
+  await expectSavedThread(page);
   const composer = page.getByRole("textbox", { name: "Message Luna" });
   const label = mode + "-" + testInfo.project.name + "-" + Date.now();
   const input = "UI native reconnect proof " + label;
@@ -1899,7 +2156,7 @@ test("native chart renders and exports without using the hosted computer",async(
   const requests=[];
   await page.route("https://example.invalid/native-image.png",route=>{requests.push(route.request().url());return route.fulfill({contentType:"image/png",body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=","base64")});});
   // Start the rich journey as a follow-up so the actual event stream, not
-  // just the initial session snapshot, exposes reasoning and tool activity.
+  // just the initial snapshot, verifies tools without an Activity bar.
   await page.locator(".aui-composer-root textarea").fill("Hello");
   await page.locator(".aui-composer-root textarea").press("Enter");
   await expect(page.getByText("I'll post what I find here, even if you close the app.",{exact:true})).toBeVisible({timeout:30000});
@@ -1907,17 +2164,10 @@ test("native chart renders and exports without using the hosted computer",async(
   const prompt="Fixture native widget report";
   await page.locator(".aui-composer-root textarea").fill(prompt);
   await page.locator(".aui-composer-root textarea").press("Enter");
-  // Child turns can arrive concurrently; target the root's native reasoning
-  // surface rather than the last assistant row.
-  const progress=page.locator("[data-slot=aui_assistant-message-root]").filter({has:page.locator('[data-slot="reasoning-trigger"]')}).last();
-  // The previous "Hello" turn also has a collapsed update. Wait for the new turn.
-  await expect(page.locator('[data-slot="aui_assistant-message-root"]').filter({has:page.locator('[data-slot="reasoning-trigger"]')})).toHaveCount(2,{timeout:30000});
-  const liveReasoning=progress.locator('[data-slot="reasoning-trigger"]').first();
-  await expect(liveReasoning).toBeVisible({timeout:30000});
-  if(await liveReasoning.getAttribute("aria-expanded")!=="true") await liveReasoning.click();
-  await expect(progress.getByText("Fixture public reasoning summary",{exact:true})).toBeVisible();
-  await page.screenshot({path:path.join(shots,`${testInfo.project.name}-stream-reasoning.png`)});
-  await expect(progress.getByText("Fixture progress commentary",{exact:true})).toBeVisible();
+  const progress = page.locator("[data-slot=aui_assistant-message-root]", { hasText: "Fixture progress commentary" }).last();
+  await expect(progress).toBeVisible({ timeout: 30000 });
+  await expect(progress.locator('[data-slot="reasoning-trigger"]')).toHaveCount(0);
+  await expect(progress.getByText("Fixture public reasoning summary", { exact: true })).toHaveCount(0);
   await expect(progress.getByRole("button",{name:/tool call/}).first()).toBeVisible({timeout:30000});
   await expect(page.getByRole("button",{name:"Stop",exact:true})).toBeVisible();
   await page.screenshot({path:path.join(shots,`${testInfo.project.name}-stream-tools.png`)});
@@ -1958,13 +2208,9 @@ test("native chart renders and exports without using the hosted computer",async(
   const reply=page.locator("[data-slot=aui_assistant-message-root]",{hasText:"Fixture chart and widget ready."});
   await expect(reply).toHaveCount(1,{timeout:30000});
   await expect(reply.getByText("Fixture progress commentary",{exact:true})).toBeHidden();
-  const updates = reply.locator('[data-slot="reasoning-trigger"]').last();
-  await expect(updates).toHaveAttribute("aria-expanded","false");
-  await updates.press("Enter");
-  await expect(reply.getByText("Fixture progress commentary",{exact:true})).toBeVisible();
-  await updates.press("Enter");
+  await expect(reply.locator('[data-slot="reasoning-trigger"]')).toHaveCount(0);
+  await expect(reply.locator('[data-slot="aui_message-text"]').filter({ hasText: "Fixture chart and widget ready." })).toBeVisible();
   await page.screenshot({path:path.join(shots,`${testInfo.project.name}-stream-final-answer.png`)});
-  await expect(reply.locator('[data-slot="reasoning-trigger"]')).toHaveCount(2);
   const task=reply.locator('[data-slot="task-card"]');
   await expect(task).toHaveCount(1);
   const tray=page.getByRole("button",{name:/1 task done/});
@@ -1996,13 +2242,10 @@ test("native chart renders and exports without using the hosted computer",async(
   await expect(reply.getByRole("button",{name:/^(Export widget|Export settings|Share settings|Open generated content)$/})).toHaveCount(0);
   expect(await (await widget.locator("iframe").elementHandle()).contentFrame()).toBe(originalWidgetFrame);
   await expect(reply.locator('[data-gf-widget="fixture_local_state"]')).toHaveCount(1);
-  const reasoning=reply.locator('[data-slot="reasoning-trigger"]').first();
-  await expect(reasoning).toHaveCount(1);
-  if(await reasoning.getAttribute("aria-expanded")!=="true") await reasoning.press("Enter");
-  await expect(reply.getByText("Fixture public reasoning summary",{exact:true})).toBeVisible();
+  await expect(reply.getByText("Fixture public reasoning summary",{exact:true})).toHaveCount(0);
   let sends=0;
   page.on("request",request=>{if(request.method()==="POST"&&/\/api\/managed-conversations\/[^/]+$/.test(new URL(request.url()).pathname)) sends++;});
-  // Reasoning expansion intentionally moves the widget out of view. Scroll the actual host into view before a real frame click; never dispatch/force an action.
+  // Scroll the actual host into view before the frame click.
   await widget.scrollIntoViewIfNeeded();
   await frame.getByRole("button",{name:"Ask with selection"}).click();
   await expect(page.locator(".aui-composer-root textarea")).toHaveValue(/Fixture widget selection 5/);
@@ -2184,6 +2427,366 @@ test("Instagram uses the existing shared connection row and native owner callbac
   await page.getByRole("button",{name:"Disconnect Instagram"}).click();
   await expect(row).toBeVisible();
   await noHorizontalScroll(page);
+});
+
+test("a successful send wakes a view that disconnected and parked during admission", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+  await expectSavedThread(page);
+  // Interrupt only the real observation request. Keep the actual POST in
+  // flight until the next authorized read finishes with the old idle state.
+  await page.evaluate(() => {
+    const original = window.fetch.bind(window);
+    window.fetch = (url, init) => {
+      if (new Headers(init?.headers).get("X-AICafe-Stream") === "sending") {
+        const controller = new AbortController();
+        window.disconnectObserver = () => controller.abort();
+        return original(url, { ...init, signal: AbortSignal.any([controller.signal, init.signal]) });
+      }
+      if (window.disconnectObserver && new Headers(init?.headers).get("X-AICafe-Stream") === "active") {
+        return original(url, init).then(response => {
+          response.clone().text().then(body => { window.idleRead = body.includes("aicafe.stream.idle"); });
+          return response;
+        });
+      }
+      return original(url, init);
+    };
+  });
+  let sends = 0;
+  page.on("request", r => {
+    if (r.method() === "POST" && /\/api\/managed-conversations\/[^/]+$/.test(r.url())) sends++;
+  });
+  const held = await holdNextRequest(page, "**/api/managed-conversations/*", r => r.method() === "POST");
+  const input = page.getByRole("textbox", { name: /Message Luna/ });
+  try {
+    await input.fill("UI latency follow-up interrupted admission");
+    await input.press("Enter");
+    await held.started;
+    await page.evaluate(() => window.disconnectObserver());
+    await page.waitForFunction(() => window.idleRead, undefined, { timeout: 8000 });
+  } finally {
+    held.release();
+    await held.unroute();
+  }
+  await expect(page.locator('[data-slot="aui_message-text"]', { hasText: "FollowupLatencyReply" }).last()).toBeVisible({ timeout: 8000 });
+  await expect(page.locator('[data-slot="aui_user-message-root"]', { hasText: "interrupted admission" })).toHaveCount(1);
+  expect(sends).toBe(1);
+});
+
+test("a delayed idle tail cannot swallow a later confirmed send", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+  await expectSavedThread(page);
+  // Model a subscriber that has already finished on the server. Deliver
+  // the old authorized snapshot and idle boundary only after POST success.
+  await page.evaluate(() => {
+    const original = window.fetch.bind(window);
+    window.fetch = async (url, init) => {
+      const headers = new Headers(init?.headers);
+      if (headers.get("X-AICafe-Stream") !== "sending") return original(url, init);
+      headers.set("X-AICafe-Stream", "active");
+      const tail = await (await original(url, { ...init, headers })).text();
+      if (!tail.includes("aicafe.stream.idle")) throw new Error("Expected a settled conversation");
+      const encoder = new TextEncoder();
+      const event = type => 'data: ' + JSON.stringify({ type }) + '\n\n';
+      return new Response(new ReadableStream({
+        start(controller) {
+          controller.enqueue(encoder.encode(event("aicafe.stream.subscribed")));
+          window.releaseTail = () => {
+            controller.enqueue(encoder.encode(event("agent.session.idle") + tail));
+            controller.close();
+          };
+        },
+      }));
+    };
+  });
+  const input = page.getByRole("textbox", { name: /Message Luna/ });
+  const messages = page.locator('[data-slot="aui_message-text"]', { hasText: "FollowupLatencyReply" });
+  const prior = await messages.count();
+  const accepted = page.waitForResponse(r => r.request().method() === "POST" && /\/api\/managed-conversations\/[^/]+$/.test(r.url()));
+  await input.fill("UI latency follow-up delayed boundary");
+  await input.press("Enter");
+  expect((await accepted).status()).toBe(202);
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => { window.releaseTail(); resolve(); })));
+  await expect(page.locator('[data-slot="aui_user-message-root"]', { hasText: "delayed boundary" })).toHaveCount(1);
+  await expect(messages).toHaveCount(prior + 1, { timeout: 8000 });
+});
+
+test("a remote answer and archive during catalog refresh reach the parked reader", async ({ page, browser }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  const writer = await browser.newPage();
+  const title = "Ready for Saturday's rush?";
+  const archived = p => p.locator(".sect", { hasText: "Archived" }).locator("..").locator(".conv-item", { hasText: title });
+  const answers = p => p.locator('[data-slot="aui_message-text"]', { hasText: "FollowupLatencyReply" });
+  const change = async name => {
+    await writer.getByRole("button", { name: "Actions for " + title, exact: true }).click();
+    const saved = writer.waitForResponse(r => r.url().endsWith("/thread") && r.request().method() === "PATCH");
+    await writer.getByRole("menuitem", { name, exact: true }).click();
+    expect((await saved).ok()).toBeTruthy();
+  };
+  try {
+    for (const p of [writer, page]) {
+      await signIn(p);
+      await p.locator(".conv-item", { hasText: title }).click();
+      await expectSavedThread(p);
+    }
+    const prior = await answers(page).count();
+    // Lose one hint. Hold the resulting full read while another device
+    // changes both the session history and its thread-list classification.
+    await page.route("**/api/managed-conversations?activity", route => route.abort(), { times: 1 });
+    const held = await holdNextRequest(page, "**/api/managed-conversations", r => r.method() === "GET");
+    try {
+      await held.started;
+      const input = writer.getByRole("textbox", { name: /Message Luna/ });
+      await input.fill("UI latency follow-up during catalog refresh");
+      await input.press("Enter");
+      await expect(answers(writer)).toHaveCount(prior + 1);
+      await change("Archive");
+      await expect(archived(writer)).toHaveCount(1);
+    } finally {
+      held.release();
+      await held.unroute();
+    }
+    await expect(answers(page)).toHaveCount(prior + 1, { timeout: 8000 });
+    await expect(archived(page)).toHaveCount(1, { timeout: 8000 });
+    await change("Unarchive");
+  } finally {
+    await writer.close();
+  }
+});
+
+test("a lost POST response while the initial idle marker is in flight reads back the answer once", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  await page.evaluate(() => {
+    const original = window.fetch.bind(window);
+    window.fetch = async (url, init) => {
+      const result = await original(url, init);
+      if (!window.releaseIdle && new Headers(init?.headers).get("X-AICafe-Stream") === "active") {
+        const body = await result.text();
+        const boundary = body.lastIndexOf("data:", body.indexOf("aicafe.stream.idle"));
+        if (boundary < 1) throw new Error("Expected idle after a saved snapshot");
+        const encoder = new TextEncoder();
+        return new Response(new ReadableStream({
+          start(controller) {
+            controller.enqueue(encoder.encode(body.slice(0, boundary)));
+            window.releaseIdle = () => {
+              controller.enqueue(encoder.encode(body.slice(boundary)));
+              controller.close();
+            };
+          },
+        }));
+      }
+      if (init?.method === "POST" && result.status === 202 && /\/managed-conversations\/[^/]+$/.test(url)) {
+        window.lostResponse = true;
+        throw new TypeError("Connection lost after acceptance");
+      }
+      return result;
+    };
+  });
+  await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+  await expectSavedThread(page);
+  const replies = page.locator('[data-slot="aui_message-text"]', { hasText: "FollowupLatencyReply" });
+  const prior = await replies.count();
+  let sends = 0;
+  page.on("request", r => {
+    if (r.method() === "POST" && /\/api\/managed-conversations\/[^/]+$/.test(r.url())) sends++;
+  });
+  const input = page.getByRole("textbox", { name: /Message Luna/ });
+  await input.fill("UI latency follow-up ambiguous acknowledgement");
+  await input.press("Enter");
+  await page.waitForFunction(() => window.lostResponse, undefined, { timeout: 8000 });
+  await page.evaluate(() => window.releaseIdle());
+  await expect(replies).toHaveCount(prior + 1, { timeout: 8000 });
+  expect(sends).toBe(1);
+});
+
+test("presents 25 due owner questions as one actionable reminder", async ({ page }) => {
+  await page.clock.install();
+  // Isolate presentation from account admission. PostgreSQL contention is tested in business-records.
+  const batches = [];
+  await page.route("**/api/managed-conversations", async route => {
+    const response = await route.fetch();
+    const catalog = await response.json();
+    const source = catalog.conversations.find(c => c.kind === "work");
+    const requests = Array.from({ length: 25 }, (_, i) => ({
+      type: "function_call", id: "fixture-" + i, turn_id: "opening", call_id: "opening-" + i,
+      status: "completed", name: "prompt_user", arguments: { title: "Opening " + i,
+        questions: [{ id: "q", prompt: "Confirm supply " + i + "?" }] },
+    }));
+    const questions = requests.map(q => ({ conversationId: source.id, callId: q.call_id,
+      key: q.call_id, askedAt: Date.now() - 4 * 3600000, reminders: 0 }));
+    await route.fulfill({ json: { questions, conversations: [
+      { ...source, status: "idle", ownerActions: { approvals: [], requests } },
+    ] } });
+  });
+  await page.route("**/api/managed-conversations/question-reminders", async route => {
+    batches.push(route.request().postDataJSON());
+    // A fast browser claims early. The authoritative server accepts the next minute.
+    await route.fulfill({ json: { claimed: batches.length === 1 ? 0 : batches.at(-1).length } });
+  });
+  await signIn(page);
+  await expect.poll(() => batches.length).toBe(1);
+  await expect(page.locator(".deck .choice-who")).toContainText("1 of 25");
+  await page.clock.fastForward(61000);
+  const notice = page.locator(".toast");
+  await expect(notice).toContainText("25 questions are waiting for your answer.");
+  await notice.getByRole("button", { name: "Review" }).click();
+  await expect(page.locator(".deck .choice-who")).toContainText("1 of 25");
+  await noHorizontalScroll(page);
+  expect(batches).toHaveLength(2);
+  expect(batches[1]).toEqual(batches[0]);
+  expect(new Set(batches[0].map(q => q.callId)).size).toBe(25);
+});
+
+// Use the real owner selection and saved-stream routes with the emulator's native cursor.
+test("reopens a long supplier history on its recent page and loads older evidence without duplicates", async ({ page, request }, testInfo) => {
+  test.setTimeout(120_000);
+  const title = "Review the supplier archive for " + testInfo.project.name;
+  const answerText = "I'll post what I find here, even if you close the app.";
+  const answer = page.locator('[data-slot="aui_message-text"]').filter({ hasText: answerText });
+  const select = async (title) => {
+    if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
+    await page.locator(".conv-item", { hasText: title }).click();
+  };
+  await signIn(page);
+  const opening = page.waitForRequest(r => /\/api\/managed-conversations\/[^/]+\/events$/.test(new URL(r.url()).pathname));
+  const composer = page.locator(".aui-composer-root textarea");
+  await composer.fill(title);
+  await composer.press("Enter");
+  const id = new URL((await opening).url()).pathname.split("/").at(-2);
+  await expect(answer).toBeAttached();
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
+  const history = process.env.OWNER_APP_AGENTS.replace(/\/v1$/, "") + "/fixture/history";
+  const seed = await request.post(history, { data: { id } });
+  expect(seed.status(), await seed.text()).toBe(204);
+  await select("Tuesday and Wednesday came in");
+  await expect(page.locator(".title-pill")).toContainText("Leo");
+  const reads = async () => {
+    const response = await request.get(history + "?id=" + id);
+    expect(response.ok()).toBeTruthy();
+    return response.json();
+  };
+  if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
+  const row = page.locator(".conv-item", { hasText: title });
+  const moreThreads = page.getByRole("button", { name: "Load more conversations" });
+  // The complete suite leaves enough fixture conversations to page the rail
+  // itself. Locate this thread before timing the history request.
+  for (let pages = 0; pages < 8 && !(await row.count()); pages++) {
+    await expect(row.or(moreThreads).first()).toBeVisible();
+    if (!(await row.count())) await moreThreads.click();
+  }
+  await expect(row).toBeVisible();
+  const countBefore = (await reads()).length;
+  const recent = page.waitForRequest(r => new URL(r.url()).pathname.endsWith("/" + id + "/events"));
+  await page.evaluate(expected => document.addEventListener("click", () => {
+    performance.mark("open-long-history");
+    window.longHistoryFrame = new Promise(resolve => {
+      const observer = new MutationObserver(() => {
+        const rows = document.querySelectorAll('[data-slot="aui_message-text"]');
+        if (![...rows].some(row => row.textContent.includes(expected) && row.getClientRects().length)) return;
+        observer.disconnect();
+        requestAnimationFrame(() => requestAnimationFrame(() =>
+          resolve(Math.round(performance.now() - performance.getEntriesByName("open-long-history").at(-1).startTime))));
+      });
+      observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true });
+    });
+  }, { once: true, capture: true }), answerText);
+  await row.click();
+  expect((await recent).headers()["x-aicafe-history"]).toBe("recent");
+  await expect(answer).toHaveCount(1);
+  const oldest = page.getByText("Archived supplier check 0", { exact: true });
+  await expect(oldest).toHaveCount(0);
+  const openingReads = (await reads()).slice(countBefore);
+  expect(openingReads.every(entry => entry.descending)).toBe(true);
+  const firstReads = openingReads.filter(entry => entry.count === 32);
+  expect(firstReads.length).toBeLessThanOrEqual(2);
+  expect(firstReads.length).toBeGreaterThan(0);
+  console.log("LONG_HISTORY_RETURN", { browser: testInfo.project.name, frame: await page.evaluate(() => window.longHistoryFrame),
+    pages: firstReads.length, decodedNativeBytes: firstReads.reduce((sum, entry) => sum + entry.bytes, 0) });
+
+  const earlier = page.getByRole("button", { name: "Load earlier messages" });
+  await expect(earlier).toBeEnabled();
+  await earlier.focus();
+  await earlier.press("Enter");
+  await expect(page.getByText("Archived supplier check 60", { exact: true })).toHaveCount(1);
+  await expect(earlier).toBeFocused();
+  for (let pages = 0; pages < 8 && await earlier.count(); pages++) {
+    await earlier.click();
+    await expect(page.getByRole("button", { name: "Loading earlier messages" })).toHaveCount(0);
+  }
+  await expect(oldest).toHaveCount(1);
+  await expect(answer).toHaveCount(1);
+  await expect(earlier).toHaveCount(0);
+  expect((await reads()).some(entry => entry.descending && entry.after)).toBe(true);
+  await capture(page, "paged-supplier-history", testInfo);
+  if (desktop(testInfo)) {
+    await expect.poll(async () => (await (await request.get(history + "?activity&id=" + id)).json()).observers).toBe(0);
+    await composer.fill("Keep my draft through repair");
+    const requests = [];
+    const observe = r => {
+      const url = new URL(r.url());
+      if (url.pathname.endsWith("/events") || url.searchParams.has("limit")) requests.push(r.url());
+    };
+    page.on("request", observe);
+    const beforeWake = (await reads()).length;
+    for (const type of ["visibilitychange", "online"]) {
+      const probe = page.waitForResponse(r => r.url().endsWith("?activity"));
+      await page.evaluate(t => (t === "online" ? window : document).dispatchEvent(new Event(t)), type);
+      expect((await probe).ok()).toBeTruthy();
+    }
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    page.off("request", observe);
+    expect(requests).toEqual([]);
+    expect((await reads()).length).toBe(beforeWake);
+    await expect(oldest).toHaveCount(1);
+    await expect(composer).toHaveValue("Keep my draft through repair");
+    const held = await holdNextRequest(page, "**/api/managed-conversations", r => r.method() === "GET");
+    try {
+      const result = await request.post(history, { data: { id, completedWhileAway: true } });
+      expect(await result.json()).toEqual([204, 204]);
+      // Lose the socket notification and stall the entire workspace refresh.
+      // The selected view must wake on the revision and retain its expanded window.
+      await held.started;
+      await expect(page.getByText("Supplier confirmed Saturday delivery.", { exact: true })).toHaveCount(1, { timeout: 10_000 });
+      await expect(oldest).toHaveCount(1);
+      await expect(answer).toHaveCount(1);
+      await expect(composer).toHaveValue("Keep my draft through repair");
+    } finally {
+      held.release();
+      await held.unroute();
+    }
+    // No webhook, no revision change. Advance only the browser's verification
+    // age. Metadata must notice the new activity and restore the loaded prefix.
+    await expect.poll(async () => (await (await request.get(history + "?activity&id=" + id)).json()).observers).toBe(0);
+    const missed = await request.post(history, { data: { id, completedWhileAway: true, lostDelivery: true } });
+    expect(missed.status()).toBe(204);
+    const verified = page.waitForRequest(r => !!r.headers()["x-aicafe-verify"]);
+    await page.evaluate(() => {
+      const now = Date.now.bind(Date);
+      Date.now = () => now() + 125_000;
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await verified;
+    await expect(page.getByText("Supplier moved delivery to Sunday.", { exact: true })).toHaveCount(1, { timeout: 10_000 });
+    await expect(oldest).toHaveCount(1);
+    await expect(composer).toHaveValue("Keep my draft through repair");
+    // Test the browser's offline and online transitions independently of the
+    // time-based check. Recover once without dispatching the draft.
+    const sent = [];
+    page.on("request", r => { if (r.method() === "POST" && r.url().endsWith("/" + id)) sent.push(r); });
+    const restored = page.waitForResponse(r => r.url().endsWith("/" + id + "/events"));
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event("offline"));
+      window.dispatchEvent(new Event("online"));
+    });
+    expect((await restored).ok()).toBeTruthy();
+    await expect(composer).toHaveValue("Keep my draft through repair");
+    expect(sent).toHaveLength(0);
+
+  }
 });
 
 test("team meeting uses ordinary employee chats and stops interrupted speech", async ({ page }, testInfo) => {

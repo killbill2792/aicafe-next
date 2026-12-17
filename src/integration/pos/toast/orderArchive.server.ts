@@ -2,7 +2,7 @@ import "server-only";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {z} from "zod";
 import {synchronizeSource, type SourceRecord} from "../externalData/archive.server";
-import {createToastClient,GUID,ToastApiError,toToastTimestamp} from "./client";
+import {createToastClient,GUID,ToastApiError,toastOrderPage,toToastTimestamp} from "./client";
 import {sourceBusinessDay} from "./sourceDates";
 
 type Scope = {businessDate:string} | {modifiedFrom:string;modifiedThrough:string};
@@ -40,9 +40,9 @@ export async function observeToastOrders(db:SupabaseClient,source:OrderSource,
     authorize:()=>client.assertSourceAccess(source.account,"orders"),
     observe:async(cursor,observed)=>{
       const page=cursor===null?1:Number(cursor);
-      if(!Number.isSafeInteger(page)||page<1||Date.now()>=deadlineAt)
+      if(Date.now()>=deadlineAt)
         throw new ToastApiError("timeout");
-      const query=new URLSearchParams({pageSize:"100",page:String(page)});
+      const query=new URLSearchParams();
       if(daily)query.set("businessDate",daySchema.parse(observed.businessDate).replaceAll("-",""));
       else {
         const from=timeOf(observed.modifiedFrom),through=timeOf(observed.modifiedThrough);
@@ -51,7 +51,7 @@ export async function observeToastOrders(db:SupabaseClient,source:OrderSource,
         query.set("startDate",decodeURIComponent(toToastTimestamp(new Date(from))));
         query.set("endDate",decodeURIComponent(toToastTimestamp(new Date(through))));
       }
-      const rows=await client.request("/orders/v2/ordersBulk?"+query,source.account,pageSchema,{deadlineAt});
+      const {rows,next}=await toastOrderPage(client,source.account,query.toString(),page,pageSchema,deadlineAt);
       const keys=[...new Set(rows.map(row=>row.guid.toLowerCase()))];
       const existing=new Map<string,Identity>();
       if(keys.length) {
@@ -92,7 +92,7 @@ export async function observeToastOrders(db:SupabaseClient,source:OrderSource,
           archiveIdentity:{archive_key:prior?.capture_key,restaurant_guid:source.account,
             entity_guid:key,business_date:day,context:prior?.source_context??undefined}};
       });
-      return {records,next:rows.length===100?String(page+1):null};
+      return {records,next};
     },
     failure:error=>({status:error instanceof ToastApiError
       ? error.status===401||error.status===403||error.category==="unauthorized_location"

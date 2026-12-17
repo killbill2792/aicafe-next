@@ -6,7 +6,7 @@ import { generativeToolkit } from "./rich";
 import { toJSONSchema } from "assistant-stream";
 import type { ConversationInput } from "../application/conversation-contract";
 import type { EmployeeSummary } from "../application/workspace-contract";
-import { conversationEndpoint, useManagedConversation, type ManagedConversation } from "./managed-conversation-adapter";
+import { conversationEndpoint, useManagedConversation, type ManagedConversation, type ManagedConversationOptions } from "./managed-conversation-adapter";
 import { createManagedThreadListAdapter, type ManagedThreadListAdapter } from "./managed-thread-list-adapter";
 import { LiveReconciler, RequestFailure, useAccount, useWorkspace, type Account, type WorkspaceData } from "./workspace-data";
 import { useNav, type Nav } from "./ui";
@@ -34,9 +34,9 @@ export function useManagedConversationView(id: string) {
   return selected === id && view?.id === id ? view : undefined;
 }
 
-function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote }: {
+function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, opening }: {
   account: Account; data: WorkspaceData; nav: Nav; homeEmployee: EmployeeSummary | undefined;
-  remote: ManagedThreadListAdapter;
+  remote: ManagedThreadListAdapter; opening: ManagedConversationOptions["opening"];
 }) {
   const aui = useAui();
   const localId = useAuiState((s) => s.threadListItem.id);
@@ -69,8 +69,12 @@ function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote }: {
     }
   };
 
+  const heldPrompts = useMemo(() => new Set(data.questions.filter(q => q.held && q.settledAt === undefined && q.conversationId === id)
+    .map(q => q.callId)), [data.questions, id]);
   const managed = useManagedConversation(id, account.fetch, {
-    active,
+    employeeId: employee?.id, selection: data.selection,
+    active, opening,
+    heldPrompts,
     disabled: !employee || employee.state !== "active",
     localId,
     start,
@@ -93,7 +97,8 @@ function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote }: {
     const changed = reconciler.current.observe(connected, managed.view.history);
     if (!id) return;
     if (changed) data.observeNativeHistory(id, managed.view.history);
-    else if (!connected) data.releaseNativeHistory(id);
+    else if (active && !connected) data.releaseNativeHistory(id, true);
+    else if (!active) data.releaseNativeHistory(id);
   }, [id, active, managed.view.history, managed.view.connected, data.observeNativeHistory, data.releaseNativeHistory]);
   useEffect(() => () => { if (id) data.releaseNativeHistory(id); }, [id, data.releaseNativeHistory]);
   return managed.runtime;
@@ -101,7 +106,7 @@ function useHostedManagedRuntime({ account, data, nav, homeEmployee, remote }: {
 
 /** Assistant UI owns the remote list and each hosted runtime's lifetime.
  * OpenAI continues executing after the browser switches or closes a thread. */
-export function ConversationRuntimeProvider({ children }: { children: ReactNode }) {
+export function ConversationRuntimeProvider({ children, opening }: { children: ReactNode; opening: ManagedConversationOptions["opening"] }) {
   const account = useAccount();
   const data = useWorkspace();
   const nav = useNav();
@@ -117,7 +122,7 @@ export function ConversationRuntimeProvider({ children }: { children: ReactNode 
     adapter: remote.adapter,
     threadId: view.name === "thread" ? view.id : undefined,
     onThreadIdChange: (id) => nav.go(id ? { name: "thread", id } : { name: "home" }),
-    runtimeHook: () => useHostedManagedRuntime({ account, data, nav, homeEmployee, remote }),
+    runtimeHook: () => useHostedManagedRuntime({ account, data, nav, homeEmployee, remote, opening }),
   });
 
   const config = AuiConfig({

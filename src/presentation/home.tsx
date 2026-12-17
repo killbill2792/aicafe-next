@@ -8,7 +8,7 @@ import { renderGenerativeUI } from "@assistant-ui/generative-ui/react";
 import { ownerComponentLibrary, PromptContext } from "./rich";
 import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
 import { promptQuestions, promptResult } from "../application/conversation-contract";
-import { canAnswerDecision, decisionSummary, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
+import { canAnswerDecision, decisionSummary, pendingKey, pendingTitle, questionReminders, useWorkspace } from "./workspace-data";
 import { EmployeeMark, relativeTime, useNav } from "./ui";
 import { useConversationRuntime } from "./conversation-runtime";
 
@@ -58,8 +58,9 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
     if (!showingHome) return;
     let live = true;
     const request = data.request;
-    request<{ staff: { id: string; name: string | null; email: string | null; waiting: { by: string; body: string; since: string } | null }[] }>("/api/workforce/staff")
-      .then(({ staff }) => { if (live) setWaitingOnStaff(staff.flatMap(m => m.waiting ? [{ id: m.id, name: m.name ?? m.email ?? "Staff", ...m.waiting }] : [])); })
+    request<{ staff: { id: string; name: string | null; email: string | null; requests?: { id: string; by: string; body: string; since: string }[]; waiting: { by: string; body: string; since: string } | null }[] }>("/api/workforce/staff")
+      .then(({ staff }) => { if (live) setWaitingOnStaff(staff.flatMap(m =>
+        (m.requests ?? (m.waiting ? [{ id: m.id, ...m.waiting }] : [])).map(q => ({ ...q, name: m.name ?? m.email ?? "Staff" })))); })
       .catch(() => undefined);
     return () => { live = false; };
   }, [showingHome, data.request]);
@@ -68,8 +69,11 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
   const top = deck[0];
   const answerable = top ? canAnswerDecision(top.conversationId, data.decisions, data.catalog) : false;
   const topEmployee = top ? data.employees.find((e) => e.id === top.employeeId) : undefined;
-  // An open question holds its conversation, so the conversation's last activity is when the employee asked.
-  const topAsked = top ? data.conversations.find((c) => c.id === top.conversationId)?.lastActiveAt : undefined;
+  // An open question holds its conversation, so the conversation's last activity is when the employee asked;
+  // a question asked again by later runs keeps the time it was first asked.
+  const topAsked = top?.kind === "prompt" ? top.askedAt : data.conversations.find(c => c.id === top?.conversationId)?.lastActiveAt;
+  const topReminded = top?.kind === "prompt" && questionReminders(top.askedAt) > 0;
+  const topCopies = top?.kind === "prompt" ? top.copies ?? 1 : 1;
   const handled = useMemo(() => data.conversations
     .filter((c) => c.lastActiveAt && c.lastActiveAt * 1000 > since && !deck.some((d) => d.conversationId === c.id))
     .sort((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0)), [data.conversations, deck, since]);
@@ -96,7 +100,7 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
 
   const header = top && topEmployee ? (
     <div className="choice-who"><EmployeeMark employee={topEmployee} size={28} /><b>{topEmployee.name}</b>
-      <span className="tnum">{deck.length > 1 ? `1 of ${deck.length}` : "Needs you"}{topAsked ? ` · since ${relativeTime(topAsked)}` : ""}</span>
+      <span className="tnum">{deck.length > 1 ? `1 of ${deck.length}` : "Needs you"}{topReminded ? " · Reminder" : ""}{topAsked ? ` · since ${relativeTime(topAsked)}` : ""}{topCopies > 1 ? ` · asked ${topCopies} times` : ""}</span>
       <button className="link" onClick={() => nav.go({ name: "thread", id: top.conversationId })}>Open chat</button></div>
   ) : null;
 

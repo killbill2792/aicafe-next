@@ -15,12 +15,12 @@ import { Maximize2, Minimize2 } from "lucide-react";
 import { HostedComputerWorkspace, useDelegatedComputerView } from "./hosted-computer";
 import { RoutineDetail, Work } from "./work";
 import { Profile, Team, employeeActivity } from "./team";
-import { WorkspaceProvider, useAccount, useWorkspace, type Account } from "./workspace-data";
+import { WorkspaceProvider, dueReminders, type ReminderClaim, useAccount, useWorkspace, type Account, type PendingItem } from "./workspace-data";
 import { ThreadListPrimitive, useAui, useAuiState } from "@assistant-ui/react";
-import { clearUnconfirmedConversationInputs, conversationEndpoint } from "./managed-conversation-adapter";
+import { clearUnconfirmedConversationInputs, conversationOpening, conversationEndpoint } from "./managed-conversation-adapter";
 import { ConversationRuntimeProvider, useConversationRuntime, useManagedConversationView } from "./conversation-runtime";
 import { workspaceEndpoints, type ConversationSummary, type GoogleConnectionSummary, type InstagramConnectionSummary } from "../application/workspace-contract";
-import { Ambient, EmployeeMark, NavContext, hashToView, useNav, viewToHash, type Nav, type Panel, type View } from "./ui";
+import { Ambient, EmployeeMark, NavContext, hashToView, useNav, viewToHash, type Nav, type Panel, type ToastAction, type View } from "./ui";
 import { CommandPalette, type PaletteCommand } from "./assistant-ui/elements/command-palette";
 import { ThreadList, ThreadListItem, ThreadListNew } from "./assistant-ui/elements/thread-list.aui";
 
@@ -130,7 +130,7 @@ function ConversationItem() {
   const unread=!!id&&!!lastActiveAt&&(data.seen[id]??0)<lastActiveAt/1000&&!open;
   if(!id)return null;
   return <>
-    <ThreadListItem leading={employee&&<EmployeeMark employee={employee} size={24}/>}
+    <ThreadListItem onSelectStart={open ? undefined : () => nav.prepareConversation?.(id)} leading={employee&&<EmployeeMark employee={employee} size={24}/>}
       titleContent={item.custom?.kind==="work"&&conversation?data.titleOf(conversation):undefined}
       trailing={unread&&<span className="dot" aria-label="unread"/>} active={open}
       canManage={item.custom?.kind==="conversation"} actionLabel={"Actions for "+(item.title??"conversation")} onDelete={()=>setDeleting(true)}/>
@@ -146,22 +146,68 @@ function ConversationItem() {
     </AlertDialog.Root>
   </>;
 }
-function ConversationList() {
+function useConversationRefresh() {
   const aui=useAui();
+  const { recheck, selectedCheck } = useWorkspace();
+  const lastCheck = useRef(recheck);
+  useEffect(() => {
+    if (lastCheck.current === recheck) return;
+    lastCheck.current = recheck;
+    void aui.threads.reload();
+  }, [aui, recheck]);
+  const lastSelectedCheck = useRef(selectedCheck);
+  useEffect(() => {
+    if (lastSelectedCheck.current === selectedCheck) return;
+    lastSelectedCheck.current = selectedCheck;
+    // Never take the fallback remount path during a selection change.
+    if (aui.thread().getState().capabilities.refetchThread)
+      void aui.threads.reloadMainThread().catch(() => {
+        // The adapter reports access loss and interrupted observation in place.
+      });
+  }, [aui, selectedCheck]);
+}
+
+function ConversationList() {
+  const aui = useAui();
   const archived=useAuiState(s=>s.threads.archivedThreadIds);
   const hasMore=useAuiState(s=>s.threads.hasMore);
   const loadError=useAuiState(s=>s.threads.loadError);
-  useEffect(()=>{
-    const wake=()=>{if(document.visibilityState==="visible")void aui.threads.reload();};
-    document.addEventListener("visibilitychange",wake);
-    return()=>document.removeEventListener("visibilitychange",wake);
-  },[aui]);
   return <ThreadList Item={ConversationItem} persistedOnly showNew={false} footer={<>
     {archived.length>0&&<div><div className="sect">Archived</div><ThreadListPrimitive.Items archived>{()=> <ConversationItem/>}</ThreadListPrimitive.Items></div>}
     {hasMore&&<ThreadListPrimitive.LoadMore className="nav-item">Load more conversations</ThreadListPrimitive.LoadMore>}
     {loadError!=null&&<button className="nav-item" onClick={()=>void aui.threads.reload()}>Retry conversation list</button>}
   </>}/>;
 }
+
+/** The app's own reminder for an unanswered owner question, shown as an in-app notification every 3 hours while the
+ * app is open, with no model run. Each reminder is claimed on the owner's account, so it shows once across devices.
+ * Answering it, or 12 hours passing, takes it off "Needs you" (docs/owner-requests.md). */
+function useQuestionReminders(pending: PendingItem[], remind: (calls: ReminderClaim[]) => Promise<number | undefined>,
+  toast: Nav["toast"], go: Nav["go"]) {
+  const [clock, setClock] = useState(() => Date.now());
+  useEffect(() => { const tick = setInterval(() => setClock(Date.now()), 60_000); return () => clearInterval(tick); }, []);
+  const attempted = useRef(0);
+  const confirmed = useRef(new Set<string>());
+  useEffect(() => {
+    if (attempted.current === clock || document.visibilityState !== "visible") return;
+    const remaining = dueReminders(pending, clock).filter(q => !confirmed.current.has(JSON.stringify(q)));
+    // Rotate large sets so refused early claims cannot starve later requests.
+    const start = Math.floor(clock / 60_000) % Math.max(1, Math.ceil(remaining.length / 200)) * 200;
+    const batch = remaining.slice(start, start + 200);
+    if (!batch.length) return;
+    attempted.current = clock;
+    void remind(batch).then(count => {
+      if (count === undefined) return;
+      // A partial count cannot identify the accepted rows. Retry next minute.
+      // Atomic account claims protect the ones already shown on either device.
+      if (count === batch.length) for (const q of batch) confirmed.current.add(JSON.stringify(q));
+      if (count) toast(count === 1 ? "One question is waiting for your answer." : count + " questions are waiting for your answer.",
+        { label: "Review", run: () => go({ name: "home" }) });
+    });
+  }, [pending, remind, toast, go, clock]);
+}
+
+type ToastMessage = { id: number; text: string; action?: ToastAction };
 
 function Shell({ themeState }: { themeState: ReturnType<typeof useTheme> }) {
   const account = useAccount();
@@ -171,23 +217,28 @@ function Shell({ themeState }: { themeState: ReturnType<typeof useTheme> }) {
   const [collapsed, setCollapsed] = useState(false);
   const [settings, setSettings] = useState(false);
   const [search, setSearch] = useState(false);
-  const [toastMessage, setToast] = useState<{ id: number; text: string } | null>(null);
+  const [toastMessage, setToast] = useState<ToastMessage | null>(null);
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
   const family: AvatarFamily = account.preferences.avatarFamily ?? "pantry";
 
-  const toast = useCallback((message: string) => setToast((last) => ({ id: (last?.id ?? 0) + 1, text: message })), []);
+  const toast = useCallback((message: string, action?: ToastAction) => setToast((last) => ({ id: (last?.id ?? 0) + 1, text: message, action })), []);
+  const opening = useMemo(() => conversationOpening(account.fetch), [account.fetch]);
+  useEffect(() => opening.cancel, [opening]);
   const go = useCallback((next: View) => {
     const hash = viewToHash(next);
-    if (location.hash.slice(1) !== hash) history.pushState(null, "", "#" + hash);
+    if (location.hash.slice(1) !== hash) {
+      opening.begin(next.name === "thread" ? next.id : undefined);
+      history.pushState(null, "", "#" + hash);
+    }
     setView(next);
     setDrawer(false);
     setPanel((p) => (next.name === "work" && p?.kind === "routine") || (next.name === "connections" && p?.kind === "connection") ? p : null);
-  }, []);
+  }, [opening]);
   useEffect(() => {
-    const sync = () => setView(hashToView(location.hash));
+    const sync = () => { opening.cancel(); setView(hashToView(location.hash)); };
     addEventListener("popstate", sync); addEventListener("hashchange", sync);
     return () => { removeEventListener("popstate", sync); removeEventListener("hashchange", sync); };
-  }, []);
+  }, [opening]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setSearch(true); }
@@ -200,10 +251,10 @@ function Shell({ themeState }: { themeState: ReturnType<typeof useTheme> }) {
     return () => removeEventListener("keydown", key);
   }, [search, settings, drawer, panel]);
 
-  const nav: Nav = useMemo(() => ({ view, go, panel, openPanel: setPanel, toast, openSettings: () => setSettings(true), openSearch: () => setSearch(true), family }), [view, go, panel, toast, family]);
+  const nav: Nav = useMemo(() => ({ view, go, prepareConversation: opening.begin, panel, openPanel: setPanel, toast, openSettings: () => setSettings(true), openSearch: () => setSearch(true), family }), [view, go, opening, panel, toast, family]);
 
   return <NavContext.Provider value={nav}><Toast.Provider swipeDirection="down">
-    <ConversationRuntimeProvider>
+    <ConversationRuntimeProvider opening={opening}>
       <ShellContent {...{ drawer, setDrawer, collapsed, setCollapsed, settings, setSettings, search, setSearch, toastMessage, setToast, headerSlot, setHeaderSlot, themeState }} />
     </ConversationRuntimeProvider>
   </Toast.Provider></NavContext.Provider>;
@@ -215,12 +266,13 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
   collapsed: boolean; setCollapsed: Dispatch<SetStateAction<boolean>>;
   settings: boolean; setSettings: Dispatch<SetStateAction<boolean>>;
   search: boolean; setSearch: Dispatch<SetStateAction<boolean>>;
-  toastMessage: { id: number; text: string } | null; setToast: Dispatch<SetStateAction<{ id: number; text: string } | null>>;
+  toastMessage: ToastMessage | null; setToast: Dispatch<SetStateAction<ToastMessage | null>>;
   headerSlot: HTMLElement | null; setHeaderSlot: Dispatch<SetStateAction<HTMLElement | null>>;
 }) {
   const data = useWorkspace();
   const account = useAccount();
   const { view, go, panel, openPanel: setPanel, toast, family } = useNav();
+  useQuestionReminders(data.pending, data.remind, toast, go);
   const google = useExternalConnection("google", view.name === "connections");
   const instagram = useExternalConnection("instagram", view.name === "connections");
   // Keep the native Action alive when the settings dialog closes or reopens.
@@ -241,10 +293,16 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
   const needsCount = data.pending.length;
   const searchTrigger = useRef<HTMLButtonElement>(null);
   const menuTrigger = useRef<HTMLButtonElement>(null);
+  useConversationRefresh();
+  const [narrow, setNarrow] = useState(false);
   const isThread = (view.name === "thread" || draft) && !!conversation && !!threadEmployee;
   useEffect(() => {
     const mobile = matchMedia("(max-width: 860px)");
-    const closeOnDesktop = () => { if (!mobile.matches) setDrawer(false); };
+    const closeOnDesktop = () => {
+      setNarrow(mobile.matches);
+      if (!mobile.matches) setDrawer(false);
+    };
+    closeOnDesktop();
     mobile.addEventListener("change", closeOnDesktop);
     return () => mobile.removeEventListener("change", closeOnDesktop);
   }, [setDrawer]);
@@ -301,7 +359,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
       <AvatarDefs />
       <div className={"app" + (collapsed ? " collapsed" : "") + (drawer ? " drawer" : "")}>
         {drawer && <Dialog.Overlay className="scrim only-mobile" style={{ zIndex: 54 }} />}
-        {drawer ? <Dialog.Content asChild aria-describedby={undefined}>{rail}</Dialog.Content> : rail}
+        {drawer ? <Dialog.Content asChild aria-describedby={undefined}>{rail}</Dialog.Content> : narrow ? null : rail}
 
         <CanvasSplit className="owner-canvas"><CanvasSplitThread className="owner-canvas-thread">
         <main className={"main" + (view.name === "home" && !draft ? " home-view" : "")}>
@@ -352,8 +410,9 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
         {settings && <Settings close={() => setSettings(false)} themeState={themeState} preferenceAction={preferenceAction} />}
         {search && <Search close={() => setSearch(false)} restoreFocus={() => (matchMedia("(max-width: 860px)").matches && !drawer ? menuTrigger.current : searchTrigger.current)?.focus()} />}
         {toastMessage && (
-          <Toast.Root key={toastMessage.id} className="toast" duration={2800} onOpenChange={(open) => { if (!open) setToast(null); }}>
+          <Toast.Root key={toastMessage.id} className="toast" duration={toastMessage.action ? 12_000 : 2800} onOpenChange={(open) => { if (!open) setToast(null); }}>
             <Toast.Description>{toastMessage.text}</Toast.Description>
+            {toastMessage.action && <Toast.Action className="link" altText={toastMessage.action.label} onClick={toastMessage.action.run}>{toastMessage.action.label}</Toast.Action>}
           </Toast.Root>
         )}
         <Toast.Viewport className="toast-viewport" label="Notifications" />

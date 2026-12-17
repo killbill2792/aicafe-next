@@ -15,9 +15,9 @@ const operations = [
 // so it is an owner request (`request_routine`), not a blocking tool action.
 const routineAction = z.object({ action: z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("create"), schedule: once.extend({
-    // Existing sessions were issued the schema without purpose. Their timers keep
-    // their authorized meaning. New definitions expose the distinction explicitly.
-    purpose: z.enum(["scheduled_work","reply_check"]).default("scheduled_work").describe(
+    // Existing sessions were issued the schema without purpose. Preserve signed retries.
+    // The resolver checks new ambiguous creates against unresolved requests.
+    purpose: z.enum(["scheduled_work","reply_check"]).optional().describe(
       "reply_check covers waiting for an in-app reply or repeating the same unresolved escalation. Replies arrive as events and no timer is created. scheduled_work is for an independent action or real business deadline requiring work even without a reply. A self-selected retry interval alone is not a deadline."),
   }) }), ...operations,
 ]) });

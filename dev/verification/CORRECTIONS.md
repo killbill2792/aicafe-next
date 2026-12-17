@@ -3,6 +3,7 @@ Git-authoritative decisions and recurring defect classes. Update only with sanit
 
 | Defect class | Highest effective layer | Regression evidence |
 |---|---|---|
+| Failed target hidden by a revision cache, discovery mistaken for question time and unrelated answers releasing a hold (#146) | Use native failed-target evidence and predecessor receipts, native turn time, transactional account claims and explicit reply identity. | On the base tree, failed renewal returned success without moving work, an immediate claim succeeded and a duplicate escaped after an unrelated answer. Disposable PostgreSQL plus the SDK fixture cover lost acknowledgement, concurrent claims, independent deadlines and request-specific replies. |
 | RTK false-success generic test wrapper | Remove wrapper from eligible operations, preserve canonical raw check | Five alternating paired raw/compact trials; rejected wrapper CI |
 | Git context missed mandatory development authority | Single authoritative development reference in native hook and context | Lifecycle start emits DEVELOPMENT.md, discovery and verification |
 | GBrain skipped documents, stale context | Git content-addressed index; require all imported documents | Real init/import count and recall across processes; no embedding or transcript archive |
@@ -144,6 +145,20 @@ Git-authoritative decisions and recurring defect classes. Update only with sanit
 ### 2026-12-14 · Delivery after standing session renewal
 
 An immutable queue envelope still named the retired destination. The PostgreSQL colleague test first observed `retired` instead of `session_2` after a successful redirect. Bind the effective destination at first submission and reconcile only there. The same test exercises independent third-party traffic and bounded retry before reservation. Do not retry an ambiguous commit as lock contention.
+
+### Outcome evidence after #124, #133, #143 and #144
+
+A caller-selected reply label, exact-subject control and zero reminder turns each passed narrower checks than the business request. A failed schedule also looks cheap. The [sanitized observations](https://github.com/killbill2792/aicafe-next/pull/142#issuecomment-7755275262) are replayed by outcomes.test.cjs. Preserve the distinctions between an observed miss, an unmatched branch, a positive control and unknown live behavior. No staff exchange was verified in production. This change verifies evidence, it does not repair any runtime defect.
+
+In #145, six successful parent turns hid a failed hosted task. The SDK exposes separate sessions and identifies native subagent turns with `subagent_id`. Compare hosted work separately and skip only already counted subagent turns within eligible sessions. GitHub also moved an inline comment from `2667d66` to `f3e1349`. Use its original commit for review timing and attribution. The ruleset separately requires resolving conversations.
+
+### 2026-12-16 · Shared evidence on #148
+
+An exact key succeeded while the written date missed. The original PostgreSQL predicates failed the new dated MCP case. Ranking also retained an earlier revision over the final authorized listing. Exercise both with the same revision, an unrelated metric, comparison dates, role and location controls and an actual correction. Keep human claims separate from ordinary source reads. The portable snapshot and connector checks run without PostgreSQL. The database lane additionally runs the real revision, concurrent claim and conversation tests. A transport test cannot prove provider tool choice or savings.
+
+### 2026-12-16 · Toast page completion
+
+The live MCP reader honored the provider's Link header while the order archive and normalized adapter still stopped on a short page. At ff2cf88 the latter paths lost the next page in the same scenario. Reuse validated response metadata across all bulk order consumers. The archive tests require both a short continuing page and a full terminal page, and reject missing transport metadata.
 
 ### 2026-12-14 · Distinguish the owner from earlier meeting speakers
 

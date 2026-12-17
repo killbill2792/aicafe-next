@@ -72,3 +72,6 @@
 
 /* Employee tint only in conversational cards; Home's existing nested-card rule remains intact. */
 .aui-thread-root :is([data-aui="root"], [data-gf-spec]) { --aui-panel: color-mix(in oklab, var(--primary) 7%, var(--surface)); }
+
+.aui-thread-root .earlier-answer > button { min-height: 36px; }
+.aui-thread-root .earlier-answer[data-state="open"] > button svg { transform: rotate(180deg); }

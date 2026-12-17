@@ -9,7 +9,7 @@
       "paths": [
         "public/meeting-mic.js"
       ],
-      "evidence": "Owner workspace on Assistant UI: shell, conversations with generative UI allowlist, Work, Team, profiles, Connections and Settings. Verified by dev/verification/owner-app.spec.cjs against the real application, disposable PostgreSQL and the Agents API emulator.",
+      "evidence": "Owner workspace on Assistant UI: shell, conversations with generative UI allowlist, Work, Team, profiles, Connections and Settings. Verified by dev/verification/owner-app.spec.cjs against the real application, disposable PostgreSQL and the Agents API emulator. The workspace groups due reminders and staff can choose which request to answer.",
       "journey": "Sign-in, home decisions, streamed conversation, rich results, reopen, routines, employee management and settings, team audio with local Silero detection, interruption, read-only preparation on partial speech, simultaneous speaker and reference choice, pending colleague results, audio-timed captions, live transcript and return to chat",
       "roots": [
         "src/presentation/"
@@ -24,7 +24,7 @@
         "next.config.ts",
         "postcss.config.mjs"
       ],
-      "evidence": "Shared Next.js runtime for authorized workforce, conversation and employee MCP endpoints. Regression cases cover reload, authorized cancellation, and native request recovery before and after dispatch. PR #11 owns the approved presentation. The authenticated meeting route issues ephemeral credentials, uses native assistant and user message roles to select from active employees and streams revocable audio for authorized owners with a configured speech endpoint. The workforce database enforces one call at a time and 30 minutes per café day.",
+      "evidence": "Shared Next.js runtime for authorized workforce, conversation and employee MCP endpoints. Regression cases cover reload, authorized cancellation, and native request recovery before and after dispatch. PR #11 owns the approved presentation. Signed lifecycle events and the existing revision check share failed-target recovery. Owner reminders use native turn dates. The authenticated meeting route issues ephemeral credentials, uses native assistant and user message roles to select from active employees and streams revocable audio for authorized owners with a configured speech endpoint. The workforce database enforces one call at a time and 30 minutes per café day.",
       "journey": "Sign-in and editable employee identity",
       "roots": [
         "app/",
@@ -37,7 +37,7 @@
       "block": "ai",
       "status": "active",
       "paths": [],
-      "evidence": "Official OpenAI SDK for saved agents, session events, automations, direct service-origin MCP and artifacts. Disposable tests prove retries cannot start duplicate ongoing work and streams close on revoked access. Live acceptance is tracked in docs/managed-workforce.md.",
+      "evidence": "Official OpenAI SDK for saved agents, session events, automations, direct service-origin MCP and artifacts. Disposable tests prove retries cannot start duplicate ongoing work and streams close on revoked access. Development comparisons in outcomes.test.cjs distinguish separate hosted sessions from native subagent turns. Live acceptance is tracked in docs/managed-workforce.md.",
       "journey": "Proactive work, persistence and recovery",
       "roots": [
         "src/ai/"
@@ -48,7 +48,7 @@
       "block": "integration",
       "status": "active",
       "paths": [],
-      "evidence": "Official stateless MCP transport and revocable employee-scoped tools. Disposable PostgreSQL covers transient contention, redirected receipt replay, unrelated traffic and revocation.",
+      "evidence": "Official stateless MCP transport and revocable employee-scoped tools. Disposable PostgreSQL covers transient contention, redirected receipt replay, unrelated traffic and revocation. Colleague reply IDs and unchanged request admission are exercised by the PostgreSQL delivery fixture. Toast orderArchive and adapter tests exercise continuation through a short page, terminal completion and missing transport metadata.",
       "journey": "Account linking, authorized business tools and effect receipts",
       "roots": [
         "src/integration/"
@@ -59,7 +59,7 @@
       "block": "business",
       "status": "active",
       "paths": [],
-      "evidence": "Existing Supabase Auth and business facts, application state and learned records, PostgreSQL privileges exercised on a disposable database.",
+      "evidence": "Existing Supabase Auth and business facts, application state and learned records, PostgreSQL privileges exercised on a disposable database. The existing staff chat and work receipts bind replies to each request, with per-account reminder admission tested under contention. business-records.test.ts covers ordinary dated searches, ranked startup, correction, role and location scope, competing observations and single collection. business-mcp.test.ts checks local closeout and multi-page units independently of transactions.",
       "journey": "Authentication, historical business data and ongoing sync",
       "roots": [
         "src/business/"
@@ -220,6 +220,63 @@
       "errors": "Missing key or invalid ciphertext errors",
       "replacementImpact": "Re-encrypt stored send grants with the replacement cipher",
       "from": "application"
+    }
+  ],
+  "outcomes": [
+    {
+      "roots": [
+        "src/application/",
+        "src/ai/",
+        "src/business/workforce",
+        "src/integration/business-mcp",
+        "skills/workforce/",
+        "supabase/migrations/",
+        "app/api/",
+        "app/owner-app.tsx",
+        "src/presentation/",
+        "lib/luna/"
+      ],
+      "journeys": [
+        "owner",
+        "staff",
+        "coworker",
+        "routines",
+        "meetings",
+        "recovery",
+        "existing-records",
+        "zero-staff",
+        "deadlines",
+        "conversation"
+      ]
+    },
+    {
+      "roots": [
+        "src/application/",
+        "src/ai/",
+        "src/business/workforce",
+        "src/integration/business-mcp",
+        "skills/workforce/",
+        "supabase/migrations/",
+        "app/api/",
+        "src/business/",
+        "src/integration/",
+        "lib/",
+        "tests/cognitive-learning/"
+      ],
+      "journeys": [
+        "knowledge"
+      ]
+    },
+    {
+      "roots": [
+        "src/integration/",
+        "src/business/",
+        "supabase/",
+        "app/api/"
+      ],
+      "journeys": [
+        "connector"
+      ]
     }
   ],
   "excludedPaths": [

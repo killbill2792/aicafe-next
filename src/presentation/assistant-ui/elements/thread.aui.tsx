@@ -6,7 +6,9 @@ import {
   ComposerAttachments,
   UserMessageAttachments,
 } from "./attachment.aui";
-import { CoworkerCard } from "./coworker-card";
+import { CollapsibleContent, CollapsibleRoot, CollapsibleTrigger } from "./collapsible-root";
+import { taskStateOf } from "../utils/task";
+import { CoworkerExchange, type CoworkerReceipt } from "./coworker-card";
 import { File, getFileHref } from "./file";
 import { ThreadFollowupSuggestions } from "./follow-up-suggestions.aui";
 import { Image } from "./image";
@@ -53,6 +55,7 @@ import {
   ArrowUpIcon,
   AudioLinesIcon,
   CheckIcon,
+  ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   CopyIcon,
@@ -89,6 +92,16 @@ const DefaultToolGroup: FC<PropsWithChildren<{ group: ThreadGroupPart }>> = ({
   children,
 }) => {
   const [open, setOpen] = useState(false);
+  // A collapsed group must not hide a failed call, such as business tools that
+  // did not load. The call itself still shows the provider's failure inside.
+  const failed = useAuiState((s) =>
+    group.indices.reduce((count, index) => {
+      const part = s.message.parts[index];
+      return part?.type === "tool-call" && taskStateOf(part.status, part.isError) === "failed"
+        ? count + 1 : count;
+    }, 0),
+  );
+  const count = group.indices.length;
 
   return (
     <ToolGroupRoot
@@ -97,8 +110,12 @@ const DefaultToolGroup: FC<PropsWithChildren<{ group: ThreadGroupPart }>> = ({
       onOpenChange={setOpen}
     >
       <ToolGroupTrigger
-        count={group.indices.length}
+        count={count}
         active={group.status.type === "running"}
+        {...(failed > 0 ? { label: <>
+          {count} tool {count === 1 ? "call" : "calls"} ·{" "}
+          <span data-slot="tool-group-failed" className="text-destructive">{failed} failed</span>
+        </> } : {})}
       />
       <ToolGroupContent>{children}</ToolGroupContent>
     </ToolGroupRoot>
@@ -209,6 +226,11 @@ const isHistoryLoadingView = (s: AssistantState) =>
   !s.thread.isDisabled &&
   !s.threads.isLoading;
 
+const DeliveryStatus: FC = () => {
+  const label = useAuiState(s => (s.thread.extras as {delivery?:string} | undefined)?.delivery);
+  return label ? <div role="status" className="text-muted-foreground px-2 text-sm">{label}</div> : null;
+};
+
 const ThreadHistorySkeleton: FC = () => (
   <div
     data-slot="aui_thread-history-skeleton"
@@ -286,11 +308,12 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean; style?: CSSProperti
 
           <div
             role="log" aria-label="Conversation" data-slot="aui_message-group"
-            className="mb-14 flex flex-col gap-y-6 empty:hidden"
+            className="mb-6 flex flex-col gap-y-3 empty:hidden"
           >
             <ThreadPrimitive.Messages>
               {() => <ThreadMessage />}
             </ThreadPrimitive.Messages>
+            <DeliveryStatus />
           </div>
 
           {AfterMessages}
@@ -751,6 +774,17 @@ const AssistantMessage: FC = () => {
   } = useContext(ThreadComponentsContext);
   const groupBy = TaskGroupComponent ? taskAwareGroupBy : messageGroupBy;
 
+  const earlier = useAuiState(s => s.message.metadata.custom.earlierAnswer === true);
+  // Use Assistant UI's own tool registration and grouping rules. A standalone
+  // receipt can split tools into several groups while streaming. Once settled
+  // show those same native parts once, without moving owner or generative UI.
+  const settled = useAuiState(s => s.message.status?.type === "complete" && !!s.message.metadata.custom.feedbackItemId);
+  const steps = useAuiState(s => settled ? s.message.parts.flatMap((part, index) =>
+    part.type === "tool-call" && groupBy(part, {toolUIs:s.tools.toolUIs}).includes("group-tool") ? [index] : []
+  ).join(",") : "");
+  const receiptOnly = useAuiState(s => s.message.status?.type === "complete" && s.message.content.some(p => p.type === "tool-call" && p.toolName === "message_coworker")
+    && s.message.content.every(p => p.type === "reasoning" || (p.type === "tool-call" && p.toolName === "message_coworker"
+      && !p.isError && !p.approval && !!p.artifact && typeof p.artifact === "object" && "colleague" in p.artifact)));
   const ACTION_BAR_PT = "pt-1.5";
   // Keep the action bar inside the contained root's paint box, then cancel its reserved space in flow.
   const ACTION_BAR_HEIGHT = `min-h-7.5 ${ACTION_BAR_PT}`;
@@ -776,6 +810,14 @@ const AssistantMessage: FC = () => {
                   <TaskGroupComponent group={part} />
                 ) : null;
               case "group-tool":
+                if (steps) {
+                  const indices = steps.split(",").map(Number);
+                  if (part.indices[0] !== indices[0]) return null;
+                  return <DefaultToolGroup group={{...part,indices}}>
+                    {indices.map(index => <MessagePrimitive.PartByIndex key={index} index={index}
+                      components={{tools:{Fallback:ToolFallbackComponent}}} />)}
+                  </DefaultToolGroup>;
+                }
                 if (ToolGroup) {
                   return <ToolGroup group={part}>{children}</ToolGroup>;
                 }
@@ -802,8 +844,17 @@ const AssistantMessage: FC = () => {
                   </ReasoningRoot>
                 );
               }
-              case "text":
-                return <div data-slot="aui_message-text"><MarkdownText /></div>;
+              case "text": {
+                const text = <div data-slot="aui_message-text">
+                  <MarkdownText />
+                </div>;
+                return earlier ? <CollapsibleRoot className="earlier-answer">
+                  <CollapsibleTrigger type="button" className="text-muted-foreground flex items-center gap-1 text-xs">
+                    Earlier answer <ChevronDownIcon size={14} aria-hidden />
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>{text}</CollapsibleContent>
+                </CollapsibleRoot> : text;
+              }
               case "reasoning":
                 return <Reasoning {...part} />;
               case "tool-call":
@@ -843,13 +894,13 @@ const AssistantMessage: FC = () => {
         <MessageError />
       </div>
 
-      <div
+      {!receiptOnly && <div
         data-slot="aui_assistant-message-footer"
         className={cn("ms-2 flex items-center", ACTION_BAR_HEIGHT)}
       >
         <BranchPicker />
         <AssistantActionBar />
-      </div>
+      </div>}
     </MessagePrimitive.Root>
   );
 };
@@ -955,12 +1006,11 @@ const UserImagePart: ImageMessagePartComponent = (part) => (
 
 const UserMessage: FC = () => {
   const {UserText} = useContext(ThreadComponentsContext);
-  const colleague=useAuiState(s=>s.message.metadata.custom.colleague) as {senderName:string;recipientName:string;replyTo?:string}|undefined;
+  const colleague = useAuiState(s => s.message.metadata.custom.colleague) as CoworkerReceipt | undefined;
+  if (colleague?.grouped) return null;
   if (colleague) return (
     <MessagePrimitive.Root data-slot="aui_colleague-message-root" data-role="colleague" className="min-w-0 px-2">
-      <CoworkerCard title={colleague.senderName + " to " + colleague.recipientName} status={colleague.replyTo ? "Reply" : "Delivered message"}>
-        <MessagePrimitive.Parts />
-      </CoworkerCard>
+      <CoworkerExchange receipt={colleague} incoming />
     </MessagePrimitive.Root>
   );
   return (
