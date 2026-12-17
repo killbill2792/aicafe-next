@@ -168,6 +168,7 @@ export type ThreadComponents = {
   composerLabel?: string;
   composerPlaceholder?: string;
   hideComposer?: boolean;
+  composerInert?: boolean;
 };
 
 const messageGroupBy = groupPartByType({
@@ -271,7 +272,7 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean; style?: CSSProperti
   autoFocus,
   style,
 }) => {
-  const { Welcome = ThreadWelcome, WelcomeContent, BeforeMessages, AfterMessages, BeforeComposer, AfterComposer, BelowComposer, hideComposer } = useContext(ThreadComponentsContext);
+  const { Welcome = ThreadWelcome, WelcomeContent, BeforeMessages, AfterMessages, BeforeComposer, AfterComposer, BelowComposer, hideComposer, composerInert } = useContext(ThreadComponentsContext);
 
   return (
     <ThreadPrimitive.Root
@@ -318,6 +319,7 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean; style?: CSSProperti
 
           {AfterMessages}
           <ThreadPrimitive.ViewportFooter
+            inert={composerInert}
             className={cn(
               "aui-thread-viewport-footer composer-wrap bg-background flex flex-col gap-4 overflow-visible pb-4 md:pb-6",
               !isEmpty &&

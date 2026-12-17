@@ -42,6 +42,11 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
   const active = data.employees.filter((e) => e.state === "active");
   // Home is the native thread list's new thread; its composer starts a conversation with the chosen employee.
   const startFailure = useAuiState(s => s.threadListItem.remoteId ? null : (s.thread.extras as ManagedConversation | undefined)?.failure);
+  // Navigation can commit before the remote list selects the requested runtime.
+  // Don't let the previous thread accept keystrokes under the new destination.
+  // Keep the same composer during native draft promotion, without waiting for history.
+  const remoteId = useAuiState(s => s.threadListItem.remoteId);
+  const switching = nav.view.name === "thread" ? remoteId !== nav.view.id : showingHome && !!remoteId;
   const { employee: selected, chooseEmployee } = useConversationRuntime();
   useEffect(() => { if (showingHome && preselect) chooseEmployee(preselect); }, [showingHome, preselect, chooseEmployee]);
   const [leaving, setLeaving] = useState<string | null>(null);
@@ -218,6 +223,7 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
       {data.failure && <div className="banner bad" role="alert"><Icon n="alert" /><span>{data.failure}</span><button onClick={() => void data.refresh()}>Retry</button></div>}
 </div> : undefined,
     hideComposer: showingHome ? active.length===0 : !selected,
+    composerInert: switching,
     composerLabel: "Message " + (selected?.name ?? "your team"),
     composerPlaceholder: showingHome ? (selected ? "Ask "+selected.name+" anything, or give the team a goal" : "Message your team") : "Ask "+(selected?.name??"your team"),
   }}/>;

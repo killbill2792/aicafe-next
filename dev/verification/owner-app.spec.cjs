@@ -476,6 +476,31 @@ test("an employee's email shows as the email and is sent only by the owner's Sen
   await expect(page.locator(".owner-request").getByRole("button", { name: "Send", exact: true })).toHaveCount(0);
 });
 
+test("opening a chat from Work never exposes the Home draft as the chat composer", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  const input = page.getByRole("textbox", { name: "Message Luna" });
+  await input.fill("Keep this draft on Home");
+  await page.locator(".nav-item", { hasText: "Work" }).click();
+  await expect(input).toHaveCount(0);
+  // Check every DOM commit. A final screenshot misses the old composer that can
+  // briefly accept input while the native remote thread list is switching.
+  await page.evaluate(() => {
+    window.wrongComposer = false;
+    new MutationObserver(() => {
+      const picker = document.querySelector('.aui-composer-root [aria-label$="Choose who to ask"]');
+      if (picker && !picker.closest("[inert]")) window.wrongComposer = true;
+    }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["inert"] });
+  });
+  await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+  await input.fill("First keystrokes on return");
+  await expect(page.locator(".title-pill")).toContainText("Luna");
+  await expect(page.locator("[data-slot=aui_message-text]").last()).toBeVisible();
+  expect(await page.evaluate(() => window.wrongComposer)).toBe(false);
+  await expect(input).toHaveValue("First keystrokes on return");
+  await expect(page.locator(".aui-composer-root").getByRole("button", { name: /^Send(?: direction)?$/ })).toBeEnabled();
+});
+
 test("a recurring routine request stays open after its turn ends and creates a routine only after Add; Dismiss has no effect", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);

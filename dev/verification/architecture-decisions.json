@@ -23035,7 +23035,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "3c2e9e8f4e1b3d046c862824bdbd3d27efac56766d69e59736ac2fafb03c117f",
-          "after": "f6922b0ec8cda5b217083bbbfee91b847efb9e761e207d1d976e191f024e8372"
+          "after": "7f4d4603bd40a5c84bdd869e93e2232cfefaabc4b5258218abf440ec5f592784"
         },
         {
           "id": "artifact:dev/verification/feature-map.json",
@@ -23050,7 +23050,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "d483f7891c4af2715eeec150565d286cdaa06c10700908dede3cface80b4985f",
-          "after": "e8a8a7e75d70af007a5a0d4158778048f929e67964ef672229adbf6341856467"
+          "after": "c1395daefa33939504cc60d2f68f13cf235d243ff93813ec6e6fdc87be16ebf8"
         },
         {
           "id": "artifact:src/application/conversations.test.ts",
@@ -23118,6 +23118,11 @@
           "after": "2835c83f65c0e019b29df8fbf129ca309615650c624c5cac12797ba7217f9553"
         },
         {
+          "id": "artifact:src/presentation/assistant-ui/elements/thread.aui.tsx",
+          "before": "6a3c1963c515781e1ebb66eb41b020a386d047aee2d08c4280778a6778c60c52",
+          "after": "a8599ad5d8a56c27be1448c1f75e94fc1d6d66df49c73391cc70afe1bb8856df"
+        },
+        {
           "id": "artifact:src/presentation/conversation-runtime.tsx",
           "before": "33cf536afa0fed066bca2e7d29270df3d4abb868d1751fd2f90edde0a268fe2d",
           "after": "8d584247bd46da7d817cf7de65f1cabda9a3133f2ea0298d3b3b27d6c9f8e640"
@@ -23125,7 +23130,7 @@
         {
           "id": "artifact:src/presentation/home.tsx",
           "before": "f0efcc89dfe31b5cbe294635c2c33ab2a26d76dabb62472473846b3600f0af7b",
-          "after": "d9523286798e644f0c026b898cab2c2bdf66523a1d7c290b3893a88e1e5c0720"
+          "after": "281e7da0fcec9b935b27c527c04b3d8e3c0add24f0246c709f0c3b81772ea240"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",

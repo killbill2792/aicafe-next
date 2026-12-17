@@ -164,3 +164,7 @@ The live MCP reader honored the provider's Link header while the order archive a
 ### 2026-12-17 · Simultaneous owner starts and first catalog
 
 Two independently pooled starts failed while another connection held the café key. Private memory and per-employee history now use their own confirmed receipts and the existing bounded lock admission for provisioning. Only a missed lock is retried. Browser verification rejects the first create, requires the original text and request ID on manual retry, and runs ten starts across eight contexts. One authorized migration warm-up can record encrypted evidence of empty idle histories. The regression empties the regional cache and verifies no second item read, checks revocation, and compares independent caller authority before joining live reads.
+
+### 2026-12-17 · Composer on returning from Work
+
+In GitHub run 50085345171 a Work-to-chat route briefly offered the new-thread picker and textbox under an existing chat URL. Playwright filled that textbox before the native selection switched. The saved chat opened with an empty composer and Send disabled. A final screenshot missed the cause. The regression observes each DOM commit, types on the first available input and checks the draft and Send after history arrives. Use the selected Assistant UI runtime ID to gate editing, without waiting on history or replacing the promoted first-send composer.
