@@ -10,6 +10,8 @@ import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
 import { promptQuestions, promptResult } from "../application/conversation-contract";
 import { canAnswerDecision, decisionSummary, pendingKey, pendingTitle, questionReminders, useWorkspace } from "./workspace-data";
 import { EmployeeMark, relativeTime, useNav } from "./ui";
+import { useAuiState } from "@assistant-ui/react";
+import type { ManagedConversation } from "./managed-conversation-adapter";
 import { useConversationRuntime } from "./conversation-runtime";
 
 function greeting() {
@@ -39,6 +41,12 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
   const nav = useNav();
   const active = data.employees.filter((e) => e.state === "active");
   // Home is the native thread list's new thread; its composer starts a conversation with the chosen employee.
+  const startFailure = useAuiState(s => s.threadListItem.remoteId ? null : (s.thread.extras as ManagedConversation | undefined)?.failure);
+  // Navigation can commit before the remote list selects the requested runtime.
+  // Don't let the previous thread accept keystrokes under the new destination.
+  // Keep the same composer during native draft promotion, without waiting for history.
+  const remoteId = useAuiState(s => s.threadListItem.remoteId);
+  const switching = nav.view.name === "thread" ? remoteId !== nav.view.id : showingHome && !!remoteId;
   const { employee: selected, chooseEmployee } = useConversationRuntime();
   useEffect(() => { if (showingHome && preselect) chooseEmployee(preselect); }, [showingHome, preselect, chooseEmployee]);
   const [leaving, setLeaving] = useState<string | null>(null);
@@ -106,7 +114,10 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
 
   // Only confirmed state may say nothing is waiting or that there is no team.
   const summary = decisionSummary(data.decisions, data.catalog, active.length);
-  const lede = !data.loaded ? null : {
+  const recorded = data.recordedQuestions.reduce((sum, group) => sum + group.count, 0);
+  const lede = !data.loaded ? null : data.catalog === "unavailable" && !data.failure
+    ? <span role="status">{recorded > 0 && <b>{recorded === 1 ? "One saved question." : `${recorded} saved questions.`} </b>}Checking what needs you…</span>
+    : {
     waiting: summary.kind === "waiting" && <><b>{summary.count === 1 ? "One decision needs you." : `${summary.count} decisions need you.`}</b>{{
       complete: " Everything else is handled.",
       refreshing: " Checking for the latest from your team.",
@@ -167,7 +178,7 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
 </div> : threadWelcome,
     BeforeMessages: showingHome ? undefined : beforeMessages,
     AfterMessages: afterMessages,
-    BeforeComposer: showingHome ? (active.length===0 && data.catalog==="confirmed" ? <div className="notice plain"><Icon n="userplus"/><div>Add an employee to start. <button className="link" onClick={()=>nav.go({name:"team"})}>Open Team</button></div></div> : undefined) : threadStatus,
+    BeforeComposer: startFailure ? <div className="banner bad" role="alert"><Icon n="alert"/><span>{startFailure}</span></div> : showingHome ? (active.length===0 && data.catalog==="confirmed" ? <div className="notice plain"><Icon n="userplus"/><div>Add an employee to start. <button className="link" onClick={()=>nav.go({name:"team"})}>Open Team</button></div></div> : undefined) : threadStatus,
     AfterComposer: showingHome ? undefined : threadNote,
     BelowComposer: showingHome ? <div className="home">
       {data.employees.length > 0 && (
@@ -212,6 +223,7 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
       {data.failure && <div className="banner bad" role="alert"><Icon n="alert" /><span>{data.failure}</span><button onClick={() => void data.refresh()}>Retry</button></div>}
 </div> : undefined,
     hideComposer: showingHome ? active.length===0 : !selected,
+    composerInert: switching,
     composerLabel: "Message " + (selected?.name ?? "your team"),
     composerPlaceholder: showingHome ? (selected ? "Ask "+selected.name+" anything, or give the team a goal" : "Message your team") : "Ask "+(selected?.name??"your team"),
   }}/>;

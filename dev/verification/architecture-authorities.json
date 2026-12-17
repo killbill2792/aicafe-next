@@ -48,6 +48,12 @@
       "owner": "business",
       "authority": "Existing Supabase Auth, PostgreSQL, storage and synchronization",
       "reference": "ARCHITECTURE.md#five-independent-blocks"
+    },
+    {
+      "id": "shared-browser",
+      "owner": "integration",
+      "authority": "Vercel Sandbox SDK and Playwright Chromium with exclusive owner control for shared browsing",
+      "reference": "ARCHITECTURE.md#five-independent-blocks"
     }
   ]
 }

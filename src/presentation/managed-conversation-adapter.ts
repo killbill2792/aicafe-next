@@ -9,7 +9,7 @@ import {
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import { HostedDocumentAttachmentAdapter, hostedDocumentFiles } from "./document-attachment";
 import {
-  conversationPreview, openOwnerRequests, ownerRequestApproval, promptQuestions, promptDecision, promptResult, pendingPreview, isBrowserPresentationTool, type FrontendDocumentTool, type ComputerApprovalResponse, type WorkspaceFilePage, type ConversationColleagueMessage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
+  browserState, conversationPreview, openOwnerRequests, ownerRequestApproval, promptQuestions, promptDecision, promptResult, pendingPreview, isBrowserPresentationTool, type FrontendDocumentTool, type ComputerApprovalResponse, type WorkspaceFilePage, type ConversationColleagueMessage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
 } from "../application/conversation-contract";
 
 
@@ -159,10 +159,10 @@ export function applyConversationEvent(history: ConversationHistory, event: Reco
         }
         return history;
       }
-      return { ...history, items: upsert(history.items, item) };
+      return { ...history, ...browserState(item), items: upsert(history.items, item) };
     }
     case "agent.session.turn.item.done":
-      return { ...history, items: upsert(history.items, event.item) };
+      return { ...history, ...browserState(event.item), items: upsert(history.items, event.item) };
     case "agent.session.turn.output_text.delta":
     case "aicafe.session.saved_text":
     case "agent.session.turn.output_text.done": {
@@ -340,7 +340,8 @@ function assistantParts(
   if (item.type === "computer_use_approval_request" || item.type === "computer_use_approval_request_result") return []; // rendered once at their native turn
   if (item.type !== "message") {
     const { type, id, turn_id: _turn, status, name, server_label, call_id, arguments: args, output, failed, messages, ...details } = item;
-    const toolName = type === "mcp_call" && server_label !== "aicafe"
+    const shared = type === "mcp_call" && server_label === "aicafe" && name === "live_desktop_screenshot" && args?.share === true;
+    const toolName = shared ? "shared_browser_screenshot" : type === "mcp_call" && server_label !== "aicafe"
       ? `${server_label}/${name ?? type}` : name ?? type;
     const prompt = type === "function_call" && name === "prompt_user";
     const preview = type === "function_call" && isBrowserPresentationTool(name) && item.turn_id === activeTurnId && status !== "incomplete";
@@ -494,7 +495,7 @@ export function toAssistantMessages(
   };
   for (const approval of [...(history.approvals ?? []), ...requestApprovals]) {
     const approved = answeredApprovals[approval.id];
-    appendAction(approval.turnId, approval.computerRequest ? undefined : {
+    appendAction(approval.turnId, approval.computerRequest || approval.id.startsWith("desktop:") ? undefined : {
       type:"tool-call",toolCallId:"approval:"+approval.id,toolName:approval.server&&approval.server!=="aicafe"&&approval.tool?approval.server+"/"+approval.tool:approval.tool??"approval",
       args:(approval.arguments??{}) as never,...(!approval.arguments?{argsText:""}:{}),
       approval:{id:approval.id,prompt:approval.message,...(approved===undefined?{}:{approved})},
@@ -855,10 +856,13 @@ export function useManagedConversation(
     }
     return repair.current.promise;
   };
+  const pendingSubscription = useRef<PromiseWithResolvers<void> | undefined>(undefined);
   const paging = useRef<{ oldest?: string; earlier?: { before: string; done: () => void } }>({});
   useLayoutEffect(() => () => {
     openingClock.current = undefined;
     if (openingFrame.current !== undefined) cancelAnimationFrame(openingFrame.current);
+    pendingSubscription.current?.reject(new MessageNotSentError("Conversation changed before sending."));
+    pendingSubscription.current = undefined;
     repair.current?.reject(new Error("Conversation changed during refresh."));
     repair.current = undefined;
     paging.current.earlier?.done();
@@ -891,11 +895,10 @@ export function useManagedConversation(
     const update = (change: (state: ConversationView) => ConversationView) => {
       if (!signal.aborted) setView((state) => state.id === key ? change(state) : state);
     };
-    let subscribed: ((denied?: boolean) => void) | undefined;
     function showAccessFailure() {
       options.opening?.forget(key);
-      subscribed?.(true);
-      subscribed = undefined;
+      pendingSubscription.current?.reject(new MessageNotSentError("This conversation is unavailable. Check your sign-in and workspace access."));
+      pendingSubscription.current = undefined;
       clearTimeout(outage); outage = undefined;
       if (!signal.aborted) {
         paging.current.earlier?.done();
@@ -923,6 +926,16 @@ export function useManagedConversation(
     }
     let dirty = false;
     let resume: (() => void) | undefined;
+    // An idle snapshot can be visible before its closing event arrives.
+    // Wake a parked reader or replace a closing/refreshing one. Only the
+    // sending request can acknowledge the subscription for this input.
+    const prepareSend = () => {
+      if (pendingSubscription.current) return pendingSubscription.current.promise;
+      const pending = pendingSubscription.current = Promise.withResolvers<void>();
+      if (resume) resume();
+      else setRestart(value => value + 1);
+      return pending.promise;
+    };
     const refresh = () => {
       dirty = true;
       resume?.();
@@ -933,7 +946,7 @@ export function useManagedConversation(
     if (selection) selection.current = selected;
     const refreshing = repair.current;
     async function connect() {
-      let initial = options.opening?.take(key, signal);
+      let initial = pendingSubscription.current ? undefined : options.opening?.take(key, signal);
       const admission = initial && options.opening?.admission(initial);
       const start = admission?.start;
       if (start !== undefined) {
@@ -944,6 +957,8 @@ export function useManagedConversation(
       let repeatedErrors = 0;
       while (!signal.aborted) {
         selected.parked = false;
+        beforeSend.current = prepareSend;
+        const subscription = pendingSubscription.current;
         const { oldest, earlier } = paging.current;
         const connectedAt = Date.now();
         let providerError = false;
@@ -956,11 +971,12 @@ export function useManagedConversation(
           initial = undefined;
           const response = (request && admission?.ready) ?? await (request ?? fetchAuthorized(endpoint + "/events", {
             signal, headers: {
-              "X-AICafe-Stream": subscribed ? "sending" : "active", "X-AICafe-History": "recent",
+              "X-AICafe-Stream": subscription ? "sending" : "active", "X-AICafe-History": "recent",
               ...(oldest ? { "X-AICafe-History-Through": oldest } : {}),
               ...(earlier ? { "X-AICafe-History-Before": earlier.before } : {}),
             },
           }));
+          if (signal.aborted) return;
           if ([401, 403, 404].includes(response.status)) {
             showAccessFailure();
             return;
@@ -983,10 +999,11 @@ export function useManagedConversation(
               update(() => ({ ...newView(key), failure: "This conversation has expired." }));
               return;
             }
-            if (received.type === "aicafe.stream.subscribed" || received.type === "aicafe.session.snapshot") {
-              subscribed?.();
-              subscribed = undefined;
-              if (received.type === "aicafe.stream.subscribed") continue;
+            if (received.type === "aicafe.stream.subscribed") {
+              beforeSend.current = undefined;
+              subscription?.resolve();
+              if (subscription === pendingSubscription.current) pendingSubscription.current = undefined;
+              continue;
             }
             // Provenance comes from this actual connection, not from text equality.
             const event: ReconnectEvent = received.type === "aicafe.session.snapshot" && firstSnapshot
@@ -996,8 +1013,9 @@ export function useManagedConversation(
               if (request && firstSnapshot && start !== undefined) openingMeasure("snapshot", start);
               selected.verified = Date.now();
               selected.parked = false;
-              selected.scope = received.history.status === "idle" && !received.history.activeTurnId
-                ? accessScope ?? undefined : undefined;
+              const idleSnapshot = received.history.status === "idle" && !received.history.activeTurnId;
+              selected.scope = idleSnapshot ? accessScope ?? undefined : undefined;
+              beforeSend.current = idleSnapshot && !(firstSnapshot && subscription) ? prepareSend : undefined;
               if (refreshing && refreshing === repair.current) {
                 repair.current = undefined;
                 refreshing.resolve();
@@ -1067,8 +1085,10 @@ export function useManagedConversation(
           }
           // A failed observation must not strand an owner's explicit send.
           // Its independent POST still checks current grant and session.
-          subscribed?.();
-          subscribed = undefined;
+          if (!signal.aborted && subscription && subscription === pendingSubscription.current) {
+            pendingSubscription.current = undefined;
+            subscription.resolve();
+          }
         }
         if (signal.aborted) return;
         if (!delivered) update(state => ({ ...state, preview: undefined }));
@@ -1077,16 +1097,8 @@ export function useManagedConversation(
           clearTimeout(outage); outage = undefined;
           repeatedErrors = 0;
           delay = 500;
-          if (!dirty) await new Promise<void>(resolve => {
-            resume = resolve;
-            beforeSend.current = () => new Promise<void>((ready, reject) => {
-              subscribed = denied => denied
-                ? reject(new MessageNotSentError("This conversation is unavailable. Check your sign-in and workspace access."))
-                : ready();
-              resolve();
-            });
-          });
-          beforeSend.current = undefined;
+          beforeSend.current = prepareSend;
+          if (!dirty && !pendingSubscription.current) await new Promise<void>(resolve => { resume = resolve; });
           resume = undefined;
           continue;
         }
@@ -1119,7 +1131,6 @@ export function useManagedConversation(
     void connect();
     return () => {
       beforeSend.current = undefined;
-      subscribed?.();
       reconcile.current = undefined;
       if (selection?.current === selected) selection.current = undefined;
       resume?.();
@@ -1236,6 +1247,14 @@ export function useManagedConversation(
     artifacts: history.artifacts,
     history,
     connected,
+    desktop: async (action: Record<string, unknown>, callId?: string, signal?: AbortSignal) => {
+      const finish = ["release", "decline", "stop"].includes(String(action.type));
+      const request = finish ? postAction : fetchAuthorized;
+      const response = await request(endpoint + "/desktop", { method: "POST", signal,
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, callId }) });
+      if (!response.ok) throw new Error("Browser unavailable");
+      return response.json();
+    },
     answerComputerApproval: async (requestId: string, response: ComputerApprovalResponse) => {
       const result = await postAction(endpoint + "/computer-approval", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId, response }),
@@ -1319,6 +1338,7 @@ export function useManagedConversation(
       setSubmitting(true);
       try {
         if (!id) {
+          report(null);
           if (!options.start) throw new MessageNotSentError("Choose a conversation first.");
           await options.start(content, files.length ? files : undefined);
         } else {
@@ -1331,6 +1351,7 @@ export function useManagedConversation(
           await send(content);
         }
       } catch (error) {
+        if (!id && error instanceof MessageNotSentError) report(error.message);
         if (echo) setOutgoing(current => current === echo ? null : current);
         throw error;
       } finally {

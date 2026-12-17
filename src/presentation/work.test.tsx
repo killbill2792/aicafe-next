@@ -20,6 +20,7 @@ it("shows the most recently active conversations first in Work", () => {
   vi.mocked(useWorkspace, { partial: true }).mockReturnValue({
     loaded: true,
     catalog: "confirmed",
+    recordedQuestions: [],
     conversations,
     decisions: { actionable: [], paused: [], unchecked: [], reconciling: [], complete: true },
     employees: [],

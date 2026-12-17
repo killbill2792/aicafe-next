@@ -1,6 +1,6 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { connectLiveToast, serveBusinessMcp, discoverMcpApps, nativeMcpAppResponse, ToolFailure, type EmployeeTools, type ToastLiveInput } from "./business-mcp";
+import { businessMcpAppCatalog, connectLiveToast, serveBusinessMcp, discoverMcpApps, nativeMcpAppResponse, ToolFailure, type EmployeeTools, type ToastLiveInput } from "./business-mcp";
 import { encryptToken } from "./pos/security/tokenCrypto";
 import { TOAST_LIVE_READ_OPERATIONS, toastReadToolName } from "./pos/toast/readOperations";
 import { createPresentationTools, ownerPresentationObjective } from "../application/generative-ui";
@@ -533,4 +533,62 @@ it("native MCP app host discovers and reads the registered resource, with explic
  expect((await nativeMcpAppResponse(factory(),"stock","tools/call",{name:"mutate"})).status).toBe(403);
  expect((await nativeMcpAppResponse(factory(),"stock","tools/call",{name:"invalid_visibility"})).status).toBe(403);
  expect(await (await nativeMcpAppResponse(factory(),"stock","tools/call",{name:"refresh"})).json()).toMatchObject({content:[{type:"text",text:"Updated stock"}]});
+});
+
+it("discovers MCP apps on chat open without compiling unused Toast validators", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const releaseResponse = vi.fn(async (response: Response) => response);
+  try {
+    await businessMcpAppCatalog({ toast: {}, releaseResponse } as unknown as EmployeeTools);
+    expect(releaseResponse).toHaveBeenCalledOnce();
+    expect(warn.mock.calls.filter(([message]) => String(message).includes("unknown format"))).toHaveLength(0);
+  } finally { warn.mockRestore(); }
+});
+
+it("publishes browser actions and image results without owner controls over MCP", async () => {
+  const agent = vi.fn(async (action: { type: string }) => action.type === "screenshot" ? { image: "YWJj", origin: "https://fixture.test" } : { applied: true });
+  const owner = vi.fn();
+  const tools: EmployeeTools = { desktop: { agent, owner }, releaseResponse: async r => r, profile: async () => ({}),
+    coworkers: async () => [], messageCoworker: async () => ({}) };
+  const client = new Client({ name: "desktop-test", version: "1.0" });
+  await client.connect(new StreamableHTTPClientTransport(new URL("https://fixture.test/mcp"), {
+    fetch: async (url, init) => serveBusinessMcp(new Request(url, init), tools),
+  }));
+  try {
+    const listed = (await client.listTools()).tools.map(t => t.name);
+    expect(listed).toContain("open_live_desktop");
+    expect(listed).not.toContain("request_desktop_handoff");
+    expect(listed).not.toContain("live_desktop_release");
+    expect(await businessMcpAppCatalog(tools)).not.toHaveProperty("open_live_desktop");
+    await client.callTool({ name: "live_desktop_click", arguments: { type: "release", x: 0.3, y: 0.4 } });
+    expect(agent).toHaveBeenCalledWith({ type: "click", x: 0.3, y: 0.4 });
+    const result = await client.callTool({ name: "live_desktop_screenshot", arguments: { share: true } });
+    expect(result.content).toContainEqual({ type: "image", data: "YWJj", mimeType: "image/jpeg" });
+    expect(owner).not.toHaveBeenCalled();
+  } finally { await client.close(); }
+});
+
+it("returns only the matching native handoff result and rejects other owners", async () => {
+  const workforce = Object.create(Workforce.prototype) as Workforce;
+  const employee = { id: "employee", authorized_by: "one" };
+  const session = { id: "session", metadata: { kind: "conversation", requester: "one" },
+    required_actions: [{ type: "function_call", name: "request_desktop_handoff", turn_id: "turn", call_id: "call" }] };
+  const submitToolResult = vi.fn();
+  const control = vi.fn(async () => ({ released: true }));
+  Object.assign(workforce, {
+    readConversation: async (_owner: unknown, _id: string, fn: Function) => fn(session, employee),
+    nativeAppTools: async () => ({ desktop: { owner: control } }),
+    submitOwnerInput: async (_owner: unknown, _employee: string, _id: string, fn: Function) => fn(employee, vi.fn()),
+    verifyNativeSession: vi.fn(), agents: { session: async () => session, submitToolResult },
+  });
+  const owner = { businessId: "cafe", userId: "one" };
+  const input = { callId: "call", action: { type: "release", lease: crypto.randomUUID(), text: "private" } };
+  await expect(workforce.desktopRequest({ ...owner, userId: "two" }, "session", input)).rejects.toThrow();
+  await expect(workforce.desktopRequest(owner, "session", { ...input, callId: "old" })).rejects.toThrow();
+  await expect(workforce.desktopRequest(owner, "session", { action: input.action })).rejects.toThrow();
+  expect(control).not.toHaveBeenCalled();
+  await workforce.desktopRequest(owner, "session", input);
+  expect(submitToolResult).toHaveBeenCalledWith("session", { turnId: "turn", callId: "call",
+    output: JSON.stringify({ status: "control_returned" }) }, expect.any(String));
+  expect(JSON.stringify(submitToolResult.mock.calls)).not.toContain("private");
 });

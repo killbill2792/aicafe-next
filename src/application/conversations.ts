@@ -4,10 +4,10 @@ import { z } from "zod";
 import type { Owner, ColleagueReceipt } from "../business/workforce-store";
 import type { ConversationSummary } from "./workspace-contract";
 import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/managed-agents";
-import { AccessError, requiredActions, type Workforce, type EvidenceDelivery } from "./workforce";
+import { AccessError, desktopEnabled, desktopHandoffName, requiredActions, type Workforce, type EvidenceDelivery } from "./workforce";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { nativeToolResult, retiredPresentTool } from "./generative-ui";
-import { conversationPreview, conversationKind, colleaguePrefix, openOwnerRequests, isOwnerRequest, workFindingTitle, ownerMessage, pendingPreview } from "./conversation-contract";
+import { browserState, conversationPreview, conversationKind, colleaguePrefix, openOwnerRequests, isOwnerRequest, workFindingTitle, ownerMessage, pendingPreview } from "./conversation-contract";
 import type {
   ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
   ConversationMessage, ConversationTurn, NativeTraceItem, NativeExecutionError, OwnerPrompt,
@@ -38,6 +38,7 @@ const pageInput = z.object({ after: z.string().min(1).optional(), limit: z.coerc
 const historyAnchor = z.string().min(1).max(512);
 type HistoryWindow = { through?: string; before?: string };
 const historyBatchSize = 24;
+const historyPageSize = 32;
 
 const toolResult = z.object({ callId: z.string().min(1), turnId: z.string().min(1), output: z.json() });
 
@@ -109,6 +110,13 @@ function visibleItem(item: AgentSessionItem, index?: number, hosted = false): Co
       const output = response.success ? response.data : undefined;
       const text = output?.content.filter((part) => part.type === "text");
       const failed = item.error != null || output?.isError === true;
+      if (name === "live_desktop_screenshot") {
+        const image = output?.content.find(part => part.type === "image" && part.mimeType === "image/jpeg");
+        const shared = args?.share === true && native.status === "completed" && !failed && image?.type === "image"
+          && /^[A-Za-z0-9+/]+=*$/.test(image.data);
+        return { ...native, name, server_label, arguments: { share: args?.share === true }, failed,
+          ...(shared ? { output: { screenshot: "data:image/jpeg;base64," + image.data } } : {}) };
+      }
       const result = output?.structuredContent ?? (text?.length ? functionOutput(text) : typeof item.output === "string" ? raw : undefined);
       return { ...native, name, server_label, arguments: args, failed,
         ...(native.status !== "in_progress" && !failed ? { output: result } : {}),
@@ -205,13 +213,16 @@ export async function projectColleagueMessages(items:ConversationItem[],read:Rea
 const fingerprint = (parts: unknown[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 const emptyReadings = z.object({ scope: z.string(), entries: z.array(z.tuple([z.string(), z.string().nullable()])) });
 
-/** A negative result is useful for the owner's catalog and the same
- * employee's context. Both must first list the authorized native session. */
-async function emptyOwnerReadings(owner: Owner) {
+const idleProof = z.object({ scope: z.string(), key: z.string(), title: z.string().nullable(), expires: z.number() });
+
+/** Both cache layers require an exact match against the fresh native index.
+ * No open actions or raw session identifiers are stored in the proof. */
+async function emptyOwnerReadings(workforce: Workforce, owner: Owner) {
   const scope = fingerprint(["empty-v1", owner.businessId, owner.userId]);
   const known = new Map<string, string | null>();
   const crypto = process.env.TOKEN_ENCRYPTION_KEY
     ? await import("../integration/pos/security/tokenCrypto").catch(() => undefined) : undefined;
+  let regional = false;
   // A single encrypted batch per owner, never raw IDs, questions or approvals.
   // Missing, corrupt or evicted data simply costs another native read.
   if (crypto) {
@@ -221,11 +232,21 @@ async function emptyOwnerReadings(owner: Owner) {
         const batch = emptyReadings.parse(JSON.parse(crypto.decryptToken(saved)));
         if (batch.scope === scope) for (const [key, title] of batch.entries) known.set(key, title);
       }
-    } catch { /* read from the provider */ }
+    } catch { /* A missing regional cache can still use the session receipt. */ }
+    regional = known.size > 0;
+    if (!regional) {
+      const rows = await workforce.withOwnerRead(owner, c => workforce.store.idleReadings(owner, c));
+      for (const row of rows) {
+        try {
+          const proof = idleProof.parse(JSON.parse(crypto.decryptToken(row.proof)));
+          if (proof.scope === scope && proof.expires > Date.now()) known.set(proof.key, proof.title);
+        } catch { /* Corrupt or rotated ciphertext requires fresh evidence. */ }
+      }
+    }
   }
   const settledBefore = Date.now() / 1000 - 60;
   return {
-    scope, known, crypto,
+    scope, known, crypto, regional,
     key(employee: string, id: string, kind: string, status?: string, at?: number) {
       return status === "idle" && at && at < settledBefore
         ? fingerprint([scope, employee, id, kind, status, at]) : undefined;
@@ -233,9 +254,9 @@ async function emptyOwnerReadings(owner: Owner) {
   };
 }
 
-async function ownerCatalog(workforce: Workforce, owner: Owner, signal: AbortSignal, headers?: Headers) {
-  const readTail = async (entry: ConversationSummary, summary: { title?: string } = {}) => {
-    const requests = await openRequestsFromTail(workforce, entry.id, entry.kind, signal, summary);
+async function ownerCatalog(workforce: Workforce, owner: Owner, signal: AbortSignal, headers?: Headers, warmup = false) {
+  const readTail = async (entry: ConversationSummary, life = signal, summary: { title?: string } = {}) => {
+    const requests = await openRequestsFromTail(workforce, entry.id, entry.kind, life, summary);
     if (summary.title) entry.title = summary.title;
     return requests;
   };
@@ -255,29 +276,49 @@ async function ownerCatalog(workforce: Workforce, owner: Owner, signal: AbortSig
     }
   }
   const activity = await workforce.workspaceActivity(owner);
-  const batch = await emptyOwnerReadings(owner);
+  const batch = await emptyOwnerReadings(workforce, owner);
   const { scope, known, crypto } = batch;
   const next = new Map<string, string | null>();
-  let reused = 0;
-  const conversations = await workforce.conversations(owner, signal, async conversation => {
+  const proofs = new Map<string,string>();
+  const remember = (id: string, key: string, title: string | null) => {
+    next.set(key, title);
+    if (!crypto) return;
+    // Stagger rechecks so an initial import does not expire in one burst.
+    const expires = Date.now() + (6 + Math.random()) * 86_400_000;
+    proofs.set(id, crypto.encryptToken(JSON.stringify({ scope, key, title, expires })));
+  };
+  let reused = 0, checked = 0;
+  const started = performance.now();
+  const conversations = await workforce.conversations(owner, signal, async (conversation, life) => {
     const { id, employee, kind, status, lastActiveAt, ownerActions } = conversation;
     const key = ownerActions?.approvals?.length === 0
       ? batch.key(employee.id, id, kind, status, lastActiveAt) : undefined;
     const title = key ? known.get(key) : undefined;
     if (key && title !== undefined) {
       if (title) conversation.title = title;
-      next.set(key, title);
+      if (warmup) remember(id, key, title);
+      else next.set(key, title);
       reused++;
       return [];
     }
     const summary: { title?: string } = {};
-    const requests = await readTail(conversation, summary);
-    if (key && requests?.length === 0) next.set(key, summary.title ?? null);
+    checked++;
+    const requests = await readTail(conversation, life, summary);
+    if (key && requests?.length === 0) remember(id, key, summary.title ?? null);
     return requests;
-  });
+  }, undefined, activity);
   // Publish only after finishCatalog checked the owner and employee revisions.
   signal.throwIfAborted();
-  if (crypto && (next.size !== known.size || next.size > reused)) {
+  if (warmup) {
+    await workforce.withOwnerRead(owner, c => workforce.store.saveIdleReadings(owner, c, proofs));
+    console.info("aicafe.catalog.prepared", { checked, reused, saved: proofs.size, elapsedMs: Math.round(performance.now() - started) });
+    return new Response(null, { status: 204 });
+  }
+  if (proofs.size) {
+    waitUntil(workforce.withOwnerRead(owner, c => workforce.store.saveIdleReadings(owner, c, proofs))
+      .catch(() => console.warn("aicafe.catalog.receipts_unavailable")));
+  }
+  if (crypto && next.size && (!batch.regional || next.size !== known.size || next.size > reused)) {
     waitUntil((async () => {
       const value = crypto.encryptToken(JSON.stringify({ scope, entries: [...next].slice(0, 5000) }));
       await getCache().set(scope, value, { ttl: 3600, name: "idle-history" });
@@ -286,9 +327,20 @@ async function ownerCatalog(workforce: Workforce, owner: Owner, signal: AbortSig
   // The owner's question follow-up lives on the account and is part of the catalog: a catalog without it is not
   // confirmed, so a failed read fails the catalog (lost authority stays a 403), and the views keep their last copy as stale.
   const questions = await workforce.ownerQuestions(owner, conversations);
+  const elapsed = Math.round(performance.now() - started);
+  console.info("aicafe.catalog", { sessions: conversations.length, checked, reused, elapsedMs: elapsed });
   const response = json({ conversations, questions, activity });
-  response.headers.set("Server-Timing", `history;desc="${reused} unchanged histories reused"`);
+  response.headers.set("Server-Timing", `history;dur=${elapsed};desc="${reused} unchanged histories reused"`);
   return response;
+}
+
+/** Run once for an existing large account after the additive migration.
+ * Discovery comes only from verified database receipts. Read the same
+ * authorized catalog, without recording questions or starting any work. */
+export async function prepareExistingCatalog(workforce: Workforce) {
+  if (!process.env.TOKEN_ENCRYPTION_KEY) return;
+  const owner = await workforce.store.claimCatalogWarmup();
+  if (owner) await ownerCatalog(workforce, owner, AbortSignal.timeout(90_000), undefined, true);
 }
 
 /** Keep context collection bounded. The owner catalog must reach the owner-message
@@ -326,6 +378,13 @@ export async function conversationHistory(
   showText?: (items: ConversationMessage[]) => Promise<void>,
 ): Promise<ConversationHistory> {
   const sessionRead = workforce.agents.session(id, signal);
+  // The native turn index is independent of items. On a fresh open, start
+  // the same iterator now and consume it once, including any subagent turns.
+  const turns = () => workforce.agents.turns(id, undefined, signal)[Symbol.asyncIterator]();
+  const initialTurns = showText && window && !window.before && !window.through ? turns() : undefined;
+  const newest = initialTurns?.next();
+  newest?.catch(() => undefined);
+  let previewed = false;
   const saved = (async () => {
     const items: AgentSessionItem[] = [];
     if (!window) {
@@ -341,12 +400,14 @@ export async function conversationHistory(
     let older = 0;
     let omitted = false;
     let pending: Set<string> | undefined;
-    for await (const item of workforce.agents.items(id, signal, "desc", undefined, 32)) {
+    let boundary = 0;
+    for await (const item of workforce.agents.items(id, signal, "desc", undefined, historyPageSize)) {
       if (item.id && ids.has(item.id)) continue;
       const oldest = items.at(-1);
-      if (oldest?.id && oldest.turn_id !== item.turn_id && through && before && older >= historyBatchSize) {
+      if (oldest?.id && oldest.turn_id !== item.turn_id && through && before) boundary = items.length;
+      if (boundary && boundary === items.length && older >= historyBatchSize) {
         pending ??= new Set((await sessionRead).required_actions?.flatMap(action =>
-          action.type === "function_call" && !items.some(candidate => candidate.type === "function_call" && candidate.call_id === action.call_id)
+          action.type === "function_call" && action.name !== desktopHandoffName && !items.some(candidate => candidate.type === "function_call" && candidate.call_id === action.call_id)
             ? [action.call_id] : []) ?? []);
         if (!pending.size) { omitted = true; break; }
       }
@@ -356,6 +417,32 @@ export async function conversationHistory(
       if (item.type === "function_call") pending?.delete(item.call_id);
       if (item.id) ids.add(item.id);
       items.push(item);
+      if (items.length === historyPageSize && !window.before && through) {
+        const session = await sessionRead;
+        // An unusually large previous turn can occupy hundreds of items.
+        // The provider can report the full browser handoff before publishing
+        // the call item. Other required actions may still need an older call.
+        if (boundary && !session.required_actions?.some(action =>
+          action.type !== "function_call" || action.name !== desktopHandoffName)) {
+          items.length = boundary;
+          omitted = true;
+          break;
+        }
+        // With a giant *newest* turn there is no safe cut yet. Only the
+        // provider-confirmed root answer may preview before the next page.
+        if (showText && newest && session.status === "idle" && !session.required_actions?.length) {
+          const turn = (await newest).value;
+          const answer = items.find(row => row.type === "message" && row.role === "assistant" && row.phase === "final_answer");
+          if (turn && !turn.subagent_id && turn.status === "completed" && answer && answer.turn_id === turn.id) {
+            const message = visibleItem(answer);
+            const text = conversationPreview(message ? [message] : [], conversationKind(session.metadata?.kind));
+            if (text.length) {
+              await showText(text);
+              previewed = true;
+            }
+          }
+        }
+      }
     }
     const oldest = items.at(-1)?.id;
     return { items: items.reverse(), page: { hasEarlier: omitted, ...(oldest ? { oldest } : {}) } };
@@ -378,6 +465,7 @@ export async function conversationHistory(
   const messages: ConversationItem[] = [];
   const results = new Map<string, { output: unknown; failed: boolean; turn: string }>();
   const { items: nativeItems, page } = await saved;
+  let browser: ReturnType<typeof browserState>;
   const legacyIndexes = new Map<string, number>();
   for (const item of nativeItems) {
     if (item.type === "function_call_output") {
@@ -394,7 +482,10 @@ export async function conversationHistory(
       legacyIndexes.set(item.turn_id, index + 1);
     }
     const visible = visibleItem(item, index, session.environment.type === "openai_hosted");
-    if (visible) messages.push(visible);
+    if (visible) {
+      browser = browserState(visible) ?? browser;
+      messages.push(visible);
+    }
   }
   // A `prompt_user` call is answered exactly when the session holds its native result.
   const unpaired = page?.hasEarlier ? new Map(results) : undefined;
@@ -418,7 +509,7 @@ export async function conversationHistory(
     (async () => {
       if (!scope) return messages;
       const items = scope.colleagueReceipts ? await projectColleagueMessages(messages, scope.colleagueReceipts) : messages;
-      if (showText && !delegations.length && session.status === "idle" && !session.required_actions?.length) {
+      if (showText && !previewed && !delegations.length && session.status === "idle" && !session.required_actions?.length) {
         const text = conversationPreview(items, kind);
         if (text.length) await showText(text);
       }
@@ -450,11 +541,16 @@ export async function conversationHistory(
       ? scope.mcpApps(session) : undefined,
     artifacts,
     (async () => {
-      for await (const turn of workforce.agents.turns(id, undefined, signal)) {
+      const iterator = initialTurns ?? turns();
+      for (let step = await (newest ?? iterator.next()); !step.done; step = await iterator.next()) {
+        const turn = step.value;
         agentsByTurn.set(turn.id, turn.subagent_id ?? null);
         visibleTurnIds?.delete(turn.id);
         if (!turn.subagent_id && !latestTurn) latestTurn = nativeTurn(turn);
-        if (latestTurn && (!delegations.length || visibleTurnIds?.size === 0)) break;
+        if (latestTurn && (!delegations.length || visibleTurnIds?.size === 0)) {
+          await iterator.return?.(undefined);
+          break;
+        }
       }
     })(),
   ]);
@@ -474,7 +570,8 @@ export async function conversationHistory(
   // the selected timeline's payload scoped to turns this window can show.
   const visibleTurns = page?.hasEarlier ? new Set([...items.map(item => item.turn_id), latestTurn?.id]) : undefined;
   const visibleFiles = visibleTurns ? files.filter(file => visibleTurns.has(file.turnId)) : files;
-  return { status, activeTurnId, latestTurn, ...(kind ? { kind } : {}), ...(Object.keys(subagentTurns).length ? { subagentTurns } : {}), ...(mcpApps&&Object.keys(mcpApps).length?{mcpApps}:{}),
+  return { status, activeTurnId, latestTurn, ...browser, ...(kind ? { kind } : {}), ...(Object.keys(subagentTurns).length ? { subagentTurns } : {}), ...(mcpApps&&Object.keys(mcpApps).length?{mcpApps}:{}),
+    ...(!browser && page?.hasEarlier && desktopEnabled(session.metadata) ? { checkBrowser: true } : {}),
     ...(session.environment.type === "openai_hosted" ? { environment: { type: "openai_hosted" as const, desktop: session.environment.desktop?.enabled === true } } : {}), ...(executionError ? { executionError } : {}),
     ...(page ? { page: { ...page, ...(unpaired?.size ? { unpairedResultTurns: [...new Set([...unpaired.values()].map(result => result.turn))] } : {}) } } : {}),
     items, artifacts: visibleFiles, ...requiredActions(session) };
@@ -872,6 +969,9 @@ export async function managedConversationRequest(request: Request, path: string[
         if (!input.success) throw new AccessError(400,"Send a valid widget state snapshot.");
         return json(await workforce.saveWidgetInteraction(owner,id,input.data,request.signal));
       }
+    }
+    if (operation === "desktop" && request.method === "POST") {
+      return json(await workforce.desktopRequest(owner, id, await request.json().catch(() => null), request.signal));
     }
     if(operation==="mcp-apps"&&request.method==="POST"){
       const body=await request.json().catch(()=>null);

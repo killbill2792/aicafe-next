@@ -174,6 +174,70 @@ test("rejects a wrong password, then opens the workspace from real data", async 
   await capture(page, "home-dark", testInfo);
 });
 
+test("shows saved questions on Home and Work before the complete catalog without enabling stale answers", async ({ page }, testInfo) => {
+  const statuses = [];
+  page.on("response", response => {
+    if (new URL(response.url()).pathname === "/api/staff") statuses.push(response.status());
+  });
+  await signIn(page);
+  // On first discovery the application records native questions for this account.
+  await expect(page.locator(".lede")).toContainText(/decision.*need|caught up/, { timeout: 30000 });
+  const held = await holdNextRequest(page, "**/api/managed-conversations", request => request.method() === "GET");
+  try {
+    const start = Date.now();
+    const opening = page.waitForResponse(r => r.url().endsWith("/api/workspace") && r.request().headers()["x-aicafe-opening"]);
+    await page.reload();
+    await held.started;
+    const { recordedQuestions } = await (await opening).json();
+    const count = recordedQuestions.reduce((sum, group) => sum + group.count, 0);
+    // The desktop journeys answer the seeded questions before mobile runs.
+    if (desktop(testInfo)) expect(count).toBeGreaterThan(0);
+    await expect(page.locator(".lede")).toContainText("Checking what needs you");
+    await expect(page.locator(".deck")).toHaveCount(0);
+    if (count) await expect(page.locator(".lede")).toContainText(count === 1 ? "One saved question." : count + " saved questions.");
+    else await expect(page.locator(".lede")).toHaveText("Checking what needs you…");
+    console.log("SAVED_QUESTIONS_BEFORE_CATALOG", testInfo.project.name, Date.now() - start);
+    await capture(page, "home-checking-questions", testInfo);
+    if (!desktop(testInfo)) await page.getByRole("button", { name: "Open menu" }).click();
+    await page.locator(".nav-item", {hasText:"Work"}).click();
+    const preview = page.getByRole("region", { name:"Saved questions" });
+    await expect(preview).toHaveCount(count ? 1 : 0);
+    if (count) await expect(preview).toBeVisible();
+    await expect(preview.getByRole("button")).toHaveCount(0);
+    await expect(page.locator(".banner")).toContainText(/Checking conversations|Loading your team's work/);
+    await expect(page.getByText("Nothing to show yet")).toHaveCount(0);
+    await noHorizontalScroll(page);
+    await capture(page, "work-checking-questions", testInfo);
+    expect(statuses).toContain(204);
+    expect(statuses).not.toContain(403);
+  } finally { held.release(); await held.unroute(); }
+  await expect(page.getByRole("region", {name:"Saved questions"})).toHaveCount(0);
+  await expect(page.getByRole("heading", {name:"Work",exact:true})).toBeVisible();
+});
+
+test("a refused conversation start keeps the text, explains the failure and reuses the same request", async ({ page }, testInfo) => {
+  await signIn(page);
+  const starts = [];
+  await page.route("**/api/workforce/*/conversations", async route => {
+    starts.push(route.request().postDataJSON().requestId);
+    if (starts.length === 1) {
+      await route.fulfill({ status: 409, json: { error: "This employee is being updated. Try again." } });
+    } else await route.continue();
+  });
+  const message = "Review counter stock after a refused start " + testInfo.project.name;
+  const composer = page.locator(".aui-composer-root textarea");
+  await composer.fill(message);
+  await composer.press("Enter");
+  await expect(composer).toHaveValue(message);
+  await expect(page.getByRole("alert").filter({ hasText: "This employee is being updated" })).toBeVisible();
+  await capture(page, "refused-start", testInfo);
+  expect(starts).toHaveLength(1);
+  await composer.press("Enter");
+  await expect(page.locator('[data-slot="aui_user-message-root"]', { hasText: message })).toHaveCount(1);
+  await expect(page.locator(".title-pill")).toContainText("Luna");
+  expect(starts).toEqual([starts[0], starts[0]]);
+});
+
 test("owner decision lifecycle: Home answer persists; owner chat in a standing-work thread does not settle its question", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);
@@ -410,6 +474,56 @@ test("an employee's email shows as the email and is sent only by the owner's Sen
   await discarded.locator(".owner-line").click();
   await expect(discarded).toContainText("supplier@example.test");
   await expect(page.locator(".owner-request").getByRole("button", { name: "Send", exact: true })).toHaveCount(0);
+});
+
+test("a Work link opened during chat navigation survives the transition and browser history", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  // Follow a fragment as soon as the browser installs the chat entry. A delayed
+  // router commit used to replace Work with the previous chat after popstate.
+  await page.evaluate(() => {
+    const follow = () => {
+      if (!location.hash.startsWith("#thread-")) return;
+      navigation.removeEventListener("currententrychange", follow);
+      queueMicrotask(() => { location.hash = "work"; });
+    };
+    navigation.addEventListener("currententrychange", follow);
+  });
+  await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+  const routines = page.locator("section[aria-label='Routines']");
+  await expect(routines).toBeVisible();
+  await expect(page).toHaveURL(/#work$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/#thread-/);
+  await expect(page.locator(".title-pill")).toContainText("Luna");
+  await page.goForward();
+  await expect(routines).toBeVisible();
+  await expect(page).toHaveURL(/#work$/);
+});
+
+test("opening a chat from Work never exposes the Home draft as the chat composer", async ({ page }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  await signIn(page);
+  const input = page.getByRole("textbox", { name: "Message Luna" });
+  await input.fill("Keep this draft on Home");
+  await page.locator(".nav-item", { hasText: "Work" }).click();
+  await expect(input).toHaveCount(0);
+  // Check every DOM commit. A final screenshot misses the old composer that can
+  // briefly accept input while the native remote thread list is switching.
+  await page.evaluate(() => {
+    window.wrongComposer = false;
+    new MutationObserver(() => {
+      const picker = document.querySelector('.aui-composer-root [aria-label$="Choose who to ask"]');
+      if (picker && !picker.closest("[inert]")) window.wrongComposer = true;
+    }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["inert"] });
+  });
+  await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+  await input.fill("First keystrokes on return");
+  await expect(page.locator(".title-pill")).toContainText("Luna");
+  await expect(page.locator("[data-slot=aui_message-text]").last()).toBeVisible();
+  expect(await page.evaluate(() => window.wrongComposer)).toBe(false);
+  await expect(input).toHaveValue("First keystrokes on return");
+  await expect(page.locator(".aui-composer-root").getByRole("button", { name: /^Send(?: direction)?$/ })).toBeEnabled();
 });
 
 test("a recurring routine request stays open after its turn ends and creates a routine only after Add; Dismiss has no effect", async ({ page }, testInfo) => {
@@ -2590,9 +2704,10 @@ test("a lost POST response while the initial idle marker is in flight reads back
   await expectSavedThread(page);
   const replies = page.locator('[data-slot="aui_message-text"]', { hasText: "FollowupLatencyReply" });
   const prior = await replies.count();
-  let sends = 0;
+  const delivery = [];
   page.on("request", r => {
-    if (r.method() === "POST" && /\/api\/managed-conversations\/[^/]+$/.test(r.url())) sends++;
+    if (r.headers()["x-aicafe-stream"] === "sending") delivery.push("subscribe");
+    if (r.method() === "POST" && /\/api\/managed-conversations\/[^/]+$/.test(r.url())) delivery.push("send");
   });
   const input = page.getByRole("textbox", { name: /Message Luna/ });
   await input.fill("UI latency follow-up ambiguous acknowledgement");
@@ -2600,7 +2715,7 @@ test("a lost POST response while the initial idle marker is in flight reads back
   await page.waitForFunction(() => window.lostResponse, undefined, { timeout: 8000 });
   await page.evaluate(() => window.releaseIdle());
   await expect(replies).toHaveCount(prior + 1, { timeout: 8000 });
-  expect(sends).toBe(1);
+  expect(delivery).toEqual(["subscribe", "send"]);
 });
 
 test("presents 25 due owner questions as one actionable reminder", async ({ page }) => {
@@ -2618,7 +2733,7 @@ test("presents 25 due owner questions as one actionable reminder", async ({ page
     }));
     const questions = requests.map(q => ({ conversationId: source.id, callId: q.call_id,
       key: q.call_id, askedAt: Date.now() - 4 * 3600000, reminders: 0 }));
-    await route.fulfill({ json: { questions, conversations: [
+    await route.fulfill({ json: { activity: catalog.activity, questions, conversations: [
       { ...source, status: "idle", ownerActions: { approvals: [], requests } },
     ] } });
   });
@@ -2639,6 +2754,7 @@ test("presents 25 due owner questions as one actionable reminder", async ({ page
   expect(batches).toHaveLength(2);
   expect(batches[1]).toEqual(batches[0]);
   expect(new Set(batches[0].map(q => q.callId)).size).toBe(25);
+  await page.unrouteAll({ behavior: "wait" });
 });
 
 // Use the real owner selection and saved-stream routes with the emulator's native cursor.
@@ -3130,4 +3246,61 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
   expect(steered).toBe(3);
   expect(created).toBe(team.length + 1);
   expect(commits).toBe(turns);
+});
+
+test("eight sessions can open the workspace and send two waves to all five employees", async ({ browser }, testInfo) => {
+  test.skip(!desktop(testInfo));
+  test.setTimeout(240000);
+  const contexts = await Promise.all(Array.from({length: 8}, () => browser.newContext({ viewport:{width:1440,height:900} })));
+  const pages = await Promise.all(contexts.map(c => c.newPage()));
+  const creations = [], errors = [], ids = new Set();
+  for (const page of pages) page.on("response", response => {
+    const path = new URL(response.url()).pathname;
+    if (response.request().method() === "POST" && /^\/api\/workforce\/[^/]+\/conversations$/.test(path))
+      creations.push(response.status());
+    if (path === "/api/managed-conversations" && !response.ok()) errors.push(response.status());
+  });
+  try {
+    const writers = pages.slice(0,5);
+    const login = async page => {
+      await signIn(page);
+      await expect(page.locator(".lede")).toContainText(/decision.*need|caught up/, { timeout: 60000 });
+    };
+    await Promise.all(pages.map(login));
+    for (const wave of [1,2]) {
+      if (wave === 2) await Promise.all(writers.map(page => page.goto(url() + "/")));
+      const inputs = await Promise.all(writers.map(async (page,index) => {
+        await page.getByRole("button", { name: /Choose who to ask/ }).click();
+        const choice = page.getByRole("menuitemradio").nth(index);
+        await choice.click();
+        await expect(page.getByRole("menu", {name:"Choose who to ask"})).toBeHidden();
+        const input = page.locator(".aui-composer-root textarea");
+        const message = "Stock check for shift " + wave + " counter " + index;
+        await input.fill(message);
+        await expect(input).toHaveValue(message);
+        return { page, input, message };
+      }));
+      const start = Date.now();
+      const employees = new Set();
+      const switchChats = async () => {
+        const list = pages[5].locator(".rail .conv-item");
+        for (const index of [0,1,0]) await list.nth(index).click();
+      };
+      await Promise.all([switchChats(), ...inputs.map(async ({ page, input, message }) => {
+        const [created] = await Promise.all([page.waitForResponse(r => r.request().method() === "POST" &&
+          /\/api\/workforce\/[^/]+\/conversations$/.test(r.url()), {timeout:60000}), input.press("Enter")]);
+        expect(created.status()).toBe(201);
+        employees.add(new URL(created.url()).pathname.split("/").at(-2));
+        ids.add((await created.json()).id);
+        await expect(page.locator('[data-slot="aui_user-message-root"]', {hasText:message})).toHaveCount(1, {timeout:60000});
+        await expect(page.getByText(/I'll post what I find here/).last()).toBeVisible({timeout:60000});
+        await expect(page.getByRole("button", { name:"Stop", exact:true })).toHaveCount(0);
+      })]);
+      console.log("OWNER_WAVE", { wave, employees: employees.size, unique: ids.size, elapsedMs: Date.now()-start });
+      expect(employees.size).toBe(5);
+      expect(ids.size).toBe(5*wave);
+    }
+    expect(creations).toEqual(Array(10).fill(201));
+    expect(errors).toEqual([]);
+  } finally { await Promise.all(contexts.map(c => c.close())); }
 });

@@ -28,6 +28,16 @@ describe("staff chat", () => {
     store.staffMessages.mockResolvedValue(saved);
   });
 
+  it("treats a signed-in nonstaff probe as an empty result without granting staff access", async () => {
+    store.staffDelegate.mockResolvedValue(undefined);
+    const probe = new Request("https://cafe.test/api/staff?access", { headers: { authorization: "Bearer token" } });
+    expect((await staffRequest(probe)).status).toBe(204);
+    expect((await staffRequest(request("GET"))).status).toBe(403);
+    expect(store.staffMessages).not.toHaveBeenCalled();
+    membership.user.mockResolvedValue(null);
+    expect((await staffRequest(probe)).status).toBe(401);
+  });
+
   it("refuses accounts that are not staff", async () => {
     store.staffDelegate.mockResolvedValue(undefined);
     expect((await staffRequest(request("POST", "hi"))).status).toBe(403);

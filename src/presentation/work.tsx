@@ -50,6 +50,7 @@ export function Work() {
   const data = useWorkspace();
   const nav = useNav();
   const [filter, setFilter] = useState<string>("all");
+  const saved = data.recordedQuestions.filter(q => filter === "all" || filter === q.employeeId);
   const rows = useWorkRows().filter((r) => filter === "all" || r.employeeId === filter);
   // Say what couldn't be confirmed; never show "nothing to show" on top of unknown state.
   // Routines not read yet are loading; only a read that failed, or a stale catalog, is unconfirmed.
@@ -79,6 +80,19 @@ export function Work() {
         <div className={"banner" + (!loading && failed(data.catalog) ? " bad" : " warn")} role={!loading && failed(data.catalog) ? "alert" : "status"} style={{ marginTop: 16 }}><Icon n="alert" />
           <span>{notices.join(" ")}</span>
           {!loading && <button onClick={() => void data.refresh()}>Retry</button>}</div>
+      )}
+      {saved.length > 0 && (
+        <section aria-label="Saved questions">
+          <div className="group-h">Saved questions</div>
+          <ul className="row-list">{saved.map(({ employeeId, count }) => {
+            const employee = data.employees.find(e => e.id === employeeId);
+            if (!employee) return null;
+            return <li className="lrow" key={employeeId}>
+              <EmployeeMark employee={employee} size={22} />
+              <span className="tt"><b>{employee.name}</b><small>{count === 1 ? "One question" : `${count} questions`} · Checking for updates…</small></span>
+            </li>;
+          })}</ul>
+        </section>
       )}
       {data.loaded && !rows.length && confirmed && <div className="empty"><b>Nothing to show yet</b>Work appears here as your team investigates, follows up and sets up routines.</div>}
       {groups.map(([g, label]) => {

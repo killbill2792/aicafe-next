@@ -74,6 +74,7 @@ export type EmployeeTemplate = { name: string; role: string; objectives: string 
 
 export type WorkspaceSummary = {
   meeting?: boolean;
+  recordedQuestions?: { employeeId: string; count: number }[];
   business: { name: string | null; timezone: string | null; currency: string | null } | null;
 };
 

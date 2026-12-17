@@ -95,8 +95,9 @@ export function useStaffCheck(account: Account) {
   const [state, setState] = useState<{ checked: boolean; chat?: StaffChat }>({ checked: false });
   useEffect(() => {
     let live = true;
-    void account.fetch("/api/staff").then(async response => {
-      if (live) setState(response.ok ? { checked: true, chat: await response.json() as StaffChat } : { checked: true });
+    void account.fetch("/api/staff?access").then(async response => {
+      const chat = response.status === 200 ? await response.json() as StaffChat : undefined;
+      if (live) setState({ checked: true, chat });
     }).catch(() => { if (live) setState({ checked: true }); });
     return () => { live = false; };
   }, [account]);

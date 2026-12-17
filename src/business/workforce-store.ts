@@ -310,6 +310,24 @@ export class WorkforceStore {
     await connection.query("delete from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and employee_id=$3 and session_id=$4 and (tool_call_id not like 'question:%' or (interaction#>>'{payload,settledAt}' is null and coalesce((interaction#>>'{payload,reminders}')::int,0)=0))",[owner.businessId,owner.userId,employeeId,sessionId]);
   }
 
+  /** A sign-in hint from existing question receipts, never approval or answer authority.
+   * Exclude held copies and collapse repeats using the owner's existing settlement key. */
+  async recordedQuestions(owner: Owner, connection: WorkforceConnection) {
+    return (await connection.query<{ employeeId: string; count: number }>(
+      `select employee_id as "employeeId", count(*)::int as count
+       from (
+         select w.employee_id, w.interaction#>>'{payload,key}' as question
+         from aicafe_workforce.widget_interactions w
+         join aicafe_workforce.employees e on e.id=w.employee_id and e.business_id=w.business_id
+         where w.business_id=$1 and w.owner_id=$2 and e.authorized_by=$2 and e.state='active'
+           and w.tool_call_id like 'question:%' and w.interaction#>>'{payload,key}' is not null
+         group by w.employee_id, w.interaction#>>'{payload,key}'
+         having max((w.interaction#>>'{payload,askedAt}')::bigint)
+           filter (where w.interaction#>'{payload,held}' is null and w.interaction#>>'{payload,settledAt}' is null)
+           >= coalesce(max((w.interaction#>>'{payload,settledAt}')::bigint),0)
+       ) recorded group by employee_id`, [owner.businessId, owner.userId])).rows;
+  }
+
   /** Owner questions share the owner's per-tool-call interaction record, under `question:<call id>`. The first catalog
    * that lists an open question fixes when it was asked; nothing later moves it. Records of questions no longer open
    * are kept two days for the views and dropped after a week. */
@@ -656,6 +674,39 @@ export class WorkforceStore {
     )).rows[0];
   }
 
+  /** Claim at most one migration marker. A cold miss is safe, so a lost
+   * worker falls back to the ordinary login path without a retry storm. */
+  async claimCatalogWarmup() {
+    return (await this.pool.query<Owner>(
+      `with pending as (
+         select native_id from aicafe_workforce.work_requests
+         where idle_reading='' and aicafe_workforce.owner_authorized(business_id,requester_id)
+         order by business_id,requester_id limit 1 for update skip locked
+       )
+       update aicafe_workforce.work_requests r set idle_reading=null
+       from pending where r.native_id=pending.native_id
+       returning r.business_id as "businessId", r.requester_id as "userId"`)).rows[0];
+  }
+
+  /** A disposable hint on an existing authorized session receipt. Never
+   * reconstruct a catalog from receipts or use one to authorize a session. */
+  async idleReadings(owner: Owner, connection: WorkforceConnection) {
+    return (await connection.query<{ proof: string }>(
+      `select idle_reading as proof from aicafe_workforce.work_requests
+       where business_id=$1 and requester_id=$2 and kind in ('conversation','work')
+       and native_id is not null and idle_reading <> ''`, [owner.businessId, owner.userId])).rows;
+  }
+
+  async saveIdleReadings(owner: Owner, connection: WorkforceConnection, readings: Map<string,string>) {
+    if (!readings.size) return;
+    await connection.query(
+      `update aicafe_workforce.work_requests r set idle_reading=p.proof
+       from unnest($3::text[], $4::text[]) as p(id,proof)
+       where r.business_id=$1 and r.requester_id=$2 and r.native_id=p.id
+         and r.kind in ('conversation','work')`,
+      [owner.businessId, owner.userId, [...readings.keys()], [...readings.values()]]);
+  }
+
   async workspaceRevision(connection: WorkforceConnection, owner: Owner) {
     const result = await connection.query<{ revision: string; previous_revision: string | null; changed_session: string | null }>(
       "select revision, previous_revision, changed_session from aicafe_workforce.workspace_activity where business_id=$1 and owner_id=$2",
@@ -766,12 +817,16 @@ export class WorkforceStore {
 
   /** Retry only a missed try-lock. A thrown callback or ambiguous commit is never
    * retried here. lock() releases all acquired locks before each backoff. */
-  async admitMessage<T>(ids: readonly string[], run: (connection: PoolClient) => Promise<T>) {
+  async admitLock<T>(ids: LockKey | readonly LockKey[], run: (connection: PoolClient) => Promise<T>) {
     for (const delay of [0, 40, 100, 250, 500, 1000]) {
       if (delay) await new Promise(resolve => setTimeout(resolve, delay + Math.random() * delay / 2));
-      const acquired = await this.lock(ids, async connection => ({ value: await this.transaction(connection, () => run(connection)) }));
+      const acquired = await this.lock(ids, async connection => ({ value: await run(connection) }));
       if (acquired) return acquired.value;
     }
+  }
+
+  admitMessage<T>(ids: readonly string[], run: (connection: PoolClient) => Promise<T>) {
+    return this.admitLock(ids, connection => this.transaction(connection, () => run(connection)));
   }
 
   /** Receipt and native queue admission are atomic. No transcript copy survives confirmed delivery. */

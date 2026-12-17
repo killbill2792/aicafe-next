@@ -69,15 +69,17 @@
       ]
     },
     "staff": {
-      "unaffected": "No employee outreach, staff delivery, grants or staff message receipt semantics change."
+      "expected": "An authenticated nonstaff lookup returns no staff messages, and an actual staff conversation still works.",
+      "negative": "src/application/staff-http.test.ts::staff chat treats a signed-in nonstaff probe as an empty result without granting staff access",
+      "positive": "src/application/staff-http.test.ts::staff chat shows only the two people's messages, without sessions or anyone's work"
     },
     "zero-staff": {
       "unaffected": "Discovery uses the same authorized employee snapshot even when no staff are eligible. No staff selection or collection code changes."
     },
     "connector": {
-      "expected": "Signed session transitions signal a durable change after native ownership checks. Incorrect signatures and duplicate events cannot grant access or replay an action.",
-      "negative": "src/application/conversations.test.ts::checks for catalog activity without scanning saved items or settling questions",
-      "positive": "src/application/conversations.test.ts::uses the saved and live root turn outcome when the native session is idle",
+      "expected": "The chat app catalog discovers resources without eagerly compiling Toast tools. The official transport still enforces grants.",
+      "negative": "src/integration/business-mcp.test.ts::discovers MCP apps on chat open without compiling unused Toast validators",
+      "positive": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization reconciles asynchronous native cancellation on signed idle after membership revocation",
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization reconciles asynchronous native cancellation on signed idle after owner revocation"

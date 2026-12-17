@@ -6,8 +6,13 @@ import { AccessError } from "./workforce";
 export async function workspaceRequest(request: Request) {
   try {
     if (request.method !== "GET") throw new AccessError(405, "Read the workspace.");
-    const { business } = await authorized(request);
-    return json({ business: await business(), ...(meetingAvailable() && { meeting: true }) });
+    const { business, owner, workforce } = await authorized(request);
+    const [profile, recordedQuestions] = await Promise.all([
+      business(),
+      request.headers.has("X-AICafe-Opening") ? workforce.withOwnerRead(owner,
+        connection => workforce.store.recordedQuestions(owner, connection)) : undefined,
+    ]);
+    return json({ business: profile, recordedQuestions, ...(meetingAvailable() && { meeting: true }) });
   } catch (error) {
     return failure(error);
   }

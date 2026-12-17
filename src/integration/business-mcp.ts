@@ -3,8 +3,10 @@ import { McpServer, InMemoryTransport, WebStandardStreamableHTTPServerTransport 
 import type { Tool } from "@modelcontextprotocol/server";
 import { getToolUiResourceUri, McpUiToolMetaSchema } from "@modelcontextprotocol/ext-apps/app-bridge";
 import { RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
+import { desktopOpenTool, desktopInputs, desktopError, type DesktopTools } from "./vercel-desktop";
 import { z } from "zod";
 import { createPresentationTools, ownerPresentationObjective, restorePresentationTools } from "../application/generative-ui";
+import { AjvJsonSchemaValidator } from "@modelcontextprotocol/server/validators/ajv";
 import { fromJsonSchema } from "@modelcontextprotocol/server";
 import { toSdkTool } from "mcp-from-openapi";
 import { TOAST_GENERATED_TOOLS, TOAST_KITCHEN_SPEC_GAPS, TOAST_LIVE_READ_OPERATIONS, toastReadToolName, type ToastReadOperation } from "./pos/toast/readOperations";
@@ -46,6 +48,7 @@ export type EmployeeTools = {
   /** Only present for a verified native session binding. */
   presentationHistory?: () => Promise<Parameters<typeof restorePresentationTools>[0]>;
   toast?: ToastLiveTools;
+  desktop?: DesktopTools;
   knowledge?: CafeKnowledgeTools;
   reference?: (query: z.infer<typeof universalReferenceQuery>) => Promise<unknown>;
   releaseResponse: (response: Response) => Promise<Response>;
@@ -154,6 +157,16 @@ function toastResponseDescription(operation: ToastReadOperation) {
   return " Original provider fields are returned under payload with native continuation metadata."+pagination+" Official Toast reference: "+operation.doc+".";
 }
 
+// App discovery needs the exact provider schemas, but never executes a
+// Toast operation. Let the SDK compile only on the first actual validation.
+const toastValidator = new AjvJsonSchemaValidator();
+const lazyToastValidator = {
+  getValidator<T>(schema: Parameters<typeof fromJsonSchema>[0]) {
+    let validate: ReturnType<typeof toastValidator.getValidator<T>> | undefined;
+    return (input: unknown) => (validate ??= toastValidator.getValidator<T>(schema))(input);
+  },
+};
+
 function nativeToastInput(operation:ToastReadOperation,args:Record<string,unknown>):ToastLiveInput {
   const tool=TOAST_GENERATED_TOOLS[operation.endpoint];
   const location=tool.mapper.find(m=>m.type==="header"&&m.key.toLowerCase()==="toast-restaurant-external-id");
@@ -202,6 +215,46 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
     inputSchema: z.object({ refreshContext: z.boolean().optional() }),
     annotations: { readOnlyHint: true },
   }, ({refreshContext}) => result(() => tools.profile(refreshContext)));
+  if (tools.desktop) {
+    const desktop = tools.desktop;
+    const act = async (action: { type: string; [key: string]: unknown }) => {
+      try { return reply(await desktop.agent(action)); }
+      catch (error) { return { isError: true, content: [{ type: "text" as const, text: desktopError(error) }] }; }
+    };
+    server.registerTool(desktopOpenTool, {
+      description: "Open a site in the shared Chromium browser in this conversation, or reconnect. The owner can see and take control of this browser. request_desktop_handoff pauses for private sign-in or other owner interaction.",
+      inputSchema: z.object({ url: z.url({ protocol: /^https$/ }).optional() }),
+    }, ({ url }) => act({ type: "open", url }));
+    const inputDescriptions = {
+      click: "Click at fractions of the current browser viewport from 0 to 1.",
+      key: "Press Playwright keyboard shortcuts or keys in sequence in the browser.",
+      type: "Insert text into the focused browser control. Private credentials are entered by the owner during handoff.",
+      scroll: "Scroll horizontally and vertically in pixels in the browser.",
+      back: "Navigate back in the browser history.",
+    };
+    for (const [name, schema] of Object.entries(desktopInputs)) {
+      server.registerTool("live_desktop_" + name, {
+        description: inputDescriptions[name as keyof typeof inputDescriptions], inputSchema: schema,
+      }, (args: Record<string, unknown>) => act({ ...args, type: name }));
+    }
+    server.registerTool("live_desktop_screenshot", {
+      description: "See the live browser. Set share to true to also show this screenshot to the owner in chat as a task result.",
+      inputSchema: z.object({ share: z.boolean().optional() }),
+    }, async () => {
+      try {
+        const { image, origin } = await desktop.agent({ type: "screenshot" });
+        if (typeof image !== "string") throw Error();
+        return { content: [{ type: "text" as const, text: JSON.stringify({ origin }) },
+          { type: "image" as const, data: image, mimeType: "image/jpeg" }] };
+      } catch (error) {
+        return { isError: true, content: [{ type: "text" as const, text: desktopError(error) }] };
+      }
+    });
+    server.registerTool("stop_live_desktop", {
+      description: "Close this browser and end its sign-in session. Private control must first be returned by the owner.",
+      inputSchema: z.object({}),
+    }, () => act({ type: "stop" }));
+  }
   if (tools.toast) {
     const toast = tools.toast;
     server.registerTool("toast_locations", {
@@ -211,7 +264,7 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
     for (const operation of TOAST_LIVE_READ_OPERATIONS) {
       const generated=TOAST_GENERATED_TOOLS[operation.endpoint];
       if(generated){
-        const [,config]=toSdkTool(generated,{fromJsonSchema: schema=>fromJsonSchema<Record<string,unknown>>(schema as Parameters<typeof fromJsonSchema>[0])});
+        const [,config]=toSdkTool(generated,{fromJsonSchema: schema=>fromJsonSchema<Record<string,unknown>>(schema as Parameters<typeof fromJsonSchema>[0], lazyToastValidator)});
         const {outputSchema: _providerBodySchema,...nativeConfig}=config;
         server.registerTool(toastReadToolName(operation.endpoint), {
           ...nativeConfig, description:generated.description+toastResponseDescription(operation), annotations:{readOnlyHint:true},
