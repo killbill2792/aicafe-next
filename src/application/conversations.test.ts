@@ -942,6 +942,33 @@ it("checks for catalog activity without scanning saved items or settling questio
   expect(ownerQuestions).not.toHaveBeenCalled();
 });
 
+it("uses only the server's single changed session and falls back when coverage is lost", async () => {
+  const owner = { businessId: "business", userId: "owner" };
+  const other = { id: "other", employee: { id: "e1" }, ownerActions: { requests: [] } };
+  const all = [{ ...other, id: "open" }, other];
+  let single = true;
+  let available = true;
+  const conversations = vi.fn(async (_owner, _signal, _tail, only) => only ? (available ? [other] : []) : all);
+  const ownerQuestions = vi.fn(async () => []);
+  const workforce = { activityChange: async () => ({ activity: "new",
+    ...(single && { unrelated: true, changedSession: "other" }) }), workspaceActivity: async () => "new",
+    conversations, ownerQuestions };
+  vi.mocked(authorized).mockResolvedValue({ owner, workforce } as unknown as Awaited<ReturnType<typeof authorized>>);
+  const get = async (suffix = "") => (await managedConversationRequest(new Request("https://example.test/" + suffix, {
+    headers: { "X-AICafe-Revision": "old", "X-AICafe-Selected": "open" },
+  }), [])).json();
+  expect(await get("?activity")).toEqual({ activity: "new", unrelated: true });
+  expect(await get()).toEqual({ previous: "old", activity: "new", conversations: [other], questions: [] });
+  expect(conversations).toHaveBeenCalledWith(owner, expect.anything(), expect.any(Function), "other");
+  expect(ownerQuestions).toHaveBeenCalledWith(owner, [other], "other");
+  available = false;
+  expect(await get()).toEqual({ activity: "new", conversations: all, questions: [] });
+  single = false;
+  conversations.mockClear();
+  expect(await get()).toEqual({ activity: "new", conversations: all, questions: [] });
+  expect(conversations).toHaveBeenCalledTimes(1);
+});
+
 it("checks only authorized metadata when parked or unresolved work loses its notification", async () => {
   const owner = { businessId: "business", userId: "owner" };
   const readConversation = vi.fn(async (_owner, id, read) =>

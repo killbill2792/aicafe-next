@@ -503,12 +503,35 @@ export async function readHistories(request: Request, histories: HistoryCache, c
   return gaps;
 }
 
+type Catalog = Pick<State, "conversations" | "questions" | "activity">;
+type ConfirmedCatalog = Pick<Catalog, "conversations" | "questions"> & { revision: string };
+
+async function readCatalog(request: Request, previous?: ConfirmedCatalog): Promise<Catalog> {
+  const result = await request<Catalog & { previous?: string }>(endpoints.conversations,
+    previous ? { headers: { "X-AICafe-Revision": previous.revision } } : undefined);
+  if (result.previous === undefined) return result;
+  const [changed] = result.conversations;
+  // Never treat a partial response as the entire list. Keep the previous
+  // order, open questions and approvals outside the one verified session.
+  if (!previous || result.previous !== previous.revision || !result.activity ||
+      result.conversations.length !== 1 || !changed.ownerActions?.requests ||
+      result.questions.some(question => question.conversationId !== changed.id))
+    throw new Error("The conversation list could not be reconciled.");
+  const known = previous.conversations.some(entry => entry.id === changed.id);
+  return {
+    activity: result.activity,
+    conversations: known ? previous.conversations.map(entry => entry.id === changed.id ? changed : entry)
+      : [changed, ...previous.conversations],
+    questions: [...previous.questions.filter(question => question.conversationId !== changed.id), ...result.questions],
+  };
+}
+
 /** Reads the workspace once. A history or routine read that fails keeps the last confirmed value and is
  * reported as a gap instead of as "none". A failed catalog read throws, and the caller keeps the last copy. */
 export async function readWorkspace(
   request: Request,
   histories: HistoryCache,
-  base?: { workspace: WorkspaceSummary; team: { employees: EmployeeSummary[] }; started?: number },
+  base?: { workspace: WorkspaceSummary; team: { employees: EmployeeSummary[] }; started?: number; previous?: ConfirmedCatalog },
   onRoutines?: (snapshot: Pick<State, "routines" | "routineGaps">) => void,
 ) {
   const started = base?.started ?? histories.begin();
@@ -530,7 +553,7 @@ export async function readWorkspace(
     if (!histories.catalogSuperseded()) onRoutines?.({ routines, routineGaps });
   });
   const [catalog] = await Promise.all([
-    request<{ conversations: ConversationSummary[]; questions: OwnerQuestionRecord[]; activity?: string }>(endpoints.conversations), schedules,
+    readCatalog(request, base?.previous), schedules,
   ]);
   // Only missing native actions or a locally invalidated conversation need saved evidence.
   const invalid = new Set(histories.superseded());
@@ -655,7 +678,7 @@ function useWorkspaceState(account: Account) {
     unresolved.current = state.conversations.filter(c => c.status === "in_progress" || c.status === "requires_action");
   }, [state.conversations]);
   const unaffected = useRef<{ revision: string; id: string } | undefined>(undefined);
-  const checked = useRef<{ revision: string } | undefined>(undefined);
+  const checked = useRef<ConfirmedCatalog | undefined>(undefined);
   const announced = useRef<string | undefined>(undefined);
   const notify = useCallback((revision?: string) => {
     if (announced.current === revision) return;
@@ -685,12 +708,18 @@ function useWorkspaceState(account: Account) {
           setState((s) => ({ ...s, employees: histories.current.catalogSuperseded() ? s.employees : team.employees, startupFailure: startup.current.failure }));
         }
       }
-      const read = await readWorkspace(request, histories.current, { workspace, team, started }, snapshot => {
+      // Explicit refreshes and local mutations need a complete read. Only
+      // a notification ahead of a confirmed baseline can use a scoped repair.
+      const previous = checked.current && announced.current !== checked.current.revision &&
+        !histories.current.catalogSuperseded() ? checked.current : undefined;
+      const read = await readWorkspace(request, histories.current, {
+        workspace, team, started, previous,
+      }, snapshot => {
         setState(s => s.catalog === "unavailable" && !s.failure && !histories.current.catalogSuperseded()
           ? { ...s, ...snapshot } : s);
       });
       checked.current = read.catalog === "confirmed" && read.activity && !read.routineGaps.length && !read.historyGaps.length
-        ? { revision: read.activity } : undefined;
+        ? { revision: read.activity, conversations: read.conversations, questions: read.questions } : undefined;
       setState(s => ({ ...s, ...(read.catalog === "confirmed" ? read : { catalog: read.catalog, business: read.business }),
         routines: mergeRoutineSnapshot(s.routines, read), loaded: true, failure: null, startupFailure: startup.current.failure, histories: histories.current.snapshot() }));
     } catch (error) {

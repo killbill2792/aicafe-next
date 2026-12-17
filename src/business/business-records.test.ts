@@ -269,8 +269,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const changed = await workforce.workspaceActivity(owner);
     expect(changed).not.toBe(before);
     await workforce.signalActivity(owner, "evt-two", "other-session");
-    expect((await workforce.activityChange(owner, changed, "selected")).unrelated).toBe(true);
-    expect((await workforce.activityChange(owner, before, "selected")).unrelated).toBeUndefined();
+    expect(await workforce.activityChange(owner, changed, "selected")).toMatchObject({ unrelated: true, changedSession: "other-session" });
+    expect((await workforce.activityChange(owner, before, "selected")).changedSession).toBeUndefined();
+    expect((await workforce.activityChange(owner, changed)).changedSession).toBe("other-session");
     expect((await workforce.activityChange(owner, changed, "other-session")).unrelated).toBeUndefined();
     const current = await workforce.workspaceActivity(owner);
     expect(current).not.toBe(changed);
@@ -1959,6 +1960,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect((await workforce.conversationPage(owner, { limit: 1 })).conversations).toMatchObject([{ id: "receiving-check" }]);
     expect(filteredReceiptLookups).toBe(1);
     expect(directReceiptLookups).toBe(1);
+    expect(await workforce.conversations(owner, undefined, async () => [], "receiving-check"))
+      .toMatchObject([{ id: "receiving-check", ownerActions: { requests: [] } }]);
+    expect(await workforce.conversations(other, undefined, async () => [], "receiving-check")).toEqual([]);
+    expect(directReceiptLookups).toBe(3);
     const catalog = await workforce.conversations(owner);
     expect(catalog).toMatchObject([
       { id: `work-${requester}`, employee: { id: requester } },
@@ -3379,6 +3384,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const first = await run(c => store.ownerQuestions(owner, open, 1_000, c));
     expect(first.map(r => [r.conversationId, r.callId, r.askedAt, r.reminders, r.settledAt])).toEqual(expect.arrayContaining([
       ["sess_q1", "call_1", 1_000, 0, undefined], ["sess_q2", "call_2", 1_000, 0, undefined]]));
+    expect((await run(c => store.ownerQuestions(owner, [open[1]], 2_000, c, undefined, "sess_q2")))
+      .map(record => record.callId)).toEqual(["call_2"]);
     // A later catalog, from any device, never moves when a question was first asked.
     expect((await run(c => store.ownerQuestions(owner, open, 9_000, c))).map(r => r.askedAt)).toEqual([1_000, 1_000]);
     // Each reminder is claimed once for the account.
@@ -3422,6 +3429,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await run(c => store.widgetInteractions(owner, employee, "sess_q2", c))).toEqual([]);
     // Records of closed questions go after a week; an open one keeps its time however old.
     await admin.query("update aicafe_workforce.widget_interactions set updated_at=now()-interval '8 days' where tool_call_id like 'question:%'");
+    // A partial refresh cannot expire the other conversation's pending question.
+    await run(c => store.ownerQuestions(owner, [], 98_000, c, undefined, "sess_q2"));
     expect((await run(c => store.ownerQuestions(owner, [open[0]], 99_000, c))).map(r => [r.callId, r.askedAt])).toEqual([["call_1", 1_000]]);
   });
 

@@ -144,6 +144,32 @@ function fixture() {
   return { request: request as never, fail: (value: boolean) => { fail = value; }, during: (run?: () => void) => { duringHistory = run; } };
 }
 
+it("merges one verified catalog change without dropping another employee's decisions", async () => {
+  const entry = (id: string) => ({ id, kind: "conversation" as const, employee: { id: "e1", name: "Maya", role: "Operations" },
+    ownerActions: { approvals: [], requests: [decision(id)] } });
+  const record = (conversationId: string) => ({ conversationId, callId: conversationId, key: conversationId, askedAt: 10, reminders: 0 });
+  const previous = { revision: "before", conversations: [entry("open"), entry("other")],
+    questions: [record("open"), record("other")] };
+  const changed = { ...entry("other"), title: "Delivered", ownerActions: { approvals: [], requests: [] } };
+  const result = { previous: "before", activity: "after", conversations: [changed], questions: [] };
+  const request = async <T,>(path: string, init?: RequestInit) => {
+    expect(path).toBe("/api/managed-conversations");
+    expect(init?.headers).toEqual({ "X-AICafe-Revision": "before" });
+    return result as T;
+  };
+  const read = () => readWorkspace(request, new HistoryCache(), {
+    workspace: { business: null }, team: { employees: [] }, previous,
+  });
+  expect(await read()).toMatchObject({ catalog: "confirmed", activity: "after",
+    conversations: [previous.conversations[0], changed], questions: [record("open")] });
+  expect(previous.conversations[1].ownerActions.requests).toHaveLength(1);
+  result.previous = "older";
+  await expect(read()).rejects.toThrow("could not be reconciled");
+  result.previous = "before";
+  result.conversations = [];
+  await expect(read()).rejects.toThrow("could not be reconciled");
+});
+
 it("keeps the last confirmed history and routines, and says when they couldn't be read", async () => {
   const api = fixture();
   const cache = new HistoryCache();

@@ -3047,11 +3047,12 @@ export class Workforce {
       const version = await this.ownerVersion(connection, owner);
       const row = await this.store.workspaceRevision(connection, owner);
       const marker = (revision?: string) => this.digest(JSON.stringify([owner.businessId, owner.userId, version, revision]));
-      // Skip a selected read only for one proven unrelated change under the
-      // same authority. Lost revisions and broad changes invalidate both.
-      const unrelated = !!(selected && row?.changed_session && row.changed_session !== selected &&
-        row.previous_revision && marker(row.previous_revision) === previous);
-      return { activity: marker(row?.revision), ...(unrelated && { unrelated }) };
+      // Only the immediate predecessor under the same owner authority
+      // proves that a single session is sufficient to repair the catalog.
+      const changedSession = row?.previous_revision && marker(row.previous_revision) === previous
+        ? row.changed_session : undefined;
+      return { activity: marker(row?.revision), changedSession,
+        ...(selected && changedSession && changedSession !== selected && { unrelated: true }) };
     });
   }
 
@@ -3135,11 +3136,16 @@ export class Workforce {
   /** Lists the owner's conversations. `openRequests` reads each listed conversation's open owner requests
    * inside the same authority window: the final owner and employee version check runs after those reads. */
   async conversations(owner: Owner, signal?: AbortSignal,
-    openRequests?: (conversation: ConversationSummary) => Promise<OwnerPrompt[] | undefined>) {
-    const snapshot = await this.catalogSnapshot(owner);
+    openRequests?: (conversation: ConversationSummary) => Promise<OwnerPrompt[] | undefined>, only?: string) {
+    // Only a server-verified, single revision can name one session. The same
+    // requester, employee and final authority checks apply to direct reads.
+    const snapshot = await this.catalogSnapshot(owner, only ? 0 : undefined);
     const { employees, pending } = snapshot;
     const indexed: AgentSession[] = [];
-    if (employees.some(employee => employee.agent_id)) {
+    if (only) {
+      const session = await this.sessionIfPresent(only, signal);
+      if (session?.id === only) indexed.push(session);
+    } else if (employees.some(employee => employee.agent_id)) {
       for await (const session of this.agents.sessionPage({ business_id: owner.businessId, requester: owner.userId }, { limit: 100 }, signal))
         indexed.push(session);
     }
@@ -3160,10 +3166,11 @@ export class Workforce {
         ...(session.metadata.aicafe_hosted_parent ? { hostedParent: session.metadata.aicafe_hosted_parent } : {}),
       });
       const sessions = indexed.filter(session => this.catalogSession(owner, employee, session)).map(session => {
-        observed.add(session.id);
+        // A direct retrieval cannot retire a pending native index receipt.
+        if (!only) observed.add(session.id);
         return summarize(session);
       });
-      if (employee.work_session_id && !sessions.some(session => session.id === employee.work_session_id)) {
+      if (!only && employee.work_session_id && !sessions.some(session => session.id === employee.work_session_id)) {
         const work = await this.sessionIfPresent(employee.work_session_id, signal).catch(() => {
           signal?.throwIfAborted();
           return undefined;
@@ -3361,7 +3368,7 @@ export class Workforce {
 
   /** Records the catalog's open owner questions on the owner's account (the existing per-tool-call interaction
    * record), through the same shared hold as the webhook path whichever sees a question first, and returns the account's question records, so every device follows up the same way. */
-  async ownerQuestions(owner: Owner, conversations: ConversationSummary[]) {
+  async ownerQuestions(owner: Owner, conversations: ConversationSummary[], only?: string) {
     const open = conversations.flatMap(c => (c.ownerActions?.requests ?? []).flatMap(call => call.name === "prompt_user"
       ? [{ employeeId: c.employee.id, sessionId: c.id, callId: call.call_id, turnId: call.turn_id, key: questionKey(c.employee.id, call.arguments),
         title: questionTitle(call.arguments), ownerPresent: c.kind === "conversation" }] : []));
@@ -3378,7 +3385,7 @@ export class Workforce {
         && session.metadata.kind === (q.ownerPresent ? "conversation" : "work");
       checked.set(q.sessionId, current);
       return current;
-    }));
+    }, only));
   }
 
   /** A held question is never answered: its answer would start the run the hold avoids. */

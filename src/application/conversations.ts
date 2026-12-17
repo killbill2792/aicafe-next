@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { getCache, waitUntil } from "@vercel/functions";
 import { z } from "zod";
 import type { Owner, ColleagueReceipt } from "../business/workforce-store";
+import type { ConversationSummary } from "./workspace-contract";
 import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/managed-agents";
 import { AccessError, requiredActions, type Workforce, type EvidenceDelivery } from "./workforce";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
@@ -232,8 +233,27 @@ async function emptyOwnerReadings(owner: Owner) {
   };
 }
 
-async function ownerCatalog(workforce: Workforce, owner: Owner, signal: AbortSignal) {
+async function ownerCatalog(workforce: Workforce, owner: Owner, signal: AbortSignal, headers?: Headers) {
+  const readTail = async (entry: ConversationSummary, summary: { title?: string } = {}) => {
+    const requests = await openRequestsFromTail(workforce, entry.id, entry.kind, signal, summary);
+    if (summary.title) entry.title = summary.title;
+    return requests;
+  };
   // Capture before reading. A concurrent change must survive this refresh.
+  const previous = headers?.get("X-AICafe-Revision");
+  if (previous) {
+    // Recheck at catalog time. A second change after the probe invalidates
+    // the shortcut. Never use a client-supplied session as the changed ID.
+    const { activity, changedSession } = await workforce.activityChange(owner, previous);
+    if (changedSession) {
+      const conversations = await workforce.conversations(owner, signal, readTail, changedSession);
+      signal.throwIfAborted();
+      if (conversations.length === 1 && conversations[0].id === changedSession && conversations[0].ownerActions?.requests) {
+        const questions = await workforce.ownerQuestions(owner, conversations, changedSession);
+        return json({ conversations, questions, activity, previous });
+      }
+    }
+  }
   const activity = await workforce.workspaceActivity(owner);
   const batch = await emptyOwnerReadings(owner);
   const { scope, known, crypto } = batch;
@@ -251,8 +271,7 @@ async function ownerCatalog(workforce: Workforce, owner: Owner, signal: AbortSig
       return [];
     }
     const summary: { title?: string } = {};
-    const requests = await openRequestsFromTail(workforce, id, kind, signal, summary);
-    if (summary.title) conversation.title = summary.title;
+    const requests = await readTail(conversation, summary);
     if (key && requests?.length === 0) next.set(key, summary.title ?? null);
     return requests;
   });
@@ -792,7 +811,8 @@ export async function managedConversationRequest(request: Request, path: string[
       if (params.has("activity")) {
         const previous = request.headers.get("X-AICafe-Revision");
         const selected = request.headers.get("X-AICafe-Selected");
-        const change = await workforce.activityChange(owner, previous, selected);
+        const { activity, unrelated } = await workforce.activityChange(owner, previous, selected);
+        const change = { activity, unrelated };
         const verify = request.headers.get("X-AICafe-Verify");
         // Bound silent upstream loss to a selected session metadata read.
         // An idle timestamp is only a hint. Never skip a known invalidation.
@@ -810,7 +830,7 @@ export async function managedConversationRequest(request: Request, path: string[
         return json(change);
       }
       if (!params.has("after") && !params.has("limit")) {
-        return await ownerCatalog(workforce, owner, request.signal);
+        return await ownerCatalog(workforce, owner, request.signal, request.headers);
       }
       const page = pageInput.safeParse({ after: params.get("after") ?? undefined, limit: params.get("limit") ?? undefined });
       if (!page.success) throw new AccessError(400, "Invalid conversation page.");

@@ -322,12 +322,14 @@ export class WorkforceStore {
   }
 
   async ownerQuestions(owner: Owner, open: AskedOwnerQuestion[], now: number,
-    connection: WorkforceConnection, verifyFresh?: (q: AskedOwnerQuestion) => Promise<boolean>): Promise<OwnerQuestionRecord[]> {
+    connection: WorkforceConnection, verifyFresh?: (q: AskedOwnerQuestion) => Promise<boolean>, only?: string): Promise<OwnerQuestionRecord[]> {
     const ids = open.map(q => "question:" + q.callId);
     // A question the catalog sees before its webhook is recorded through the same hold decision.
     for (const q of await this.recordAskedOwnerQuestions(owner, open, now, connection, verifyFresh))
       if (q.held) console.info("owner question held", { employee: q.employeeId, session: q.sessionId, call: q.callId, from: "catalog" });
-    await connection.query(
+    // Prune only after a complete catalog. A single session cannot prove
+    // that an older question in another conversation is no longer open.
+    if (!only) await connection.query(
       `delete from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and tool_call_id like 'question:%'
        and updated_at < now()-interval '7 days' and not (tool_call_id = any($3::text[]))`, [owner.businessId, owner.userId, ids]);
     return (await connection.query<OwnerQuestionRecord>(
@@ -335,7 +337,8 @@ export class WorkforceStore {
          (interaction#>>'{payload,askedAt}')::float8 as "askedAt", (interaction#>>'{payload,settledAt}')::float8 as "settledAt",
          coalesce((interaction#>>'{payload,reminders}')::int,0) as reminders, interaction#>>'{payload,dated}' is distinct from 'true' as "ageUnknown", interaction#>'{payload,held}' is not null as held
        from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and tool_call_id like 'question:%'
-       and (updated_at > now()-interval '2 days' or tool_call_id = any($3::text[]))`, [owner.businessId, owner.userId, ids]))
+       and ($4::text is null or session_id = $4)
+       and (updated_at > now()-interval '2 days' or tool_call_id = any($3::text[]))`, [owner.businessId, owner.userId, ids, only ?? null]))
       .rows.map(({ settledAt, held, ...record }) => ({ ...record, ...(settledAt == null ? {} : { settledAt }), ...(held ? { held } : {}) }));
   }
 

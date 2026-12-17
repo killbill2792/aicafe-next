@@ -6,6 +6,24 @@ Draft #147, based on 3da9333 (the draft at 1308573 has the same product tree). N
 
 The [investigation posted before this change](https://github.com/killbill2792/aicafe-next/pull/147#issuecomment-7763263353) separates the slow selected read from the background catalog. The earlier sections below record intermediate designs, including the retired listing comparison and five-minute fallback. This section supersedes them.
 
+### Refreshing one changed session after 9e582d7
+
+The first foreground fix stopped unchanged reads. A separate two-client check found that changing one other conversation still made both clients list every session and recheck the selected conversation's owner requests through the catalog. An unchanged reader had no open stream, so counting streams alone missed this work.
+
+The existing catalog request now accepts the previous, owner-bound revision when the workspace has a confirmed baseline and a notification. The server checks that revision again. Only its immediate successor can identify a single changed session. The server chooses the ID, retrieves it from OpenAI, verifies the employee and requester, reads the current owner requests and checks authority after the read. A direct lookup cannot retire a pending index receipt. A scoped read never prunes other sessions' question records. The client replaces just that session and its follow-up records. A mismatched response cannot become a confirmed catalog. Initial load, local invalidation, unknown scope, multiple changes or a missing record retain complete discovery. The Assistant UI list can still request its first page independently.
+
+To reproduce the scale check, seed 380 sessions for one test owner, including Maya's standing work with 80 older pairs and a final finding. Open that work in two independent Chromium contexts. After initial catalog reads settle, send simultaneous visible and online events to each. Compare provider GET counters for 4.1 seconds after each wake. Change one different idle session's title and activity, signal its ID through the database activity function once, then repeat. Count selected-session item pages across all requests, including background catalog work. In separate controls, signal two different IDs before waking, then signal the selected ID alone. This isolates the scope decision. The signed delivery path is covered separately by the supplier journey.
+
+| Two clients combined | List pages | Item pages | Selected item pages |
+| --- | ---: | ---: | ---: |
+| Unchanged, before and after | 0 | 0 | 0 |
+| One other session, before, two trials | 10 each | 16 and 18 | 4 each |
+| One other session, after, two trials | 2 each | 2 each | 0 |
+
+Both clients received the updated title in one-row catalog responses. The two list pages remaining are the paged sidebar, one per client. Initial discovery and rebuilding an uncertain catalog are still expensive. No claim of production latency follows from these local counts.
+
+The composer test also separates the first authorized text preview and the saved snapshot by 400 ms. A first reply used to display the owner input twice in that interval despite one POST and one saved message. Keep the mounted optimistic row until a saved item supplies its native ID. The test checks the maximum visible count and node identity through confirmation and verifies persistence after reload.
+
 ### Foreground recovery follow-up to 5d6e3ab
 
 This section supersedes the earlier foreground, webhook and retry descriptions. The original stable-idle test let the tab sit. It missed three independent handlers firing on return. With unchanged standing work, a foreground event requested activity, one sidebar page and one selected item page. Returning after loading all 161 items read six item pages. Online alone read one. Repeating those three cases with the change produced one activity check and zero listing or item pages each. This control dispatched browser events to a real authenticated page using simulated provider responses. It did not suspend a phone.
