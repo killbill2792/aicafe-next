@@ -3382,6 +3382,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       store.withConnection(connection => store.transaction(connection, () => task(connection)));
     const open = [{ employeeId: employee, sessionId: "sess_q1", callId: "call_1", key: "k", title: "Question", ownerPresent: true }, { employeeId: employee, sessionId: "sess_q2", callId: "call_2", key: "k", title: "Question", ownerPresent: true }];
     const first = await run(c => store.ownerQuestions(owner, open, 1_000, c));
+    const recorded = (scope: typeof owner) => run(c => store.recordedQuestions(scope, c));
+    expect(await recorded(owner)).toContainEqual({employeeId: employee, count: 1});
+    expect(await recorded(other)).not.toContainEqual(expect.objectContaining({employeeId: employee}));
     expect(first.map(r => [r.conversationId, r.callId, r.askedAt, r.reminders, r.settledAt])).toEqual(expect.arrayContaining([
       ["sess_q1", "call_1", 1_000, 0, undefined], ["sess_q2", "call_2", 1_000, 0, undefined]]));
     expect((await run(c => store.ownerQuestions(owner, [open[1]], 2_000, c, undefined, "sess_q2")))
@@ -3400,6 +3403,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query("update aicafe_workforce.widget_interactions set interaction=jsonb_set(interaction,'{payload,reminders}','2') where tool_call_id in ('question:call_1','question:call_2')");
     // Answering any copy settles the question for every device: no copy asked before then is reminded.
     await run(c => store.settleOwnerQuestion(owner, employee, "sess_q2", "call_2", "k", 20_000, c));
+    expect(await recorded(owner)).not.toContainEqual(expect.objectContaining({employeeId: employee}));
     expect(await run(c => store.remindOwnerQuestion(owner, employee, "sess_q2", "call_2", 3, c, 50000 + 10800000 * 3))).toBe(false);
     expect(await run(c => store.remindOwnerQuestion(owner, employee, "sess_q1", "call_1", 3, c, 50000 + 10800000 * 3))).toBe(false);
     // The same question asked after the answer is a new ask with its own reminders.

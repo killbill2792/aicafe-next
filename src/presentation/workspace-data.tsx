@@ -175,6 +175,7 @@ type State = {
   superseded: string[];
   routineGaps: string[];
   business: WorkspaceSummary["business"];
+  recordedQuestions?: WorkspaceSummary["recordedQuestions"];
   employees: EmployeeSummary[];
   conversations: ConversationSummary[];
   /** The account's owner-question follow-up records, read with the catalog and as certain as it. */
@@ -695,11 +696,12 @@ function useWorkspaceState(account: Account) {
     try {
       // Business profile and employee data are independent of native thread state.
       const [workspace, initialTeam] = await Promise.all([
-        request<WorkspaceSummary>(endpoints.workspace).catch((): WorkspaceSummary => ({ business: null })),
+        request<WorkspaceSummary>(endpoints.workspace, startup.current.attempted ? undefined :
+          { headers: { "X-AICafe-Opening": "1" } }).catch((): WorkspaceSummary => ({ business: null })),
         request<{ employees: EmployeeSummary[] }>(endpoints.employees),
       ]);
       let team = confirmedTeam = initialTeam;
-      setState((s) => ({ ...s, loaded: true, business: workspace.business, employees: histories.current.catalogSuperseded() ? s.employees : team.employees }));
+      setState((s) => ({ ...s, loaded: true, business: workspace.business, recordedQuestions: workspace.recordedQuestions, employees: histories.current.catalogSuperseded() ? s.employees : team.employees }));
       if (!startup.current.attempted) {
         startup.current.attempted = true;
         if (!team.employees.length || team.employees.some((e) => e.state === "provisioning" || (e.state === "active" && e.autonomous && !e.conversationId))) {
@@ -1051,9 +1053,11 @@ function useWorkspaceState(account: Account) {
   }, [state.histories]);
 
   // Routines and gaps are exposed only with their certainty, so no surface can mistake unknown for empty.
+  const recordedQuestions = state.catalog === "unavailable" && !state.failure && !state.startupFailure
+    ? state.recordedQuestions?.filter(q => state.employees.some(e => e.id === q.employeeId && e.state === "active")) ?? [] : [];
   const { routines: _routines, historyGaps: _historyGaps, superseded: _superseded, routineGaps: _routineGaps, ...visible } = state;
   return {
-    ...visible, recheck, selection, selectedCheck, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, observeNativeHistory, releaseNativeHistory, respond, remind, startConversation, employeeMood,
+    ...visible, recordedQuestions, recheck, selection, selectedCheck, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, observeNativeHistory, releaseNativeHistory, respond, remind, startConversation, employeeMood,
     setFilesEmployee,
     loadingFiles: (id: string) => !state.failure && (state.catalog !== "confirmed"
       || filesRead?.employeeId !== id || filesRead.list !== state.conversations),

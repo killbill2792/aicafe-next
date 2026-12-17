@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { createClient } from "@supabase/supabase-js";
 import type { Owner, StaffMessage, WorkforceStore } from "../business/workforce-store";
-import { bearer, failure, json } from "./http";
+import { bearer, failure, json, noCache } from "./http";
 import { AccessError, configuredWorkforce, generalManagerId } from "./workforce";
 
 /** A signed-in staff member and the café owner they work for. */
@@ -23,6 +23,8 @@ const send = z.object({ id: z.uuid(), replyTo: z.uuid().optional(), text: z.stri
 export async function staffRequest(request: Request) {
   try {
     const staff = await staffAccess(request);
+    if (!staff && request.method === "GET" && new URL(request.url).searchParams.has("access"))
+      return new Response(null, { status: 204, headers: noCache });
     if (!staff) throw new AccessError(403, "This account is not on a café's staff.");
     if (request.method === "GET")
       return json({ name: staff.name, messages: chat(await staff.workforce.store.staffMessages(staff.owner.businessId, staff.id)) });

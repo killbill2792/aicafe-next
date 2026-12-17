@@ -1026,3 +1026,77 @@ it("never treats an employee hint as authority to send to a different session", 
   expect((await send()).status).toBe(409);
   expect(steer).not.toHaveBeenCalled();
 });
+
+it("checks employee catalogs concurrently and starts decisions before the last list completes", async () => {
+  const events: string[] = [];
+  const employees = ["first", "second"].map(id => ({ id, agent_id: id, name: id }));
+  const workforce = Object.assign(Object.create(Workforce.prototype), {
+    catalogSnapshot: async () => ({ employees, pending: [] }),
+    finishCatalog: vi.fn(),
+    agents: {
+      async *sessionPage(metadata: Record<string,string>) {
+        const id = metadata.employee_id;
+        events.push("list " + id);
+        if (id === "second") await new Promise(resolve => setTimeout(resolve, 20));
+        for (const employee of employees) {
+          // Even if the provider ignores filters, never expose other employees' sessions.
+          yield { id: employee.id, agent: { id: employee.id }, status: "idle",
+            metadata: { ...metadata, kind: "conversation", employee_id: employee.id } };
+        }
+        events.push("done " + id);
+      },
+    },
+  });
+  const result = await workforce.conversations({ userId: "u", businessId: "b" }, undefined, async (entry: { id:string }) => {
+    events.push("requests " + entry.id);
+    return [];
+  });
+  expect(events.slice(0,2)).toEqual(["list first", "list second"]);
+  expect(events.indexOf("requests first")).toBeLessThan(events.indexOf("done second"));
+  expect(result.map((row: {id:string}) => row.id)).toEqual(["first", "second"]);
+  expect(workforce.finishCatalog).toHaveBeenCalledTimes(1);
+});
+
+it("defers an oversized previous turn without hiding its older evidence", async () => {
+  const rows = Array.from({length: 91}, (_,i) => ({ id: "i"+i, turn_id: i<9?"new":"old", type:"message",
+    role:"assistant", phase:"final_answer", status:"completed", content:[{type:"output_text",text:"saved "+i}] }));
+  let read = 0;
+  const workforce = {agents:{
+    session: async () => ({ status:"idle", environment:{ type:"none" }, metadata:{ kind:"conversation" } }),
+    async *items() { for(const item of rows){read++; yield item;} },
+    async *turns(){yield {id:"new",status:"completed"};},
+  }} as unknown as Workforce;
+  const first = await conversationHistory(workforce,"s",undefined,undefined,{});
+  expect(read).toBeLessThanOrEqual(32);
+  expect(first.page).toEqual({oldest:"i8",hasEarlier:true});
+  expect(first.items).toHaveLength(9);
+  const more = await conversationHistory(workforce,"s",undefined,undefined,{before:first.page!.oldest});
+  expect(more.items.map(i=>i.id)).toEqual(rows.map(i=>i.id).reverse());
+});
+
+it.each([false, true])("only previews a verified root answer while a single long turn is still loading (subagent %s)", async subagent => {
+  const nextPage = Promise.withResolvers<void>();
+  const arrived = Promise.withResolvers<void>();
+  const preview = vi.fn(async () => {});
+  const workforce = { agents: {
+    session: async () => ({ status: "idle", metadata: {kind:"conversation"}, environment: {type:"none"} }),
+    async *items() {
+      for (let i = 0; i < 65; i++) {
+        if (i === 32) { arrived.resolve(); await nextPage.promise; }
+        yield { id: "answer-"+i, type: "message", role: "assistant", phase: "final_answer", status: "completed",
+          turn_id: "new", content: [{type:"output_text", text:"Reply "+i}] };
+      }
+    },
+    async *turns() {
+      yield {id:"new", status:"completed", subagent_id:subagent?"peer":null};
+      if (subagent) yield {id:"root", status:"completed", subagent_id:null};
+    },
+  }} as unknown as Workforce;
+  const read = conversationHistory(workforce,"s",undefined,{readPeer: async () => undefined},{},preview);
+  await arrived.promise;
+  try {
+    expect(preview).toHaveBeenCalledTimes(subagent ? 0 : 1);
+    if (!subagent) expect(preview).toHaveBeenCalledWith([expect.objectContaining({id:"answer-0"})]);
+  } finally { nextPage.resolve(); }
+  expect((await read).items).toHaveLength(65);
+});

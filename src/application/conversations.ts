@@ -38,6 +38,7 @@ const pageInput = z.object({ after: z.string().min(1).optional(), limit: z.coerc
 const historyAnchor = z.string().min(1).max(512);
 type HistoryWindow = { through?: string; before?: string };
 const historyBatchSize = 24;
+const historyPageSize = 32;
 
 const toolResult = z.object({ callId: z.string().min(1), turnId: z.string().min(1), output: z.json() });
 
@@ -326,6 +327,13 @@ export async function conversationHistory(
   showText?: (items: ConversationMessage[]) => Promise<void>,
 ): Promise<ConversationHistory> {
   const sessionRead = workforce.agents.session(id, signal);
+  // The native turn index is independent of items. On a fresh open, start
+  // the same iterator now and consume it once, including any subagent turns.
+  const turns = () => workforce.agents.turns(id, undefined, signal)[Symbol.asyncIterator]();
+  const initialTurns = showText && window && !window.before && !window.through ? turns() : undefined;
+  const newest = initialTurns?.next();
+  newest?.catch(() => undefined);
+  let previewed = false;
   const saved = (async () => {
     const items: AgentSessionItem[] = [];
     if (!window) {
@@ -341,10 +349,12 @@ export async function conversationHistory(
     let older = 0;
     let omitted = false;
     let pending: Set<string> | undefined;
-    for await (const item of workforce.agents.items(id, signal, "desc", undefined, 32)) {
+    let boundary = 0;
+    for await (const item of workforce.agents.items(id, signal, "desc", undefined, historyPageSize)) {
       if (item.id && ids.has(item.id)) continue;
       const oldest = items.at(-1);
-      if (oldest?.id && oldest.turn_id !== item.turn_id && through && before && older >= historyBatchSize) {
+      if (oldest?.id && oldest.turn_id !== item.turn_id && through && before) boundary = items.length;
+      if (boundary && boundary === items.length && older >= historyBatchSize) {
         pending ??= new Set((await sessionRead).required_actions?.flatMap(action =>
           action.type === "function_call" && !items.some(candidate => candidate.type === "function_call" && candidate.call_id === action.call_id)
             ? [action.call_id] : []) ?? []);
@@ -356,6 +366,31 @@ export async function conversationHistory(
       if (item.type === "function_call") pending?.delete(item.call_id);
       if (item.id) ids.add(item.id);
       items.push(item);
+      if (items.length === historyPageSize && !window.before && through) {
+        const session = await sessionRead;
+        // An unusually large previous turn can occupy hundreds of items.
+        // Keep the last complete boundary on this page. A required action
+        // may still need its older call, so never shortcut that search.
+        if (boundary && !session.required_actions?.length) {
+          items.length = boundary;
+          omitted = true;
+          break;
+        }
+        // With a giant *newest* turn there is no safe cut yet. Only the
+        // provider-confirmed root answer may preview before the next page.
+        if (showText && newest && session.status === "idle" && !session.required_actions?.length) {
+          const turn = (await newest).value;
+          const answer = items.find(row => row.type === "message" && row.role === "assistant" && row.phase === "final_answer");
+          if (turn && !turn.subagent_id && turn.status === "completed" && answer && answer.turn_id === turn.id) {
+            const message = visibleItem(answer);
+            const text = conversationPreview(message ? [message] : [], conversationKind(session.metadata?.kind));
+            if (text.length) {
+              await showText(text);
+              previewed = true;
+            }
+          }
+        }
+      }
     }
     const oldest = items.at(-1)?.id;
     return { items: items.reverse(), page: { hasEarlier: omitted, ...(oldest ? { oldest } : {}) } };
@@ -418,7 +453,7 @@ export async function conversationHistory(
     (async () => {
       if (!scope) return messages;
       const items = scope.colleagueReceipts ? await projectColleagueMessages(messages, scope.colleagueReceipts) : messages;
-      if (showText && !delegations.length && session.status === "idle" && !session.required_actions?.length) {
+      if (showText && !previewed && !delegations.length && session.status === "idle" && !session.required_actions?.length) {
         const text = conversationPreview(items, kind);
         if (text.length) await showText(text);
       }
@@ -450,11 +485,16 @@ export async function conversationHistory(
       ? scope.mcpApps(session) : undefined,
     artifacts,
     (async () => {
-      for await (const turn of workforce.agents.turns(id, undefined, signal)) {
+      const iterator = initialTurns ?? turns();
+      for (let step = await (newest ?? iterator.next()); !step.done; step = await iterator.next()) {
+        const turn = step.value;
         agentsByTurn.set(turn.id, turn.subagent_id ?? null);
         visibleTurnIds?.delete(turn.id);
         if (!turn.subagent_id && !latestTurn) latestTurn = nativeTurn(turn);
-        if (latestTurn && (!delegations.length || visibleTurnIds?.size === 0)) break;
+        if (latestTurn && (!delegations.length || visibleTurnIds?.size === 0)) {
+          await iterator.return?.(undefined);
+          break;
+        }
       }
     })(),
   ]);

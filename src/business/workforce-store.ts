@@ -310,6 +310,24 @@ export class WorkforceStore {
     await connection.query("delete from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and employee_id=$3 and session_id=$4 and (tool_call_id not like 'question:%' or (interaction#>>'{payload,settledAt}' is null and coalesce((interaction#>>'{payload,reminders}')::int,0)=0))",[owner.businessId,owner.userId,employeeId,sessionId]);
   }
 
+  /** A sign-in hint from existing question receipts, never approval or answer authority.
+   * Exclude held copies and collapse repeats using the owner's existing settlement key. */
+  async recordedQuestions(owner: Owner, connection: WorkforceConnection) {
+    return (await connection.query<{ employeeId: string; count: number }>(
+      `select employee_id as "employeeId", count(*)::int as count
+       from (
+         select w.employee_id, w.interaction#>>'{payload,key}' as question
+         from aicafe_workforce.widget_interactions w
+         join aicafe_workforce.employees e on e.id=w.employee_id and e.business_id=w.business_id
+         where w.business_id=$1 and w.owner_id=$2 and e.authorized_by=$2 and e.state='active'
+           and w.tool_call_id like 'question:%' and w.interaction#>>'{payload,key}' is not null
+         group by w.employee_id, w.interaction#>>'{payload,key}'
+         having max((w.interaction#>>'{payload,askedAt}')::bigint)
+           filter (where w.interaction#>'{payload,held}' is null and w.interaction#>>'{payload,settledAt}' is null)
+           >= coalesce(max((w.interaction#>>'{payload,settledAt}')::bigint),0)
+       ) recorded group by employee_id`, [owner.businessId, owner.userId])).rows;
+  }
+
   /** Owner questions share the owner's per-tool-call interaction record, under `question:<call id>`. The first catalog
    * that lists an open question fixes when it was asked; nothing later moves it. Records of questions no longer open
    * are kept two days for the views and dropped after a week. */

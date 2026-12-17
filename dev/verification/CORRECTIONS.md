@@ -3,6 +3,7 @@ Git-authoritative decisions and recurring defect classes. Update only with sanit
 
 | Defect class | Highest effective layer | Regression evidence |
 |---|---|---|
+| Slow owner startup despite bounded chat reads (17 Dec 2026) | Separate saved question counts from confirmed native decisions. Partition the existing catalog by employee and stop before an oversized prior turn. | The held-catalog browser journey checks both views. The 91-item regression, nonstaff probe and MCP discovery tests reproduce excessive reads, the 403 and 58 warnings on fdc94f8. |
 | Failed target hidden by a revision cache, discovery mistaken for question time and unrelated answers releasing a hold (#146) | Use native failed-target evidence and predecessor receipts, native turn time, transactional account claims and explicit reply identity. | On the base tree, failed renewal returned success without moving work, an immediate claim succeeded and a duplicate escaped after an unrelated answer. Disposable PostgreSQL plus the SDK fixture cover lost acknowledgement, concurrent claims, independent deadlines and request-specific replies. |
 | RTK false-success generic test wrapper | Remove wrapper from eligible operations, preserve canonical raw check | Five alternating paired raw/compact trials; rejected wrapper CI |
 | Git context missed mandatory development authority | Single authoritative development reference in native hook and context | Lifecycle start emits DEVELOPMENT.md, discovery and verification |

@@ -106,7 +106,10 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
 
   // Only confirmed state may say nothing is waiting or that there is no team.
   const summary = decisionSummary(data.decisions, data.catalog, active.length);
-  const lede = !data.loaded ? null : {
+  const recorded = data.recordedQuestions.reduce((sum, group) => sum + group.count, 0);
+  const lede = !data.loaded ? null : data.catalog === "unavailable" && !data.failure
+    ? <span role="status">{recorded > 0 && <b>{recorded === 1 ? "One saved question." : `${recorded} saved questions.`} </b>}Checking what needs you…</span>
+    : {
     waiting: summary.kind === "waiting" && <><b>{summary.count === 1 ? "One decision needs you." : `${summary.count} decisions need you.`}</b>{{
       complete: " Everything else is handled.",
       refreshing: " Checking for the latest from your team.",

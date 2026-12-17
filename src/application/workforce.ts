@@ -3141,18 +3141,27 @@ export class Workforce {
     // requester, employee and final authority checks apply to direct reads.
     const snapshot = await this.catalogSnapshot(owner, only ? 0 : undefined);
     const { employees, pending } = snapshot;
-    const indexed: AgentSession[] = [];
-    if (only) {
-      const session = await this.sessionIfPresent(only, signal);
-      if (session?.id === only) indexed.push(session);
-    } else if (employees.some(employee => employee.agent_id)) {
-      for await (const session of this.agents.sessionPage({ business_id: owner.businessId, requester: owner.userId }, { limit: 100 }, signal))
-        indexed.push(session);
-    }
+    const single = only ? await this.sessionIfPresent(only, signal) : undefined;
     const observed = new Set<string>();
-    const catalog: ConversationSummary[] = [];
-    for (const employee of employees) {
-      if (!employee.agent_id) continue;
+    // The native index is eventually consistent. Keep the pending receipt
+    // and standing-work checks in the same employee partition as the list.
+    const team = employees.filter(employee => employee.agent_id);
+    const width = Math.min(5, team.length);
+    const partitions: ConversationSummary[][] = [];
+    // Share one work-conserving pool across all lists. A long partition
+    // can use every available reader as soon as shorter ones finish.
+    const checking = new Set<Promise<void>>();
+    const check = async (conversation: ConversationSummary) => {
+      if (!openRequests || !conversation.ownerActions || conversation.ownerActions.requests) return;
+      while (checking.size >= 16) await Promise.race(checking);
+      signal?.throwIfAborted();
+      const task: Promise<void> = openRequests(conversation).then(requests => {
+        if (requests) conversation.ownerActions = { ...conversation.ownerActions!, requests };
+      }, () => { /* One unreadable history stays explicitly unknown. */ })
+        .finally(() => checking.delete(task));
+      checking.add(task);
+    };
+    const readEmployee = async (employee: Employee) => {
       const summarize = (session: AgentSession): ConversationSummary => ({
         id: session.id, title: session.metadata.title, employee: employeeDisplay(employee),
         kind: session.metadata.kind === "work" ? "work" : "conversation",
@@ -3165,11 +3174,20 @@ export class Workforce {
           : { ownerActions: { approvals: requiredActions(session).approvals } }),
         ...(session.metadata.aicafe_hosted_parent ? { hostedParent: session.metadata.aicafe_hosted_parent } : {}),
       });
-      const sessions = indexed.filter(session => this.catalogSession(owner, employee, session)).map(session => {
+      const sessions: ConversationSummary[] = [];
+      if (only) {
         // A direct retrieval cannot retire a pending native index receipt.
-        if (!only) observed.add(session.id);
-        return summarize(session);
-      });
+        if (single?.id === only && this.catalogSession(owner, employee, single)) sessions.push(summarize(single));
+      } else {
+        const metadata = { business_id: owner.businessId, requester: owner.userId, employee_id: employee.id };
+        for await (const session of this.agents.sessionPage(metadata, { limit: 100 }, signal)) {
+          if (!this.catalogSession(owner, employee, session) || observed.has(session.id)) continue;
+          observed.add(session.id);
+          const entry = summarize(session);
+          sessions.push(entry);
+          await check(entry);
+        }
+      }
       if (!only && employee.work_session_id && !sessions.some(session => session.id === employee.work_session_id)) {
         const work = await this.sessionIfPresent(employee.work_session_id, signal).catch(() => {
           signal?.throwIfAborted();
@@ -3189,25 +3207,24 @@ export class Workforce {
           found.add(session.id);
         }
       }
-      catalog.push(...sessions);
-    }
-    if (openRequests) {
-      // Bounded concurrency over native reads; no database lock is held meanwhile.
-      const queue = catalog.filter(conversation => conversation.ownerActions && !conversation.ownerActions.requests);
-      await Promise.all(Array.from({ length: Math.min(16, queue.length) }, async () => {
-        for (let conversation = queue.shift(); conversation; conversation = queue.shift()) {
-          // One unreadable history leaves only that conversation's requests unknown (full-history fallback and gap
-          // reporting handle it); cancellation still ends the read, and the final authority check still runs.
-          const requests = await openRequests(conversation).catch(() => {
-            signal?.throwIfAborted();
-            return undefined;
-          });
-          if (requests) conversation.ownerActions = { ...conversation.ownerActions!, requests };
-        }
-      }));
-    }
+      // The current standing-work fallback is prepended. Unindexed
+      // conversation receipts are appended. Neither duplicates an index read.
+      for (const entry of sessions)
+        if (only || !observed.has(entry.id)) await check(entry);
+      return sessions;
+    };
+    let next = 0;
+    await Promise.all(Array.from({ length: width }, async () => {
+      while (next < team.length) {
+        signal?.throwIfAborted();
+        const index = next++;
+        partitions[index] = await readEmployee(team[index]);
+      }
+    }));
+    await Promise.all(checking);
+    signal?.throwIfAborted();
     await this.finishCatalog(owner, snapshot, [...observed]);
-    return catalog;
+    return partitions.flat();
   }
 
   async conversation(owner: Owner, id: string, signal?: AbortSignal) {

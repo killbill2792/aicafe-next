@@ -1,6 +1,6 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { connectLiveToast, serveBusinessMcp, discoverMcpApps, nativeMcpAppResponse, ToolFailure, type EmployeeTools, type ToastLiveInput } from "./business-mcp";
+import { businessMcpAppCatalog, connectLiveToast, serveBusinessMcp, discoverMcpApps, nativeMcpAppResponse, ToolFailure, type EmployeeTools, type ToastLiveInput } from "./business-mcp";
 import { encryptToken } from "./pos/security/tokenCrypto";
 import { TOAST_LIVE_READ_OPERATIONS, toastReadToolName } from "./pos/toast/readOperations";
 import { createPresentationTools, ownerPresentationObjective } from "../application/generative-ui";
@@ -533,4 +533,14 @@ it("native MCP app host discovers and reads the registered resource, with explic
  expect((await nativeMcpAppResponse(factory(),"stock","tools/call",{name:"mutate"})).status).toBe(403);
  expect((await nativeMcpAppResponse(factory(),"stock","tools/call",{name:"invalid_visibility"})).status).toBe(403);
  expect(await (await nativeMcpAppResponse(factory(),"stock","tools/call",{name:"refresh"})).json()).toMatchObject({content:[{type:"text",text:"Updated stock"}]});
+});
+
+it("discovers MCP apps on chat open without compiling unused Toast validators", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const releaseResponse = vi.fn(async (response: Response) => response);
+  try {
+    await businessMcpAppCatalog({ toast: {}, releaseResponse } as unknown as EmployeeTools);
+    expect(releaseResponse).toHaveBeenCalledOnce();
+    expect(warn.mock.calls.filter(([message]) => String(message).includes("unknown format"))).toHaveLength(0);
+  } finally { warn.mockRestore(); }
 });

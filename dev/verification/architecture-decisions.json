@@ -22961,6 +22961,205 @@
           "after": "120817517772cb9b6db0619e25f671394fbe59e0db04e9035711a8d14242113c"
         }
       ]
+    },
+    {
+      "id": "owner-startup-questions",
+      "title": "Bound owner startup, conversation history and MCP app discovery",
+      "owner": "application",
+      "disposition": "material",
+      "necessity": "A 379-session live preview blocked decision discovery for 9.45 seconds before even checking saved requests. A single older turn caused the long chat to load a second large page. Staff detection and Toast tool compilation ran on unrelated reads.",
+      "ownership": "OpenAI owns session and turn content. The existing workforce store reads only grouped question counts for authorized owners. Assistant UI retains the active view and pagination. Real staff permissions, answers and validation stay on their existing paths.",
+      "replacementImpact": "Only the employee-scoped list traversal, recent window, owner opening summary and optional staff lookup change. No service, table, credential, dependency or second source for approvals is introduced.",
+      "authorization": "Owner requested isolated Vercel testing and fixes to sign-in, Work, long chats, Toast warnings and staff errors following #147.",
+      "capabilities": [
+        "conversation-presentation",
+        "identity-and-session-mapping",
+        "managed-sessions-and-history",
+        "business-auth-data-storage-sync"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Node 7.77.0 session list",
+          "reference": "https://github.com/openai/openai-node/blob/v7.77.0/src/resources/beta/agents/sessions/sessions.ts",
+          "result": "The SDK supports employee metadata filters and native cursors. Independent lists returned the same scoped IDs and open calls on the tested workload."
+        },
+        {
+          "name": "Assistant UI React 0.15.40",
+          "reference": "https://www.assistant-ui.com/docs/runtimes/custom/external-store",
+          "result": "Reuse the existing external-store load-earlier callback. No alternate message store or partial turn becomes authoritative."
+        },
+        {
+          "name": "MCP TypeScript SDK 2.5.0",
+          "reference": "https://github.com/modelcontextprotocol/typescript-sdk",
+          "result": "Use the SDK validator interface to defer its own AJV compiler until validation. Preserve provider annotations and all per-call input checks."
+        }
+      ],
+      "evidence": [
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Hold the catalog across a reload and check both owner views, staff response and read-only status before reconciliation."
+        },
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "Exercise native partition overlap, previous-turn overflow, active action recovery and witnessed root previews."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Duplicate requests share one question count, and a settled copy clears it for the account."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "3c2e9e8f4e1b3d046c862824bdbd3d27efac56766d69e59736ac2fafb03c117f",
+          "after": "18ce568fd21563663cc4811e04522869b222fa6abbda43c342a7cf2e9116b9d4"
+        },
+        {
+          "id": "artifact:dev/verification/feature-map.json",
+          "before": "19e264cc744d5c4461fe8ada98fab920fd7895ddda1f9f4f78276b38f2e54bad",
+          "after": "6e4423771916c5e172abb3d9a30c026ea49c906ce3af5f322b841f02d0a3e258"
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "e1b325b85b61659e7958ce25dcfe83f1f1dbd10be433bb412fd49f8e0c840e2a",
+          "after": "49b7254d1483bc128c76bb14e3855f0fc51e34fea2ac027e5ac17d62be5807bf"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "d483f7891c4af2715eeec150565d286cdaa06c10700908dede3cface80b4985f",
+          "after": "b30aba47644481ba9df09a22a62d4b1c1e855dabe34d205f38209b7dee60cd94"
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "bad060f1920e10378cab1d8887a2d1602c1b7f70ca620a6133e3fc47e33f7761",
+          "after": "0eb54697eff5eea8a338703709e19d31fc76151e09085f85ac75d5809c85afd8"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "114734984f95ffe42f46e2e85e2b9de9d29a5db39706e8eab5e2047ac0dd9a0c",
+          "after": "240e795f5315899089b0801fa9436cc6a073eb66fbd6a4c45ac756ab12dc1678"
+        },
+        {
+          "id": "artifact:src/application/staff-http.test.ts",
+          "before": "fafb768bffa3fd059d881e743f2ac7a73c4700d60d5407a04814507173a9feb3",
+          "after": "d378c74221d75306b39bc31181db3ccd8694898766e691982798cf93d36be99d"
+        },
+        {
+          "id": "artifact:src/application/staff-http.ts",
+          "before": "47139e66101934053cca5c8f6482447ea9c6e3557567e9fae56f422e1f28ec34",
+          "after": "dd004c845c6677bc84292fe67e7cd05c0914e89a1c3fd3e06ab7e96fec6039f2"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "9629f2b8cdb0f801fc5d13ec26a80ca5d9064ee71602c99eaa2fbbce9ed2e4d7",
+          "after": "d0134453a9f81385d924326723687fbb3f2713e0f44cce74acd337afd3c803aa"
+        },
+        {
+          "id": "artifact:src/application/workspace-contract.ts",
+          "before": "c08371f9e9ac570d0c363c62b0a02c08e9d01b29f48f727e50e34ba129377aa2",
+          "after": "e247e397e9ea3173e00ae00db03b8106c6375dacfd7b8ca81a167a6aa06beab3"
+        },
+        {
+          "id": "artifact:src/application/workspace-http.ts",
+          "before": "613400a579d086c18792904aee2eca32a21302a3d4fa0c9b86a66a697f81aaeb",
+          "after": "00c88902c9bd173e83be6a81b6f3d644c7f454b7da18711feac5b699168d39d8"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "1e61d3c639549db8ed8a9e7056ae8fae17e2b788679b5d68d609a0ba41ee9ed6",
+          "after": "e8c83b66f36a75a552871524bb19c19b04524c9c05765450c788572ee6115b63"
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "5215b0c148257cb6d001efcfa118b9224af70c5974cadc3165716e19c67038ee",
+          "after": "4c00639d80e42d982e47e5e5151d47fbc4ba51562e3faf861a8c9af8a5b23b0f"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "433969e05692f71d80c663328a59239f3e6c5d044f394c03d4fc569802da8ef1",
+          "after": "d7a1025909b8b11b8cb16fec70e7ffda2255e56756fb20b782b73df880691593"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "faee6029c26c2a60ee91fad67076fcf21f099e75bdf463e9978a2a56fd01f971",
+          "after": "2835c83f65c0e019b29df8fbf129ca309615650c624c5cac12797ba7217f9553"
+        },
+        {
+          "id": "artifact:src/presentation/home.tsx",
+          "before": "f0efcc89dfe31b5cbe294635c2c33ab2a26d76dabb62472473846b3600f0af7b",
+          "after": "8e7c9af582a4358cee2218a37dc9169fdb606134fd3e296318c1789098f3b12c"
+        },
+        {
+          "id": "artifact:src/presentation/staff.tsx",
+          "before": "750df82a4f88e097d2c0b502f80da848ae42c63b811bc8ca6fdd14e4ed77171b",
+          "after": "78cd528789633282a6114060039b7bf022861067856991b45a65bf48903ee17f"
+        },
+        {
+          "id": "artifact:src/presentation/work.test.tsx",
+          "before": "05cc82307f35b0af70ca5fea281f2f3ee52ecfbe8c66cc3b5eaf6530ae6e6642",
+          "after": "8d2a653909a33b3cb245c4e94aefd2dd79defad6f89b3e82cebea67f88759b94"
+        },
+        {
+          "id": "artifact:src/presentation/work.tsx",
+          "before": "3f6763847b6c9ebbb04916cf00d105c89edadbb12a518c65ef0d8ed6014607a9",
+          "after": "61f4f104f5f50b5ea079fa0b0e31a7fbe144748d0bf68b9cb6653cbefa918754"
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.tsx",
+          "before": "bca07dea5e2e87dcea4283532724768544870e3dd0d68edecadb10464bba970b",
+          "after": "86e1aeff2be8b56332ecc87476bba99b8cb63f6d84da7c87bbe9659c89734d7e"
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/server/validators/ajv",
+          "before": null,
+          "after": "e8315fe655d1861b63dd1b98c985e70e1afdfe93c8a465f248ed715f707961a7"
+        },
+        {
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "de721450993f5f79dc26045710a5527094a33f8409b59c6bf430733f9eea947d",
+          "after": "c38f8085f8cf030df2a1b41e19e7d4e41d8ed308eb7f3c4262af2e8590f7911a"
+        },
+        {
+          "id": "public-interface:src/application/workspace-contract.ts",
+          "before": "4e2d2b941a0c054b2684799e6950a4c2ce7be2e5cce8ff00d304db824d98e25b",
+          "after": "564371129c6d20a4d7397e7d5fa6809952ed398213ec640d7b4d7187b088710a"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "6fcd5fc2176c0ba2ab928a446c04a1befcaf653c973e685d3d2559f5ae6e8cd1",
+          "after": "e8950470ac4a7ab2f1cb79e6d8915b0de3dbcb138b496fab5166e66aff0f174b"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "e0a24c8868ccfd539df3326b9b894ab453c328893f1c1217355281325dde4269",
+          "after": "b5be839dc9315b72f49f70dccd619aed7fc1615d94b0bb34cc4d1be5a5fac1f3"
+        },
+        {
+          "id": "transport:src/application/staff-http.test.ts",
+          "before": "e7f8f6368e46efd7101b48f1aac7e1f918c148e74fc8c7c6a94e19e2e6b27a8a",
+          "after": "b32fc0325f4a3d430d636cab16cac8a09d463e3ec3706d35feb417385d01887f"
+        },
+        {
+          "id": "transport:src/application/staff-http.ts",
+          "before": "43fea168a0e11fb876905d11656f521308bb859404eb8ab0f7f3b8184545afe4",
+          "after": "f53d3d1a6ffb6e593717c861bf98a6e02e86e6b3cf8dc13ee088d368f9f88f79"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "bfc22f24cd9c253df5e563bc1f0d030f413ae3f3319dd5ad518f2ac13b83a9a5",
+          "after": "27e1ea3b872088580655b804445c0f1548e80c394de0cf2a66a671e12583e7f2"
+        },
+        {
+          "id": "transport:src/presentation/staff.tsx",
+          "before": "3daaaea228b1917edbd91b69d8cd1d702df7ac8adf618c4f8d5a521f77d8f2b2",
+          "after": "894a1097a30ff618f85db8671204d36c052689c74031578d93efda30fe38eb03"
+        },
+        {
+          "id": "transport:src/presentation/workspace-data.tsx",
+          "before": "120817517772cb9b6db0619e25f671394fbe59e0db04e9035711a8d14242113c",
+          "after": "178519be7bf5b706f7a315354c3093ae7cca0ab321530f09614be380b81c2557"
+        }
+      ]
     }
   ]
 }

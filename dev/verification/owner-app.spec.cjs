@@ -174,6 +174,38 @@ test("rejects a wrong password, then opens the workspace from real data", async 
   await capture(page, "home-dark", testInfo);
 });
 
+test("shows saved questions on Home and Work before the complete catalog without enabling stale answers", async ({ page }, testInfo) => {
+  const statuses = [];
+  page.on("response", response => {
+    if (new URL(response.url()).pathname === "/api/staff") statuses.push(response.status());
+  });
+  await signIn(page);
+  // On first discovery the application records native questions for this account.
+  await expect(page.locator(".lede")).toContainText(/decision.*need|caught up/, { timeout: 30000 });
+  const held = await holdNextRequest(page, "**/api/managed-conversations", request => request.method() === "GET");
+  try {
+    const start = Date.now();
+    await page.reload();
+    await held.started;
+    await expect(page.locator(".lede")).toContainText("Checking what needs you");
+    await expect(page.locator(".deck")).toHaveCount(0);
+    await expect(page.locator(".lede")).toContainText(/saved question/i);
+    console.log("SAVED_QUESTIONS_BEFORE_CATALOG", testInfo.project.name, Date.now() - start);
+    await capture(page, "home-checking-questions", testInfo);
+    if (!desktop(testInfo)) await page.getByRole("button", { name: "Open menu" }).click();
+    await page.locator(".nav-item", {hasText:"Work"}).click();
+    const preview = page.getByRole("region", { name:"Saved questions" });
+    await expect(preview).toBeVisible();
+    await expect(preview.getByRole("button")).toHaveCount(0);
+    await noHorizontalScroll(page);
+    await capture(page, "work-checking-questions", testInfo);
+    expect(statuses).toContain(204);
+    expect(statuses).not.toContain(403);
+  } finally { held.release(); await held.unroute(); }
+  await expect(page.getByRole("region", {name:"Saved questions"})).toHaveCount(0);
+  await expect(page.getByRole("heading", {name:"Work",exact:true})).toBeVisible();
+});
+
 test("owner decision lifecycle: Home answer persists; owner chat in a standing-work thread does not settle its question", async ({ page }, testInfo) => {
   test.skip(!desktop(testInfo));
   await signIn(page);
