@@ -27,7 +27,15 @@ export function desktopController(browser, origins, signInUrls = []) {
       // let a 307/308 replay a private POST at another destination.
       try {
         const response = await route.fetch({ maxRedirects: 0, timeout: 15000 });
-        if (privateContext !== next || response.status() >= 300 && response.status() < 400) return route.abort();
+        if (privateContext !== next) return route.abort();
+        // A 303 directs Chromium to issue a GET. Only allow a clean,
+        // same-origin destination so private data cannot be forwarded.
+        if (response.status() >= 300 && response.status() < 400) {
+          const location = response.headers().location;
+          const target = location && URL.parse(location, url);
+          if (response.status() !== 303 || !target || target.origin !== new URL(url).origin ||
+              target.href !== target.origin + target.pathname) return route.abort();
+        }
         return route.fulfill({ response });
       } catch { return route.abort(); }
     });

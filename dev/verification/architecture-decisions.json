@@ -23302,7 +23302,7 @@
         {
           "name": "Playwright Core 1.65.0 and Chromium 158.0.1",
           "reference": "https://playwright.dev/docs/api/class-browsercontext",
-          "result": "Actual local Chromium login, context disposal and cookie transfer verified. One VM access boundary serializes the two principals. These production browser dependencies install only inside the sandbox."
+          "result": "Chromium and Playwright Route.fetch with maxRedirects zero expose the login response. Verified a 303 GET and cookie handback on a public demo site and a refused 307 on loopback TLS. The VM queue still enforces exclusive access."
         }
       ],
       "ownership": "Integration controls the Vercel browser and private lease. Application verifies the signed request, binds email content. Business retains PostgreSQL knowledge and role restrictions. Assistant UI presents the decision and result. OpenAI owns turn continuation.",
@@ -23315,7 +23315,7 @@
         "business-auth-data-storage-sync"
       ],
       "replacementImpact": "Retire the offline pilot SDK, viewer grant, configuration and iframe path. Use isolated temporary Chromium and one VM queue for all captures and input. Preserve native hosted computer, secure authentication, existing sessions, files, scheduling and model. Stopping the temporary session discards browser data.",
-      "authorization": "Owner requested the end-to-end handoff and review fixes while retaining prior guidance and context limits. Authorized private synthetic testing is capped at 15 sandbox minutes and three Luna turns. Real credentials and production enablement remain outside that grant.",
+      "authorization": "Owner requested the end-to-end handoff and review fixes while retaining prior guidance and context limits. Owner requested production setup and a public practice-account test. Only one authorized owner and reviewed practice site are in scope. No production rollout before a clean independent review.",
       "evidence": [
         {
           "path": "src/integration/vercel-desktop.ts",
@@ -23363,7 +23363,7 @@
         {
           "id": "architecture-proposal:docs/native-vercel-desktop-pilot.md",
           "before": null,
-          "after": "7351ab11fe76b970f08f509d7184e1d408d8c9b9995c78d0246fb100ca40e01e"
+          "after": "8df434f9ecab02149a44e1529e28d4ac49b6c25f325338c98a31143680686cc0"
         },
         {
           "id": "artifact:ARCHITECTURE.md",
@@ -23373,7 +23373,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "9bf1d1494c8bd687b85e720261078d8a476b6eb10722bb4ecba90f556f119ad1",
-          "after": "d217c10af53ccbd786d3d7ad97879a1ab72113145f33d532271eeb133b031bc6"
+          "after": "7fa51b11c69593c21454968dd21410ce57518061c3a47a66ee3978f05187e0c5"
         },
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
@@ -23408,7 +23408,7 @@
         {
           "id": "artifact:docs/native-vercel-desktop-pilot.md",
           "before": null,
-          "after": "7351ab11fe76b970f08f509d7184e1d408d8c9b9995c78d0246fb100ca40e01e"
+          "after": "8df434f9ecab02149a44e1529e28d4ac49b6c25f325338c98a31143680686cc0"
         },
         {
           "id": "artifact:next.config.ts",
@@ -23463,7 +23463,7 @@
         {
           "id": "artifact:src/integration/desktop/browser.mjs",
           "before": null,
-          "after": "d2f393686b10c6bb5027b2391b262233074d6eeb235873af16bbc49f1489687b"
+          "after": "5eac524641bb4fc1350ad8a03e495ff38aa793ee7b030a223923f02736836885"
         },
         {
           "id": "artifact:src/integration/desktop/package-lock.json",
@@ -23483,7 +23483,7 @@
         {
           "id": "artifact:src/integration/vercel-desktop.test.ts",
           "before": null,
-          "after": "4bec31b541cddd9b2a4f1f59a5c350433326198d209d045fa9ed25f122e86b65"
+          "after": "377d4f19705583b172b09ac6d69e397c11c66aef3a48585e79f2f378dbaea87a"
         },
         {
           "id": "artifact:src/integration/vercel-desktop.ts",
@@ -23698,7 +23698,7 @@
         {
           "id": "transport:src/integration/desktop/browser.mjs",
           "before": null,
-          "after": "8d69464697c6129f682f1c5f0abd4c2b16ab30d878b74f35968ba05499aff51b"
+          "after": "38c3e144f918b0aaa92dedcc39a498b9a157912239854706a0629c715902d963"
         },
         {
           "id": "transport:src/integration/desktop/start.mjs",

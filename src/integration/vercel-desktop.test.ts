@@ -49,16 +49,21 @@ describe("Shared browser", () => {
     const f = fixture();
     await f.agent({ type: "open", url: site });
     const route = f.route.mock.calls[0]![1];
-    const attempt = async (method: string, path: string, status = 200) => {
+    const attempt = async (method: string, path: string, status = 200, location?: string) => {
       const next = vi.fn(), abort = vi.fn();
-      const fetch = vi.fn(async () => ({ status: () => status }));
+      const fetch = vi.fn(async () => ({ status: () => status, headers: () => ({ location }) }));
       await route({ request: () => ({ url: () => site + path, method: () => method }), continue: next, abort, fetch, fulfill: next });
       if (fetch.mock.calls.length) expect(fetch).toHaveBeenCalledWith(expect.objectContaining({ maxRedirects: 0 }));
       return next.mock.calls.length;
     };
     const { lease } = await f.owner({ type: "take" });
     expect(await attempt("POST", "/login")).toBe(1);
-    expect(await attempt("POST", "/login", 307)).toBe(0);
+    expect(await attempt("POST", "/login", 303, "/secure")).toBe(1);
+    expect(await attempt("POST", "/login", 303, site + "/secure")).toBe(1);
+    for (const location of [undefined, "//other.example", "http://shop.example", "https://a@shop.example", "/secure?token=private", "/#private"])
+      expect(await attempt("POST", "/login", 303, location)).toBe(0);
+    for (const status of [301, 302, 307, 308])
+      expect(await attempt("POST", "/login", status, "/secure")).toBe(0);
     expect(await attempt("POST", "/purchase")).toBe(0);
     await f.owner({ type: "release", lease });
     expect(await attempt("POST", "/login")).toBe(0);
