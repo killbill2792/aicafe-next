@@ -191,3 +191,7 @@ In run 50123286090 the open question stayed visible in chat after the browser re
 ### 2026-12-17 · Realtime employee turn and chat subscription
 
 The full Toast catalog repeatedly consumed over 20,000 input tokens on each response, exhausting the live Mini rate limit during a seven-turn exercise. Offer the same provider schemas through on-demand discovery with original descriptions. Keep the per-turn socket server-side. In the desktop and mobile regression a changed final sentence aborted its employee’s prepared chat subscription along with the obsolete draft, forcing a second subscription. Cancel the draft separately. Keep the exact one-subscription assertion and test late tool output after End.
+
+### 2026-12-18 · Separate lookup progress, completed answers and verified memory
+
+The sales replay produced several completed read updates and a separate answer. The server and client each suppressed every update after the first, even after a long wait. The browser now owns pacing across Mini and managed replies. The clock-controlled regression admits a new update after a gap and ignores duplicates. Only heard answer phrases qualify for context. Realtime tests also cover replacing loaded discovery entries and declining incidental draft changes without redoing a lookup. The exact-amount replay in the meeting plan separates progress timing, answer playback and receipt checks. A number appearing in text alone cannot verify its cents or prove that a note was saved.

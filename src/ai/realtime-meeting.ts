@@ -72,15 +72,17 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal, socket = 
   });
   const definition = (t: Catalog[number]) => ({ type: "function" as const, name: t.name, description: t.description, parameters: t.inputSchema });
   const tools = turn.catalog.filter(t => !t.deferred).map(definition);
-  const deferred = new Map(turn.catalog.filter(t => t.deferred).map(t => [t.name, definition(t)]));
+  const deferred = new Map(turn.catalog.filter(t => t.deferred).map(t => [t.name, t]));
   const load = "load_toast_operations";
-  if (deferred.size) tools.push({
-    type: "function", name: load,
+  // Advertise each operation once. A loaded schema replaces its discovery
+  // entry for subsequent responses on this socket, including retries.
+  const availableTools = () => deferred.size ? [...tools, handoff, {
+    type: "function" as const, name: load,
     description: "Load the Toast tools you need by name. This returns definitions only.\n" +
-      turn.catalog.filter(t => t.deferred).map(t => t.name + " — " + t.deferred).join("\n"),
+      [...deferred.values()].map(t => t.name + " — " + t.deferred).join("\n"),
     parameters: { type: "object", properties: { names: { type: "array", items: { type: "string", enum: [...deferred.keys()] } } },
       required: ["names"], additionalProperties: false },
-  });
+  }] : [...tools, handoff];
   for (const t of turn.managed ?? []) tools.push({
     type: "function", name: t.name, parameters: t.parameters,
     description: "Transfers this request to your managed conversation. " + (t.description ?? ""),
@@ -91,7 +93,8 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal, socket = 
   const used = new Set<string>();
   let wrote = false;
   let started = false;
-  let progress = false;
+  let readCompleted = false;
+  let deferredChange = false;
   let responseId: string | undefined;
   const finished = new Set<string>();
   const parts = new Map<string, string[]>();
@@ -107,20 +110,20 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal, socket = 
       if (done || !event || event.type === "error") throw new Error("Realtime interrupted.");
       if (event.type === "session.created") {
         await release(() => rt.send({ type: "session.update", session: {
-          type: "realtime", model, output_modalities: ["text"], reasoning: { effort: "low" }, tools: [...tools, handoff],
+          type: "realtime", model, output_modalities: ["text"], reasoning: { effort: "low" }, tools: availableTools(),
           instructions: [
             turn.instructions,
             "You are speaking live to the owner in a team meeting. Lines beginning with > are earlier conversation for context only. Follow the current unquoted request. Resolve follow-ups against the conversation, including corrections, quantities, dates and who said what. Never repeat an earlier action just because it is quoted.",
             "Keep continuity with your chats. Remember useful new facts and lasting preferences the owner tells you, even without an explicit request to remember. Respect requests for privacy or no retention. Quoted or inferred details are not new owner statements.",
             turn.remember ? "Use remember_privately for a new private fact or preference. For a correction, replacement or deletion of an existing private note, use_managed_tools transfers the exact request to your chat. Keep personal preferences private and team records in shared café knowledge." : "Private memory requires your managed conversation.",
-            "Only confirm saving after a successful tool receipt. Spoken answers do not settle approvals. During a slow lookup you may give one short, specific update about the work underway.",
+            "Only confirm saving after a successful tool receipt. Spoken answers do not settle approvals. Use short, natural speech. For slow work, share meaningful progress when it changes. Avoid filler, repeated updates and recaps.",
             "Distinguish missing records from a verified zero. Use the owner's previous answers instead of repeating a question. If there is nothing more to discuss, say so briefly and stop.",
           ].join("\n\n"),
         } }));
       } else if (event.type === "session.updated" && !started) {
         const s = event.session;
         if (s.type !== "realtime" || s.model !== model || s.output_modalities?.length !== 1 ||
-            s.output_modalities[0] !== "text" || s.tools?.length !== tools.length + 1)
+            s.output_modalities[0] !== "text" || s.tools?.length !== availableTools().length)
           throw new Error("Unconfirmed meeting model or tools.");
         started = true;
         await release(() => {
@@ -133,12 +136,13 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal, socket = 
             text: [
               "You’re on a live voice call. Talk to the owner as a colleague.",
               "- Answer the current question. Use facts the owner just supplied directly, including for calculations. A previous gap may now be resolved.",
-              "- For actual business results, check the available records. Verify that the records cover the requested period and identify that period in your answer.",
-              "- Resolve a follow-up from the most recent relevant owner request, even if its lookup failed. Keep the subject and apply changes such as relative dates or quantities before looking it up.",
+              "- For business results, verify the period and measure against the actual records. Reconcile each total with its components in the source units, including cents. State the period. If the numbers do not reconcile, say what is uncertain.",
+              "- Resolve a follow-up from the most recent relevant owner request, even if its lookup failed. Keep the subject and apply changes such as relative dates or quantities before looking it up. Answer the changed request on its own unless asked for a comparison.",
               "- If you still need something only the owner can supply, ask one short question and wait. When the owner provides it, answer directly. Include when a changing fact was observed.",
               "- Keep the spoken answer to one breath, usually under fifteen words, unless asked for detail. Be thorough in the work behind it.",
               "- For several ideas, give each a short phrase. Skip greetings, recaps, caveats unrelated to the answer and unsolicited advice.",
-              "- Use conversational language. A slow lookup may need a few words of progress.",
+              "- Answer simple questions directly. Before a slow lookup, say what you’re checking in a few words. Keep working until you have the result or a concrete blocker. Tool discovery alone supplies no records.",
+              "- A lookup is not a new owner fact. Private notes are for lasting facts and preferences the owner tells you. Keep provider records, calculations and inferred preferences out of private notes.",
             ].join("\n"),
           }] } });
           rt.send({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: turn.text }] } });
@@ -194,7 +198,7 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal, socket = 
             mark("response.retry", { delayMs });
             const live = AbortSignal.any([signal, socket.disconnected]);
             await wait(delayMs, undefined, { signal: live });
-            await release(() => rt.send({ type: "response.create", response: { tools: [...tools, handoff] } }));
+            await release(() => rt.send({ type: "response.create", response: { tools: availableTools() } }));
             continue;
           }
           console.warn("Meeting response incomplete", { status: event.response.status,
@@ -233,14 +237,15 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal, socket = 
           return "done" as const;
         }
         for (const call of calls.filter(c => c.name === load)) {
-          if (!call.call_id || !deferred.size) throw new Error("Invalid discovery request.");
+          if (!call.call_id) throw new Error("Invalid discovery request.");
           const args = JSON.parse(call.arguments || "{}");
           const names = Array.isArray(args.names) ? args.names : [];
           const loaded: string[] = [];
           for (const name of names) {
             const tool = deferred.get(name);
             if (!tool) continue;
-            if (!tools.some(t => t.name === name)) tools.push(tool);
+            tools.push(definition(tool));
+            deferred.delete(name);
             loaded.push(name);
           }
           mark("discovery", { loaded: loaded.length });
@@ -255,14 +260,28 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal, socket = 
           return { id: c.call_id, name: tool.name, read: tool.annotations?.readOnlyHint === true, args: JSON.parse(c.arguments || "{}") };
         });
         // An ASR prediction can use only trusted read-only registrations.
-        if (turn.draft && batch.some(c => !c.read)) return "confirm" as const;
-        if (!progress && !ask && batch.every(c => c.read) && messages.length) {
+        if (turn.draft && batch.some(c => !c.read)) {
+          // A lookup can prompt an incidental save. Give Mini one opportunity
+          // to finish from existing evidence without repeating the reads.
+          // A requested change still needs the confirmed turn.
+          if (!readCompleted || deferredChange || ask || batch.some(c => c.read)) return "confirm" as const;
+          deferredChange = true;
+          mark("draft.change.deferred");
+          await release(() => {
+            for (const c of batch) rt.send({ type: "conversation.item.create", item: {
+              type: "function_call_output", call_id: c.id,
+              output: "No change made. This preview is read-only. Answer from the available evidence if the change is incidental. If the owner needs the change, request it again for execution on the confirmed turn.",
+            } });
+            rt.send({ type: "response.create", response: { tools: availableTools() } });
+          });
+          continue;
+        }
+        if (!ask && batch.every(c => c.read) && messages.length) {
           // A long update can keep the floor after the lookup has finished.
           // Use only its first complete sentence. Answers are never shortened.
           const update = messages[0];
           for (const { segment } of sentences.segment(update.text.trim())) {
             await release(() => turn.output({ ...update, text: segment.trim(), progress: true }));
-            progress = true;
             break;
           }
         }
@@ -275,6 +294,7 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal, socket = 
           const output = c.name === note.name && turn.remember
             ? JSON.stringify(await turn.remember(c.args.content))
             : await turn.invoke(c.name, c.args, signal);
+          if (c.read) readCompleted = true;
           mark(c.read ? "tool.read" : "tool.effect", { round, durationMs: Math.round(performance.now() - start) });
           signal.throwIfAborted();
           await release(() => rt.send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: c.id, output } }));
@@ -288,7 +308,7 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal, socket = 
         if (batch.every(c => c.read)) await Promise.all(batch.map(execute));
         else for (const call of batch) await execute(call);
         signal.throwIfAborted();
-        await release(() => rt.send({ type: "response.create", response: { tools: [...tools, handoff] } }));
+        await release(() => rt.send({ type: "response.create", response: { tools: availableTools() } }));
       }
     }
   } finally {

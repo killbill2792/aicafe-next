@@ -489,3 +489,44 @@ it.each(["resumed", "misfire", "mute"])("waits for Silero to resolve speech alre
     else expect(start).not.toHaveBeenCalled();
   } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
 });
+
+it("allows fresh progress after a long gap and keeps repeated updates out of the answer", async () => {
+  vi.useFakeTimers();
+  const { state, transport } = fixture();
+  const speak = vi.fn(async (_speaker: string, _text: string) => {});
+  Object.assign(state, { audio: { speak, drain: async () => {} } });
+  const progress = { type: "speech", text: "Checking.", complete: true, progress: true };
+  const frames = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (data: object) => controller.enqueue(new TextEncoder().encode("data: " + JSON.stringify(data) + "\n\n"));
+      send({ ...progress, id: "first" });
+      send({ ...progress, id: "too-soon", text: "Still checking." });
+      await new Promise(resolve => setTimeout(resolve, 9000));
+      send({ ...progress, id: "duplicate" });
+      send({ ...progress, id: "changed", text: "I found the invoice." });
+      send({ type: "speech", id: "answer", complete: true, text: "Four boxes." });
+      send({ type: "done" });
+      controller.close();
+    },
+  });
+  transport.mockImplementation(async () => new Response(frames));
+  try {
+    const pending = state.respond("Río, how many boxes?");
+    await vi.advanceTimersByTimeAsync(9100);
+    await pending;
+    expect(speak.mock.calls.map(args => args[1])).toEqual(["Checking.", "I found the invoice.", "Four boxes."]);
+  } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
+});
+
+it("does not turn a colleague name into a quote when the source decision is empty", async () => {
+  const { state, select } = fixture();
+  Object.assign(state, { heard: [{ speaker: "b", audience: ["a"], name: "Sage", text: "Six." }],
+    audio: { speak: vi.fn(), drain: async () => {} } });
+  select.mockResolvedValueOnce({ participants: team, floor: "a", reference: null });
+  state.post = vi.fn(async () => new Response('data: {"type":"done"}\n\n'));
+  try {
+    const request = "Río, when is Sage back?";
+    await state.respond(request);
+    expect(state.post.mock.calls[0][0].text).toBe(request);
+  } finally { vi.unstubAllGlobals(); }
+});

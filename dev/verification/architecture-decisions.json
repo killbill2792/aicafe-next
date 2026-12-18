@@ -20947,18 +20947,30 @@
         {
           "path": "src/presentation/meeting-call.test.ts",
           "observation": "A new positive frame at 285 ms is still pending at 320 ms. Tests distinguish confirmed resumption, a false start and mute without extending every pause."
+        },
+        {
+          "path": "src/ai/realtime-meeting.test.ts",
+          "observation": "Native response tools replace discovered entries. Read-only continuations decline incidental saves and return repeated changes for confirmation."
+        },
+        {
+          "path": "src/presentation/meeting-call.test.ts",
+          "observation": "Checks a new update after a quiet gap, repeated text, and no quote on a name mention without a source decision."
+        },
+        {
+          "path": "docs/native-team-meeting-plan.md",
+          "observation": "The December 18 completed preview distinguishes exact amount checks from progress and final playback, including a separate unnamed follow-up and observed notebook counts."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:ARCHITECTURE.md",
           "before": "2b31ebe85d00fbe240aef9dc6bf55aabfe0e840c356a735e7dd3c93a6dd4a85e",
-          "after": "7a648ceb3466778a35cc5a275bcd3895feccdfd5f0f0a3c3316f615a6147aeb9"
+          "after": "e7bef164588f9e69fe6ba6e39fa4c4b261037feb8ed2d2b3952d1b807bfce862"
         },
         {
           "id": "architecture-proposal:docs/native-team-meeting-plan.md",
           "before": null,
-          "after": "39f9fcac34c6b1ffe9f83c0f9c1eb7480db219993affc3cdd183a8029c3683a5"
+          "after": "87693bec5748a3d87a9e5bb16b784715abd5e7221b394c0e2d436bb96c4ee58c"
         },
         {
           "id": "artifact:.gitignore",
@@ -20968,7 +20980,7 @@
         {
           "id": "artifact:ARCHITECTURE.md",
           "before": "2b31ebe85d00fbe240aef9dc6bf55aabfe0e840c356a735e7dd3c93a6dd4a85e",
-          "after": "7a648ceb3466778a35cc5a275bcd3895feccdfd5f0f0a3c3316f615a6147aeb9"
+          "after": "e7bef164588f9e69fe6ba6e39fa4c4b261037feb8ed2d2b3952d1b807bfce862"
         },
         {
           "id": "artifact:app/api/workspace/meeting/route.ts",
@@ -20978,7 +20990,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "9bf1d1494c8bd687b85e720261078d8a476b6eb10722bb4ecba90f556f119ad1",
-          "after": "8086c881c0cbe89496e2b7b4a377e3b899c5162dcb8ab66709a129952d9c9683"
+          "after": "338a78a1f0fe132a4edef51478f9090fccae0b6f9fb7864c594d3374a6a023be"
         },
         {
           "id": "artifact:dev/verification/app-fixture-script.cjs",
@@ -21018,7 +21030,7 @@
         {
           "id": "artifact:docs/native-team-meeting-plan.md",
           "before": null,
-          "after": "39f9fcac34c6b1ffe9f83c0f9c1eb7480db219993affc3cdd183a8029c3683a5"
+          "after": "87693bec5748a3d87a9e5bb16b784715abd5e7221b394c0e2d436bb96c4ee58c"
         },
         {
           "id": "artifact:lib/luna/workforce/native-skills.test.ts",
@@ -21068,12 +21080,12 @@
         {
           "id": "artifact:src/ai/realtime-meeting.test.ts",
           "before": null,
-          "after": "acd0ef82b5f1ca9825e2ba95aeb6eb5e80289b9beface9b3d1be40f4d90c36e2"
+          "after": "f12947100342e73d69fcf169f7bcabc8522992d4200262bb6cb24d2152e0a735"
         },
         {
           "id": "artifact:src/ai/realtime-meeting.ts",
           "before": null,
-          "after": "2fcf59d07ec581eea451ff028218ec0eafd6b12d8999e8d19b87b0c80bb6c804"
+          "after": "8fc217050aa11995fbce2a8f9e312a8b728e5a030ff205c094aab9362082371c"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
@@ -21148,12 +21160,12 @@
         {
           "id": "artifact:src/presentation/meeting-call.test.ts",
           "before": null,
-          "after": "80903c855f6d3a53600fc7941e09423e12f74a6c9820891ee1f608f357b78076"
+          "after": "150cdffef695cae7570f0c445daa6f0a40c3b5678cfaeb3b7af7c5882b43c520"
         },
         {
           "id": "artifact:src/presentation/meeting-call.ts",
           "before": null,
-          "after": "035afc1af33218da7fcac7564220568e33ddd1a5976bf0d2bd0618d5819d1f6a"
+          "after": "f8785edcd7a7d13dccb0b2c1a06ae212fa9cd7a7da190cc1aa9badc37cfb10b2"
         },
         {
           "id": "artifact:src/presentation/meeting.tsx",
@@ -21293,7 +21305,7 @@
         {
           "id": "native-capability-candidate:src/ai/realtime-meeting.ts",
           "before": null,
-          "after": "2a98146694f4a749900e5e70b3dc7e82ade7566ba679d06db0cff7419902b173"
+          "after": "cc0069d3a530d78920eedf7b3cc54f64c7a6983474eb9cc5834a4de5e340f4d4"
         },
         {
           "id": "native-capability-candidate:src/application/meeting.ts",
@@ -21328,7 +21340,7 @@
         {
           "id": "public-interface:src/ai/realtime-meeting.ts",
           "before": null,
-          "after": "2b381e95128f93f99a9e171b3ffe4b55cffdb8c5a2e0c681a76e6bbc9bd13563"
+          "after": "4f29cc5ab57f423da83c06de012a64c17d90af690a865e37354f67e1fcb04790"
         },
         {
           "id": "public-interface:src/application/conversation-contract.ts",
@@ -21403,7 +21415,7 @@
         {
           "id": "transport:src/ai/realtime-meeting.ts",
           "before": null,
-          "after": "84cb78357e5ca877734d7bd3b2946cd3bf954c3d3dc49ab920e36f02e9f44b6b"
+          "after": "e83ae03ac94d12be2001ef3154f87daf0bed4a7d429eee47091be68ef9ae169c"
         },
         {
           "id": "transport:src/application/meeting.ts",

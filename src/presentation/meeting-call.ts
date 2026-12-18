@@ -664,11 +664,22 @@ export class MeetingCall {
       const heard = new Map<string, Heard>();
       let playback = Promise.resolve();
       let sequence = 0;
-      let progressSpoken = false;
+      const updates = new Set<string>();
+      let lastUpdate = -Infinity;
       const play = (reply: { id: string; text: string; complete: boolean; employee?: string; progress?: boolean }, id?: string) => {
         const speaker = reply.employee ?? floor;
         const person = participants.find((p: Participant) => p.id === speaker);
         if (!person) return;
+        if (reply.progress) {
+          // Mini, its confirmed fallback and managed work share one turn.
+          // Never queue a follow-up update over an active conversation.
+          const now = performance.now();
+          const text = reply.text.trim();
+          if (!reply.complete || !text || updates.has(text) || now - lastUpdate < 8000 ||
+              (updates.size && (this.output || this.speaking || this.choosing || this.pending))) return;
+          lastUpdate = now;
+          updates.add(text);
+        }
         const prior = spoken.get(reply.id) ?? "";
         const prefix = playablePrefix(reply.text, reply.complete, prior);
         const next = prefix.slice(prior.length);
@@ -746,10 +757,7 @@ export class MeetingCall {
           if (event.progress) {
             // The predicted stream is only read after speaker, words
             // and context match. A write fallback shares the same guard.
-            if (event.complete && !progressSpoken) {
-              progressSpoken = true;
-              play(event);
-            }
+            play(event);
             continue;
           }
           const full = event.complete ? event.text : (parts.get(event.id) ?? "") + event.text;
@@ -844,12 +852,11 @@ export class MeetingCall {
           }
           if (!answer) continue;
           for (const reply of answer.replies) {
-            // Speak one fresh, complete, owner-visible update only while
+            // Speak fresh, complete, owner-visible updates only while
             // the job is running. Never voice old commentary on recovery.
             if (reply.progress) {
-              if (progressSpoken || answer.done || answer.replies.some(r => !r.progress) ||
+              if (answer.done || answer.replies.some(r => !r.progress) ||
                   event.type !== "agent.session.turn.item.done" || event.item.id !== reply.id) continue;
-              progressSpoken = true;
             }
             // A saved preview can change on recovery. Stream only actual
             // native final-answer deltas, or a completed message/receipt.

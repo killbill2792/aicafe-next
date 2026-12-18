@@ -101,6 +101,7 @@ it("loads the employee's original provider schema on demand without installing i
   const tools = sends.find(e => e.response?.tools).response.tools;
   expect(tools).toContainEqual(expect.objectContaining({ name: "orders", parameters: { type: "object" } }));
   expect(tools).not.toContainEqual(expect.objectContaining({ name: "invented" }));
+  expect(tools).not.toContainEqual(expect.objectContaining({ name: "load_toast_operations" }));
   expect(f.invoke).toHaveBeenCalledExactlyOnceWith("orders", {}, f.abort.signal);
 });
 
@@ -216,10 +217,11 @@ it.each(["end", "revoked", "disconnect"])("fences a delayed progress release aft
   expect(f.invoke).not.toHaveBeenCalled();
 });
 
-it("queues only a completed read update for confirmation and stops at a requested write", async () => {
+it("withholds unverified save messages and requires confirmation for a repeated change", async () => {
   const f = fixture(true);
   f.done(message("m", "Checking."), f.call("read"));
   f.done(message("n", "Saved."), f.call("write", "w"));
+  f.done(f.call("write", "again"));
   expect(await f.result).toBe("confirm");
   expect(f.output).toHaveBeenCalledExactlyOnceWith({ id: "m", text: "Checking.", complete: true, progress: true });
   expect(f.invoke).toHaveBeenCalledExactlyOnceWith("read", {}, f.abort.signal);
@@ -240,7 +242,7 @@ it("keeps a long lookup update to one sentence and preserves the complete answer
   f.done(message("m", "The delivery arrived. The invoice is missing."));
   expect(await f.result).toBe("done");
   expect(f.output.mock.calls.map(([p]) => p.text)).toEqual([
-    "Checking the delivery.", "The delivery arrived. The invoice is missing.",
+    "Checking the delivery.", "Still looking.", "The delivery arrived. The invoice is missing.",
   ]);
 });
 
@@ -277,4 +279,29 @@ it("never retries a rate limit after an effect", async () => {
   await expect(f.result).rejects.toThrow(/Incomplete/);
   expect(f.invoke).toHaveBeenCalledOnce();
   expect(f.socket.send.mock.calls.filter(([e]) => e.type === "response.create")).toHaveLength(2);
+});
+
+it("can finish a lookup after declining an incidental private note without repeating the read", async () => {
+  const f = fixture(true);
+  f.done(f.call("read", "r"));
+  f.done(message("n", "Saved."), { ...f.call("remember_privately", "w"), arguments: '{"content":"lookup result"}' });
+  f.done(message("a", "The result is four."));
+  expect(await f.result).toBe("done");
+  expect(f.remember).not.toHaveBeenCalled();
+  expect(f.invoke).toHaveBeenCalledOnce();
+  expect(f.output).toHaveBeenCalledExactlyOnceWith({ id: "a", text: "The result is four.", complete: true });
+  expect(f.socket.send).toHaveBeenCalledWith({ type: "conversation.item.create", item: {
+    type: "function_call_output", call_id: "w", output: expect.stringContaining("No change made"),
+  } });
+});
+
+it("requires confirmation when the change is still needed after a read-only lookup", async () => {
+  const f = fixture(true);
+  f.done(f.call("read", "r"));
+  f.done(f.call("remember_privately", "first"));
+  f.done(f.call("remember_privately", "second"));
+  expect(await f.result).toBe("confirm");
+  expect(f.remember).not.toHaveBeenCalled();
+  expect(f.socket.send.mock.calls.filter(([e]) => e.item?.call_id === "first")).toHaveLength(1);
+  expect(f.output).not.toHaveBeenCalled();
 });
