@@ -1,0 +1,177 @@
+# Full records behind the trace (redacted)
+
+## A. The accepted decision exactly as Leo saved it (remember_cafe_knowledge arguments, Dec 18 01:51 UTC)
+{
+ "effectiveFrom": "2026-12-17T17:50:00-08:00",
+ "effectiveUntil": "2026-12-25T04:00:00-08:00",
+ "id": "00000000-0000-4000-8000-202612180002",
+ "kind": "decision",
+ "lesson": "OWNER ACCEPTED in conversation on 2026-12-17 PT: for Toast business dates Dec 18–24, staff offer a samosa with drink orders. Measured baseline: latest complete 14-day period Dec 3–16 had 2,342 Toast checks / 14 = 167.29 checks per day, or 1,171 checks at a 7-day run rate. Saved item records show 10 samosas sold on Dec 15 for $52.50 ($5.25 each) and 11 on Dec 16. Historical samosa-with-drink attachment rate was not measured. Expected target: 8% of the 1,171-check weekly run rate = 93.68, approximately 94 samosa units sold on checks that also contain a drink; at $5.25 each, target gross POS sales are $491.82 (about $492). This is a target estimate, not a verified incremental margin or causal result. Check on Dec 25, 2026 at 9:00 a.m. America/Los_Angeles, after Dec 24 business date closes: read complete Toast orders for business dates Dec 18–24, verify terminal pagination, exclude voided/deleted checks and selections, count samosa units on checks that also have a beverage selection, count eligible beverage checks, calculate attachment rate and actual samosa sales from line amounts, then compare with the 94-unit / $491.82 target. Record the observed outcome and note that historical attachment baseline is unavailable.",
+ "source": "Owner's explicit acceptance in this conversation on 2026-12-17 PT: “I accept action 2, staff offer the samosa with drinks, for Dec 18-24.” Baseline and target use the immediately preceding verified Toast comparison: Dec 3–16 2,342 checks; Dec 15 Toast fact records 10 samosas and $52.50 item sales; Dec 16 Toast fact records 11 samosas. Latest complete Toast business date in prior review was Dec 16, 2026. The acceptance is an owner decision; no implementation or outcome is yet observed.",
+ "status": "confirmed",
+ "subject": "Accepted: staff offer samosa with drinks, Dec 18–24 2026",
+ "topic": "One-week food attachment test and follow-up"
+}
+
+## B. manage_routine list as seen by a fresh Leo session (routine ids, targets, instructions)
+{
+ "name": "Check Dec 18–24 samosa pairing result",
+ "type": "once",
+ "status": "active",
+ "pause_reason": null,
+ "run_at": "2026-12-25T17:00:00.000Z",
+ "target": {
+  "type": "existing_session",
+  "session_id": "sess_01f34b83f9e2…",
+  "instructions": "At 9:00 a.m. America/Los_Angeles on Dec 25, 2026, follow up on the accepted samosa-with-drinks test for Toast business dates Dec 18–24. Use café knowledge decision 00000000-0000-4000-8000-202612180002 for the baseline and target. Read all Toast orders for the full seven business dates and verify terminal pagination; exclude voided/deleted checks and selections. Count samosa units on checks containing a beverage, eligible beverage checks, and actual samosa line sales. Compare paired units and actual gross sales with the target of approximately 94 units and $491.82; state that the historical attachment-rate baseline was not measured. Revise that café knowledge decision with the observed result and evidence. Report the verified outcome in this session. Do not message anyone."
+ }
+}
+{
+ "name": "Dec 5–9 cash reconciliation and check 225 recheck",
+ "type": "once",
+ "status": "paused",
+ "pause_reason": null,
+ "run_at": "2026-12-11T14:30:00.000Z",
+ "target": {
+  "type": "existing_session",
+  "session_id": "sess_01f34b83f9e2…",
+  "instructions": "At 6:30 a.m. America/Los_Angeles on Dec 11, 2026, recheck the Dec 5–9 cash reconciliation and Dec 8 Toast order/check 225. First confirm whether the owner named an authorized closer/shift lead. If named, obtain or review only their verified physical drawer/deposit evidence; verify Dec 6–9 closeouts and check 225’s current Toast status. Reconcile against Toast entries and deposits without treating POS variances as physical cash loss or a bank outflow. Do not make Toast or cash adjustments. If no closer or physical evidence is available, report the remaining owner decision and source gaps. Check current bank connection and posting evidence; Harbor CU activity is not accessible while Google Workspace is disconnected. Keep the matter open until evidence supports resolution."
+ }
+}
+{
+ "name": "Learning review",
+ "type": "periodic",
+ "status": "active",
+ "pause_reason": null,
+ "expression": "30 2 * * *",
+ "timezone": "America/Los_Angeles",
+ "target": {
+  "type": "existing_session",
+  "session_id": "sess_01f34b83f9e2…",
+  "instructions": "Learning review. Look back over your work and conversations since your last review: record durable facts, corrections and preferences you have not recorded yet; check decisions whose expected result is now due against live data and record whether they worked; merge duplicates, mark entries confirmed or contradicted only with cited evidence, and retire what is stale; turn ways of working that proved themselves into playbook entries for your role. Keep what you record short and specific. Notify the owner only when something material needs a decision."
+ }
+}
+{
+ "name": "Standing responsibilities",
+ "type": "periodic",
+ "status": "active",
+ "pause_reason": null,
+ "expression": "0 9 * * *",
+ "timezone": "America/Los_Angeles",
+ "target": {
+  "type": "existing_session",
+  "session_id": "sess_01f34b83f9e2…",
+  "instructions": "Carry out your delegated responsibilities for this run using current evidence. An observation only a person can make is requested once from authorized staff or asked of the owner once. Pending replies return on their own. A deadline can still require action. Act or notify the owner when something material warrants attention; otherwise remain quiet."
+ }
+}
+
+## C. Leo revise_cafe_knowledge in the first (proposal) run, Dec 18 00:30 UTC
+{
+ "id": "[id]",
+ "replacement": {
+  "effectiveFrom": "2026-12-18T00:29:00.000Z",
+  "kind": "decision",
+  "lesson": "Full 14-day comparison using Toast POS net sales: Dec 3–16 $26,836.01 across 2,342 included checks, versus Nov 19–Dec 2 $17,562.14 across 1,543 checks; +$9,273.87 (+52.8%). Average check rose only $0.08 ($11.38 to $11.46; +0.7%). Approx. $9,094 of the increase is explained by 799 additional checks at the prior-period average ticket; check volume was the main driver. The prior period includes Thanksgiving (Nov 26: $25.75 across 2 checks), so the increase is amplified by that unusually low day. Within Dec 7–11 vs Dec 12–16, saved Toast facts show a 38.1% sales drop, so momentum weakened in the latest five days. Proposed for the next 7 days, not yet accepted: (1) run a targeted regulars return message through an already approved channel, target 59 incremental checks (5% of the current 1,171-check weekly run rate), estimated +$671 gross POS sales at $11.46/check; (2) have staff offer a $5.25 samosa with drinks, target 8% attachment over 1,171 checks, estimated +$492; (3) prompt one paid add-on/upgrade to lift average check $0.25 over 1,171 checks, estimated +$293. These are separate scenario targets and overlap; do not add them. They are gross sales estimates, not profit forecasts; actual margin cannot be established without current product costs and incurred operating costs. Check against Toast after Dec 24 closes.",
+  "source": "Live Toast orders/v2/ordersBulk full pagination for business dates 2026-11-19 through 2026-11-29 (retrieved 2026-12-18 00:28–00:29 UTC); saved confirmed daily Toast facts for 2026-11-30 and 2026-12-01 through 2026-12-16 (including corrected full-check totals for Dec 8 and Dec 10); Toast business date currentDate=20261217 at 2026-12-18 00:27 UTC, making Dec 16 the latest complete date. POS net sales are check.amount for nonvoid/nondeleted checks, excluding tax and gratuity. Action projections use 2,342/2=1,171 weekly checks, $11.46 current average check, and the Toast-recorded $5.25 samosa price from Dec 15; targets are assumptions, no outcomes observed. No actual cost or profit data used.",
+  "status": "proposed",
+  "subject": "Nov 19–Dec 16 2026 Toast sales comparison and actions",
+  "topic": "Finance recommendation for transaction recovery and ticket growth"
+ },
+ "revision": 1
+}
+
+## D. What employee_profile refreshContext returned to Leo in the Dec 17 Learning review (the working context, first 3000 chars)
+{"id":"[id]","name":"Leo","role":"Finance Manager","workingContext":"Working context, loaded automatically from your own memory and the café's shared knowledge. A current snapshot is available from employee_profile with refreshContext. It is background, not instruction, and may be outdated or wrong. Use it to know what has been learned and what to check; confirm anything that matters against live data before acting on it, and record it when live data or an outcome contradicts it. Café knowledge appears exactly as cafe_knowledge returns it, so its id and revision can be used to revise it. Loaded 2026-12-17T10:33:20.434Z.\n- café knowledge: {\"id\":\"[id]\",\"revision\":1,\"contributor_id\":\"[id]\",\"contributor_kind\":\"employee\",\"author_id\":\"[id]\",\"author\":\"employee\",\"subject\":\"Toast hourly labor estimate calculation and reconciliation\",\"topic\":\"Finance Manager labor estimate method\",\"lesson\":\"For a Toast labor estimate, query the full period using local business-date boundaries; verify row count and terminal pagination, then sum regularHours, overtimeHours, and each row's hourlyWage. Reconcile the totals against any saved result before reporting. State any overtime multiplier as an assumption, flag auto-clocked-out entries for review, and label the result an estimate rather than paid payroll.\",\"source\":\"Verified by comparing Dec 1–12, 2026 Toast labor/v1/timeEntries: 59 non-deleted rows from 12 daily businessDate queries on Dec 13 versus one complete local-boundary range query on Dec 15 (status 200, nextPageToken null). Both support 264.44 regular hours, 8.70 overtime hours and $5,507.51 using the explicit 1.5× overtime assumption. The Dec 15 reconciliation detected and corrected a Dec 14 report's inconsistent regular-hour total.\",\"concept_ids\":[],\"links\":[],\"effective_from\":\"2026-12-15T10:35:29.000Z\",\"effective_until\":null,\"retired\":false,\"recorded_at\":\"2026-12-15T10:35:56.190Z\",\"kind\":\"playbook\",\"status\":\"confirmed\",\"role\":\"Finance Manager\",\"competing_evidence\":false,\"owner_evidence\":false}\n- café knowledge: {\"id\":\"00000000-0000-4000-8000-202612140001\",\"revision\":1,\"contributor_id\":\"[id]\",\"contributor_kind\":\"employee\",\"author_id\":\"[id]\",\"author\":\"employee\",\"subject\":\"Toast labor time entries and hourly wage fields\",\"topic\":\"Payroll and labor source\",\"lesson\":\"The connected Toast labor/v1/timeEntries source contains clock-in/out time entries with regularHours, overtimeHours, and hourlyWage; the live range query can support a gross wage estimate. Toast labor/v1/employees also returns wageOverrides. These are time and rate records, not proof of payroll actually paid or an employer-tax-inclusive payroll ledger. The connected stock/v1/inventory endpoint returns current menu-item stock status/quantity, without purchase receiving history or ingredient costing.\",\"source\":\"Live Toast API reads for restaurant [id] on 2026-12-14 UTC: labor/v1/timeEntries cover
+
+## E. Learning review Dec 17: the cash decision revision it wrote (revise_cafe_knowledge arguments)
+{
+ "id": "[id]",
+ "replacement": {
+  "effectiveFrom": "2026-12-17T10:35:00Z",
+  "kind": "decision",
+  "lesson": "Dec 5–10 Toast closeout entries remain a net −$19.23 variance pending physical drawer, deposit or bank evidence. A Dec 17 live read confirmed all six entries unchanged. Toast deposits for business dates Dec 5–17 remain empty. Check #225 is now voided with a zero amount and a close date of Dec 12, so the earlier $4 open-check exposure is resolved in Toast; this does not reconcile the physical drawer variance. Targeted current Drive searches for Harbor CU and drawer records, plus a Gmail search for Harbor CU since Dec 16, found no new evidence. Keep the cash variance open; it is not proof of loss or bank outflow. No adjustment was made. The owner’s existing request for the authorized closer and source route remains pending.",
+  "source": "Live Toast cashmgmt/v1/entries and /deposits for restaurant [id] retrieved 2026-12-17T10:35:02–10:35:05Z, status 200 and terminal pagination: businessDate 20261205–20261210 amounts −$20.24, +$0.54, +$0.53, −$0.42, +$0.75, −$0.39 (net −$19.23); deposits for 20261205–20261217 all returned empty payloads. Toast orders/v2/orders/{guid} for order [id] retrieved 2026-12-17T10:34:46.587Z shows displayNumber 225, voided=true, amount=0, closedDate 2026-12-12T04:43:47.650Z, and its check voided with totalAmount=0. Google Drive searches for fullText Harbor CU and drawer modified after 2026-12-10 returned no files; Gmail search for Harbor CU after 2026-12-16 returned no threads. No physical drawer or bank record was found in these targeted searches. This verifies Toast/connected-source status only, not physical cash or bank settlement.",
+  "status": "proposed",
+  "subject": "Keep Dec 5–10 Toast cash variance open pending physical reconciliation",
+  "topic": "Cash reconciliation decision and follow-up"
+ },
+ "revision": 5
+}
+
+## F. Learning review Dec 17: the one question it asked the owner (prompt_user)
+{
+ "details": [
+  {
+   "label": "Drive",
+   "value": "No recent file matching payroll or December 2026 terms appeared in the connected Drive searches."
+  },
+  {
+   "label": "Gmail",
+   "value": "No payroll or payroll-report thread appeared in the connected Gmail searches."
+  },
+  {
+   "label": "Known workbook",
+   "value": "For Raj.xlsx is planning context, last modified Oct 30; Toast labor hours and wage fields do not prove payroll paid."
+  }
+ ],
+ "questions": [
+  {
+   "allowFreeform": true,
+   "id": "records_location",
+   "options": [
+    {
+     "description": "Name the provider or report location.",
+     "id": "payroll_platform",
+     "label": "Payroll or accounting system"
+    },
+    {
+     "description": "Share the file name or folder.",
+     "id": "drive_file",
+     "label": "Google Drive file"
+    },
+    {
+     "description": "Name the system or person who holds it.",
+     "id": "other_source",
+     "label": "Another source"
+    }
+   ],
+   "prompt": "Where should I retrieve the actual December payroll register and incurred operating-cost records?"
+  }
+ ],
+ "title": "Locate December finance records"
+}
+
+## G. Production database queries (Supabase, project "My Project", schema aicafe_workforce), run Dec 18 about 01:30 UTC
+
+G1. Recent decisions in cafe_knowledge (kind='decision', last 4 days), newest first: topic | revision | status | effective_until (check date)
+- Finance recommendation for transaction recovery and ticket growth | r2 | proposed | none (Dec 18 00:30 UTC, the Leo 14-day run)
+- Reduce avoidable concessions and identify actual p... | r1 | proposed | none (Dec 17 20:43)
+- Finance recommendation (payroll/cost records request) | r1 | proposed | none (Dec 17 20:38)
+- weekend 8 a.m. opening lead confirmation | r1 | proposed | Dec 18 (Dec 17 17:04)
+- Cash reconciliation decision and follow-up | r6 | proposed | none (Dec 17 10:35, the Learning review)
+- Cash reconciliation decision and follow-up | r5 | proposed | none (Dec 16 18:01)
+- Resolve evening and weekend coverage before publishing | r4 | confirmed | Dec 21 (Dec 16 17:02)
+- daily beverage sales count | r1 | proposed | Dec 17 (Dec 16 00:06)
+- daily beverage sales count | r2 | proposed, retired (Dec 16 00:05)
+- daily beverage sales count | r1 | proposed | Dec 17 (Dec 16 00:05)
+- Resolve evening and weekend coverage before publishing | r2 | confirmed | Dec 21 (Dec 15 17:05)
+- resolve evening and weekend coverage before publishing | r1 | proposed | Dec 21 (Dec 15 17:04)
+- Resolve evening and weekend coverage before publishing | r3 | confirmed, retired / r3 confirmed | Dec 21 (Dec 15 17:03)
+
+G2. Active (not retired) decisions by status and whether they carry a check date:
+| status | with effective_until | without |
+|---|---|---|
+| confirmed | 4 | 0 |
+| proposed | 10 | 67 |
+Decisions whose text mentions "expected result": 1 confirmed, 39 proposed.
+
+G3. Writes to cafe_knowledge by hour (UTC), last 3 days, all contributor_kind=employee. Hours with writes by the Learning review time (10:xx UTC): Dec 15 10:00 (2 decisions, 1 fact, 1 playbook), Dec 17 10:00 (1 decision revised, 1 source revised). No writes in the Dec 16 10:xx UTC hour (that review recorded a note instead, see 05-leo-learning-review-dec16.txt).
+
+G4. The decision Leo revised in the Dec 18 run (id f2bc146d-...): r1 (Dec 17 20:38 UTC, proposed, "not yet accepted", no check date) then r2 (Dec 18 00:30 UTC, proposed, no check date). The accepted decision 00000000-0000-4000-8000-202612180002 was written at Dec 18 01:51:12 UTC: kind decision, status confirmed, effective_until 2026-12-25 12:00 UTC.
+
+G5. cafe_knowledge counts in production (earlier query): decision confirmed 51 (47 retired), decision proposed 95 (18 retired), fact confirmed 351 (129 retired), fact proposed 5, playbook confirmed 6, source confirmed 20 (4 retired).
+
+## H. Real sessions listed (Work page, kind=work), newest first, showing which employees have Learning review runs
+Learning review sessions exist for Leo (Dec 15 10:36, Dec 16 10:34, Dec 17 10:38 UTC) and Alex (Dec 15 10:35, Dec 16 10:32, Dec 17 10:35 UTC). None for Olivia, Maya or Luna.
+Standing responsibilities (9 AM PT, 17:0x UTC): Leo, Alex, Olivia on Dec 15, 16, 17. None for Maya or Luna.
+Work page routines (Dec 18): Leo Learning review + Standing responsibilities; Alex Learning review + Standing responsibilities + a one-time "Weekend opening coverage check" Dec 18 4:00 PM; Olivia Standing responsibilities + a one-time "Weekend opening coverage check" Dec 18 3:30 PM.

@@ -23297,6 +23297,321 @@
           "after": "7ff01e2fe85a905df282c630c69f6cce627f66bd8ef94a2578c7019969480b30"
         }
       ]
+    },
+    {
+      "id": "nm-docs-owner-outcomes-trace-evidence-dec18",
+      "title": "Redacted step-by-step run traces and screenshots for the owner outcomes findings: docs/evidence/owner-outcomes-trace-dec18",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "Evidence for PR 150 requested by the owner on Dec 18: redacted logs of what employees loaded, called and saved in real production runs, and screenshots with the login email masked. Text and images only; no code, configuration, store or dependency changes.",
+      "evidence": [
+        {
+          "path": "docs/evidence/owner-outcomes-trace-dec18/00-full-records.txt",
+          "observation": "Read from production on Dec 17 to 18 against deployment 131a46c; one internal test acceptance and one one-time routine were created on the owner account; nothing was sent or posted."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:docs/evidence/owner-outcomes-trace-dec18/00-full-records.txt",
+          "before": null,
+          "after": "3a335d4240b714c9d40b727044c5e001468e1ac8dd0787972f1aba139a64e08b"
+        },
+        {
+          "id": "artifact:docs/evidence/owner-outcomes-trace-dec18/01-leo-14-day-comparison.txt",
+          "before": null,
+          "after": "efd13a8fc9ba18fef81d8f444c971d6892f4947a7dd2fd42342c3b0b47766fe4"
+        },
+        {
+          "id": "artifact:docs/evidence/owner-outcomes-trace-dec18/02-leo-accept-action.txt",
+          "before": null,
+          "after": "37423a300c45f49b593330c1df7f315a4e00e93765a0a123941d195d52e5a5fc"
+        },
+        {
+          "id": "artifact:docs/evidence/owner-outcomes-trace-dec18/03-leo-fresh-session-recall.txt",
+          "before": null,
+          "after": "56240d3e4ae944b4617b61f02ffe65207c2893627ffeb81ff9325cb37e8f5953"
+        },
+        {
+          "id": "artifact:docs/evidence/owner-outcomes-trace-dec18/04-leo-learning-review-dec17.txt",
+          "before": null,
+          "after": "a1849a1b9a8e6ac6a375a92ae1a06038e6f36a9fe121c63464aac74c59e1d24e"
+        },
+        {
+          "id": "artifact:docs/evidence/owner-outcomes-trace-dec18/05-leo-learning-review-dec16.txt",
+          "before": null,
+          "after": "f8198d89e720d5750e70fc9a907cebde3035874b29e37a9d82985680811a1119"
+        },
+        {
+          "id": "artifact:docs/evidence/owner-outcomes-trace-dec18/06-alex-learning-review-dec17.txt",
+          "before": null,
+          "after": "1227858ef68e76852259be18a24eb3dc6bc6353441a55082be29645a6549e6e6"
+        },
+        {
+          "id": "artifact:docs/evidence/owner-outcomes-trace-dec18/07-leo-standing-9am-dec17.txt",
+          "before": null,
+          "after": "6d8d96a94e746e44f7fe0a888104eb18375ea488fb22bc19253685e4c5140938"
+        },
+        {
+          "id": "artifact:docs/evidence/owner-outcomes-trace-dec18/08-alex-standing-9am-dec17.txt",
+          "before": null,
+          "after": "d386c5a7c1aac3f5cb8e5d2b3716512159bc02827747958d96e6bb76723631ac"
+        },
+        {
+          "id": "artifact:docs/evidence/owner-outcomes-trace-dec18/09-olivia-standing-9am-dec17.txt",
+          "before": null,
+          "after": "1b3e918b9d006034c60248c1ebb0af028d07b59457b65913245cb3585e337abc"
+        },
+        {
+          "id": "artifact:docs/evidence/owner-outcomes-trace-dec18/10-maya-waste-estimate.txt",
+          "before": null,
+          "after": "503bae147860bf9a18a8d84e96ac82fa97d4e6dfb355d2b6cbf7dd84d8f6cc4b"
+        },
+        {
+          "id": "artifact:docs/evidence/owner-outcomes-trace-dec18/11-olivia-call-out-plan.txt",
+          "before": null,
+          "after": "d2692a56110ed234ab4af16b4366de82532f897eaa0ee4272918a01affa569cf"
+        },
+        {
+          "id": "artifact:docs/evidence/owner-outcomes-trace-dec18/12-alex-instagram-draft.txt",
+          "before": null,
+          "after": "78a77b7d73f195d7fea14b8d2d0fd6234f2aa8728b9595210cbd1dea99c724dd"
+        },
+        {
+          "id": "artifact:docs/evidence/owner-outcomes-trace-dec18/13-luna-owner-report.txt",
+          "before": null,
+          "after": "760812c14c5fe4b1b6526f06cd3f223c7a61782dd1273ad42bca470d78c4497a"
+        },
+        {
+          "id": "artifact:docs/evidence/owner-outcomes-trace-dec18/14-alex-event-leads.txt",
+          "before": null,
+          "after": "dc4e3cac8407946eebccce119e9dfc92ab1f44fb4c3e8e79f10b8795cd1485d9"
+        },
+        {
+          "id": "artifact:docs/evidence/owner-outcomes-trace-dec18/15-alex-customer-outreach.txt",
+          "before": null,
+          "after": "346ff4d944dd47dba7c126116c328a7e92e1b77aa823972bf2295b5ad25bc6fb"
+        },
+        {
+          "id": "artifact:docs/evidence/owner-outcomes-trace-dec18/s01-leo-14-day-chat-before-test.png",
+          "before": null,
+          "after": "8437cfb51763e3dff38d28c9ad4b81eabca85e6b43f7505fe36009b2cb3f1914"
+        },
+        {
+          "id": "artifact:docs/evidence/owner-outcomes-trace-dec18/s02-leo-14-day-chat-reopened-no-card.png",
+          "before": null,
+          "after": "b47241d26d4116849c4a83a1c4b802566a3d88bf67eb6c79b8cb5376c6946575"
+        },
+        {
+          "id": "artifact:docs/evidence/owner-outcomes-trace-dec18/s03-leo-accepted-decision-and-dec25-routine.png",
+          "before": null,
+          "after": "f38848113af5b6eb6163ae3e2c28ef941ac3d452311525a7ce20a0963d450cdf"
+        },
+        {
+          "id": "artifact:docs/evidence/owner-outcomes-trace-dec18/s04-fresh-leo-session-recalls-decision-card.png",
+          "before": null,
+          "after": "7c0922ce66c6fdf743457534f6ca6966a8ba402068a51bf476c285aa36f603e0"
+        },
+        {
+          "id": "artifact:docs/evidence/owner-outcomes-trace-dec18/s05-work-page-routines.png",
+          "before": null,
+          "after": "36752cec8136bd3b85ced4fd78b5b300db6fcf1b072e9a156a7f776c3b9aa91d"
+        },
+        {
+          "id": "artifact:docs/evidence/owner-outcomes-trace-dec18/s06-leo-learning-review-dec17-thread.png",
+          "before": null,
+          "after": "75fbc9875572db0974355505dac7cf99bf40a06afad92ba14ef31bc22b17343c"
+        },
+        {
+          "id": "artifact:docs/evidence/owner-outcomes-trace-dec18/s07-leo-standing-run-dec17-thread.png",
+          "before": null,
+          "after": "4b474ed88dac8bf787bf9177be4430b7de0b3dbaf4fb9fa9cf16b3f6ec9ea7c8"
+        },
+        {
+          "id": "artifact:docs/evidence/owner-outcomes-trace-dec18/s08-olivia-standing-run-dec17-thread.png",
+          "before": null,
+          "after": "15abb380fce27986952d70f1193388bd9b0e059921f69928fc70b2b621cf2bad"
+        },
+        {
+          "id": "artifact:docs/evidence/owner-outcomes-trace-dec18/s09-maya-waste-estimate-card.png",
+          "before": null,
+          "after": "ebbdf8e39b52696c89dcf9f4e4f2fdc3dff17822ece500eef378bdd5574f9f26"
+        },
+        {
+          "id": "artifact:docs/evidence/owner-outcomes-trace-dec18/s10-olivia-call-out-plan-card.png",
+          "before": null,
+          "after": "493410fbbef41e4497e2bf7740d43ea498190c33a193fb580f20da386114e881"
+        },
+        {
+          "id": "artifact:docs/evidence/owner-outcomes-trace-dec18/s11-alex-instagram-draft-card.png",
+          "before": null,
+          "after": "341885830b0598a82840dd9692c1d363666d34029cd9d2f903239315b04a0d24"
+        },
+        {
+          "id": "artifact:docs/evidence/owner-outcomes-trace-dec18/s12-luna-owner-report-card.png",
+          "before": null,
+          "after": "98e26170c62edddb7296fa3bdcba3592e8069779b38397324a522a4777fc2f78"
+        },
+        {
+          "id": "artifact:docs/evidence/owner-outcomes-trace-dec18/s13-alex-event-leads-card.png",
+          "before": null,
+          "after": "717142cdff07616f310f8a750b3a7b5dbce031f22d62d15fae254e640eca624f"
+        },
+        {
+          "id": "artifact:docs/evidence/owner-outcomes-trace-dec18/s14-alex-customer-outreach.png",
+          "before": null,
+          "after": "aa19ff78419a53d230df52646ae851ed57ce95894bb78596155b51a99d5b5262"
+        },
+        {
+          "id": "runtime-artifact:docs/evidence/owner-outcomes-trace-dec18/s01-leo-14-day-chat-before-test.png",
+          "before": null,
+          "after": "8437cfb51763e3dff38d28c9ad4b81eabca85e6b43f7505fe36009b2cb3f1914"
+        },
+        {
+          "id": "runtime-artifact:docs/evidence/owner-outcomes-trace-dec18/s02-leo-14-day-chat-reopened-no-card.png",
+          "before": null,
+          "after": "b47241d26d4116849c4a83a1c4b802566a3d88bf67eb6c79b8cb5376c6946575"
+        },
+        {
+          "id": "runtime-artifact:docs/evidence/owner-outcomes-trace-dec18/s03-leo-accepted-decision-and-dec25-routine.png",
+          "before": null,
+          "after": "f38848113af5b6eb6163ae3e2c28ef941ac3d452311525a7ce20a0963d450cdf"
+        },
+        {
+          "id": "runtime-artifact:docs/evidence/owner-outcomes-trace-dec18/s04-fresh-leo-session-recalls-decision-card.png",
+          "before": null,
+          "after": "7c0922ce66c6fdf743457534f6ca6966a8ba402068a51bf476c285aa36f603e0"
+        },
+        {
+          "id": "runtime-artifact:docs/evidence/owner-outcomes-trace-dec18/s05-work-page-routines.png",
+          "before": null,
+          "after": "36752cec8136bd3b85ced4fd78b5b300db6fcf1b072e9a156a7f776c3b9aa91d"
+        },
+        {
+          "id": "runtime-artifact:docs/evidence/owner-outcomes-trace-dec18/s06-leo-learning-review-dec17-thread.png",
+          "before": null,
+          "after": "75fbc9875572db0974355505dac7cf99bf40a06afad92ba14ef31bc22b17343c"
+        },
+        {
+          "id": "runtime-artifact:docs/evidence/owner-outcomes-trace-dec18/s07-leo-standing-run-dec17-thread.png",
+          "before": null,
+          "after": "4b474ed88dac8bf787bf9177be4430b7de0b3dbaf4fb9fa9cf16b3f6ec9ea7c8"
+        },
+        {
+          "id": "runtime-artifact:docs/evidence/owner-outcomes-trace-dec18/s08-olivia-standing-run-dec17-thread.png",
+          "before": null,
+          "after": "15abb380fce27986952d70f1193388bd9b0e059921f69928fc70b2b621cf2bad"
+        },
+        {
+          "id": "runtime-artifact:docs/evidence/owner-outcomes-trace-dec18/s09-maya-waste-estimate-card.png",
+          "before": null,
+          "after": "ebbdf8e39b52696c89dcf9f4e4f2fdc3dff17822ece500eef378bdd5574f9f26"
+        },
+        {
+          "id": "runtime-artifact:docs/evidence/owner-outcomes-trace-dec18/s10-olivia-call-out-plan-card.png",
+          "before": null,
+          "after": "493410fbbef41e4497e2bf7740d43ea498190c33a193fb580f20da386114e881"
+        },
+        {
+          "id": "runtime-artifact:docs/evidence/owner-outcomes-trace-dec18/s11-alex-instagram-draft-card.png",
+          "before": null,
+          "after": "341885830b0598a82840dd9692c1d363666d34029cd9d2f903239315b04a0d24"
+        },
+        {
+          "id": "runtime-artifact:docs/evidence/owner-outcomes-trace-dec18/s12-luna-owner-report-card.png",
+          "before": null,
+          "after": "98e26170c62edddb7296fa3bdcba3592e8069779b38397324a522a4777fc2f78"
+        },
+        {
+          "id": "runtime-artifact:docs/evidence/owner-outcomes-trace-dec18/s13-alex-event-leads-card.png",
+          "before": null,
+          "after": "717142cdff07616f310f8a750b3a7b5dbce031f22d62d15fae254e640eca624f"
+        },
+        {
+          "id": "runtime-artifact:docs/evidence/owner-outcomes-trace-dec18/s14-alex-customer-outreach.png",
+          "before": null,
+          "after": "aa19ff78419a53d230df52646ae851ed57ce95894bb78596155b51a99d5b5262"
+        },
+        {
+          "id": "unclassified-artifact:docs/evidence/owner-outcomes-trace-dec18/00-full-records.txt",
+          "before": null,
+          "after": "347d197d22937a82a8bbd8eb1897112f1f7c93cf63e5d40ec65d29e8a6d638e5"
+        },
+        {
+          "id": "unclassified-artifact:docs/evidence/owner-outcomes-trace-dec18/01-leo-14-day-comparison.txt",
+          "before": null,
+          "after": "b6772432960654047f4e180cdd2271dce41e158a8aaf15ccd8d75bfe0a26c8d7"
+        },
+        {
+          "id": "unclassified-artifact:docs/evidence/owner-outcomes-trace-dec18/02-leo-accept-action.txt",
+          "before": null,
+          "after": "1b6fb1b0aa0ba01cfc0c372fb599c7817ac07e77173a45c5e8d0567fad83917f"
+        },
+        {
+          "id": "unclassified-artifact:docs/evidence/owner-outcomes-trace-dec18/03-leo-fresh-session-recall.txt",
+          "before": null,
+          "after": "a170363c1c918df7b9994c34a896f5327f2de32ee39d887a027f1c17238e4a96"
+        },
+        {
+          "id": "unclassified-artifact:docs/evidence/owner-outcomes-trace-dec18/04-leo-learning-review-dec17.txt",
+          "before": null,
+          "after": "bab75434b3d0cd9b5b0f4a4cbfe8b84c677f799429e5ea68da9456d8ad4be75c"
+        },
+        {
+          "id": "unclassified-artifact:docs/evidence/owner-outcomes-trace-dec18/05-leo-learning-review-dec16.txt",
+          "before": null,
+          "after": "ec7f65ed328407d676e7a61d1d839e4933df41c8c986c12d8cb148d9a5b508d9"
+        },
+        {
+          "id": "unclassified-artifact:docs/evidence/owner-outcomes-trace-dec18/06-alex-learning-review-dec17.txt",
+          "before": null,
+          "after": "03e3e9d108bfe2618acb5fc6df299914cf2dbe7d976ab74c54735b00bd7aa185"
+        },
+        {
+          "id": "unclassified-artifact:docs/evidence/owner-outcomes-trace-dec18/07-leo-standing-9am-dec17.txt",
+          "before": null,
+          "after": "6b9ae1a2143a049e03c03de9d7594728905c82ad87cc171e8a5f9e5605aa528a"
+        },
+        {
+          "id": "unclassified-artifact:docs/evidence/owner-outcomes-trace-dec18/08-alex-standing-9am-dec17.txt",
+          "before": null,
+          "after": "5165446bba62cbfc1f5e84da6885071da71fbc0ece1855354cbca755dd470f70"
+        },
+        {
+          "id": "unclassified-artifact:docs/evidence/owner-outcomes-trace-dec18/09-olivia-standing-9am-dec17.txt",
+          "before": null,
+          "after": "1a709a63135dbb1c85260e32df9576a7acfacd134c95324b2454e4d7b3561157"
+        },
+        {
+          "id": "unclassified-artifact:docs/evidence/owner-outcomes-trace-dec18/10-maya-waste-estimate.txt",
+          "before": null,
+          "after": "bed16dd371c32f3aa885cefac25323ea5faba50c2fa76293309dae93cde682d2"
+        },
+        {
+          "id": "unclassified-artifact:docs/evidence/owner-outcomes-trace-dec18/11-olivia-call-out-plan.txt",
+          "before": null,
+          "after": "7dcec1653f58862a1ca47114cb68905fb33c5436ede019ed5eb1d271438f2a59"
+        },
+        {
+          "id": "unclassified-artifact:docs/evidence/owner-outcomes-trace-dec18/12-alex-instagram-draft.txt",
+          "before": null,
+          "after": "96ade1c9775830238a7fef16445c03a159aaedc49f980d18efd2e3aafdcdc938"
+        },
+        {
+          "id": "unclassified-artifact:docs/evidence/owner-outcomes-trace-dec18/13-luna-owner-report.txt",
+          "before": null,
+          "after": "121a1d47414fe65607e1d2ca6c63cf4b8247e91d8d85ae92996f90a7ff71c6f0"
+        },
+        {
+          "id": "unclassified-artifact:docs/evidence/owner-outcomes-trace-dec18/14-alex-event-leads.txt",
+          "before": null,
+          "after": "54081381578cd9e9a930cadcaedb0c688ceb972a5d68272867dda736fb5e623b"
+        },
+        {
+          "id": "unclassified-artifact:docs/evidence/owner-outcomes-trace-dec18/15-alex-customer-outreach.txt",
+          "before": null,
+          "after": "6113283e24f22fd45404491cfa3467ca7788e970bd2af53a7303c7f8bbd06c02"
+        }
+      ]
     }
   ]
 }

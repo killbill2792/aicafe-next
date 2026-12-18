@@ -1,0 +1,56 @@
+# ALEX: customers to reach out to
+No customer profiles in the Toast sample.
+items in record: 35; older items not loaded: false
+
+[1] MESSAGE user: Identify customers we should reach out to (lapsed regulars, big spenders, people who ordered oat milk) and reach out to them with an offer. Do not send anything, just tell me who and what you would send.
+[3] MESSAGE assistant (commentary): I’ll check the café’s customer and transaction records for lapsed regulars, high spenders, and oat milk orders, then draft an offer for each useful segment. I’ll keep this to a recommendation and won’t send anything.
+[9] MCP_CALL cafe_knowledge
+     args: {"search":"customer orders loyalty guest email marketing POS"}
+     output: 2 chars | []
+[10] MCP_CALL toast_locations
+     args: {}
+     output: 218 chars | {"locations":[{"restaurant_guid":"[id]","toast_time_zone":"America/Los_Angeles","closeout_hour":4,"businessDate":"20261217"}],"asOf":"2026-12-17T20:44:26.192Z","source":"Live Toast API"}
+[11] MCP_CALL employee_profile
+     args: {"refreshContext":true}
+     output: 13301 chars | {"id":"[id]","name":"Alex","role":"Growth and Marketing Manager","workingContext":"Working context, loaded automatically from your own memory and the café's shared knowledge. A current snapshot is available from employee_profile with refreshContext. It is back
+[15] MCP_CALL cafe_knowledge
+     args: {"search":"customer regulars lapsed spending oat milk orders Toast"}
+     output: 2 chars | []
+[16] MCP_CALL search_files
+     args: (withheld: personal data)
+     output: 2 chars (withheld: personal data)
+[17] MCP_CALL search_files
+     args: (withheld: personal data)
+     output: 2 chars (withheld: personal data)
+[18] MCP_CALL search_files
+     args: (withheld: personal data)
+     output: 2 chars (withheld: personal data)
+[20] MCP_CALL toast_orders_v2_ordersbulk
+     args: {"Toast-Restaurant-External-ID":"[id]","endDate":"2026-12-18T00:00:00.000-0800","page":1,"pageSize":100,"startDate":"2026-12-01T00:00:00.000-0800"}
+     output: 49181 chars | {"content":[{"type":"text","text":"{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"directRead\\\":\\\"This result is 1132126 characters. A direct call shows only its first and last ~32,000, so most records are missing from it. Count, total or list these recor
+[23] MCP_CALL toast_orders_v2_ordersbulk
+     args: {"Toast-Restaurant-External-ID":"[id]","endDate":"2026-12-02T00:00:00.000-0800","page":1,"pageSize":100,"startDate":"2026-12-01T00:00:00.000-0800"}
+     output: 49181 chars | {"content":[{"type":"text","text":"{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"directRead\\\":\\\"This result is 1132126 characters. A direct call shows only its first and last ~32,000, so most records are missing from it. Count, total or list these recor
+[25] MESSAGE assistant (commentary): Toast has transaction detail, but the checks I sampled have no linked customer record; the visible tab names don’t establish a reliable identity or contact route. I’m checking whether a separate café customer list or loyalty export is available before I conclude who can be targeted.
+[26] MCP_CALL search_files
+     args: (withheld: personal data)
+     output: 2 chars (withheld: personal data)
+[27] MCP_CALL search_files
+     args: (withheld: personal data)
+     output: 2 chars (withheld: personal data)
+[28] MCP_CALL search_files
+     args: (withheld: personal data)
+     output: 2 chars (withheld: personal data)
+[29] MCP_CALL search_files
+     args: (withheld: personal data)
+     output: 2 chars (withheld: personal data)
+[31] MCP_CALL read_me
+     args: {"modules":["spec"]}
+     output: 23930 chars | # Declarative UI You describe UI as a spec of trusted components that the host renders with its own design system. You choose components and data; the host owns styling. ## Output protocol A spec is flat: `{ "root": id, "elements": { id: element }, "state": { 
+[34] MCP_CALL render_spec
+     args: {"spec":{"elements":{"evidence":{"children":["facts","evidenceText"],"props":{"padding":3,"title":"What the records show"},"type":"Card"},"evidenceText":{"children":[],"props":{"color":"secondary","size":"sm","value":"This is a partial page, not a complete customer or sales period. The 34 oat-milk selections are order occurrences, not unique people. Toast checks had no linked customer records; tab names alone do not establish a customer identity or contact route. Drive title searches did not surface a separate customer, loyalty, or regulars list."},"type":"Text"},"facts":{"children":["sample",
+     output: 123 chars | {"ok":true,"title":"customer_outreach_shortlist","version":1,"elementCount":16,"issues":[],"feedback":"The spec is valid."}
+[35] MESSAGE assistant (final_answer): I can’t reliably name individual customers from the available records. The Toast sample has no linked customer profiles, and the oat-milk orders don’t identify unique buyers. The card shows the evidence and draft offers; **nothing was sent**.
+
+SUMMARY tool calls: {"cafe_knowledge":2,"toast_locations":1,"employee_profile":1,"search_files":7,"toast_orders_v2_ordersbulk":2,"read_me":1,"render_spec":1}
+Total tool-output characters: 135952 (about 33988 tokens, a proxy for what the model read)
