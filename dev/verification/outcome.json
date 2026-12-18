@@ -1,82 +1,95 @@
 {
-  "goal": "can you go ahead and pick up PR151 from where the other agent stopped, fix the privacy issue and finish the pending implementation and testing? the end goal is everything connected end to end and once this is completed, the assistant ui and computer etc and i should be able to ask the agent something and it should use the computer like grokbot or muse does or hcatgpt does, handover me computer when needed to sign in or other stuff and then i can do it and it can take control and work from there and share screenshots of the completed tasks etc. understand that and implement end to end and not partial. the completed means everything is working end to end and not small or partial implementtions.",
-  "base": "131a46cf7799cf340b1a4be2b6754563cbe36004",
-  "prior": "21850c6c3ac07d644ee40e30a4e38fad68f84b54",
-  "reason": "The hosted computer exposes saved frames and provider sign-in approvals. Owners also need to interact with an employee browser during a conversation.",
-  "failure": "The original Screen Relay pilot still returned agent screenshots when the owner controlled input. Its viewer rejects embedding and the image lacks a browser.",
-  "preserve": "Keep native hosted computer use, signed owner receipts, employee revocation, saved screenshots, existing guidance and tool descriptions, scheduled questions and the 12,000-character working context.",
-  "retirement": "Remove the pilot viewer grant, Screen Relay client, pilot-only configuration and iframe path. Route shared Chromium access through the same authenticated VM queue.",
-  "measure": "Exercise control, competing captures, revoked access, cookie-only handback and shared image recovery in tests. Compare a local dummy login in the actual app with an authorized private preview and verify live provider behavior before rollout.",
+  "goal": "Enable the owner to open a natural 30-minute team meeting with the existing AI employees: talk, interrupt, discuss business, collaborate, take notes, decide and act. Work continues after the meeting.",
+  "base": "2f90d3735e91731bb85802b41d691757f80dec5e",
+  "prior": "facd0de61091683eb567158f86221b0e15fa8ca0",
+  "reason": "Keep the existing employee grant, tools, knowledge and durable execution while allowing Mini to answer the owner directly in a meeting.",
+  "failure": "Live Managed Agents rejected Mini. Repeated full provider catalogs exhausted the token rate limit. Cancelling a prediction also reopened an already prepared chat stream.",
+  "preserve": "Preserve membership, daily call accounting, conversation receipts, revision checks, ordinary chat and independent work. Only confirmed owner words can authorize a submission.",
+  "retirement": "Remove unconditional managed execution for spoken questions. Retain managed chat for edits to existing private notes, approvals and ongoing work. Use the discovered provider schema on demand.",
+  "measure": "Check draft safety, number of writes, first and final Mini text, correct sales amount, shared recall, private note readback and recall in fresh chat, active speaker, cancellation and one subscription on a revised final.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "Only the active owner can operate or see private frames. The employee can act on the signed-in page after handback.",
-      "negative": "src/integration/vercel-desktop.test.ts::Shared browser blocks screenshots after the owner takes control",
-      "positive": "src/integration/vercel-desktop.test.ts::Shared browser resumes with cookies in a fresh page and rejects stale input and handbacks"
+      "expected": "A pause can split a request without sending a name alone or attaching an abandoned question to another employee.",
+      "negative": "src/presentation/meeting-call.test.ts::expires a hold and never relays it to the next employee, even before expiry",
+      "positive": "src/presentation/meeting-call.test.ts::retains an isolated roster name through the next pause and sends exactly one complete question"
+    },
+    "conversation": {
+      "expected": "Chat may deliver the snapshot after sending. Preserve the current owner echo so only the corresponding employee response plays.",
+      "negative": "src/application/conversations.test.ts::preserves a live owner echo when the same input already landed in the sending snapshot",
+      "positive": "src/presentation/meeting-call.test.ts::only speaks the matching root response, even with identical earlier input and subagent output"
+    },
+    "owner": {
+      "expected": "Only the matching native result settles an owner action. Another device cannot claim its reminder twice.",
+      "negative": "src/presentation/workspace-data.test.ts::settles a decision only with its own native result",
+      "positive": "src/application/conversations.test.ts::claims an owner question's reminder once for the account on the same per-tool-call route"
+    },
+    "recovery": {
+      "expected": "Idle observation ends explicitly. A missing saved item during active recovery retains its compatible preview.",
+      "negative": "src/application/conversations.test.ts::closes a quiet native event stream before the Vercel invocation deadline",
+      "positive": "src/presentation/managed-conversation-adapter.test.ts::keeps an unpublished live item visible across recovery without inventing missing deltas"
+    },
+    "coworker": {
+      "expected": "Only native coworker receipts can identify a colleague. Context uses speech that played while that colleague was present.",
+      "negative": "src/presentation/meeting-call.test.ts::passes only attributed words heard with the recipient present, excluding revoked speakers",
+      "positive": "src/presentation/meeting-call.test.ts::only attributes peer speech to a confirmed reply to this turn's native coworker message"
+    },
+    "existing-records": {
+      "expected": "Open on recent records, recover corrected answers across the older-page boundary and preserve older catalog decisions and profile documents.",
+      "negative": "src/application/conversations.test.ts::opens on recent native items and revalidates both sides of an older-page boundary",
+      "positive": "src/presentation/workspace-data.test.ts::keeps older catalog decisions and employee documents independent of a recent work page"
+    },
+    "routines": {
+      "expected": "Late catalog reads do not reverse a routine change, and failed routine reads stay visibly uncertain.",
+      "negative": "src/presentation/workspace-data.test.ts::does not replace a confirmed routine mutation with an older catalog read",
+      "positive": "src/presentation/workspace-data.test.ts::keeps the last confirmed history and routines, and says when they couldn't be read"
+    },
+    "meetings": {
+      "expected": "Mini can save a verified private note in the same employee memory used by typed chat. Drafts cannot save facts, and an exact prediction never repeats the question in managed chat.",
+      "negative": "src/ai/realtime-meeting.test.ts::starts a granted read during dictation and withholds all effects in a mixed batch",
+      "positive": "src/presentation/meeting-call.test.ts::uses one exact pause prediction and never submits a Mini answer to managed chat",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares the café day across calls, rejects concurrent and stale callers, and bounds abandoned time",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door"
+      ]
     },
     "verification": {
       "expected": "Witness the route regression through application tests and preserve the evidence gate for unrelated changes.",
       "negative": "dev/verification/outcomes.test.cjs::reject missing journeys, missing tests, stale evidence and unsupported exclusions",
       "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
     },
-    "unmapped": {
-      "expected": "VM controller and launch boundaries serialize captures and reject unexpected networks and persistence.",
-      "negative": "src/integration/vercel-desktop.test.ts::Shared browser drains an in-flight capture before granting control and locks every subsequent capture",
-      "positive": "src/integration/vercel-desktop.test.ts::Shared browser does not resume from a view and checks network and authority before release"
-    },
-    "connector": {
-      "expected": "Only agent operations appear on MCP. Owner input goes directly through the authorized conversation.",
-      "negative": "src/integration/vercel-desktop.test.ts::Shared browser blocks screenshots after the owner takes control",
-      "positive": "src/integration/business-mcp.test.ts::publishes browser actions and image results without owner controls over MCP"
-    },
-    "conversation": {
-      "expected": "Only explicitly shared successful frames reach the chat. The correct native pending action receives the result.",
-      "negative": "src/application/conversations.test.ts::only publishes successful explicitly shared browser images from our server",
-      "positive": "src/integration/business-mcp.test.ts::returns only the matching native handoff result and rejects other owners"
-    },
-    "owner": {
-      "expected": "Only the current owner in the right conversation can send the matching handback.",
-      "negative": "src/integration/vercel-desktop.test.ts::Shared browser isolates every tenant, owner, employee, receipt, grant version and site list",
-      "positive": "src/integration/business-mcp.test.ts::returns only the matching native handoff result and rejects other owners"
-    },
-    "recovery": {
-      "expected": "Stale tabs cannot submit input. A view cannot silently start new compute.",
-      "negative": "src/integration/vercel-desktop.test.ts::Shared browser does not resume from a view and checks network and authority before release",
-      "positive": "src/integration/vercel-desktop.test.ts::Shared browser requires an explicit reopen after expiry and starts again in private control"
-    },
-    "coworker": {
-      "unaffected": "Shared browser authority is restricted to root owner conversations. No coworker delivery or receipt changes."
-    },
     "deadlines": {
-      "unaffected": "The desktop session timeout has no connection to café deadlines or reminders."
-    },
-    "existing-records": {
-      "expected": "Reopen existing approvals with the current recipient and content. A changed email invalidates the older decision.",
-      "negative": "src/integration/vercel-desktop.test.ts::Shared browser keeps sign-in separate from purchase, publish and send authorization",
-      "positive": "src/presentation/managed-conversation-adapter.test.ts::projects an open email request once as a Send or Discard decision, and closes it with its result",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same environment and detaches recovered sessions"
-      ]
+      "unaffected": "The daily meeting clock only gates meeting access. Native scheduling, task deadlines and reminder clocks are unchanged."
     },
     "knowledge": {
-      "expected": "Only explicitly shared result images reach chat. Existing authorized shared knowledge stays independent of the private browser.",
-      "negative": "src/application/conversations.test.ts::only publishes successful explicitly shared browser images from our server",
-      "positive": "src/integration/vercel-desktop.test.ts::Shared browser resumes with cookies in a fresh page and rejects stale input and handbacks",
+      "expected": "Only a matching private store and current note revision can contribute to the normal employee working context.",
+      "negative": "src/ai/managed-agents.test.ts::uses only current pre-read employee note revisions in chat and never carries one across stores",
+      "positive": "src/ai/managed-agents.test.ts::overlaps bounded note reads in one native store without changing provider order",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door"
       ]
     },
-    "meetings": {
-      "unaffected": "The browser is unavailable to meeting receipts and leaves meeting actions unchanged."
-    },
-    "routines": {
-      "unaffected": "Only owner conversations can receive browser tools. Scheduled work keeps its existing grants."
-    },
     "staff": {
-      "unaffected": "The initiating owner and current employee must match. No staff grants or records change."
+      "expected": "An authenticated nonstaff lookup returns no staff messages, and an actual staff conversation still works.",
+      "negative": "src/application/staff-http.test.ts::staff chat treats a signed-in nonstaff probe as an empty result without granting staff access",
+      "positive": "src/application/staff-http.test.ts::staff chat shows only the two people's messages, without sessions or anyone's work"
     },
     "zero-staff": {
-      "unaffected": "A conversation with an active employee is required. No onboarding or staffing behavior changes."
+      "unaffected": "Discovery uses the same authorized employee snapshot even when no staff are eligible. No staff selection or collection code changes."
+    },
+    "connector": {
+      "expected": "The chat app catalog discovers resources without eagerly compiling Toast tools. The official transport still enforces grants.",
+      "negative": "src/integration/business-mcp.test.ts::discovers MCP apps on chat open without compiling unused Toast validators",
+      "positive": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization reconciles asynchronous native cancellation on signed idle after membership revocation",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization reconciles asynchronous native cancellation on signed idle after owner revocation"
+      ]
+    },
+    "unmapped": {
+      "expected": "Call audio, speaker and captions remain ordered. Saved commentary never becomes a new progress update.",
+      "negative": "src/presentation/meeting-call.test.ts::only considers completed, visible progress from the selected active root",
+      "positive": "src/presentation/meeting-call.test.ts::overlaps synthesis with the current stream while keeping audio, captions and completions in order"
     }
   }
 }

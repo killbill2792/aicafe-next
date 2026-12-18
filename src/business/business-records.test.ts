@@ -13,7 +13,7 @@ import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { BusinessRecords } from "./business-records";
-import { serveBusinessMcp } from "../integration/business-mcp";
+import { serveBusinessMcp, withMeetingTools } from "../integration/business-mcp";
 import { ComposioInstagram, instagramTools } from "../integration/composio-instagram";
 import { Membership, WorkforceStore } from "./workforce-store";
 
@@ -212,6 +212,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     `);
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261221000000_workspace_activity.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261222000000_idle_reading.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261223000000_meeting_time.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -293,6 +294,40 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await expect(workforce.workspaceActivity({ businessId: otherBusiness, userId: owner.userId })).rejects.toMatchObject({ status: 403 });
   });
 
+  it("shares the café day across calls, rejects concurrent and stale callers, and bounds abandoned time", async () => {
+    const clock = (op: Parameters<WorkforceStore["meetingClock"]>[2], id?: string, principal = owner) =>
+      store.withConnection(c => store.transaction(c, () => store.meetingClock(c, principal, op, id)));
+    const ids = [randomUUID(), randomUUID()];
+    const starts = await Promise.all(ids.map(id => clock("join", id)));
+    expect(starts.filter(s => s.lease_ms > 0)).toHaveLength(1);
+    const call = ids[starts.findIndex(s => s.lease_ms > 0)];
+    expect((await clock("renew", call, { ...owner, userId: otherOwner })).lease_ms).toBe(0);
+    expect((await clock("leave", call, { ...owner, userId: otherOwner })).busy).toBe(true);
+    expect((await clock("check", call, { ...owner, businessId: otherBusiness })).lease_ms).toBe(0);
+    expect((await clock("renew", call)).lease_ms).toBeGreaterThan(0);
+    const advance = (values: string) => admin.query("update aicafe_workforce.meeting_time set " + values + " where business_id=$1", [businessId]);
+    await advance("started_at=clock_timestamp()-interval '5 minutes'");
+    const end = await clock("leave", call);
+    expect(end.remaining_ms).toBeGreaterThan(1_498_000);
+    expect(end.remaining_ms).toBeLessThanOrEqual(1_500_000);
+    expect(end.busy).toBe(false);
+    const next = randomUUID();
+    expect((await clock("join", next)).remaining_ms).toBe(end.remaining_ms);
+    expect((await clock("renew", call)).lease_ms).toBe(0);
+    expect((await clock("leave", call)).busy).toBe(true);
+    await advance("started_at=started_at-interval '1 minute'");
+    await advance("valid_until=started_at+interval '30 seconds'");
+    expect((await clock("renew", next)).lease_ms).toBe(0);
+    expect((await clock("usage")).remaining_ms).toBe(end.remaining_ms - 30_000);
+    await advance("used=interval '29 minutes 59 seconds'");
+    const last = await clock("join", randomUUID());
+    expect(last.lease_ms).toBeLessThanOrEqual(1000);
+    await advance("started_at=started_at-interval '2 seconds', valid_until=valid_until-interval '2 seconds'");
+    expect(await clock("join", randomUUID())).toEqual({ busy: false, lease_ms: 0, remaining_ms: 0 });
+    await advance("local_day=local_day-1");
+    expect((await clock("usage")).remaining_ms).toBe(1_800_000);
+  });
+
   it("gives each employee its own native memory and history in every session kind, without the private_notes side door", async () => {
     const principal = { businessId, userId: "ca350000-0000-4000-8000-000000000001" };
     const foreign = { businessId: otherBusiness, userId: "ca350000-0000-4000-8000-000000000002" };
@@ -309,6 +344,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     let routineStatus = "active", routineDeleted = false, standingCreated = 0;
     const finishedRuns = new Set<string>(), deliveredTo = new Map<string, string>(), inputs = new Map<string, unknown>();
     const standing = new Map<string, { id: string; status: string; target: { type: string; session_id: string; instructions: string }; metadata: Record<string,string>; type: string; expression: string; timezone: string; name: string }>();
+    const noteReads: string[] = [];
+    const privateNotes = new Map<string, { id: string; path: string; content: string; revision: number; updated_at: number }>();
+    let noteReadProbe: (() => Promise<void>) | undefined;
+    let changed = false;
     const sessions: Array<{ id: string; status: string; metadata: Record<string, string>; environment: Record<string, unknown>;
       agent: { id: string; instructions: string; model: string; multi_agent: { enabled: boolean }; tools: Array<{ type: string; store_id?: string; instructions?: string }> } }> = [];
     const client = fixtureOpenAI({ apiKey: "fixture-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
@@ -316,7 +355,23 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         const path = new URL(String(request)).pathname;
         const method = init?.method ?? "GET";
         const body = init?.body ? JSON.parse(String(init.body)) : {};
-        if (method === "GET" && /^\/v1\/agents\/memory_stores\/[^/]+\/notes$/.test(path)) return Response.json({ data: [], has_more: false });
+        const notebook = /^\/v1\/agents\/memory_stores\/([^/]+)\/notes(?:\/([^/]+))?$/.exec(path);
+        if (notebook) {
+          const storeId = notebook[1];
+          const prior = privateNotes.get(storeId);
+          if (method === "POST") {
+            const note = { ...body, id: randomUUID(), revision: 1, updated_at: 1796518800 };
+            privateNotes.set(storeId, note);
+            return Response.json(note);
+          }
+          if (notebook[2]) {
+            await noteReadProbe?.();
+            if (prior?.id !== notebook[2]) throw Error("Wrong employee notebook");
+            return Response.json(changed ? { ...prior, revision: 2 } : prior);
+          }
+          noteReads.push(storeId);
+          return Response.json({ data: prior ? [prior] : [], has_more: false });
+        }
         const resource = /^\/v1\/agents\/(memory_stores|history_stores)(?:\/([^/]+))?$/.exec(path);
         if (resource) {
           if (method === "POST" && !resource[2]) {
@@ -450,6 +505,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // Each employee owns one memory store; colleagues share through cafe_knowledge.
     expect(memory(0)).not.toBe(memory(1));
     expect(memory(0)).not.toBe(memory(2));
+    noteReads.length = 0;
+    const preparation = new AbortController();
+    await workforce.prepareConversation(principal, ids[0], preparation.signal);
+    await expect(workforce.prepareConversation(foreign, ids[0], preparation.signal)).rejects.toThrow();
+    preparation.abort();
+    expect(noteReads).toEqual([memory(0)]);
+    expect(sessions).toHaveLength(3);
     expect(history(0)).not.toBe(history(1));
     expect(history(0)).not.toBe(history(2));
     const start = (i: number, n: number) => workforce.createConversation(i === 2 ? foreign : principal, ids[i], "Synthetic owner question", "Private", false, "ca352000-0000-4000-8000-" + String(n).padStart(12,"0"));
@@ -513,6 +575,54 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const token = ids[0] + "." + createHmac("sha256", secret).update(ids[0]).digest("base64url");
     const tools = await workforce.tools(token);
     expect(tools).not.toBeNull();
+    // An ephemeral Realtime connection has the same granted knowledge
+    // operations and personal memory scope. End fences even an admitted tool.
+    const call = randomUUID(), note = randomUUID(), signal = new AbortController().signal;
+    const clock = (op: "join" | "leave") => workforce.withOwnerRead(principal, c => store.meetingClock(c, principal, op, call));
+    expect((await clock("join")).lease_ms).toBeGreaterThan(0);
+    const meetingReader = await workforce.meetingEmployee(principal, ids[0], call, "menu board", signal);
+    expect(noteReads.at(-1)).toBe(memory(0));
+    await expect(workforce.meetingEmployee(foreign, ids[0], call, "menu board", signal)).rejects.toThrow();
+    const args = { id: note, subject: "Menu board", topic: "Storage", lesson: "Copper cabinet",
+      source: "Owner", effectiveFrom: "2026-01-01T00:00:00Z" };
+    await withMeetingTools(meetingReader.tools, async (catalog, invoke) => {
+      expect(catalog.some(t => t.name === "message_coworker")).toBe(false);
+      await invoke("remember_cafe_knowledge", args, signal);
+      await invoke("remember_cafe_knowledge", args, signal);
+    });
+    expect(await tools!.knowledge!.discover({ subject: args.subject })).toMatchObject([{ id: note, lesson: args.lesson }]);
+    const preference = "My preferred sample label is Cinnamon-47.";
+    changed = true;
+    await expect(meetingReader.remember!(preference)).rejects.toThrow();
+    changed = false;
+    privateNotes.clear();
+    // Another connection must be free to renew or end while the provider reads.
+    const checkUnlocked = async () => {
+      await expect(admin.query("select 1 from aicafe_workforce.meeting_time where business_id=$1 for update nowait",
+        [businessId])).resolves.toMatchObject({ rowCount: 1 });
+    };
+    noteReadProbe = checkUnlocked;
+    await expect(meetingReader.remember!(preference)).resolves.toMatchObject({ revision: 1 });
+    noteReadProbe = undefined;
+    expect([...privateNotes.keys()]).toEqual([memory(0)]);
+    const otherReader = await workforce.meetingEmployee(principal, ids[1], call, "menu board", signal);
+    expect(noteReads.at(-1)).toBe(memory(1));
+    expect(otherReader.instructions).toContain("Copper cabinet");
+    expect(otherReader.instructions).not.toContain(preference);
+    const inFlight = await workforce.meetingEmployee(principal, ids[0], call, "remember the label", signal);
+    noteReadProbe = async () => {
+      await checkUnlocked();
+      await clock("leave");
+    };
+    await expect(inFlight.remember!(preference)).rejects.toMatchObject({ status: 410 });
+    noteReadProbe = undefined;
+    await expect(meetingReader.remember!("late")).rejects.toMatchObject({ status: 410 });
+    expect((await workforce.nativeLessons(principal, ids[0]))).toMatchObject([{ lesson: preference, scope: "private" }]);
+    await expect(meetingReader.deliver(() => "late")).rejects.toMatchObject({ status: 410 });
+    await expect(meetingReader.tools.knowledge!.revise(note, 1)).rejects.toMatchObject({ status: 410 });
+    expect(await tools!.knowledge!.discover({ subject: args.subject })).toMatchObject([{ id: note, revision: 1 }]);
+    await tools!.knowledge!.revise(note, 1);
+    await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2",[businessId,note]);
     const listing = await serveBusinessMcp(new Request("https://fixture.test/mcp", {
       method: "POST", headers: {"Content-Type":"application/json", Accept:"application/json, text/event-stream"},
       body: JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/list",params:{}}),
@@ -610,6 +720,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await workforce.createConversation(principal, ids[0], "Synthetic business correction", "Shared", false, sharedRequest);
     expect(sessions[beforeShared].metadata.aicafe_learning_scope).toBe("employee");
     expect(memory(beforeShared)).toBe(priorMemory);
+    expect(sessions[beforeShared].agent.instructions).toContain(preference);
     expect(history(beforeShared)).toBe(history(6));
     await workforce.createConversation(principal, ids[0], "Synthetic business correction", "Shared", false, sharedRequest);
     expect(sessions).toHaveLength(beforeShared + 1);
@@ -1457,6 +1568,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query("update aicafe_workforce.employees set state = 'paused', name = 'New name' where id = $1", [luna.id]);
     await workforce.initializeStarterWorkforce(principal);
     expect(provision).toHaveBeenCalledTimes(6);
+    // Voice slots use the original roster, including removed and renamed employees.
+    expect(await store.withConnection(c => store.allEmployeeIds(principal, c))).toEqual(active.map(e => e.id));
     expect(await store.employee(principal, alex.id)).toMatchObject({ state: "removed" });
     expect(await store.employee(principal, luna.id)).toMatchObject({ state: "paused", name: "New name" });
     const customId = "12345678-1234-4234-8234-123456789abe";

@@ -284,7 +284,7 @@ export class WorkforceStore {
 
   async allEmployeeIds(owner: Owner, connection: WorkforceConnection) {
     const { rows } = await connection.query<{ id: string }>(
-      "select id from aicafe_workforce.employees where business_id = $1 and authorized_by = $2",
+      "select id from aicafe_workforce.employees where business_id = $1 and authorized_by = $2 order by created_at, id",
       [owner.businessId, owner.userId],
     );
     return rows.map(({ id }) => id);
@@ -1279,6 +1279,14 @@ export class WorkforceStore {
       "select author, body, reply_to, employee_session_id from aicafe_workforce.staff_messages where business_id=$1 and staff_user_id=$2 and id=$3",
       [businessId, staffUserId, message.id])).rows[0];
     return saved?.author === message.author && saved.body === message.body && saved.reply_to === (message.reply_to ?? null) && saved.employee_session_id === message.employee_session_id;
+  }
+
+  async meetingClock(connection: WorkforceConnection, owner: Owner,
+    operation: "usage" | "join" | "renew" | "leave" | "check", callId?: string) {
+    const result = await connection.query<{ remaining_ms: number; lease_ms: number; busy: boolean }>(
+      "select * from aicafe_workforce.meeting_clock($1,$2,$3,$4)",
+      [owner.businessId, owner.userId, operation, callId]);
+    return result.rows[0];
   }
 
   /** The café's own name, time zone and currency (supabase/migrations/20261217000000_cafe_profile.sql). */

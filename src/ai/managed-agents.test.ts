@@ -606,3 +606,27 @@ it("overlaps bounded note reads in one native store without changing provider or
   expect((await agents.nativeNotes("store")).map(note => note.id)).toEqual(ids);
   expect(peak).toBe(4);
 });
+
+it("uses only current pre-read employee note revisions in chat and never carries one across stores", async () => {
+  const reads: string[] = [];
+  let revision = 1;
+  const client = new OpenAI({ apiKey: "fixture", maxRetries: 0, fetch: async (url, init) => {
+    expect(init?.method).toBe("GET");
+    const path = new URL(String(url)).pathname.split("/");
+    const id = path.at(-1);
+    const items = [{ id: "same", path: "a", revision: 1 }, { id: "changed", path: "b", revision }];
+    if (id === "notes") return Response.json({ data: items, has_more: false, object: "list" });
+    const store = path.at(-3)!;
+    reads.push(store + "/" + id);
+    return Response.json({ ...items.find(item => item.id === id), content: store + revision });
+  } });
+  const agents = new ManagedAgents(client, "m", "https://fixture.test/mcp");
+  await agents.prepareNativeNotes("a", new AbortController().signal);
+  expect(reads).toEqual(["a/same", "a/changed"]);
+  revision++;
+  expect((await agents.nativeNotes("b")).map(n => n.content)).toEqual(["b2", "b2"]);
+  expect((await agents.nativeNotes("a")).map(n => n.content)).toEqual(["a1", "a2"]);
+  expect(reads).toEqual(["a/same", "a/changed", "b/same", "b/changed", "a/changed"]);
+  await agents.nativeNotes("a");
+  expect(reads.slice(-2)).toEqual(["a/same", "a/changed"]);
+});

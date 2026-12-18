@@ -2,6 +2,13 @@ import { z } from "zod";
 import { v5 as uuidv5 } from "uuid";
 import type { AgentSessionItem, ComputerApprovalRequest, ComputerApprovalResponse } from "../ai/managed-agents";
 
+export function readQuote(text: string): { quote?: string; text: string } {
+  const lines = text.split("\n");
+  const end = lines.findIndex((line) => !line.startsWith(">"));
+  if (end <= 0 || lines[end] !== "") return { text };
+  return { quote: lines.slice(0, end).map((line) => line.replace(/^> ?/, "")).join("\n"), text: lines.slice(end + 1).join("\n") };
+}
+
 export type MessagePart =
   | { type: "input_text" | "output_text"; text: string }
   | { type: "input_image"; image_url: string };

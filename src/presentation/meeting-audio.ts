@@ -1,0 +1,164 @@
+import { workspaceEndpoints } from "../application/workspace-contract";
+import type { AuthorizedFetch } from "./workspace-data";
+
+export function meetingTransport(fetchAuthorized: AuthorizedFetch, revoked: (message: string) => void, call?: () => string | undefined) {
+  return async (body: { operation: string } & Record<string, unknown>, signal: AbortSignal, trace?: string) => {
+    signal.throwIfAborted();
+    const response = await fetchAuthorized(workspaceEndpoints.meeting, {
+      method: "POST", body: JSON.stringify({ ...body, call: call?.() }), keepalive: body.operation === "leave", headers: { "Content-Type": "application/json", ...(trace && { "X-AICafe-Turn": trace }) }, signal,
+    });
+    signal.throwIfAborted();
+    if (response.status === 401 || response.status === 403) revoked("Meeting access changed.");
+    if (response.status === 410 || (!response.ok && ["join", "renew"].includes(body.operation))) {
+      const reason = await response.json().catch(() => null);
+      revoked(reason?.error ?? "Meeting unavailable.");
+    }
+    if (!response.ok) throw new Error("Meeting service unavailable.");
+    return response;
+  };
+}
+
+type Transport = ReturnType<typeof meetingTransport>;
+
+// Use natural clause boundaries for long utterances. A space and the
+// following word must both have arrived. Never split a formatted number.
+export function* speechPhrases(text: string) {
+  for (const { segment } of new Intl.Segmenter(undefined, { granularity: "sentence" }).segment(text)) {
+    let start = 0;
+    for (const boundary of segment.matchAll(/[,;:，；：—]\s+(?=\S)/gu)) {
+      const end = boundary.index + boundary[0].length;
+      // Leave short introductory words attached to their sentence.
+      if (end - start < 32) continue;
+      yield segment.slice(start, end);
+      start = end;
+    }
+    yield segment.slice(start);
+  }
+}
+
+function* pieces(text: string) {
+  for (const segment of speechPhrases(text)) {
+    // NIM accepts up to 2,000 normalized characters, including unbroken text.
+    const points = Array.from(segment);
+    for (let i = 0; i < points.length; i += 2000) {
+      const piece = points.slice(i, i + 2000).join("").trim();
+      if (piece) yield piece;
+    }
+  }
+}
+
+export class MeetingAudio {
+  private playing = new Set<AudioBufferSourceNode>();
+  private next = 0;
+  constructor(readonly context: AudioContext, private post: Transport) {}
+
+  // Streaming PCM carries no word timestamps. Reveal each original phrase
+  // when its first buffer reaches the audio clock, never on text arrival.
+  private cues: { at: number; show: () => void }[] = [];
+  private timer?: number;
+  private flush = () => {
+    window.clearTimeout(this.timer);
+    while (this.cues.length && this.cues[0].at <= this.context.currentTime) this.cues.shift()!.show();
+    const next = this.cues[0];
+    if (next) this.timer = window.setTimeout(this.flush, Math.max(5, (next.at - this.context.currentTime) * 1000));
+  };
+
+  async speak(employee: string, original: string, signal: AbortSignal, cue: (text?: string, token?: object) => void,
+    heard: (text: string, token: object) => void, timing?: { trace: string; mark: (phase: string) => void }) {
+    // One phrase of lookahead overlaps the network with streamed playback.
+    // Keep the reader ordered even when a shorter second request wins.
+    const phrases = pieces(original);
+    const fetchNext = () => {
+      const piece = phrases.next().value;
+      if (!piece) return;
+      timing?.mark("synthesis");
+      const response = this.post({ operation: "speak", employee, text: piece }, signal, timing?.trace);
+      // Cancellation or failure can precede the current reader reaching EOF.
+      void response.catch(() => {});
+      return { piece, response };
+    };
+    let pending = fetchNext();
+    while (pending) {
+      const { piece } = pending;
+      const response = await pending.response;
+      signal.throwIfAborted();
+      if (!response.body) throw new Error("Missing audio.");
+      const reader = response.body.getReader();
+      pending = fetchNext();
+      let carry: number | undefined;
+      let first = true;
+      const token = {};
+      let tail: AudioBufferSourceNode | undefined;
+      for (;;) {
+        const { done, value } = await reader.read();
+        signal.throwIfAborted();
+        if (done) break;
+        let bytes = value;
+        if (carry !== undefined) {
+          bytes = new Uint8Array(value.length + 1);
+          bytes[0] = carry;
+          bytes.set(value, 1);
+        }
+        carry = bytes.length % 2 ? bytes.at(-1) : undefined;
+        const length = Math.floor(bytes.length / 2);
+        if (!length) continue;
+        if (first) timing?.mark("audio.bytes");
+        const samples = new DataView(bytes.buffer, bytes.byteOffset);
+        const buffer = this.context.createBuffer(1, length, 22050);
+        const channel = buffer.getChannelData(0);
+        for (let n = 0; n < length; n++) channel[n] = samples.getInt16(n * 2, true) / 32768;
+        const source = tail = this.context.createBufferSource();
+        source.buffer = buffer;
+        source.connect(this.context.destination);
+        this.playing.add(source);
+        source.onended = () => {
+          if (!this.playing.delete(source) || signal.aborted) return;
+          this.flush();
+          if (!this.playing.size) cue();
+        };
+        const at = Math.max(this.context.currentTime, this.next);
+        source.start(at);
+        if (first) {
+          this.cues.push({ at, show: () => { if (!signal.aborted) cue(piece, token); } });
+          this.flush();
+          first = false;
+        }
+        this.next = at + buffer.duration;
+      }
+      if (carry !== undefined) throw new Error("Incomplete audio sample.");
+      if (!tail) throw new Error("Empty audio.");
+      // A caption starts at onset. Only a fully played phrase can be
+      // quoted to another employee, even when several buffers are queued.
+      const finish = () => { if (!signal.aborted) heard(piece, token); };
+      if (!this.playing.has(tail)) finish();
+      else tail.addEventListener("ended", finish, { once: true });
+    }
+  }
+
+  async drain(signal: AbortSignal) {
+    signal.throwIfAborted();
+    const last = Array.from(this.playing).at(-1);
+    if (last) await new Promise<void>(resolve => {
+      const done = () => {
+        last.removeEventListener("ended", done);
+        signal.removeEventListener("abort", done);
+        resolve();
+      };
+      last.addEventListener("ended", done);
+      signal.addEventListener("abort", done);
+    });
+  }
+
+  stop() {
+    window.clearTimeout(this.timer);
+    this.cues = [];
+    for (const sound of this.playing) sound.stop();
+    this.playing.clear();
+    this.next = 0;
+  }
+
+  close() {
+    this.stop();
+    void this.context.close();
+  }
+}

@@ -430,6 +430,21 @@
       "path": "src/integration/vercel-desktop.test.ts",
       "role": "test",
       "reason": "Vitest fixtures for the shared browser and its native provider; not imported by product runtime."
+    },
+    {
+      "path": "dev/verification/meeting-stop.mp3",
+      "role": "test",
+      "reason": "Synthetic FFmpeg flite utterance used exclusively as microphone input by the owner Playwright journey."
+    },
+    {
+      "path": "src/application/meeting.test.ts",
+      "role": "test",
+      "reason": "Vitest-only meeting transport and identity verification using synthetic data."
+    },
+    {
+      "path": "src/presentation/meeting-call.test.ts",
+      "role": "test",
+      "reason": "Vitest-only meeting transport and identity verification using synthetic data."
     }
   ]
 }

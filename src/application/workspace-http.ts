@@ -1,3 +1,4 @@
+import { meetingAvailable } from "./meeting";
 import { authorized, failure, json } from "./http";
 import { AccessError } from "./workforce";
 
@@ -11,7 +12,7 @@ export async function workspaceRequest(request: Request) {
       request.headers.has("X-AICafe-Opening") ? workforce.withOwnerRead(owner,
         connection => workforce.store.recordedQuestions(owner, connection)) : undefined,
     ]);
-    return json({ business: profile, recordedQuestions });
+    return json({ business: profile, recordedQuestions, ...(meetingAvailable() && { meeting: true }) });
   } catch (error) {
     return failure(error);
   }

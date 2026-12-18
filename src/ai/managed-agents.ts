@@ -1,4 +1,5 @@
 import OpenAI, { toFile } from "openai";
+import type { MemoryNote, MemoryNoteMetadata, NoteCreateParams } from "openai/resources/beta/agents/memory-stores/notes";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type {
@@ -90,6 +91,12 @@ export class ManagedAgents {
     private readonly sessionOptions: NativeSessionOptions = {},
   ) {
     this.api = client.beta.agents;
+  }
+
+  /** Advertise the configured durable functions for a handoff. Only the
+   * managed conversation may execute them or accept an owner's approval. */
+  conversationFunctions() {
+    return this.sessionOptions.sessionFunctions?.({ kind: "conversation" }) ?? [];
   }
 
   private tools(): PersistedAgentToolParam[] {
@@ -361,19 +368,55 @@ export class ManagedAgents {
     ]);
   }
 
-  readNativeNote(storeId: string, noteId: string) {
-    return this.api.memoryStores.notes.retrieve(noteId, { store_id: storeId });
+  createNativeNote(storeId: string, note: NoteCreateParams, signal: AbortSignal) {
+    return this.api.memoryStores.notes.create(storeId, note, { signal, maxRetries: 0 });
   }
 
-  async nativeNotes(storeId: string) {
-    // The native list contains metadata only. Bound independent detail reads
-    // and keep the provider order for the working-context size limit.
+  readNativeNote(storeId: string, noteId: string, signal?: AbortSignal) {
+    return this.api.memoryStores.notes.retrieve(noteId, { store_id: storeId }, { signal });
+  }
+
+  // One short-lived read per store, never an authority. Other instances simply
+  // miss. A real session always lists current metadata and rechecks each revision.
+  private readonly preparing = new Map<string, Map<string, MemoryNote>>();
+
+  async prepareNativeNotes(storeId: string, signal: AbortSignal) {
+    if (signal.aborted || this.preparing.has(storeId)) return;
+    const controller = new AbortController();
+    const read = new Map<string, MemoryNote>();
+    this.preparing.set(storeId, read);
+    const forget = () => {
+      if (this.preparing.get(storeId) === read) this.preparing.delete(storeId);
+      clearTimeout(expiry);
+      controller.abort();
+    };
+    const expiry = setTimeout(forget, 15_000);
+    expiry.unref?.();
+    signal.addEventListener("abort", forget, { once: true });
+    try { await this.readNotes(storeId, controller.signal); } catch { forget(); }
+    finally { signal.removeEventListener("abort", forget); }
+  }
+
+  nativeNotes(storeId: string) {
+    return this.readNotes(storeId);
+  }
+
+  private async readNotes(storeId: string, speculative?: AbortSignal) {
+    const warm = this.preparing.get(storeId);
+    if (warm && !speculative) this.preparing.delete(storeId);
     const notes = [];
-    const ids: string[] = [];
-    const readBatch = () => Promise.all(ids.splice(0).map(id => this.readNativeNote(storeId, id)));
-    for await (const item of this.api.memoryStores.notes.list(storeId)) {
-      ids.push(item.id);
-      if (ids.length === 4) notes.push(...await readBatch());
+    const batch: MemoryNoteMetadata[] = [];
+    const readBatch = () => Promise.all(batch.splice(0).map(async item => {
+      const prior = warm?.get(item.id);
+      if (prior && prior.id === item.id && Number.isInteger(item.revision) &&
+          prior.revision === item.revision && prior.path === item.path) return prior;
+      const note = await this.readNativeNote(storeId, item.id, speculative);
+      if (speculative && !speculative.aborted && warm === this.preparing.get(storeId)) warm?.set(item.id, note);
+      return note;
+    }));
+    for await (const item of this.api.memoryStores.notes.list(storeId, { signal: speculative })) {
+      batch.push(item);
+      if (batch.length === 4) notes.push(...await readBatch());
     }
     notes.push(...await readBatch());
     return notes;

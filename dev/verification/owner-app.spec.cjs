@@ -2905,6 +2905,361 @@ test("reopens a long supplier history on its recent page and loads older evidenc
   }
 });
 
+test("team meeting uses ordinary employee chats and stops interrupted speech", async ({ page }, testInfo) => {
+  test.setTimeout(150_000);
+  // Real Silero and Web Audio. Play a local synthetic "Stop" (FFmpeg
+  // flite voice slt) into the mic. No fake speech_started/stopped events.
+  await page.addInitScript(sample => {
+    // WebKit can collect the mediaDevices wrapper between page load and Join.
+    // Retain the wrapper with our synthetic microphone for the whole journey.
+    Object.defineProperty(navigator, "mediaDevices", { value: navigator.mediaDevices });
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", { value: async () => {
+      const context = new AudioContext();
+      const destination = context.createMediaStreamDestination();
+      const clip = await context.decodeAudioData(Uint8Array.from(atob(sample), c => c.charCodeAt(0)).buffer);
+      window.speak = () => {
+        const source = context.createBufferSource();
+        source.buffer = clip;
+        source.connect(destination);
+        source.start();
+      };
+      window.meetingTrack = destination.stream.getAudioTracks()[0];
+      return destination.stream;
+    } });
+    const stop = AudioBufferSourceNode.prototype.stop;
+    window.stops = 0;
+    AudioBufferSourceNode.prototype.stop = function(...args) { window.stops++; return stop.apply(this, args); };
+  }, fs.readFileSync(path.join(__dirname, "meeting-stop.mp3")).toString("base64"));
+  let commits = 0, references = 0;
+  const choices = [], preparations = [];
+  let team, socket, frames = 0, created = 0, steered = 0, target = 0;
+  const spoken = [], submissions = [];
+  const clocks = [], closed = [];
+  let shortCall = false;
+  await page.route("**/api/workforce", async route => {
+    const response = await route.fetch();
+    team = (await response.json()).employees.filter(e => e.state === "active");
+    await route.fulfill({ response });
+  });
+  await page.route("**/api/workspace/meeting", async route => {
+    const input = route.request().postDataJSON();
+    if (["usage", "join", "renew", "leave"].includes(input.operation)) {
+      const response = await route.fetch();
+      const time = await response.json();
+      clocks.push({ ...time, operation: input.operation });
+      if (shortCall && input.operation === "join") {
+        time.remaining_ms = time.lease_ms = 3000;
+      }
+      return route.fulfill({ response, json: time });
+    }
+    expect(input.call).toBe(clocks.filter(c => c.operation === "join").at(-1).call);
+    if (input.operation === "listen") return route.fulfill({ json: { value: "test", participants: team } });
+    if (input.operation === "turn") {
+      const events = input.text === "Any spare boards?" ? [
+        { type: "speech", id: "meeting", text: "In the copper cabinet.", complete: true },
+        { type: "done" },
+      ] : [{ type: "managed" }];
+      return route.fulfill({ contentType: "text/event-stream", body: events.map(e => "data: " + JSON.stringify(e) + "\n\n").join("") });
+    }
+    if (input.operation === "prepare") {
+      expect(input).toEqual({ operation: "prepare", employee: team[target].id, call: input.call });
+      preparations.push(input.employee);
+      return route.continue();
+    }
+    if (input.operation === "floor") {
+      choices.push(input.text);
+      const floor = input.text === "No reply needed" ? "quiet" : input.text === "Unclear name" ? "clarify" : input.text === "About" ? "hold" : team[target].id;
+      const prior = input.contributions.filter(c => c.speaker !== floor);
+      if (input.contributions.length > 1) references++;
+      if (target === 1) expect(JSON.stringify(prior)).not.toContain("cold brew");
+      return route.fulfill({ json: { floor, participants: team, reference: prior.at(-1)?.speaker ?? null } });
+    }
+    spoken.push(input);
+    // These fixtures must still be playing after screenshots and button
+    // taps, so both barge-in and confirmed End stop a live buffer.
+    const interruptible = input.text.includes("cold brew") || input.text.includes("nothing else to add today");
+    const seconds = target === 0 && interruptible ? 12 : 3;
+    return route.fulfill({ body: Buffer.alloc(44100 * seconds), contentType: "application/octet-stream" });
+  });
+  await page.routeWebSocket("wss://api.dotwave.ai/**", ws => {
+    socket = ws;
+    ws.onClose(() => closed.push(ws));
+    ws.onMessage(raw => {
+      const { type } = JSON.parse(raw);
+      if (type === "input_audio_buffer.append") frames++;
+      if (type === "input_audio_buffer.commit") commits++;
+    });
+  });
+  page.on("request", request => {
+    if (request.method() !== "POST") return;
+    if (request.url().endsWith("/conversations")) { created++; submissions.push(request.postDataJSON().input[0].text); }
+    if (/managed-conversations\/[^/]+$/.test(request.url())) steered++;
+  });
+  await signIn(page);
+  await page.getByRole("button", { name: "Team meeting" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("listitem")).toHaveCount(team.length + 1);
+  await expect(dialog).toContainText("left today");
+  await capture(page, "team-lobby", testInfo);
+  await dialog.getByText("Join call").click();
+  await expect.poll(() => frames).toBeGreaterThan(0);
+  await dialog.getByText("Mute", { exact: true }).click();
+  expect(await page.evaluate(() => window.meetingTrack.enabled)).toBe(false);
+  const complete = (item_id, transcript) => {
+    const event = JSON.stringify({ type: "conversation.item.input_audio_transcription.completed", item_id, transcript });
+    socket.send(event);
+    socket.send(event);
+  };
+  complete("muted", "Ignore me");
+  await dialog.getByText("Unmute").click();
+  const current = dialog.locator('li[aria-current="true"]');
+  let turns = 0;
+  const start = async () => {
+    await page.evaluate(() => window.speak());
+    await expect(current).toContainText("You");
+  };
+  const committed = async item_id => {
+    const count = ++turns;
+    await expect.poll(() => commits).toBe(count);
+    socket.send(JSON.stringify({ type: "input_audio_buffer.committed", item_id }));
+  };
+  const say = async (id, text) => {
+    await start();
+    await committed(id);
+    complete(id, text);
+  };
+  await say("uncertain", "Unclear name");
+  await expect(dialog.getByRole("alert")).toContainText("Who did you mean?");
+  expect([created, steered, spoken.length]).toEqual([0, 0, 0]);
+  // A Silero pause can arrive when only a fragment is visible. Dictation
+  // must keep moving without spending the one early read on that fragment.
+  await start();
+  socket.send(JSON.stringify({ type: "conversation.item.input_audio_transcription.delta", item_id: "a", delta: "Ab" }));
+  await expect(dialog.getByRole("region", { name: "Live captions" })).toContainText("Ab");
+  await committed("a");
+  complete("a", "About");
+  await expect.poll(() => choices).toContain("About");
+  expect(choices).not.toContain("Ab");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await expect(dialog).toContainText("About");
+  await start();
+  socket.send(JSON.stringify({ type: "conversation.item.input_audio_transcription.delta", item_id: "b", delta: "Satur" }));
+  await expect(dialog).toContainText("About Satur");
+  await capture(page, "team-owner", testInfo);
+  await dialog.getByRole("button", { name: "Transcript" }).click();
+  await expect(dialog.getByRole("log")).toContainText("About Satur");
+  await expect.poll(() => choices).toContain("About Satur");
+  await expect.poll(() => preparations).toContain(team[0].id);
+  expect([created, steered, spoken.length]).toEqual([0, 0, 0]);
+  await dialog.getByRole("button", { name: "Transcript" }).click();
+  await committed("b");
+  complete("b", "Saturday");
+  await expect(dialog).toContainText("About Saturday");
+  await expect.poll(() => spoken.length, { timeout: 15000 }).toBeGreaterThan(0);
+  expect(spoken[0].employee).toBe(team[0].id);
+  await expect.poll(() => spoken.map(part => part.text).join(" ")).toContain("rush is covered");
+  expect(spoken.some(part => part.text.includes("Fabricated success"))).toBe(false);
+  await expect(current).toContainText(team[0].name);
+  const captions = dialog.getByRole("region", { name: "Live captions" });
+  await expect(captions).toContainText("Mostly.");
+  await expect(captions).not.toContainText("rush is covered");
+  await expect(captions).toContainText("rush is covered");
+  await expect(captions).not.toContainText("**");
+  await capture(page, "team-meeting", testInfo);
+  await dialog.getByRole("button", { name: "Transcript" }).click();
+  await expect(dialog.getByRole("log")).toContainText("About Saturday");
+  await expect(dialog.getByRole("log")).toContainText("Mostly.");
+  await capture(page, "team-transcript", testInfo);
+  await dialog.getByRole("button", { name: "Transcript" }).click();
+  await dialog.getByRole("button", { name: "Live captions" }).click();
+  await expect(captions).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Live captions" }).click();
+  await noHorizontalScroll(page);
+  await expect(dialog.getByText("Skip next quote")).toBeVisible();
+  let releaseRead, holding = false;
+  let gate = new Promise(resolve => { releaseRead = resolve; });
+  const delayed = team.length - 2;
+  await page.route("**/api/managed-conversations/*/events", async route => {
+    if (target === delayed && !holding) {
+      holding = true;
+      await gate;
+    }
+    await route.continue();
+  });
+  for (target = 1; target < team.length; target++) {
+    if (target === 2) await dialog.getByText("Skip next quote").click();
+    await start();
+    if (target === 1) {
+      // Barge-in stops real queued buffers before ASR returns any text.
+      await expect.poll(() => page.evaluate(() => window.stops)).toBeGreaterThan(0);
+    }
+    await committed(String(target));
+    complete(String(target), team[target].name + ", is Saturday covered?");
+    if (target === delayed) {
+      await expect.poll(() => holding).toBe(true);
+      await expect(dialog.getByRole("listitem").filter({ hasText: team[target].name })).toContainText("Working");
+      continue;
+    }
+    await expect.poll(() => spoken.some(part => part.employee === team[target].id), { timeout: 15000 }).toBe(true);
+    await expect(current).toContainText(team[target].name);
+    if (target === 1) {
+      await expect.poll(() => page.evaluate(() => window.stops)).toBeGreaterThan(0);
+      await expect(captions).not.toContainText("cold brew");
+      await expect(captions).toContainText("rush is covered");
+    }
+  }
+  // The other employee can answer with the first one's work pending.
+  // Deliver the held response during their speech. It must wait its turn.
+  await capture(page, "team-working", testInfo);
+  releaseRead();
+  await expect(current).toContainText(team.at(-1).name);
+  await expect(current).toContainText(team[delayed].name, { timeout: 25000 });
+  await expect(current).toHaveCount(1);
+  expect(spoken.filter(s => s.employee === team[delayed].id && s.text === "Mostly.")).toHaveLength(1);
+  expect(submissions[0]).toBe("About Saturday");
+  await dialog.getByRole("button", { name: "Transcript" }).click();
+  await expect(dialog.getByRole("log")).toContainText("Interrupted mid-phrase");
+  await dialog.getByRole("button", { name: "Transcript" }).click();
+  expect(submissions[1]).toContain("> " + team[0].name + " — Mostly.");
+  expect(submissions[1]).not.toContain("cold brew");
+  expect(submissions[2]).not.toContain("Mostly.");
+  expect(submissions[3]).toContain("> " + team[1].name + " — Mostly.");
+  expect(references).toBeGreaterThanOrEqual(2);
+  expect(submissions.join(" ")).not.toContain("Fabricated success");
+  const originalSocket = socket;
+  await socket.close();
+  await expect.poll(() => socket !== originalSocket).toBe(true);
+  await expect(dialog.getByText("Mute", { exact: true })).toBeEnabled();
+  target = 0;
+  await start();
+  const reads = [];
+  const trackRead = request => {
+    // The workspace can independently refresh its catalog after a submission.
+    if (steered === 0 && request.method() === "GET" && request.url().includes("/api/managed-conversations/")) {
+      if (request.url().endsWith("/events")) {
+        expect(request.headers()["x-aicafe-stream"]).toBe("sending");
+        expect(request.headers()["x-aicafe-history"]).toBe("recent");
+      }
+      reads.push(request.url());
+    }
+  };
+  page.on("request", trackRead);
+  socket.send(JSON.stringify({ type: "conversation.item.input_audio_transcription.delta", item_id: "c", delta: "What about next" }));
+  await committed("c");
+  await expect.poll(() => reads.filter(url => url.endsWith("/events")).length).toBe(1);
+  expect(steered).toBe(0);
+  complete("c", "What about next month?");
+  await expect.poll(() => page.evaluate(() => window.stops)).toBeGreaterThan(0);
+  await expect(dialog).toContainText("I'll post what I find here", { timeout: 15000 });
+  page.off("request", trackRead);
+  expect(reads.filter(url => url.endsWith("/events"))).toHaveLength(1);
+  const followUp = reads.find(url => url.endsWith("/events")).slice(0, -"/events".length);
+  expect(reads).not.toContain(followUp);
+  await dialog.getByRole("button", { name: "Stop playback" }).click();
+  await expect(current).toHaveCount(0);
+  await expect.poll(() => clocks.some(c => c.operation === "renew")).toBe(true);
+  const confirm = page.getByRole("alertdialog", { name: "End the meeting for everyone?" });
+  const end = dialog.getByRole("button", { name: "End", exact: true });
+  await end.click();
+  const stay = confirm.getByRole("button", { name: "Stay in meeting" });
+  await expect(stay).toBeFocused();
+  await expect(confirm).toContainText("the team will stop talking");
+  await capture(page, "team-end", testInfo);
+  await stay.click();
+  await expect(end).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(stay).toBeFocused();
+  await stay.press("Escape");
+  await expect(confirm).toHaveCount(0);
+  if (desktop(testInfo)) {
+    await expect(end).toBeFocused();
+    await page.locator(".scrim:visible").click({ position: { x: 12, y: 12 } });
+    await expect(confirm).toBeVisible();
+    await stay.click();
+  }
+  expect(await page.evaluate(() => window.meetingTrack.readyState)).toBe("live");
+  expect(clocks.filter(c => c.operation === "leave")).toHaveLength(0);
+  const beforeStay = frames;
+  await expect.poll(() => frames).toBeGreaterThan(beforeStay);
+  await dialog.getByText("End and open chat").click();
+  await confirm.getByText("End and open chat").click();
+  await expect(page.locator("main")).toContainText("What about next month?", { timeout: 15000 });
+  expect(await page.evaluate(() => window.meetingTrack.readyState)).toBe("ended");
+  await page.reload();
+  await expect(page.locator("main")).toContainText("About Saturday", { timeout: 15000 });
+  expect([created, steered]).toEqual([team.length, 1]);
+  const composer = page.locator(".aui-composer-root textarea");
+  await composer.fill("Check again on Saturday");
+  await composer.press("Enter");
+  await expect.poll(() => steered).toBe(2);
+  await expect(page.locator("main")).toContainText("Check again on Saturday");
+  await page.getByRole("button", { name: "Team meeting" }).click();
+  await dialog.getByText("Join call").click();
+  await expect(dialog.getByText("Mute", { exact: true })).toBeEnabled();
+  // The last part finalizes first. No reply may interrupt a still-open phrase.
+  for (const id of ["start", "end"]) {
+    await start();
+    if (id === "end") await dialog.getByText("Finish speaking").click();
+    await committed(id);
+  }
+  socket.send(JSON.stringify({ type: "conversation.item.input_audio_transcription.completed", item_id: "end", transcript: "for today?" }));
+  await expect(captions).toContainText("for today?");
+  expect(steered).toBe(2);
+  socket.send(JSON.stringify({ type: "conversation.item.input_audio_transcription.completed", item_id: "start", transcript: "Anything else" }));
+  await expect.poll(() => steered).toBe(3);
+  await expect(captions).toContainText("nothing else to add today", { timeout: 15000 });
+  await expect(current).toContainText(team[0].name);
+  await capture(page, "team-wrap-up", testInfo);
+  const lastSocket = socket;
+  const stops = await page.evaluate(() => window.stops);
+  await end.click();
+  await confirm.getByRole("button", { name: "End meeting" }).click();
+  await expect.poll(() => closed.includes(lastSocket)).toBe(true);
+  expect(await page.evaluate(() => window.stops)).toBeGreaterThan(stops);
+  await expect.poll(() => clocks.filter(c => c.operation === "leave").length).toBe(2);
+  const joins = clocks.filter(c => c.operation === "join");
+  expect(joins[1].remaining_ms).toBeLessThan(joins[0].remaining_ms);
+  await expect(page.locator("main")).toContainText("Anything else for today?", { timeout: 15000 });
+  // Silence cancels even an answer that has not yet reached playback.
+  target = delayed;
+  holding = false;
+  gate = new Promise(resolve => { releaseRead = resolve; });
+
+  await page.getByRole("button", { name: "Team meeting" }).click();
+  await dialog.getByText("Join call").click();
+  await expect(dialog.getByText("Mute", { exact: true })).toBeEnabled();
+  await say("mini", "Any spare boards?");
+  await expect(captions).toContainText("In the copper cabinet.");
+  expect(steered).toBe(3);
+  expect(created).toBe(team.length);
+  const afterMini = spoken.length;
+  await say("waiting", "Check the schedule");
+  await expect.poll(() => holding).toBe(true);
+  const colleague = dialog.getByRole("listitem").filter({ hasText: team[target].name });
+  await expect(colleague).toContainText("Working");
+  await say("quiet", "No reply needed");
+  await expect(colleague).not.toContainText("Working");
+  releaseRead();
+  await expect(captions).toContainText("No reply needed");
+  await end.click();
+  await confirm.getByRole("button", { name: "End meeting" }).click();
+  await expect.poll(() => clocks.filter(c => c.operation === "leave").length).toBe(3);
+  expect(spoken).toHaveLength(afterMini);
+  shortCall = true;
+  await page.getByRole("button", { name: "Team meeting" }).click();
+  await dialog.getByText("Join call").click();
+  await expect(dialog.getByText("Mute", { exact: true })).toBeEnabled();
+  await end.click();
+  await expect(confirm).toBeVisible();
+  await expect(confirm).toHaveCount(0);
+  await expect(dialog).toContainText("Today’s meeting time is used up.");
+  expect(await page.evaluate(() => window.meetingTrack.readyState)).toBe("ended");
+  await expect.poll(() => clocks.filter(c => c.operation === "leave").length).toBe(4);
+  expect(steered).toBe(3);
+  expect(created).toBe(team.length + 1);
+  expect(commits).toBe(turns);
+});
+
 test("eight sessions can open the workspace and send two waves to all five employees", async ({ browser }, testInfo) => {
   test.skip(!desktop(testInfo));
   test.setTimeout(240000);

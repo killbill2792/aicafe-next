@@ -174,6 +174,7 @@ type State = {
   /** Conversations whose saved history is known to be superseded and not yet reconciled by a later read. */
   superseded: string[];
   routineGaps: string[];
+  meeting?: boolean;
   business: WorkspaceSummary["business"];
   recordedQuestions?: WorkspaceSummary["recordedQuestions"];
   employees: EmployeeSummary[];
@@ -575,7 +576,7 @@ export async function readWorkspace(
   // A catalog read that began before the owner's latest change is not current; the follow-up read is.
   const current = histories.reconcileCatalog(started);
   return {
-    business: workspace.business, employees: team.employees, conversations: catalog.conversations.map(c => histories.applyNativeStatus(c)), routines, routineGaps, historyGaps, superseded,
+    business: workspace.business, meeting: workspace.meeting, employees: team.employees, conversations: catalog.conversations.map(c => histories.applyNativeStatus(c)), routines, routineGaps, historyGaps, superseded,
     activity: catalog.activity, questions: catalog.questions ?? [],
     catalog: current ? "confirmed" as const : "refreshing" as const,
   };
@@ -710,7 +711,7 @@ function useWorkspaceState(account: Account) {
         request<{ employees: EmployeeSummary[] }>(endpoints.employees),
       ]);
       let team = confirmedTeam = initialTeam;
-      setState((s) => ({ ...s, loaded: true, business: workspace.business, recordedQuestions: workspace.recordedQuestions, employees: histories.current.catalogSuperseded() ? s.employees : team.employees }));
+      setState((s) => ({ ...s, loaded: true, business: workspace.business, meeting: workspace.meeting, recordedQuestions: workspace.recordedQuestions, employees: histories.current.catalogSuperseded() ? s.employees : team.employees }));
       if (!startup.current.attempted) {
         startup.current.attempted = true;
         if (!team.employees.length || team.employees.some((e) => e.state === "provisioning" || (e.state === "active" && e.autonomous && !e.conversationId))) {

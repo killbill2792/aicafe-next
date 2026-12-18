@@ -165,6 +165,15 @@ An exact key succeeded while the written date missed. The original PostgreSQL pr
 
 The live MCP reader honored the provider's Link header while the order archive and normalized adapter still stopped on a short page. At ff2cf88 the latter paths lost the next page in the same scenario. Reuse validated response metadata across all bulk order consumers. The archive tests require both a short continuing page and a full terminal page, and reject missing transport metadata.
 
+### 2026-12-14 · Distinguish the owner from earlier meeting speakers
+
+A live synthetic request addressed to Maya was submitted to Leo after Leo spoke. The meeting adapter passed both voices as one text string. OpenAI 7.71.0 Decisions accepts separate assistant and user messages. The regression in meeting.test.ts failed on the flattened input and now requires the native roles. Early read preparation was often spent on a single character. The meeting-call test checks browser word boundaries independently from immediate dictation. These tests prove connector behavior only. Live addressee accuracy still requires repeated provider testing.
+
+The follow-up on 8a8a373 still observed a one-character prediction during a pause. The desktop Playwright regression showed both the fragment and the final request in the provider’s choice history. Move the word-boundary check from the transcription callback to shared preparation so pause and commit use the same guard. The actual owner journey checks visible partial text, absence of a speculative choice on the fragment and continued selection on a one-word final.
+
+### 2026-12-17 · Meeting speech across pauses and chat admission
+
+A held Luna question stayed pending for about 155 seconds and contaminated a later employee input. In the browser a bare roster name also became its own request. Keep a short continuation opportunity, drop it on a fresh direct address, release the floor and ask for repetition on expiry. Test the split, timeout and changed addressee. A partial roster prefix can start an authorized read even when the first prediction says hold. PostgreSQL coverage checks tenant exclusion and unchanged session count. The SDK test changes a revision before chat starts. A subscription acknowledged before its history can see the new owner input in both the snapshot and live events. Keep the live owner echo for correlation and test against identical historical text. Never retry a business request to repair missing audio.
 ### 2026-12-17 · Simultaneous owner starts and first catalog
 
 Two independently pooled starts failed while another connection held the café key. Private memory and per-employee history now use their own confirmed receipts and the existing bounded lock admission for provisioning. Only a missed lock is retried. Browser verification rejects the first create, requires the original text and request ID on manual retry, and runs ten starts across eight contexts. One authorized migration warm-up can record encrypted evidence of empty idle histories. The regression empties the regional cache and verifies no second item read, checks revocation, and compares independent caller authority before joining live reads.
@@ -178,3 +187,21 @@ In GitHub run 50085345171 a Work-to-chat route briefly offered the new-thread pi
 In run 50123286090 the open question stayed visible in chat after the browser requested Work. The local fixture reproduced it on the ninth attempt. Next.js 16.4.6 committed the chat URL with replaceState 97 ms after the browser entered Work. The regression follows a Work link at the first thread entry and verifies the destination through Back and Forward. The shell now uses location.hash for same-document navigation and ignores duplicate notifications for the selected fragment. This also preserves prepared subscriptions and Home's employee selection.
 
 - **Private browser handoff, PR #151.** Screen Relay 0.2.0 accepts screenshot requests while another controller holds input. An exclusive mouse is insufficient for sign-in. Check every capture and action inside the same VM queue, reject stale handbacks and verify that only a status reaches the native waiting function. See `src/integration/vercel-desktop.test.ts` and `src/integration/business-mcp.test.ts`. Live provider acceptance remains outstanding.
+
+### 2026-12-17 · Realtime employee turn and chat subscription
+
+The full Toast catalog repeatedly consumed over 20,000 input tokens on each response, exhausting the live Mini rate limit during a seven-turn exercise. Offer the same provider schemas through on-demand discovery with original descriptions. Keep the per-turn socket server-side. In the desktop and mobile regression a changed final sentence aborted its employee’s prepared chat subscription along with the obsolete draft, forcing a second subscription. Cancel the draft separately. Keep the exact one-subscription assertion and test late tool output after End.
+
+### 2026-12-18 · Separate lookup progress, completed answers and verified memory
+
+The sales replay produced several completed read updates and a separate answer. The server and client each suppressed every update after the first, even after a long wait. The browser now owns pacing across Mini and managed replies. The clock-controlled regression admits a new update after a gap and ignores duplicates. Only heard answer phrases qualify for context. Realtime tests also cover replacing loaded discovery entries and returning the first proposed draft write to the confirmed turn even after a completed lookup. A read followed by a proposed save and a plain answer previously lost the save request. The exact-amount replay in the meeting plan separates progress timing, answer playback and receipt checks. A number appearing in text alone cannot verify its cents or prove that a note was saved.
+
+### 2026-12-18 · Keep the referent when meeting work moves to chat
+
+Mini heard “Twenty more cups” and understood “remind me tomorrow to buy that many cups”, but the managed conversation received the reminder without the quantity. The regression failed on that exact submission. Both paths now use the same confirmed input. Earlier exchanges with this employee and the selected colleague quote stay in the composer’s quotation block. Only the current request is unquoted. The test verifies a single submission, omission of progress, and the owner’s Skip next quote control.
+
+### 2026-12-18 · Keep End responsive during verification and clear discarded audio
+
+A separate PostgreSQL connection could not lock the café meeting balance during a native note readback. Serialize the note creation with revocation, release the transaction for the provider read, then check the lease, employee, notebook and exact revision before delivery. The test acquires the row with NOWAIT and ends a call during retrieval. The completed write survives and the late receipt is rejected.
+
+A second utterance can be in the microphone buffer while earlier commits are still transcribing. The old mute path waited for the commits but left the discarded utterance in the next request. A socket regression covers duplicate finals and both unmute orders. Clear once after all outstanding items drain, before resuming detection.

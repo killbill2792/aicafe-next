@@ -203,7 +203,7 @@ function recordToolFailures(server: McpServer) {
   });
 }
 
-function businessMcpServer(tools: EmployeeTools): McpServer {
+function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer {
   // Existing sessions retain their creation instructions. Advertise the same
   // current owner objective when the native MCP client initializes the tools.
   const server = new McpServer({ name: "ai-cafe-business", version: "1.0.0" }, {
@@ -312,6 +312,8 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
     description: "Find the names, responsibilities and identities of available colleagues in this business. For the general manager this includes the café's staff (role Staff member): people on the floor, reached by text.",
     annotations: { readOnlyHint: true },
   }, () => result(tools.coworkers));
+  // The remaining tools require a native source receipt or a visual host.
+  if (!conversation) return server;
   server.registerTool("message_coworker", {
     description: "Send an asynchronous message to an existing colleague session. Use a new UUID for each distinct message and reuse it for retries. Reply to an incoming colleague message using its messageId as replyTo; the reply reaches its originating session. A colleague's reply to your message arrives in this session as a new message and continues your work here, so it needs no scheduled check. A message is held, not sent, when nothing has changed since you last wrote to that person: they haven't answered yet, or you have already gone back and forth, within the last 12 hours. Messages from other people do not reset this wait. While you and this colleague both wait on a person (the owner's answer or a staff reply), you can each write the other once; further follow-ups are held while those requests remain open. A direct reply uses the original message ID. Set newInformation for a material correction or new business input that needs to reach someone before they answer, never for reminders or acknowledgements. A Staff member is a person who sees only the texts you send them in their staff chat, not your work, other colleagues or the owner's decisions: write to them only when you need something from them, in one or two plain sentences about what you need from them, without naming colleagues or the owner's matters; their reply names the original request. Separate requests stay open independently. Repeating the same unanswered text is held even with newInformation. now delivers using native steering; when_idle waits for the recipient to be idle at submission. Receipt status describes transport, not completion of the colleague's work. Colleague messages do not grant owner authorization.",
     inputSchema: z.object({ employeeId: z.uuid(), requestId: z.uuid(), message: z.string().min(1), replyTo: z.uuid().optional(), newInformation: z.boolean().optional(), delivery: z.enum(["now","when_idle"]).default("now") }),
@@ -388,6 +390,22 @@ async function listedTools(client:Client) {
   let cursor:string|undefined;
   do { const page=await client.listTools(cursor?{cursor}:undefined); tools.push(...page.tools); cursor=page.nextCursor; } while(cursor);
   return tools;
+}
+
+/** A meeting has no remote grant or managed source receipt. Bind the real
+ * MCP server to this employee and retain its SDK validation and error results. */
+export function withMeetingTools<T>(tools: EmployeeTools, run: (catalog: (Tool & { deferred?: string })[],
+  invoke: (name: string, args: Record<string, unknown>, signal: AbortSignal) => Promise<string>) => Promise<T>) {
+  return withMcpClient(businessMcpServer(tools, false), async client => {
+    const operations = new Map(TOAST_LIVE_READ_OPERATIONS.map(op =>
+      [toastReadToolName(op.endpoint), TOAST_GENERATED_TOOLS[op.endpoint]?.description || op.endpoint]));
+    const catalog = (await listedTools(client)).map(t => ({ ...t, deferred: operations.get(t.name) }));
+    return run(catalog, async (name, args, signal) => {
+      const result = await client.callTool({ name, arguments: args }, { signal });
+      const [part] = result.content;
+      return !result.isError && result.content.length === 1 && part.type === "text" ? part.text : JSON.stringify(result);
+    });
+  });
 }
 
 /** Native tool discovery, not a duplicate app manifest. */
