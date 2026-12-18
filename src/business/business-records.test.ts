@@ -2,6 +2,7 @@ import { createHash, createHmac, randomUUID } from "node:crypto";
 import OpenAI from "openai";
 import { ManagedAgents } from "../ai/managed-agents";
 import { Workforce } from "../application/workforce";
+import { emailApprovalId } from "../application/conversation-contract";
 import * as workforceRuntime from "../application/workforce";
 import { managedLifecycleRequest } from "../application/managed-lifecycle";
 import { managedConversationRequest } from "../application/conversations";
@@ -1765,10 +1766,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect((await begin(request)).id).toBe(first.id);
       expect(messages.get(first.id)).toHaveLength(1);
 
-      const press = (callId: string, decision: "approve" | "deny") =>
-        workforce.decideEmailRequest(principal, id, first.id, "email:turn:" + callId, decision, async () => [{
+      const draft = { to: ["guest@example.test"], subject: "Meeting tomorrow", body: "We can meet at 8 pm." };
+      const press = (callId: string, decision: "approve" | "deny", current = draft) =>
+        workforce.decideEmailRequest(principal, id, first.id, emailApprovalId("turn", callId, draft), decision, async () => [{
           type: "function_call", id: callId, name: "send_email", turn_id: "turn", call_id: callId, status: "completed",
-          arguments: { to: ["guest@example.test"], subject: "Meeting tomorrow", body: "We can meet at 8 pm." },
+          arguments: current,
         }] as any);
       const googleVault = [...vaults.values()].find(v => v.metadata.provider === "google");
       expect(googleVault).toBeDefined();
@@ -1794,8 +1796,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       peakCredentials = 0;
       expect(await workforce.googleConnection(principal)).toMatchObject({ sends: true });
       expect(peakCredentials).toBeGreaterThan(1);
-      await press("send", "approve");
-      await press("send", "approve");
+      for (const edit of [{ to: ["other@example.test"] }, { body: "Edited" }, { subject: "Edited" }, { cc: ["copy@example.test"] }])
+        await expect(press("send", "approve", { ...draft, ...edit })).rejects.toMatchObject({ status: 409 });
+      expect(gmail).toHaveLength(0);
+      await Promise.all([press("send", "approve"), press("send", "approve")]);
       expect(gmail).toHaveLength(1);
       expect(emailResults.at(-1)).toMatchObject({ status: "sent", subject: "Meeting tomorrow" });
       await press("discard", "deny");

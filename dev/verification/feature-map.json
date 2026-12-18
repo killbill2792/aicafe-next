@@ -46,7 +46,7 @@
       "block": "integration",
       "status": "active",
       "paths": [],
-      "evidence": "Official stateless MCP transport and revocable employee-scoped tools. Disposable PostgreSQL covers transient contention, redirected receipt replay, unrelated traffic and revocation. Colleague reply IDs and unchanged request admission are exercised by the PostgreSQL delivery fixture. Toast orderArchive and adapter tests exercise continuation through a short page, terminal completion and missing transport metadata.",
+      "evidence": "Official stateless MCP transport and revocable employee-scoped tools. Disposable PostgreSQL covers transient contention, redirected receipt replay, unrelated traffic and revocation. Colleague reply IDs and unchanged request admission are exercised by the PostgreSQL delivery fixture. Toast orderArchive and adapter tests exercise continuation through a short page, terminal completion and missing transport metadata. Shared browser tests exercise control isolation, MCP actions and native handback. Live provider acceptance remains pending.",
       "journey": "Account linking, authorized business tools and effect receipts",
       "roots": [
         "src/integration/"
@@ -76,7 +76,8 @@
     "src/integration/pos/source-sync.ts",
     "src/integration/google-workspace.ts",
     "src/integration/composio-instagram.ts",
-    "src/integration/pos/security/tokenCrypto.ts"
+    "src/integration/pos/security/tokenCrypto.ts",
+    "src/integration/vercel-desktop.ts"
   ],
   "connections": [
     {
@@ -218,6 +219,16 @@
       "errors": "Missing key or invalid ciphertext errors",
       "replacementImpact": "Re-encrypt stored send grants with the replacement cipher",
       "from": "application"
+    },
+    {
+      "to": "src/integration/vercel-desktop.ts",
+      "from": "application",
+      "reason": "Connect the authorized conversation to a shared Chromium session and a native blocking handoff.",
+      "inputs": "Server-confirmed business, owner, employee and native session identity; reviewed read-only origins, exact private login endpoints and pinned VM image; current authorization callback",
+      "outputs": "Browser actions and screenshots, owner-only private control and native action status",
+      "identity": "Existing signed MCP receipt and current membership; server-derived named sandbox and Vercel OIDC",
+      "errors": "Sanitized provider status; no provider token, URL or secret-bearing command output in model history",
+      "replacementImpact": "Integration owns the browser. Existing native hosted tasks and approvals continue independently."
     }
   ],
   "outcomes": [

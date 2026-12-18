@@ -11,6 +11,7 @@ import { ownerPresentationObjective, presentationInstructions, presentationScope
 import { ManagedAgents, type AgentInput, type HostedInputFile, type AgentSession, type ComputerApprovalResponse, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
 import { Membership, WorkforceStore, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery } from "../business/workforce-store";
 import { connectLiveToast, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools } from "../integration/business-mcp";
+import { desktopSites, desktopHandoffTool, ownerDesktopAction, vercelDesktop, type DesktopTools } from "../integration/vercel-desktop";
 import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleTools, googleSessionTool, canSendEmail, sendGoogleEmail, revokeGoogleGrant, GoogleSendFailure, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
 import { ComposioInstagram, InstagramProviderError, instagramLabel, instagramRuntimeEndpoint } from "../integration/composio-instagram";
 import type { ConversationSummary, GoogleConnectionSummary, InstagramConnectionSummary } from "./workspace-contract";
@@ -204,6 +205,13 @@ export const hostedTaskTool = {
   description: "Use the authorized hosted execution session for interactive website browsing, necessary code/file generation, or file work that requires a workspace. Reuses its browser and files. Ordinary questions, web search, native presentation and service-origin MCP do not need it. Website permissions and sign-in are handled by the owner through native approvals.",
   parameters: z.toJSONSchema(hostedTaskArguments),
 };
+export const desktopHandoffName = desktopHandoffTool.name;
+
+export function desktopEnabled(metadata?: Record<string, string>) {
+  return metadata?.kind === "conversation" && !metadata.aicafe_hosted_parent && metadata.aicafe_archived !== "true"
+    && !!desktopSites(metadata.business_id, metadata.requester);
+}
+
 /** The same owner-visible projection is used by the authorized session catalog and stream.
  * Never expose the provider's raw action list or unrelated function arguments. */
 export function requiredActions(session: AgentSession) {
@@ -220,6 +228,10 @@ export function requiredActions(session: AgentSession) {
         server: action.request.server_label, message: action.request.message,
         ...(args && action.request.server_label === "aicafe" ? { arguments: args } : {}),
       });
+    } else if (action.type === "function_call" && action.name === desktopHandoffTool.name) {
+      const reason = actionArguments(action.arguments)?.reason;
+      approvals.push({ id: "desktop:" + action.call_id, turnId: action.turn_id, tool: "desktop_handoff",
+        server: "aicafe", message: typeof reason === "string" ? reason : "Take control of the browser." });
     } else if (action.type === "computer_use_approval_request") {
       const request = action.request;
       const server = request.type === "browser_origin_access" ? request.origin : request.credential_origin ?? "Unknown origin";
@@ -2913,7 +2925,7 @@ export class Workforce {
       if (session.agent.id !== employee.agent_id || session.metadata.business_id !== owner.businessId
           || session.metadata.employee_id !== employeeId || session.metadata.kind !== "conversation"
           || session.metadata.requester !== owner.userId) throw missing();
-      const call = (await openRequests()).find(item => item.name === emailRequestToolName && emailApprovalId(item.turn_id, item.call_id) === approvalId);
+      const call = (await openRequests()).find(item => item.name === emailRequestToolName && emailApprovalId(item.turn_id, item.call_id, item.arguments) === approvalId);
       const parsed = call && parseEmailRequest(call.arguments);
       if (!call || !parsed) throw new AccessError(409, "This email is no longer waiting.");
       const request: WorkRequest = { businessId: owner.businessId, kind: "email", requesterId: owner.userId,
@@ -3324,6 +3336,45 @@ export class Workforce {
     return tools?businessMcpAppCatalog(tools):{};
   }
 
+  desktopRequest(owner: Owner, id: string, body: unknown, signal?: AbortSignal) {
+    const input = z.object({ action: z.object({ type: z.string() }).passthrough(), callId: z.string().optional() }).safeParse(body);
+    if (!input.success) throw new AccessError(400, "Invalid browser operation.");
+    const { action, callId } = input.data;
+    return this.readConversation(owner, id, async (session, employee) => {
+      if (session.metadata.requester !== owner.userId || session.metadata.kind !== "conversation" ||
+          session.metadata.aicafe_archived === "true" || employee.authorized_by !== owner.userId) throw missing();
+      const pending = session.required_actions?.find(a => a.type === "function_call" && a.name === desktopHandoffTool.name);
+      if (action.type === "reopen" && !callId) throw missing();
+      if ((callId || pending && ["release", "stop", "decline"].includes(action.type)) &&
+          (pending?.type !== "function_call" || pending.call_id !== callId))
+        throw new AccessError(409, "This browser request has already changed.");
+      let result: Record<string, unknown>;
+      if (action.type === "decline" && callId) {
+        result = { declined: true };
+      } else {
+        const parsed = ownerDesktopAction.safeParse(action);
+        if (!parsed.success) throw new AccessError(400, "Invalid browser control.");
+        const desktop = (await this.nativeAppTools(session, employee))?.desktop;
+        if (!desktop) throw missing();
+        result = await desktop.owner(parsed.data, id);
+      }
+      if (pending?.type === "function_call" && (result.released || result.stopped || result.declined)) {
+        await this.submitOwnerInput(owner, employee.id, id, async (current, revalidate) => {
+          const fresh = await this.agents.session(id);
+          this.verifyNativeSession(owner, current, fresh);
+          if (fresh.metadata.requester !== owner.userId || !fresh.required_actions.some(a =>
+            a.type === "function_call" && a.name === desktopHandoffTool.name &&
+            a.call_id === pending.call_id && a.turn_id === pending.turn_id)) throw conflict();
+          await revalidate();
+          await this.agents.submitToolResult(id, { callId: pending.call_id, turnId: pending.turn_id,
+            output: JSON.stringify({ status: result.released ? "control_returned" : "cancelled" }) },
+            this.digest("desktop-result:" + id + ":" + pending.call_id));
+        });
+      }
+      return result;
+    }, signal);
+  }
+
   mcpAppRequest(owner:Owner,id:string,method:string,params:Record<string,unknown>,signal?:AbortSignal) {
     return this.readConversation(owner,id,async(session,employee)=>{
       const tools=await this.nativeAppTools(session,employee);
@@ -3686,7 +3737,30 @@ export class Workforce {
         return session;
     } : undefined;
     const history = boundSession ? async () => this.agents.items((await boundSession()).id) : undefined;
+    // The existing signed presentation receipt binds every desktop operation
+    // to the current native conversation. No model-written sandbox ID or URL.
+    const desktopOwner = presentation?.kind === "conversation" && presentation.requesterId === admitted.authorized_by
+      ? { businessId: admitted.business_id, ownerId: presentation.requesterId } : undefined;
+    const sites = desktopOwner && desktopSites(desktopOwner.businessId, desktopOwner.ownerId);
+    const desktop = sites && desktopOwner && boundSession ? async () => {
+      const session = await boundSession();
+      if (session.metadata.aicafe_archived === "true" || session.metadata.aicafe_hosted_parent)
+        throw new ToolFailure("Shared browser unavailable in this conversation.");
+      const authorize = async () => {
+        await withCurrent(async (employee, connection) => {
+          if (employee.authorized_by !== desktopOwner.ownerId) throw new ToolFailure("The browser grant has changed.");
+          await this.verifyOwner(connection, { businessId: desktopOwner.businessId, userId: desktopOwner.ownerId });
+        });
+      };
+      return vercelDesktop({ ...desktopOwner, employeeId: admitted.id, sessionId: session.id,
+        authorizationVersion: admitted.authorization_version }, this.grantSecret, sites, authorize);
+    } : undefined;
+    const desktopTools: DesktopTools | undefined = desktop ? {
+      agent: async action => (await desktop()).agent(action),
+      owner: async (action, id) => (await desktop()).owner(action, id),
+    } : undefined;
     return {
+      ...(desktopTools ? { desktop: desktopTools } : {}),
       ...(history ? { presentationHistory: history, createImage: async ({ description, size, usePhotos, revises }) => {
         const employee = await current();
         const references: { data: Buffer; type: string }[] = [];
@@ -3942,7 +4016,11 @@ export function configuredWorkforce() {
             console.info("aicafe.provider.call", { outcome, status, elapsedMs, attemptsSent, totalWaitMs });
         },
       }), model, url.toString(), [{ type: "function", async: true, ...promptUserTool, parameters: { ...promptUserTool.parameters } }], stagingMcp, employeeInstructions,
-        { containerSize, promptCacheTtl, spendLimitCents, sessionFunctions: env.OPENAI_WEBHOOK_SECRET ? (metadata: Record<string, string>) => [...routineFunctions(metadata), ...emailFunctions(metadata)] : undefined }),
+        { containerSize, promptCacheTtl, spendLimitCents, sessionFunctions: metadata => [
+          ...(env.OPENAI_WEBHOOK_SECRET ? [...routineFunctions(metadata), ...emailFunctions(metadata)] : []),
+          ...(desktopEnabled(metadata)
+            ? [desktopHandoffTool] : []),
+        ] }),
       store,
       grantSecret,
       env.SUPABASE_SERVICE_ROLE && env.TOKEN_ENCRYPTION_KEY
