@@ -66,7 +66,7 @@ async function run() {
   try {
     // Start the synthetic app without any ambient provider credentials.
     const allowed = new Set(["PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "TMP", "TEMP", "LANG",
-      "LC_ALL", "CI", "SystemRoot", "WINDIR", "USERPROFILE", "AICAFE_TEST_PGMQ_SQL"]);
+      "LC_ALL", "CI", "FIXTURE_SUPABASE_PORT", "SystemRoot", "WINDIR", "USERPROFILE", "AICAFE_TEST_PGMQ_SQL"]);
     for (const key of Object.keys(process.env)) if (!allowed.has(key)) delete process.env[key];
     Object.assign(process.env, {
       AICAFE_DESKTOP_ACCOUNT: businessId + ":aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", AICAFE_DESKTOP_ORIGINS: site,
@@ -119,7 +119,7 @@ async function run() {
           session.turns.push(turn);
           for (const m of messages) publish({ ...m, turn_id: turn.id });
           await call("open_live_desktop", { url: site });
-          publish({ ...pending, status: "completed", id: "fc_handoff" });
+          // The live provider exposed the required action before publishing its item.
           session.status = "requires_action";
           turn.status = "waiting";
           session.required = [pending];

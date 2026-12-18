@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { Owner, ColleagueReceipt } from "../business/workforce-store";
 import type { ConversationSummary } from "./workspace-contract";
 import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/managed-agents";
-import { AccessError, requiredActions, type Workforce, type EvidenceDelivery } from "./workforce";
+import { AccessError, desktopHandoffName, requiredActions, type Workforce, type EvidenceDelivery } from "./workforce";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { nativeToolResult, retiredPresentTool } from "./generative-ui";
 import { browserState, conversationPreview, conversationKind, colleaguePrefix, openOwnerRequests, isOwnerRequest, workFindingTitle, ownerMessage, pendingPreview } from "./conversation-contract";
@@ -407,7 +407,7 @@ export async function conversationHistory(
       if (oldest?.id && oldest.turn_id !== item.turn_id && through && before) boundary = items.length;
       if (boundary && boundary === items.length && older >= historyBatchSize) {
         pending ??= new Set((await sessionRead).required_actions?.flatMap(action =>
-          action.type === "function_call" && !items.some(candidate => candidate.type === "function_call" && candidate.call_id === action.call_id)
+          action.type === "function_call" && action.name !== desktopHandoffName && !items.some(candidate => candidate.type === "function_call" && candidate.call_id === action.call_id)
             ? [action.call_id] : []) ?? []);
         if (!pending.size) { omitted = true; break; }
       }
@@ -420,9 +420,10 @@ export async function conversationHistory(
       if (items.length === historyPageSize && !window.before && through) {
         const session = await sessionRead;
         // An unusually large previous turn can occupy hundreds of items.
-        // Keep the last complete boundary on this page. A required action
-        // may still need its older call, so never shortcut that search.
-        if (boundary && !session.required_actions?.length) {
+        // The provider can report the full browser handoff before publishing
+        // the call item. Other required actions may still need an older call.
+        if (boundary && !session.required_actions?.some(action =>
+          action.type !== "function_call" || action.name !== desktopHandoffName)) {
           items.length = boundary;
           omitted = true;
           break;

@@ -23363,7 +23363,7 @@
         {
           "id": "architecture-proposal:docs/native-vercel-desktop-pilot.md",
           "before": null,
-          "after": "b1570de52c1b474c90ddc0da87e20be4529ac1713b68f52c6a6e3b9ebca9699f"
+          "after": "7351ab11fe76b970f08f509d7184e1d408d8c9b9995c78d0246fb100ca40e01e"
         },
         {
           "id": "artifact:ARCHITECTURE.md",
@@ -23378,7 +23378,7 @@
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
           "before": "309e79a8514a2c0494a232ce95bd9819eee5c1c8a0803b3be86ce470a846da12",
-          "after": "71bd4030a03250fa114f306b6ad3dc1012bc0685e93d3c7d0d98c64f16d8ed1f"
+          "after": "029f095800b404697363c41ddaed0f181e0cdb0d4101c9daba06966c71b7fd03"
         },
         {
           "id": "artifact:dev/verification/architecture-authorities.json",
@@ -23403,12 +23403,12 @@
         {
           "id": "artifact:dev/verification/shared-browser.cjs",
           "before": null,
-          "after": "d0001c47f87cca59c72387dc6038a59c6ead99f90849d5d6b73d911de996262b"
+          "after": "3df8b2cfb2c0c5dbdbf16204e85a8eed3564a6642e4e9e1139a34e90adbecc5e"
         },
         {
           "id": "artifact:docs/native-vercel-desktop-pilot.md",
           "before": null,
-          "after": "b1570de52c1b474c90ddc0da87e20be4529ac1713b68f52c6a6e3b9ebca9699f"
+          "after": "7351ab11fe76b970f08f509d7184e1d408d8c9b9995c78d0246fb100ca40e01e"
         },
         {
           "id": "artifact:next.config.ts",
@@ -23433,17 +23433,17 @@
         {
           "id": "artifact:src/application/conversations.test.ts",
           "before": "9bc04806c37071d8d6a2ca05b199b89bdbfba53a57c716bfcb08d39f1c95dc3d",
-          "after": "46231fbe85c90414f9238fb5ffb5561b3a7b76723312bab8165658152b6e6735"
+          "after": "d64c9050ddb56eddc72769d6fc1c7a69fd5af361c1a607ebde0e59b7230b29c8"
         },
         {
           "id": "artifact:src/application/conversations.ts",
           "before": "26f997e23e692ed24355cff59c287f0b4bb72653b56c2278552a514de4a7b064",
-          "after": "369a0f77c9c2534c08e63f3c5a18ce5c826e23408dc52c57970d109de2449d9c"
+          "after": "28d81e132d77fc8f59c37c1c90d616ceecee847493df23128f8a79f9cc6e6301"
         },
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "4ab9a61819917781579a01ef496406a672b4fcfb3f9e47ddeaad952f944f702e",
-          "after": "130b1b36f76a97d6fe4717ce272b59cb16288399078e249f91339b4bbf9268ae"
+          "after": "5c067d14962a3544d1d9dbeb3f824be3f2b4c9af6397bce8ed9ddbd1d755e49a"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
@@ -23498,7 +23498,7 @@
         {
           "id": "artifact:src/presentation/live-browser.tsx",
           "before": null,
-          "after": "94421ec313f27a819b55527d0f526ee068f85fe69bc693fc4c9bbbf9f7dd6ad1"
+          "after": "43f27c68eeac28cf6a1886d3e9482e879c5e823de03ab566d7be944766741476"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",

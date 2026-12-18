@@ -1184,3 +1184,25 @@ it("only publishes successful explicitly shared browser images from our server",
   expect(items.find(item => item.id === "result")).toMatchObject({ output: { screenshot: "data:image/jpeg;base64,YWJj" } });
   expect(JSON.stringify(items.filter(item => item.id !== "result"))).not.toContain(image.data);
 });
+
+it("opens a waiting browser request without scanning for an unpublished call", async () => {
+  const action = { type: "function_call", name: "request_desktop_handoff", call_id: "signin", turn_id: "new",
+    arguments: { reason: "Please sign in." } };
+  let read = 0;
+  const workforce = { agents: {
+    session: async () => ({ status: "requires_action", environment: { type: "none" },
+      metadata: { kind: "conversation" }, required_actions: [action] }),
+    async *items() {
+      for (let i = 0; i < 91; i++) {
+        read++;
+        yield { id: "item" + i, turn_id: i < 9 ? "new" : "old", type: "message", role: "assistant",
+          phase: "final_answer", status: "completed", content: [{ type: "output_text", text: "saved" }] };
+      }
+    },
+    async *turns() { yield { id: "new", status: "waiting" }; },
+  }} as unknown as Workforce;
+  const first = await conversationHistory(workforce, "s", undefined, undefined, {});
+  expect(first.approvals).toMatchObject([{ id: "desktop:signin", message: "Please sign in." }]);
+  expect(read).toBeLessThanOrEqual(32);
+  expect(first.page).toEqual({ oldest: "item8", hasEarlier: true });
+});

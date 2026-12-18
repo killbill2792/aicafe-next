@@ -756,7 +756,9 @@ function emulator() {
           }
           if (event.type === "agent.session.input.tool_result") {
             // The owner answered a `prompt_user` call: record its native result, then the employee continues.
-            const call = s.items.find((item) => item.type === "function_call" && item.call_id === event.call_id && item.turn_id === event.turn_id);
+            const call = s.items.find((item) => item.type === "function_call" && item.call_id === event.call_id && item.turn_id === event.turn_id)
+              ?? (s.onBrowserTurn && s.required?.find(action => action.type === "function_call" && action.name === "request_desktop_handoff"
+                && action.call_id === event.call_id && action.turn_id === event.turn_id));
             if (!call || !asyncCall(s, call) && (s.turns.at(-1)?.id !== event.turn_id || !["in_progress", "waiting"].includes(s.turns.at(-1)?.status))) {
               return send(409, { error: { message: "No pending function call" } });
             }

@@ -205,6 +205,8 @@ export const hostedTaskTool = {
   description: "Use the authorized hosted execution session for interactive website browsing, necessary code/file generation, or file work that requires a workspace. Reuses its browser and files. Ordinary questions, web search, native presentation and service-origin MCP do not need it. Website permissions and sign-in are handled by the owner through native approvals.",
   parameters: z.toJSONSchema(hostedTaskArguments),
 };
+export const desktopHandoffName = desktopHandoffTool.name;
+
 /** The same owner-visible projection is used by the authorized session catalog and stream.
  * Never expose the provider's raw action list or unrelated function arguments. */
 export function requiredActions(session: AgentSession) {

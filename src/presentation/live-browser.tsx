@@ -42,6 +42,7 @@ function BrowserControl({ managed, employee, callId, reason, openingTurn }: {
         try {
           const next = await current.current.desktop({ type: "view", lease }, callId, controller.signal);
           if (controller.signal.aborted) return;
+          setError("");
           setFrame(next);
           if (next.locked || next.expired) setLease(undefined);
           if (next.expired) return;
