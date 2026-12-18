@@ -195,3 +195,7 @@ The full Toast catalog repeatedly consumed over 20,000 input tokens on each resp
 ### 2026-12-18 · Separate lookup progress, completed answers and verified memory
 
 The sales replay produced several completed read updates and a separate answer. The server and client each suppressed every update after the first, even after a long wait. The browser now owns pacing across Mini and managed replies. The clock-controlled regression admits a new update after a gap and ignores duplicates. Only heard answer phrases qualify for context. Realtime tests also cover replacing loaded discovery entries and returning the first proposed draft write to the confirmed turn even after a completed lookup. A read followed by a proposed save and a plain answer previously lost the save request. The exact-amount replay in the meeting plan separates progress timing, answer playback and receipt checks. A number appearing in text alone cannot verify its cents or prove that a note was saved.
+
+### 2026-12-18 · Keep the referent when meeting work moves to chat
+
+Mini heard “Twenty more cups” and understood “remind me tomorrow to buy that many cups”, but the managed conversation received the reminder without the quantity. The regression failed on that exact submission. Both paths now use the same confirmed input. Earlier exchanges with this employee and the selected colleague quote stay in the composer’s quotation block. Only the current request is unquoted. The test verifies a single submission, omission of progress, and the owner’s Skip next quote control.

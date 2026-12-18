@@ -647,8 +647,6 @@ export class MeetingCall {
       if (!this.live() || !participants?.some(p => p.id === floor)) throw new Error("Participant unavailable.");
       this.previous = floor;
       const spokenInput = this.spokenInput(text, floor, participants, reference);
-      const quote = !this.skipContext && handoffQuotes(this.heard, floor, participants, reference).at(-1);
-      const message = quote ? quotedInput(quote, text) : text;
       const exchange = this.exchanges.get(floor) ?? [];
       exchange.push({ name: "Owner", text });
       this.exchanges.set(floor, exchange);
@@ -782,10 +780,10 @@ export class MeetingCall {
         return;
       }
       if (result !== "managed" || !this.live()) throw new Error("Unconfirmed handoff.");
-      // Only this explicit handoff invokes managed execution. Never relay
-      // model-generated instructions, guessed tool arguments or a draft.
+      // Keep the same confirmed input on both paths. Earlier exchanges are
+      // composer quotes. Only the current owner request is unquoted.
       signal.throwIfAborted();
-      const content: ConversationInput["content"] = [{ type: "input_text", text: message }];
+      const content: ConversationInput["content"] = [{ type: "input_text", text: spokenInput }];
       const previous = this.threads.get(floor);
       const known = new Set<string>();
       const read = prepared?.read;

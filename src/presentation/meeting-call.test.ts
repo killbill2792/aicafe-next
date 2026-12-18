@@ -373,6 +373,35 @@ it("joins a resumed question after an automatic final without submitting the ope
   } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
 });
 
+it.each([false, true])("keeps heard quantities as quotes in one managed request unless skipped (%s)", async skipContext => {
+  const { state, start } = fixture();
+  const speak = vi.fn(async (_id, text, _signal, cue, finish) => {
+    const token = {};
+    cue(text, token);
+    finish(text, token);
+  });
+  Object.assign(state, { audio: { speak, drain: async () => {} } });
+  const events = [
+    { type: "speech", id: "progress", text: "Let me check.", complete: true, progress: true },
+    { type: "speech", id: "answer", text: "Twenty more cups.", complete: true },
+    { type: "done" },
+  ];
+  state.post = vi.fn()
+    .mockResolvedValueOnce(new Response(events.map(e => "data: " + JSON.stringify(e) + "\n\n").join("")))
+    .mockResolvedValueOnce(new Response('data: {"type":"managed"}\n\n'));
+  try {
+    const earlier = "Río, we counted forty cups. How many more to reach sixty?";
+    const current = "Río, remind me tomorrow to buy that many cups.";
+    await state.respond(earlier);
+    expect(start).not.toHaveBeenCalled();
+    Object.assign(state, { skipContext });
+    await state.respond(current);
+    const text = skipContext ? current : "> Owner — " + earlier + "\n> Río — Twenty more cups.\n\n" + current;
+    expect(state.post.mock.calls[1][0].text).toBe(text);
+    expect(start).toHaveBeenCalledExactlyOnceWith("a", [{ type: "input_text", text }]);
+  } finally { vi.unstubAllGlobals(); }
+});
+
 it("keeps confirmed facts through a failed answer and a follow-up, isolated by employee and context toggle", async () => {
   const { state } = fixture();
   const turns: string[] = [];
