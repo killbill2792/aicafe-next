@@ -11,7 +11,23 @@ type Frame = { image: string; origin: string; documentId: string; private: boole
 export function LiveBrowser({ managed, employee }: { managed: ManagedConversation; employee?: EmployeeSummary }) {
   const { history } = managed;
   const pending = history.approvals?.find(a => a.id.startsWith("desktop:"));
-  if (!pending && !history.browserTurnId) return null;
+  // A truncated transcript may omit the open call. Check once on connection
+  // through the same owner endpoint, independently of chat rendering.
+  const check = history.checkBrowser && !pending && managed.connected && employee?.state === "active";
+  const current = useRef(managed);
+  current.current = managed;
+  const [running, setRunning] = useState(false);
+  useEffect(() => {
+    if (!check) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void current.current.desktop({ type: "status" }, undefined, signal).then(
+      result => { if (!signal.aborted) setRunning(result.running === true); },
+      () => { if (!signal.aborted) setRunning(false); },
+    );
+    return () => controller.abort();
+  }, [check, managed.id]);
+  if (!pending && !history.browserTurnId && !(check && running)) return null;
   if (!managed.connected || employee?.state !== "active") return <p role="status">Browser access paused.</p>;
   return <BrowserControl managed={managed} employee={employee.name} callId={pending?.id.slice(8)} reason={pending?.message} openingTurn={history.browserTurnId} />;
 }

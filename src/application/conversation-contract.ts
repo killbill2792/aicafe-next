@@ -201,12 +201,13 @@ export type ApprovalDecision = "approve" | "deny" | "cancel";
 // A normal message never needs a second pass over conversation history.
 export function browserState(item: ConversationItem) {
   if (item.type !== "mcp_call" || item.server_label !== "aicafe" || item.status !== "completed" || item.failed) return;
-  if (item.name === "open_live_desktop") return { browserTurnId: item.turn_id };
-  if (item.name === "stop_live_desktop") return { browserTurnId: undefined };
+  if (item.name === "open_live_desktop") return { browserTurnId: item.turn_id, checkBrowser: undefined };
+  if (item.name === "stop_live_desktop") return { browserTurnId: undefined, checkBrowser: undefined };
 }
 
 export type ConversationHistory = {
   browserTurnId?: string;
+  checkBrowser?: boolean;
   status: "idle" | "in_progress" | "requires_action" | "failed" | "budget_reached";
   activeTurnId?: string;
   environment?: { type: "openai_hosted"; desktop: boolean; status?: string; resetCount?: number };

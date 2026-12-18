@@ -45,6 +45,41 @@ describe("Shared browser", () => {
     for (const value of ["http://shop.example", site + "/login", "https://*.example", "https://a@shop.example", "https://127.0.0.1"])
       expect(desktopSites("cafe-a", "owner-a", { ...env, AICAFE_DESKTOP_ORIGINS: value })).toBeUndefined();
   });
+  it("checks each redirect before starting a fresh navigation and rejects redirected subresources", async () => {
+    const f = fixture();
+    await f.agent({ type: "open", url: site });
+    const route = f.route.mock.calls[0]![1];
+    async function redirect(method: string, location: string, navigation = true) {
+      const fetch = vi.fn(async () => ({ status: () => method === "POST" ? 303 : 302, headers: () => ({ location }) }));
+      const fulfill = vi.fn(), abort = vi.fn(), proceed = vi.fn();
+      await route({ request: () => ({ url: () => site + "/login", method: () => method,
+        isNavigationRequest: () => navigation }), fetch, fulfill, abort, continue: proceed });
+      expect(proceed).not.toHaveBeenCalled();
+      expect(fetch).toHaveBeenCalledWith(expect.objectContaining({ maxRedirects: 0 }));
+      return fulfill.mock.calls[0]?.[0];
+    }
+    for (const method of ["GET", "HEAD"]) {
+      expect(await redirect(method, "https://registry.npmjs.org/")).toBeUndefined();
+      expect(await redirect(method, "/next", false)).toBeUndefined();
+    }
+    await f.owner({ type: "take" });
+    for (const method of ["GET", "POST"]) {
+      expect(await redirect(method, "/next")).toMatchObject({ status: 200, headers: { refresh: "0;url=" + site + "/next" } });
+      expect(await redirect("GET", "//other.example/")).toBeUndefined();
+    }
+  });
+
+  it("checks running status without starting a VM or taking a screenshot", async () => {
+    const f = fixture();
+    expect(await f.owner({ type: "status" })).toEqual({ running: true });
+    f.box.status = "stopped";
+    expect(await f.owner({ type: "status" })).toEqual({ running: false });
+    expect(f.provider.get).toHaveBeenCalledWith(expect.objectContaining({ resume: false }));
+    expect(f.provider.getOrCreate).not.toHaveBeenCalled();
+    expect(f.screenshot).not.toHaveBeenCalled();
+    expect(f.browser.newContext).not.toHaveBeenCalled();
+  });
+
   it("keeps sign-in separate from purchase, publish and send authorization", async () => {
     const f = fixture();
     await f.agent({ type: "open", url: site });
@@ -52,7 +87,7 @@ describe("Shared browser", () => {
     const attempt = async (method: string, path: string, status = 200, location?: string) => {
       const next = vi.fn(), abort = vi.fn();
       const fetch = vi.fn(async () => ({ status: () => status, headers: () => ({ location }) }));
-      await route({ request: () => ({ url: () => site + path, method: () => method }), continue: next, abort, fetch, fulfill: next });
+      await route({ request: () => ({ url: () => site + path, method: () => method, isNavigationRequest: () => true }), continue: next, abort, fetch, fulfill: next });
       if (fetch.mock.calls.length) expect(fetch).toHaveBeenCalledWith(expect.objectContaining({ maxRedirects: 0 }));
       return next.mock.calls.length;
     };

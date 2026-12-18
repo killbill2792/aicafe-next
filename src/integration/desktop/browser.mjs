@@ -21,23 +21,30 @@ export function desktopController(browser, origins, signInUrls = []) {
       const method = request.method(), url = request.url();
       const login = privateContext === next && method === "POST" && signInUrls.includes(url);
       if (!allowed(url)) return route.abort();
-      if (method === "GET" || method === "HEAD") return route.continue();
-      if (!login) return route.abort();
-      // Playwright routes only the first request in a redirect chain. Never
-      // let a 307/308 replay a private POST at another destination.
+      if (method !== "GET" && method !== "HEAD" && !login) return route.abort();
+      // Chromium can follow an entire redirect chain after one Playwright
+      // route. Never pass a redirect through. Each new navigation must cross
+      // this same check, including the GET after a private form submission.
+      let response;
       try {
-        const response = await route.fetch({ maxRedirects: 0, timeout: 15000 });
-        if (privateContext !== next) return route.abort();
-        // A 303 directs Chromium to issue a GET. Only allow a clean,
-        // same-origin destination so private data cannot be forwarded.
-        if (response.status() >= 300 && response.status() < 400) {
+        response = await route.fetch({ maxRedirects: 0, timeout: 15000 });
+        if (login && privateContext !== next) return route.abort();
+        const status = response.status();
+        if (status >= 300 && status < 400) {
+          if (method === "HEAD" || !request.isNavigationRequest() ||
+              !(login ? status === 303 : [301, 302, 303, 307, 308].includes(status))) return route.abort();
           const location = response.headers().location;
           const target = location && URL.parse(location, url);
-          if (response.status() !== 303 || !target || target.origin !== new URL(url).origin ||
+          if (!target || !allowed(target.href) || target.origin !== new URL(url).origin ||
               target.href !== target.origin + target.pathname) return route.abort();
+          // A new document navigation is a GET with no inherited POST body
+          // or referrer. The context already received the response cookies.
+          return await route.fulfill({ status: 200, contentType: "text/html", body: "",
+            headers: { refresh: "0;url=" + target.href, "referrer-policy": "no-referrer", "cache-control": "no-store" } });
         }
-        return route.fulfill({ response });
+        return await route.fulfill({ response });
       } catch { return route.abort(); }
+      finally { await response?.dispose?.().catch(() => {}); }
     });
     await next.routeWebSocket("**/*", socket => socket.close());
     await next.addCookies(cookies);

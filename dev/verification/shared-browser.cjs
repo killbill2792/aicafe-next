@@ -179,6 +179,30 @@ async function run() {
     await page.reload();
     await result.waitFor();
     assert(await result.evaluate(async image => { await image.decode(); return image.naturalWidth === 1280; }));
+    // Take control without a pending call. Simulate newer completed turns
+    // pushing the browser open outside the recent history window.
+    const button = name => page.getByRole("button", { name, exact: true });
+    await button("View screen").click();
+    await button("Take private control").click();
+    await page.getByLabel("Private text").waitFor();
+    for (let i = 0; i < 40; i++) {
+      const id = "turn_" + randomUUID();
+      session.turns.push({ id, status: "completed", subagent_id: null });
+      session.items.push({ id: randomUUID(), type: "message", role: "assistant", phase: "final_answer",
+        status: "completed", content: [{ type: "output_text", text: "Later message " + i }], turn_id: id });
+    }
+    await page.reload();
+    await page.getByText("Later message 39", { exact: true }).first().waitFor();
+    assert.equal(await result.count(), 0);
+    await button("View screen").click();
+    await page.getByText("Private control on another screen").waitFor();
+    await button("Take private control").click();
+    await page.getByLabel("Private text").waitFor();
+    assert((await client.callTool({ name: "live_desktop_screenshot" })).isError);
+    await button("Return control to Luna").click();
+    await button("View screen").waitFor();
+    assert(!(await client.callTool({ name: "live_desktop_screenshot" })).isError);
+    console.log("PASS reclaim and return after a manual takeover outside the recent window.");
     // Use the existing knowledge tools after verifying the result. Only the
     // redacted supplier fact belongs in another employee's new conversation.
     const fact = { id: randomUUID(), subject: "synthetic:oatcartons", topic: "Supplier case",

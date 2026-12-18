@@ -207,6 +207,11 @@ export const hostedTaskTool = {
 };
 export const desktopHandoffName = desktopHandoffTool.name;
 
+export function desktopEnabled(metadata?: Record<string, string>) {
+  return metadata?.kind === "conversation" && !metadata.aicafe_hosted_parent && metadata.aicafe_archived !== "true"
+    && !!desktopSites(metadata.business_id, metadata.requester);
+}
+
 /** The same owner-visible projection is used by the authorized session catalog and stream.
  * Never expose the provider's raw action list or unrelated function arguments. */
 export function requiredActions(session: AgentSession) {
@@ -4013,7 +4018,7 @@ export function configuredWorkforce() {
       }), model, url.toString(), [{ type: "function", async: true, ...promptUserTool, parameters: { ...promptUserTool.parameters } }], stagingMcp, employeeInstructions,
         { containerSize, promptCacheTtl, spendLimitCents, sessionFunctions: metadata => [
           ...(env.OPENAI_WEBHOOK_SECRET ? [...routineFunctions(metadata), ...emailFunctions(metadata)] : []),
-          ...(metadata.kind === "conversation" && !metadata.aicafe_hosted_parent && desktopSites(metadata.business_id, metadata.requester)
+          ...(desktopEnabled(metadata)
             ? [desktopHandoffTool] : []),
         ] }),
       store,

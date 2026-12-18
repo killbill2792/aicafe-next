@@ -23,7 +23,7 @@ export function desktopSites(businessId: string, ownerId: string, env: Record<st
   return [...new Set(origins)].sort();
 }
 export function desktopName(scope: DesktopScope, secret: string, sites: string[], signInUrls: string[] = []) {
-  const binding = ["browser-v3", signInUrls, scope.businessId, scope.ownerId, scope.employeeId, scope.sessionId, scope.authorizationVersion, sites];
+  const binding = ["browser-v4", signInUrls, scope.businessId, scope.ownerId, scope.employeeId, scope.sessionId, scope.authorizationVersion, sites];
   return "aicafe-desktop-" + createHmac("sha256", secret).update(JSON.stringify(binding)).digest("hex").slice(0, 40);
 }
 
@@ -38,6 +38,7 @@ export const desktopInputs = {
 const control = z.object({ lease: z.uuid(), origin: z.string(), documentId: z.uuid() });
 export const ownerDesktopAction = z.discriminatedUnion("type", [
   z.object({ type: z.literal("view"), lease: z.uuid().optional() }),
+  z.object({ type: z.literal("status") }),
   z.object({ type: z.literal("take") }),
   z.object({ type: z.literal("reopen"), url: z.url() }),
   z.object({ type: z.literal("release"), lease: z.uuid() }),
@@ -78,6 +79,12 @@ export function vercelDesktop(scope: DesktopScope, secret: string, sites: string
       }
     };
     const existing = !open || reopen ? await lookup() : undefined;
+    // Discovery uses the scoped sandbox name only. Never resume, launch
+    // Chromium or request a frame when reopening an older conversation.
+    if (actor === "owner" && action.type === "status") {
+      await authorize();
+      return { running: existing?.status === "running" && existing.persistent === false };
+    }
     if (reopen && existing?.status === "running") throw new DesktopFailure("Already running.");
     if (actor === "owner" && action.type === "view" && (!existing || existing.status === "stopped")) {
       await authorize();
