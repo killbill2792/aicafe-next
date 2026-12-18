@@ -20964,8 +20964,8 @@
       "changes": [
         {
           "id": "architecture-proposal:ARCHITECTURE.md",
-          "before": "2b31ebe85d00fbe240aef9dc6bf55aabfe0e840c356a735e7dd3c93a6dd4a85e",
-          "after": "4bb7dc26d894057e61424865f271166cc6da203516e03a83f867a0bcff340f5e"
+          "before": "1d9bc28bcc08946b8988f9a73ddcdf13c8fe2c0d8d43d308d76bc8855fd7e03a",
+          "after": "22f765a471637216e6487e69b8794bd37ac8da8fc23b58845e0dcf52e9088740"
         },
         {
           "id": "architecture-proposal:docs/native-team-meeting-plan.md",
@@ -20979,8 +20979,8 @@
         },
         {
           "id": "artifact:ARCHITECTURE.md",
-          "before": "2b31ebe85d00fbe240aef9dc6bf55aabfe0e840c356a735e7dd3c93a6dd4a85e",
-          "after": "4bb7dc26d894057e61424865f271166cc6da203516e03a83f867a0bcff340f5e"
+          "before": "1d9bc28bcc08946b8988f9a73ddcdf13c8fe2c0d8d43d308d76bc8855fd7e03a",
+          "after": "22f765a471637216e6487e69b8794bd37ac8da8fc23b58845e0dcf52e9088740"
         },
         {
           "id": "artifact:app/api/workspace/meeting/route.ts",
@@ -20989,8 +20989,8 @@
         },
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
-          "before": "9bf1d1494c8bd687b85e720261078d8a476b6eb10722bb4ecba90f556f119ad1",
-          "after": "984cbcee02f5bf83bcd9ddd475bea221e229462ce8ced4211d6af32d2722da9b"
+          "before": "5581f91451e4ef6236b381d8766e86327e036a9fbbccbfe31258f8c21522b8e8",
+          "after": "577159e4fe2666858002435a57d195cb4571810236c501c0a19aa6acf9d3a50b"
         },
         {
           "id": "artifact:dev/verification/app-fixture-script.cjs",
@@ -20999,18 +20999,18 @@
         },
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
-          "before": "309e79a8514a2c0494a232ce95bd9819eee5c1c8a0803b3be86ce470a846da12",
-          "after": "9b8a9fe43dbb8ab7d2ae6801c1f000e7409a15244a6a0ab19276cd14bb00839a"
+          "before": "029f095800b404697363c41ddaed0f181e0cdb0d4101c9daba06966c71b7fd03",
+          "after": "93deebc54d24324dc7ee1213e4b8f5e96f2f033a3f7cf0279393ea266ce1426a"
         },
         {
           "id": "artifact:dev/verification/architecture-scope.json",
-          "before": "4c7e9563883ff505c25dbf5ad56c6f85b08a525795f313e2e1b939d0916bda71",
-          "after": "dabba461fb37c5332a509ee33d34616dd37965c37f375c91b5b4608528b370ba"
+          "before": "3249eb0858ab17484cf2a6e02dd9c2807c58ee713345ee3b8a31c9cec165e456",
+          "after": "c7e10af54a43b967f8634b412e44071a39358ae1e30d46150ca342f359f3af6e"
         },
         {
           "id": "artifact:dev/verification/feature-map.json",
-          "before": "e5cd08ff716b8f4338987852a3a22de506353ad1700e275c6cc42b99ddd09938",
-          "after": "a7b3bb42578f551bdbfd4834ada0265aa720da1ed86d514179ef2bc77028d3ba"
+          "before": "74c0ddde5769b9f7242893e94ea95dbe47916845efed801cf2a4622362a598a6",
+          "after": "1da1733c912ab7968040298bf74fe648075b7ea52168e4b61f55c6df61fa7bb7"
         },
         {
           "id": "artifact:dev/verification/meeting-stop.mp3",
@@ -21019,8 +21019,8 @@
         },
         {
           "id": "artifact:dev/verification/outcome.json",
-          "before": "70685ec2860550abe68a75a7f593d1b64e969f877c0341ad378b76b9783295f1",
-          "after": "e09cec88adb723ff3940316219fb6b617b4f72105949aefaf31b9e43dd00ca47"
+          "before": "9b387730f9035b4e3bbe004b936bda9a9696b73ecd38656fb878f8e29ec43709",
+          "after": "e886eb4a1d2e14601c72f023f3dc1c1d62be400d72f9f7d554d71987756466ff"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
@@ -21039,18 +21039,18 @@
         },
         {
           "id": "artifact:next.config.ts",
-          "before": "fb631bc286a10d6827b0c1b27b297bba15f78b45da8e25baa8e502a4de7052ac",
-          "after": "cd19207f4eed68942a9c3b767eda48c6e7ea0dc4dacd7eb2e27e15721475e2f2"
+          "before": "b129427a44774eb11a1a37ad7040c9855cbcd3d1296577f58fdb4d785c977a1c",
+          "after": "e9dcbab9ba346abe9f6c854a230ea6c6f9b313681637c8d80debcf44f3ddefdd"
         },
         {
           "id": "artifact:package-lock.json",
-          "before": "f14c97d5146d1e921d7b34b0ada69093d1db1efd9654c4a071db996099aceb42",
-          "after": "896afaf34be8a585baf5244a5a95628bb4a05ca0bd50afe647bdf02ffb98d0a7"
+          "before": "90d21fc507f9922757ef5e605e9ae438e9cbba8dc64ce557207fda2cfb814b87",
+          "after": "9b9efcb3581216cade09d4da46e196d595e6a2740012bbf9512725a6bbaa5f63"
         },
         {
           "id": "artifact:package.json",
-          "before": "1195ce9a43509b7701bb35460c49cdeb5884452bd5822c1e283f700f6c3ae207",
-          "after": "50ce3930885f18bb5d4e1582c8d89e4fd85f9451f9b759b4613b5473612f7e59"
+          "before": "ff1d0065f8bd3c7ab8ca518dd63a7d7a624113051ffb923e5d26024c82f639ca",
+          "after": "2e59f070ac33fa3eb44b4c79d6911ad6ff50e85254ea86670a0e95185ad49a05"
         },
         {
           "id": "artifact:public/meeting-mic.js",
@@ -21089,18 +21089,18 @@
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
-          "before": "3c90451e55b9dcc6d7fbe42f163398176e372cabe488a02c0e9264b11c42c198",
-          "after": "db65b885701c5f404c8036703bf10581e4787943c794ae14349359a773a2c7e2"
+          "before": "7ffed83a1e9990521424ba09b3ae1018fa2d29e4d324a626032d59ae35836c33",
+          "after": "040fa733e1fc79acee7d8b9d9a35ad62d831b8bd04ceef1ca4e04108d5193575"
         },
         {
           "id": "artifact:src/application/conversations.test.ts",
-          "before": "9bc04806c37071d8d6a2ca05b199b89bdbfba53a57c716bfcb08d39f1c95dc3d",
-          "after": "e73f39044ff94b7626a5a74011deda4cf4a354a1527feb9078c214c32aa8e905"
+          "before": "d64c9050ddb56eddc72769d6fc1c7a69fd5af361c1a607ebde0e59b7230b29c8",
+          "after": "e01ba4f686116d86674ce7ada36c21a9dc4bb361f97bc9dfbae8aea226a56ace"
         },
         {
           "id": "artifact:src/application/conversations.ts",
-          "before": "26f997e23e692ed24355cff59c287f0b4bb72653b56c2278552a514de4a7b064",
-          "after": "49b8b3c4756a5788ee57585a92e4c6700f017a95a8efd947169e688e24de934c"
+          "before": "1b7de0fec6a755aff040d833e50a82e514b206045c2287a60933f51831f0fb00",
+          "after": "278237a4e332af173b252b7360a8d2b3ac051f34a43b0054e68b1ff8af7da51e"
         },
         {
           "id": "artifact:src/application/meeting.test.ts",
@@ -21114,8 +21114,8 @@
         },
         {
           "id": "artifact:src/application/workforce.ts",
-          "before": "4ab9a61819917781579a01ef496406a672b4fcfb3f9e47ddeaad952f944f702e",
-          "after": "6425751b195fe8c087c762f91a8e215474020d9cb45c2fbcaead6e8d7de8dd57"
+          "before": "35d394716d202934334adff72870206cc9fcd77af078acb8a2379f5a3be67b59",
+          "after": "1f8218d691455d46fdfbadce3df208458162c45da97eb6642de46e0d676d343a"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -21129,8 +21129,8 @@
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
-          "before": "b6378da41ac4ac55e5f99043b056d02965515c515ce95d6e7aab2efc3b177269",
-          "after": "e08ae4a7b5cfbcec59184e03ad602df15ec049bc5141bd2508ba0c843b2f71c4"
+          "before": "2cb2e68ff9176d4ad16c0fd5ff4e5b2bc94efac5e408409eb0b62c116288c8a2",
+          "after": "d6efb786418679deb5849c7e7abce2bd1eaf5505f2f3c995d35c370c3dbfdc94"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
@@ -21139,18 +21139,18 @@
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
-          "before": "2835c83f65c0e019b29df8fbf129ca309615650c624c5cac12797ba7217f9553",
-          "after": "dfd2efcb3f0bb41604534e116079ac0983fb85fbc8db44340ed30ee82be275de"
+          "before": "1f763102735ede3fa39d075e91f6f6b8e3e8b11f6808a71deccb74b6d9f2c1a7",
+          "after": "dcf0a0bda971bb61fb66cb6d28e3ade67c2ce1e9867755a18cbfad2a5e2e1890"
         },
         {
           "id": "artifact:src/presentation/design/system.css",
-          "before": "38fb205555ff534d1a2f28937554b91e63c246cc18a2d2250f368db412914838",
-          "after": "946e7d968d3f05163c0ff9fcd29d2640c18be6dd8a182b87d57ee3e9569613b9"
+          "before": "f92fe58410864ddfda6a5214c4321e5118834e0894115735ddb074985394c659",
+          "after": "c3984c565cbbbaf6cdebe5dd2c790c2e7009baeaf26ec848105ab115d4a9848d"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
-          "before": "b2c80bbed32d85e89ebe656a133a000005c0b38b03b02c8ddd246c81402bd490",
-          "after": "8ea304c849ee84a377c4c800371b807bf24e163543ebb94b07c0d34af577ae55"
+          "before": "304cbe09aa5a44a1eb67c7c7f2b56405d0d8ddd5cf4866603b5af2bc27c8765e",
+          "after": "ccc9c016dcbdb9359a02f81fcd2e2576c2ed3a20996ce5edae8dbc2d41429d88"
         },
         {
           "id": "artifact:src/presentation/meeting-audio.ts",
@@ -21204,13 +21204,13 @@
         },
         {
           "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
-          "before": "e50e27c0754c1c1fe31af672109821bd69109c7f000c8569309738405a68c183",
-          "after": "a478778771af59235d434482d86d0d07bd3294eff2e1ac6d0c77aac10751708d"
+          "before": "faa28a5d2dfdaaf81ae84395c185468493cd85d09c056bae2ec1dad6703462bd",
+          "after": "91add70e19e7cac09bf07c64e64b9635df687e901a7ded94ea8b2ff0a83d5234"
         },
         {
           "id": "cross-block-use:presentation->src/application/workspace-contract.ts",
-          "before": "c5599993c281a6e52115a97b43355e91ee9853fc2ea4ee7fabca00b6881f46d3",
-          "after": "2fcf6561f1e80dd2b5290179b724a8aff40332e73739f13ce8338c5ff48f60d9"
+          "before": "848c3bbd03a37c387a1ea1e936d9509acf7216d33b9e7506643a8a572c7780ba",
+          "after": "34b1ac22b745b40073a542ac1c2bd69c7f95168a4bbbb3fdbf5f9ba4fe67c89f"
         },
         {
           "id": "endpoint:app/api/workspace/meeting/route.ts",
@@ -21279,8 +21279,8 @@
         },
         {
           "id": "external-interface:presentation:lucide-react",
-          "before": "9fa3ee9e291495d33d57ba08ea165f628268b6e219c5773ba5183f003c51f4a1",
-          "after": "57ceda67c36ed41986811688ce3d35c6f3c7aa746020f2254a0c151317017494"
+          "before": "b56133347287de80712bdcf271592bcff657cc4034d6547b6767076388e9e390",
+          "after": "8a7a82bc0aaf522eb1872b26762dbaa52af9459783a6f9670ee6afe6e0da0890"
         },
         {
           "id": "external-interface:presentation:radix-ui",
@@ -21289,8 +21289,8 @@
         },
         {
           "id": "external-interface:presentation:react",
-          "before": "93f5e646130dcd0c30782f5278290605b6cc2303886a9aac42bee5eb961f8cba",
-          "after": "58adbd1bf318928b0233e22a960dba4395bda48dbb2e2e341d31876d563924b4"
+          "before": "28c8c08a47901059e31b82e66c953887626b0ae494c31f137cd211318f36c7c6",
+          "after": "fcd346ca25520b5017641c8768c99ed74ed9b4880bbf420fe1f22bded915e897"
         },
         {
           "id": "framework-entrypoint:app/api/workspace/meeting/route.ts",
@@ -21344,8 +21344,8 @@
         },
         {
           "id": "public-interface:src/application/conversation-contract.ts",
-          "before": "4c893cafa6d5895fdd91279fe4248910ed1188e9744c0d7ccf7e8119419732f7",
-          "after": "b178dc429f1ba633505670237fed11bde06cc862ae670c56e6c44ef89f706776"
+          "before": "dae1c85b39f79ed8ac2b267115d30669d00376cbf9872107583afef349d5188d",
+          "after": "51d1149049aed2c24c750abfae7092e754faace71faaff330f839550bcdd5001"
         },
         {
           "id": "public-interface:src/application/workspace-contract.ts",
@@ -21359,8 +21359,8 @@
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
-          "before": "b5be839dc9315b72f49f70dccd619aed7fc1615d94b0bb34cc4d1be5a5fac1f3",
-          "after": "caeade981191baafb874c3360eca50d911f9ccb41d7e217899ee5e7d0470c6bf"
+          "before": "7737f8f17a11a8a0b9f62cb09215b53314e41baff3179310b59d0a32742c4092",
+          "after": "676bd1f503d29507ef4ef47939258e049ac0fa293cfbe3773b8e59a2d2e09f71"
         },
         {
           "id": "public-interface:src/presentation/workspace.tsx",
@@ -21399,8 +21399,8 @@
         },
         {
           "id": "runtime-lock:package-lock.json",
-          "before": "2ea948467f76c981c014b4bca02427a7909712ff92dbae74b39012440365a92c",
-          "after": "f8d698ee819f0adaa1194ab24f5a06c3e6347fd209fad4427911882da0b001db"
+          "before": "0376658e7d28458932857a2fc287ee64ad350a6af6a04cc86377e92f6df9052c",
+          "after": "a2ceb5bdcd799f3b713410f6d99ea18013c1af8b6e1fe26186aeaa334d480516"
         },
         {
           "id": "service-or-data-config:supabase/migrations/20261223000000_meeting_time.sql",
@@ -21449,8 +21449,8 @@
         },
         {
           "id": "unclassified-artifact:src/presentation/design/system.css",
-          "before": "4633ce959f8666420cad9988b17431a1b47fb57ef85e4054183a95dcb7341b8b",
-          "after": "3287bf9fb5865877b1f97c7b13364ed03df4c4dff90d5175fa5e82853ca6152b"
+          "before": "4d83436089cdd937b2a7a2a406512e5be15c927097b85b0d93b91664f2f3a12b",
+          "after": "048b9688cd0544d1aa826535c6146a1034b35ef1bd917ad85bd29acadf35adb4"
         },
         {
           "id": "wire-format:src/application/meeting.ts",

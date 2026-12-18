@@ -1,6 +1,6 @@
 {
   "goal": "Enable the owner to open a natural 30-minute team meeting with the existing AI employees: talk, interrupt, discuss business, collaborate, take notes, decide and act. Work continues after the meeting.",
-  "base": "131a46cf7799cf340b1a4be2b6754563cbe36004",
+  "base": "2f90d3735e91731bb85802b41d691757f80dec5e",
   "prior": "facd0de61091683eb567158f86221b0e15fa8ca0",
   "reason": "Keep the existing employee grant, tools, knowledge and durable execution while allowing Mini to answer the owner directly in a meeting.",
   "failure": "Live Managed Agents rejected Mini. Repeated full provider catalogs exhausted the token rate limit. Cancelling a prediction also reopened an already prepared chat stream.",
