@@ -39,7 +39,7 @@ Each outcome needs a number, a baseline, a source and an owning employee, as in 
 | Waste and inventory | Estimated waste $ per week with stated assumptions | Method understood; estimate withheld ("not calculable") |
 | Events and catering | Real leads with draft outreach | Works as drafts |
 | Supplier orders | Quantity from sales, ready-to-send draft | Draft with a placeholder supplier address |
-| Customer outreach | Who, why, offer | Not possible: orders carry no customer profiles |
+| Customer outreach | Who, why, offer | Unverified: 0 of 100 sampled checks carried a customer profile; the connector may retain provider-permitted customer identity, so availability beyond the sample is not established |
 | Daily owner brief | One note each morning | Missing: no routine produces it |
 | Outcome tracking | Did the recommended action change sales or cost | Missing |
 
@@ -63,7 +63,7 @@ Method: real employee chats on the owner's account through a browser. Every requ
 
 **Supplier order (Olivia).** An oat milk order draft for 2 cases, sized from recent sales and an Oct 30 costing sheet, supplier address a placeholder. Unsent.
 
-**Customers (Alex).** 0 of 100 sampled Toast checks carried a customer profile, so no individual could be named. Draft offers were written for three segments.
+**Customers (Alex).** 0 of 100 sampled Toast checks carried a customer profile, so no individual could be named from that sample. This does not establish that Toast or the connector never carries customer or loyalty identity: `src/integration/pos/toast/redact.ts` retains provider-permitted customer and contact fields in operational payloads. Whether more complete data exists is unverified. Draft offers were written for three segments.
 
 **Routines.** Work shows 7 routines: "Learning review" daily at 2:30 AM and "Standing responsibilities" daily at 9:00 AM for Leo, Alex and Olivia only. Maya and Luna have none. Recent standing runs mostly report "no material change". Nothing produces an owner brief or records an outcome.
 
@@ -71,25 +71,38 @@ Method: real employee chats on the owner's account through a browser. Every requ
 
 **Tool failures seen in logs:** Toast menus 403 `missing_scope_or_location`, Toast shifts 400, and one Toast orders 429 rate limit during a heavy 14-day search.
 
+## Full end-to-end run (Dec 18, 00:10 to 00:40 UTC)
+
+The first pass stopped at the first idle moment and never answered an employee's question, approved a card or pressed Send. A second pass drove each scenario to a real end state.
+
+- **Owner answers the employee.** Maya's four-part question was answered with a labelled test answer (no invented stock). She resumed, pulled all 14 Toast days (892 oat drinks, about 4,450 fl oz theoretical use, 41 tool calls, 2 failed, 243 s) and concluded waste is not calculable without receipts and counts. She asked for one physical count and offered no ongoing plan, such as a weekly count so waste is measured from now on. The answer was not saved as a fact.
+- **Draft, then Send works for email.** Luna produced an approval card ("wants to send an email", Discard / Send). Pressing Send, to the café's own login address only, changed the card to "Email sent", and Luna found the message in Gmail Sent at 00:18 UTC.
+- **The send card is inconsistent.** Olivia's supplier order (25 x 1 L from 134 oat drinks, 150 mL, 20% buffer, assumptions stated) is labelled "ready-to-send, UNSENT" but has no Send button.
+- **A routine runs by itself.** Alex created a one-time routine for 4:35 PM Pacific without an approval card. It started on its own at 00:36 UTC ("Started on their own"), made 11 tool calls and left a draft: one generated photo, a caption, 8:30 a.m. PT and a saved file, not published. It appears only in Work, with no pushed notice. A recurring daily routine was deliberately not created on the live account.
+- **One-off owner brief.** Luna: Dec 16 vs Dec 9, $1,616.05 vs $2,765.79 (-41.6%), checks 136 vs 235, what waits on the owner and what the team did. The headline says "year over year" but means week over week.
+- **Pulling all the data changes the answer.** Told to use every day, Leo reported the last 14 days up 52.8% ($26,836 vs $17,562; the prior period includes Thanksgiving) while Dec 12 to 16 fell 38% against Dec 7 to 11. His earlier answer used only saved days.
+- **Reviews through the desktop reach the secure sign-in card.** After the Allow cards, Alex was sent to `accounts.google.com` ("Email or phone", Submit securely / Cancel). Reviews need the owner's Google login, which was not entered. The card was cancelled; Alex retried once and a second pending card cleared on its own.
+- **Why runs do not finish.** They wait for the owner (stock counts, payroll records, weekend coverage, the Google sign-in); connections are missing; the Toast API returned `rate_limited` (429) twice, `invalid_response` twice (5.8 s and 10.8 s), shifts 400 and earlier menus 403; defaults use saved facts unless told to pull more; and five simultaneous starts gave one database connection timeout earlier.
+
 ## Gaps, in the order they hold back the goal
 
 1. **Daily owner brief.** One routine per day, all employees, produces yesterday's numbers versus the prior matching period, what changed and why, decisions waiting, and what the team did. Delivered as an in-app notification.
 2. **Proactive derivation.** When the owner has no metric, produce a provisional estimate with stated assumptions and a range (typical portion, observed sales, orders found), mark it as provisional, and ask the owner only for the one input that most narrows the range. Pull every available day of POS data, not only days already saved. Save portions once as `cafe_knowledge` facts.
 3. **Cost records.** Connect payroll and expense sources, or settle the pending question, so profit and prime cost can be computed.
 4. **Draft and Send for everything.** A card with the exact review reply, post or outreach text and a Send or Post button, as email has. Today review replies, Instagram posts and outreach come back as text.
-5. **Use the desktop by default.** Employees should reach for the hosted desktop when a connector is missing instead of reporting "unavailable". It currently runs only when the employee is told to use `run_hosted_task`.
+5. **Prefer the desktop when a connector is missing.** In the observed review chats Alex reported "unavailable" until the request named `run_hosted_task`. That shows the choice was not made on that attempt. It is not an implementation gate: `run_hosted_task` is a discoverable tool and hosted sessions receive native `computer_use`. The follow-up is guidance and verification, not a new invocation path.
 6. **Desktop sign-in that lasts.** The hosted browser is reused within a session. Whether a Google or Instagram sign-in survives between daily runs, and whether a routine can raise the Allow and sign-in cards when nobody is present, is unknown and must be tested before a daily social or review routine is promised.
 7. **Café mailbox.** Connect the mailbox that receives supplier and customer mail.
-8. **Customer data source.** A loyalty or order-history source with contact consent. Toast checks carry no customer profile.
+8. **Customer data.** Check whether the existing Toast connector already preserves customer or loyalty identity beyond the 100-check sample before asking for a new source, and confirm contact consent.
 9. **Outcome tracking.** Record each recommended action with a baseline, and compare after the period. This is the "what we saved you" number.
 10. **Routines for Maya and Luna** and the missing Toast scope for menus.
 
 ## Not verified
 
-- The secure website sign-in card, Google Business Profile access, and whether a sign-in persists.
-- The email Send button and any Instagram publishing.
+- Google Business Profile access itself, and whether a Google sign-in persists between runs (the card was reached but nothing was entered).
+- Instagram publishing, a real supplier send, customer outreach, and reading the café's own mailbox.
 - Accuracy of the figures against raw Toast data. Only the Dec 15 check count (114) agreed across two employees.
-- Whether routines can use the desktop.
+- Whether a routine can use the desktop and raise the Allow and sign-in cards when nobody is present. The one-time routine tested did not use it.
 
 ## Side effects of the live check
 
