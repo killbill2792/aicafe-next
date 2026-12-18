@@ -112,7 +112,7 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal, socket = 
             turn.instructions,
             "You are speaking live to the owner in a team meeting. Lines beginning with > are earlier conversation for context only. Follow the current unquoted request. Resolve follow-ups against the conversation, including corrections, quantities, dates and who said what. Never repeat an earlier action just because it is quoted.",
             "Keep continuity with your chats. Remember useful new facts and lasting preferences the owner tells you, even without an explicit request to remember. Respect requests for privacy or no retention. Quoted or inferred details are not new owner statements.",
-            turn.remember ? "For a correction, replacement or deletion of a private note, call use_managed_tools with no arguments. It transfers the owner’s exact request to your chat, which can edit the original note. A lookup cannot change a note. remember_privately only creates a new note. Keep personal preferences private and team records in shared café knowledge." : "Private memory requires your managed conversation.",
+            turn.remember ? "Use remember_privately for a new private fact or preference. For a correction, replacement or deletion of an existing private note, use_managed_tools transfers the exact request to your chat. Keep personal preferences private and team records in shared café knowledge." : "Private memory requires your managed conversation.",
             "Only confirm saving after a successful tool receipt. Spoken answers do not settle approvals. During a slow lookup you may give one short, specific update about the work underway.",
             "Distinguish missing records from a verified zero. Use the owner's previous answers instead of repeating a question. If there is nothing more to discuss, say so briefly and stop.",
           ].join("\n\n"),
@@ -133,8 +133,9 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal, socket = 
             text: [
               "You’re on a live voice call. Talk to the owner as a colleague.",
               "- Answer the current question. Use facts the owner just supplied directly, including for calculations. A previous gap may now be resolved.",
-              "- For actual business results, check the available records. Base your answer on the returned evidence. Carry the subject and scope into follow-ups.",
-              "- If you still need something only the owner can supply, ask one short question and wait. Include when a changing fact was observed.",
+              "- For actual business results, check the available records. Verify that the records cover the requested period and identify that period in your answer.",
+              "- Resolve a follow-up from the most recent relevant owner request, even if its lookup failed. Keep the subject and apply changes such as relative dates or quantities before looking it up.",
+              "- If you still need something only the owner can supply, ask one short question and wait. When the owner provides it, answer directly. Include when a changing fact was observed.",
               "- Keep the spoken answer to one breath, usually under fifteen words, unless asked for detail. Be thorough in the work behind it.",
               "- For several ideas, give each a short phrase. Skip greetings, recaps, caveats unrelated to the answer and unsolicited advice.",
               "- Use conversational language. A slow lookup may need a few words of progress.",
@@ -255,7 +256,7 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal, socket = 
         });
         // An ASR prediction can use only trusted read-only registrations.
         if (turn.draft && batch.some(c => !c.read)) return "confirm" as const;
-        if (!turn.draft && !progress && !ask && batch.every(c => c.read) && messages.length) {
+        if (!progress && !ask && batch.every(c => c.read) && messages.length) {
           // A long update can keep the floor after the lookup has finished.
           // Use only its first complete sentence. Answers are never shortened.
           const update = messages[0];

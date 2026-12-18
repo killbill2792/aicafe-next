@@ -170,14 +170,16 @@ it("keeps the previous speaker separate from the owner's new addressee in native
   employees.mockResolvedValueOnce([previous, active]).mockResolvedValueOnce([active, previous]);
   provider.mockResolvedValueOnce(Response.json({ answers: [{ type: "choice", choice: "Rio", confidence: 0.98 }] }));
   const text = "Rio how many cups are left";
-  const response = await request({ operation: "floor", text, previous: previous.id,
+  const response = await request({ operation: "floor", text, previous: previous.id, previousRequest: "How much did we sell?",
     contributions: [{ speaker: previous.id, text: "Total sales were $48." }] });
   expect(await response.json()).toMatchObject({ floor: active.id });
   const sent = JSON.parse(String(provider.mock.calls[0][1]?.body));
-  expect(sent.input).toEqual([
-    { role: "assistant", content: "Sage: Total sales were $48." },
-    { role: "user", content: text },
-  ]);
+  expect(sent.input).toEqual([{ role: "user", content: text }]);
+  const continuation = sent.questions[0].choices.at(-1);
+  expect(continuation.value).toBe("continue");
+  expect(continuation.description).toContain("How much did we sell?");
+  expect(continuation.description).toContain("Sage: Total sales were $48.");
+  expect(JSON.stringify(sent.questions[1])).not.toContain("How much did we sell?");
   expect(provider).toHaveBeenCalledTimes(1);
 });
 
@@ -293,4 +295,22 @@ it("keeps earlier meeting quotes in native history and the current request in it
     Reflect.deleteProperty(workforce, "agents");
     Reflect.deleteProperty(workforce, "meetingEmployee");
   }
+});
+
+it.each([0.35, 0.9])("rechecks a continuation against the active roster and confidence %s", async confidence => {
+  provider.mockResolvedValueOnce(Response.json({ answers: [{ type: "choice", choice: "continue", confidence }] }));
+  const response = await request({ operation: "floor", previous: active.id, previousRequest: "Sales on Monday?",
+    contributions: [{ speaker: active.id, text: "I couldn't verify that." }], text: "What about the next day?" });
+  expect(await response.json()).toMatchObject({ floor: confidence === 0.9 ? active.id : "clarify" });
+});
+
+it("cannot continue with a speaker removed during selection", async () => {
+  const peer = { ...active, id: crypto.randomUUID(), name: "continue" };
+  employees.mockResolvedValueOnce([peer, active]).mockResolvedValueOnce([active]);
+  provider.mockResolvedValueOnce(Response.json({ answers: [{ type: "choice", choice: "continue", confidence: 1 }] }));
+  const response = await request({ operation: "floor", previous: peer.id, text: "What about tomorrow?",
+    contributions: [{ speaker: peer.id, text: "We close at eight." }] });
+  expect(response.status).toBe(409);
+  const sent = JSON.parse(String(provider.mock.calls[0][1]?.body));
+  expect(sent.questions[0].choices.filter((c: { value: string }) => c.value === "continue")).toHaveLength(1);
 });

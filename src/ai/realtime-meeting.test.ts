@@ -216,12 +216,12 @@ it.each(["end", "revoked", "disconnect"])("fences a delayed progress release aft
   expect(f.invoke).not.toHaveBeenCalled();
 });
 
-it("keeps drafts silent through reads and stops at a requested write", async () => {
+it("queues only a completed read update for confirmation and stops at a requested write", async () => {
   const f = fixture(true);
   f.done(message("m", "Checking."), f.call("read"));
   f.done(message("n", "Saved."), f.call("write", "w"));
   expect(await f.result).toBe("confirm");
-  expect(f.output).not.toHaveBeenCalled();
+  expect(f.output).toHaveBeenCalledExactlyOnceWith({ id: "m", text: "Checking.", complete: true, progress: true });
   expect(f.invoke).toHaveBeenCalledExactlyOnceWith("read", {}, f.abort.signal);
 });
 

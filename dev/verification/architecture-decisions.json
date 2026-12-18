@@ -20823,11 +20823,26 @@
           "name": ".wave transcription and Silero browser 0.0.31",
           "reference": "https://dotwave.ai/docs/realtime/client-events/",
           "result": "Checked 2026-12-18. The transcription prompt has no effect. Reuse supported language tags and keep autodetection for multilingual preferences. Native manual commits supply segments but cannot determine whether the owner resumed their question after an early final."
+        },
+        {
+          "name": ".wave manual transcription and Silero browser 0.0.31",
+          "reference": "https://dotwave.ai/docs/realtime/websocket/",
+          "result": "Checked 2026-12-18. The authorized service clocks transcription from the first audio. In a matched preview the transcript at commit matched the final 8/10 times with continuous frames and 1/10 with onset buffering. Use native segment completion for the draft and the existing Silero pause for manual commit."
+        },
+        {
+          "name": "OpenAI Node 7.77.0 Decisions choice descriptions",
+          "reference": "https://developers.openai.com/api/docs/guides/decisions/",
+          "result": "Checked 2026-12-18. GPT-6 Luna can consider the previous exchange as a choice description independently of the quote question. In a 26-case comparison this separated direct address, continuation and unknown names. Verify authorization and confidence on the selected employee as before."
+        },
+        {
+          "name": "Toast Orders v2 business-day and check amounts",
+          "reference": "https://doc.toasttab.com/doc/devguide/apiOrdersNetSalesCalculation.html",
+          "result": "Checked 2026-12-18. Toast documents businessDate for business-day reports, start and end for modification windows, and the meaning of check.amount. Existing generated MCP tools expose the provider schema. The check field semantics in the professional reference were absent from the employee’s finance guidance."
         }
       ],
       "ownership": "Application binds the same employee authority, owner and lease. Integration exposes existing granted MCP tools. Realtime owns spoken answers. OpenAI Memory Stores own private notes. Managed Agents own existing note edits, ongoing work, approvals and chat. Presentation owns temporary captions, microphone and playback.",
-      "replacementImpact": "Retire per-employee reference sockets, repeated chat reads and the single abort signal that dropped pending replies. Preserve native input order and receipt matching, complete the current phrase before quoting it, and close all delivery on End. No additional server, SDK or persistent state. Replace the additional history wait with chat admission and the live echo. Bound held speech, retire indefinite fragment carry and reuse only revalidated employee notes. Direct Mini answers replace automatic managed chat submission for every utterance. Only durable requests cross to chat. Keep the existing knowledge authority and original transcript for handoff. Replace the private creation handoff with native note creation and readback. Retain the existing receipt, store and context loader. Keep each Realtime socket request-scoped. Overlap transport setup with employee context after admission. Replace unconditional delta playback with one authorized completed read update and separately queued answers. Superseded drafts close and carry no results to changed input. Use native Decisions and the existing pending speech and playback records. Replace the last successful question with per-employee confirmed call context. Keep Magpie voice positions stable with the existing historical employee order. No new store, route or permission. Move chat’s readQuote parser unchanged into the shared conversation contract. Reuse it to place prior quotes before the current spoken request in native history. No additional transport or new parsing rules.",
-      "authorization": "PR 121 and owner implementation direction on 2026-12-14 authorize local Silero, streamed delivery and automatic spoken context. All authorized owners are eligible. No production deployment or use of catalog trial with real data. Owner requested live retesting and overlapping work with dictation on PR 121, 2026-12-17. Owner explicitly authorized the meeting-only Realtime Mini connector following the paired comparison on 2026-12-17. Owner requested meeting-to-chat recall through the existing employee memory and verification of private notes on 2026-12-17. Owner requested PR #121 comment 7825365669 on 2026-12-18 through existing employee, permission, tool and audio paths with an authorized Vercel build and up to $2 for synthetic inference. On 2026-12-18 the owner requested more natural spoken replies, stable employee voices, correct speaker choice and meeting continuity on this PR, using existing paths.",
+      "replacementImpact": "Retire per-employee reference sockets, repeated chat reads and the single abort signal that dropped pending replies. Preserve native input order and receipt matching, complete the current phrase before quoting it, and close all delivery on End. No additional server, SDK or persistent state. Replace the additional history wait with chat admission and the live echo. Bound held speech, retire indefinite fragment carry and reuse only revalidated employee notes. Direct Mini answers replace automatic managed chat submission for every utterance. Only durable requests cross to chat. Keep the existing knowledge authority and original transcript for handoff. Replace the private creation handoff with native note creation and readback. Retain the existing receipt, store and context loader. Keep each Realtime socket request-scoped. Overlap transport setup with employee context after admission. Replace unconditional delta playback with one authorized completed read update and separately queued answers. Superseded drafts close and carry no results to changed input. Use native Decisions and the existing pending speech and playback records. Replace the last successful question with per-employee confirmed call context. Keep Magpie voice positions stable with the existing historical employee order. No new store, route or permission. Move chat’s readQuote parser unchanged into the shared conversation contract. Reuse it to place prior quotes before the current spoken request in native history. No additional transport or new parsing rules. Retire the 480 ms microphone queue, onset clear, token debounce and extra end-pause refresh. Keep early context reads. A completed automatic ASR segment can start a silent read during the resumption window. Only the matched, confirmed turn can speak a read update, release an answer or request an effect. The current floor operation takes an optional previousRequest from the heard contribution. No new path, routing service, storage or provider. Bring the documented Toast Orders v2 field meanings into the existing café finance skill shared by chat and meetings. Employees still choose the tools and calculations. No new operation, data path, workflow or change to stored records.",
+      "authorization": "PR 121 and owner implementation direction on 2026-12-14 authorize local Silero, streamed delivery and automatic spoken context. All authorized owners are eligible. No production deployment or use of catalog trial with real data. Owner requested live retesting and overlapping work with dictation on PR 121, 2026-12-17. Owner explicitly authorized the meeting-only Realtime Mini connector following the paired comparison on 2026-12-17. Owner requested meeting-to-chat recall through the existing employee memory and verification of private notes on 2026-12-17. Owner requested PR #121 comment 7825365669 on 2026-12-18 through existing employee, permission, tool and audio paths with an authorized Vercel build and up to $2 for synthetic inference. On 2026-12-18 the owner requested more natural spoken replies, stable employee voices, correct speaker choice and meeting continuity on this PR, using existing paths. On 2026-12-18 the owner requested a root cause investigation and correction of PR 121 speaker selection, draft reuse and a sales follow-up through the existing paths.",
       "evidence": [
         {
           "path": "src/business/business-records.test.ts",
@@ -20912,18 +20927,34 @@
         {
           "path": "src/application/meeting.test.ts",
           "observation": "An old quoted calculation stays in its own native history item before a separate planning question. The current request stays verbatim."
+        },
+        {
+          "path": "src/presentation/meeting-call.test.ts",
+          "observation": "Tests immediate frame cadence, cancellation after a correction or mute, exact employee history during the wait, progress once after selection and rejection on a changed quote."
+        },
+        {
+          "path": "src/application/meeting.test.ts",
+          "observation": "Checks continuation confidence, control label collisions and roster revocation. Keeps the current user item isolated from the previous question and the quote choices."
+        },
+        {
+          "path": "docs/native-team-meeting-plan.md",
+          "observation": "Matched microphone experiment, labeled Decisions comparisons and authorized five-employee voice replays with distinct dates and totals."
+        },
+        {
+          "path": "skills/workforce/cafe-finance/SKILL.md",
+          "observation": "Provider guidance links to the Orders v2 and net sales contracts and distinguishes pre-tax checks from adjusted net sales. Compared three identical follow-ups with and without these definitions through the existing meeting route."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:ARCHITECTURE.md",
           "before": "2b31ebe85d00fbe240aef9dc6bf55aabfe0e840c356a735e7dd3c93a6dd4a85e",
-          "after": "b1e9253292192e3040ed5ec57dc192f1f795207b561f020ff357f196c3a28d06"
+          "after": "33295f47a5decab7a30b6cfe0c4dd704c436a6d273d59282b990b3e59da8d0d3"
         },
         {
           "id": "architecture-proposal:docs/native-team-meeting-plan.md",
           "before": null,
-          "after": "e4471292dea6d6b5d1de00c8a674edcfc94084339508ec4a7da0458a2d50228d"
+          "after": "7e938fc5054d3595791a4a6a7068d9879dfed8d2749ace8a45357e716523f8ce"
         },
         {
           "id": "artifact:.gitignore",
@@ -20933,7 +20964,7 @@
         {
           "id": "artifact:ARCHITECTURE.md",
           "before": "2b31ebe85d00fbe240aef9dc6bf55aabfe0e840c356a735e7dd3c93a6dd4a85e",
-          "after": "b1e9253292192e3040ed5ec57dc192f1f795207b561f020ff357f196c3a28d06"
+          "after": "33295f47a5decab7a30b6cfe0c4dd704c436a6d273d59282b990b3e59da8d0d3"
         },
         {
           "id": "artifact:app/api/workspace/meeting/route.ts",
@@ -20983,7 +21014,12 @@
         {
           "id": "artifact:docs/native-team-meeting-plan.md",
           "before": null,
-          "after": "e4471292dea6d6b5d1de00c8a674edcfc94084339508ec4a7da0458a2d50228d"
+          "after": "7e938fc5054d3595791a4a6a7068d9879dfed8d2749ace8a45357e716523f8ce"
+        },
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "905e0de4ea83243695c766d4fa4747a109ae51cc49365edd5c0c86bc63db5c80",
+          "after": "98c4ca6bcfdd2f834949a9b4e9dbd7bff76da90008240796bf51b0e3188d01c8"
         },
         {
           "id": "artifact:next.config.ts",
@@ -21011,6 +21047,11 @@
           "after": "1c831250d44237652c4a0eba6cfe6cbcdf7f86e14071a54b45b4fe2e1c32972e"
         },
         {
+          "id": "artifact:skills/workforce/cafe-finance/SKILL.md",
+          "before": "393ee4165cd15370733e40f3b371586c8e996fe395b826733b9e832d7a76feb9",
+          "after": "60a85ddabc4b9a31c223367c1f54131d60ec862a8a3fbc845159a4ba2f745752"
+        },
+        {
           "id": "artifact:src/ai/managed-agents.test.ts",
           "before": "bd34ddad067934a1b56b5fb4e4b3de06fffa8d9fd7e0d8c1a48235076372d214",
           "after": "c801d88d9c55b34c07c20a46405f9d17c60755bf54518b0c2b7677271c47aed6"
@@ -21023,12 +21064,12 @@
         {
           "id": "artifact:src/ai/realtime-meeting.test.ts",
           "before": null,
-          "after": "e9c253186ccef41b07bfa17ab909882a42408ed80b8ae1698fcca0819c9e62ec"
+          "after": "acd0ef82b5f1ca9825e2ba95aeb6eb5e80289b9beface9b3d1be40f4d90c36e2"
         },
         {
           "id": "artifact:src/ai/realtime-meeting.ts",
           "before": null,
-          "after": "9927bc3b4d3de82c38e3c7454cc4331fea47e62e47b937601c16312c8cd2b399"
+          "after": "2fcf59d07ec581eea451ff028218ec0eafd6b12d8999e8d19b87b0c80bb6c804"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
@@ -21048,12 +21089,12 @@
         {
           "id": "artifact:src/application/meeting.test.ts",
           "before": null,
-          "after": "4d9373b23f6155a464b2c2b28db218c1ff7f7114220c9de0ab62c9bda9821a82"
+          "after": "bfc1e2596f969aa1dbc26b7b770188708db7501525e1e09ecc0597fa20594492"
         },
         {
           "id": "artifact:src/application/meeting.ts",
           "before": null,
-          "after": "8bdd522b41806cf1df7ca7c4695c3c4248843fc3d403578306348162f2156dd7"
+          "after": "1e7f4f4ee8c90fb2484bfa00f0f5f2f9b0eb38f113a190808a703cc4c1512685"
         },
         {
           "id": "artifact:src/application/workforce.ts",
@@ -21103,12 +21144,12 @@
         {
           "id": "artifact:src/presentation/meeting-call.test.ts",
           "before": null,
-          "after": "a459a4522b175c03d3a837eba80d7d82d0d70f6862b0555f03bef37a59ed0e26"
+          "after": "42887a8b4dc66f963b7e0d61c942c98999893f6ac5f3d3205220a837b11ff50b"
         },
         {
           "id": "artifact:src/presentation/meeting-call.ts",
           "before": null,
-          "after": "8a16212c1892310758c7661fe1b9552b5c93474befa7369591daf5e442b5f6e7"
+          "after": "4dab34f0a61fafb5a8fa262772e77ee295b6a9bc8b6e41c4d63a5fabe4c1d6df"
         },
         {
           "id": "artifact:src/presentation/meeting.tsx",
@@ -21283,7 +21324,7 @@
         {
           "id": "public-interface:src/ai/realtime-meeting.ts",
           "before": null,
-          "after": "8d9d26401e903cf494fa83adba43291cf2cc9d36be6f12c7bf4bbfeb4b343f40"
+          "after": "2b381e95128f93f99a9e171b3ffe4b55cffdb8c5a2e0c681a76e6bbc9bd13563"
         },
         {
           "id": "public-interface:src/application/conversation-contract.ts",
@@ -21358,7 +21399,7 @@
         {
           "id": "transport:src/ai/realtime-meeting.ts",
           "before": null,
-          "after": "e4c84e091ce43adf64dcdd57f13e2c662a83eefd69fcc22507c6a684ede34abf"
+          "after": "84cb78357e5ca877734d7bd3b2946cd3bf954c3d3dc49ab920e36f02e9f44b6b"
         },
         {
           "id": "transport:src/application/meeting.ts",
@@ -21378,7 +21419,7 @@
         {
           "id": "transport:src/presentation/meeting-call.ts",
           "before": null,
-          "after": "89bfebf60a367099611a17173c23243db4859761dd383eaef64abce2a7165193"
+          "after": "90fcb9333a10661a54fe9bfd8941dd3e1cb4ca99d627bf11a81579e14b4a9586"
         },
         {
           "id": "unclassified-artifact:.gitignore",
@@ -21389,6 +21430,11 @@
           "id": "unclassified-artifact:public/meeting-notices.txt",
           "before": null,
           "after": "ef1efba1fc1633c259909ba7e96629ed1c0d5989135145bc8f85118bad69f5d0"
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-finance/SKILL.md",
+          "before": "6d66ecf51d71ad473531fef65069001677344a991630905924b0b5be3ed73802",
+          "after": "87bf1ef3655a45566b25bf18e9a6bdd42cb9d25b68be9842768285530fe719d0"
         },
         {
           "id": "unclassified-artifact:src/presentation/design/system.css",

@@ -52,7 +52,7 @@ export function hasWordBoundary(text: string) {
   return false;
 }
 
-type Heard = { speaker: string; name: string; audience: string[]; text: string };
+type Heard = { speaker: string; request?: string; name: string; audience: string[]; text: string };
 
 export function handoffQuotes(heard: Heard[], employee: string, team: Participant[], reference?: string | null) {
   // Use each active speaker's most recent contribution in this call.
@@ -138,47 +138,21 @@ type Preparation = {
   controller: AbortController;
   result: Promise<Selection | undefined>;
   employee?: string;
-  refreshed?: boolean;
   prediction: AbortController;
-  early?: boolean;
-  mini?: { cancel: AbortController; employee: string; message: string; response: Promise<Response | undefined> };
   read?: { thread: Promise<string>; connection: Promise<Connection | undefined> };
 };
 
-// The provider can lose the first words after a long silent manual turn.
-// Keep the newest 12 x 40 ms locally until Silero confirms onset, below
-// .wave's 640 ms send-ahead limit. Older frames keep the socket alive.
-export class MeetingInput {
-  private onset: string[] = [];
-  private streamed = false;
-
-  append(socket: Pick<WebSocket, "send">, audio: string, speaking: boolean) {
-    const message = JSON.stringify({ type: "input_audio_buffer.append", audio });
-    if (speaking) return socket.send(message);
-    this.onset.push(message);
-    if (this.onset.length > 12) {
-      socket.send(this.onset.shift()!);
-      this.streamed = true;
-    }
-  }
-
-  start(socket: Pick<WebSocket, "send">, pending: boolean) {
-    if (this.streamed && !pending) socket.send(JSON.stringify({ type: "input_audio_buffer.clear" }));
-    for (const frame of this.onset) socket.send(frame);
-    this.reset();
-  }
-
-  reset() {
-    this.onset.length = 0;
-    this.streamed = false;
-  }
+// .wave clocks the stream from its first frame. Holding frames until
+// Silero detects onset puts transcription behind the commit boundary.
+export function appendMeetingFrame(socket: Pick<WebSocket, "send">, data: ArrayBuffer, muted: boolean) {
+  const bytes = muted ? new Uint8Array(data.byteLength) : new Uint8Array(data);
+  socket.send(JSON.stringify({ type: "input_audio_buffer.append", audio: btoa(String.fromCharCode(...bytes)) }));
 }
 
 export class MeetingCall {
   private lifetime = new AbortController();
   private choosing?: AbortController;
   private preparation?: Preparation;
-  private debounce?: number;
   private timing = turnTiming();
   private requests = new Map<string, AbortController>();
   private working = new Set<string>();
@@ -192,7 +166,6 @@ export class MeetingCall {
   private audio;
   private mic?: MediaStream;
   private socket?: WebSocket;
-  private input = new MeetingInput();
   private detector?: import("@ricky0123/vad-web").MicVAD;
   private speaking = false;
   private commits = 0;
@@ -284,27 +257,17 @@ export class MeetingCall {
       const assets = new URL("/meeting-vad/", location.origin).href;
       // Silero resamples its own branch to 16 kHz. Only the original
       // continuous 24 kHz branch goes to .wave, including speech onset.
-      let quietFrames = 0;
       this.detector = await MicVAD.new({
         model: "v6", processorType: "AudioWorklet", audioContext: this.audio.context,
         getStream: async () => stream, pauseStream: async () => {}, resumeStream: async () => stream,
         baseAssetPath: assets, onnxWASMBasePath: assets,
         ortConfig: ort => { ort.env.wasm.numThreads = 1; },
         minSpeechMs: 96, redemptionMs: 448,
-        // Refresh the interim choice during Silero's existing end pause.
-        // .wave has no stability bit. Only exact final text can reuse it.
         negativeSpeechThreshold: 0.25,
-        onFrameProcessed: ({ isSpeech }) => {
-          if (!this.speaking) return;
-          quietFrames = isSpeech < 0.25 ? quietFrames + 1 : 0;
-          if (quietFrames >= 6 && !this.commits && !this.preparation?.refreshed) this.prepare(true);
-        },
         onSpeechRealStart: () => {
           if (this.muted || this.socket?.readyState !== WebSocket.OPEN || !this.live()) return;
           window.clearTimeout(this.continuation);
-          this.input.start(this.socket, this.commits > 0);
           this.speaking = true;
-          quietFrames = 0;
           this.interrupt();
           if (!this.ownerAt) this.timing = turnTiming();
           this.ownerAt ??= Date.now();
@@ -320,9 +283,7 @@ export class MeetingCall {
       this.audio.context.createMediaStreamSource(this.mic).connect(mic);
       mic.port.onmessage = ({ data }) => {
         if (this.socket?.readyState === WebSocket.OPEN && this.live()) {
-          // Never retain or transmit a queued microphone frame after mute.
-          const bytes = this.muted ? new Uint8Array(data.byteLength) : new Uint8Array(data);
-          this.input.append(this.socket, btoa(String.fromCharCode(...bytes)), this.speaking);
+          appendMeetingFrame(this.socket, data, this.muted);
         }
       };
       signal.throwIfAborted();
@@ -393,8 +354,7 @@ export class MeetingCall {
       if (event.type === "conversation.item.input_audio_transcription.delta") {
         if (this.speaking) this.prepare();
         else if (this.preparation && this.preparation.text !== [this.pending, text].filter(Boolean).join(" ").trim()) {
-          // Even after commit, an edit can supersede an in-flight draft.
-          this.discardPrediction(this.preparation);
+          this.preparation.prediction.abort();
         }
       }
       this.update({ owner: [this.pending, text].filter(Boolean).join(" ") });
@@ -422,7 +382,6 @@ export class MeetingCall {
     this.automatic = automatic;
     this.timing.mark("speech.end");
     this.speaking = false;
-    this.prepare(true);
     this.commits++;
     this.socket.send(JSON.stringify({ type: "input_audio_buffer.commit" }));
     this.update({ talking: undefined, partial: false });
@@ -437,7 +396,6 @@ export class MeetingCall {
     void this.detector?.pause();
     this.speaking = false;
     this.commits = 0;
-    this.input.reset();
     if (!this.mutedCommits) for (const id of this.segments.keys()) this.seen.add(id);
     this.segments.clear();
     this.pending = "";
@@ -478,15 +436,16 @@ export class MeetingCall {
   }
 
   private select(text: string, signal: AbortSignal): Promise<Selection> {
-    const recent = new Map<string, string>();
+    const recent = new Map<string, Heard>();
     if (!this.skipContext) for (const entry of this.heard) {
       recent.delete(entry.speaker);
-      recent.set(entry.speaker, entry.text);
+      recent.set(entry.speaker, entry);
     }
     const timing = this.timing;
     timing.mark("floor.start");
     return this.post({ operation: "floor", previous: this.previous, text,
-      contributions: Array.from(recent, ([speaker, text]) => ({ speaker, text })),
+      previousRequest: this.previous && recent.get(this.previous)?.request,
+      contributions: Array.from(recent.values(), ({ speaker, text }) => ({ speaker, text })),
     }, signal, timing.trace).then(async response => {
       const selection = await response.json();
       timing.mark("floor.end");
@@ -494,36 +453,21 @@ export class MeetingCall {
     });
   }
 
-  private prepare(pause = false, stable = false) {
+  private prepare() {
     const prior = this.preparation;
     if (this.commits || this.muted || !this.live()) return;
     const partial = [this.pending, ...this.segments.values()].filter(Boolean).join(" ");
     const text = partial.trim();
     if (!text || text === this.pending || !hasWordBoundary(partial)) return;
-    const same = prior?.text === text;
-    if (prior && !same) this.discardPrediction(prior);
-    window.clearTimeout(this.debounce);
-    if (!pause && !stable) {
-      // .wave supplies edits, not confidence. Bound speculation to one
-      // settled interim and one refresh in the existing Silero end pause.
-      // A name or a two-word opening often remains unchanged for an
-      // entire ASR batch. Save the early attempt for a longer partial.
-      if (!prior?.early && !prior?.refreshed && Array.from(words.segment(text)).filter(w => w.isWordLike).length >= 3)
-        this.debounce = window.setTimeout(() => this.prepare(false, true), 140);
-      if (prior) return;
-    }
-    if (same && prior.mini) {
-      if (pause) prior.refreshed = true;
+    if (prior) {
+      if (prior.text !== text) prior.prediction.abort();
       return;
     }
-    if (prior?.refreshed || (stable && prior?.early)) return;
-    const controller = prior?.controller ?? new AbortController();
-    const reuse = same && !prior.prediction.signal.aborted;
-    const prediction = reuse ? prior.prediction : new AbortController();
+    const controller = new AbortController();
+    const prediction = new AbortController();
     const signal = AbortSignal.any([controller.signal, prediction.signal]);
-    const prepared: Preparation = { ...prior, text, controller, prediction, mini: undefined,
-      refreshed: pause, early: stable || prior?.early,
-      result: reuse ? prior.result : this.select(text, signal).catch(() => undefined) };
+    const prepared: Preparation = { text, controller, prediction,
+      result: this.select(text, signal).catch(() => undefined) };
     this.preparation = prepared;
     const begin = (id: string) => {
       if (prepared.employee || controller.signal.aborted || this.preparation !== prepared) return;
@@ -536,26 +480,8 @@ export class MeetingCall {
     // An unambiguous roster prefix is enough to pre-read, never to submit.
     const names = this.addressed(text);
     if (names.length === 1) begin(names[0].id);
-    const draft = (id: string, team: Participant[], reference?: string | null) => {
-      if (prepared.mini || this.addressed(text, true).length) return;
-      const message = this.spokenInput(text, id, team, reference);
-      this.timing.mark("draft.start");
-      prepared.mini = { cancel: prediction, employee: id, message,
-        response: this.mini(id, message, true, signal, this.timing).catch(() => undefined) };
-    };
-    // An explicit name can overlap a *silent* read with Decisions. Never
-    // speculate about colleague quotes. The final decision still owns speech.
-    if (stable && names.length === 1 && !this.heard.length) draft(names[0].id, this.participants);
     void prepared.result.then(choice => {
-      if (this.preparation !== prepared || signal.aborted) return;
-      if (prepared.mini && choice?.floor !== prepared.mini.employee) {
-        this.timing.mark("draft.discard");
-        prepared.mini.cancel.abort();
-        prepared.mini = undefined;
-      }
-      if (!choice?.participants?.some(p => p.id === choice.floor)) return;
-      begin(choice.floor);
-      if ((stable || pause) && !signal.aborted) draft(choice.floor, choice.participants, choice.reference);
+      if (!signal.aborted && choice?.participants?.some(p => p.id === choice.floor)) begin(choice.floor);
     });
   }
 
@@ -594,15 +520,7 @@ export class MeetingCall {
     return { events, snapshot: first.history };
   }
 
-  private discardPrediction(prepared: Preparation) {
-    if (prepared.prediction.signal.aborted) return;
-    prepared.prediction.abort();
-    if (prepared.mini) this.timing.mark("draft.discard");
-  }
-
   private cancelPreparation() {
-    window.clearTimeout(this.debounce);
-    if (this.preparation) this.discardPrediction(this.preparation);
     this.preparation?.controller.abort();
     this.preparation = undefined;
   }
@@ -656,15 +574,33 @@ export class MeetingCall {
     let employee: string | undefined;
     let initial: Connection | undefined;
     const timing = this.timing;
-    window.clearTimeout(this.debounce);
     const prepared = this.preparation;
     this.preparation = undefined;
-    if (prepared && prepared.text !== text) this.discardPrediction(prepared);
+    if (prepared && prepared.text !== text) prepared.prediction.abort();
     const reader = new AbortController();
-    const discard = () => prepared?.controller.abort();
+    let draftController: AbortController | undefined;
+    const rejectDraft = () => {
+      if (!draftController) return;
+      draftController.abort();
+      draftController = undefined;
+      timing.mark("draft.discard");
+    };
+    const discard = () => { rejectDraft(); prepared?.controller.abort(); };
     signal.addEventListener("abort", discard, { once: true });
     try {
       if (this.addressed(text, true).length) return this.hold();
+      // ASR completion fixes the words of this segment. The owner may
+      // still resume, or Decisions may pick a different speaker or quote.
+      // Overlap only an effect-free read with that existing wait.
+      const names = automatic ? this.addressed(text) : [];
+      const candidate = names.length === 1 ? names[0].id : undefined;
+      const messageForDraft = candidate && this.spokenInput(text, candidate, this.participants, null);
+      let prediction: Promise<Response | undefined> | undefined;
+      if (candidate && messageForDraft) {
+        timing.mark("draft.start");
+        draftController = new AbortController();
+        prediction = this.mini(candidate, messageForDraft, true, draftController.signal, timing).catch(() => undefined);
+      }
       // Never wait for a stale prediction. A changed final gets its
       // own decision and can reuse only a read of the exact same thread.
       const early = prepared?.text === text && !prepared.prediction.signal.aborted ? await prepared.result : undefined;
@@ -675,6 +611,7 @@ export class MeetingCall {
         this.participants = participants;
         this.update({ team: participants });
       }
+      if (floor !== candidate || (reference && reference !== floor)) rejectDraft();
       if (floor === "hold") return this.hold();
       if (settle) await settle;
       signal.throwIfAborted();
@@ -743,7 +680,7 @@ export class MeetingCall {
             if (reply.progress) return;
             let entry = heard.get(reply.id);
             if (!entry) {
-              entry = { speaker, name: person.name, audience: participants.map(p => p.id), text: "" };
+              entry = { speaker, request: speaker === floor ? text : undefined, name: person.name, audience: participants.map(p => p.id), text: "" };
               heard.set(reply.id, entry);
               this.heard.push(entry);
               const replies = this.exchanges.get(speaker) ?? [];
@@ -764,13 +701,9 @@ export class MeetingCall {
       };
       this.working.add(floor);
       this.update({ status: "Working…", working: [...this.working] });
-      const draft = prepared?.text === text && !prepared.prediction.signal.aborted && prepared.mini?.employee === floor &&
-        prepared.mini.message === spokenInput ? prepared.mini : undefined;
-      if (prepared?.mini && !draft && !prepared.mini.cancel.signal.aborted) {
-        timing.mark("draft.discard");
-        prepared.mini.cancel.abort();
-      }
-      const speculative = draft && await draft.response;
+      if (messageForDraft !== spokenInput) rejectDraft();
+      const draft = draftController && prediction;
+      const speculative = draft ? await draft : undefined;
       signal.throwIfAborted();
       const receiveMini = async (response: Response, predicted: boolean) => {
         const parts = new Map<string, string>();
@@ -794,7 +727,9 @@ export class MeetingCall {
             return event.type;
           }
           if (event.progress) {
-            if (!predicted && event.complete && !progressSpoken) {
+            // The predicted stream is only read after speaker, words
+            // and context match. A write fallback shares the same guard.
+            if (event.complete && !progressSpoken) {
               progressSpoken = true;
               play(event);
             }
@@ -810,7 +745,8 @@ export class MeetingCall {
         throw new Error("Meeting answer interrupted.");
       };
       const first = speculative && await receiveMini(speculative, true);
-      if (draft && first !== "done") timing.mark("draft.discard");
+      if (first === "done") draftController = undefined;
+      else rejectDraft();
       const result = !first || first === "confirm"
         ? await receiveMini(await this.mini(floor, spokenInput, false, signal, timing), false) : first;
       if (result === "done") {
@@ -992,7 +928,6 @@ export class MeetingCall {
     this.working.clear();
     this.heard = [];
     this.exchanges.clear();
-    this.input.reset();
     window.clearTimeout(this.expiry);
     window.clearTimeout(this.renewal);
     this.release();

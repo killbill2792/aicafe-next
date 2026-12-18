@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import type { ConversationHistory, ConversationMessage } from "../application/conversation-contract";
-import { MeetingInput, MeetingCall, meetingReply, handoffQuotes, playablePrefix, hasWordBoundary } from "./meeting-call";
+import { appendMeetingFrame, MeetingCall, meetingReply, handoffQuotes, playablePrefix, hasWordBoundary } from "./meeting-call";
 
 const content = [{ type: "input_text" as const, text: "Any update?" }];
 const owner: ConversationMessage = { id: "in", type: "message", turn_id: "turn", status: "completed", role: "user", phase: null, content };
@@ -140,10 +140,11 @@ function fixture() {
   const start = vi.fn(async () => "session");
   const transport = vi.fn(async () => new Response('data: {"type":"managed"}\n\n'));
   const call = new MeetingCall(transport, { startConversation: start, refreshCatalog: vi.fn() }, update);
-  const select = vi.fn(async (text: string) => ({ participants: team, floor: text.startsWith("Sage") ? "b" : "a" }));
+  const select = vi.fn(async (text: string): Promise<{participants: typeof team; floor: string; reference?: string | null}> =>
+    ({ participants: team, floor: text.startsWith("Sage") ? "b" : "a" }));
   const state = Object.assign(call as object, { participants: team, expires: Date.now()+1800000, select,
     openConversation: vi.fn(async () => { throw Error("fixture ends after submission"); }) }) as unknown as {
-    respond(text: string, automatic?: boolean): Promise<void>; interrupt(): void; pending: string; segments: Map<string, string>; prepare(pause?: boolean): void;
+    respond(text: string, automatic?: boolean): Promise<void>; interrupt(): void; pending: string; segments: Map<string, string>; prepare(): void;
     post: ReturnType<typeof vi.fn>; discardSpeech(): void;
   };
   return { state, start, update, select, transport };
@@ -207,10 +208,11 @@ it("uses one exact pause prediction and never submits a Mini answer to managed c
   try {
     transport.mockImplementation(async () => new Response('data: {"type":"speech","id":"a","text":"Four.","complete":true}\n\ndata: {"type":"done"}\n\n'));
     state.segments.set("partial", "Río, how many?");
-    state.prepare(true);
+    state.prepare();
+    const answer = state.respond("Río, how many?", true);
     await vi.waitFor(() => expect(transport).toHaveBeenCalledTimes(2));
     expect(speak).not.toHaveBeenCalled();
-    await state.respond("Río, how many?");
+    await answer;
     expect(speak).toHaveBeenCalledTimes(1);
     expect(transport).toHaveBeenCalledTimes(2);
     expect(start).not.toHaveBeenCalled();
@@ -221,35 +223,31 @@ it("drops an obsolete Mini draft and hands off only the confirmed owner request"
   const { state, transport, start } = fixture();
   try {
     state.segments.set("partial", "Río, save this");
-    state.prepare(true);
+    Object.assign(state, { audio: { stop: vi.fn() } });
+    state.prepare();
+    const pending = state.respond("Río, save this", true);
     await vi.waitFor(() => expect(transport).toHaveBeenCalledTimes(2));
+    state.interrupt();
     await state.respond("Sage, schedule my review");
+    await pending;
     expect(start).toHaveBeenCalledExactlyOnceWith("b", [{ type: "input_text", text: "Sage, schedule my review" }]);
   } finally { vi.unstubAllGlobals(); }
 });
 
-it("clears idle audio without losing the start of speech, replaying frames or clearing a pending commit", () => {
-  const messages: { type: string; audio?: string }[] = [];
-  const socket: Pick<WebSocket, "send"> = { send: message => messages.push(JSON.parse(String(message))) };
-  const mic = new MeetingInput();
-  for (let i = 0; i < 625; i++) mic.append(socket, String(i), false);
-  mic.start(socket, false);
-  mic.append(socket, "live", true);
-  expect(messages[613]).toEqual({ type: "input_audio_buffer.clear" });
-  expect(messages.slice(614).map(m => m.audio)).toEqual([...Array.from({length: 12}, (_,i) => String(613+i)), "live"]);
-  expect(messages.filter(m => m.audio).map(m => m.audio)).toEqual([...Array.from({length: 625}, (_,i) => String(i)), "live"]);
-  messages.length = 0;
-  for (let i = 0; i < 20; i++) mic.append(socket, "next", false);
-  mic.start(socket, true);
-  expect(messages.every(m => m.audio === "next")).toBe(true);
-  expect(messages).toHaveLength(20);
-  mic.append(socket, "discard", false);
-  mic.reset();
-  mic.start(socket, false);
-  expect(messages).toHaveLength(20);
+it("sends each microphone frame immediately through a long pause and substitutes silence on mute", () => {
+  const send = vi.fn();
+  for (let i = 0; i < 625; i++) {
+    const frame = Uint16Array.of(i);
+    appendMeetingFrame({ send }, frame.buffer, false);
+    expect(send).toHaveBeenCalledTimes(i + 1);
+    expect(JSON.parse(send.mock.lastCall![0])).toEqual({ type: "input_audio_buffer.append",
+      audio: btoa(String.fromCharCode(...new Uint8Array(frame.buffer))) });
+  }
+  appendMeetingFrame({ send }, Uint16Array.of(42).buffer, true);
+  expect(JSON.parse(send.mock.lastCall![0]).audio).toBe("AAA=");
 });
 
-it("plays the stockroom update once and quotes only the final question", async () => {
+it.each([false, true])("plays the stockroom update once after selection and quotes only the final question (automatic %s)", async automatic => {
   const { state, transport } = fixture();
   const heard: { text: string }[] = [];
   const speak = vi.fn(async (_id, text, _signal, cue, finish) => {
@@ -263,18 +261,18 @@ it("plays the stockroom update once and quotes only the final question", async (
   try {
     const events = [{ ...progress, complete: false }, progress, { ...progress, id: "another" }, answer, { type: "done" }];
     transport.mockImplementation(async () => new Response(events.map(e => "data: " + JSON.stringify(e) + "\n\n").join("")));
-    await state.respond("Río, how many cups?");
+    await state.respond("Río, how many cups?", automatic);
     expect(speak.mock.calls.map(args => args[1])).toEqual([progress.text, answer.text]);
     expect(heard.map(h => h.text)).toEqual([answer.text]);
   } finally { vi.unstubAllGlobals(); }
 });
 
 it.each(["Río, actually today", "Sage, check yesterday", "Río, do not check yesterday"])(
-  "starts only a stable silent draft and cancels it on correction to %s", async final => {
+  "waits for speech end to draft and cancels it on correction to %s", async final => {
     vi.useFakeTimers();
     const { state, start } = fixture();
     const speak = vi.fn(async () => {});
-    Object.assign(state, { audio: { speak, drain: async () => {} } });
+    Object.assign(state, { audio: { speak, stop: vi.fn(), drain: async () => {} } });
     state.post = vi.fn(async body => new Response([
       { type: "speech", id: "m", complete: true, text: body.draft ? "Old count." : "Current answer." }, { type: "done" },
     ].map(e => "data: " + JSON.stringify(e) + "\n\n").join("")));
@@ -284,15 +282,18 @@ it.each(["Río, actually today", "Sage, check yesterday", "Río, do not check ye
       await vi.advanceTimersByTimeAsync(100);
       state.segments.set("p", "Río, check yesterday");
       state.prepare();
-      await vi.advanceTimersByTimeAsync(120);
+      await vi.advanceTimersByTimeAsync(500);
       expect(state.post.mock.calls.some(([b]) => b.operation === "turn")).toBe(false);
-      await vi.advanceTimersByTimeAsync(100);
+      const pending = state.respond("Río, check yesterday", true);
+      await vi.advanceTimersByTimeAsync(200);
       const drafts = state.post.mock.calls.filter(([b]) => b.draft);
       expect(drafts).toHaveLength(1);
       expect(drafts[0][0].text).toBe("Río, check yesterday");
       expect(speak).not.toHaveBeenCalled();
-      state.segments.set("p", final);
-      state.prepare();
+      state.interrupt();
+      await vi.advanceTimersByTimeAsync(200);
+      await pending;
+      expect(speak).not.toHaveBeenCalled();
       expect(drafts[0][1].aborted).toBe(true);
       await state.respond(final);
       expect(state.post.mock.calls.at(-1)![0]).toMatchObject({ draft: false, text: final,
@@ -314,9 +315,8 @@ it.each(["confirm", "failed", "done"])("keeps a complete prediction silent until
   ].map(e => "data: " + JSON.stringify(e) + "\n\n").join("")));
   try {
     state.segments.set("p", text);
-    state.prepare(true);
-    await vi.waitFor(() => expect(state.post).toHaveBeenCalledTimes(2));
-    await state.respond(text);
+    state.prepare();
+    await state.respond(text, true);
     expect(state.post.mock.calls.filter(([b]) => b.operation === "turn").map(([b]) => b.draft)).toEqual(terminal === "done" ? [true] : [true, false]);
     expect(speak).toHaveBeenCalledTimes(1);
     expect(speak.mock.calls[0]).toContain(terminal === "done" ? "Predicted." : "Verified.");
@@ -414,8 +414,55 @@ it("cancels the automatic resumption window on mute, even after a fast floor sel
     state.discardSpeech();
     await vi.advanceTimersByTimeAsync(500);
     await pending;
-    expect(transport).not.toHaveBeenCalled();
+    expect(transport).toHaveBeenCalledTimes(1);
+    expect(transport).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      body: expect.stringContaining('"draft":true'), signal: expect.objectContaining({ aborted: true }),
+    }));
     expect(start).not.toHaveBeenCalled();
     expect(state.pending).toBe("");
   } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
+});
+
+it("starts a silent read at the boundary even with a previous speaker and a pending Decisions request", async () => {
+  const { state, select } = fixture();
+  const speak = vi.fn(async () => {});
+  Object.assign(state, { heard: [{ speaker: "b", audience: ["a"], name: "Sage", text: "Unrelated." }],
+    exchanges: new Map([["a", [{ name: "Owner", text: "Sales on Monday?" }]]]),
+    audio: { speak, drain: async () => {} } });
+  const decision = Promise.withResolvers<{ participants: typeof team; floor: string; reference: null }>();
+  select.mockReturnValueOnce(decision.promise);
+  state.post = vi.fn(async () => new Response('data: {"type":"speech","id":"a","text":"Four.","complete":true}\n\ndata: {"type":"done"}\n\n'));
+  try {
+    const text = "Río, what about the next day?";
+    const answer = state.respond(text, true);
+    await Promise.resolve();
+    const turns = () => state.post.mock.calls.filter(([b]) => b.operation === "turn");
+    expect(turns()).toHaveLength(1);
+    expect(turns()[0][0]).toMatchObject({ draft: true, text: expect.stringContaining("Sales on Monday?") });
+    expect(turns()[0][0].text).not.toContain("Unrelated.");
+    expect(speak).not.toHaveBeenCalled();
+    decision.resolve({ participants: team, floor: "a", reference: null });
+    await answer;
+    expect(speak).toHaveBeenCalledTimes(1);
+    expect(turns()).toHaveLength(1);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it("discards a named draft when Decisions selects an earlier colleague quote", async () => {
+  const { state, select } = fixture();
+  const speak = vi.fn(async () => {});
+  Object.assign(state, { heard: [{ speaker: "b", audience: ["a"], name: "Sage", text: "Six." }],
+    audio: { speak, drain: async () => {} } });
+  select.mockResolvedValueOnce({ participants: team, floor: "a", reference: "b" });
+  state.post = vi.fn(async body => new Response([
+    { type: "speech", id: "m", complete: true, text: body.draft ? "Guess." : "Six." }, { type: "done" },
+  ].map(e => "data: " + JSON.stringify(e) + "\n\n").join("")));
+  try {
+    await state.respond("Río, what was Sage’s estimate?", true);
+    expect(state.post.mock.calls.map(([b]) => b.draft)).toEqual([true, false]);
+    expect(state.post.mock.calls[0][1].aborted).toBe(true);
+    expect(state.post.mock.calls[1][0].text).toContain("Sage — Six.");
+    expect(speak).toHaveBeenCalledOnce();
+    expect(speak.mock.calls[0]).toContain("Six.");
+  } finally { vi.unstubAllGlobals(); }
 });

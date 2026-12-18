@@ -45,7 +45,8 @@ const input = z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("prepare"), call: z.uuid(), employee: z.uuid() }),
   z.object({ operation: z.literal("turn"), call: z.uuid(), employee: z.uuid(), text: z.string().trim().min(1),
     draft: z.boolean(), thread: z.string().min(1).optional() }).strict(),
-  z.object({ operation: z.literal("floor"), call: z.uuid(), text: z.string().trim().min(1), previous: z.string().optional(), contributions: z.array(z.object({ speaker: z.uuid(), text: z.string() })).optional() }),
+  z.object({ operation: z.literal("floor"), call: z.uuid(), text: z.string().trim().min(1), previous: z.string().optional(),
+    previousRequest: z.string().optional(), contributions: z.array(z.object({ speaker: z.uuid(), text: z.string() })).optional() }),
   z.object({ operation: z.literal("speak"), call: z.uuid(), employee: z.uuid(), text: z.string().min(1) }),
 ]);
 
@@ -147,7 +148,7 @@ export async function meetingRequest(request: Request) {
       const previous = team.find(person => person.id === data.previous);
       // Decisions reads choice values as part of the prompt. Bind readable,
       // unique labels to this snapshot before rechecking access by stable ID.
-      const labels = new Set(["hold", "quiet", "clarify", "none"]);
+      const labels = new Set(["hold", "quiet", "clarify", "none", "continue"]);
       const speakers = team.map((person, i) => {
         // Use the spoken name directly unless it collides with a control
         // or another name. Never assume names or roles are unique.
@@ -159,26 +160,33 @@ export async function meetingRequest(request: Request) {
       });
       const contributions = new Map(data.contributions?.map(c => [c.speaker, c.text]));
       const recent = speakers.filter(s => contributions.has(s.id));
-      const context = previous && contributions.has(previous.id)
-        ? [{ role: "assistant" as const, content: previous.name + ": " + contributions.get(previous.id) }] : [];
-      // The questions are independent. Keep other speakers' words out of
-      // the floor question, and bind both choices to this roster snapshot.
+      // A prior name in the input can compete with a new direct address.
+      // Offer the previous exchange as a distinct choice. Only the current
+      // utterance is input, and only heard replies are eligible for quotes.
+      const continuation = previous && contributions.has(previous.id) ? [{
+        value: "continue", description: "A follow-up to the previous exchange." +
+          (data.previousRequest ? " Earlier owner request: " + data.previousRequest : "") +
+          " Reply: " + previous.name + ": " + contributions.get(previous.id),
+      }] : [];
       const reference = recent.length > 0 ? [{
         type: "choice" as const,
-        instructions: "Does the user refer to a specific earlier reply? Choose none unless the user asks about that reply or needs it to resolve a reference.",
+        instructions: "Whose previous answer is the user referring to? Choose the source of the information requested, even if the question is addressed to someone else. Choose none if no earlier reply is needed.",
         choices: [{ value: "none", description: "A separate request." },
           ...recent.map(s => ({ value: s.value, description: contributions.get(s.id)! }))],
       }] : [];
       const decision = await new OpenAI({
         onRetry: ({ attempt, plannedDelayMs }) => mark("floor.retry", { attempt, plannedDelayMs }),
       }).decisions.create({
-        model: "gpt-6-luna", input: [...context, { role: "user", content: data.text }],
-        questions: [{ type: "choice", instructions: "Who is addressed by the user's last utterance? Prefer a name in direct address, even without punctuation. Continue with the previous speaker only for a follow-up. If unclear choose clarify.",
+        model: "gpt-6-luna", input: [{ role: "user", content: data.text }],
+        questions: [{ type: "choice", instructions: continuation.length
+          ? "Who is addressed? Prefer a name in direct address, even without punctuation. Choose continue for an unnamed follow-up to the previous exchange. Choose clarify for unknown names or unclear addressees."
+          : "Who is addressed by the user's last utterance? Prefer a name in direct address, even without punctuation. Choose clarify for unknown names or unclear addressees.",
           choices: [
             ...speakers.map(({ value, description }) => ({ value, description })),
             { value: "quiet", description: "No reply wanted." },
             { value: "hold", description: "The speaker paused mid-thought." },
             { value: "clarify", description: "Missing, unknown or ambiguous addressee." },
+            ...continuation,
           ] }, ...reference],
       }, { signal });
       const answer = decision.answers[0];
@@ -193,7 +201,7 @@ export async function meetingRequest(request: Request) {
       // Calibrated with labeled meeting utterances. Confidence is distinct
       // from choice probability. Prefer clarification to guessing a name.
       if (!(answer.confidence >= 0.4)) return json({ floor: "clarify" });
-      const selected = speakers.find(s => s.value === answer.choice);
+      const selected = answer.choice === "continue" && continuation.length ? previous : speakers.find(s => s.value === answer.choice);
       const person = current.find(p => p.id === selected?.id);
       if (!person) throw new AccessError(409, "That employee is unavailable.");
       const id = source?.type === "choice" && source.confidence > 0.5 ? recent.find(s => s.value === source.choice)?.id : undefined;
