@@ -9,7 +9,7 @@ import {
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import { HostedDocumentAttachmentAdapter, hostedDocumentFiles } from "./document-attachment";
 import {
-  conversationPreview, openOwnerRequests, ownerRequestApproval, promptQuestions, promptDecision, promptResult, pendingPreview, isBrowserPresentationTool, type FrontendDocumentTool, type ComputerApprovalResponse, type WorkspaceFilePage, type ConversationColleagueMessage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
+  browserState, conversationPreview, openOwnerRequests, ownerRequestApproval, promptQuestions, promptDecision, promptResult, pendingPreview, isBrowserPresentationTool, type FrontendDocumentTool, type ComputerApprovalResponse, type WorkspaceFilePage, type ConversationColleagueMessage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
 } from "../application/conversation-contract";
 
 
@@ -159,10 +159,10 @@ export function applyConversationEvent(history: ConversationHistory, event: Reco
         }
         return history;
       }
-      return { ...history, items: upsert(history.items, item) };
+      return { ...history, ...browserState(item), items: upsert(history.items, item) };
     }
     case "agent.session.turn.item.done":
-      return { ...history, items: upsert(history.items, event.item) };
+      return { ...history, ...browserState(event.item), items: upsert(history.items, event.item) };
     case "agent.session.turn.output_text.delta":
     case "aicafe.session.saved_text":
     case "agent.session.turn.output_text.done": {

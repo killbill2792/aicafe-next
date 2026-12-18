@@ -39,7 +39,7 @@ async function run() {
           const signed = (await context.cookies()).some(cookie => cookie.name === "signed");
           await request.fulfill({ contentType: "text/html", body:
             '<style>body{font:36px system-ui;margin:70px}input,button{font:inherit;padding:16px}</style>' +
-            (signed ? `<h1>Welcome back</h1><button onclick="document.body.innerText='Order checked'">Check order</button>` :
+            (signed ? `<h1>Welcome back</h1><button onclick="document.body.innerText='Order checked. Invoice INV-5419. 12 cartons for $48.'">Check order</button>` :
               `<h1>Sign in</h1><input type=password><button onclick="if(document.querySelector('input').value==='dummy-123'){document.cookie='signed=yes; Secure';location.reload()}">Sign in</button>`) });
         });
       };
@@ -74,13 +74,23 @@ async function run() {
       AICAFE_FIXTURE_BROWSER: await listen(gateway), NODE_OPTIONS: '--require="' + __filename + '"',
     });
     app = await startApp();
-    const { ids } = await seed(app);
+    const { ids, bearer } = await seed(app);
     const { sessions, credentials } = app.agents.api;
     const session = [...sessions.values()].find(s => s.metadata.kind === "conversation" && s.metadata.employee_id === ids.Luna);
     assert(session.tools.some(t => t.name === "request_desktop_handoff" && !t.async));
     const mcp = session.tools.find(t => t.server_label === "aicafe");
     const headers = { ...mcp.transport.headers, Authorization: "Bearer " + credentials.get(mcp.credential_id).auth.token };
     await client.connect(new StreamableHTTPClientTransport(new URL("/api/employee-mcp", app.url), { requestInit: { headers } }));
+
+    const scheduled = [...sessions.values()].filter(s => s.metadata.kind === "work");
+    assert(scheduled.length && scheduled.every(s => !s.tools.some(t => t.name === "request_desktop_handoff")));
+    const counts = () => [...sessions.values()].map(s => [s.id, s.items.length, s.turns.length]);
+    const before = counts();
+    for (const name of ["employee_profile", "cafe_knowledge"]) {
+      assert(!(await client.callTool({ name, arguments: {} })).isError, name);
+    }
+    assert.deepEqual(counts(), before);
+    assert.equal(worker, undefined, "ordinary reads must not reach the sandbox API");
 
     const question = "Check my order in the shared browser and send me a screenshot.";
     const turn = { id: "turn_" + randomUUID(), status: "in_progress", subagent_id: null };
@@ -122,7 +132,7 @@ async function run() {
         await shop().getByText("Welcome back").waitFor();
         const button = await shop().locator("button").boundingBox();
         await call("live_desktop_click", { x: (button.x + 32) / 1279, y: (button.y + 25) / 799 });
-        await shop().getByText("Order checked").waitFor();
+        await shop().getByText("Order checked. Invoice INV-5419. 12 cartons for $48.").waitFor();
         await call("live_desktop_screenshot", { share: true });
         turn.status = "completed";
         session.status = "idle";
@@ -143,6 +153,7 @@ async function run() {
     await composer.fill(question);
     await composer.press("Enter");
     await page.getByText("Sign in to check your order.", { exact: true }).first().waitFor();
+    await page.reload();
     await page.getByRole("button", { name: "Take private control" }).click();
     await page.getByRole("button", { name: "Tab", exact: true }).click();
     await page.getByLabel("Private text").fill("dummy-123");
@@ -168,6 +179,21 @@ async function run() {
     await page.reload();
     await result.waitFor();
     assert(await result.evaluate(async image => { await image.decode(); return image.naturalWidth === 1280; }));
+    // Use the existing knowledge tools after verifying the result. Only the
+    // redacted supplier fact belongs in another employee's new conversation.
+    const fact = { id: randomUUID(), subject: "synthetic:oatcartons", topic: "Supplier case",
+      lesson: "12 cartons for 48 dollars", source: "Verified test invoice INV-5419", effectiveFrom: "2026-01-01" };
+    assert(!(await client.callTool({ name: "remember_cafe_knowledge", arguments: fact })).isError);
+    const fresh = await fetch(app.url + "/api/workforce/" + ids.Olivia + "/conversations", {
+      method: "POST", headers: { Authorization: "Bearer " + bearer, "Content-Type": "application/json" },
+      body: JSON.stringify({ requestId: randomUUID(), title: "Supplier check", input: "Check the oatcartons case price." }),
+    });
+    assert(fresh.ok, String(fresh.status));
+    const next = sessions.get((await fresh.json()).id);
+    assert(next && next.id !== session.id);
+    assert(next.instructions.includes(fact.source) && next.instructions.includes(fact.lesson));
+    assert(!/dummy-123|signed=yes|shop\.example|data:image/.test(next.instructions));
+    console.log("PASS fresh employee session reuses the redacted invoice.");
     console.log("PASS chat request, private login, denied captures and clicks, same-turn return and saved result.");
   } finally {
     await client.close();

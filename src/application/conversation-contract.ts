@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { v5 as uuidv5 } from "uuid";
 import type { AgentSessionItem, ComputerApprovalRequest, ComputerApprovalResponse } from "../ai/managed-agents";
 
 export type MessagePart =
@@ -196,7 +197,16 @@ export type WorkspaceFilePage = { files: WorkspaceFile[]; next?: string };
 
 export type ApprovalDecision = "approve" | "deny" | "cancel";
 
+// Fold the browser state into the existing snapshot and event projection.
+// A normal message never needs a second pass over conversation history.
+export function browserState(item: ConversationItem) {
+  if (item.type !== "mcp_call" || item.server_label !== "aicafe" || item.status !== "completed" || item.failed) return;
+  if (item.name === "open_live_desktop") return { browserTurnId: item.turn_id };
+  if (item.name === "stop_live_desktop") return { browserTurnId: undefined };
+}
+
 export type ConversationHistory = {
+  browserTurnId?: string;
   status: "idle" | "in_progress" | "requires_action" | "failed" | "budget_reached";
   activeTurnId?: string;
   environment?: { type: "openai_hosted"; desktop: boolean; status?: string; resetCount?: number };
@@ -244,8 +254,11 @@ export function isOwnerRequest(item: ConversationItem): item is OwnerPrompt {
 export function routineApprovalId(turnId: string, callId: string) {
   return "routine:" + turnId + ":" + callId;
 }
-export function emailApprovalId(turnId: string, callId: string) {
-  return "email:" + turnId + ":" + callId;
+export function emailApprovalId(turnId: string, callId: string, args: Record<string, unknown>) {
+  // A change to any visible field invalidates the old decision. The ID is
+  // a content version only. Current owner and native call checks still apply.
+  const version = uuidv5(JSON.stringify([args.to, args.cc, args.subject, args.body]), uuidv5.URL);
+  return "email:" + turnId + ":" + callId + ":" + version;
 }
 
 /** Owner requests decided with a yes or no use the approval card: a recurring routine (Add/Dismiss)
@@ -254,7 +267,7 @@ export function ownerRequestApproval(item: OwnerPrompt): ConversationApproval | 
   if (item.name === "send_email") {
     const { to, subject } = item.arguments as Record<string, unknown>;
     if (!Array.isArray(to) || !to.length || typeof subject !== "string" || !subject.trim()) return;
-    return { id: emailApprovalId(item.turn_id, item.call_id), turnId: item.turn_id, tool: "send_email", server: "aicafe",
+    return { id: emailApprovalId(item.turn_id, item.call_id, item.arguments), turnId: item.turn_id, tool: "send_email", server: "aicafe",
       message: `Send the email “${subject}”`, arguments: item.arguments };
   }
   const schedule = item.name === "request_routine" ? item.arguments.schedule : undefined;

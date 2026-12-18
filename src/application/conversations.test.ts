@@ -1170,6 +1170,7 @@ it("only publishes successful explicitly shared browser images from our server",
   const workforce = { agents: {
     session: async () => ({ id: "s", status: "idle", environment: { type: "none" } }),
     async *items() {
+      yield { ...call, id: "open", name: "open_live_desktop", output: "{}" };
       yield { ...call, id: "result" };
       yield { ...call, id: "private", arguments: "{}" };
       yield { ...call, id: "failed", output: JSON.stringify({ content: [image], isError: true }) };
@@ -1177,8 +1178,9 @@ it("only publishes successful explicitly shared browser images from our server",
     },
     async *turns() {},
   } } as unknown as Parameters<typeof conversationHistory>[0];
-  const { items } = await conversationHistory(workforce, "s");
-  expect(items).toHaveLength(4);
+  const { items, browserTurnId } = await conversationHistory(workforce, "s");
+  expect(browserTurnId).toBe("turn");
+  expect(items).toHaveLength(5);
   expect(items.find(item => item.id === "result")).toMatchObject({ output: { screenshot: "data:image/jpeg;base64,YWJj" } });
   expect(JSON.stringify(items.filter(item => item.id !== "result"))).not.toContain(image.data);
 });

@@ -4,7 +4,7 @@
   "prior": "21850c6c3ac07d644ee40e30a4e38fad68f84b54",
   "reason": "The hosted computer exposes saved frames and provider sign-in approvals. Owners also need to interact with an employee browser during a conversation.",
   "failure": "The original Screen Relay pilot still returned agent screenshots when the owner controlled input. Its viewer rejects embedding and the image lacks a browser.",
-  "preserve": "Keep native hosted computer use, verified owner identity, signed conversation receipts, employee revocation, stored screenshots and blocking actions.",
+  "preserve": "Keep native hosted computer use, signed owner receipts, employee revocation, saved screenshots, existing guidance and tool descriptions, scheduled questions and the 12,000-character working context.",
   "retirement": "Remove the pilot viewer grant, Screen Relay client, pilot-only configuration and iframe path. Route shared Chromium access through the same authenticated VM queue.",
   "measure": "Exercise control, competing captures, revoked access, cookie-only handback and shared image recovery in tests. Compare a local dummy login in the actual app with an authorized private preview and verify live provider behavior before rollout.",
   "acceptance": "production",
@@ -42,7 +42,7 @@
     "recovery": {
       "expected": "Stale tabs cannot submit input. A view cannot silently start new compute.",
       "negative": "src/integration/vercel-desktop.test.ts::Shared browser does not resume from a view and checks network and authority before release",
-      "positive": "src/integration/vercel-desktop.test.ts::Shared browser resumes with cookies in a fresh page and rejects stale input and handbacks"
+      "positive": "src/integration/vercel-desktop.test.ts::Shared browser requires an explicit reopen after expiry and starts again in private control"
     },
     "coworker": {
       "unaffected": "Shared browser authority is restricted to root owner conversations. No coworker delivery or receipt changes."
@@ -51,10 +51,20 @@
       "unaffected": "The desktop session timeout has no connection to café deadlines or reminders."
     },
     "existing-records": {
-      "unaffected": "The new shared screenshot is a distinct MCP call. Existing native computer screenshots keep their existing renderer."
+      "expected": "Reopen existing approvals with the current recipient and content. A changed email invalidates the older decision.",
+      "negative": "src/integration/vercel-desktop.test.ts::Shared browser keeps sign-in separate from purchase, publish and send authorization",
+      "positive": "src/presentation/managed-conversation-adapter.test.ts::projects an open email request once as a Send or Discard decision, and closes it with its result",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same environment and detaches recovered sessions"
+      ]
     },
     "knowledge": {
-      "unaffected": "No knowledge source or learning permissions change with an owner handoff."
+      "expected": "Only explicitly shared result images reach chat. Existing authorized shared knowledge stays independent of the private browser.",
+      "negative": "src/application/conversations.test.ts::only publishes successful explicitly shared browser images from our server",
+      "positive": "src/integration/vercel-desktop.test.ts::Shared browser resumes with cookies in a fresh page and rejects stale input and handbacks",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
     },
     "meetings": {
       "unaffected": "The browser is unavailable to meeting receipts and leaves meeting actions unchanged."

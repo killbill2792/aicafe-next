@@ -6,34 +6,33 @@ import type { ManagedConversation } from "./managed-conversation-adapter";
 import type { EmployeeSummary } from "../application/workspace-contract";
 import { ComputerUse } from "./assistant-ui/elements/computer-use";
 
-type Frame = { image: string; origin: string; documentId: string; private: boolean; locked?: boolean };
+type Frame = { image: string; origin: string; documentId: string; private: boolean; locked?: boolean; expired?: boolean; sites?: string[] };
 
 export function LiveBrowser({ managed, employee }: { managed: ManagedConversation; employee?: EmployeeSummary }) {
   const { history } = managed;
   const pending = history.approvals?.find(a => a.id.startsWith("desktop:"));
-  const latest = history.items.findLast(item => item.type === "mcp_call" && item.server_label === "aicafe" &&
-    (item.name === "open_live_desktop" || item.name === "stop_live_desktop") && item.status === "completed" && !item.failed);
-  if (!pending && (latest?.type !== "mcp_call" || latest.name !== "open_live_desktop")) return null;
+  if (!pending && !history.browserTurnId) return null;
   if (!managed.connected || employee?.state !== "active") return <p role="status">Browser access paused.</p>;
-  return <BrowserControl managed={managed} employee={employee.name} callId={pending?.id.slice(8)} reason={pending?.message} />;
+  return <BrowserControl managed={managed} employee={employee.name} callId={pending?.id.slice(8)} reason={pending?.message} openingTurn={history.browserTurnId} />;
 }
 
-function BrowserControl({ managed, employee, callId, reason }: {
-  managed: ManagedConversation; employee: string; callId?: string; reason?: string;
+function BrowserControl({ managed, employee, callId, reason, openingTurn }: {
+  managed: ManagedConversation; employee: string; callId?: string; reason?: string; openingTurn?: string;
 }) {
   const [lease, setLease] = useState<string>();
   const [frame, setFrame] = useState<Frame>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);
-  const [watch, setWatch] = useState(!!callId || !!managed.history.activeTurnId);
+  const [watch, setWatch] = useState(false);
+  const watchingTurn = !!openingTurn && openingTurn === managed.history.activeTurnId;
   const current = useRef(managed);
   current.current = managed;
   const active = !!lease || !!callId || watch;
 
   useEffect(() => {
-    if (managed.history.activeTurnId) setWatch(true);
-  }, [managed.history.activeTurnId]);
+    setWatch(watchingTurn);
+  }, [watchingTurn, openingTurn]);
   useEffect(() => {
     if (!active || busy) return;
     const controller = new AbortController();
@@ -44,7 +43,8 @@ function BrowserControl({ managed, employee, callId, reason }: {
           const next = await current.current.desktop({ type: "view", lease }, callId, controller.signal);
           if (controller.signal.aborted) return;
           setFrame(next);
-          if (next.locked) setLease(undefined);
+          if (next.locked || next.expired) setLease(undefined);
+          if (next.expired) return;
         } catch {
           if (controller.signal.aborted) return;
           setFrame(undefined);
@@ -64,14 +64,14 @@ function BrowserControl({ managed, employee, callId, reason }: {
     setError("");
     try {
       const result = await current.current.desktop({ type, lease, origin: frame?.origin, documentId: frame?.documentId, ...data }, callId);
-      if (type === "take") {
+      if (type === "take" || type === "reopen") {
         setFrame(undefined);
         setLease(result.lease);
       }
       if (result.released || result.stopped || result.declined) {
         setFrame(undefined);
         setLease(undefined);
-        setWatch(!!result.released);
+        setWatch(!!result.released && watchingTurn);
       }
     } catch {
       setFrame(undefined);
@@ -122,7 +122,12 @@ function BrowserControl({ managed, employee, callId, reason }: {
     <div className="btnrow">
       {error && <button className="btn" onClick={() => { setError(""); setVersion(v => v + 1); }}>Reconnect</button>}
       {!lease && !callId && <button className="btn" onClick={() => { setFrame(undefined); setWatch(!watch); setError(""); }}>{watch ? "Hide screen" : "View screen"}</button>}
-      {active && !lease && frame && <button className="btn primary" disabled={busy} onClick={() => void act("take")}>Take private control</button>}
+      {active && frame?.expired && <>
+        <p role="status">The previous browser closed. Its sign-in and unsaved changes are gone.</p>
+        {callId && frame.sites?.map(url => <button key={url} className="btn" disabled={busy}
+          onClick={() => void act("reopen", { url })}>Start privately at {url}</button>)}
+      </>}
+      {active && !lease && frame && !frame.expired && <button className="btn primary" disabled={busy} onClick={() => void act("take")}>Take private control</button>}
       {lease && <>
         <button className="btn primary" disabled={busy} onClick={() => void act("release")}>Return control to {employee}</button>
         <button className="btn" disabled={busy} onClick={() => void act("stop")}>End browser session</button>

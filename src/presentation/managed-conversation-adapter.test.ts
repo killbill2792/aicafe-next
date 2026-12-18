@@ -232,8 +232,11 @@ it("projects an open email request once as a Send or Discard decision, and close
   const item: ConversationItem = { id:"email-item",type:"function_call",name:"send_email",call_id:"call",turn_id:"turn",status:"completed",arguments:email };
   const rows = toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[item]});
   expect(rows.flatMap(row=>Array.isArray(row.content)?row.content:[])).toMatchObject([
-    {type:"tool-call",toolCallId:"approval:email:turn:call",toolName:"send_email",args:email,approval:{id:"email:turn:call",prompt:"Send the email “Menu”"}}
+    {type:"tool-call",toolCallId:expect.stringMatching(/^approval:email:turn:call:/),toolName:"send_email",args:email,approval:{id:expect.stringMatching(/^email:turn:call:/),prompt:"Send the email “Menu”"}}
   ]);
+  const edited = toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[{...item,arguments:{...email,body:"Different message"}} as ConversationItem]});
+  const decision = (messages: unknown) => JSON.stringify(messages).match(/approval:email:[^"]+/)?.[0];
+  expect(decision(edited)).not.toEqual(decision(rows));
   const sent = toAssistantMessages({status:"idle",kind:"conversation",artifacts:[],items:[{...item,output:{status:"sent"}} as ConversationItem]});
   expect(JSON.stringify(sent)).not.toContain("approval:email:turn:call");
 });
@@ -789,4 +792,15 @@ it("shows only previously settled text after fresh matching workspace and thread
   expect(opening.preview("first", "grant")).toBeUndefined();
   opening.remember("first", "grant", { ...saved, kind: undefined });
   expect(opening.preview("first", "grant")).toBeUndefined();
+});
+
+it("tracks successful browser opens and stops in the existing snapshot and stream", () => {
+  const open = { ...presentation, name: "open_live_desktop" };
+  const stop = { ...presentation, id: "stop", name: "stop_live_desktop" };
+  const saved = applyConversationEvent(initial, { type: "aicafe.session.snapshot", history: { ...initial, browserTurnId: open.turn_id, items: [open, completed] } });
+  expect(saved.browserTurnId).toBe(open.turn_id);
+  const failed = applyConversationEvent(saved, { type: "agent.session.turn.item.done", item: { ...stop, failed: true } });
+  expect(failed.browserTurnId).toBe(open.turn_id);
+  expect(applyConversationEvent(saved, { type: "agent.session.turn.item.done", item: stop }).browserTurnId).toBeUndefined();
+  expect(applyConversationEvent(saved, { type: "aicafe.session.snapshot", history: initial }).browserTurnId).toBeUndefined();
 });

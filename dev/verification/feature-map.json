@@ -224,7 +224,7 @@
       "to": "src/integration/vercel-desktop.ts",
       "from": "application",
       "reason": "Connect the authorized conversation to a shared Chromium session and a native blocking handoff.",
-      "inputs": "Server-confirmed business, owner, employee and native session identity; approved origins and pinned VM image; current authorization callback",
+      "inputs": "Server-confirmed business, owner, employee and native session identity; reviewed read-only origins, exact private login endpoints and pinned VM image; current authorization callback",
       "outputs": "Browser actions and screenshots, owner-only private control and native action status",
       "identity": "Existing signed MCP receipt and current membership; server-derived named sandbox and Vercel OIDC",
       "errors": "Sanitized provider status; no provider token, URL or secret-bearing command output in model history",

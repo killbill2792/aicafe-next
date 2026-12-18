@@ -7,7 +7,7 @@ import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/ma
 import { AccessError, requiredActions, type Workforce, type EvidenceDelivery } from "./workforce";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { nativeToolResult, retiredPresentTool } from "./generative-ui";
-import { conversationPreview, conversationKind, colleaguePrefix, openOwnerRequests, isOwnerRequest, workFindingTitle, ownerMessage, pendingPreview } from "./conversation-contract";
+import { browserState, conversationPreview, conversationKind, colleaguePrefix, openOwnerRequests, isOwnerRequest, workFindingTitle, ownerMessage, pendingPreview } from "./conversation-contract";
 import type {
   ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
   ConversationMessage, ConversationTurn, NativeTraceItem, NativeExecutionError, OwnerPrompt,
@@ -464,6 +464,7 @@ export async function conversationHistory(
   const messages: ConversationItem[] = [];
   const results = new Map<string, { output: unknown; failed: boolean; turn: string }>();
   const { items: nativeItems, page } = await saved;
+  let browser: ReturnType<typeof browserState>;
   const legacyIndexes = new Map<string, number>();
   for (const item of nativeItems) {
     if (item.type === "function_call_output") {
@@ -480,7 +481,10 @@ export async function conversationHistory(
       legacyIndexes.set(item.turn_id, index + 1);
     }
     const visible = visibleItem(item, index, session.environment.type === "openai_hosted");
-    if (visible) messages.push(visible);
+    if (visible) {
+      browser = browserState(visible) ?? browser;
+      messages.push(visible);
+    }
   }
   // A `prompt_user` call is answered exactly when the session holds its native result.
   const unpaired = page?.hasEarlier ? new Map(results) : undefined;
@@ -565,7 +569,7 @@ export async function conversationHistory(
   // the selected timeline's payload scoped to turns this window can show.
   const visibleTurns = page?.hasEarlier ? new Set([...items.map(item => item.turn_id), latestTurn?.id]) : undefined;
   const visibleFiles = visibleTurns ? files.filter(file => visibleTurns.has(file.turnId)) : files;
-  return { status, activeTurnId, latestTurn, ...(kind ? { kind } : {}), ...(Object.keys(subagentTurns).length ? { subagentTurns } : {}), ...(mcpApps&&Object.keys(mcpApps).length?{mcpApps}:{}),
+  return { status, activeTurnId, latestTurn, ...browser, ...(kind ? { kind } : {}), ...(Object.keys(subagentTurns).length ? { subagentTurns } : {}), ...(mcpApps&&Object.keys(mcpApps).length?{mcpApps}:{}),
     ...(session.environment.type === "openai_hosted" ? { environment: { type: "openai_hosted" as const, desktop: session.environment.desktop?.enabled === true } } : {}), ...(executionError ? { executionError } : {}),
     ...(page ? { page: { ...page, ...(unpaired?.size ? { unpairedResultTurns: [...new Set([...unpaired.values()].map(result => result.turn))] } : {}) } } : {}),
     items, artifacts: visibleFiles, ...requiredActions(session) };

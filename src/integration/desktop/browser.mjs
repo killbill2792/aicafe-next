@@ -3,9 +3,9 @@ import { createServer } from "node:http";
 
 // One process owns the page inside the conversation's VM. All callers (including
 // different Vercel functions) cross this queue before touching the browser.
-export function desktopController(browser, origins) {
+export function desktopController(browser, origins, signInUrls = []) {
   const viewport = { width: 1280, height: 800 };
-  let context, page, lease, lastRelease, documentId;
+  let context, page, lease, privateContext, lastRelease, documentId;
   let stopped = false;
   let tail = Promise.resolve();
   function allowed(value) {
@@ -14,12 +14,24 @@ export function desktopController(browser, origins) {
   }
   async function newContext(cookies) {
     const next = await browser.newContext({ viewport, acceptDownloads: false, serviceWorkers: "block" });
-    await next.route("**/*", route => allowed(route.request().url()) ? route.continue() : route.abort());
-    await next.routeWebSocket("**/*", socket => {
-      const url = new URL(socket.url());
-      if (url.protocol === "wss:" && origins.includes("https://" + url.host)) socket.connectToServer();
-      else void socket.close();
+    // Only reviewed read-only sites belong in origins. Login never grants
+    // the employee a write channel. Keep sends in the existing owner cards.
+    await next.route("**/*", async route => {
+      const request = route.request();
+      const method = request.method(), url = request.url();
+      const login = privateContext === next && method === "POST" && signInUrls.includes(url);
+      if (!allowed(url)) return route.abort();
+      if (method === "GET" || method === "HEAD") return route.continue();
+      if (!login) return route.abort();
+      // Playwright routes only the first request in a redirect chain. Never
+      // let a 307/308 replay a private POST at another destination.
+      try {
+        const response = await route.fetch({ maxRedirects: 0, timeout: 15000 });
+        if (privateContext !== next || response.status() >= 300 && response.status() < 400) return route.abort();
+        return route.fulfill({ response });
+      } catch { return route.abort(); }
     });
+    await next.routeWebSocket("**/*", socket => socket.close());
     await next.addCookies(cookies);
     next.on("page", opened => {
       const select = () => { page = opened; documentId = randomUUID(); };
@@ -51,9 +63,13 @@ export function desktopController(browser, origins) {
     const owner = actor === "owner";
     if (lease && !owner) throw Error("private");
     if (!context) await newContext([]);
-    if (owner && action.type === "take") {
+    if (owner && (action.type === "take" || action.type === "reopen")) {
+      if (action.type === "reopen" && (lease || !origins.includes(action.url) || page.url() !== "about:blank"))
+        throw Error("stale");
       lease = randomUUID();
+      privateContext = context;
       lastRelease = undefined;
+      if (action.type === "reopen") await navigate(action.url);
       return { lease };
     }
     if (owner && action.type === "view") {
@@ -73,6 +89,7 @@ export function desktopController(browser, origins) {
       // Only cookies move into a fresh context. Never replay a POST or a URL token.
       const url = new URL(page.url());
       const cookies = await context.cookies();
+      privateContext = undefined;
       await context.close();
       await newContext(cookies);
       if (allowed(url.href)) await navigate(url.origin + url.pathname);

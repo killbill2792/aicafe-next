@@ -2918,7 +2918,7 @@ export class Workforce {
       if (session.agent.id !== employee.agent_id || session.metadata.business_id !== owner.businessId
           || session.metadata.employee_id !== employeeId || session.metadata.kind !== "conversation"
           || session.metadata.requester !== owner.userId) throw missing();
-      const call = (await openRequests()).find(item => item.name === emailRequestToolName && emailApprovalId(item.turn_id, item.call_id) === approvalId);
+      const call = (await openRequests()).find(item => item.name === emailRequestToolName && emailApprovalId(item.turn_id, item.call_id, item.arguments) === approvalId);
       const parsed = call && parseEmailRequest(call.arguments);
       if (!call || !parsed) throw new AccessError(409, "This email is no longer waiting.");
       const request: WorkRequest = { businessId: owner.businessId, kind: "email", requesterId: owner.userId,
@@ -3337,6 +3337,7 @@ export class Workforce {
       if (session.metadata.requester !== owner.userId || session.metadata.kind !== "conversation" ||
           session.metadata.aicafe_archived === "true" || employee.authorized_by !== owner.userId) throw missing();
       const pending = session.required_actions?.find(a => a.type === "function_call" && a.name === desktopHandoffTool.name);
+      if (action.type === "reopen" && !callId) throw missing();
       if ((callId || pending && ["release", "stop", "decline"].includes(action.type)) &&
           (pending?.type !== "function_call" || pending.call_id !== callId))
         throw new AccessError(409, "This browser request has already changed.");

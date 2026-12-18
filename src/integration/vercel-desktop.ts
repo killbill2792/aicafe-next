@@ -22,8 +22,8 @@ export function desktopSites(businessId: string, ownerId: string, env: Record<st
   })) return;
   return [...new Set(origins)].sort();
 }
-export function desktopName(scope: DesktopScope, secret: string, sites: string[]) {
-  const binding = ["browser-v2", scope.businessId, scope.ownerId, scope.employeeId, scope.sessionId, scope.authorizationVersion, sites];
+export function desktopName(scope: DesktopScope, secret: string, sites: string[], signInUrls: string[] = []) {
+  const binding = ["browser-v3", signInUrls, scope.businessId, scope.ownerId, scope.employeeId, scope.sessionId, scope.authorizationVersion, sites];
   return "aicafe-desktop-" + createHmac("sha256", secret).update(JSON.stringify(binding)).digest("hex").slice(0, 40);
 }
 
@@ -39,6 +39,7 @@ const control = z.object({ lease: z.uuid(), origin: z.string(), documentId: z.uu
 export const ownerDesktopAction = z.discriminatedUnion("type", [
   z.object({ type: z.literal("view"), lease: z.uuid().optional() }),
   z.object({ type: z.literal("take") }),
+  z.object({ type: z.literal("reopen"), url: z.url() }),
   z.object({ type: z.literal("release"), lease: z.uuid() }),
   z.object({ type: z.literal("stop"), lease: z.uuid() }),
   ...Object.entries(desktopInputs).map(([type, input]) => control.extend({ ...input.shape, type: z.literal(type) })),
@@ -57,19 +58,37 @@ export function desktopError(error: unknown) {
 // the per-incarnation capability. Neither endpoint returns it to the UI or MCP.
 export function vercelDesktop(scope: DesktopScope, secret: string, sites: string[], authorize: () => Promise<void>,
   provider: Pick<typeof Sandbox, "get" | "getOrCreate"> = Sandbox, fetcher = fetch): DesktopTools {
-  const name = desktopName(scope, secret, sites);
+  const signInUrls = (process.env.AICAFE_DESKTOP_SIGN_IN_URLS ?? "").split(",").map(s => s.trim()).filter(s => {
+    const url = URL.parse(s);
+    return url && sites.includes(url.origin) && s === url.origin + url.pathname;
+  }).sort();
+  const name = desktopName(scope, secret, sites, signInUrls);
   const allow = [...new Set(["registry.npmjs.org", ...sites.map(site => new URL(site).hostname)])].sort();
   async function send(actor: "owner" | "agent", action: DesktopAction) {
-    const open = actor === "agent" && action.type === "open";
+    const reopen = actor === "owner" && action.type === "reopen";
+    if (reopen && !sites.includes(String(action.url))) throw new DesktopFailure("Unapproved restart.");
+    const open = reopen || actor === "agent" && action.type === "open";
     if (open && action.url && !sites.includes(new URL(String(action.url)).origin))
       throw new DesktopFailure("Site outside the authorized browser origins: " + sites.join(", "));
     await authorize();
+    const lookup = async () => {
+      try { return await provider.get({ name, resume: false }); }
+      catch (error) {
+        if ((error as { json?: { error?: { code?: string } } })?.json?.error?.code !== "not_found") throw error;
+      }
+    };
+    const existing = !open || reopen ? await lookup() : undefined;
+    if (reopen && existing?.status === "running") throw new DesktopFailure("Already running.");
+    if (actor === "owner" && action.type === "view" && (!existing || existing.status === "stopped")) {
+      await authorize();
+      return { expired: true, sites };
+    }
     const box = open ? await provider.getOrCreate({
       name, image: "vercel-labs/screen-relay/sandbox-desktop@sha256:4607f6e871c45b1394d5c4d3d8944e541423ff5b8b8c6bad019fe6434fd77454",
       ports: [8080], resources: { vcpus: 2 }, timeout: 900_000, persistent: false,
       networkPolicy: { allow }, resume: true,
-    }) : await provider.get({ name, resume: false });
-    if (box.status !== "running") throw new DesktopFailure("The browser has stopped.");
+    }) : existing;
+    if (box?.status !== "running") throw new DesktopFailure("The browser has stopped.");
     if (box.persistent) throw new DesktopFailure("Browser storage must be temporary.");
     const vm = box.currentSession();
     for (const policy of [box.networkPolicy, vm.networkPolicy]) {
@@ -100,7 +119,7 @@ export function vercelDesktop(scope: DesktopScope, secret: string, sites: string
       // environment variable, provider log or browser launch argument.
       await vm.runCommand({ cmd: "flock", args: ["-n", ".desktop-lock", "sh", "-ec",
         "if [ ! -f .installed ]; then npm ci --ignore-scripts --no-audit --no-fund && touch .installed; fi; exec node start.mjs"],
-        detached: true, env: { DESKTOP_TOKEN: token, DESKTOP_ORIGINS: JSON.stringify(sites) } });
+        detached: true, env: { VERCEL: "1", DESKTOP_TOKEN: token, DESKTOP_ORIGINS: JSON.stringify(sites), DESKTOP_SIGN_IN_URLS: JSON.stringify(signInUrls) } });
       const deadline = Date.now() + 40000;
       while (!await ready()) {
         if (Date.now() >= deadline) throw new DesktopFailure("The browser did not start in time.");
