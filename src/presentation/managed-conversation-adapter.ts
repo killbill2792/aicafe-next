@@ -9,7 +9,7 @@ import {
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import { HostedDocumentAttachmentAdapter, hostedDocumentFiles } from "./document-attachment";
 import {
-  browserState, conversationPreview, openOwnerRequests, ownerRequestApproval, promptQuestions, promptDecision, promptResult, pendingPreview, isBrowserPresentationTool, type FrontendDocumentTool, type ComputerApprovalResponse, type WorkspaceFilePage, type ConversationColleagueMessage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
+  browserState, readQuote, conversationPreview, openOwnerRequests, ownerRequestApproval, promptQuestions, promptDecision, promptResult, pendingPreview, isBrowserPresentationTool, type FrontendDocumentTool, type ComputerApprovalResponse, type WorkspaceFilePage, type ConversationColleagueMessage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
 } from "../application/conversation-contract";
 
 
@@ -238,13 +238,6 @@ const unescapeName = (name: string) =>
  * session accepts; reading it back restores the message's native quote. */
 export function quotedInput(quote: string, text: string) {
   return quote.split("\n").map((line) => "> " + line).join("\n") + "\n\n" + text;
-}
-
-function readQuote(text: string): { quote?: string; text: string } {
-  const lines = text.split("\n");
-  const end = lines.findIndex((line) => !line.startsWith(">"));
-  if (end <= 0 || lines[end] !== "") return { text };
-  return { quote: lines.slice(0, end).map((line) => line.replace(/^> ?/, "")).join("\n"), text: lines.slice(end + 1).join("\n") };
 }
 
 // Managed Sessions stores input content, not Assistant UI's custom metadata.

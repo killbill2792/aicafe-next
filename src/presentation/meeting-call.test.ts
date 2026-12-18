@@ -143,7 +143,7 @@ function fixture() {
   const select = vi.fn(async (text: string) => ({ participants: team, floor: text.startsWith("Sage") ? "b" : "a" }));
   const state = Object.assign(call as object, { participants: team, expires: Date.now()+1800000, select,
     openConversation: vi.fn(async () => { throw Error("fixture ends after submission"); }) }) as unknown as {
-    respond(text: string): Promise<void>; pending: string; segments: Map<string, string>; prepare(pause?: boolean): void;
+    respond(text: string, automatic?: boolean): Promise<void>; interrupt(): void; pending: string; segments: Map<string, string>; prepare(pause?: boolean): void;
     post: ReturnType<typeof vi.fn>; discardSpeech(): void;
   };
   return { state, start, update, select, transport };
@@ -354,4 +354,68 @@ it("discards pending speech across rapid mute and unmute without clearing the ou
     expect(select).not.toHaveBeenCalled();
     expect(start).not.toHaveBeenCalled();
   } finally { vi.unstubAllGlobals(); }
+});
+
+it("joins a resumed question after an automatic final without submitting the opening fact", async () => {
+  vi.useFakeTimers();
+  const { state, start, select } = fixture();
+  Object.assign(state, { audio: { stop: vi.fn() } });
+  try {
+    const first = state.respond("Río, we had forty at noon.", true);
+    await vi.advanceTimersByTimeAsync(248);
+    expect(select).toHaveBeenCalledOnce();
+    expect(start).not.toHaveBeenCalled();
+    state.interrupt();
+    const second = state.respond("How many more to reach sixty?", true);
+    await vi.advanceTimersByTimeAsync(1000);
+    await Promise.all([first, second]);
+    expect(start).toHaveBeenCalledExactlyOnceWith("a", [{ type: "input_text", text: "Río, we had forty at noon. How many more to reach sixty?" }]);
+  } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
+});
+
+it("keeps confirmed facts through a failed answer and a follow-up, isolated by employee and context toggle", async () => {
+  const { state } = fixture();
+  const turns: string[] = [];
+  state.post = vi.fn(async body => {
+    turns.push(body.text);
+    return new Response('data: {"type":"failed"}\n\n');
+  });
+  try {
+    await state.respond("Río, the target is sixty.");
+    await state.respond("We counted forty.");
+    await state.respond("How many more?");
+    expect(turns[2]).toBe("> Owner — Río, the target is sixty.\n> Owner — We counted forty.\n\nHow many more?");
+    await state.respond("Sage, what time is it?");
+    expect(turns[3]).toBe("Sage, what time is it?");
+    Object.assign(state, { skipContext: true });
+    await state.respond("Start over.");
+    expect(turns[4]).toBe("Start over.");
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it.each(["", "."])("asks for a repeat after a wordless final %j without assigning the prior speaker", async final => {
+  const { state, start, select, update } = fixture();
+  Object.assign(state, { previous: "b" });
+  try {
+    await state.respond(final);
+    expect(select).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ error: expect.stringMatching(/repeat/i) }));
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it("cancels the automatic resumption window on mute, even after a fast floor selection", async () => {
+  vi.useFakeTimers();
+  const { state, start, select, transport } = fixture();
+  try {
+    const pending = state.respond("Río, send the update.", true);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(select).toHaveBeenCalledOnce();
+    state.discardSpeech();
+    await vi.advanceTimersByTimeAsync(500);
+    await pending;
+    expect(transport).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
+    expect(state.pending).toBe("");
+  } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
 });

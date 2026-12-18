@@ -204,7 +204,9 @@ export class MeetingCall {
   private seen = new Set<string>();
   private previous?: string;
   private heard: Heard[] = [];
-  private lastQuestion = new Map<string, string>();
+  // References to finalized owner words and played replies, in call order.
+  private exchanges = new Map<string, { name: string; text: string }[]>();
+  private automatic = false;
   private skipContext = false;
   private muted = false;
   private captions: Caption[] = [];
@@ -308,7 +310,7 @@ export class MeetingCall {
           this.ownerAt ??= Date.now();
           this.update({ talking: "owner", ownerAt: this.ownerAt, partial: true, speaker: undefined, error: undefined });
         },
-        onSpeechEnd: () => this.commit(),
+        onSpeechEnd: () => this.commit(true),
       });
       if (signal.aborted) return void this.detector.destroy();
       await this.detector.pause();
@@ -334,7 +336,13 @@ export class MeetingCall {
 
   private async connect(reconnect: boolean) {
     const { signal } = this.lifetime;
-    const { value, participants } = await (await this.post({ operation: "listen" }, signal)).json();
+    // Keep automatic detection for multilingual preferences and unknown
+    // locales. .wave accepts language tags but ignores transcription prompts.
+    const language = navigator.language;
+    const english = (language === "en-US" || language === "en-GB") &&
+      navigator.languages.every(tag => tag.split("-")[0] === "en");
+    const { value, participants } = await (await this.post({ operation: "listen",
+      ...(english && { language }) }, signal)).json();
     signal.throwIfAborted();
     const socket = this.socket = new WebSocket("wss://api.dotwave.ai/v1/realtime?token=" + encodeURIComponent(value));
     this.mutedCommits = 0;
@@ -393,9 +401,7 @@ export class MeetingCall {
       if (!this.speaking && !this.commits && [...this.segments.keys()].every(key => this.seen.has(key))) {
         this.timing.mark("final");
         this.segments.clear();
-        if (text) void this.respond(text);
-        else if (this.pending) this.hold();
-        else this.releaseSpeaker();
+        void this.respond(text, this.automatic);
       }
     };
     socket.onclose = () => {
@@ -409,10 +415,11 @@ export class MeetingCall {
     };
   }
 
-  commit() {
+  commit(automatic = false) {
     // Manual Finish and the VAD boundary can race. Claim the buffer
     // synchronously, even when the recognizer has sent zero deltas.
     if (!this.speaking || this.muted || this.socket?.readyState !== WebSocket.OPEN || !this.live()) return;
+    this.automatic = automatic;
     this.timing.mark("speech.end");
     this.speaking = false;
     this.prepare(true);
@@ -424,6 +431,8 @@ export class MeetingCall {
   private discardSpeech() {
     window.clearTimeout(this.continuation);
     this.cancelPreparation();
+    this.choosing?.abort();
+    this.choosing = undefined;
     this.ownerAt = undefined;
     void this.detector?.pause();
     this.speaking = false;
@@ -553,9 +562,8 @@ export class MeetingCall {
   private spokenInput(text: string, id: string, team: Participant[], reference?: string | null) {
     if (this.skipContext) return text;
     const quote = handoffQuotes(this.heard, id, team, reference).at(-1);
-    const own = this.heard.findLast(item => item.speaker === id);
-    const question = this.lastQuestion.get(id);
-    const context = [question && "Owner — " + question, own && own.name + " — " + own.text, quote].filter(Boolean).join("\n");
+    const history = this.exchanges.get(id) ?? [];
+    const context = [...history.map(entry => entry.name + " — " + entry.text), quote].filter(Boolean).join("\n");
     return context ? quotedInput(context, text) : text;
   }
 
@@ -626,7 +634,19 @@ export class MeetingCall {
     });
   }
 
-  private async respond(segment: string) {
+  private async respond(segment: string, automatic = false) {
+    if (!Array.from(words.segment(segment)).some(word => word.isWordLike)) {
+      this.cancelPreparation();
+      if (this.pending) return this.hold();
+      this.ownerAt = undefined;
+      this.update({ owner: undefined, ownerAt: undefined, status: "Listening",
+        error: "I missed that. Please repeat your request." });
+      return this.releaseSpeaker();
+    }
+    // Overlap selection with a brief resumption window after an automatic
+    // final. A manual Finish is explicit. New speech aborts this selection
+    // while preserving the pending words for the complete question.
+    const settle = automatic ? new Promise<void>(resolve => window.setTimeout(resolve, 320)) : undefined;
     const request = new AbortController();
     const { signal } = this.choosing = request;
     window.clearTimeout(this.continuation);
@@ -656,6 +676,8 @@ export class MeetingCall {
         this.update({ team: participants });
       }
       if (floor === "hold") return this.hold();
+      if (settle) await settle;
+      signal.throwIfAborted();
       this.caption("You", text);
       this.pending = "";
       this.ownerAt = undefined;
@@ -673,6 +695,9 @@ export class MeetingCall {
       const spokenInput = this.spokenInput(text, floor, participants, reference);
       const quote = !this.skipContext && handoffQuotes(this.heard, floor, participants, reference).at(-1);
       const message = quote ? quotedInput(quote, text) : text;
+      const exchange = this.exchanges.get(floor) ?? [];
+      exchange.push({ name: "Owner", text });
+      this.exchanges.set(floor, exchange);
       this.skipContext = false;
       this.choosing = undefined;
       // Supersede this employee’s earlier delivery. Accepted durable work outlives the call.
@@ -721,6 +746,9 @@ export class MeetingCall {
               entry = { speaker, name: person.name, audience: participants.map(p => p.id), text: "" };
               heard.set(reply.id, entry);
               this.heard.push(entry);
+              const replies = this.exchanges.get(speaker) ?? [];
+              replies.push(entry);
+              this.exchanges.set(speaker, replies);
               this.update({ hasContext: true });
             }
             entry.text = [entry.text, phrase].filter(Boolean).join(" ");
@@ -786,7 +814,6 @@ export class MeetingCall {
       const result = !first || first === "confirm"
         ? await receiveMini(await this.mini(floor, spokenInput, false, signal, timing), false) : first;
       if (result === "done") {
-        this.lastQuestion.set(floor, text);
         await playback;
         signal.throwIfAborted();
         if (this.output === request) await this.audio.drain(signal);
@@ -964,7 +991,7 @@ export class MeetingCall {
     this.requests.clear();
     this.working.clear();
     this.heard = [];
-    this.lastQuestion.clear();
+    this.exchanges.clear();
     this.input.reset();
     window.clearTimeout(this.expiry);
     window.clearTimeout(this.renewal);

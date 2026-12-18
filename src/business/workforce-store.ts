@@ -284,7 +284,7 @@ export class WorkforceStore {
 
   async allEmployeeIds(owner: Owner, connection: WorkforceConnection) {
     const { rows } = await connection.query<{ id: string }>(
-      "select id from aicafe_workforce.employees where business_id = $1 and authorized_by = $2",
+      "select id from aicafe_workforce.employees where business_id = $1 and authorized_by = $2 order by created_at, id",
       [owner.businessId, owner.userId],
     );
     return rows.map(({ id }) => id);

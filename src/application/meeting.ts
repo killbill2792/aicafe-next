@@ -1,7 +1,7 @@
 import { openMeetingSocket, realtimeMeeting } from "../ai/realtime-meeting";
 import { withMeetingTools } from "../integration/business-mcp";
 import { promptUserTool } from "./generative-ui";
-import { ownerQuestions } from "./conversation-contract";
+import { ownerQuestions, readQuote } from "./conversation-contract";
 import type { MeetingEvent } from "./workspace-contract";
 import OpenAI from "openai";
 import { z } from "zod";
@@ -26,7 +26,7 @@ export function meetingAvailable() {
 
 export const spokenQuestion = {
   ...promptUserTool,
-  description: "Ask the owner directly for missing facts or clarification aloud. This does not grant approval. The owner may reply on their next turn.",
+  description: "Ask the owner the one question you need answered next, in conversational language. Skip optional form details unless the owner needs them to decide. This does not grant approval. The owner may reply on their next turn.",
   speak(input: unknown) {
     const { title, details, questions } = ownerQuestions.parse(input);
     return [title, ...details?.map(row => row.label + " " + row.value) ?? [],
@@ -41,7 +41,7 @@ const input = z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("join") }),
   z.object({ operation: z.literal("renew"), call: z.uuid() }),
   z.object({ operation: z.literal("leave"), call: z.uuid() }),
-  z.object({ operation: z.literal("listen"), call: z.uuid() }),
+  z.object({ operation: z.literal("listen"), call: z.uuid(), language: z.enum(["en-US", "en-GB"]).optional() }),
   z.object({ operation: z.literal("prepare"), call: z.uuid(), employee: z.uuid() }),
   z.object({ operation: z.literal("turn"), call: z.uuid(), employee: z.uuid(), text: z.string().trim().min(1),
     draft: z.boolean(), thread: z.string().min(1).optional() }).strict(),
@@ -49,18 +49,18 @@ const input = z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("speak"), call: z.uuid(), employee: z.uuid(), text: z.string().min(1) }),
 ]);
 
-async function listen(signal: AbortSignal, explicit = true) {
+async function listen(signal: AbortSignal, language?: string, explicit = true) {
   const response = await fetch("https://api.dotwave.ai/v1/realtime/client_secrets", {
     method: "POST", signal,
     headers: { Authorization: "Bearer " + process.env.DOTWAVE_API_KEY, "Content-Type": "application/json" },
     body: JSON.stringify({ session: { type: "transcription", audio: { input: {
-      format: { type: "audio/pcm", rate: 24000 }, transcription: { model: "nemotron-asr-streaming" },
+      format: { type: "audio/pcm", rate: 24000 }, transcription: { model: "nemotron-asr-streaming", language },
       ...(explicit && { turn_detection: null }),
     } } } }),
   });
   // Some accounts reject the field entirely. Only accept the documented
   // manual mode, never race two independent committers on one buffer.
-  if (response.status === 400 && explicit) return listen(signal, false);
+  if (response.status === 400 && explicit) return listen(signal, language, false);
   if (!response.ok) throw new AccessError(503, "Live transcription is unavailable.");
   const { value, session } = await response.json();
   if (session?.audio?.input?.turn_detection != null ||
@@ -138,7 +138,7 @@ export async function meetingRequest(request: Request) {
     if (!team.length) throw new AccessError(409, "No active participants.");
     const { signal } = request;
     if (data.operation === "listen") {
-      const value = await listen(signal);
+      const value = await listen(signal, data.language);
       const [participants] = await Promise.all([roster(), check()]);
       if (!participants.length) throw new AccessError(409, "No active participants.");
       return json({ value, participants });
@@ -147,51 +147,60 @@ export async function meetingRequest(request: Request) {
       const previous = team.find(person => person.id === data.previous);
       // Decisions reads choice values as part of the prompt. Bind readable,
       // unique labels to this snapshot before rechecking access by stable ID.
-      const speakers = team.map((person, i) => ({
-        id: person.id,
-        value: person.name + " (" + (i + 1) + ")",
-        description: "The owner addresses " + person.name + " or wants a reply from the " + person.role + ".",
-      }));
+      const labels = new Set(["hold", "quiet", "clarify", "none"]);
+      const speakers = team.map((person, i) => {
+        // Use the spoken name directly unless it collides with a control
+        // or another name. Never assume names or roles are unique.
+        let value = person.name;
+        if (team.some(p => p.id !== person.id && p.name === value)) value += " (" + (i + 1) + ")";
+        while (labels.has(value)) value += " (" + (i + 1) + ")";
+        labels.add(value);
+        return { id: person.id, value, description: person.role };
+      });
       const contributions = new Map(data.contributions?.map(c => [c.speaker, c.text]));
       const recent = speakers.filter(s => contributions.has(s.id));
       const context = previous && contributions.has(previous.id)
         ? [{ role: "assistant" as const, content: previous.name + ": " + contributions.get(previous.id) }] : [];
       // The questions are independent. Keep other speakers' words out of
       // the floor question, and bind both choices to this roster snapshot.
-      const reference = recent.length > 1 ? [{
+      const reference = recent.length > 0 ? [{
         type: "choice" as const,
-        instructions: "Which earlier contribution does the owner refer to? Choose none if unrelated.",
-        choices: [...recent.map(s => ({ value: s.value, description: contributions.get(s.id)! })),
-          { value: "none", description: "No earlier contribution is relevant." }],
+        instructions: "Does the user refer to a specific earlier reply? Choose none unless the user asks about that reply or needs it to resolve a reference.",
+        choices: [{ value: "none", description: "A separate request." },
+          ...recent.map(s => ({ value: s.value, description: contributions.get(s.id)! }))],
       }] : [];
       const decision = await new OpenAI({
         onRetry: ({ attempt, plannedDelayMs }) => mark("floor.retry", { attempt, plannedDelayMs }),
       }).decisions.create({
         model: "gpt-6-luna", input: [...context, { role: "user", content: data.text }],
-        questions: [{ type: "choice", instructions: "Who is the user addressing in their latest message? Hold only if the owner stopped mid-thought. Speech transcripts may lack punctuation. For a complete request, choose the person addressed, even when another person is mentioned. Only infer a follow-up to the previous speaker if nobody else is addressed. A direct request for an explanation, an update or an answer needs a reply even if the transcript ends with a period.",
+        questions: [{ type: "choice", instructions: "Who is addressed by the user's last utterance? Prefer a name in direct address, even without punctuation. Continue with the previous speaker only for a follow-up. If unclear choose clarify.",
           choices: [
             ...speakers.map(({ value, description }) => ({ value, description })),
-            { value: "clarify", description: "The transcript addresses a name that is unclear or not on the team. Ask the owner who they mean." },
-            { value: "hold", description: "The last sentence cuts off before the request is clear. Wait for the owner to finish." },
-            { value: "quiet", description: "The owner explicitly ends the discussion or asks the team to stay silent." },
+            { value: "quiet", description: "No reply wanted." },
+            { value: "hold", description: "The speaker paused mid-thought." },
+            { value: "clarify", description: "Missing, unknown or ambiguous addressee." },
           ] }, ...reference],
       }, { signal });
-      mark("floor.selected", { input: decision.usage?.input_tokens ?? null, output: decision.usage?.output_tokens ?? null,
-        cached: decision.usage?.input_tokens_details?.cached_tokens ?? null });
       const answer = decision.answers[0];
+      const source = decision.answers[1];
+      mark("floor.selected", { confidence: answer?.type === "choice" ? answer.confidence : null,
+        referenceConfidence: source?.type === "choice" ? source.confidence : null,
+        input: decision.usage?.input_tokens ?? null, output: decision.usage?.output_tokens ?? null,
+        cached: decision.usage?.input_tokens_details?.cached_tokens ?? null });
       if (answer?.type !== "choice") throw new AccessError(503, "Unable to choose a speaker.");
       const [current] = await Promise.all([roster(), check()]);
       if (answer.choice === "hold" || answer.choice === "quiet" || answer.choice === "clarify") return json({ floor: answer.choice });
+      // Calibrated with labeled meeting utterances. Confidence is distinct
+      // from choice probability. Prefer clarification to guessing a name.
+      if (!(answer.confidence >= 0.4)) return json({ floor: "clarify" });
       const selected = speakers.find(s => s.value === answer.choice);
       const person = current.find(p => p.id === selected?.id);
       if (!person) throw new AccessError(409, "That employee is unavailable.");
-      const source = decision.answers[1];
-      const id = source?.type === "choice" ? recent.find(s => s.value === source.choice)?.id : undefined;
+      const id = source?.type === "choice" && source.confidence > 0.5 ? recent.find(s => s.value === source.choice)?.id : undefined;
       const referenceId = id && current.some(p => p.id === id) ? id : null;
       return json({ floor: person.id, participants: current, ...(reference.length && { reference: referenceId }) });
     }
-    const index = team.findIndex(p => p.id === data.employee);
-    if (index < 0) throw new AccessError(403, "That employee is unavailable.");
+    if (!team.some(p => p.id === data.employee)) throw new AccessError(403, "That employee is unavailable.");
     if (data.operation === "turn") {
       const cancel = new AbortController();
       const live = AbortSignal.any([signal, cancel.signal]);
@@ -215,13 +224,18 @@ export async function meetingRequest(request: Request) {
             const { history, instructions, deliver } = employee;
             const type = history === null ? "managed" : await withMeetingTools(employee.tools, (catalog, invoke) => {
               mark("catalog");
-              return realtimeMeeting({ history, instructions, catalog, invoke, remember: employee.remember, managed: workforce.agents.conversationFunctions(),
+              // Use chat's quote boundary. The current request must be its
+              // own native item, even when an old answer has the same topic.
+              const current = readQuote(data.text);
+              const prior = current.quote && current.text && data.text.slice(0, -current.text.length).trimEnd();
+              return realtimeMeeting({ history: prior ? [...history, { role: "user", text: prior }] : history,
+                instructions, catalog, invoke, remember: employee.remember, managed: workforce.agents.conversationFunctions(),
                 question: spokenQuestion, release: async send => {
                   const start = performance.now();
                   await deliver(send);
                   mark("grant.check", { durationMs: Math.round(performance.now() - start) });
                 },
-                output: part => emit({ type: "speech", ...part }), text: data.text, draft: data.draft }, live, socket);
+                output: part => emit({ type: "speech", ...part }), text: current.text || data.text, draft: data.draft }, live, socket);
             });
             await deliver(() => emit({ type }));
             mark(type);
@@ -241,6 +255,11 @@ export async function meetingRequest(request: Request) {
       await workforce.prepareConversation(owner, data.employee, signal);
       return new Response(null, { status: 204, headers: noCache });
     }
+    // Paused and removed employees keep their place in hire order. Only
+    // the active employee checked above and at delivery can use a voice.
+    const ids = await workforce.withOwnerRead(owner, connection => workforce.store.allEmployeeIds(owner, connection));
+    const index = ids.indexOf(data.employee);
+    if (index < 0) throw new AccessError(403, "That employee is unavailable.");
     return await workforce.withEmployeeEvidence(owner, data.employee, async (employee, _, deliver) => {
       if (!ready(employee)) throw new AccessError(409, "That employee is unavailable.");
       return speech(data.text, voices[index % voices.length], signal, async send => {

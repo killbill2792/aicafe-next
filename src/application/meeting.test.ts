@@ -1,3 +1,5 @@
+import * as realtime from "../ai/realtime-meeting";
+import * as mcp from "../integration/business-mcp";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { meetingRequest, spokenQuestion } from "./meeting";
 import type { EvidenceDelivery } from "./workforce";
@@ -10,7 +12,7 @@ const membership = { authorize: vi.fn() };
 const deliver = vi.fn(async (send: () => unknown) => send());
 const workforce = {
   prepareConversation: vi.fn(async () => undefined),
-  store: { employees, meetingClock: vi.fn(async () => ({ lease_ms: 30000, remaining_ms: 1800000, busy: true })) },
+  store: { employees, allEmployeeIds: async () => [paused.id, active.id], meetingClock: vi.fn(async () => ({ lease_ms: 30000, remaining_ms: 1800000, busy: true })) },
   withOwnerRead: (_: unknown, read: () => unknown) => read(),
   withEmployeeEvidence: (_: unknown, id: string, read: (e: typeof active, peer: unknown, release: EvidenceDelivery) => unknown) =>
     read(active, null, deliver as EvidenceDelivery),
@@ -83,28 +85,28 @@ it("only falls back to an account default when it confirms manual segmentation",
 });
 
 it("uses native choice and rechecks the roster after the decision", async () => {
-  provider.mockResolvedValueOnce(Response.json({ answers: [{ type: "choice", choice: "Rio (1)" }] }));
+  provider.mockResolvedValueOnce(Response.json({ answers: [{ type: "choice", choice: "Rio", confidence: 0.98 }] }));
   employees.mockResolvedValueOnce([active]).mockResolvedValueOnce([paused]);
   const response = await request({ operation: "floor", text: "Rio?" });
   expect(response.status).toBe(409);
   const body = JSON.parse(String(provider.mock.calls[0][1]?.body));
-  expect(body.questions[0].choices.map((v: { value: string }) => v.value)).toEqual(["Rio (1)", "clarify", "hold", "quiet"]);
+  expect(body.questions[0].choices.map((v: { value: string }) => v.value)).toEqual(["Rio", "quiet", "hold", "clarify"]);
 });
 
 it("keeps same-name speaker choices distinct across a roster reorder without sending internal IDs", async () => {
   const peer = { ...active, id: crypto.randomUUID(), role: "Mentor" };
   employees.mockResolvedValueOnce([active, peer]).mockResolvedValueOnce([peer, active]);
-  provider.mockResolvedValueOnce(Response.json({ answers: [{ type: "choice", choice: "Rio (2)" }] }));
+  provider.mockResolvedValueOnce(Response.json({ answers: [{ type: "choice", choice: "Rio (2)", confidence: 0.98 }] }));
   const response = await request({ operation: "floor", text: "Rio, can you coach me?" });
   expect((await response.json()).floor).toBe(peer.id);
   const body = JSON.parse(String(provider.mock.calls[0][1]?.body));
-  expect(body.questions[0].choices.map((c: {value:string}) => c.value)).toEqual(["Rio (1)", "Rio (2)", "clarify", "hold", "quiet"]);
+  expect(body.questions[0].choices.map((c: {value:string}) => c.value)).toEqual(["Rio (1)", "Rio (2)", "quiet", "hold", "clarify"]);
   expect(JSON.stringify(body)).not.toContain(peer.id);
   expect(JSON.stringify(body)).not.toContain(active.id);
 });
 
 it("returns an uncertain addressee to the owner without assigning anyone", async () => {
-  provider.mockResolvedValueOnce(Response.json({ answers: [{ type: "choice", choice: "clarify" }] }));
+  provider.mockResolvedValueOnce(Response.json({ answers: [{ type: "choice", choice: "clarify", confidence: 0.98 }] }));
   const response = await request({ operation: "floor", text: "Ria, are we ready?" });
   expect(await response.json()).toEqual({ floor: "clarify" });
 });
@@ -114,7 +116,7 @@ it("retires the blocking reference socket and omits a revoked source", async () 
   const peer = { ...active, id: crypto.randomUUID(), name: "Sage" };
   employees.mockResolvedValueOnce([active, peer]).mockResolvedValueOnce([active]);
   provider.mockResolvedValueOnce(Response.json({ answers: [
-    { type: "choice", choice: "Rio (1)" }, { type: "choice", choice: "Sage (2)" },
+    { type: "choice", choice: "Rio", confidence: 0.98 }, { type: "choice", choice: "Sage", confidence: 0.98 },
   ] }));
   const response = await request({ operation: "floor", text: "Rio?",
     contributions: [{ speaker: peer.id, text: "One." }, { speaker: active.id, text: "Two." }] });
@@ -152,7 +154,7 @@ it("selects an earlier speaker reference in the same decision without copying ge
   const peer = { ...active, id: crypto.randomUUID(), name: "Sage" };
   employees.mockResolvedValueOnce([active, peer]).mockResolvedValueOnce([peer, active]);
   provider.mockResolvedValueOnce(Response.json({ answers: [
-    { type: "choice", choice: "Rio (1)" }, { type: "choice", choice: "Sage (2)" },
+    { type: "choice", choice: "Rio", confidence: 0.98 }, { type: "choice", choice: "Sage", confidence: 0.98 },
   ] }));
   const res = await request({ operation: "floor", text: "Rio, what about Sage's estimate?",
     contributions: [{ speaker: peer.id, text: "Five." }, { speaker: active.id, text: "Six." }] });
@@ -166,7 +168,7 @@ it("selects an earlier speaker reference in the same decision without copying ge
 it("keeps the previous speaker separate from the owner's new addressee in native Decisions", async () => {
   const previous = { ...active, id: crypto.randomUUID(), name: "Sage" };
   employees.mockResolvedValueOnce([previous, active]).mockResolvedValueOnce([active, previous]);
-  provider.mockResolvedValueOnce(Response.json({ answers: [{ type: "choice", choice: "Rio (2)" }] }));
+  provider.mockResolvedValueOnce(Response.json({ answers: [{ type: "choice", choice: "Rio", confidence: 0.98 }] }));
   const text = "Rio how many cups are left";
   const response = await request({ operation: "floor", text, previous: previous.id,
     contributions: [{ speaker: previous.id, text: "Total sales were $48." }] });
@@ -212,7 +214,7 @@ it("correlates floor timing and native usage without logging speech, identities 
   const trace = crypto.randomUUID();
   const log = vi.spyOn(console, "info").mockImplementation(() => {});
   try {
-    provider.mockResolvedValueOnce(Response.json({ answers: [{ type: "choice", choice: "Rio (1)" }],
+    provider.mockResolvedValueOnce(Response.json({ answers: [{ type: "choice", choice: "Rio", confidence: 0.98 }],
       usage: { input_tokens: 48, input_tokens_details: { cached_tokens: 12 }, output_tokens: 0 } }));
     const response = await request({ operation: "floor", text: "private owner words" },
       { authorization: "Bearer test", "X-AICafe-Turn": trace });
@@ -224,4 +226,71 @@ it("correlates floor timing and native usage without logging speech, identities 
     for (const value of ["private owner words", "server-secret", "Bearer", owner.userId, active.id, owner.businessId])
       expect(serialized).not.toContain(value);
   } finally { log.mockRestore(); }
+});
+
+it("keeps one employee's Magpie voice when an earlier hire leaves the active roster", async () => {
+  const earlier = { ...paused, state: "active", name: "Sol" };
+  employees.mockResolvedValueOnce([earlier, active]).mockResolvedValueOnce([active]);
+  for (const text of ["First", "Second"]) {
+    provider.mockResolvedValueOnce(new Response("audio"));
+    expect((await request({ operation: "speak", employee: active.id, text })).status).toBe(200);
+  }
+  expect(provider.mock.calls.map(([, init]) => (init?.body as FormData).get("voice")))
+    .toEqual(["Magpie-Multilingual.EN-US.Jason", "Magpie-Multilingual.EN-US.Jason"]);
+});
+
+it("asks for clarification when confidence falls in the range observed for an unknown name", async () => {
+  provider.mockResolvedValueOnce(Response.json({ answers: [{ type: "choice", choice: "Rio", confidence: 0.35 }] }));
+  expect(await (await request({ operation: "floor", text: "Was it ready?", previous: active.id })).json())
+    .toEqual({ floor: "clarify" });
+});
+
+it("asks Decisions about even a lone colleague contribution and omits an uncertain quote", async () => {
+  const peer = { ...active, id: crypto.randomUUID(), name: "Sage" };
+  employees.mockResolvedValueOnce([active, peer]).mockResolvedValueOnce([active, peer]);
+  provider.mockResolvedValueOnce(Response.json({ answers: [
+    { type: "choice", choice: "Rio", confidence: 0.97 }, { type: "choice", choice: "Sage", confidence: 0.5 },
+  ] }));
+  const res = await request({ operation: "floor", text: "Rio, how much?", contributions: [{ speaker: peer.id, text: "Five." }] });
+  expect(await res.json()).toMatchObject({ floor: active.id, reference: null });
+  expect(JSON.parse(String(provider.mock.calls[0][1]?.body)).questions).toHaveLength(2);
+});
+
+it("passes the supported speech locale through the same one-use manual transcription session", async () => {
+  provider.mockResolvedValueOnce(Response.json({ value: "ephemeral" }));
+  expect((await request({ operation: "listen", language: "en-US" })).status).toBe(200);
+  const input = JSON.parse(String(provider.mock.calls[0][1]?.body)).session.audio.input;
+  expect(input.transcription).toEqual({ model: "nemotron-asr-streaming", language: "en-US" });
+  expect(input.turn_detection).toBeNull();
+});
+
+it("disambiguates employee names that overlap control choices and generated labels", async () => {
+  const people = [{ ...active, name: "quiet" }, { ...active, id: crypto.randomUUID(), name: "quiet (1)" }];
+  employees.mockResolvedValueOnce(people).mockResolvedValueOnce(people);
+  provider.mockResolvedValueOnce(Response.json({ answers: [{ type: "choice", choice: "quiet (1)", confidence: 0.97 }] }));
+  const response = await request({ operation: "floor", text: "quiet, can you hear me?" });
+  const sent = JSON.parse(String(provider.mock.calls[0][1]?.body));
+  const labels = sent.questions[0].choices.map((c: { value: string }) => c.value);
+  expect(new Set(labels).size).toBe(labels.length);
+  expect(await response.json()).toMatchObject({ floor: active.id });
+});
+
+it("keeps earlier meeting quotes in native history and the current request in its own item", async () => {
+  const old = { role: "assistant", text: "Earlier chat." };
+  const run = vi.spyOn(realtime, "realtimeMeeting").mockResolvedValue("done");
+  const catalog = vi.spyOn(mcp, "withMeetingTools").mockImplementation(async (_, next) => next([], vi.fn()));
+  Object.assign(workforce, { agents: { conversationFunctions: () => [] },
+    meetingEmployee: async () => ({ history: [old], instructions: "Employee", deliver }) });
+  try {
+    const response = await request({ operation: "turn", employee: active.id, draft: false,
+      text: "> Owner — How many cups?\n> Rio — Twenty.\n\nHow should we plan the rush?" });
+    expect(await response.text()).toContain('"done"');
+    expect(run.mock.calls[0][0]).toMatchObject({ text: "How should we plan the rush?",
+      history: [old, { role: "user", text: "> Owner — How many cups?\n> Rio — Twenty." }] });
+  } finally {
+    run.mockRestore();
+    catalog.mockRestore();
+    Reflect.deleteProperty(workforce, "agents");
+    Reflect.deleteProperty(workforce, "meetingEmployee");
+  }
 });

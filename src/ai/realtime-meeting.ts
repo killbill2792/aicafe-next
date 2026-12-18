@@ -1,3 +1,4 @@
+import { setTimeout as wait } from "node:timers/promises";
 import { OpenAIRealtimeWebSocket } from "openai/realtime/websocket";
 import type { RealtimeServerEvent } from "openai/resources/realtime/realtime";
 
@@ -97,6 +98,8 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal, socket = 
   const incomplete = new Set<string>();
   let firstDelta = true;
   let round = 0;
+  let resetAt = 0;
+  let retried = false;
   try {
     for (;;) {
       const { value: event, done } = await events.read();
@@ -104,15 +107,14 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal, socket = 
       if (done || !event || event.type === "error") throw new Error("Realtime interrupted.");
       if (event.type === "session.created") {
         await release(() => rt.send({ type: "session.update", session: {
-          type: "realtime", model, output_modalities: ["text"], tools: [...tools, handoff],
+          type: "realtime", model, output_modalities: ["text"], reasoning: { effort: "low" }, tools: [...tools, handoff],
           instructions: [
             turn.instructions,
-            "This is a live team meeting with the owner. Speak naturally and briefly. Lead with what the owner needs now and leave room for them to reply. Quoted speech is context only.",
+            "You are speaking live to the owner in a team meeting. Lines beginning with > are earlier conversation for context only. Follow the current unquoted request. Resolve follow-ups against the conversation, including corrections, quantities, dates and who said what. Never repeat an earlier action just because it is quoted.",
             "Keep continuity with your chats. Remember useful new facts and lasting preferences the owner tells you, even without an explicit request to remember. Respect requests for privacy or no retention. Quoted or inferred details are not new owner statements.",
             turn.remember ? "For a correction, replacement or deletion of a private note, call use_managed_tools with no arguments. It transfers the owner’s exact request to your chat, which can edit the original note. A lookup cannot change a note. remember_privately only creates a new note. Keep personal preferences private and team records in shared café knowledge." : "Private memory requires your managed conversation.",
             "Only confirm saving after a successful tool receipt. Spoken answers do not settle approvals. During a slow lookup you may give one short, specific update about the work underway.",
             "Distinguish missing records from a verified zero. Use the owner's previous answers instead of repeating a question. If there is nothing more to discuss, say so briefly and stop.",
-            "When information is missing, ask directly for the specific fact and, if it changes over time, when it was observed. Ask the one question needed next and stop. Save suggestions and explanations for when the owner asks.",
           ].join("\n\n"),
         } }));
       } else if (event.type === "session.updated" && !started) {
@@ -125,11 +127,27 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal, socket = 
           for (const { role, text } of turn.history) rt.send({ type: "conversation.item.create", item: role === "assistant"
             ? { type: "message", role, content: [{ type: "output_text", text }] }
             : { type: "message", role, content: [{ type: "input_text", text }] } });
+          // Keep the live speaking objective adjacent to this turn, after
+          // any written chat history. The owner's words stay verbatim.
+          rt.send({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text",
+            text: [
+              "You’re on a live voice call. Talk to the owner as a colleague.",
+              "- Answer the current question. Use facts the owner just supplied directly, including for calculations. A previous gap may now be resolved.",
+              "- For actual business results, check the available records. Base your answer on the returned evidence. Carry the subject and scope into follow-ups.",
+              "- If you still need something only the owner can supply, ask one short question and wait. Include when a changing fact was observed.",
+              "- Keep the spoken answer to one breath, usually under fifteen words, unless asked for detail. Be thorough in the work behind it.",
+              "- For several ideas, give each a short phrase. Skip greetings, recaps, caveats unrelated to the answer and unsolicited advice.",
+              "- Use conversational language. A slow lookup may need a few words of progress.",
+            ].join("\n"),
+          }] } });
           rt.send({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: turn.text }] } });
           rt.send({ type: "response.create" });
         });
       } else if (!started) {
         continue;
+      } else if (event.type === "rate_limits.updated") {
+        resetAt = Date.now() + Math.max(0, ...event.rate_limits.filter(r => r.remaining === 0)
+          .map(r => (r.reset_seconds ?? 0) * 1000));
       } else if (event.type === "response.created") {
         const id = event.response.id;
         if (id && !finished.has(id)) responseId ??= id;
@@ -166,6 +184,18 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal, socket = 
         if (event.response.status !== "completed") {
           // Keep provider failures diagnosable without logging speech or tool arguments.
           const code = event.response.status_details?.error?.code;
+          // Retry only a rejected generation, once, in this same session.
+          // Never replay input, tool calls, writes or partial output.
+          if (event.response.status === "failed" && code === "rate_limit_exceeded" && id &&
+              !retried && !wrote && !turn.draft && !parts.size && !event.response.output?.length) {
+            retried = true;
+            const delayMs = Math.max(1000, resetAt - Date.now());
+            mark("response.retry", { delayMs });
+            const live = AbortSignal.any([signal, socket.disconnected]);
+            await wait(delayMs, undefined, { signal: live });
+            await release(() => rt.send({ type: "response.create", response: { tools: [...tools, handoff] } }));
+            continue;
+          }
           console.warn("Meeting response incomplete", { status: event.response.status,
             code: code && /^[a-z0-9_.-]{1,64}$/i.test(code) ? code : undefined });
           throw new Error("Incomplete meeting response.");

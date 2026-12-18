@@ -1553,6 +1553,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query("update aicafe_workforce.employees set state = 'paused', name = 'New name' where id = $1", [luna.id]);
     await workforce.initializeStarterWorkforce(principal);
     expect(provision).toHaveBeenCalledTimes(6);
+    // Voice slots use the original roster, including removed and renamed employees.
+    expect(await store.withConnection(c => store.allEmployeeIds(principal, c))).toEqual(active.map(e => e.id));
     expect(await store.employee(principal, alex.id)).toMatchObject({ state: "removed" });
     expect(await store.employee(principal, luna.id)).toMatchObject({ state: "paused", name: "New name" });
     const customId = "12345678-1234-4234-8234-123456789abe";

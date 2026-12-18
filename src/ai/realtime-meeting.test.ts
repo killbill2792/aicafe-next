@@ -85,7 +85,7 @@ it("closes on End during a provider read and withholds late results", async () =
   f.abort.abort();
   pending.resolve("late");
   await expect(f.result).rejects.toThrow();
-  expect(JSON.stringify(f.socket.send.mock.calls)).not.toContain("late");
+  expect(f.socket.send.mock.calls.some(([e]) => e.item?.output === "late")).toBe(false);
   expect(f.output).not.toHaveBeenCalled();
   expect(f.socket.close).toHaveBeenCalledOnce();
 });
@@ -242,4 +242,39 @@ it("keeps a long lookup update to one sentence and preserves the complete answer
   expect(f.output.mock.calls.map(([p]) => p.text)).toEqual([
     "Checking the delivery.", "The delivery arrived. The invoice is missing.",
   ]);
+});
+
+const limited = { response: { id: "limited", status: "failed", status_details: { error: { code: "rate_limit_exceeded" } } } };
+it("resumes a rate-limited response in place using the existing read receipt and reset time", async () => {
+  const f = fixture();
+  const start = performance.now();
+  f.done(f.call("read"));
+  f.event("rate_limits.updated", { rate_limits: [{ name: "tokens", remaining: 0, reset_seconds: 1.2 }] });
+  f.event("response.done", limited);
+  const creates = () => f.socket.send.mock.calls.filter(([e]) => e.type === "response.create");
+  await vi.waitFor(() => expect(creates()).toHaveLength(3), { timeout: 3000 });
+  expect(performance.now() - start).toBeGreaterThanOrEqual(1190);
+  f.done(message("m", "Four."));
+  expect(await f.result).toBe("done");
+  expect(f.invoke).toHaveBeenCalledOnce();
+  expect(f.socket.send.mock.calls.filter(([e]) => e.item?.role === "user")).toHaveLength(1);
+});
+
+it("cancels a pending reset on End and never starts another response", async () => {
+  const f = fixture();
+  f.event("rate_limits.updated", { rate_limits: [{ name: "requests", remaining: 0, reset_seconds: 60 }] });
+  f.event("response.done", limited);
+  await vi.waitFor(() => expect(f.socket.send.mock.calls.some(([e]) => e.type === "response.create")).toBe(true));
+  f.abort.abort();
+  await expect(f.result).rejects.toThrow();
+  expect(f.socket.send.mock.calls.filter(([e]) => e.type === "response.create")).toHaveLength(1);
+});
+
+it("never retries a rate limit after an effect", async () => {
+  const f = fixture();
+  f.done(f.call("write"));
+  f.event("response.done", limited);
+  await expect(f.result).rejects.toThrow(/Incomplete/);
+  expect(f.invoke).toHaveBeenCalledOnce();
+  expect(f.socket.send.mock.calls.filter(([e]) => e.type === "response.create")).toHaveLength(2);
 });
