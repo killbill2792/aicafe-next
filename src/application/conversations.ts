@@ -110,6 +110,13 @@ function visibleItem(item: AgentSessionItem, index?: number, hosted = false): Co
       const output = response.success ? response.data : undefined;
       const text = output?.content.filter((part) => part.type === "text");
       const failed = item.error != null || output?.isError === true;
+      if (name === "live_desktop_screenshot") {
+        const image = output?.content.find(part => part.type === "image" && part.mimeType === "image/jpeg");
+        const shared = args?.share === true && native.status === "completed" && !failed && image?.type === "image"
+          && /^[A-Za-z0-9+/]+=*$/.test(image.data);
+        return { ...native, name, server_label, arguments: { share: args?.share === true }, failed,
+          ...(shared ? { output: { screenshot: "data:image/jpeg;base64," + image.data } } : {}) };
+      }
       const result = output?.structuredContent ?? (text?.length ? functionOutput(text) : typeof item.output === "string" ? raw : undefined);
       return { ...native, name, server_label, arguments: args, failed,
         ...(native.status !== "in_progress" && !failed ? { output: result } : {}),
@@ -952,6 +959,9 @@ export async function managedConversationRequest(request: Request, path: string[
         if (!input.success) throw new AccessError(400,"Send a valid widget state snapshot.");
         return json(await workforce.saveWidgetInteraction(owner,id,input.data,request.signal));
       }
+    }
+    if (operation === "desktop" && request.method === "POST") {
+      return json(await workforce.desktopRequest(owner, id, await request.json().catch(() => null), request.signal));
     }
     if(operation==="mcp-apps"&&request.method==="POST"){
       const body=await request.json().catch(()=>null);

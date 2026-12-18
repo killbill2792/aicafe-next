@@ -1,0 +1,143 @@
+import { randomUUID, timingSafeEqual } from "node:crypto";
+import { createServer } from "node:http";
+
+// One process owns the page inside the conversation's VM. All callers (including
+// different Vercel functions) cross this queue before touching the browser.
+export function desktopController(browser, origins) {
+  const viewport = { width: 1280, height: 800 };
+  let context, page, lease, lastRelease, documentId;
+  let stopped = false;
+  let tail = Promise.resolve();
+  function allowed(value) {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password && origins.includes(url.origin);
+  }
+  async function newContext(cookies) {
+    const next = await browser.newContext({ viewport, acceptDownloads: false, serviceWorkers: "block" });
+    await next.route("**/*", route => allowed(route.request().url()) ? route.continue() : route.abort());
+    await next.routeWebSocket("**/*", socket => {
+      const url = new URL(socket.url());
+      if (url.protocol === "wss:" && origins.includes("https://" + url.host)) socket.connectToServer();
+      else void socket.close();
+    });
+    await next.addCookies(cookies);
+    next.on("page", opened => {
+      const select = () => { page = opened; documentId = randomUUID(); };
+      select();
+      opened.on("framenavigated", frame => {
+        if (opened === page && frame === opened.mainFrame()) documentId = randomUUID();
+      });
+      opened.on("close", () => {
+        if (opened === page) { page = next.pages().at(-1); documentId = randomUUID(); }
+      });
+    });
+    context = next;
+    await next.newPage();
+  }
+  async function navigate(url) {
+    if (!allowed(url)) throw Error("denied");
+    await page.goto(url, { waitUntil: "domcontentloaded", timeout: 15000 });
+  }
+  async function frame() {
+    const before = documentId;
+    const image = await page.screenshot({ type: "jpeg", quality: 80, timeout: 5000 });
+    if (before !== documentId) throw Error("changed");
+    const url = page.url();
+    if (url !== "about:blank" && !allowed(url)) throw Error("denied");
+    return { image: image.toString("base64"), origin: new URL(url).origin, documentId, ...viewport };
+  }
+  async function perform(actor, action) {
+    if (stopped) throw Error("stopped");
+    const owner = actor === "owner";
+    if (lease && !owner) throw Error("private");
+    if (!context) await newContext([]);
+    if (owner && action.type === "take") {
+      lease = randomUUID();
+      lastRelease = undefined;
+      return { lease };
+    }
+    if (owner && action.type === "view") {
+      if (lease && lease !== action.lease) return { locked: true };
+      return { ...await frame(), private: !!lease };
+    }
+    if (owner && action.type === "release" && !lease && lastRelease === action.lease && lastRelease)
+      return { released: true };
+    if (owner && (!lease || action.lease !== lease)) throw Error("stale");
+    if (action.type === "stop") {
+      stopped = true;
+      await browser.close();
+      return { stopped: true };
+    }
+    if (owner && action.type === "release") {
+      // Discard the entire private DOM, JS, history, form values and clipboard.
+      // Only cookies move into a fresh context. Never replay a POST or a URL token.
+      const url = new URL(page.url());
+      const cookies = await context.cookies();
+      await context.close();
+      await newContext(cookies);
+      if (allowed(url.href)) await navigate(url.origin + url.pathname);
+      lastRelease = lease;
+      lease = undefined;
+      return { released: true };
+    }
+    if (!owner && action.type === "open") {
+      if (action.url) await navigate(action.url);
+      return { status: "running", origins, ...viewport };
+    }
+    if (!owner && action.type === "screenshot") return frame();
+    if (!page || !allowed(page.url())) throw Error("denied");
+    if (owner && (action.documentId !== documentId || action.origin !== new URL(page.url()).origin))
+      throw Error("changed");
+    // A sign-in iframe can have a different destination than the displayed
+    // top-level origin. Never forward owner keystrokes into a hidden origin.
+    if (owner && (action.type === "type" || action.type === "key")) {
+      for (const frame of page.frames()) {
+        if (frame !== page.mainFrame() && new URL(frame.url()).origin !== action.origin &&
+            await frame.evaluate(() => document.hasFocus())) throw Error("changed");
+      }
+      if (documentId !== action.documentId) throw Error("changed");
+    }
+    switch (action.type) {
+      case "click":
+        await page.mouse.click(action.x * (viewport.width - 1), action.y * (viewport.height - 1), { button: action.button });
+        break;
+      case "type": await page.keyboard.insertText(action.text); break;
+      case "key":
+        for (const key of action.keys) await page.keyboard.press(key);
+        break;
+      case "scroll": await page.mouse.wheel(action.dx, action.dy); break;
+      case "back": await page.goBack({ waitUntil: "domcontentloaded", timeout: 15000 }); break;
+      default: throw Error("denied");
+    }
+    return { applied: true };
+  }
+  return (actor, action) => {
+    const result = tail.then(() => perform(actor, action));
+    tail = result.catch(() => {});
+    return result;
+  };
+}
+
+export function desktopServer(control, token) {
+  const expected = Buffer.from("Bearer " + token);
+  return createServer(async (req, res) => {
+    const auth = Buffer.from(req.headers.authorization ?? "");
+    res.setHeader("Cache-Control", "no-store");
+    if (req.method !== "POST" || req.url !== "/" || auth.length !== expected.length || !timingSafeEqual(auth, expected)) {
+      res.writeHead(403).end();
+      return;
+    }
+    try {
+      let body = "";
+      req.setEncoding("utf8");
+      for await (const chunk of req) body += chunk;
+      const { actor, action } = JSON.parse(body);
+      if (actor === "health") return res.end("ready");
+      const data = await control(actor, action);
+      res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(data));
+    } catch (error) {
+      // Playwright diagnostics can contain typed text, redirects or page content.
+      res.writeHead(error.message === "private" ? 423 : 409).end();
+    }
+  });
+}

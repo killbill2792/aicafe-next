@@ -11,7 +11,7 @@ import { ownerPresentationObjective, presentationInstructions, presentationScope
 import { ManagedAgents, type AgentInput, type HostedInputFile, type AgentSession, type ComputerApprovalResponse, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
 import { Membership, WorkforceStore, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery } from "../business/workforce-store";
 import { connectLiveToast, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools } from "../integration/business-mcp";
-import { desktopOpenTool, desktopPilotImage, vercelDesktop, type DesktopTools } from "../integration/vercel-desktop";
+import { desktopSites, desktopHandoffTool, ownerDesktopAction, vercelDesktop, type DesktopTools } from "../integration/vercel-desktop";
 import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleTools, googleSessionTool, canSendEmail, sendGoogleEmail, revokeGoogleGrant, GoogleSendFailure, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
 import { ComposioInstagram, InstagramProviderError, instagramLabel, instagramRuntimeEndpoint } from "../integration/composio-instagram";
 import type { ConversationSummary, GoogleConnectionSummary, InstagramConnectionSummary } from "./workspace-contract";
@@ -221,6 +221,10 @@ export function requiredActions(session: AgentSession) {
         server: action.request.server_label, message: action.request.message,
         ...(args && action.request.server_label === "aicafe" ? { arguments: args } : {}),
       });
+    } else if (action.type === "function_call" && action.name === desktopHandoffTool.name) {
+      const reason = actionArguments(action.arguments)?.reason;
+      approvals.push({ id: "desktop:" + action.call_id, turnId: action.turn_id, tool: "desktop_handoff",
+        server: "aicafe", message: typeof reason === "string" ? reason : "Take control of the browser." });
     } else if (action.type === "computer_use_approval_request") {
       const request = action.request;
       const server = request.type === "browser_origin_access" ? request.origin : request.credential_origin ?? "Unknown origin";
@@ -3325,6 +3329,44 @@ export class Workforce {
     return tools?businessMcpAppCatalog(tools):{};
   }
 
+  desktopRequest(owner: Owner, id: string, body: unknown, signal?: AbortSignal) {
+    const input = z.object({ action: z.object({ type: z.string() }).passthrough(), callId: z.string().optional() }).safeParse(body);
+    if (!input.success) throw new AccessError(400, "Invalid browser operation.");
+    const { action, callId } = input.data;
+    return this.readConversation(owner, id, async (session, employee) => {
+      if (session.metadata.requester !== owner.userId || session.metadata.kind !== "conversation" ||
+          session.metadata.aicafe_archived === "true" || employee.authorized_by !== owner.userId) throw missing();
+      const pending = session.required_actions?.find(a => a.type === "function_call" && a.name === desktopHandoffTool.name);
+      if ((callId || pending && ["release", "stop", "decline"].includes(action.type)) &&
+          (pending?.type !== "function_call" || pending.call_id !== callId))
+        throw new AccessError(409, "This browser request has already changed.");
+      let result: Record<string, unknown>;
+      if (action.type === "decline" && callId) {
+        result = { declined: true };
+      } else {
+        const parsed = ownerDesktopAction.safeParse(action);
+        if (!parsed.success) throw new AccessError(400, "Invalid browser control.");
+        const desktop = (await this.nativeAppTools(session, employee))?.desktop;
+        if (!desktop) throw missing();
+        result = await desktop.owner(parsed.data, id);
+      }
+      if (pending?.type === "function_call" && (result.released || result.stopped || result.declined)) {
+        await this.submitOwnerInput(owner, employee.id, id, async (current, revalidate) => {
+          const fresh = await this.agents.session(id);
+          this.verifyNativeSession(owner, current, fresh);
+          if (fresh.metadata.requester !== owner.userId || !fresh.required_actions.some(a =>
+            a.type === "function_call" && a.name === desktopHandoffTool.name &&
+            a.call_id === pending.call_id && a.turn_id === pending.turn_id)) throw conflict();
+          await revalidate();
+          await this.agents.submitToolResult(id, { callId: pending.call_id, turnId: pending.turn_id,
+            output: JSON.stringify({ status: result.released ? "control_returned" : "cancelled" }) },
+            this.digest("desktop-result:" + id + ":" + pending.call_id));
+        });
+      }
+      return result;
+    }, signal);
+  }
+
   mcpAppRequest(owner:Owner,id:string,method:string,params:Record<string,unknown>,signal?:AbortSignal) {
     return this.readConversation(owner,id,async(session,employee)=>{
       const tools=await this.nativeAppTools(session,employee);
@@ -3332,8 +3374,6 @@ export class Workforce {
       for await(const item of this.agents.items(session.id,signal,"desc")){
         if(item.id!==params.serverId)continue;
         if(item.type!=="mcp_call"||item.server_label!=="aicafe"||item.status!=="completed"||item.error!=null)break;
-        // Same-cafe membership alone is not authorization to a private desktop.
-        if (item.name === desktopOpenTool && session.metadata.requester !== owner.userId) throw missing();
         return businessMcpAppResponse(tools,item.name,method,params);
       }
       throw missing();
@@ -3691,29 +3731,25 @@ export class Workforce {
     const history = boundSession ? async () => this.agents.items((await boundSession()).id) : undefined;
     // The existing signed presentation receipt binds every desktop operation
     // to the current native conversation. No model-written sandbox ID or URL.
-    const pilotOwner = presentation?.kind === "conversation" && presentation.requesterId === admitted.authorized_by
+    const desktopOwner = presentation?.kind === "conversation" && presentation.requesterId === admitted.authorized_by
       ? { businessId: admitted.business_id, ownerId: presentation.requesterId } : undefined;
-    const pilotImage = this.nativeHostedTasks && pilotOwner && desktopPilotImage(pilotOwner);
-    const desktop = pilotImage && pilotOwner && boundSession ? async () => {
+    const sites = desktopOwner && desktopSites(desktopOwner.businessId, desktopOwner.ownerId);
+    const desktop = sites && desktopOwner && boundSession ? async () => {
       const session = await boundSession();
-      if (session.environment?.type !== "none") throw new ToolFailure("The desktop pilot requires an existing environment-free conversation.");
+      if (session.metadata.aicafe_archived === "true" || session.metadata.aicafe_hosted_parent)
+        throw new ToolFailure("Shared browser unavailable in this conversation.");
       const authorize = async () => {
         await withCurrent(async (employee, connection) => {
-          if (employee.authorized_by !== pilotOwner.ownerId) throw new ToolFailure("The desktop grant has changed.");
-          await this.verifyOwner(connection, { businessId: pilotOwner.businessId, userId: pilotOwner.ownerId });
+          if (employee.authorized_by !== desktopOwner.ownerId) throw new ToolFailure("The browser grant has changed.");
+          await this.verifyOwner(connection, { businessId: desktopOwner.businessId, userId: desktopOwner.ownerId });
         });
       };
-      await authorize();
-      return vercelDesktop({ ...pilotOwner, employeeId: admitted.id, sessionId: session.id }, this.grantSecret, pilotImage, authorize);
+      return vercelDesktop({ ...desktopOwner, employeeId: admitted.id, sessionId: session.id,
+        authorizationVersion: admitted.authorization_version }, this.grantSecret, sites, authorize);
     } : undefined;
     const desktopTools: DesktopTools | undefined = desktop ? {
-      open: async () => (await desktop()).open(),
-      screenshot: async () => (await desktop()).screenshot(),
-      click: async (...args) => (await desktop()).click(...args),
-      key: async (...args) => (await desktop()).key(...args),
-      type: async (...args) => (await desktop()).type(...args),
-      stop: async () => (await desktop()).stop(),
-      viewer: async () => (await desktop()).viewer(),
+      agent: async action => (await desktop()).agent(action),
+      owner: async (action, id) => (await desktop()).owner(action, id),
     } : undefined;
     return {
       ...(desktopTools ? { desktop: desktopTools } : {}),
@@ -3972,7 +4008,11 @@ export function configuredWorkforce() {
             console.info("aicafe.provider.call", { outcome, status, elapsedMs, attemptsSent, totalWaitMs });
         },
       }), model, url.toString(), [{ type: "function", async: true, ...promptUserTool, parameters: { ...promptUserTool.parameters } }], stagingMcp, employeeInstructions,
-        { containerSize, promptCacheTtl, spendLimitCents, sessionFunctions: env.OPENAI_WEBHOOK_SECRET ? (metadata: Record<string, string>) => [...routineFunctions(metadata), ...emailFunctions(metadata)] : undefined }),
+        { containerSize, promptCacheTtl, spendLimitCents, sessionFunctions: metadata => [
+          ...(env.OPENAI_WEBHOOK_SECRET ? [...routineFunctions(metadata), ...emailFunctions(metadata)] : []),
+          ...(metadata.kind === "conversation" && !metadata.aicafe_hosted_parent && desktopSites(metadata.business_id, metadata.requester)
+            ? [desktopHandoffTool] : []),
+        ] }),
       store,
       grantSecret,
       env.SUPABASE_SERVICE_ROLE && env.TOKEN_ENCRYPTION_KEY

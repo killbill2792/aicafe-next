@@ -1,150 +1,126 @@
 import { Sandbox } from "@vercel/sandbox";
-import { createClient, RelayError } from "screen-relay";
 import { createHmac } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 
-// Pilot only: no business network traffic, credentials, or production activation.
-// A browser profile containing real sign-ins requires a separate privacy acceptance.
 export const desktopOpenTool = "open_live_desktop";
-export const desktopResourceUri = "ui://aicafe/vercel-desktop.html";
-const port = 8080;
-const timeout = 15 * 60_000;
-
-export type DesktopScope = { businessId: string; ownerId: string; employeeId: string; sessionId: string };
-export function desktopPilotImage(scope: Pick<DesktopScope, "businessId" | "ownerId">, env: Record<string, string | undefined> = process.env) {
-  if (env.VERCEL_ENV !== "preview" || env.AICAFE_DESKTOP_PILOT_ACCOUNT !== scope.businessId + ":" + scope.ownerId) return;
-  const image = env.AICAFE_DESKTOP_PILOT_IMAGE;
-  // Pin the provider image; do not silently accept a mutable latest tag.
-  return image && /^vercel-labs\/screen-relay\/sandbox-desktop@sha256:[a-f0-9]{64}$/.test(image) ? image : undefined;
-}
-export function desktopName(scope: DesktopScope, secret: string) {
-  return "aicafe-desktop-" + createHmac("sha256", secret).update(JSON.stringify([
-    "vercel-desktop-v1", scope.businessId, scope.ownerId, scope.employeeId, scope.sessionId,
-  ])).digest("hex").slice(0, 40);
-}
-
-const relayState = z.object({ session: z.object({ running: z.literal(true), url: z.string(), token: z.string().regex(/^[a-f0-9]{64}$/) }) });
-const grantResult = z.object({ token: z.string().regex(/^[a-f0-9]{64}$/), scope: z.literal("control"), expires_in: z.number().int().positive().max(300) });
-
-export function desktopOrigin(value: string): string {
-  const url = new URL(value);
-  if (url.protocol !== "https:" || !/^[a-z0-9-]+\.vercel\.run$/.test(url.hostname) ||
-      url.username || url.password || url.port || url.pathname !== "/" || url.search || url.hash)
-    throw new Error("Unverified sandbox origin.");
-  return url.origin;
-}
-
-type DesktopSandbox = Pick<Sandbox, "status" | "currentSession" | "stop" | "networkPolicy">;
-type Provider = {
-  getOrCreate: (params: Parameters<typeof Sandbox.getOrCreate>[0]) => Promise<DesktopSandbox>;
-  get: (params: Parameters<typeof Sandbox.get>[0]) => Promise<DesktopSandbox>;
+export const desktopHandoffTool = {
+  type: "function" as const, name: "request_desktop_handoff", defer_loading: true,
+  description: "Pause this turn for the owner to sign in privately or operate the open live desktop. Only the handback or cancellation reaches this conversation.",
+  parameters: z.toJSONSchema(z.object({ reason: z.string().min(1) }).strict()),
 };
-type Authorize = () => Promise<unknown>;
+export type DesktopScope = {
+  businessId: string; ownerId: string; employeeId: string; sessionId: string; authorizationVersion: string;
+};
+export function desktopSites(businessId: string, ownerId: string, env: Record<string, string | undefined> = process.env) {
+  if (!businessId || !ownerId || env.AICAFE_DESKTOP_ACCOUNT !== businessId + ":" + ownerId) return;
+  const origins = env.AICAFE_DESKTOP_ORIGINS?.split(",").map(site => site.trim());
+  if (!origins?.length || !origins.every(site => {
+    const url = URL.parse(site);
+    return url?.origin === site && url.protocol === "https:" && !url.port && /^[a-z0-9.-]+\.[a-z]{2,}$/.test(url.hostname);
+  })) return;
+  return [...new Set(origins)].sort();
+}
+export function desktopName(scope: DesktopScope, secret: string, sites: string[]) {
+  const binding = ["browser-v2", scope.businessId, scope.ownerId, scope.employeeId, scope.sessionId, scope.authorizationVersion, sites];
+  return "aicafe-desktop-" + createHmac("sha256", secret).update(JSON.stringify(binding)).digest("hex").slice(0, 40);
+}
+
+const position = z.number().min(0).max(1);
+export const desktopInputs = {
+  click: z.object({ x: position, y: position, button: z.enum(["left", "middle", "right"]).optional() }),
+  key: z.object({ keys: z.array(z.string()).min(1) }),
+  type: z.object({ text: z.string() }),
+  scroll: z.object({ dx: z.number(), dy: z.number() }),
+  back: z.object({}),
+};
+const control = z.object({ lease: z.uuid(), origin: z.string(), documentId: z.uuid() });
+export const ownerDesktopAction = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("view"), lease: z.uuid().optional() }),
+  z.object({ type: z.literal("take") }),
+  z.object({ type: z.literal("release"), lease: z.uuid() }),
+  z.object({ type: z.literal("stop"), lease: z.uuid() }),
+  ...Object.entries(desktopInputs).map(([type, input]) => control.extend({ ...input.shape, type: z.literal(type) })),
+]);
+export type DesktopAction = { type: string; [key: string]: unknown };
 export type DesktopTools = {
-  open(): Promise<unknown>;
-  screenshot(): Promise<Uint8Array>;
-  click(x: number, y: number, button?: "left" | "middle" | "right"): Promise<unknown>;
-  key(keys: string[]): Promise<unknown>;
-  type(text: string): Promise<unknown>;
-  stop(): Promise<unknown>;
-  viewer(): Promise<{ html: string; origin: string }>;
+  agent(action: DesktopAction): Promise<Record<string, unknown>>;
+  owner(action: DesktopAction, sessionId: string): Promise<Record<string, unknown>>;
 };
+export class DesktopFailure extends Error {}
+export function desktopError(error: unknown) {
+  return error instanceof DesktopFailure ? error.message : "The browser operation could not be confirmed.";
+}
 
-// Vercel owns provisioning/persistence and Screen Relay owns screenshots/input,
-// streaming, and the native viewer. This adapter only binds their authority.
-export function vercelDesktop(scope: DesktopScope, secret: string, image: string, authorize: Authorize,
-  provider: Provider = Sandbox, relay = createClient, fetcher = fetch): DesktopTools {
-  const name = desktopName(scope, secret);
-  async function checked(sandbox: DesktopSandbox) {
+// The VM never receives a platform token from the caller. Only the server knows
+// the per-incarnation capability. Neither endpoint returns it to the UI or MCP.
+export function vercelDesktop(scope: DesktopScope, secret: string, sites: string[], authorize: () => Promise<void>,
+  provider: Pick<typeof Sandbox, "get" | "getOrCreate"> = Sandbox, fetcher = fetch): DesktopTools {
+  const name = desktopName(scope, secret, sites);
+  const allow = [...new Set(["registry.npmjs.org", ...sites.map(site => new URL(site).hostname)])].sort();
+  async function send(actor: "owner" | "agent", action: DesktopAction) {
+    const open = actor === "agent" && action.type === "open";
+    if (open && action.url && !sites.includes(new URL(String(action.url)).origin))
+      throw new DesktopFailure("Site outside the authorized browser origins: " + sites.join(", "));
     await authorize();
-    if (sandbox.networkPolicy !== "deny-all") throw new Error("Desktop pilot must have no outbound network access.");
-    return sandbox;
-  }
-  async function running() {
+    const box = open ? await provider.getOrCreate({
+      name, image: "vercel-labs/screen-relay/sandbox-desktop@sha256:4607f6e871c45b1394d5c4d3d8944e541423ff5b8b8c6bad019fe6434fd77454",
+      ports: [8080], resources: { vcpus: 2 }, timeout: 900_000, persistent: false,
+      networkPolicy: { allow }, resume: true,
+    }) : await provider.get({ name, resume: false });
+    if (box.status !== "running") throw new DesktopFailure("The browser has stopped.");
+    if (box.persistent) throw new DesktopFailure("Browser storage must be temporary.");
+    const vm = box.currentSession();
+    for (const policy of [box.networkPolicy, vm.networkPolicy]) {
+      // The SDK represents header injection and forwarding as a rules object.
+      if (!policy || typeof policy !== "object" || !Array.isArray(policy.allow) || policy.subnets?.allow?.length ||
+          JSON.stringify([...policy.allow].sort()) !== JSON.stringify(allow))
+        throw new DesktopFailure("Unverified browser network policy.");
+    }
+    const url = vm.domain(8080);
+    if (!/^https:\/\/[a-z0-9-]+\.vercel\.run$/.test(url)) throw new DesktopFailure("Unverified browser endpoint.");
+    const token = createHmac("sha256", secret).update(JSON.stringify(["browser-worker", name, vm.sessionId])).digest("hex");
+    const request = (body: unknown) => fetcher(url, {
+      method: "POST", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(20000),
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const ready = async () => {
+      const response = await request({ actor: "health" }).catch(() => undefined);
+      return response?.ok && await response.text() === "ready";
+    };
+    if (open && !await ready()) {
+      await authorize();
+      const files = await Promise.all(["browser.mjs", "start.mjs", "package.json", "package-lock.json"].map(async file => ({
+        path: file, content: await readFile(process.cwd() + "/src/integration/desktop/" + file),
+      })));
+      await vm.writeFiles(files);
+      // A competing open joins the same process. No user input enters a command,
+      // environment variable, provider log or browser launch argument.
+      await vm.runCommand({ cmd: "flock", args: ["-n", ".desktop-lock", "sh", "-ec",
+        "if [ ! -f .installed ]; then npm ci --ignore-scripts --no-audit --no-fund && touch .installed; fi; exec node start.mjs"],
+        detached: true, env: { DESKTOP_TOKEN: token, DESKTOP_ORIGINS: JSON.stringify(sites) } });
+      const deadline = Date.now() + 40000;
+      while (!await ready()) {
+        if (Date.now() >= deadline) throw new DesktopFailure("The browser did not start in time.");
+        await delay(500);
+      }
+    }
     await authorize();
-    const sandbox = await checked(await provider.get({ name, resume: false }));
-    if (sandbox.status !== "running") throw new Error("The desktop is stopped. Open it to resume.");
-    return sandbox;
-  }
-  async function state(sandbox: DesktopSandbox) {
-    const session = sandbox.currentSession();
-    const origin = desktopOrigin(session.domain(port));
-    const command = await session.runCommand("screen-relay", ["status", "--json", "--show-token"]);
-    if (command.exitCode !== 0) return;
-    const data = relayState.safeParse(JSON.parse(await command.stdout()));
-    if (!data.success || data.data.session.url !== origin) return;
-    return { origin, token: data.data.session.token };
-  }
-  async function connection() {
-    const sandbox = await running();
-    const info = await state(sandbox);
-    if (!info) throw new Error("The desktop stream is unavailable.");
+    const response = await request({ actor, action });
+    if (response.status === 423) throw new DesktopFailure("The owner has private control. Browser input and screenshots are paused.");
+    if (!response.ok) throw new DesktopFailure("The browser changed or the action was refused. Its outcome is unconfirmed.");
+    const result = await response.json() as Record<string, unknown>;
     await authorize();
-    return info;
-  }
-  async function use<T>(fn: (client: ReturnType<typeof createClient>) => Promise<T>) {
-    const { origin, token } = await connection();
-    const result = await fn(relay({ url: origin, token }));
-    await authorize();
+    if (action.type === "stop" && result.stopped === true) await vm.stop();
     return result;
   }
   return {
-    async open() {
-      await authorize();
-      const sandbox = await provider.getOrCreate({
-        name, image, ports: [port], resources: { vcpus: 2 }, timeout, persistent: true,
-        networkPolicy: "deny-all", keepLastSnapshots: { count: 1 }, snapshotExpiration: 7 * 86400_000, resume: true,
-      });
-      try {
-        await checked(sandbox);
-        if (!await state(sandbox)) {
-          const session = sandbox.currentSession();
-          const origin = desktopOrigin(session.domain(port));
-          const start = await session.runCommand("screen-relay", ["up", "-d", "--public", origin,
-            "--audio-output", "off", "--mic", "off", "--json"]);
-          if (start.exitCode !== 0 || !await state(sandbox)) throw new Error("The native desktop did not start.");
-        }
-        await authorize();
-        return { status: "running", mode: "offline desktop pilot", note: "No external sites or real sign-in credentials. The owner can use the native viewer in chat." };
-      } catch (error) {
-        await sandbox.stop().catch(() => {});
-        throw error;
-      }
-    },
-    screenshot: () => use(client => client.screenshot()),
-    click: (x, y, button) => use(client => client.click(x, y, { button })),
-    key: keys => use(client => client.key(...keys)),
-    type: text => use(client => client.type(text)),
-    async stop() {
-      await authorize();
-      const sandbox = await checked(await provider.get({ name, resume: false }));
-      const result = await sandbox.stop();
-      await authorize();
-      return { status: result.status };
-    },
-    async viewer() {
-      // Called only by the owner-authenticated MCP App resource endpoint. Neither
-      // the Sandbox token nor the limited viewer grant is returned to the agent.
-      const { origin, token } = await connection();
-      const response = await fetcher(new URL("/grants/control?ttl=300", origin), {
-        method: "POST", headers: { Authorization: "Bearer " + token }, redirect: "error",
-        signal: AbortSignal.timeout(5000),
-      });
-      if (!response.ok) throw new Error("The native viewer grant could not be issued.");
-      const grant = grantResult.parse(await response.json());
-      if (grant.token === token) throw new Error("Invalid viewer grant.");
-      await authorize();
-      // Native Screen Relay viewer; the fragment is not sent in the HTTP request.
-      // Its Take/Release controls own input. No custom video, input, or clipboard.
-      const url = origin + "/#token=" + grant.token + "&amp;scope=control";
-      return { origin, html: '<!doctype html><html><body style="margin:0"><p style="margin:0;padding:8px;font:14px system-ui">Offline test desktop — do not enter real credentials.</p><iframe title="Live test desktop" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" src="' + url + '" style="width:100%;height:480px;border:0"></iframe><script>const rpc=(method,params,id)=>window.parent.postMessage({jsonrpc:"2.0",method,params,...(id===undefined?{}:{id})},"*");window.addEventListener("message",event=>{if(event.source!==window.parent||event.data?.jsonrpc!=="2.0"||event.data?.id!==1||!event.data.result)return;rpc("ui/notifications/initialized",{});rpc("ui/notifications/size-changed",{height:520});});rpc("ui/initialize",{protocolVersion:"2026-01-26",appInfo:{name:"screen-relay",version:"0.2.0"},appCapabilities:{availableDisplayModes:["inline"]}},1);</script></body></html>' };
+    agent: action => send("agent", action),
+    owner: (action, sessionId) => {
+      if (sessionId !== scope.sessionId) throw new DesktopFailure("Wrong conversation.");
+      return send("owner", ownerDesktopAction.parse(action));
     },
   };
-}
-
-export function desktopError(error: unknown) {
-  // Never forward provider URLs, credentials, native command output or raw errors.
-  return error instanceof RelayError && error.reason === "control_taken" ? "The owner took control." :
-    error instanceof RelayError && error.reason === "busy" ? "Desktop input is busy. The owner can release control." :
-    "The native desktop operation was unavailable. Its outcome is unconfirmed.";
 }

@@ -2,8 +2,8 @@ import { Client } from "@modelcontextprotocol/client";
 import { McpServer, InMemoryTransport, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
 import type { Tool } from "@modelcontextprotocol/server";
 import { getToolUiResourceUri, McpUiToolMetaSchema } from "@modelcontextprotocol/ext-apps/app-bridge";
-import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
-import { desktopOpenTool, desktopResourceUri, desktopError, type DesktopTools } from "./vercel-desktop";
+import { RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
+import { desktopOpenTool, desktopInputs, desktopError, type DesktopTools } from "./vercel-desktop";
 import { z } from "zod";
 import { createPresentationTools, ownerPresentationObjective, restorePresentationTools } from "../application/generative-ui";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/server/validators/ajv";
@@ -217,37 +217,43 @@ function businessMcpServer(tools: EmployeeTools): McpServer {
   }, ({refreshContext}) => result(() => tools.profile(refreshContext)));
   if (tools.desktop) {
     const desktop = tools.desktop;
-    const desktopResult = async (fn: () => Promise<unknown>) => {
-      try { return reply(await fn()); }
+    const act = async (action: { type: string; [key: string]: unknown }) => {
+      try { return reply(await desktop.agent(action)); }
       catch (error) { return { isError: true, content: [{ type: "text" as const, text: desktopError(error) }] }; }
     };
-    // Model-facing resources never contain a viewer credential. The owner host
-    // obtains a fresh scoped grant after proving the exact completed app call.
-    registerAppResource(server, "Native test desktop", desktopResourceUri, {}, async () => ({
-      contents: [{ uri: desktopResourceUri, mimeType: RESOURCE_MIME_TYPE, text: "<p>Open this desktop from the authorized owner chat.</p>" }],
-    }));
-    registerAppTool(server, desktopOpenTool, {
-      description: "Start or reopen the isolated offline Vercel desktop pilot, with a live screen in the owner chat. Only synthetic files and test input; no websites or sign-in credentials.",
-      inputSchema: z.object({}), _meta: { ui: { resourceUri: desktopResourceUri } },
-    }, () => desktopResult(desktop.open));
-    server.registerTool("live_desktop_screenshot", { description: "Capture a still image of the active test desktop.", inputSchema: z.object({}) }, async () => {
-      try { return { content: [{ type: "image" as const, data: Buffer.from(await desktop.screenshot()).toString("base64"), mimeType: "image/png" }] }; }
-      catch (error) { return { isError: true, content: [{ type: "text" as const, text: desktopError(error) }] }; }
+    server.registerTool(desktopOpenTool, {
+      description: "Open a site in the shared Chromium browser in this conversation, or reconnect. The owner can see and take control of this browser. request_desktop_handoff pauses for private sign-in or other owner interaction.",
+      inputSchema: z.object({ url: z.url({ protocol: /^https$/ }).optional() }),
+    }, ({ url }) => act({ type: "open", url }));
+    const inputDescriptions = {
+      click: "Click at fractions of the current browser viewport from 0 to 1.",
+      key: "Press Playwright keyboard shortcuts or keys in sequence in the browser.",
+      type: "Insert text into the focused browser control. Private credentials are entered by the owner during handoff.",
+      scroll: "Scroll horizontally and vertically in pixels in the browser.",
+      back: "Navigate back in the browser history.",
+    };
+    for (const [name, schema] of Object.entries(desktopInputs)) {
+      server.registerTool("live_desktop_" + name, {
+        description: inputDescriptions[name as keyof typeof inputDescriptions], inputSchema: schema,
+      }, (args: Record<string, unknown>) => act({ ...args, type: name }));
+    }
+    server.registerTool("live_desktop_screenshot", {
+      description: "See the live browser. Set share to true to also show this screenshot to the owner in chat as a task result.",
+      inputSchema: z.object({ share: z.boolean().optional() }),
+    }, async () => {
+      try {
+        const { image, origin } = await desktop.agent({ type: "screenshot" });
+        if (typeof image !== "string") throw Error();
+        return { content: [{ type: "text" as const, text: JSON.stringify({ origin }) },
+          { type: "image" as const, data: image, mimeType: "image/jpeg" }] };
+      } catch (error) {
+        return { isError: true, content: [{ type: "text" as const, text: desktopError(error) }] };
+      }
     });
-    server.registerTool("live_desktop_click", {
-      description: "Click on the active test desktop. Coordinates are fractions of the screen from 0 to 1.",
-      inputSchema: z.object({ x: z.number(), y: z.number(), button: z.enum(["left", "middle", "right"]).optional() }),
-    }, ({ x, y, button }) => desktopResult(() => desktop.click(x, y, button)));
-    server.registerTool("live_desktop_key", {
-      description: "Press Screen Relay key combinations on the active test desktop.",
-      inputSchema: z.object({ keys: z.array(z.string()) }),
-    }, ({ keys }) => desktopResult(() => desktop.key(keys)));
-    server.registerTool("live_desktop_type", {
-      description: "Type synthetic test text on the active test desktop.",
-      inputSchema: z.object({ text: z.string() }),
-    }, ({ text }) => desktopResult(() => desktop.type(text)));
-    server.registerTool("stop_live_desktop", { description: "Stop the test desktop, preserving its files for the next explicit open.", inputSchema: z.object({}) },
-      () => desktopResult(desktop.stop));
+    server.registerTool("stop_live_desktop", {
+      description: "Close this browser and end its sign-in session. Private control must first be returned by the owner.",
+      inputSchema: z.object({}),
+    }, () => act({ type: "stop" }));
   }
   if (tools.toast) {
     const toast = tools.toast;
@@ -439,21 +445,6 @@ export async function businessMcpAppCatalog(tools:EmployeeTools) {
 }
 
 export async function businessMcpAppResponse(tools:EmployeeTools,sourceName:string,method:string,params:Record<string,unknown>) {
-  if (sourceName === desktopOpenTool && method === "mcp-apps/read-resource") {
-    if (!tools.desktop || params.uri !== desktopResourceUri)
-      return Response.json({ error: "Resource outside this native app." }, { status: 403 });
-    try {
-      const viewer = await tools.desktop.viewer();
-      // Only this known native app can embed its exact, server-derived origin.
-      // Do not propagate arbitrary resources' network permissions.
-      return tools.releaseResponse(Response.json({
-        uri: desktopResourceUri, mimeType: RESOURCE_MIME_TYPE, html: viewer.html,
-        meta: { csp: { frameDomains: [viewer.origin] } },
-      }, { headers: { "Cache-Control": "no-store" } }));
-    } catch {
-      return Response.json({ error: "Live test desktop unavailable. Reopen it in this conversation." }, { status: 503 });
-    }
-  }
   const response=await nativeMcpAppResponse(businessMcpServer(tools),sourceName,method,params);
   return tools.releaseResponse(response);
 }

@@ -340,7 +340,8 @@ function assistantParts(
   if (item.type === "computer_use_approval_request" || item.type === "computer_use_approval_request_result") return []; // rendered once at their native turn
   if (item.type !== "message") {
     const { type, id, turn_id: _turn, status, name, server_label, call_id, arguments: args, output, failed, messages, ...details } = item;
-    const toolName = type === "mcp_call" && server_label !== "aicafe"
+    const shared = type === "mcp_call" && server_label === "aicafe" && name === "live_desktop_screenshot" && args?.share === true;
+    const toolName = shared ? "shared_browser_screenshot" : type === "mcp_call" && server_label !== "aicafe"
       ? `${server_label}/${name ?? type}` : name ?? type;
     const prompt = type === "function_call" && name === "prompt_user";
     const preview = type === "function_call" && isBrowserPresentationTool(name) && item.turn_id === activeTurnId && status !== "incomplete";
@@ -494,7 +495,7 @@ export function toAssistantMessages(
   };
   for (const approval of [...(history.approvals ?? []), ...requestApprovals]) {
     const approved = answeredApprovals[approval.id];
-    appendAction(approval.turnId, approval.computerRequest ? undefined : {
+    appendAction(approval.turnId, approval.computerRequest || approval.id.startsWith("desktop:") ? undefined : {
       type:"tool-call",toolCallId:"approval:"+approval.id,toolName:approval.server&&approval.server!=="aicafe"&&approval.tool?approval.server+"/"+approval.tool:approval.tool??"approval",
       args:(approval.arguments??{}) as never,...(!approval.arguments?{argsText:""}:{}),
       approval:{id:approval.id,prompt:approval.message,...(approved===undefined?{}:{approved})},
@@ -1246,6 +1247,14 @@ export function useManagedConversation(
     artifacts: history.artifacts,
     history,
     connected,
+    desktop: async (action: Record<string, unknown>, callId?: string, signal?: AbortSignal) => {
+      const finish = ["release", "decline", "stop"].includes(String(action.type));
+      const request = finish ? postAction : fetchAuthorized;
+      const response = await request(endpoint + "/desktop", { method: "POST", signal,
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, callId }) });
+      if (!response.ok) throw new Error("Browser unavailable");
+      return response.json();
+    },
     answerComputerApproval: async (requestId: string, response: ComputerApprovalResponse) => {
       const result = await postAction(endpoint + "/computer-approval", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId, response }),

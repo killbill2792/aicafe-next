@@ -545,44 +545,50 @@ it("discovers MCP apps on chat open without compiling unused Toast validators", 
   } finally { warn.mockRestore(); }
 });
 
-it("exposes the pilot as a native app but delivers viewer access only through the owner resource host", async () => {
- const { desktopOpenTool, desktopResourceUri } = await import("./vercel-desktop");
- const { businessMcpAppResponse } = await import("./business-mcp");
- const viewer = vi.fn(async () => ({ origin: "https://sb-fixture.vercel.run", html: "<p>private-grant-fixture</p>" }));
- const desktop = { open: vi.fn(async () => ({ status: "running" })), screenshot: vi.fn(async () => new Uint8Array([1])),
-   click: vi.fn(async () => ({})), key: vi.fn(async () => ({})), type: vi.fn(async () => ({})), stop: vi.fn(async () => ({})), viewer };
- const tools: EmployeeTools = { desktop, releaseResponse: async r => r, profile: async () => ({}), coworkers: async () => [], messageCoworker: async () => ({}) };
- expect(await businessMcpAppCatalog(tools)).toMatchObject({ [desktopOpenTool]: desktopResourceUri });
- expect(viewer).not.toHaveBeenCalled();
- const read = await businessMcpAppResponse(tools, desktopOpenTool, "resources/read", { uri: desktopResourceUri });
- expect(await read.text()).not.toContain("private-grant-fixture");
- const wrong = await businessMcpAppResponse(tools, desktopOpenTool, "mcp-apps/read-resource", { uri: "ui://other/desktop" });
- expect(wrong.status).toBe(403);
- expect(viewer).not.toHaveBeenCalled();
- const allowed = await businessMcpAppResponse(tools, desktopOpenTool, "mcp-apps/read-resource", { uri: desktopResourceUri });
- expect(allowed.headers.get("cache-control")).toBe("no-store");
- expect(await allowed.json()).toMatchObject({ html: "<p>private-grant-fixture</p>", meta: { csp: { frameDomains: ["https://sb-fixture.vercel.run"] } } });
- expect(viewer).toHaveBeenCalledOnce();
- const { desktop: _removed, ...withoutPilot } = tools;
- expect(await businessMcpAppCatalog(withoutPilot)).not.toHaveProperty(desktopOpenTool);
+it("publishes browser actions and image results without owner controls over MCP", async () => {
+  const agent = vi.fn(async (action: { type: string }) => action.type === "screenshot" ? { image: "YWJj", origin: "https://fixture.test" } : { applied: true });
+  const owner = vi.fn();
+  const tools: EmployeeTools = { desktop: { agent, owner }, releaseResponse: async r => r, profile: async () => ({}),
+    coworkers: async () => [], messageCoworker: async () => ({}) };
+  const client = new Client({ name: "desktop-test", version: "1.0" });
+  await client.connect(new StreamableHTTPClientTransport(new URL("https://fixture.test/mcp"), {
+    fetch: async (url, init) => serveBusinessMcp(new Request(url, init), tools),
+  }));
+  try {
+    const listed = (await client.listTools()).tools.map(t => t.name);
+    expect(listed).toContain("open_live_desktop");
+    expect(listed).not.toContain("request_desktop_handoff");
+    expect(listed).not.toContain("live_desktop_release");
+    expect(await businessMcpAppCatalog(tools)).not.toHaveProperty("open_live_desktop");
+    await client.callTool({ name: "live_desktop_click", arguments: { type: "release", x: 0.3, y: 0.4 } });
+    expect(agent).toHaveBeenCalledWith({ type: "click", x: 0.3, y: 0.4 });
+    const result = await client.callTool({ name: "live_desktop_screenshot", arguments: { share: true } });
+    expect(result.content).toContainEqual({ type: "image", data: "YWJj", mimeType: "image/jpeg" });
+    expect(owner).not.toHaveBeenCalled();
+  } finally { await client.close(); }
 });
 
-it("rejects another owner and an unrelated native call before issuing any desktop viewer grant", async () => {
- const { desktopOpenTool, desktopResourceUri } = await import("./vercel-desktop");
- const viewer = vi.fn(async () => ({ origin: "https://sb-fixture.vercel.run", html: "private-viewer" }));
- const tools = { desktop: { viewer }, releaseResponse: async (r: Response) => r };
- const workforce = Object.create(Workforce.prototype) as Workforce;
- const session = { id: "session", metadata: { requester: "owner-one", business_id: "cafe" } };
- Object.assign(workforce, {
-   readConversation: async (_owner: unknown, _id: string, fn: (session: unknown, employee: unknown) => Promise<Response>) => fn(session, {}),
-   nativeAppTools: async () => tools,
-   agents: { async *items() { yield { id: "opened", type: "mcp_call", server_label: "aicafe", status: "completed", name: desktopOpenTool }; } },
- });
- const params = { serverId: "opened", uri: desktopResourceUri };
- await expect(workforce.mcpAppRequest({ businessId: "cafe", userId: "owner-two" }, "session", "mcp-apps/read-resource", params)).rejects.toThrow();
- await expect(workforce.mcpAppRequest({ businessId: "cafe", userId: "owner-one" }, "session", "mcp-apps/read-resource", { ...params, serverId: "forged" })).rejects.toThrow();
- expect(viewer).not.toHaveBeenCalled();
- const accepted = await workforce.mcpAppRequest({ businessId: "cafe", userId: "owner-one" }, "session", "mcp-apps/read-resource", params);
- expect(accepted.status).toBe(200);
- expect(viewer).toHaveBeenCalledOnce();
+it("returns only the matching native handoff result and rejects other owners", async () => {
+  const workforce = Object.create(Workforce.prototype) as Workforce;
+  const employee = { id: "employee", authorized_by: "one" };
+  const session = { id: "session", metadata: { kind: "conversation", requester: "one" },
+    required_actions: [{ type: "function_call", name: "request_desktop_handoff", turn_id: "turn", call_id: "call" }] };
+  const submitToolResult = vi.fn();
+  const control = vi.fn(async () => ({ released: true }));
+  Object.assign(workforce, {
+    readConversation: async (_owner: unknown, _id: string, fn: Function) => fn(session, employee),
+    nativeAppTools: async () => ({ desktop: { owner: control } }),
+    submitOwnerInput: async (_owner: unknown, _employee: string, _id: string, fn: Function) => fn(employee, vi.fn()),
+    verifyNativeSession: vi.fn(), agents: { session: async () => session, submitToolResult },
+  });
+  const owner = { businessId: "cafe", userId: "one" };
+  const input = { callId: "call", action: { type: "release", lease: crypto.randomUUID(), text: "private" } };
+  await expect(workforce.desktopRequest({ ...owner, userId: "two" }, "session", input)).rejects.toThrow();
+  await expect(workforce.desktopRequest(owner, "session", { ...input, callId: "old" })).rejects.toThrow();
+  await expect(workforce.desktopRequest(owner, "session", { action: input.action })).rejects.toThrow();
+  expect(control).not.toHaveBeenCalled();
+  await workforce.desktopRequest(owner, "session", input);
+  expect(submitToolResult).toHaveBeenCalledWith("session", { turnId: "turn", callId: "call",
+    output: JSON.stringify({ status: "control_returned" }) }, expect.any(String));
+  expect(JSON.stringify(submitToolResult.mock.calls)).not.toContain("private");
 });

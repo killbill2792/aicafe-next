@@ -1162,3 +1162,23 @@ it.each([false, true])("only previews a verified root answer while a single long
   } finally { nextPage.resolve(); }
   expect((await read).items).toHaveLength(65);
 });
+
+it("only publishes successful explicitly shared browser images from our server", async () => {
+  const image = { type: "image", mimeType: "image/jpeg", data: "YWJj" };
+  const call = { type: "mcp_call", turn_id: "turn", name: "live_desktop_screenshot", server_label: "aicafe",
+    status: "completed", arguments: '{"share":true}', output: JSON.stringify({ content: [image] }) };
+  const workforce = { agents: {
+    session: async () => ({ id: "s", status: "idle", environment: { type: "none" } }),
+    async *items() {
+      yield { ...call, id: "result" };
+      yield { ...call, id: "private", arguments: "{}" };
+      yield { ...call, id: "failed", output: JSON.stringify({ content: [image], isError: true }) };
+      yield { ...call, id: "foreign", server_label: "other" };
+    },
+    async *turns() {},
+  } } as unknown as Parameters<typeof conversationHistory>[0];
+  const { items } = await conversationHistory(workforce, "s");
+  expect(items).toHaveLength(4);
+  expect(items.find(item => item.id === "result")).toMatchObject({ output: { screenshot: "data:image/jpeg;base64,YWJj" } });
+  expect(JSON.stringify(items.filter(item => item.id !== "result"))).not.toContain(image.data);
+});

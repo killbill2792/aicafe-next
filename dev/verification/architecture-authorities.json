@@ -50,9 +50,9 @@
       "reference": "ARCHITECTURE.md#five-independent-blocks"
     },
     {
-      "id": "offline-desktop-pilot",
+      "id": "shared-browser",
       "owner": "integration",
-      "authority": "Vercel Sandbox SDK and Screen Relay, restricted to synthetic preview-only pilot",
+      "authority": "Vercel Sandbox SDK and Playwright Chromium with exclusive owner control for shared browsing",
       "reference": "ARCHITECTURE.md#five-independent-blocks"
     }
   ]

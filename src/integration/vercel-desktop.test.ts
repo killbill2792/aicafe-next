@@ -1,104 +1,109 @@
 import { describe, expect, it, vi } from "vitest";
-import { desktopName, desktopOrigin, desktopPilotImage, vercelDesktop } from "./vercel-desktop";
-import { RelayError } from "screen-relay";
+import { desktopName, desktopSites, vercelDesktop } from "./vercel-desktop";
+import { desktopController } from "./desktop/browser.mjs";
 
-const scope = { businessId: "cafe-a", ownerId: "owner-a", employeeId: "employee-a", sessionId: "session-a" };
-const image = "vercel-labs/screen-relay/sandbox-desktop@sha256:" + "c".repeat(64);
-const origin = "https://sb-test.vercel.run";
-const token = "a".repeat(64);
-const grant = "b".repeat(64);
-
+const site = "https://shop.example";
+const scope = { businessId: "cafe-a", ownerId: "owner-a", employeeId: "employee-a", sessionId: "session-a", authorizationVersion: "v1" };
 function fixture() {
-  let active = false, revoked = false, relayRunning = false;
-  const commands: string[][] = [];
-  const box = {
-    get status() { return active ? "running" : "stopped"; },
-    networkPolicy: "deny-all",
-    domain: () => origin,
-    runCommand: vi.fn(async (_cmd: string, args: string[]) => {
-      commands.push(args);
-      if (args[0] === "up") relayRunning = true;
-      return { exitCode: relayRunning ? 0 : 1, stdout: async () => JSON.stringify({ session: { running: relayRunning, url: origin, token } }) };
-    }),
-    stop: vi.fn(async () => { active = relayRunning = false; return { status: "stopped" }; }),
-  };
-  const handle = Object.assign(box, { currentSession: () => box });
-  const provider = {
-    getOrCreate: vi.fn(async () => { active = true; return handle; }),
-    get: vi.fn(async () => handle),
-  };
-  const send = vi.fn(async () => ({ events: 1 }));
-  const screenshot = vi.fn(async () => new Uint8Array([1, 2, 3]));
-  const relay = vi.fn(() => ({ screenshot, click: send, key: send, type: send }));
-  const request = vi.fn(async () => Response.json({ token: grant, scope: "control", expires_in: 300 }));
-  const auth = vi.fn(async () => { if (revoked) throw Error("Revoked"); });
-  const desktop = vercelDesktop(scope, "secret", image, auth, provider as never, relay as never, request as never);
-  return { desktop, provider, box, send, screenshot, relay, request, commands, revoke: () => { revoked = true; } };
+  const click = vi.fn();
+  const screenshot = vi.fn(async () => Buffer.from("visible"));
+  const page = { url: () => site, goto: vi.fn(), on: vi.fn(), frames: () => [], mainFrame: vi.fn(),
+    screenshot, mouse: { click }, keyboard: { insertText: vi.fn() } };
+  const close = vi.fn();
+  const addCookies = vi.fn();
+  const browser = { newContext: vi.fn(async () => {
+    let opened: (page: unknown) => void;
+    return { route: vi.fn(), routeWebSocket: vi.fn(), close, addCookies, cookies: async () => [{ name: "signed-in" }],
+      on: (_: string, fn: typeof opened) => { opened = fn; }, newPage: async () => opened(page) };
+  }), close: vi.fn() };
+  const control = desktopController(browser, [site]);
+  const vm = { networkPolicy: { allow: ["registry.npmjs.org", "shop.example"] }, domain: () => "https://sb-test.vercel.run", sessionId: "vm-1", stop: vi.fn() };
+  const box = { persistent: false, status: "running", currentSession: () => vm, networkPolicy: { allow: ["registry.npmjs.org", "shop.example"] } };
+  const provider = { getOrCreate: vi.fn(async () => box), get: vi.fn(async () => box) };
+  const authorize = vi.fn(async () => {});
+  const fetcher = vi.fn(async (_url, init) => {
+    const { actor, action } = JSON.parse(init.body);
+    if (actor === "health") return new Response("ready");
+    try { return Response.json(await control(actor, action)); }
+    catch (error) { return new Response(null, { status: (error as Error).message === "private" ? 423 : 409 }); }
+  });
+  const desktop = vercelDesktop(scope, "secret", [site], authorize, provider as never, fetcher as never);
+  const owner = (action: { type: string; [key: string]: unknown }) => desktop.owner(action, scope.sessionId);
+  return { owner, agent: desktop.agent, control, vm, provider, box, authorize, screenshot, click, browser, page, close, addCookies };
 }
-describe("Vercel desktop pilot boundary", () => {
-  it("only enables a pinned image for the explicit nonproduction owner account", () => {
-    const env = { AICAFE_DESKTOP_PILOT_ACCOUNT: "cafe-a:owner-a", AICAFE_DESKTOP_PILOT_IMAGE: image, VERCEL_ENV: "preview" };
-    expect(desktopPilotImage(scope, env)).toBe(image);
-    expect(desktopPilotImage({ ...scope, businessId: "cafe-b" }, env)).toBeUndefined();
-    expect(desktopPilotImage({ ...scope, ownerId: "owner-b" }, env)).toBeUndefined();
-    expect(desktopPilotImage(scope, { ...env, VERCEL_ENV: "production" })).toBeUndefined();
-    expect(desktopPilotImage(scope, { ...env, AICAFE_DESKTOP_PILOT_IMAGE: "latest" })).toBeUndefined();
+
+describe("Shared browser", () => {
+  it("isolates every tenant, owner, employee, receipt, grant version and site list", () => {
+    const name = desktopName(scope, "secret", [site]);
+    expect(name).toBe(desktopName(scope, "secret", [site]));
+    for (const key of Object.keys(scope)) expect(desktopName({ ...scope, [key]: "other" }, "secret", [site])).not.toBe(name);
+    expect(desktopName(scope, "secret", [])).not.toBe(name);
+    const env = { AICAFE_DESKTOP_ACCOUNT: "cafe-a:owner-a", AICAFE_DESKTOP_ORIGINS: site };
+    expect(desktopSites("cafe-a", "owner-a", env)).toEqual([site]);
+    expect(desktopSites("cafe-a", "owner-b", env)).toBeUndefined();
+    for (const value of ["http://shop.example", site + "/login", "https://*.example", "https://a@shop.example", "https://127.0.0.1"])
+      expect(desktopSites("cafe-a", "owner-a", { ...env, AICAFE_DESKTOP_ORIGINS: value })).toBeUndefined();
   });
-  it("uses stable names and isolates every tenant, owner, employee and session", () => {
-    const name = desktopName(scope, "secret");
-    expect(desktopName(scope, "secret")).toBe(name);
-    for (const key of ["businessId", "ownerId", "employeeId", "sessionId"] as const)
-      expect(desktopName({ ...scope, [key]: "other" }, "secret")).not.toBe(name);
-    expect(name).not.toContain(scope.businessId);
-    for (const bad of ["http://sb-test.vercel.run", "https://example.com", origin + "/?secret=x", origin + ".evil.com"])
-      expect(() => desktopOrigin(bad)).toThrow();
-  });
-  it("does not allocate from viewing or observing; opens on demand and stops without deleting", async () => {
+  it("blocks screenshots after the owner takes control", async () => {
     const f = fixture();
-    await expect(f.desktop.viewer()).rejects.toThrow("stopped");
+    await f.agent({ type: "open", url: site });
+    const { lease } = await f.owner({ type: "take" });
+    for (const type of ["screenshot", "open", "click", "type", "key", "stop", "scroll", "release", "back"])
+      await expect(f.agent({ type, lease })).rejects.toThrow("private control");
+    expect(f.screenshot).not.toHaveBeenCalled();
+    expect(f.click).not.toHaveBeenCalled();
+    expect(f.vm.stop).not.toHaveBeenCalled();
+    expect(await f.owner({ type: "view" })).toEqual({ locked: true });
+  });
+  it("resumes with cookies in a fresh page and rejects stale input and handbacks", async () => {
+    const f = fixture();
+    const { lease } = await f.owner({ type: "take" });
+    const { documentId, origin } = await f.owner({ type: "view", lease });
+    await expect(f.owner({ type: "type", lease, documentId: crypto.randomUUID(), origin, text: "wrong" })).rejects.toThrow();
+    await f.owner({ type: "type", lease, documentId, origin, text: "fixture" });
+    expect(f.page.keyboard.insertText).toHaveBeenCalledExactlyOnceWith("fixture");
+    const second = await f.owner({ type: "take" });
+    await expect(f.owner({ type: "release", lease })).rejects.toThrow();
+    await f.owner({ type: "release", lease: second.lease });
+    expect(f.close).toHaveBeenCalledOnce();
+    expect(f.addCookies).toHaveBeenLastCalledWith([{ name: "signed-in" }]);
+    await f.agent({ type: "click", x: 0, y: 0 });
+    expect(f.click).toHaveBeenCalledOnce();
+    expect(await f.agent({ type: "screenshot" })).toHaveProperty("image");
+  });
+  it("drains an in-flight capture before granting control and locks every subsequent capture", async () => {
+    const f = fixture();
+    const capture = Promise.withResolvers<Buffer<ArrayBuffer>>();
+    f.screenshot.mockImplementationOnce(() => capture.promise);
+    const first = f.control("agent", { type: "screenshot" });
+    const taken = vi.fn();
+    const taking = f.control("owner", { type: "take" }).then(taken);
+    const after = f.control("agent", { type: "screenshot" });
+    await vi.waitFor(() => expect(f.screenshot).toHaveBeenCalledOnce());
+    expect(taken).not.toHaveBeenCalled();
+    capture.resolve(Buffer.from("public"));
+    await first;
+    await taking;
+    await expect(after).rejects.toThrow("private");
+    expect(f.screenshot).toHaveBeenCalledOnce();
+  });
+  it("does not resume from a view and checks network and authority before release", async () => {
+    const f = fixture();
+    f.box.status = "stopped";
+    await expect(f.owner({ type: "view" })).rejects.toThrow("stopped");
     expect(f.provider.getOrCreate).not.toHaveBeenCalled();
-    const opened = await f.desktop.open();
-    expect(JSON.stringify(opened)).not.toContain(token);
-    expect(f.provider.getOrCreate).toHaveBeenCalledWith(expect.objectContaining({
-      name: desktopName(scope, "secret"), persistent: true, networkPolicy: "deny-all", timeout: 900000,
-    }));
-    expect(f.commands.filter(c => c[0] === "up")).toHaveLength(1);
-    await f.desktop.open();
-    expect(f.commands.filter(c => c[0] === "up")).toHaveLength(1);
-    expect(await f.desktop.screenshot()).toEqual(new Uint8Array([1, 2, 3]));
-    await f.desktop.click(0.5, 0.5);
-    expect(f.send).toHaveBeenCalledWith(0.5, 0.5, { button: undefined });
-    await f.desktop.stop();
-    await expect(f.desktop.screenshot()).rejects.toThrow("stopped");
-    expect(f.provider.get).toHaveBeenCalledWith({ name: desktopName(scope, "secret"), resume: false });
-    await f.desktop.open();
-    expect(f.commands.filter(c => c[0] === "up")).toHaveLength(2);
-  });
-  it("issues only an expiring control grant in the owner viewer, not a relay owner token", async () => {
-    const f = fixture();
-    await f.desktop.open();
-    const viewer = await f.desktop.viewer();
-    expect(viewer.origin).toBe(origin);
-    expect(viewer.html).toContain(grant);
-    expect(viewer.html).not.toContain(token);
-    expect(viewer.html).toContain("ui/initialize");
-    expect(viewer.html).toContain("ui/notifications/size-changed");
-    expect(f.request).toHaveBeenCalledWith(new URL("/grants/control?ttl=300", origin), expect.objectContaining({ redirect: "error", headers: { Authorization: "Bearer " + token } }));
-    f.revoke();
-    await expect(f.desktop.screenshot()).rejects.toThrow("Revoked");
-    await expect(f.desktop.viewer()).rejects.toThrow("Revoked");
-  });
-  it("refuses a sandbox whose provider policy is not offline", async () => {
-    const f = fixture();
-    f.box.networkPolicy = "allow-all";
-    await expect(f.desktop.open()).rejects.toThrow("no outbound network");
-    expect(f.box.runCommand).not.toHaveBeenCalled();
-  });
-  it("preserves native input takeover and never retries input behind the owner", async () => {
-    const f = fixture();
-    await f.desktop.open();
-    f.send.mockRejectedValueOnce(new RelayError("control_taken", "control taken"));
-    await expect(f.desktop.type("fixture")).rejects.toThrow("control taken");
-    expect(f.send).toHaveBeenCalledTimes(1);
+    expect(f.provider.get).toHaveBeenCalledWith(expect.objectContaining({ resume: false }));
+    f.box.status = "running";
+    f.box.networkPolicy.allow.push("unknown.example");
+    await expect(f.agent({ type: "screenshot" })).rejects.toThrow("policy");
+    f.box.networkPolicy.allow.pop();
+    f.vm.networkPolicy.allow.push("unknown.example");
+    await expect(f.agent({ type: "screenshot" })).rejects.toThrow("policy");
+    f.vm.networkPolicy.allow.pop();
+    f.box.persistent = true;
+    await expect(f.owner({ type: "take" })).rejects.toThrow("temporary");
+    f.box.persistent = false;
+    f.authorize.mockResolvedValueOnce().mockResolvedValueOnce().mockRejectedValueOnce(Error("revoked"));
+    await expect(f.agent({ type: "screenshot" })).rejects.toThrow("revoked");
   });
 });

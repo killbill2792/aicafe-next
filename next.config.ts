@@ -4,7 +4,7 @@ const config: NextConfig = {
   agentRules: false,
   devIndicators: false,
   // Versioned café professional guidance and references read at runtime.
-  outputFileTracingIncludes: { "/**": ["./skills/workforce/**/*"] },
+  outputFileTracingIncludes: { "/**": ["./skills/workforce/**/*", "./src/integration/desktop/*"] },
 };
 
 export default config;

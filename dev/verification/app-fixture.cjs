@@ -767,6 +767,10 @@ function emulator() {
             const result = { type: "function_call_output", id: id("fco"), call_id: event.call_id, turn_id: event.turn_id, status: "completed", error: null, output: event.output };
             s.items.push(result);
             s.required = (s.required ?? []).filter(action => action.call_id !== event.call_id);
+            if (s.onBrowserTurn && call.name === "request_desktop_handoff") {
+              s.onBrowserTurn({ result, emit, sessionView });
+              continue;
+            }
             if(["preview_widget","document_draft","update_document_draft"].includes(call.name)){emit(s.id,{type:"agent.session.turn.item.added",item:result});continue;}
             if(call.name==="run_hosted_task"){
               if(!nativeKey)return send(400,{error:{message:"Expected native result idempotency"}});
@@ -782,6 +786,10 @@ function emulator() {
           }
           const messages = (event.input ?? []).map(message => userInput("pending", message.content));
           const input = inputText(messages);
+          if (s.onBrowserTurn) {
+            s.onBrowserTurn({ input, messages, emit, sessionView });
+            continue;
+          }
           if(!s.hosted&&s.tools.some(t=>t.name==="run_hosted_task")&&input.startsWith("Fixture on-demand browser")){
             const turn=id("turn");const call={type:"function_call",id:id("fc"),call_id:id("call"),turn_id:turn,name:"run_hosted_task",status:"completed",arguments:JSON.stringify({task:input})};
             s.items.push(...messages.map(m=>({...m,turn_id:turn})),call);s.turns.push({id:turn,status:"waiting",subagent_id:null});

@@ -23274,10 +23274,10 @@
       ]
     },
     {
-      "id": "vercel-native-offline-desktop-pilot-20261217",
-      "title": "Owner-directed native desktop pilot through the existing conversation MCP surface",
+      "id": "shared-browser-20261218",
+      "title": "Shared Chromium session and exclusive owner handoff in the employee conversation",
       "owner": "integration",
-      "necessity": "The current native OpenAI hosted computer publishes read-only screenshots and secure native browser approvals, not an interactive owner stream. The new Vercel native desktop supports actual viewer control. Direct team-wide MCP grants and collaborative observation do not satisfy cafe isolation or private sign-in; prove the offline slice before enabling internet or credentials.",
+      "necessity": "The owner needs to sign in and return work to the same employee. Native hosted computer supplies approvals and evidence but no live takeover contract. Screen Relay permits screenshots while owner input is active and its viewer rejects embedding.",
       "nativeAlternatives": [
         {
           "name": "OpenAI hosted browser",
@@ -23292,127 +23292,235 @@
         {
           "name": "Vercel Sandbox SDK 5.4.0 and Screen Relay 0.2.0",
           "reference": "https://vercel.com/docs/sandbox/examples/desktop-streaming",
-          "result": "Installed exact SDK contracts checked; native named persistent VM and viewer control, fixture tests for connection. Actual live provider viewer and privacy not verified."
+          "result": "Dec 18 2026 checks of the SDK and upstream example confirm named ephemeral sessions and network control. Screen Relay permits captures during control and denies embedding. Retain Vercel Sandbox and remove its viewer client."
         },
         {
           "name": "OpenAI self-hosted Vercel executor",
           "reference": "https://developers.openai.com/api/docs/guides/agents-api/environments/providers/vercel",
-          "result": "Supported but would change environment lifecycle; environment-free native service-origin MCP suffices for the pilot."
+          "result": "Replacing the native agent environment does not provide exclusive browser control. Service-origin MCP works independently of the hosted computer."
+        },
+        {
+          "name": "Playwright Core 1.65.0 and Chromium 158.0.1",
+          "reference": "https://playwright.dev/docs/api/class-browsercontext",
+          "result": "Actual local Chromium login, context disposal and cookie transfer verified. One VM access boundary serializes the two principals. These production browser dependencies install only inside the sandbox."
         }
       ],
-      "ownership": "Integration owns native Vercel calls only. Application uses existing signed conversation receipt and current membership; Assistant UI owns presentation, OpenAI owns the agent and conversation. The pilot is only exposed to one explicit synthetic preview account with pinned image and deny-all network; not a parallel production browser.",
+      "ownership": "Integration owns the scoped Vercel Sandbox connection and browser control. The application verifies the existing session receipt and owner. Assistant UI presents current frames and saved results. OpenAI owns the blocking action, turn and continuation.",
       "capabilities": [
-        "offline-desktop-pilot",
+        "shared-browser",
         "business-mcp",
         "managed-execution",
         "conversation-presentation",
         "identity-and-session-mapping"
       ],
-      "replacementImpact": "Reuse the existing owner MCP Apps endpoint and registry; no change to native hosted approvals, its artifacts, agent model, memory or scheduling. Production replacement pending real privacy, origin, file and mobile acceptance, actual deployment scope and retirement review.",
-      "authorization": "Owner request Dec 17: verify and implement smallest connector. Existing project policy prohibits new paid compute without explicit approval; no paid provisioning or deployment in this change.",
+      "replacementImpact": "Retire the offline pilot SDK, viewer grant, configuration and iframe path. Use isolated temporary Chromium and one VM queue for all captures and input. Preserve native hosted computer, secure authentication, existing sessions, files, scheduling and model. Stopping the temporary session discards browser data.",
+      "authorization": "Owner requested interactive computer use, private handoff, return and shared evidence in PR 151. Live spend, allowed sites, account and production rollout require separate authorization. Disabled without explicit server settings.",
       "evidence": [
         {
           "path": "src/integration/vercel-desktop.ts",
-          "observation": "SDK and native relay controls; deterministic name, bounded runtime, owner-only grant and no outbound network for pilot."
+          "observation": "Checks server scope, ephemeral storage, active network rules and session endpoint before granting access."
+        },
+        {
+          "path": "src/integration/desktop/browser.mjs",
+          "observation": "One queue blocks all agent operations while private and disposes the private page before handback."
         },
         {
           "path": "src/integration/vercel-desktop.test.ts",
-          "observation": "Provider fixture exercises authorization, name isolation, lazy start/stop/reopen, native control error and scoped grant; not real compute."
+          "observation": "Exercises racing captures, stale leases, separate grants, network changes and control return."
         },
         {
           "path": "src/integration/business-mcp.test.ts",
-          "observation": "Existing SDK native registry and resource host preserve model/owner separation."
+          "observation": "MCP exposes no owner controls. Only the matching owner and native call can return a status."
+        },
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "Only explicitly shared successful screenshot calls from this server publish images."
         },
         {
           "path": "docs/native-vercel-desktop-pilot.md",
-          "observation": "Fresh source/version comparison and remaining acceptance, including privacy and actual mobile rendering."
+          "observation": "Current alternatives, local acceptance evidence, disabled configuration and remaining live checks."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:ARCHITECTURE.md",
           "before": "2b31ebe85d00fbe240aef9dc6bf55aabfe0e840c356a735e7dd3c93a6dd4a85e",
-          "after": "4565124e31244dd515fca346bbbcde0ef279302e3204ff2db3603f465c87b4cc"
+          "after": "1d9bc28bcc08946b8988f9a73ddcdf13c8fe2c0d8d43d308d76bc8855fd7e03a"
         },
         {
           "id": "architecture-proposal:docs/native-vercel-desktop-pilot.md",
           "before": null,
-          "after": "ef7a867d4d256c998b4db93cc779ffc923192c65a0bf5147da455b439dee0360"
+          "after": "bdb5d421a50071eacb75d8da33aeffeb15864f670bef86add8d6e5dd9e9f6617"
         },
         {
           "id": "artifact:ARCHITECTURE.md",
           "before": "2b31ebe85d00fbe240aef9dc6bf55aabfe0e840c356a735e7dd3c93a6dd4a85e",
-          "after": "4565124e31244dd515fca346bbbcde0ef279302e3204ff2db3603f465c87b4cc"
+          "after": "1d9bc28bcc08946b8988f9a73ddcdf13c8fe2c0d8d43d308d76bc8855fd7e03a"
+        },
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "9bf1d1494c8bd687b85e720261078d8a476b6eb10722bb4ecba90f556f119ad1",
+          "after": "e4f93143115fc868b0906d064836541da5cc18455526564264ed11d2b48bb3ea"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "309e79a8514a2c0494a232ce95bd9819eee5c1c8a0803b3be86ce470a846da12",
+          "after": "71bd4030a03250fa114f306b6ad3dc1012bc0685e93d3c7d0d98c64f16d8ed1f"
         },
         {
           "id": "artifact:dev/verification/architecture-authorities.json",
           "before": "e2044823a76d280992a171cb436d69315743077ee56c9c37d0964a3eed2bed26",
-          "after": "ac9169ba857c026f23daba74ee5df2059d8c8a129a3933eddbc7ebaf3449bd7d"
+          "after": "ef90e9ea9a18ab6e9c49130621a8d1c3bcaa7be9eccb7702670112f6850410b5"
         },
         {
           "id": "artifact:dev/verification/architecture-scope.json",
           "before": "4c7e9563883ff505c25dbf5ad56c6f85b08a525795f313e2e1b939d0916bda71",
-          "after": "db08273e3896e6c4149f2d6da3b44469aab14be359daabd2a5cbdc56717af099"
+          "after": "3249eb0858ab17484cf2a6e02dd9c2807c58ee713345ee3b8a31c9cec165e456"
         },
         {
           "id": "artifact:dev/verification/feature-map.json",
           "before": "e5cd08ff716b8f4338987852a3a22de506353ad1700e275c6cc42b99ddd09938",
-          "after": "583af0051d42b1aea0070f53940d2641122e5afd8ea6444f0f8891be8331b9b4"
+          "after": "e03fe02767e135a102587732699e781785c0cde0e8211861554b3824643c95d0"
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "70685ec2860550abe68a75a7f593d1b64e969f877c0341ad378b76b9783295f1",
+          "after": "3de51ee28f1f718e85afd0ad1a556444f8838f852a29de53941239da4d56f550"
+        },
+        {
+          "id": "artifact:dev/verification/shared-browser.cjs",
+          "before": null,
+          "after": "796865b4c9417e989cb77b3cd5ba0d6a25909818944496f2dc0f51561eaecd9b"
         },
         {
           "id": "artifact:docs/native-vercel-desktop-pilot.md",
           "before": null,
-          "after": "ef7a867d4d256c998b4db93cc779ffc923192c65a0bf5147da455b439dee0360"
+          "after": "bdb5d421a50071eacb75d8da33aeffeb15864f670bef86add8d6e5dd9e9f6617"
+        },
+        {
+          "id": "artifact:next.config.ts",
+          "before": "fb631bc286a10d6827b0c1b27b297bba15f78b45da8e25baa8e502a4de7052ac",
+          "after": "b129427a44774eb11a1a37ad7040c9855cbcd3d1296577f58fdb4d785c977a1c"
         },
         {
           "id": "artifact:package-lock.json",
           "before": "f14c97d5146d1e921d7b34b0ada69093d1db1efd9654c4a071db996099aceb42",
-          "after": "7078f903c96b4fe558617f8119913c139e09255f4d19bafaee0196b0bea4f4cb"
+          "after": "90d21fc507f9922757ef5e605e9ae438e9cbba8dc64ce557207fda2cfb814b87"
         },
         {
           "id": "artifact:package.json",
           "before": "1195ce9a43509b7701bb35460c49cdeb5884452bd5822c1e283f700f6c3ae207",
-          "after": "67f95374f13efd038bc2705641b6feb7047d9de13398fa7d05209755e6ffc31c"
+          "after": "ff1d0065f8bd3c7ab8ca518dd63a7d7a624113051ffb923e5d26024c82f639ca"
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "9bc04806c37071d8d6a2ca05b199b89bdbfba53a57c716bfcb08d39f1c95dc3d",
+          "after": "b560ade58bb9746d74ded34e65267eaa31cd357cdcccccb19c18f8d7cb175af3"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "26f997e23e692ed24355cff59c287f0b4bb72653b56c2278552a514de4a7b064",
+          "after": "6d14025da6ed3ae095497602f6c438cf863928e8361151a5d07118db82db1578"
         },
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "4ab9a61819917781579a01ef496406a672b4fcfb3f9e47ddeaad952f944f702e",
-          "after": "782fc2e4d9bc8a76cce961276e1d83de11ab0b9668b9ccce80c803e5743a92fa"
+          "after": "3905f489b0b248e14e6774a0f3cee151929aea3235c9e4f2e030533ac9514d2f"
         },
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
           "before": "d7a1025909b8b11b8cb16fec70e7ffda2255e56756fb20b782b73df880691593",
-          "after": "3cafa5012e754f014af753a3bc20ffa13872bb9db3830deb962dbdb05fa93f16"
+          "after": "6182f3e2dff3bec6612122802661c56251a3c11976cad28bcae7993724d5757f"
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "2835c83f65c0e019b29df8fbf129ca309615650c624c5cac12797ba7217f9553",
-          "after": "8bb0d7e55589e5bf00c988d58ab4f86636b986006418e07e1aacedcf646ab283"
+          "after": "1f763102735ede3fa39d075e91f6f6b8e3e8b11f6808a71deccb74b6d9f2c1a7"
+        },
+        {
+          "id": "artifact:src/integration/desktop/browser.mjs",
+          "before": null,
+          "after": "2fdf6e439724a857fd2794272baa7b949d6e9b1fad3ad4bf06aae1780ed8241f"
+        },
+        {
+          "id": "artifact:src/integration/desktop/package-lock.json",
+          "before": null,
+          "after": "a6d953fc28567e9e31e5e1ee507f1322cfb3bf45c52ca6c0b101c5224e12c5b1"
+        },
+        {
+          "id": "artifact:src/integration/desktop/package.json",
+          "before": null,
+          "after": "5578d3431797ef573dabf735c9f89f7f27b352f9ef7fb90aff68db5c656cd088"
+        },
+        {
+          "id": "artifact:src/integration/desktop/start.mjs",
+          "before": null,
+          "after": "7ab630e27301c3cea0b8ef0fa9f1cee86aee1e14145188adc31c17fb9692c69d"
         },
         {
           "id": "artifact:src/integration/vercel-desktop.test.ts",
           "before": null,
-          "after": "4e0e08cdb4a634acb622433b6c03d2effe1a7aa978627f6af94608b2c1543e42"
+          "after": "bb233e4c1f28976419916ddea1f59398fc0365acdd02c738116bc3c60062e82e"
         },
         {
           "id": "artifact:src/integration/vercel-desktop.ts",
           "before": null,
-          "after": "5f80f08d62cde2d5b2a4f82e65cd6e39582b67aa7a54eeeab909f60807c75da8"
+          "after": "966fb301ed4e90eb3be3c3b0003f4aa4d448b76e611f656b609407ba7f155fca"
         },
         {
-          "id": "authority:offline-desktop-pilot",
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "38fb205555ff534d1a2f28937554b91e63c246cc18a2d2250f368db412914838",
+          "after": "f92fe58410864ddfda6a5214c4321e5118834e0894115735ddb074985394c659"
+        },
+        {
+          "id": "artifact:src/presentation/live-browser.tsx",
           "before": null,
-          "after": "09a76385c8584a4c09c3a48292d0d183811b4738afafc9838d801b0e37abda15"
+          "after": "7e6446f4ba2893d0cf47747151cd38ccb8efdfe9c1b317b05b19b5c63e2c7604"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "b2c80bbed32d85e89ebe656a133a000005c0b38b03b02c8ddd246c81402bd490",
+          "after": "ec134123a739d74d80eef24312d4a5cc541a26eb7bae1c9c2d890fc34a707ca2"
+        },
+        {
+          "id": "artifact:src/presentation/rich.tsx",
+          "before": "36b92c2b5877912979bfab102c14d823bc1b767553d80f33f78633969e543c00",
+          "after": "0a9186ecd12506b14af53becc8263a06ec239e25492725efce816590af7a255d"
+        },
+        {
+          "id": "artifact:src/presentation/thread.tsx",
+          "before": "df294964a3f44476be5109b130463c8cb7a894443458e5f6160db132becd5a9c",
+          "after": "b9c50b2a39770315f63330c6eb31533e733580df4a907a5e1bfaff01912cf685"
+        },
+        {
+          "id": "artifact:src/presentation/tool-labels.ts",
+          "before": "85edc0215d567eff8112f9da3d92619aab1fbd421b3c603a1bc3faac36a4e320",
+          "after": "0861c1556c13feddb4265a003a4b7b79dc8950e2bf08a0915fb94b21446af9cd"
+        },
+        {
+          "id": "authority:shared-browser",
+          "before": null,
+          "after": "4ef2996d92f3192d79af50481f42563f9538cfe337406a7199c6e69b26ea326a"
         },
         {
           "id": "contract:application->src/integration/vercel-desktop.ts",
           "before": null,
-          "after": "1cd524c5d8fef7326c0133b1db2d4376da2712da40261c80c4251c3462a85523"
+          "after": "5b99c1d4b7b680691524ca37e323cbf250c44a4c11fe1c541eda28c2689d875b"
         },
         {
           "id": "cross-block-use:application->src/integration/vercel-desktop.ts",
           "before": null,
-          "after": "941ce2d6049ac167eb4c470542d767f3ed8b0f0aaacd9e6a4da677a340acbafa"
+          "after": "ebbe3b829e50c348a5d0a17c72f28c396d0a6843bb8bd880cb97754188857b48"
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/workspace-contract.ts",
+          "before": "c5599993c281a6e52115a97b43355e91ee9853fc2ea4ee7fabca00b6881f46d3",
+          "after": "848c3bbd03a37c387a1ea1e936d9509acf7216d33b9e7506643a8a572c7780ba"
+        },
+        {
+          "id": "external-interface:integration:@sparticuz/chromium",
+          "before": null,
+          "after": "c4312cc9253ecb01c7dd6c95f2bf9a77d90394aa74459a111b6ae343f008ce21"
         },
         {
           "id": "external-interface:integration:@vercel/sandbox",
@@ -23422,12 +23530,27 @@
         {
           "id": "external-interface:integration:node:crypto",
           "before": "df3dabf4f0ada7cc26ce926f6e04ba1ffd793bfcbcc4bcde13f499bb90e2f501",
-          "after": "9113ba30af52c5c5b63db8275bd7f68696cdc7372a2b0a1b2f94217a7c088e03"
+          "after": "f5920f6523298c27d59aed09d86dbd715580efb8506c5a04177ac9cc2c445c1a"
         },
         {
-          "id": "external-interface:integration:screen-relay",
+          "id": "external-interface:integration:node:fs/promises",
           "before": null,
-          "after": "1580bb9094e2857c75d2a53918c0c584a6c0387e4de24ef8a3f20d2943444c22"
+          "after": "732ac6a210e41338a968b93df8bee0a6115651b913fbb86873908eac0d26a968"
+        },
+        {
+          "id": "external-interface:integration:node:http",
+          "before": null,
+          "after": "5af1da20f4ba2d250a948fdd9d7e0afb401bebc23dbd6fd37970bfccfc4e9fc0"
+        },
+        {
+          "id": "external-interface:integration:node:timers/promises",
+          "before": null,
+          "after": "ee2b1c4a7d770f94bff193fb1a445d6239802d80c9d9902e7efd116f7621000c"
+        },
+        {
+          "id": "external-interface:integration:playwright-core",
+          "before": null,
+          "after": "4cd6ee447f89a99e4109c6c2580af44306e56810c0a635e25c5a506aa80b01c3"
         },
         {
           "id": "external-interface:integration:zod",
@@ -23435,19 +23558,29 @@
           "after": "ff91202f939e138fbaf3eabc9b60d22e0531d0d1b7b513d30a3ef6285b5726f1"
         },
         {
+          "id": "external-interface:presentation:lucide-react",
+          "before": "9fa3ee9e291495d33d57ba08ea165f628268b6e219c5773ba5183f003c51f4a1",
+          "after": "b56133347287de80712bdcf271592bcff657cc4034d6547b6767076388e9e390"
+        },
+        {
+          "id": "external-interface:presentation:react",
+          "before": "93f5e646130dcd0c30782f5278290605b6cc2303886a9aac42bee5eb961f8cba",
+          "after": "28c8c08a47901059e31b82e66c953887626b0ae494c31f137cd211318f36c7c6"
+        },
+        {
           "id": "native-capability-candidate:src/integration/vercel-desktop.ts",
           "before": null,
-          "after": "6e44035857e4feeab6dfddc8c273ad620497516cb6cfddba12316c71d7d597b9"
+          "after": "618cad9314249f30f0f4ed6b9697fa188bc31dac4cc8cb36d38640f91aa49849"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "b5be839dc9315b72f49f70dccd619aed7fc1615d94b0bb34cc4d1be5a5fac1f3",
-          "after": "66b50015e989bc25ccc30c74914745e533814b84c0b12fbc9fccad5b44680e03"
+          "after": "7737f8f17a11a8a0b9f62cb09215b53314e41baff3179310b59d0a32742c4092"
         },
         {
           "id": "public-interface:src/integration/vercel-desktop.ts",
           "before": null,
-          "after": "a7e4149304bbab0128ceff9d68c7bb34769d31e8ddb85cb30e0cf741365625f6"
+          "after": "de8e2841d005e38e73c87d8792c2a676eb208a024e49b0b4a8bdf9c01005f771"
         },
         {
           "id": "runtime-dependency:package.json:@vercel/sandbox",
@@ -23455,9 +23588,29 @@
           "after": "27f9f31a4e4e5a5ff51a513681f5c6704d948e0f10c3cbecb47c4eb273123355"
         },
         {
-          "id": "runtime-dependency:package.json:screen-relay",
+          "id": "runtime-dependency:src/integration/desktop/package.json:@sparticuz/chromium",
           "before": null,
-          "after": "9dff7e916ff65909bb9d3d8ea79e53897c939e85ba02e9c7391ea2f18c224178"
+          "after": "71cb1600dd61561f8b939fd12c72e901920e24046f5028e52ffc25582b3b8aa5"
+        },
+        {
+          "id": "runtime-dependency:src/integration/desktop/package.json:playwright-core",
+          "before": null,
+          "after": "bc3a91edba517d310a5b76a8bbbaabfc2e0b8a84f71d1f15c419a52131ff22e1"
+        },
+        {
+          "id": "runtime-env:integration:DESKTOP_ORIGINS",
+          "before": null,
+          "after": "eacf7f2cc5708a68da4f0b71c21d778fe40d3c8a4e1a3048d83550d772f517b7"
+        },
+        {
+          "id": "runtime-env:integration:DESKTOP_TOKEN",
+          "before": null,
+          "after": "647fe181edd47d26a5df099d46dddbfe71a230ad66baea70a17946fa56a559ec"
+        },
+        {
+          "id": "runtime-env:integration:PATH",
+          "before": null,
+          "after": "b2c5c79142d6e5abade5e881574388d8d97a112c0a6cc8a196a5098075833b06"
         },
         {
           "id": "runtime-env:integration:object",
@@ -23467,12 +23620,57 @@
         {
           "id": "runtime-lock:package-lock.json",
           "before": "2ea948467f76c981c014b4bca02427a7909712ff92dbae74b39012440365a92c",
-          "after": "68165a0b5f0eedad5505458ae4fc0133e5567922e66c4e5747792cda0a486a57"
+          "after": "0376658e7d28458932857a2fc287ee64ad350a6af6a04cc86377e92f6df9052c"
+        },
+        {
+          "id": "runtime-lock:src/integration/desktop/package-lock.json",
+          "before": null,
+          "after": "c7b4a8808979679a3dbf7ebbfe6a4ed160ae42b3a5caf7b9ac6ec59afa483a2d"
+        },
+        {
+          "id": "transport:src/integration/business-mcp.ts",
+          "before": "96675b8843f05a923a8faf6473051b0e0fe903d0e57afd56083c6c6f741ad507",
+          "after": "dd63b418506ff6dc5f88f14b26ae8b8e71c26b7d38652b8d4d9cb1fa596e6102"
+        },
+        {
+          "id": "transport:src/integration/desktop/browser.mjs",
+          "before": null,
+          "after": "f5b8f3985d128e5f79320fda0b23367eb97ef2951f1f1639839a8f410d770182"
+        },
+        {
+          "id": "transport:src/integration/desktop/start.mjs",
+          "before": null,
+          "after": "b52b763c9335917d53421ac22730de4401cc0d63fdaecac001fbddbd5f27d35f"
         },
         {
           "id": "transport:src/integration/vercel-desktop.ts",
           "before": null,
-          "after": "2119ccc77c2e8bd5ba178f822d2344e3350401a7639f2113cba41d82195adec7"
+          "after": "2247394f48429f1ca78a86e8fbb486a2fc23692c749f46a023265e1026ffbe81"
+        },
+        {
+          "id": "transport:src/presentation/managed-conversation-adapter.ts",
+          "before": "2136b697b27f34f871026616dcc091847ebb547b54190cbc7944327d501a965c",
+          "after": "0e263eecd0da78f7063793ddeaf59e7cb179e54c5de5a8d09bab158681eb556f"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "4633ce959f8666420cad9988b17431a1b47fb57ef85e4054183a95dcb7341b8b",
+          "after": "4d83436089cdd937b2a7a2a406512e5be15c927097b85b0d93b91664f2f3a12b"
+        },
+        {
+          "id": "wire-format:src/integration/desktop/browser.mjs",
+          "before": null,
+          "after": "df96a094c3a2fb190e0db1865c05febd7d831ba2b34eb49f9f2cc2983447ba96"
+        },
+        {
+          "id": "wire-format:src/integration/vercel-desktop.ts",
+          "before": null,
+          "after": "d3e06bd04cf0220622361be133f010b16aecff21ae2474c745f8c358ff17fd9c"
+        },
+        {
+          "id": "wire-format:src/presentation/managed-conversation-adapter.ts",
+          "before": "38017a1547ac4f43eada79b889b4bd429a003605611fd9cfaa6d6ed4125346e1",
+          "after": "1bae6fd2325924cd92f7921ede051c9f6a2949785b8af794791aeeb8c2ad8e7d"
         }
       ]
     }

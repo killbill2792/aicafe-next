@@ -172,3 +172,5 @@ In GitHub run 50085345171 a Work-to-chat route briefly offered the new-thread pi
 ### 2026-12-17 · A Work link could return to the preceding conversation
 
 In run 50123286090 the open question stayed visible in chat after the browser requested Work. The local fixture reproduced it on the ninth attempt. Next.js 16.4.6 committed the chat URL with replaceState 97 ms after the browser entered Work. The regression follows a Work link at the first thread entry and verifies the destination through Back and Forward. The shell now uses location.hash for same-document navigation and ignores duplicate notifications for the selected fragment. This also preserves prepared subscriptions and Home's employee selection.
+
+- **Private browser handoff, PR #151.** Screen Relay 0.2.0 accepts screenshot requests while another controller holds input. An exclusive mouse is insufficient for sign-in. Check every capture and action inside the same VM queue, reject stale handbacks and verify that only a status reaches the native waiting function. See `src/integration/vercel-desktop.test.ts` and `src/integration/business-mcp.test.ts`. Live provider acceptance remains outstanding.
