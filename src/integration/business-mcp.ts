@@ -93,13 +93,15 @@ export const cafeKnowledgeInput = z.object({
   role: z.string().min(1).optional().describe("For a playbook: the role it belongs to. Omit when it applies to everyone"),
 });
 export const cafeKnowledgeQuery = z.object({
+  relatedTo: z.uuid().optional().describe("A café knowledge ID. Returns current related records by direct source citation, exact scoped endpoint or shared concept. Discovery alone does not verify a claim. Use separately from search, subject or reference."),
   subject: z.string().min(1).optional(),
   search: z.string().min(1).optional(),
   reference: knowledgeReference.optional().describe("Exact source identity at either end of a recorded relationship; includes competing evidence for matched subjects."),
   asOf: z.iso.datetime({ offset: true }).optional(),
   pageSize: z.number().int().positive().optional().describe("Explicit page size; returns knowledge and nextOffset. Omit for the complete array."),
   offset: z.number().int().nonnegative().optional().describe("Continue with the previous nextOffset and identical filters."),
-});
+}).refine(q => !q.relatedTo || !(q.search || q.subject || q.reference),
+  "Use relatedTo separately from search, subject or reference.");
 export const universalReferenceQuery = z.object({
   search: z.string().min(1).optional().describe("Words that must all appear in a record, such as a product, ingredient, process or activity"),
   id: z.string().min(1).optional().describe("Exact Markdown reference path from your guidance or a concept ID such as FOODON:00001244 including linked records"),

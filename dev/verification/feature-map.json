@@ -22,7 +22,7 @@
         "next.config.ts",
         "postcss.config.mjs"
       ],
-      "evidence": "Shared Next.js runtime for authorized workforce, conversation and employee MCP endpoints. Regression cases cover reload, authorized cancellation, and native request recovery before and after dispatch. PR #11 owns the approved presentation. Signed lifecycle events and the existing revision check share failed-target recovery. Owner reminders use native turn dates.",
+      "evidence": "Shared Next.js runtime for authorized workforce, conversation and employee MCP endpoints. Regression cases cover reload, authorized cancellation, and native request recovery before and after dispatch. PR #11 owns the approved presentation. Signed lifecycle events and the existing revision check share failed-target recovery. Owner reminders use native turn dates. The disposable learning test places a cited supplier price alongside the recipe in the next employee session under context pressure.",
       "journey": "Sign-in and editable employee identity",
       "roots": [
         "app/",
@@ -46,7 +46,7 @@
       "block": "integration",
       "status": "active",
       "paths": [],
-      "evidence": "Official stateless MCP transport and revocable employee-scoped tools. Disposable PostgreSQL covers transient contention, redirected receipt replay, unrelated traffic and revocation. Colleague reply IDs and unchanged request admission are exercised by the PostgreSQL delivery fixture. Toast orderArchive and adapter tests exercise continuation through a short page, terminal completion and missing transport metadata.",
+      "evidence": "Official stateless MCP transport and revocable employee-scoped tools. Disposable PostgreSQL covers transient contention, redirected receipt replay, unrelated traffic and revocation. Colleague reply IDs and unchanged request admission are exercised by the PostgreSQL delivery fixture. Toast orderArchive and adapter tests exercise continuation through a short page, terminal completion and missing transport metadata. The existing knowledge tool enforces separate relatedTo, search and reference queries with authorized paging.",
       "journey": "Account linking, authorized business tools and effect receipts",
       "roots": [
         "src/integration/"
@@ -57,7 +57,7 @@
       "block": "business",
       "status": "active",
       "paths": [],
-      "evidence": "Existing Supabase Auth and business facts, application state and learned records, PostgreSQL privileges exercised on a disposable database. The existing staff chat and work receipts bind replies to each request, with per-account reminder admission tested under contention. business-records.test.ts covers ordinary dated searches, ranked startup, correction, role and location scope, competing observations and single collection. business-mcp.test.ts checks local closeout and multi-page units independently of transactions.",
+      "evidence": "Existing Supabase Auth and business facts, application state and learned records, PostgreSQL privileges exercised on a disposable database. The existing staff chat and work receipts bind replies to each request, with per-account reminder admission tested under contention. business-records.test.ts covers ordinary dated searches, ranked startup, correction, role and location scope, competing observations and single collection. business-mcp.test.ts checks local closeout and multi-page units independently of transactions. Business record tests cover effective citations, competing claims, scoped endpoints, concept labels and cross-role exclusion.",
       "journey": "Authentication, historical business data and ongoing sync",
       "roots": [
         "src/business/"

@@ -4,7 +4,7 @@ import { cafeKnowledgeInput, cafeKnowledgeQuery } from "../integration/business-
 import { workforceRoster } from "../../lib/luna/workforce/roster";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { ownerStaffRequest } from "./staff-http";
-import { AccessError, employeeDisplay, type Workforce } from "./workforce";
+import { AccessError, employeeDisplay, referenceLabels, type Workforce } from "./workforce";
 import type { Employee, Owner } from "../business/workforce-store";
 import type { Automation, HostedInputFile } from "../ai/managed-agents";
 
@@ -158,6 +158,7 @@ export async function workforceRequest(request: Request, path: string[]) {
           ? {system:params.get("referenceSystem"),scope:params.get("referenceScope"),
              kind:params.get("referenceKind"),id:params.get("referenceId")} : undefined;
         const parsed = cafeKnowledgeQuery.safeParse({
+          relatedTo: params.get("relatedTo") ?? undefined,
           reference,
           subject: params.get("subject") ?? undefined,
           search: params.get("search") ?? undefined,
@@ -167,7 +168,7 @@ export async function workforceRequest(request: Request, path: string[]) {
         });
         if (!parsed.success) throw new AccessError(400, "The request fields are invalid.");
         return await workforce.withOwnerRead(owner, async connection => {
-          const discovered = await workforce.store.cafeKnowledge(owner.businessId, parsed.data, connection);
+          const discovered = await workforce.store.cafeKnowledge(owner.businessId, parsed.data, connection, undefined, false, referenceLabels(parsed.data.search));
           return json(Array.isArray(discovered) ? { knowledge: discovered } : discovered);
         });
       }

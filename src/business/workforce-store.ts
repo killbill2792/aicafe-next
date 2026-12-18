@@ -69,7 +69,7 @@ export type CafeKnowledgeInput = Learning & {
 };
 export type KnowledgeKind = "fact" | "decision" | "playbook" | "source";
 export type KnowledgeStatus = "proposed" | "confirmed" | "contradicted";
-export type CafeKnowledgeQuery = { subject?: string; search?: string; reference?: KnowledgeReference; asOf?: string; pageSize?: number; offset?: number };
+export type CafeKnowledgeQuery = { relatedTo?: string; subject?: string; search?: string; reference?: KnowledgeReference; asOf?: string; pageSize?: number; offset?: number };
 type KnowledgeActor = { id: string; kind: "employee" | "owner" };
 export type CafeKnowledge = {
   id: string; revision: number; contributor_id: string; contributor_kind: KnowledgeActor["kind"];
@@ -78,6 +78,67 @@ export type CafeKnowledge = {
   effective_from: string; effective_until: string | null; retired: boolean; recorded_at: string;
   kind: KnowledgeKind; status: KnowledgeStatus; role: string | null;
 };
+const knowledgeIdPattern = /\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b/gi;
+
+/** One hop over a single, already authorized café snapshot. A citation is a
+ * discovery key, never an assertion about what a source proves. Do not join
+ * untyped vendor IDs, location names or dates across systems. */
+export function evidenceNeighbors<K extends CafeKnowledge>(records: K[], businessId: string) {
+  const active = new Map(records.filter(r => !r.retired).map(r => [r.id, r]));
+  const byKey = new Map<string, K[]>();
+  const citations = new Map<string, Set<K>>();
+  const competing = new Map<string, K[]>();
+  const cite = (row: K, id: string) => {
+    const target = active.get(id.toLowerCase());
+    if (!target || target === row) return;
+    // Store the two directions separately from shared endpoint groups. Two
+    // decisions citing one fact are two hops apart, not direct neighbors.
+    for (const [from, to] of [[row, target], [target, row]]) {
+      const related = citations.get(from.id) ?? new Set<K>();
+      related.add(to);
+      citations.set(from.id, related);
+    }
+  };
+  const claim = (row: K) => JSON.stringify([row.subject, row.topic]);
+  const keys = new Map<string, string[]>();
+  for (const row of active.values()) {
+    const claims = competing.get(claim(row));
+    if (claims) claims.push(row);
+    else competing.set(claim(row), [row]);
+    const ids = new Set<string>();
+    for (const [id] of row.source.matchAll(knowledgeIdPattern)) cite(row, id);
+    for (const link of row.links) for (const ref of [link.from, link.to]) {
+      if (ref.system === "cafe-knowledge" && ref.scope === businessId) cite(row, ref.id);
+      ids.add("endpoint:" + JSON.stringify([ref.system, ref.scope, ref.kind, ref.id]));
+    }
+    for (const id of row.concept_ids) if (id.trim()) ids.add("concept:" + id);
+    keys.set(row.id, [...ids]);
+    for (const key of ids) {
+      const group = byKey.get(key);
+      if (group) group.push(row);
+      else byKey.set(key, [row]);
+    }
+  }
+  // Expand each key and claim once even when many lexical hits share it.
+  return (id: string, visited = new Set<string>()) => {
+    const neighbors = new Set<K>();
+    const addClaim = (record: K) => {
+      if (record.id === id) return;
+      const group = claim(record);
+      if (visited.has(group)) return;
+      visited.add(group);
+      for (const other of competing.get(group)!) if (other.id !== id) neighbors.add(other);
+    };
+    for (const record of citations.get(id) ?? []) addClaim(record);
+    for (const key of keys.get(id) ?? []) {
+      if (visited.has(key)) continue;
+      visited.add(key);
+      for (const record of byKey.get(key)!) addClaim(record);
+    }
+    return [...neighbors];
+  };
+}
+
 const knowledgeFields = "id,revision,contributor_id,contributor_kind,author_id,author,subject,topic,lesson,source,concept_ids,links,effective_from,effective_until,retired,recorded_at,kind,status,role";
 /** The one set of defaults for a knowledge version, shared by first contributions and
  * replacements: owner statements are confirmed, employee contributions are proposals
@@ -118,7 +179,10 @@ function knowledgeSearch(search: string | undefined, opening: boolean) {
   // Preserve native quotes, negation, disjunctions and multi-period queries.
   const date = dates.length === 1 && (opening || !/"|(?:^|\s)-\S|\bor\b/i.test(search)) ? dates[0] : undefined;
   const rest = date ? search.replace(date.literal, " ") : search;
-  const any = (rest.match(/[\p{L}\p{N}]+/gu) ?? []).join(" or ");
+  // Keep identifiers whole. Splitting a UUID at hyphens would admit every
+  // other identifier that happens to contain the same short segment.
+  const any = [...rest.matchAll(knowledgeIdPattern)].map(([id]) => '"'+id+'"')
+    .concat(rest.replace(knowledgeIdPattern, " ").match(/[\p{L}\p{N}]+/gu) ?? []).join(" or ");
   if (!date) return { terms: opening ? any || undefined : search };
   const { iso, year, day, month } = date;
   const days = new Set([String(day), iso.slice(-2)]);
@@ -1075,10 +1139,10 @@ export class WorkforceStore {
   }
 
   async cafeKnowledge(businessId: string, query: CafeKnowledgeQuery, connection: WorkforceConnection,
-    reader?: Pick<Employee, "role">, opening = false) {
+    reader?: Pick<Employee, "role">, opening = false, labels?: Readonly<Record<string, string>>) {
     const { terms, period, any } = knowledgeSearch(query.search, opening);
     await this.knowledgeScope(businessId, connection);
-    const rows = (await connection.query<CafeKnowledge & { competing_evidence: boolean; owner_evidence: boolean }>(
+    const snapshot = (await connection.query<CafeKnowledge & { competing_evidence: boolean; owner_evidence: boolean }>(
       `with applicable as (
         -- The revision in effect now. Without an explicit asOf, an entry not yet in effect (an announced
         -- change) is returned as its latest upcoming revision, effective_from in the future, so it can be
@@ -1088,7 +1152,11 @@ export class WorkforceStore {
         order by id,(effective_from <= coalesce($2::timestamptz,transaction_timestamp())) desc,revision desc
       ), active as (
         select *,subject || ' ' || topic || ' ' || lesson || ' ' || source || ' ' || array_to_string(concept_ids,' ') ||
-          ' ' || jsonb_path_query_array(links, '$[*].relation')::text as document
+          ' ' || jsonb_path_query_array(links, '$[*].relation')::text || ' ' ||
+          jsonb_path_query_array(links, '$[*].from.id')::text || ' ' ||
+          jsonb_path_query_array(links, '$[*].to.id')::text ||
+          case when $13::jsonb is null or cardinality(concept_ids)=0 then '' else
+            ' ' || array_to_string(array(select $13::jsonb->>concept from unnest(concept_ids) concept),' ') end as document
         from applicable where
           -- A targeted lookup also returns matching retirements, so a retired proposition reads as
           -- retired rather than unknown and is not re-learned from older conversations.
@@ -1097,9 +1165,9 @@ export class WorkforceStore {
           (effective_until is null or effective_until > coalesce($2::timestamptz,transaction_timestamp()))
       ), candidates as (
         select subject,topic,
-          ($4::text is null or to_tsvector('simple',document) @@ websearch_to_tsquery('simple',$4)
+          ($4::text is null or id::text=lower($12) or to_tsvector('simple',document) @@ websearch_to_tsquery('simple',$4)
                             or to_tsvector('english',document) @@ websearch_to_tsquery('english',$4)) as precise,
-          case when $4::text is null then 0::real else
+          case when id::text=lower($12) then 1::real when $4::text is null then 0::real else
             greatest(ts_rank(to_tsvector('simple',document),websearch_to_tsquery('simple',coalesce($9,$4))),
                      ts_rank(to_tsvector('english',document),websearch_to_tsquery('english',coalesce($9,$4)))) end as relevance,
           ($9::text is not null and to_tsvector('english',subject || ' ' || topic)
@@ -1128,9 +1196,14 @@ export class WorkforceStore {
       order by dated desc,relevance desc,retired,subject,topic,(author='owner') desc,id
       limit $5::bigint offset $6::bigint`,
       [businessId, query.asOf ?? null, query.subject ?? null, terms ?? null,
-        query.pageSize === undefined ? null : query.pageSize + 1, query.offset ?? 0,
-        query.reference === undefined ? null : JSON.stringify(query.reference), period ?? null, any ?? null, reader?.role ?? null, subjectDate],
+        query.relatedTo || query.pageSize === undefined ? null : query.pageSize + 1, query.relatedTo ? 0 : query.offset ?? 0,
+        query.reference === undefined ? null : JSON.stringify(query.reference), period ?? null, any ?? null, reader?.role ?? null, subjectDate, query.search?.trim() ?? null, labels ? JSON.stringify(labels) : null],
     )).rows;
+    // Resolve against the same effective revisions before paging. Paginating
+    // the input instead would drop the anchor and its neighbors on later pages.
+    const rows = query.relatedTo
+      ? evidenceNeighbors(snapshot, businessId)(query.relatedTo.toLowerCase()).slice(query.offset ?? 0)
+      : snapshot;
     // Explicit opt-in pages preserve the legacy array for existing consumers. Window
     // evidence flags are evaluated before LIMIT; no hidden row cap or extra query.
     if (query.pageSize === undefined) return rows;

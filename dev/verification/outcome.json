@@ -1,91 +1,102 @@
 {
-  "goal": "Show saved questions on Home and Work immediately after sign-in, shorten long chat opens and eliminate unnecessary Toast schema warnings and staff access errors.",
-  "base": "fdc94f83b4a8776e3b6a6a646b6a399f58981059",
-  "prior": "8523c4ccc34c96ab06cacf4cda0c9901b5723273",
-  "reason": "The full owner catalog established which native questions and approvals could safely be answered. Waiting for all of it also delayed every visible count. A fixed history batch protected turn boundaries but could include a very large earlier turn.",
-  "failure": "On 379 real sessions the main branch needed 9.45 seconds to begin history checks. The 91-item regression consumed all 91 items. App discovery produced 58 schema warnings, and the owner probe got HTTP 403. Holding the café lock rejected both synthetic starts. Three simultaneous sign-ins could each start a native scan.",
-  "preserve": "Keep final owner and employee checks, complete pending receipt recovery, held and settled question rules, older evidence, strict staff access and SDK tool input validation. Independent work continues during sign-out.",
-  "retirement": "Replace the serialized catalog and unconditional prior turn traversal with native employee-filtered pages and complete-turn cuts. Use the existing owner receipt table for read-only opening counts. Compile Toast validators only for invoked schemas.",
-  "measure": "Hold the full catalog during desktop and mobile reloads, verify Work and Home can render without answer controls and compare matching session identities, owner requests, bytes and page counts with the pinned SDK in a read-only preview. Measure signed-in production separately. Compare evidence after regional eviction, hold the café lock across concurrent starts and send two waves from eight browser contexts.",
+  "goal": "go ahead and investigate why our employees arent using the existing intelligence layers and relationships. document the findings on PR 150, then implement the fixes end to end using existing paths and verify with real employees and i think asking or writing them in its instructins to implement this writting in prompt wouldnt be helpfu. we have to understand how palantir does this and we have to implemenrt such things and so agents wouldnt miss and we ocme back again and again to solve the same problem where we implement something and we didnt connect the capabiltiies.",
+  "base": "131a46cf7799cf340b1a4be2b6754563cbe36004",
+  "prior": "77f494528a87cd676b77f243a2b5b3919059169e",
+  "reason": "The original reader preserved scoped reference identity and dated rankings. It placed all related records after text matches and required explicit structured links.",
+  "failure": "On the original app 25 other Saturday notices crowded out the cited price. Neither isolated employee configuration calculated the tray cost.",
+  "preserve": "Use only authorized current revisions, retain competition and explicit as-of reads, preserve native private notes, pending questions, context size and reopen performance.",
+  "retirement": "Replace the serial reference loop with a single bounded traversal of the existing listing. No separate store, employee instruction or migration.",
+  "measure": "Run the crowded owner and MCP fixture, inspect the prepared context and compare two isolated employee configurations with the same question. Separately verify reuse on real authorized work after release.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "Independent employee list reads overlap each other and decision checks. The final result retains stable order, owner isolation and coverage.",
-      "negative": "src/application/conversations.test.ts::checks employee catalogs concurrently and starts decisions before the last list completes",
-      "positive": "src/application/conversations.test.ts::reuses only settled empty owner readings, with scoped encryption and fresh authority",
+      "expected": "The next employee receives a referenced price with the recipe despite competing lexical hits. A second hop cannot create a new association.",
+      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
+      "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization tracks missed workspace changes per owner and suppresses duplicate deliveries without listing sessions",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps the owner's question follow-up on the account, apart from widget state, for every device",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
+    },
+    "knowledge": {
+      "expected": "Current café citations, equivalent scoped references and supplied concept identifiers make related evidence discoverable. Corrected relationships disappear.",
+      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
+      "positive": "lib/luna/workforce/native-skills.test.ts::searches the versioned universal references with their source, including linked concepts",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
       ]
     },
     "conversation": {
-      "expected": "A large prior turn remains available through Load earlier. Its older items no longer hold up the newest complete turn.",
-      "negative": "src/application/conversations.test.ts::defers an oversized previous turn without hiding its older evidence",
-      "positive": "src/application/conversations.test.ts::opens on recent native items and revalidates both sides of an older-page boundary"
+      "expected": "New work carries ranked evidence under the same size and privacy bounds.",
+      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
+      "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
+    },
+    "connector": {
+      "expected": "Authorized MCP search and related evidence use the same café and role boundaries.",
+      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
+      "positive": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
     },
     "owner": {
-      "expected": "Only the matching native result settles an owner action. Another device cannot claim its reminder twice.",
-      "negative": "src/presentation/workspace-data.test.ts::settles a decision only with its own native result",
-      "positive": "src/application/conversations.test.ts::claims an owner question's reminder once for the account on the same per-tool-call route"
-    },
-    "recovery": {
-      "expected": "Idle observation ends explicitly. A missing saved item during active recovery retains its compatible preview.",
-      "negative": "src/application/conversations.test.ts::closes a quiet native event stream before the Vercel invocation deadline",
-      "positive": "src/presentation/managed-conversation-adapter.test.ts::keeps an unpublished live item visible across recovery without inventing missing deltas"
+      "expected": "Only current authorized owner queries can page through a direct relationship.",
+      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
+      "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
     },
     "coworker": {
-      "expected": "A recovered conversation exposes only receipt-authorized coworker messages paired by native identity.",
-      "negative": "src/application/conversations.test.ts::attributes only exact delivered native colleague items and correlates replies",
-      "positive": "src/application/conversations.test.ts::preserves native child relationships and only the receipt-authorized coworker transcript"
+      "expected": "A colleague can use shared evidence while employee memory remains separate.",
+      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
+      "positive": "lib/luna/workforce/native-skills.test.ts::preserves explicitly configured native memory and history stores across fresh sessions",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
     },
     "existing-records": {
-      "expected": "Open on recent records, recover corrected answers across the older-page boundary and preserve older catalog decisions and profile documents.",
-      "negative": "src/application/conversations.test.ts::opens on recent native items and revalidates both sides of an older-page boundary",
-      "positive": "src/presentation/workspace-data.test.ts::keeps older catalog decisions and employee documents independent of a recent work page"
+      "expected": "Old source citations work without rewriting saved records. Current revisions supersede earlier links.",
+      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
+      "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
     },
     "routines": {
-      "expected": "Late catalog reads do not reverse a routine change, and failed routine reads stay visibly uncertain.",
-      "negative": "src/presentation/workspace-data.test.ts::does not replace a confirmed routine mutation with an older catalog read",
-      "positive": "src/presentation/workspace-data.test.ts::keeps the last confirmed history and routines, and says when they couldn't be read"
+      "expected": "A session refresh can resolve the most recent decision and supporting records without a question.",
+      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
+      "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
     },
     "meetings": {
-      "expected": "Existing clients without the active-stream header keep continuous observation and the original submission contract.",
-      "negative": "src/application/conversations.test.ts::closes a quiet native event stream before the Vercel invocation deadline",
-      "positive": "src/presentation/managed-conversation-adapter.test.ts::reuses the native input key when retrying an ambiguous send after reload"
+      "expected": "Shared evidence assembled for new assignments remains within the same visibility rules.",
+      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
+      "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
     },
     "verification": {
       "expected": "Witness the route regression through application tests and preserve the evidence gate for unrelated changes.",
       "negative": "dev/verification/outcomes.test.cjs::reject missing journeys, missing tests, stale evidence and unsupported exclusions",
       "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
     },
-    "deadlines": {
-      "unaffected": "The browser checks the owner revision. Native scheduling, deadlines and reminder clocks are unchanged."
+    "recovery": {
+      "unaffected": "Existing-session recovery reads native history and does not construct a new working context."
     },
-    "knowledge": {
-      "unaffected": "The new hint excludes knowledge payloads. Context assembly and learning restoration remain on the existing send path."
+    "deadlines": {
+      "unaffected": "No clock, reminder, action settlement or scheduled delivery code changes."
     },
     "staff": {
-      "expected": "An authenticated nonstaff lookup returns no staff messages, and an actual staff conversation still works.",
-      "negative": "src/application/staff-http.test.ts::staff chat treats a signed-in nonstaff probe as an empty result without granting staff access",
-      "positive": "src/application/staff-http.test.ts::staff chat shows only the two people's messages, without sessions or anyone's work"
+      "unaffected": "Role visibility on shared evidence is checked in the reader. Staff communications and access are not changed."
     },
     "zero-staff": {
-      "unaffected": "Discovery uses the same authorized employee snapshot even when no staff are eligible. No staff selection or collection code changes."
-    },
-    "connector": {
-      "expected": "The chat app catalog discovers resources without eagerly compiling Toast tools. The official transport still enforces grants.",
-      "negative": "src/integration/business-mcp.test.ts::discovers MCP apps on chat open without compiling unused Toast validators",
-      "positive": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization reconciles asynchronous native cancellation on signed idle after membership revocation",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization reconciles asynchronous native cancellation on signed idle after owner revocation"
-      ]
-    },
-    "unmapped": {
-      "expected": "The account boundary fences text reuse. Fresh authorized text can appear before supporting files with the full history delivered independently.",
-      "negative": "src/presentation/managed-conversation-adapter.test.ts::shows only previously settled text after fresh matching workspace and thread authorization",
-      "positive": "src/application/conversations.test.ts::shows saved text before slow hosted files without publishing a partial history (work)"
+      "unaffected": "Evidence retrieval does not require staff assignments or trigger outreach."
     }
   }
 }

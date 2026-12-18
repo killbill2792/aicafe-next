@@ -9,7 +9,7 @@ import { emailApprovalId, emailFunctions, emailRequestToolName, parseEmailReques
 import { parseRoutineAction, parseRoutineRequest, routineApprovalId, routineFunctions, routineRequestToolName, routineToolName } from "./routines";
 import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
 import { ManagedAgents, type AgentInput, type HostedInputFile, type AgentSession, type ComputerApprovalResponse, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
-import { Membership, WorkforceStore, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery } from "../business/workforce-store";
+import { evidenceNeighbors, Membership, WorkforceStore, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery } from "../business/workforce-store";
 import { connectLiveToast, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools } from "../integration/business-mcp";
 import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleTools, googleSessionTool, canSendEmail, sendGoogleEmail, revokeGoogleGrant, GoogleSendFailure, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
 import { ComposioInstagram, InstagramProviderError, instagramLabel, instagramRuntimeEndpoint } from "../integration/composio-instagram";
@@ -51,7 +51,6 @@ export function professionalGuidance() {
 }
 
 type ContextNote = { path: string; content: string; updated_at: number };
-const linkedReferenceLimit = 12;
 /** How far back, and across how many recent sessions, a new session looks for its employee's open owner questions. */
 type ContextKnowledge = Pick<CafeKnowledge, "id" | "kind" | "status" | "role" | "recorded_at"> & { retired?: boolean };
 export const workingContextHeader = "Working context, loaded automatically from your own memory and the café's shared knowledge. A current snapshot is available from employee_profile with refreshContext. " +
@@ -144,8 +143,7 @@ type PendingRequest = { at: number; text: string; staffId?: string; by?: string 
 // through the business MCP so ordinary chats can use them without a workspace.
 type ReferenceRecord = { source: string; record: string | Record<string, string> };
 let references: ReferenceRecord[] | undefined;
-export function universalReference(query: { search?: string; id?: string }) {
-  if (!query.search && !query.id) throw new ToolFailure("Provide search words or an exact source identifier.");
+function referenceRecords() {
   references ??= readdirSync(join(process.cwd(), "skills", "workforce")).sort().flatMap(skill => {
     const dir = join(process.cwd(), "skills", "workforce", skill, "references");
     return existsSync(dir) ? readdirSync(dir).sort().flatMap((file): ReferenceRecord[] => {
@@ -156,8 +154,22 @@ export function universalReference(query: { search?: string; id?: string }) {
       return lines.slice(1).map(line => ({ source, record: Object.fromEntries(line.split("\t").map((value, i) => [header[i], value])) }));
     }) : [];
   });
+  return references;
+}
+
+// Only authors can assert a classification. Resolve the published label for
+// an explicit ID so the same fact can be found in the owner's own words.
+let conceptLabels: Record<string,string> | undefined;
+export function referenceLabels(search?: string) {
+  if (!search) return undefined;
+  return conceptLabels ??= Object.fromEntries(referenceRecords().flatMap(({record}) =>
+    typeof record !== "string" && record.concept_id && record.label ? [[record.concept_id, record.label]] : []));
+}
+
+export function universalReference(query: { search?: string; id?: string }) {
+  if (!query.search && !query.id) throw new ToolFailure("Provide search words or an exact source identifier.");
   const words = query.search?.toLowerCase().split(/[^\p{L}\p{N}:]+/u).filter(Boolean) ?? [];
-  const matches = references.filter(({ source, record }) => {
+  const matches = referenceRecords().filter(({ source, record }) => {
     const text = typeof record === "string" ? record : Object.values(record).join(" ");
     return (!query.id || (source.endsWith(".md") && source === query.id) || text.includes(query.id)) && words.every(word => text.toLowerCase().includes(word));
   });
@@ -617,18 +629,37 @@ export class Workforce {
     const shared = read("shared café knowledge", () => this.transaction(async connection => {
       await verifyRequester(connection);
       const list = async (query: CafeKnowledgeQuery, opening = false) => {
-        const found = await this.store.cafeKnowledge(employee.business_id, query, connection, employee, opening);
+        const found = await this.store.cafeKnowledge(employee.business_id, query, connection, employee, opening, referenceLabels(query.search));
         return Array.isArray(found) ? found : found.knowledge;
       };
       const found = search.trim() ? await list({ search }, true) : [];
-      // Follow the links of what was found: entries that reference the same source record
-      // (a menu item, a recipe sheet, a supplier) through cafe_knowledge's own reference lookup.
-      const references = [...new Map(found.flatMap(entry => entry.links.flatMap(link => [link.from, link.to]))
-        .map(reference => [JSON.stringify([reference.system, reference.scope, reference.kind, reference.id]), reference])).values()]
-        .slice(0, linkedReferenceLimit);
-      const linked = [];
-      for (const reference of references) linked.push(...await list({ reference }));
-      return { all: await list({}), relevant: [...found, ...linked] };
+      // Join only the final role-checked snapshot. Never expand from a stale
+      // search hit, including a withdrawn or subsequently corrected relationship.
+      const all = await list({});
+      const current = new Map(all.map(row => [row.id, row]));
+      const hits = [...found];
+      if (!search.trim()) {
+        // Profile refresh has no owner question. Keep the latest decision and
+        // its basis available alongside the source map and private notes.
+        const decision = all.filter(row => row.kind === "decision")
+          .sort((a,b) => Date.parse(b.recorded_at) - Date.parse(a.recorded_at))[0];
+        if (decision) hits.push(decision);
+      }
+      if (!hits.length) return { all, relevant: found };
+      const neighbors = evidenceNeighbors(all, employee.business_id);
+      const visited = new Set<string>();
+      const relevant = [];
+      // Put the closest neighbor beside its hit. Queue the rest behind the
+      // other matches so a common concept can't crowd them all out.
+      const remaining = [];
+      for (const hit of hits) {
+        relevant.push(hit);
+        if (hit.retired || current.get(hit.id)?.revision !== hit.revision) continue;
+        const [first, ...others] = neighbors(hit.id, visited);
+        if (first) relevant.push(first);
+        for (const other of others) remaining.push(other);
+      }
+      return { all, relevant: relevant.concat(remaining) };
     }), { all: [] as CafeKnowledge[], relevant: [] as CafeKnowledge[] });
     const owner = delegatedOwner(employee);
     const manager = employee.id.toLowerCase() === generalManagerId(owner).toLowerCase();
@@ -3741,7 +3772,7 @@ export class Workforce {
       },
       knowledge: {
         discover: query => withCurrent((employee, connection) =>
-          this.store.cafeKnowledge(employee.business_id, query, connection, employee)),
+          this.store.cafeKnowledge(employee.business_id, query, connection, employee, false, referenceLabels(query.search))),
         remember: (id, value, collect) => withCurrent(async (employee, connection) => {
           if (collect) {
             const assignment = await this.store.collectEvidence(employee, id, value, connection);

@@ -23272,6 +23272,133 @@
           "after": "178519be7bf5b706f7a315354c3093ae7cca0ab321530f09614be380b81c2557"
         }
       ]
+    },
+    {
+      "id": "connected-cafe-evidence-pr150",
+      "title": "Resolve explicit café citations and scoped relationships in the existing authorized reader",
+      "owner": "business",
+      "necessity": "A current price cited by a recipe was omitted under ordinary search pressure. Endpoint IDs and published concept labels were missing from text search. Serial lookups of up to twelve endpoints placed all matches before linked evidence.",
+      "capabilities": [
+        "business-auth-data-storage-sync",
+        "business-mcp",
+        "managed-sessions-and-history"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Agents API, openai 7.77.0, checked 2026-12-18",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
+          "result": "Retain native memory, history and session construction. Employee history cannot authorize another employee's notes or resolve a private café revision. Controlled employee runs show a missing price changes the result."
+        },
+        {
+          "name": "MCP server 2.5.0 and upstream 2.6.0, checked 2026-12-18",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/mcp",
+          "result": "Retain native MCP tool schema, scoped headers and HTTP transport. An optional relatedTo field exposes authorized links. The transport has no knowledge of the business revision or location identities."
+        },
+        {
+          "name": "PostgreSQL 17 text search, checked 2026-12-18",
+          "reference": "https://www.postgresql.org/docs/17/textsearch-controls.html",
+          "result": "Rank using existing native search with additional endpoint and vocabulary fields. Full text ranking alone misses directly cited records without lexical overlap. Join current scoped rows in the existing role-filtered snapshot."
+        },
+        {
+          "name": "Palantir Foundry link types, design comparison 2026-12-18",
+          "reference": "https://www.palantir.com/docs/foundry/object-link-types/create-link-type",
+          "result": "Apply stable identity and explicit link semantics at the existing business authority. No external ontology service or extra permissions needed."
+        }
+      ],
+      "ownership": "Business owns grants, effective evidence and resolution. Application uses the authorized snapshot and the existing pinned reference catalog. Integration exposes a filter on the same MCP tool. OpenAI owns private context.",
+      "replacementImpact": "Retires the serial lookup loop and fixed endpoint cap. No new model, prompt rule, persistence, worker, archive access or production configuration. Existing citations resolve on read. An explicit related page still materializes the eligible snapshot.",
+      "authorization": "The owner requested the PR 150 investigation and implementation through existing paths. Four isolated synthetic sessions with saved configurations were separately approved. No production rollout requested.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Direct citations, competing claims, wrong café or location, role, current and historical correction, withdrawal, concept names and paging are executable controls."
+        },
+        {
+          "path": "tests/cognitive-learning/disposable-learning.cjs",
+          "observation": "Native recorded transport and real application routes exercise crowded cross-employee recall and a session-scoped profile refresh."
+        },
+        {
+          "path": "docs/workforce-context-cost.md",
+          "observation": "The before and after experiment separates application evidence from four controlled live model runs and production follow-up."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/workforce-context-cost.md",
+          "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
+          "after": "fb1827bdfb04a4522c85fce1246d23934f0a32b1b71ad309feaa90e64d2528c6"
+        },
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "9bf1d1494c8bd687b85e720261078d8a476b6eb10722bb4ecba90f556f119ad1",
+          "after": "5507a25c7a4fef83857f578edbf1957155caade75cdce8af6a266d81bb266515"
+        },
+        {
+          "id": "artifact:dev/verification/feature-map.json",
+          "before": "e5cd08ff716b8f4338987852a3a22de506353ad1700e275c6cc42b99ddd09938",
+          "after": "33bc6d6a6d039b0c7c81bb72b3156006d92761c8bbfb041e058afeafbb4367e6"
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "70685ec2860550abe68a75a7f593d1b64e969f877c0341ad378b76b9783295f1",
+          "after": "2b13f6870054b3118120bb570c48596867ddd6a73543962efd961d5a2a53d9e0"
+        },
+        {
+          "id": "artifact:docs/workforce-context-cost.md",
+          "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
+          "after": "fb1827bdfb04a4522c85fce1246d23934f0a32b1b71ad309feaa90e64d2528c6"
+        },
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "2d3cbc060a8791b510ab5a0c9b008a970bec20a3ef4d1a56919321a4b378f55e",
+          "after": "f8745d7681c4d9348b8c91610dace8a38234712c9545731b494d8ec1c387c60f"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "4ab9a61819917781579a01ef496406a672b4fcfb3f9e47ddeaad952f944f702e",
+          "after": "e77998e833bf45837ca925e7902806df87ba18d9b5b3d5ee70e2ccbaf6b0e74b"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "b6378da41ac4ac55e5f99043b056d02965515c515ce95d6e7aab2efc3b177269",
+          "after": "a9bd208e204c78946b5f14b9e91018ac2765cf5a5025b25d85f0d4720f4e7362"
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "32174613354efe199bf7a185c88b89667e6d31025be4759b492661f53200db2b",
+          "after": "d4c2be8e4fc0d33bd7d4e9097b2d9dd20a7d8b1ff671016ef4179fae4e84e6b1"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "2835c83f65c0e019b29df8fbf129ca309615650c624c5cac12797ba7217f9553",
+          "after": "855c6f4a9b01ecd928ad5a166b60f1cde9b07b55b038fe7c7ddd181d6b7ec98e"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/disposable-learning.cjs",
+          "before": "eb0e3fabe979ccfab68c017b8db6253fa18c56da003f60a5b9a8f9aa1d28be9b",
+          "after": "a3c7e2666599f111644b9bd3d24105abb72f8fbbc45bdc5acb97ba62de15298d"
+        },
+        {
+          "id": "cross-block-use:application->src/business/workforce-store.ts",
+          "before": "554b4a214ab28744e698687b06f726b83ada6a45bb238a4751dcdddbee153e87",
+          "after": "93a91e247ffd198d408f5a1d05d50996bba5a56ebf0bd460a7e751e7c4c7e879"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "0e4188e151529d7ffccbdb2b8cb309b6ea73fff260a049792ce32a95d7027078",
+          "after": "4951b77d1a939bcef0e64e46bcfba5ecd748f736b5683af02f1302f7e95c8727"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "b5be839dc9315b72f49f70dccd619aed7fc1615d94b0bb34cc4d1be5a5fac1f3",
+          "after": "4ed21abcee09110849fb15141d15baf84aafde76f5d687472345fb3e10d53b4b"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "3c006d8f254106b0b8242961a152656e75ab4326236dafd7a246985037afa7d3",
+          "after": "88c8a5495dd36fb606e651d80ebde0dc7fd5385c1df61734f097d8355f3d20ab"
+        }
+      ]
     }
   ]
 }

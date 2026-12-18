@@ -129,14 +129,18 @@ async function main() {
       source:"synthetic owner recipe",effectiveFrom:"2026-01-01T00:00:00Z",conceptIds:["FOODON:03306581"],
       links:[{from:variant,relation:"uses_ingredient",to:ingredient}]};
     await owner("/api/workforce/cafe-knowledge","POST",businessFact);
-    const credential=s=>app.agents.api.credentials.get(s.agent.tools.find(t=>t.type==="mcp"&&t.server_label==="aicafe").credential_id);
+    // Like the real service, session retrieval redacts transport headers.
+    // Exercise the precise scoped request the native provider would send.
+    const businessTool=s=>app.agents.api.sessions.get(s.id).tools.find(t=>t.type==="mcp"&&t.server_label==="aicafe");
+    const credential=s=>app.agents.api.credentials.get(businessTool(s).credential_id);
     const knowledge=(session,args)=>mcp(session,"cafe_knowledge",args);
     async function mcp(session,name,args) {
       const client=new Client({name:"team4-native-learning",version:"1.0.0"});
       try{
-        await client.connect(new StreamableHTTPClientTransport(new URL("/api/employee-mcp",app.url),{requestInit:{headers:{Authorization:"Bearer "+credential(session).auth.token}}}));
+        assert.ok(businessTool(session).transport.headers["x-aicafe-presentation-scope"]);
+        await client.connect(new StreamableHTTPClientTransport(new URL("/api/employee-mcp",app.url),{requestInit:{headers:{...businessTool(session).transport.headers,Authorization:"Bearer "+credential(session).auth.token}}}));
         const result=await client.callTool({name,arguments:args});
-        assert.equal(Boolean(result.isError),false);
+        assert.equal(Boolean(result.isError),false,result.isError ? result.content[0].text : undefined);
         const {tools}=await client.listTools();
         for(const name of ["employee_lessons","remember_lesson","revise_lesson","private_notes"])
           assert.ok(!tools.some(t=>t.name===name),name+" must be retired from native runtime");
@@ -217,7 +221,34 @@ async function main() {
     const memoryReceipts=receipts.rows.filter(r=>r.kind==="memory");
     assert.equal(new Set(memoryReceipts.map(r=>r.recipient_id)).size,memoryReceipts.length,"One native memory store per employee");
     assert.ok(receipts.rows.every(r=>r.native_id));
-    console.log(JSON.stringify({distinctNativeSessions:sessions.size,employeeMemoryStores:memoryReceipts.length,sharedMemoryStores:0,colleagueMemoryDenied:true,ownerCorrection:true,staleRevisionDenied:true,replacementSharedKnowledge:true,employeeSharedLesson:true,universalReference:true,revokedGrantDenied:true,legacyLessonRows:0,businessFactRows:counts.facts,sourceMapRecalled:true,linkedRecall:true,inferenceCalls:0,provider:"recorded native SDK transport; not live model behavior"}));
+    // Cross-role handoff under context pressure. No typed relationship was supplied
+    // by the employee, only the existing fact's ID in the required source field.
+    const priceId="e840ad56-d922-4631-a23a-9c47f058ab77";
+    const trayId="4819b073-38f5-4301-bb91-14c1bb5255fd";
+    const evidence={effectiveFrom:"2026-01-01",topic:"Wholesale supply",subject:"Lot LZ91",
+      lesson:"Nori Farm charges $17.40 per case of 12 sealed cups, no additional fees.",source:"Signed price sheet",status:"confirmed"};
+    await mcp(e,"remember_cafe_knowledge",{id:priceId,...evidence});
+    for(let i=0;i<25;i++) await owner("/api/workforce/cafe-knowledge","POST",{id:randomUUID(),effectiveFrom:"2026-01-01",
+      topic:"Saturday sign "+i,subject:"Store opening "+i,lesson:"Saturday tasting room notice. Check signage at opening.",source:"Bulletin "+i});
+    await mcp(e,"remember_cafe_knowledge",{id:trayId,effectiveFrom:"2026-01-01",subject:"Aurora tasting tray",topic:"Portion cost",
+      lesson:"Each Aurora tasting tray uses three sealed cups from lot LZ91 and nothing else.",source:"Owner recipe. Purchase evidence "+priceId});
+    const question="How much does one Aurora tasting tray cost us for Saturday? Show the numbers behind it.";
+    const costing=await fresh(peer,question);
+    const context=costing.agent.instructions.slice(costing.agent.instructions.indexOf("Working context, loaded automatically"));
+    assert.ok(context.includes(trayId));
+    assert.ok(context.includes("Nori Farm"),"A plain citation resolves to the supplier evidence before the context fills");
+    assert.ok(!context.includes(privateContent));
+    assert.ok(context.length<=12000);
+    const offer=randomUUID();
+    await mcp(e,"remember_cafe_knowledge",{id:offer,kind:"decision",subject:"Offer review",topic:"Check margin",
+      effectiveFrom:"2026-01-01",lesson:"Review after the first sale.",source:"Calculation "+priceId});
+    const related=await owner("/api/workforce/cafe-knowledge?relatedTo="+offer);
+    assert.deepEqual(related.knowledge.map(k=>k.id),[priceId]);
+    await owner("/api/workforce/cafe-knowledge?relatedTo="+offer+"&search=offer","GET",undefined,400);
+    const refreshed=await mcp(costing,"employee_profile",{refreshContext:true});
+    assert.ok(refreshed.workingContext.includes(offer)&&refreshed.workingContext.includes("Nori Farm"));
+    assert.deepEqual((await knowledge(costing,{relatedTo:offer})).map(k=>k.id),[priceId]);
+    console.log(JSON.stringify({distinctNativeSessions:sessions.size,employeeMemoryStores:memoryReceipts.length,sharedMemoryStores:0,colleagueMemoryDenied:true,ownerCorrection:true,staleRevisionDenied:true,replacementSharedKnowledge:true,employeeSharedLesson:true,universalReference:true,revokedGrantDenied:true,legacyLessonRows:0,businessFactRows:counts.facts,sourceMapRecalled:true,linkedRecall:true,citationRecall:true,inferenceCalls:0,provider:"recorded native SDK transport; not live model behavior"}));
   }finally{await persistent.end().catch(()=>{});await app.stop();}
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

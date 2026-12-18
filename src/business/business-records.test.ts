@@ -14,7 +14,7 @@ vi.mock("server-only", () => ({}));
 import { BusinessRecords } from "./business-records";
 import { serveBusinessMcp } from "../integration/business-mcp";
 import { ComposioInstagram, instagramTools } from "../integration/composio-instagram";
-import { Membership, WorkforceStore } from "./workforce-store";
+import { evidenceNeighbors, Membership, WorkforceStore, type CafeKnowledge } from "./workforce-store";
 
 const url = process.env.AICAFE_TEST_POSTGRES_URL;
 const businessId = "11111111-1111-4111-8111-111111111111";
@@ -53,6 +53,25 @@ function fixtureOpenAI(options: ConstructorParameters<typeof OpenAI>[0], onCrede
     return original(request, init);
   } });
 }
+
+it("follows a direct café citation with competing claims but never a second hop", () => {
+  const fact: CafeKnowledge = {id:lessonId,revision:1,subject:"cups",topic:"price",source:"Invoice",concept_ids:[],links:[],retired:false,
+    contributor_id:employeeId,contributor_kind:"employee",author_id:employeeId,author:"employee",lesson:"12 per case",kind:"fact",
+    effective_from:"2026-01-01",effective_until:null,recorded_at:"2026-01-01",status:"proposed",role:null};
+  const alternative = {...fact,id:randomUUID(),source:"Second invoice"};
+  const recipe = {...fact,id:randomUUID(),subject:"tray",source:"Confirmed by "+lessonId.toUpperCase()};
+  const other = {...recipe,id:randomUUID(),subject:"kids menu"};
+  const decision = {...fact,id:randomUUID(),subject:"Friday offer",links:[{
+    from:{system:"cafe-knowledge",scope:businessId,kind:"recipe",id:recipe.id},
+    relation:"costed using",to:{system:"pos",scope:"site",kind:"item",id:"tray"}}]};
+  const withdrawn = {...recipe,id:randomUUID(),retired:true};
+  const neighbors = evidenceNeighbors([fact,alternative,recipe,other,decision,withdrawn],businessId);
+  expect(neighbors(recipe.id)).toEqual([fact,alternative,decision]);
+  expect(neighbors(fact.id)).toEqual([recipe,other]);
+  expect(neighbors(decision.id)).toEqual([recipe]);
+  expect(neighbors(withdrawn.id)).toEqual([]);
+  expect(evidenceNeighbors([decision,recipe],otherBusiness)(decision.id)).toEqual([]);
+});
 
 describe("shared Supabase owner identity", () => {
   it("resolves a tenant from actual membership and rejects unauthorized selection", async () => {
@@ -901,6 +920,41 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         {from:modifierRef,relation:"ingredient classification",to:oatMilkRef}] })).toMatchObject({ id: oat });
     expect(await call(1,"cafe_knowledge",{reference:modifierRef})).toMatchObject([{id:oat,lesson:"Oat milk quantity unknown; ask owner"}]);
     expect(await call(1,"cafe_knowledge",{reference:wholeMilkRef})).toMatchObject([{id:record,concept_ids:["FOODON:03306581"]}]);
+    // Ordinary identifier lookup discovers evidence even when the endpoint is
+    // mentioned only in a structured link. The scoped lookup stays exact.
+    expect(await call(1,"cafe_knowledge",{search:modifierRef.id})).toMatchObject([{id:oat}]);
+    expect(await call(1,"cafe_knowledge",{search:record})).toMatchObject([{id:record}]);
+    expect(await call(1,"cafe_knowledge",{relatedTo:record})).toMatchObject([{id:oat}]);
+    expect(await call(2,"cafe_knowledge",{relatedTo:record})).toEqual([]);
+    expect(await call(1,"cafe_knowledge",{relatedTo:record,search:"cap"})).toHaveProperty("error");
+    const classified=randomUUID(), elsewhere=randomUUID(), restricted=randomUUID();
+    const pack={subject:"Batch AX",topic:"Pack size",lesson:"12 per case",source:"Label",effectiveFrom:"2026-01-01"};
+    expect(await call(0,"remember_cafe_knowledge",{...pack,id:classified,conceptIds:["FOODON:00004515"]})).toMatchObject({id:classified});
+    expect(await call(1,"cafe_knowledge",{search:"oat milk"})).toEqual(expect.arrayContaining([expect.objectContaining({id:classified})]));
+    expect(await call(1,"cafe_knowledge",{relatedTo:classified})).toMatchObject([{id:oat}]);
+    expect(await call(0,"remember_cafe_knowledge",{...pack,id:elsewhere,subject:"Other location",source:"Supplier "+itemRef.id,
+      links:[{from:{...itemRef,scope:"other"},relation:"variant",to:{...modifierRef,scope:"other"}}]})).toMatchObject({id:elsewhere});
+    expect(await call(1,"cafe_knowledge",{relatedTo:elsewhere})).toEqual([]);
+    expect(await call(0,"remember_cafe_knowledge",{...pack,id:restricted,subject:"Training",kind:"playbook",role:"Operations",
+      source:"Reference "+record})).toMatchObject({id:restricted});
+    expect(await call(0,"cafe_knowledge",{relatedTo:restricted})).toMatchObject([{id:record}]);
+    expect(await call(1,"cafe_knowledge",{relatedTo:restricted})).toEqual([]);
+    expect(await call(1,"cafe_knowledge",{relatedTo:record})).toMatchObject([{id:oat}]);
+    await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=any($2::uuid[])",[businessId,[classified,elsewhere,restricted]]);
+    const citedId=randomUUID();
+    const cited={subject:"Lease evidence",topic:"Cap",lesson:"The purchase cap includes freight.",
+      source:"Owner authorization "+record,effectiveFrom:"2026-01-01"};
+    await call(0,"remember_cafe_knowledge",{id:citedId,...cited});
+    expect(await call(1,"cafe_knowledge",{relatedTo:citedId})).toMatchObject([{id:record}]);
+    const linkPage=await call(1,"cafe_knowledge",{relatedTo:record,pageSize:1});
+    expect(linkPage).toMatchObject({knowledge:[{id:citedId}],nextOffset:1});
+    expect(await call(1,"cafe_knowledge",{relatedTo:record,pageSize:1,offset:1})).toMatchObject({knowledge:[{id:oat}],nextOffset:null});
+    await call(0,"revise_cafe_knowledge",{id:citedId,revision:1,replacement:{...cited,source:"Corrected authorization",effectiveFrom:"2026-02-01"}});
+    expect(await call(1,"cafe_knowledge",{relatedTo:citedId})).toEqual([]);
+    expect(await call(1,"cafe_knowledge",{relatedTo:citedId,asOf:"2026-01-05T12:00:00Z"})).toMatchObject([{id:record}]);
+    await call(0,"revise_cafe_knowledge",{id:citedId,revision:2});
+    expect(await call(1,"cafe_knowledge",{relatedTo:citedId})).toEqual([]);
+    await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2",[businessId,citedId]);
     // No actual espresso ingredient evidence: never classify this entire variant as espresso.
     expect(await call(1,"cafe_knowledge",{subject:value.subject,search:"espresso"})).toEqual([]);
     expect(await call(1,"cafe_knowledge",query)).toMatchObject([{ id: record }]);
