@@ -41,7 +41,7 @@ Each outcome needs a number, a baseline, a source and an owning employee, as in 
 | Supplier orders | Quantity from sales, ready-to-send draft | Draft with a placeholder supplier address |
 | Customer outreach | Who, why, offer | Unverified: 0 of 100 sampled checks carried a customer profile; the connector may retain provider-permitted customer identity, so availability beyond the sample is not established |
 | Daily owner brief | One note each morning | Missing: no routine produces it |
-| Outcome tracking | Did the recommended action change sales or cost | Missing |
+| Outcome tracking | Did the recommended action change sales or cost | Recommendations are recorded as `decision` entries in shared café knowledge with an expected result and check date, and are revised on re-check. No owner-facing rollup, and no accepted sales action has yet been measured |
 
 ## Live findings (production `131a46c`, #149, Dec 17 19:20 to 21:10 UTC)
 
@@ -65,7 +65,7 @@ Method: real employee chats on the owner's account through a browser. Every requ
 
 **Customers (Alex).** 0 of 100 sampled Toast checks carried a customer profile, so no individual could be named from that sample. This does not establish that Toast or the connector never carries customer or loyalty identity: `src/integration/pos/toast/redact.ts` retains provider-permitted customer and contact fields in operational payloads. Whether more complete data exists is unverified. Draft offers were written for three segments.
 
-**Routines.** Work shows 7 routines: "Learning review" daily at 2:30 AM and "Standing responsibilities" daily at 9:00 AM for Leo, Alex and Olivia only. Maya and Luna have none. Recent standing runs mostly report "no material change". Nothing produces an owner brief or records an outcome.
+**Routines.** Work shows 7 routines: "Learning review" daily at 2:30 AM and "Standing responsibilities" daily at 9:00 AM for Leo, Alex and Olivia only. Maya and Luna have none. Recent standing runs mostly report "no material change". Nothing produces an owner brief or shows the owner a rollup of outcomes.
 
 **Open owner questions block the biggest outcome.** Leo has waited days for where the December payroll register and operating costs live; without them profit stays unknowable. Maya, Alex and the cash variance each also wait on the owner.
 
@@ -94,7 +94,7 @@ The first pass stopped at the first idle moment and never answered an employee's
 6. **Desktop sign-in that lasts.** The hosted browser is reused within a session. Whether a Google or Instagram sign-in survives between daily runs, and whether a routine can raise the Allow and sign-in cards when nobody is present, is unknown and must be tested before a daily social or review routine is promised.
 7. **Café mailbox.** Connect the mailbox that receives supplier and customer mail.
 8. **Customer data.** Check whether the existing Toast connector already preserves customer or loyalty identity beyond the 100-check sample before asking for a new source, and confirm contact consent.
-9. **Outcome tracking.** Record each recommended action with a baseline, and compare after the period. This is the "what we saved you" number.
+9. **Close the loop for the owner.** The shared knowledge layer already stores each recommendation as a `decision` with its expected result and check date (146 in the first week: 51 confirmed, 95 proposed, with repeated revisions on re-check, for example the weekend coverage decision revised four times and the cash reconciliation six). What is not shown is a baseline and measured result for an accepted action, and an owner-facing rollup (the "what we saved you" number in the strategy document). No sales action has been accepted yet, so closing the loop is untested.
 10. **Routines for Maya and Luna** and the missing Toast scope for menus.
 
 ## Not verified
