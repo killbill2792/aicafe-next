@@ -13,7 +13,7 @@ function fixture(draft = false, discovery = false) {
   const event = (type: string, data = {}) => socket.emit("event", { type, ...data });
   const done = (...output: object[]) => event("response.done", { response: { status: "completed", output } });
   const call = (name: string, call_id = "action") => ({ type: "function_call", name, call_id, arguments: "{}" });
-  const invoke = vi.fn(async () => "verified result");
+  const invoke = vi.fn(async (_name: string, _args: Record<string, unknown>, _signal: AbortSignal) => "verified result");
   const release = vi.fn(async (send: () => void) => send());
   const output = vi.fn();
   sockets.mockReturnValueOnce(socket);
@@ -217,11 +217,11 @@ it.each(["end", "revoked", "disconnect"])("fences a delayed progress release aft
   expect(f.invoke).not.toHaveBeenCalled();
 });
 
-it("withholds unverified save messages and requires confirmation for a repeated change", async () => {
+it("withholds unverified save messages and requires confirmation on the first change", async () => {
   const f = fixture(true);
   f.done(message("m", "Checking."), f.call("read"));
   f.done(message("n", "Saved."), f.call("write", "w"));
-  f.done(f.call("write", "again"));
+  f.done(message("later", "The stock count is four."));
   expect(await f.result).toBe("confirm");
   expect(f.output).toHaveBeenCalledExactlyOnceWith({ id: "m", text: "Checking.", complete: true, progress: true });
   expect(f.invoke).toHaveBeenCalledExactlyOnceWith("read", {}, f.abort.signal);
@@ -281,27 +281,23 @@ it("never retries a rate limit after an effect", async () => {
   expect(f.socket.send.mock.calls.filter(([e]) => e.type === "response.create")).toHaveLength(2);
 });
 
-it("can finish a lookup after declining an incidental private note without repeating the read", async () => {
+it.each(["write", "remember_privately"])("returns a post-lookup %s to the confirmed turn even if Mini would answer without retrying", async name => {
   const f = fixture(true);
   f.done(f.call("read", "r"));
-  f.done(message("n", "Saved."), { ...f.call("remember_privately", "w"), arguments: '{"content":"lookup result"}' });
-  f.done(message("a", "The result is four."));
-  expect(await f.result).toBe("done");
-  expect(f.remember).not.toHaveBeenCalled();
-  expect(f.invoke).toHaveBeenCalledOnce();
-  expect(f.output).toHaveBeenCalledExactlyOnceWith({ id: "a", text: "The result is four.", complete: true });
-  expect(f.socket.send).toHaveBeenCalledWith({ type: "conversation.item.create", item: {
-    type: "function_call_output", call_id: "w", output: expect.stringContaining("No change made"),
-  } });
-});
-
-it("requires confirmation when the change is still needed after a read-only lookup", async () => {
-  const f = fixture(true);
-  f.done(f.call("read", "r"));
-  f.done(f.call("remember_privately", "first"));
-  f.done(f.call("remember_privately", "second"));
+  f.done({ ...f.call(name, "save"), arguments: '{"content":"four boxes"}' });
+  f.done(message("a", "Four boxes."));
   expect(await f.result).toBe("confirm");
+  expect(f.invoke).toHaveBeenCalledExactlyOnceWith("read", {}, f.abort.signal);
   expect(f.remember).not.toHaveBeenCalled();
-  expect(f.socket.send.mock.calls.filter(([e]) => e.item?.call_id === "first")).toHaveLength(1);
   expect(f.output).not.toHaveBeenCalled();
+  expect(f.socket.send.mock.calls.some(([e]) => e.item?.call_id === "save")).toBe(false);
+
+  const confirmed = fixture();
+  confirmed.done(confirmed.call("read", "r"));
+  confirmed.done({ ...confirmed.call(name, "save"), arguments: '{"content":"four boxes"}' });
+  confirmed.done(message("a", "Four boxes, saved."));
+  expect(await confirmed.result).toBe("done");
+  expect(confirmed.invoke.mock.calls.filter(([tool]) => tool === "write")).toHaveLength(name === "write" ? 1 : 0);
+  expect(confirmed.remember).toHaveBeenCalledTimes(name === "remember_privately" ? 1 : 0);
+  expect(confirmed.output).toHaveBeenCalledExactlyOnceWith({ id: "a", text: "Four boxes, saved.", complete: true });
 });

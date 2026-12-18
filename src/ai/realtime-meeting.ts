@@ -93,8 +93,6 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal, socket = 
   const used = new Set<string>();
   let wrote = false;
   let started = false;
-  let readCompleted = false;
-  let deferredChange = false;
   let responseId: string | undefined;
   const finished = new Set<string>();
   const parts = new Map<string, string[]>();
@@ -259,23 +257,9 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal, socket = 
           used.add(c.call_id);
           return { id: c.call_id, name: tool.name, read: tool.annotations?.readOnlyHint === true, args: JSON.parse(c.arguments || "{}") };
         });
-        // An ASR prediction can use only trusted read-only registrations.
-        if (turn.draft && batch.some(c => !c.read)) {
-          // A lookup can prompt an incidental save. Give Mini one opportunity
-          // to finish from existing evidence without repeating the reads.
-          // A requested change still needs the confirmed turn.
-          if (!readCompleted || deferredChange || ask || batch.some(c => c.read)) return "confirm" as const;
-          deferredChange = true;
-          mark("draft.change.deferred");
-          await release(() => {
-            for (const c of batch) rt.send({ type: "conversation.item.create", item: {
-              type: "function_call_output", call_id: c.id,
-              output: "No change made. This preview is read-only. Answer from the available evidence if the change is incidental. If the owner needs the change, request it again for execution on the confirmed turn.",
-            } });
-            rt.send({ type: "response.create", response: { tools: availableTools() } });
-          });
-          continue;
-        }
+        // An earlier read cannot establish whether a later write is optional.
+        // Stop before any effect or reply and submit the confirmed owner words.
+        if (turn.draft && batch.some(c => !c.read)) return "confirm" as const;
         if (!ask && batch.every(c => c.read) && messages.length) {
           // A long update can keep the floor after the lookup has finished.
           // Use only its first complete sentence. Answers are never shortened.
@@ -294,7 +278,6 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal, socket = 
           const output = c.name === note.name && turn.remember
             ? JSON.stringify(await turn.remember(c.args.content))
             : await turn.invoke(c.name, c.args, signal);
-          if (c.read) readCompleted = true;
           mark(c.read ? "tool.read" : "tool.effect", { round, durationMs: Math.round(performance.now() - start) });
           signal.throwIfAborted();
           await release(() => rt.send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: c.id, output } }));

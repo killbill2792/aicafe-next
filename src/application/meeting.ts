@@ -8,14 +8,12 @@ import { z } from "zod";
 import { authorized, failure, json, noCache } from "./http";
 import { AccessError, employeeDisplay, ready, type EvidenceDelivery } from "./workforce";
 
-// Provider deployment configuration is not owner eligibility. The catalog
-// trial must not be configured for a production deployment.
+// The deployment operator selects the authorized Magpie service. A Vercel
+// target label cannot establish the service subscription or permitted use.
 function speechEndpoint() {
   try {
     const endpoint = new URL(process.env.NVIDIA_TTS_ENDPOINT ?? "");
     if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password) return;
-    if (process.env.VERCEL_ENV === "production" &&
-      endpoint.hostname === "877104f7-e885-42b9-8de8-f6e4c6303969.invocation.api.nvcf.nvidia.com") return;
     return endpoint.href;
   } catch { return; }
 }

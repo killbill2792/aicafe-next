@@ -30,6 +30,7 @@ function request(body: object, headers: Record<string, string> = { authorization
 }
 beforeEach(() => {
   vi.clearAllMocks();
+  provider.mockReset();
   vi.stubGlobal("fetch", provider);
   for (const name of ["OPENAI_API_KEY", "NVIDIA_API_KEY", "DOTWAVE_API_KEY"]) vi.stubEnv(name, "server-secret");
   vi.stubEnv("NVIDIA_TTS_ENDPOINT", "https://speech.fixture.test/v1/audio/synthesize_online");
@@ -45,15 +46,25 @@ it("rejects unauthenticated, staff, inactive participants and unavailable speech
   expect((await request(body)).status).toBe(403);
   expect((await request({ operation: "speak", text: "Hello", employee: paused.id })).status).toBe(403);
   expect((await request({ operation: "speak", text: "x", employee: crypto.randomUUID() })).status).toBe(403);
-  vi.stubEnv("NVIDIA_TTS_ENDPOINT", "");
-  expect((await request(body)).status).toBe(403);
-  vi.stubEnv("NVIDIA_TTS_ENDPOINT", "https://877104f7-e885-42b9-8de8-f6e4c6303969.invocation.api.nvcf.nvidia.com/v1/audio/synthesize_online");
-  vi.stubEnv("VERCEL_ENV", "production");
-  expect((await request(body)).status).toBe(403);
+  for (const endpoint of ["", "http://speech.fixture.test", "https://user:secret@speech.fixture.test"]) {
+    vi.stubEnv("NVIDIA_TTS_ENDPOINT", endpoint);
+    expect((await request(body)).status).toBe(403);
+  }
   expect(provider).not.toHaveBeenCalled();
 });
 
-it("allows each authorized owner without a designated café ID, including production with a configured non-trial endpoint", async () => {
+it("uses the configured NVIDIA speech URL on Vercel production for an authorized live call", async () => {
+  const endpoint = "https://877104f7-e885-42b9-8de8-f6e4c6303969.invocation.api.nvcf.nvidia.com/v1/audio/synthesize_online";
+  vi.stubEnv("VERCEL_ENV", "production");
+  vi.stubEnv("NVIDIA_TTS_ENDPOINT", endpoint);
+  provider.mockResolvedValueOnce(new Response(Uint8Array.of(1, 2)));
+  const response = await request({ operation: "speak", employee: active.id, text: "Testing the microphone." });
+  expect(response.status).toBe(200);
+  expect(new Uint8Array(await response.arrayBuffer())).toEqual(Uint8Array.of(1, 2));
+  expect(provider).toHaveBeenCalledExactlyOnceWith(endpoint, expect.objectContaining({ method: "POST" }));
+});
+
+it("allows each authorized owner without a designated café ID with a configured speech endpoint", async () => {
   vi.stubEnv("VERCEL_ENV", "production");
   const secondOwner = { businessId: crypto.randomUUID(), userId: crypto.randomUUID() };
   expect((await request({ operation: "usage" })).status).toBe(200);
