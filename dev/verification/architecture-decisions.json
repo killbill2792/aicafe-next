@@ -20990,7 +20990,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "9bf1d1494c8bd687b85e720261078d8a476b6eb10722bb4ecba90f556f119ad1",
-          "after": "d15136cdcfe47397283e1a37bcf226ebf6e562689a8ea0882bbc81eecd48b7b4"
+          "after": "984cbcee02f5bf83bcd9ddd475bea221e229462ce8ced4211d6af32d2722da9b"
         },
         {
           "id": "artifact:dev/verification/app-fixture-script.cjs",
@@ -21115,7 +21115,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "4ab9a61819917781579a01ef496406a672b4fcfb3f9e47ddeaad952f944f702e",
-          "after": "b29cbb9039ee9c8e16ee625765a2410363311d664a9fbe1f90f9d79bd7fa3851"
+          "after": "6425751b195fe8c087c762f91a8e215474020d9cb45c2fbcaead6e8d7de8dd57"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -21130,7 +21130,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "b6378da41ac4ac55e5f99043b056d02965515c515ce95d6e7aab2efc3b177269",
-          "after": "eef725924c2639c9b36d7a1428bb573aee152fafff5db5f9eb8588741ba7948e"
+          "after": "e08ae4a7b5cfbcec59184e03ad602df15ec049bc5141bd2508ba0c843b2f71c4"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
@@ -21160,12 +21160,12 @@
         {
           "id": "artifact:src/presentation/meeting-call.test.ts",
           "before": null,
-          "after": "c1b300cfe114d098b642afee624fb3b7dee166203fdc80188e4053dab1e06c02"
+          "after": "cacf63c9134a8b87722c21407e898e8bca5cf009fa92318e0b9fb7775cfdff91"
         },
         {
           "id": "artifact:src/presentation/meeting-call.ts",
           "before": null,
-          "after": "dcae5f891c42ed0fb8c776a457f334ce129c96b22382e890e00ed79f21ec93d7"
+          "after": "3f3be185f4761f3e4016af1cfb2b0c83dafdfcfc0fdfb505f8af85b11eabbc06"
         },
         {
           "id": "artifact:src/presentation/meeting.tsx",
@@ -21430,7 +21430,7 @@
         {
           "id": "transport:src/presentation/meeting-call.ts",
           "before": null,
-          "after": "90fcb9333a10661a54fe9bfd8941dd3e1cb4ca99d627bf11a81579e14b4a9586"
+          "after": "7ae79d2653445ccb13d5d60ec2708f803d978fb1129de0176ca9b769300977b6"
         },
         {
           "id": "unclassified-artifact:.gitignore",

@@ -346,6 +346,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const standing = new Map<string, { id: string; status: string; target: { type: string; session_id: string; instructions: string }; metadata: Record<string,string>; type: string; expression: string; timezone: string; name: string }>();
     const noteReads: string[] = [];
     const privateNotes = new Map<string, { id: string; path: string; content: string; revision: number; updated_at: number }>();
+    let noteReadProbe: (() => Promise<void>) | undefined;
     let changed = false;
     const sessions: Array<{ id: string; status: string; metadata: Record<string, string>; environment: Record<string, unknown>;
       agent: { id: string; instructions: string; model: string; multi_agent: { enabled: boolean }; tools: Array<{ type: string; store_id?: string; instructions?: string }> } }> = [];
@@ -364,6 +365,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
             return Response.json(note);
           }
           if (notebook[2]) {
+            await noteReadProbe?.();
             if (prior?.id !== notebook[2]) throw Error("Wrong employee notebook");
             return Response.json(changed ? { ...prior, revision: 2 } : prior);
           }
@@ -594,13 +596,26 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await expect(meetingReader.remember!(preference)).rejects.toThrow();
     changed = false;
     privateNotes.clear();
+    // Another connection must be free to renew or end while the provider reads.
+    const checkUnlocked = async () => {
+      await expect(admin.query("select 1 from aicafe_workforce.meeting_time where business_id=$1 for update nowait",
+        [businessId])).resolves.toMatchObject({ rowCount: 1 });
+    };
+    noteReadProbe = checkUnlocked;
     await expect(meetingReader.remember!(preference)).resolves.toMatchObject({ revision: 1 });
+    noteReadProbe = undefined;
     expect([...privateNotes.keys()]).toEqual([memory(0)]);
     const otherReader = await workforce.meetingEmployee(principal, ids[1], call, "menu board", signal);
     expect(noteReads.at(-1)).toBe(memory(1));
     expect(otherReader.instructions).toContain("Copper cabinet");
     expect(otherReader.instructions).not.toContain(preference);
-    await clock("leave");
+    const inFlight = await workforce.meetingEmployee(principal, ids[0], call, "remember the label", signal);
+    noteReadProbe = async () => {
+      await checkUnlocked();
+      await clock("leave");
+    };
+    await expect(inFlight.remember!(preference)).rejects.toMatchObject({ status: 410 });
+    noteReadProbe = undefined;
     await expect(meetingReader.remember!("late")).rejects.toMatchObject({ status: 410 });
     expect((await workforce.nativeLessons(principal, ids[0]))).toMatchObject([{ lesson: preference, scope: "private" }]);
     await expect(meetingReader.deliver(() => "late")).rejects.toMatchObject({ status: 410 });

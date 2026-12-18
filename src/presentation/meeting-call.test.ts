@@ -324,7 +324,7 @@ it.each(["confirm", "failed", "done"])("keeps a complete prediction silent until
   } finally { vi.unstubAllGlobals(); }
 });
 
-it("discards pending speech across rapid mute and unmute without clearing the outstanding commit", async () => {
+it.each([false, true])("clears discarded speech after the last commit and before detection resumes (still muted %s)", async stillMuted => {
   class Socket {
     static OPEN = 1;
     readyState = Socket.OPEN;
@@ -337,20 +337,26 @@ it("discards pending speech across rapid mute and unmute without clearing the ou
   vi.stubGlobal("WebSocket", Socket);
   const { state, start, select } = fixture();
   const detector = { pause: vi.fn(), start: vi.fn(async () => {}) };
-  const call = Object.assign(state, { detector, commits: 2, post: vi.fn(async () => Response.json({ participants: team })) }) as unknown as {
+  const call = Object.assign(state, { detector, commits: 2, speaking: true, post: vi.fn(async () => Response.json({ participants: team })) }) as unknown as {
     mute(): void; connect(reconnect: boolean): Promise<void>; socket: Socket;
   };
   try {
     await call.connect(false);
     state.segments.set("first", "Discard");
     call.mute();
-    call.mute();
+    if (!stillMuted) call.mute();
     call.socket.complete("first");
     call.socket.complete("first");
     expect(detector.start).not.toHaveBeenCalled();
-    call.socket.complete("second");
-    expect(detector.start).toHaveBeenCalledOnce();
     expect(call.socket.send).not.toHaveBeenCalled();
+    call.socket.complete("second");
+    expect(call.socket.send).toHaveBeenCalledExactlyOnceWith(JSON.stringify({ type: "input_audio_buffer.clear" }));
+    if (stillMuted) {
+      expect(detector.start).not.toHaveBeenCalled();
+      call.mute();
+    }
+    expect(detector.start).toHaveBeenCalledOnce();
+    expect(call.socket.send).toHaveBeenCalledBefore(detector.start);
     expect(select).not.toHaveBeenCalled();
     expect(start).not.toHaveBeenCalled();
   } finally { vi.unstubAllGlobals(); }

@@ -199,3 +199,9 @@ The sales replay produced several completed read updates and a separate answer. 
 ### 2026-12-18 · Keep the referent when meeting work moves to chat
 
 Mini heard “Twenty more cups” and understood “remind me tomorrow to buy that many cups”, but the managed conversation received the reminder without the quantity. The regression failed on that exact submission. Both paths now use the same confirmed input. Earlier exchanges with this employee and the selected colleague quote stay in the composer’s quotation block. Only the current request is unquoted. The test verifies a single submission, omission of progress, and the owner’s Skip next quote control.
+
+### 2026-12-18 · Keep End responsive during verification and clear discarded audio
+
+A separate PostgreSQL connection could not lock the café meeting balance during a native note readback. Serialize the note creation with revocation, release the transaction for the provider read, then check the lease, employee, notebook and exact revision before delivery. The test acquires the row with NOWAIT and ends a call during retrieval. The completed write survives and the late receipt is rejected.
+
+A second utterance can be in the microphone buffer while earlier commits are still transcribing. The old mute path waited for the commits but left the discarded utterance in the next request. A socket regression covers duplicate finals and both unmute orders. Clear once after all outstanding items drain, before resuming detection.

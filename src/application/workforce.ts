@@ -2390,18 +2390,25 @@ export class Workforce {
       if (!content.trim()) throw conflict();
       const store = await opening ?? (await this.learningResources(employee, verify)).memory;
       const path = "meetings/" + this.digest(JSON.stringify([call, employee.id, text])) + ".md";
-      const saved = await this.transaction(async connection => {
+      const verifyStore = async (connection: WorkforceConnection) => {
         await verify(connection);
         const current = await this.confirmedLearningStore(employee, "private", "memory", connection);
         if (current?.id !== store) throw conflict();
         signal.throwIfAborted();
+      };
+      // Serialize the write with revocation, then release the clock while
+      // waiting for the separate provider read. End can win during that read.
+      const saved = await this.transaction(async connection => {
+        await verifyStore(connection);
         return this.agents.createNativeNote(store, { path, content }, signal);
       });
-      // A provider acknowledgement alone cannot establish what chat will read.
-      const actual = await deliver(() => this.agents.readNativeNote(store, saved.id, signal));
-      if (actual.id !== saved.id || actual.path !== path || actual.content !== content ||
-          actual.revision !== saved.revision) throw conflict();
-      return { id: actual.id, revision: actual.revision };
+      const actual = await this.agents.readNativeNote(store, saved.id, signal);
+      return this.transaction(async connection => {
+        await verifyStore(connection);
+        if (actual.id !== saved.id || actual.path !== path || actual.content !== content ||
+            actual.revision !== saved.revision) throw conflict();
+        return { id: actual.id, revision: actual.revision };
+      });
     } : undefined;
     const recent = thread && this.readConversation(owner, thread, async (session, current) => {
       if (current.id !== employee.id || session.metadata.kind !== "conversation") throw missing();

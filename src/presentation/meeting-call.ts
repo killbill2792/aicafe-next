@@ -338,7 +338,12 @@ export class MeetingCall {
         if (id && !this.seen.has(id) && event.type === "conversation.item.input_audio_transcription.completed") {
           this.seen.add(id);
           this.mutedCommits--;
-          if (!this.mutedCommits && !this.muted) void this.detector?.start().catch(() => this.fail("Microphone unavailable."));
+          // Audio following the last commit may belong to an utterance the
+          // owner muted mid-sentence. Discard it even if still muted.
+          if (!this.mutedCommits && socket.readyState === WebSocket.OPEN) {
+            socket.send(JSON.stringify({ type: "input_audio_buffer.clear" }));
+            if (!this.muted) void this.detector?.start().catch(() => this.fail("Microphone unavailable."));
+          }
         }
         return;
       }
