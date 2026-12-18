@@ -248,3 +248,110 @@ it("clears idle audio without losing the start of speech, replaying frames or cl
   mic.start(socket, false);
   expect(messages).toHaveLength(20);
 });
+
+it("plays the stockroom update once and quotes only the final question", async () => {
+  const { state, transport } = fixture();
+  const heard: { text: string }[] = [];
+  const speak = vi.fn(async (_id, text, _signal, cue, finish) => {
+    const token = {};
+    cue(text, token);
+    finish(text, token);
+  });
+  Object.assign(state, { heard, audio: { speak, drain: async () => {} } });
+  const progress = { type: "speech", id: "stock", text: "I’ll check the stockroom.", complete: true, progress: true };
+  const answer = { type: "speech", id: "answer", text: "What was the last count?", complete: true };
+  try {
+    const events = [{ ...progress, complete: false }, progress, { ...progress, id: "another" }, answer, { type: "done" }];
+    transport.mockImplementation(async () => new Response(events.map(e => "data: " + JSON.stringify(e) + "\n\n").join("")));
+    await state.respond("Río, how many cups?");
+    expect(speak.mock.calls.map(args => args[1])).toEqual([progress.text, answer.text]);
+    expect(heard.map(h => h.text)).toEqual([answer.text]);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it.each(["Río, actually today", "Sage, check yesterday", "Río, do not check yesterday"])(
+  "starts only a stable silent draft and cancels it on correction to %s", async final => {
+    vi.useFakeTimers();
+    const { state, start } = fixture();
+    const speak = vi.fn(async () => {});
+    Object.assign(state, { audio: { speak, drain: async () => {} } });
+    state.post = vi.fn(async body => new Response([
+      { type: "speech", id: "m", complete: true, text: body.draft ? "Old count." : "Current answer." }, { type: "done" },
+    ].map(e => "data: " + JSON.stringify(e) + "\n\n").join("")));
+    try {
+      state.segments.set("p", "Río, check");
+      state.prepare();
+      await vi.advanceTimersByTimeAsync(100);
+      state.segments.set("p", "Río, check yesterday");
+      state.prepare();
+      await vi.advanceTimersByTimeAsync(120);
+      expect(state.post.mock.calls.some(([b]) => b.operation === "turn")).toBe(false);
+      await vi.advanceTimersByTimeAsync(100);
+      const drafts = state.post.mock.calls.filter(([b]) => b.draft);
+      expect(drafts).toHaveLength(1);
+      expect(drafts[0][0].text).toBe("Río, check yesterday");
+      expect(speak).not.toHaveBeenCalled();
+      state.segments.set("p", final);
+      state.prepare();
+      expect(drafts[0][1].aborted).toBe(true);
+      await state.respond(final);
+      expect(state.post.mock.calls.at(-1)![0]).toMatchObject({ draft: false, text: final,
+        employee: final.startsWith("Sage") ? "b" : "a" });
+      expect(speak).toHaveBeenCalledExactlyOnceWith(expect.any(String), "Current answer.", expect.any(AbortSignal),
+        expect.any(Function), expect.any(Function), expect.any(Object));
+      expect(start).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
+  });
+
+it.each(["confirm", "failed", "done"])("keeps a complete prediction silent until %s and only reuses success", async terminal => {
+  const { state, start } = fixture();
+  const speak = vi.fn(async () => {});
+  Object.assign(state, { audio: { speak, drain: async () => {} } });
+  const text = "Río, remember this";
+  state.post = vi.fn(async body => new Response([
+    { type: "speech", id: "m", complete: true, text: body.draft ? "Predicted." : "Verified." },
+    { type: body.draft ? terminal : "done" },
+  ].map(e => "data: " + JSON.stringify(e) + "\n\n").join("")));
+  try {
+    state.segments.set("p", text);
+    state.prepare(true);
+    await vi.waitFor(() => expect(state.post).toHaveBeenCalledTimes(2));
+    await state.respond(text);
+    expect(state.post.mock.calls.filter(([b]) => b.operation === "turn").map(([b]) => b.draft)).toEqual(terminal === "done" ? [true] : [true, false]);
+    expect(speak).toHaveBeenCalledTimes(1);
+    expect(speak.mock.calls[0]).toContain(terminal === "done" ? "Predicted." : "Verified.");
+    expect(start).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it("discards pending speech across rapid mute and unmute without clearing the outstanding commit", async () => {
+  class Socket {
+    static OPEN = 1;
+    readyState = Socket.OPEN;
+    send = vi.fn();
+    onmessage?: (e: { data: string }) => void;
+    complete(item_id: string) {
+      this.onmessage?.({ data: JSON.stringify({ item_id, transcript: "Ignore this", type: "conversation.item.input_audio_transcription.completed" }) });
+    }
+  }
+  vi.stubGlobal("WebSocket", Socket);
+  const { state, start, select } = fixture();
+  const detector = { pause: vi.fn(), start: vi.fn(async () => {}) };
+  const call = Object.assign(state, { detector, commits: 2, post: vi.fn(async () => Response.json({ participants: team })) }) as unknown as {
+    mute(): void; connect(reconnect: boolean): Promise<void>; socket: Socket;
+  };
+  try {
+    await call.connect(false);
+    state.segments.set("first", "Discard");
+    call.mute();
+    call.mute();
+    call.socket.complete("first");
+    call.socket.complete("first");
+    expect(detector.start).not.toHaveBeenCalled();
+    call.socket.complete("second");
+    expect(detector.start).toHaveBeenCalledOnce();
+    expect(call.socket.send).not.toHaveBeenCalled();
+    expect(select).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); }
+});

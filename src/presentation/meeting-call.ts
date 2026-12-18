@@ -117,12 +117,30 @@ export function meetingReply(history: ConversationHistory, known: Set<string>, c
 
 type Selection = { floor: string; participants?: Participant[]; reference?: string | null };
 type Connection = { events: ReturnType<typeof readConversationEvents>; snapshot?: ConversationHistory };
+// An opaque correlation ID joins separate monotonic clocks. Never include
+// participant, call, speech, tool or notebook data in these measurements.
+function turnTiming() {
+  const trace = crypto.randomUUID();
+  const start = performance.now();
+  const seen = new Set<string>();
+  const mark = (phase: string) => {
+    console.debug("aicafe.meeting", { trace, phase, elapsedMs: Math.round(performance.now() - start) });
+  };
+  return { trace, mark, once(phase: string) {
+    if (seen.has(phase)) return;
+    seen.add(phase);
+    mark(phase);
+  } };
+}
+
 type Preparation = {
   text: string;
   controller: AbortController;
   result: Promise<Selection | undefined>;
   employee?: string;
   refreshed?: boolean;
+  prediction: AbortController;
+  early?: boolean;
   mini?: { cancel: AbortController; employee: string; message: string; response: Promise<Response | undefined> };
   read?: { thread: Promise<string>; connection: Promise<Connection | undefined> };
 };
@@ -160,6 +178,8 @@ export class MeetingCall {
   private lifetime = new AbortController();
   private choosing?: AbortController;
   private preparation?: Preparation;
+  private debounce?: number;
+  private timing = turnTiming();
   private requests = new Map<string, AbortController>();
   private working = new Set<string>();
   private output?: AbortController;
@@ -176,6 +196,7 @@ export class MeetingCall {
   private detector?: import("@ricky0123/vad-web").MicVAD;
   private speaking = false;
   private commits = 0;
+  private mutedCommits = 0;
   private threads = new Map<string, Promise<string>>();
   // Finalization may lag behind the start of the next segment. Keep
   // microphone order and wait until all overlapping segments are final.
@@ -268,7 +289,7 @@ export class MeetingCall {
         baseAssetPath: assets, onnxWASMBasePath: assets,
         ortConfig: ort => { ort.env.wasm.numThreads = 1; },
         minSpeechMs: 96, redemptionMs: 448,
-        // Start a read-only choice during Silero's existing end pause.
+        // Refresh the interim choice during Silero's existing end pause.
         // .wave has no stability bit. Only exact final text can reuse it.
         negativeSpeechThreshold: 0.25,
         onFrameProcessed: ({ isSpeech }) => {
@@ -283,6 +304,7 @@ export class MeetingCall {
           this.speaking = true;
           quietFrames = 0;
           this.interrupt();
+          if (!this.ownerAt) this.timing = turnTiming();
           this.ownerAt ??= Date.now();
           this.update({ talking: "owner", ownerAt: this.ownerAt, partial: true, speaker: undefined, error: undefined });
         },
@@ -315,6 +337,7 @@ export class MeetingCall {
     const { value, participants } = await (await this.post({ operation: "listen" }, signal)).json();
     signal.throwIfAborted();
     const socket = this.socket = new WebSocket("wss://api.dotwave.ai/v1/realtime?token=" + encodeURIComponent(value));
+    this.mutedCommits = 0;
     this.seen.clear();
     this.segments.clear();
     socket.onopen = () => {
@@ -335,11 +358,23 @@ export class MeetingCall {
       if (!["input_audio_buffer.committed", "conversation.item.input_audio_transcription.delta",
         "conversation.item.input_audio_transcription.completed"].includes(event.type)) return;
       const id = event.item_id;
+      // A commit sent before mute can finish after unmute. Drain each
+      // discarded item once before restarting VAD on this same socket.
+      if (this.mutedCommits) {
+        if (id && !this.seen.has(id) && event.type === "conversation.item.input_audio_transcription.completed") {
+          this.seen.add(id);
+          this.mutedCommits--;
+          if (!this.mutedCommits && !this.muted) void this.detector?.start().catch(() => this.fail("Microphone unavailable."));
+        }
+        return;
+      }
       if (this.muted) this.seen.add(id);
       if (!id || this.seen.has(id) || (!this.speaking && !this.commits)) return;
       if (!this.segments.has(id)) this.segments.set(id, "");
-      if (event.type === "conversation.item.input_audio_transcription.delta")
+      if (event.type === "conversation.item.input_audio_transcription.delta") {
+        this.timing.once("partial");
         this.segments.set(id, this.segments.get(id) + event.delta);
+      }
       if (event.type === "conversation.item.input_audio_transcription.completed") {
         this.seen.add(id);
         this.segments.set(id, event.transcript.trim());
@@ -347,10 +382,16 @@ export class MeetingCall {
       }
       const text = [...this.segments.values()].filter(Boolean).join(" ");
       // Start read-only employee work on a word boundary, including first chats.
-      if (this.speaking && event.type === "conversation.item.input_audio_transcription.delta")
-        this.prepare();
+      if (event.type === "conversation.item.input_audio_transcription.delta") {
+        if (this.speaking) this.prepare();
+        else if (this.preparation && this.preparation.text !== [this.pending, text].filter(Boolean).join(" ").trim()) {
+          // Even after commit, an edit can supersede an in-flight draft.
+          this.discardPrediction(this.preparation);
+        }
+      }
       this.update({ owner: [this.pending, text].filter(Boolean).join(" ") });
       if (!this.speaking && !this.commits && [...this.segments.keys()].every(key => this.seen.has(key))) {
+        this.timing.mark("final");
         this.segments.clear();
         if (text) void this.respond(text);
         else if (this.pending) this.hold();
@@ -372,8 +413,9 @@ export class MeetingCall {
     // Manual Finish and the VAD boundary can race. Claim the buffer
     // synchronously, even when the recognizer has sent zero deltas.
     if (!this.speaking || this.muted || this.socket?.readyState !== WebSocket.OPEN || !this.live()) return;
+    this.timing.mark("speech.end");
     this.speaking = false;
-    this.prepare();
+    this.prepare(true);
     this.commits++;
     this.socket.send(JSON.stringify({ type: "input_audio_buffer.commit" }));
     this.update({ talking: undefined, partial: false });
@@ -387,7 +429,7 @@ export class MeetingCall {
     this.speaking = false;
     this.commits = 0;
     this.input.reset();
-    for (const id of this.segments.keys()) this.seen.add(id);
+    if (!this.mutedCommits) for (const id of this.segments.keys()) this.seen.add(id);
     this.segments.clear();
     this.pending = "";
   }
@@ -432,25 +474,47 @@ export class MeetingCall {
       recent.delete(entry.speaker);
       recent.set(entry.speaker, entry.text);
     }
+    const timing = this.timing;
+    timing.mark("floor.start");
     return this.post({ operation: "floor", previous: this.previous, text,
       contributions: Array.from(recent, ([speaker, text]) => ({ speaker, text })),
-    }, signal).then(response => response.json());
+    }, signal, timing.trace).then(async response => {
+      const selection = await response.json();
+      timing.mark("floor.end");
+      return selection;
+    });
   }
 
-  private prepare(pause = false) {
+  private prepare(pause = false, stable = false) {
     const prior = this.preparation;
-    if ((prior && (!pause || prior.refreshed)) || this.commits || this.muted || !this.live()) return;
-    // All speculative paths, including a VAD pause and commit, share
-    // this gate. A one-word final still goes straight to respond().
+    if (this.commits || this.muted || !this.live()) return;
     const partial = [this.pending, ...this.segments.values()].filter(Boolean).join(" ");
     const text = partial.trim();
     if (!text || text === this.pending || !hasWordBoundary(partial)) return;
-    if (prior?.text === text && !pause) return;
-    // The initial prediction may cover only a few syllables. During the
-    // existing end pause, refresh once without losing a warmed reader.
+    const same = prior?.text === text;
+    if (prior && !same) this.discardPrediction(prior);
+    window.clearTimeout(this.debounce);
+    if (!pause && !stable) {
+      // .wave supplies edits, not confidence. Bound speculation to one
+      // settled interim and one refresh in the existing Silero end pause.
+      // A name or a two-word opening often remains unchanged for an
+      // entire ASR batch. Save the early attempt for a longer partial.
+      if (!prior?.early && !prior?.refreshed && Array.from(words.segment(text)).filter(w => w.isWordLike).length >= 3)
+        this.debounce = window.setTimeout(() => this.prepare(false, true), 140);
+      if (prior) return;
+    }
+    if (same && prior.mini) {
+      if (pause) prior.refreshed = true;
+      return;
+    }
+    if (prior?.refreshed || (stable && prior?.early)) return;
     const controller = prior?.controller ?? new AbortController();
-    const prepared: Preparation = { ...prior, text, controller, refreshed: pause,
-      result: prior?.text === text ? prior.result : this.select(text, controller.signal).catch(() => undefined) };
+    const reuse = same && !prior.prediction.signal.aborted;
+    const prediction = reuse ? prior.prediction : new AbortController();
+    const signal = AbortSignal.any([controller.signal, prediction.signal]);
+    const prepared: Preparation = { ...prior, text, controller, prediction, mini: undefined,
+      refreshed: pause, early: stable || prior?.early,
+      result: reuse ? prior.result : this.select(text, signal).catch(() => undefined) };
     this.preparation = prepared;
     const begin = (id: string) => {
       if (prepared.employee || controller.signal.aborted || this.preparation !== prepared) return;
@@ -463,16 +527,26 @@ export class MeetingCall {
     // An unambiguous roster prefix is enough to pre-read, never to submit.
     const names = this.addressed(text);
     if (names.length === 1) begin(names[0].id);
+    const draft = (id: string, team: Participant[], reference?: string | null) => {
+      if (prepared.mini || this.addressed(text, true).length) return;
+      const message = this.spokenInput(text, id, team, reference);
+      this.timing.mark("draft.start");
+      prepared.mini = { cancel: prediction, employee: id, message,
+        response: this.mini(id, message, true, signal, this.timing).catch(() => undefined) };
+    };
+    // An explicit name can overlap a *silent* read with Decisions. Never
+    // speculate about colleague quotes. The final decision still owns speech.
+    if (stable && names.length === 1 && !this.heard.length) draft(names[0].id, this.participants);
     void prepared.result.then(choice => {
-      if (!choice?.participants?.some(p => p.id === choice.floor) || this.preparation !== prepared || controller.signal.aborted) return;
+      if (this.preparation !== prepared || signal.aborted) return;
+      if (prepared.mini && choice?.floor !== prepared.mini.employee) {
+        this.timing.mark("draft.discard");
+        prepared.mini.cancel.abort();
+        prepared.mini = undefined;
+      }
+      if (!choice?.participants?.some(p => p.id === choice.floor)) return;
       begin(choice.floor);
-      // During the end pause Mini can start real employee reads. Never treat
-      // a prediction as a confirmed statement or play a draft before final ASR.
-      if (!pause || this.addressed(text, true).length) return;
-      const message = this.spokenInput(text, choice.floor, choice.participants, choice.reference);
-      const cancel = new AbortController();
-      prepared.mini = { cancel, employee: choice.floor, message,
-        response: this.mini(choice.floor, message, true, AbortSignal.any([controller.signal, cancel.signal])).catch(() => undefined) };
+      if ((stable || pause) && !signal.aborted) draft(choice.floor, choice.participants, choice.reference);
     });
   }
 
@@ -485,11 +559,12 @@ export class MeetingCall {
     return context ? quotedInput(context, text) : text;
   }
 
-  private async mini(employee: string, text: string, draft: boolean, signal: AbortSignal) {
+  private async mini(employee: string, text: string, draft: boolean, signal: AbortSignal, timing: ReturnType<typeof turnTiming>) {
     const thread = await this.threads.get(employee);
     signal.throwIfAborted();
     if (!this.live()) throw new Error("Call ended.");
-    return this.post({ operation: "turn", employee, text, draft, thread }, signal);
+    timing.mark(draft ? "draft.request" : "confirmed.request");
+    return this.post({ operation: "turn", employee, text, draft, thread }, signal, timing.trace);
   }
 
   // Use chat's admission handshake. Keep consuming this subscriber so a
@@ -511,7 +586,15 @@ export class MeetingCall {
     return { events, snapshot: first.history };
   }
 
+  private discardPrediction(prepared: Preparation) {
+    if (prepared.prediction.signal.aborted) return;
+    prepared.prediction.abort();
+    if (prepared.mini) this.timing.mark("draft.discard");
+  }
+
   private cancelPreparation() {
+    window.clearTimeout(this.debounce);
+    if (this.preparation) this.discardPrediction(this.preparation);
     this.preparation?.controller.abort();
     this.preparation = undefined;
   }
@@ -552,8 +635,11 @@ export class MeetingCall {
     this.update({ owner: text, speaker: undefined, status: "Listening" });
     let employee: string | undefined;
     let initial: Connection | undefined;
+    const timing = this.timing;
+    window.clearTimeout(this.debounce);
     const prepared = this.preparation;
     this.preparation = undefined;
+    if (prepared && prepared.text !== text) this.discardPrediction(prepared);
     const reader = new AbortController();
     const discard = () => prepared?.controller.abort();
     signal.addEventListener("abort", discard, { once: true });
@@ -561,7 +647,7 @@ export class MeetingCall {
       if (this.addressed(text, true).length) return this.hold();
       // Never wait for a stale prediction. A changed final gets its
       // own decision and can reuse only a read of the exact same thread.
-      const early = prepared?.text === text ? await prepared.result : undefined;
+      const early = prepared?.text === text && !prepared.prediction.signal.aborted ? await prepared.result : undefined;
       signal.throwIfAborted();
       const { floor, participants, reference } = early ?? await this.select(text, signal);
       signal.throwIfAborted();
@@ -599,6 +685,7 @@ export class MeetingCall {
       const heard = new Map<string, Heard>();
       let playback = Promise.resolve();
       let sequence = 0;
+      let progressSpoken = false;
       const play = (reply: { id: string; text: string; complete: boolean; employee?: string; progress?: boolean }, id?: string) => {
         const speaker = reply.employee ?? floor;
         const person = participants.find((p: Participant) => p.id === speaker);
@@ -607,6 +694,7 @@ export class MeetingCall {
         const prefix = playablePrefix(reply.text, reply.complete, prior);
         const next = prefix.slice(prior.length);
         if (!next.trim()) return;
+        timing.mark(reply.progress ? "progress.release" : "answer.release");
         spoken.set(reply.id, prefix);
         // Reading native events never waits on synthesis. Queue
         // phrases in order and release the floor across work gaps.
@@ -619,6 +707,8 @@ export class MeetingCall {
           await this.audio.speak(speaker, next, signal, (phrase, token) => {
             if (!this.live() || signal.aborted) return;
             if (!phrase) return this.update({ talking: undefined, status: "Preparing audio…" });
+            timing.once("playback");
+            timing.once(reply.progress ? "progress.playback" : "answer.playback");
             this.previous = speaker;
             this.caption(person.name, phrase, token);
             this.update({ status: "Speaking", talking: speaker, speaker });
@@ -634,7 +724,7 @@ export class MeetingCall {
               this.update({ hasContext: true });
             }
             entry.text = [entry.text, phrase].filter(Boolean).join(" ");
-          });
+          }, timing);
           if (position === sequence) void this.audio.drain(signal).then(() => {
             if (position !== sequence || signal.aborted) return;
             this.releaseSpeaker(request);
@@ -646,13 +736,17 @@ export class MeetingCall {
       };
       this.working.add(floor);
       this.update({ status: "Working…", working: [...this.working] });
-      const draft = prepared?.text === text && prepared.mini?.employee === floor &&
+      const draft = prepared?.text === text && !prepared.prediction.signal.aborted && prepared.mini?.employee === floor &&
         prepared.mini.message === spokenInput ? prepared.mini : undefined;
-      if (prepared?.mini && !draft) prepared.mini.cancel.abort();
+      if (prepared?.mini && !draft && !prepared.mini.cancel.signal.aborted) {
+        timing.mark("draft.discard");
+        prepared.mini.cancel.abort();
+      }
       const speculative = draft && await draft.response;
       signal.throwIfAborted();
       const receiveMini = async (response: Response, predicted: boolean) => {
         const parts = new Map<string, string>();
+        const answers: Extract<MeetingEvent, { type: "speech" }>[] = [];
         for await (const event of readServerEvents<MeetingEvent>(response)) {
           signal.throwIfAborted();
           if (!this.live()) throw new Error("Call ended.");
@@ -660,24 +754,43 @@ export class MeetingCall {
             this.fail("Meeting access changed.");
             throw new Error("Meeting ended.");
           }
+          // Only predictions are guaranteed effect-free. A failed confirmed
+          // request may have written already and must never be replayed.
+          if (event.type === "failed" && predicted) return "confirm";
           if (event.type === "failed") throw new Error("Meeting turn interrupted.");
-          if (event.type !== "speech") return event.type;
+          if (event.type !== "speech") {
+            if (predicted && event.type === "done") {
+              timing.mark("draft.hit");
+              for (const answer of answers) play(answer);
+            }
+            return event.type;
+          }
+          if (event.progress) {
+            if (!predicted && event.complete && !progressSpoken) {
+              progressSpoken = true;
+              play(event);
+            }
+            continue;
+          }
           const full = event.complete ? event.text : (parts.get(event.id) ?? "") + event.text;
           parts.set(event.id, full);
           // A draft may still request a write. Wait for a complete answer
           // before using it so confirmation cannot cause duplicate speech.
-          if (!predicted || event.complete) play({ ...event, text: full });
+          if (!predicted) play({ ...event, text: full });
+          else if (event.complete) answers.push(event);
         }
         throw new Error("Meeting answer interrupted.");
       };
       const first = speculative && await receiveMini(speculative, true);
+      if (draft && first !== "done") timing.mark("draft.discard");
       const result = !first || first === "confirm"
-        ? await receiveMini(await this.mini(floor, spokenInput, false, signal), false) : first;
+        ? await receiveMini(await this.mini(floor, spokenInput, false, signal, timing), false) : first;
       if (result === "done") {
         this.lastQuestion.set(floor, text);
         await playback;
         signal.throwIfAborted();
         if (this.output === request) await this.audio.drain(signal);
+        if (!signal.aborted) timing.mark("answer.completed");
         return;
       }
       if (result !== "managed" || !this.live()) throw new Error("Unconfirmed handoff.");
@@ -719,7 +832,6 @@ export class MeetingCall {
 
       let history: ConversationHistory = { items: [], artifacts: [], status: "idle" };
       let baseline = !!previous;
-      let progressSpoken = false;
       while (!signal.aborted) {
         const connection = initial ?? await this.openConversation(id, signal);
         initial = undefined;
@@ -768,10 +880,12 @@ export class MeetingCall {
           await playback;
           signal.throwIfAborted();
           if (this.output === request) await this.audio.drain(signal);
+          if (!signal.aborted && spoken.size) timing.mark("answer.completed");
           if (!signal.aborted && !this.output && !this.speaking && !this.choosing && (answer.waiting || !spoken.size))
             this.update({ status: answer.waiting ? "Your response is needed in chat." : "See the result in chat." });
           return;
         }
+        timing.mark("chat.retry");
         // Reattach only the read stream, never resubmit on a disconnect.
         await new Promise(resolve => setTimeout(resolve, 500));
       }
@@ -809,10 +923,11 @@ export class MeetingCall {
     for (const track of this.mic?.getAudioTracks() ?? []) track.enabled = !this.muted;
     if (this.muted) {
       if (this.speaking) this.update({ talking: undefined });
+      this.mutedCommits += this.commits;
       this.discardSpeech();
       this.releaseSpeaker();
-      if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify({ type: "input_audio_buffer.clear" }));
-    } else if (this.socket?.readyState === WebSocket.OPEN) {
+      if (!this.mutedCommits && this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify({ type: "input_audio_buffer.clear" }));
+    } else if (!this.mutedCommits && this.socket?.readyState === WebSocket.OPEN) {
       void this.detector?.start().catch(() => this.fail("Microphone unavailable."));
     }
     this.update({ muted: this.muted, owner: undefined, partial: false });

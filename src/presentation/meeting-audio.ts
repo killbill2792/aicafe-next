@@ -2,10 +2,10 @@ import { workspaceEndpoints } from "../application/workspace-contract";
 import type { AuthorizedFetch } from "./workspace-data";
 
 export function meetingTransport(fetchAuthorized: AuthorizedFetch, revoked: (message: string) => void, call?: () => string | undefined) {
-  return async (body: { operation: string } & Record<string, unknown>, signal: AbortSignal) => {
+  return async (body: { operation: string } & Record<string, unknown>, signal: AbortSignal, trace?: string) => {
     signal.throwIfAborted();
     const response = await fetchAuthorized(workspaceEndpoints.meeting, {
-      method: "POST", body: JSON.stringify({ ...body, call: call?.() }), keepalive: body.operation === "leave", headers: { "Content-Type": "application/json" }, signal,
+      method: "POST", body: JSON.stringify({ ...body, call: call?.() }), keepalive: body.operation === "leave", headers: { "Content-Type": "application/json", ...(trace && { "X-AICafe-Turn": trace }) }, signal,
     });
     signal.throwIfAborted();
     if (response.status === 401 || response.status === 403) revoked("Meeting access changed.");
@@ -64,14 +64,15 @@ export class MeetingAudio {
   };
 
   async speak(employee: string, original: string, signal: AbortSignal, cue: (text?: string, token?: object) => void,
-    heard: (text: string, token: object) => void) {
+    heard: (text: string, token: object) => void, timing?: { trace: string; mark: (phase: string) => void }) {
     // One phrase of lookahead overlaps the network with streamed playback.
     // Keep the reader ordered even when a shorter second request wins.
     const phrases = pieces(original);
     const fetchNext = () => {
       const piece = phrases.next().value;
       if (!piece) return;
-      const response = this.post({ operation: "speak", employee, text: piece }, signal);
+      timing?.mark("synthesis");
+      const response = this.post({ operation: "speak", employee, text: piece }, signal, timing?.trace);
       // Cancellation or failure can precede the current reader reaching EOF.
       void response.catch(() => {});
       return { piece, response };
@@ -101,6 +102,7 @@ export class MeetingAudio {
         carry = bytes.length % 2 ? bytes.at(-1) : undefined;
         const length = Math.floor(bytes.length / 2);
         if (!length) continue;
+        if (first) timing?.mark("audio.bytes");
         const samples = new DataView(bytes.buffer, bytes.byteOffset);
         const buffer = this.context.createBuffer(1, length, 22050);
         const channel = buffer.getChannelData(0);

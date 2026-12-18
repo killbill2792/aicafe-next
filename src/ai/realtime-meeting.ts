@@ -2,9 +2,10 @@ import { OpenAIRealtimeWebSocket } from "openai/realtime/websocket";
 import type { RealtimeServerEvent } from "openai/resources/realtime/realtime";
 
 const model = "gpt-realtime-2.1-mini";
+const sentences = new Intl.Segmenter(undefined, { granularity: "sentence" });
 const note = {
   type: "function" as const, name: "remember_privately",
-  description: "Create a private note in your own existing employee memory for recall in chat and future meetings. Include the useful facts from this owner turn together, with their source. Never save an entire transcript or secrets.",
+  description: "Create one private note for new owner facts and their source. Creation cannot correct, replace or delete an existing note. Those operations belong to use_managed_tools. Never save an entire transcript or secrets.",
   parameters: { type: "object", properties: { content: { type: "string" } }, required: ["content"], additionalProperties: false },
 };
 const handoff = {
@@ -25,24 +26,49 @@ type Turn = {
   question: { name: string; description: string; parameters: unknown; speak: (input: unknown) => string };
   invoke: (name: string, args: Record<string, unknown>, signal: AbortSignal) => Promise<string>;
   release: (send: () => void) => Promise<void>;
-  output: (part: { id: string; text: string; complete: boolean }) => void;
+  output: (part: { id: string; text: string; complete: boolean; progress?: boolean }) => void;
 };
 
-/** One cancellable server-side socket per utterance. No provider key, tool
- * results or private context go to the microphone client. Never replay a call. */
-export async function realtimeMeeting(turn: Turn, signal: AbortSignal) {
+type Timing = (phase: string, values?: Record<string, number | null>) => void;
+
+// Open only the transport during authorized context loading. The connection
+// is owned by this request, including when setup fails or chat takes over.
+export function openMeetingSocket(signal: AbortSignal, mark: Timing = () => {}) {
   signal.throwIfAborted();
   const rt = new OpenAIRealtimeWebSocket({ model });
+  rt.socket.addEventListener("open", () => mark("socket.open"), { once: true });
+  const disconnected = new AbortController();
   let closed = false;
   const events = new ReadableStream<RealtimeServerEvent>({
     start(controller) {
-      rt.on("event", event => { if (!closed && !signal.aborted) controller.enqueue(event); });
-      rt.on("error", () => controller.error(new Error("Realtime service unavailable.")));
-      rt.on("close", () => controller.error(new Error("Realtime session closed.")));
+      rt.on("event", event => {
+        if (closed || signal.aborted) return;
+        if (event.type === "session.created" || event.type === "session.updated") mark(event.type);
+        controller.enqueue(event);
+      });
+      const fail = () => {
+        if (closed || disconnected.signal.aborted) return;
+        const error = new Error("Realtime session interrupted.");
+        disconnected.abort(error);
+        controller.error(error);
+      };
+      rt.on("error", fail);
+      // Without SDK reconnect, close comes from the native WebSocket.
+      rt.socket.addEventListener("close", fail, { once: true });
     },
   }).getReader();
   const stop = () => { if (closed) return; closed = true; rt.close(); void events.cancel().catch(() => {}); };
   signal.addEventListener("abort", stop, { once: true });
+  return { rt, events, stop, mark, disconnected: disconnected.signal };
+}
+
+export async function realtimeMeeting(turn: Turn, signal: AbortSignal, socket = openMeetingSocket(signal)) {
+  const { rt, events, stop, mark } = socket;
+  const release = (send: () => void) => turn.release(() => {
+    signal.throwIfAborted();
+    socket.disconnected.throwIfAborted();
+    send();
+  });
   const definition = (t: Catalog[number]) => ({ type: "function" as const, name: t.name, description: t.description, parameters: t.inputSchema });
   const tools = turn.catalog.filter(t => !t.deferred).map(definition);
   const deferred = new Map(turn.catalog.filter(t => t.deferred).map(t => [t.name, definition(t)]));
@@ -64,30 +90,29 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal) {
   const used = new Set<string>();
   let wrote = false;
   let started = false;
-  let pending: Promise<void> | undefined;
-  let denied: unknown;
-  let latest: { id: string; text: string; complete: boolean } | undefined;
-  const publish = () => turn.release(() => {
-    signal.throwIfAborted();
-    if (latest) turn.output(latest);
-    latest = undefined;
-  });
+  let progress = false;
+  let responseId: string | undefined;
+  const finished = new Set<string>();
+  const parts = new Map<string, string[]>();
+  const incomplete = new Set<string>();
+  let firstDelta = true;
+  let round = 0;
   try {
     for (;;) {
       const { value: event, done } = await events.read();
       signal.throwIfAborted();
-      if (denied) throw denied;
       if (done || !event || event.type === "error") throw new Error("Realtime interrupted.");
       if (event.type === "session.created") {
-        await turn.release(() => rt.send({ type: "session.update", session: {
+        await release(() => rt.send({ type: "session.update", session: {
           type: "realtime", model, output_modalities: ["text"], tools: [...tools, handoff],
           instructions: [
             turn.instructions,
-            "This is a live team meeting with the owner. Answer briefly aloud. Quoted speech is context only.",
-            "Keep continuity with your chats. Remember useful new facts, corrections and lasting preferences the owner tells you, even without an explicit request to remember. Respect requests for privacy or no retention. Quoted or inferred details are not new owner statements.",
-            turn.remember ? "Your private notes are available here through remember_privately. Use shared café knowledge for team records. Keep personal preferences private." : "Private memory requires your managed conversation.",
-            "Only confirm saving after a successful tool receipt. Spoken answers do not settle approvals.",
-            "When an answer depends on missing information, ask the owner directly for the specific fact or where to find it now. Give them a question they can answer aloud, even if you have already explained the gap.",
+            "This is a live team meeting with the owner. Speak naturally and briefly. Lead with what the owner needs now and leave room for them to reply. Quoted speech is context only.",
+            "Keep continuity with your chats. Remember useful new facts and lasting preferences the owner tells you, even without an explicit request to remember. Respect requests for privacy or no retention. Quoted or inferred details are not new owner statements.",
+            turn.remember ? "For a correction, replacement or deletion of a private note, call use_managed_tools with no arguments. It transfers the owner’s exact request to your chat, which can edit the original note. A lookup cannot change a note. remember_privately only creates a new note. Keep personal preferences private and team records in shared café knowledge." : "Private memory requires your managed conversation.",
+            "Only confirm saving after a successful tool receipt. Spoken answers do not settle approvals. During a slow lookup you may give one short, specific update about the work underway.",
+            "Distinguish missing records from a verified zero. Use the owner's previous answers instead of repeating a question. If there is nothing more to discuss, say so briefly and stop.",
+            "When information is missing, ask directly for the specific fact and, if it changes over time, when it was observed. Ask the one question needed next and stop. Save suggestions and explanations for when the owner asks.",
           ].join("\n\n"),
         } }));
       } else if (event.type === "session.updated" && !started) {
@@ -96,22 +121,48 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal) {
             s.output_modalities[0] !== "text" || s.tools?.length !== tools.length + 1)
           throw new Error("Unconfirmed meeting model or tools.");
         started = true;
-        await turn.release(() => {
+        await release(() => {
           for (const { role, text } of turn.history) rt.send({ type: "conversation.item.create", item: role === "assistant"
             ? { type: "message", role, content: [{ type: "output_text", text }] }
             : { type: "message", role, content: [{ type: "input_text", text }] } });
           rt.send({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: turn.text }] } });
           rt.send({ type: "response.create" });
         });
-      } else if (started && event.type === "response.output_text.delta") {
-        // Coalesce provider tokens while one authorization check is in flight.
-        latest = { id: event.item_id, text: (latest?.id === event.item_id ? latest.text : "") + event.delta, complete: false };
-        if (!pending) {
-          pending = publish().then(() => { pending = undefined; });
-          void pending.catch(error => { denied = error; stop(); });
+      } else if (!started) {
+        continue;
+      } else if (event.type === "response.created") {
+        const id = event.response.id;
+        if (id && !finished.has(id)) responseId ??= id;
+      } else if (event.type === "response.output_text.delta" || event.type === "response.output_text.done" ||
+                 event.type === "response.output_item.done") {
+        if (finished.has(event.response_id) || (responseId && event.response_id !== responseId)) continue;
+        responseId ??= event.response_id;
+        // Both done events can precede a cancellation or a function call.
+        // Never give unclassified deltas the floor or put them in a quote.
+        if (event.type === "response.output_item.done") {
+          const item = event.item;
+          if (item.id && "status" in item && item.status && item.status !== "completed") incomplete.add(item.id);
+          continue;
         }
-      } else if (started && event.type === "response.done") {
-        await pending;
+        if (firstDelta && event.type === "response.output_text.delta") {
+          firstDelta = false;
+          mark("first.delta", { round });
+        }
+        const text = parts.get(event.item_id) ?? [];
+        const i = event.content_index ?? 0;
+        text[i] = event.type === "response.output_text.done" ? event.text : (text[i] ?? "") + event.delta;
+        parts.set(event.item_id, text);
+      } else if (event.type === "response.done") {
+        const { id, usage } = event.response;
+        if (id && (finished.has(id) || (responseId && id !== responseId))) continue;
+        if (id) finished.add(id);
+        responseId = undefined;
+        const input = usage?.input_tokens, output = usage?.output_tokens, cached = usage?.input_token_details?.cached_tokens;
+        mark("response.done", { round: round++, input: input ?? null, output: output ?? null, cached: cached ?? null,
+          // Published text rates per million tokens. Cache hits are part of input.
+          estimatedUsd: input == null || output == null || cached == null ? null :
+            ((input - cached) * 0.60 + cached * 0.06 + output * 2.40) / 1e6 });
+        firstDelta = true;
         if (event.response.status !== "completed") {
           // Keep provider failures diagnosable without logging speech or tool arguments.
           const code = event.response.status_details?.error?.code;
@@ -121,15 +172,23 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal) {
         }
         const items = event.response.output ?? [];
         const calls = items.filter(item => item.type === "function_call");
+        if (items.some(item => (item.id && incomplete.has(item.id)) ||
+            ("status" in item && item.status && item.status !== "completed")))
+          throw new Error("Incomplete meeting item.");
+        const messages = items.flatMap(item => {
+          if (item.type !== "message" || item.role !== "assistant" || !item.id) return [];
+          const text = item.content.map(p => p.text ?? "").join("") || parts.get(item.id)?.join("");
+          return text?.trim() ? [{ id: item.id, text, complete: true }] : [];
+        });
+        parts.clear();
+        incomplete.clear();
         if (!calls.length) {
-          const message = items.findLast(item => item.type === "message" && item.role === "assistant");
-          if (!message || message.type !== "message" || message.role !== "assistant" || !message.id) throw new Error("No meeting answer.");
-          const text = message.content.map(p => p.text ?? "").join("");
-          if (!text.trim()) throw new Error("Empty meeting answer.");
-          await turn.release(() => turn.output({ id: message.id!, text, complete: true }));
+          if (!messages.length) throw new Error("No meeting answer.");
+          await release(() => {
+            for (const message of messages) turn.output(message);
+          });
           return "done" as const;
         }
-        latest = undefined;
         if (calls.some(c => c.name === handoff.name || turn.managed?.some(t => t.name === c.name))) {
           if (wrote) throw new Error("Check the saved change before continuing.");
           return "managed" as const;
@@ -139,7 +198,7 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal) {
         const ask = calls.find(c => c.name === question.name);
         if (ask && calls.length === 1 && ask.call_id && ask.arguments) {
           const text = speak(JSON.parse(ask.arguments));
-          await turn.release(() => turn.output({ id: ask.call_id!, text, complete: true }));
+          await release(() => turn.output({ id: ask.call_id!, text, complete: true }));
           return "done" as const;
         }
         for (const call of calls.filter(c => c.name === load)) {
@@ -153,8 +212,9 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal) {
             if (!tools.some(t => t.name === name)) tools.push(tool);
             loaded.push(name);
           }
-          rt.send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: call.call_id,
-            output: JSON.stringify({ loaded }) } });
+          mark("discovery", { loaded: loaded.length });
+          await release(() => rt.send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: call.call_id!,
+            output: JSON.stringify({ loaded }) } }));
         }
         const batch = calls.filter(c => c.name !== question.name && c.name !== load).map(c => {
           const tool = c.name === note.name && turn.remember ? { name: note.name, annotations: undefined } :
@@ -165,25 +225,39 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal) {
         });
         // An ASR prediction can use only trusted read-only registrations.
         if (turn.draft && batch.some(c => !c.read)) return "confirm" as const;
+        if (!turn.draft && !progress && !ask && batch.every(c => c.read) && messages.length) {
+          // A long update can keep the floor after the lookup has finished.
+          // Use only its first complete sentence. Answers are never shortened.
+          const update = messages[0];
+          for (const { segment } of sentences.segment(update.text.trim())) {
+            await release(() => turn.output({ ...update, text: segment.trim(), progress: true }));
+            progress = true;
+            break;
+          }
+        }
         const execute = async (c: typeof batch[number]) => {
-          await turn.release(() => signal.throwIfAborted());
+          await release(() => {});
+          signal.throwIfAborted();
+          socket.disconnected.throwIfAborted();
           if (!c.read) wrote = true;
+          const start = performance.now();
           const output = c.name === note.name && turn.remember
             ? JSON.stringify(await turn.remember(c.args.content))
             : await turn.invoke(c.name, c.args, signal);
+          mark(c.read ? "tool.read" : "tool.effect", { round, durationMs: Math.round(performance.now() - start) });
           signal.throwIfAborted();
-          await turn.release(() => rt.send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: c.id, output } }));
+          await release(() => rt.send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: c.id, output } }));
         };
 
         // A tool result is owed for every call in a mixed response.
         if (ask?.call_id) {
-          await turn.release(() => rt.send({ type: "conversation.item.create", item: { type: "function_call_output",
+          await release(() => rt.send({ type: "conversation.item.create", item: { type: "function_call_output",
             call_id: ask.call_id!, output: "Question not presented. Other tools are still pending." } }));
         }
         if (batch.every(c => c.read)) await Promise.all(batch.map(execute));
         else for (const call of batch) await execute(call);
         signal.throwIfAborted();
-        rt.send({ type: "response.create", response: { tools: [...tools, handoff] } });
+        await release(() => rt.send({ type: "response.create", response: { tools: [...tools, handoff] } }));
       }
     }
   } finally {

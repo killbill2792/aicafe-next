@@ -56,7 +56,7 @@ type ContextNote = { path: string; content: string; updated_at: number };
 const linkedReferenceLimit = 12;
 // A chat's initial snapshot predates later meetings. The managed memory
 // tool keeps its native instructions and remains available on follow-ups.
-const conversationRecall = "Your work continues across meetings and chats. Meeting facts may be in your current private notes or shared café knowledge even if no meeting transcript appears in this conversation. Consult your current memory when recalling what you learned, including changes since this chat began.";
+const conversationRecall = "Your work continues across meetings and chats. Meeting facts may be in your current private notes or shared café knowledge even if no meeting transcript appears in this conversation. Your earlier answer or opening snapshot can be stale, even if you found nothing then. When the owner asks what you remember or corrects it, check your current notes, including meeting notes created since this chat began. Keep one current version of a corrected fact by revising its original note. If you cannot identify the right note, ask the owner before changing it.";
 /** How far back, and across how many recent sessions, a new session looks for its employee's open owner questions. */
 type ContextKnowledge = Pick<CafeKnowledge, "id" | "kind" | "status" | "role" | "recorded_at"> & { retired?: boolean };
 export const workingContextHeader = "Working context, loaded automatically from your own memory and the café's shared knowledge. A current snapshot is available from employee_profile with refreshContext. " +
@@ -2357,8 +2357,11 @@ export class Workforce {
 
   /** Reuse chat's scope and working context. The clock and the employee
    * version are checked inside the same transaction as each knowledge effect. */
-  async meetingEmployee(owner: Owner, id: string, call: string, text: string, signal: AbortSignal, thread?: string) {
+  async meetingEmployee(owner: Owner, id: string, call: string, text: string, signal: AbortSignal, thread?: string,
+    onAuthorized?: () => void) {
     const admitted = await this.employeeAuthority(owner, id, true);
+    signal.throwIfAborted();
+    onAuthorized?.();
     const { employee } = admitted;
     const verify = async (connection: WorkforceConnection) => {
       signal.throwIfAborted();

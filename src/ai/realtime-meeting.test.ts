@@ -9,7 +9,7 @@ vi.mock("openai/realtime/websocket", () => ({ OpenAIRealtimeWebSocket: class {
 
 function fixture(draft = false, discovery = false) {
   const abort = new AbortController();
-  const socket = Object.assign(new EventEmitter(), { send: vi.fn(), close: vi.fn() });
+  const socket = Object.assign(new EventEmitter(), { socket: new EventTarget(), send: vi.fn(), close: vi.fn() });
   const event = (type: string, data = {}) => socket.emit("event", { type, ...data });
   const done = (...output: object[]) => event("response.done", { response: { status: "completed", output } });
   const call = (name: string, call_id = "action") => ({ type: "function_call", name, call_id, arguments: "{}" });
@@ -131,4 +131,115 @@ it("confirms private memory only on final speech and passes back the native rece
   lost.done(save);
   await expect(lost.result).rejects.toThrow("Unconfirmed note");
   expect(lost.output).not.toHaveBeenCalled();
+});
+
+it("releases the finished stockroom update once before a read, then the separate final question", async () => {
+  const f = fixture();
+  const text = "I’ll check the stockroom.";
+  const message = { type: "message", id: "stock", role: "assistant", status: "completed", content: [{ text }] };
+  const ids = { response_id: "r1", item_id: message.id };
+  f.invoke.mockResolvedValueOnce("unknown");
+  f.event("response.output_text.delta", { ...ids, delta: text });
+  f.event("response.output_text.done", { ...ids, text });
+  f.event("response.output_item.done", { ...ids, item: message });
+  f.event("response.done", { response: { id: ids.response_id, status: "completed", output: [message, f.call("read")] } });
+  f.done({ ...message, id: "answer", content: [{ text: "What was the last count?" }] });
+  expect(await f.result).toBe("done");
+  expect(f.output.mock.calls.filter(([p]) => p.complete)).toEqual([
+    [{ id: "stock", text, complete: true, progress: true }],
+    [{ id: "answer", text: "What was the last count?", complete: true }],
+  ]);
+  expect(f.output.mock.invocationCallOrder[0]).toBeLessThan(f.invoke.mock.invocationCallOrder[0]);
+});
+
+const message = (id: string, text = "") => ({
+  type: "message", role: "assistant", status: "completed", id, content: [{ type: "output_text", text }],
+});
+
+it("keeps interleaved items independent, ignores stale response events and waits for delivery authority", async () => {
+  const f = fixture();
+  await vi.waitFor(() => expect(f.release).toHaveBeenCalledTimes(2));
+  const gate = Promise.withResolvers<void>();
+  f.release.mockImplementationOnce(async send => { await gate.promise; send(); });
+  const delta = (item_id: string, delta: string, response_id = "one") =>
+    f.event("response.output_text.delta", { response_id, item_id, content_index: 0, delta });
+  delta("a", "Checking ");
+  delta("b", "Other");
+  delta("a", "stock.");
+  const response = { id: "one", status: "completed", output: [message("a"), message("b"), f.call("read")] };
+  f.event("response.done", { response });
+  f.event("response.done", { response });
+  delta("a", "stale");
+  f.event("response.created", { response: { id: "two" } });
+  delta("a", "wrong", "foreign");
+  delta("a", "Three.", "two");
+  f.event("response.done", { response: { id: "two", status: "completed", output: [message("a")] } });
+  await vi.waitFor(() => expect(f.release).toHaveBeenCalledTimes(3));
+  expect(f.output).not.toHaveBeenCalled();
+  expect(f.invoke).not.toHaveBeenCalled();
+  gate.resolve();
+  expect(await f.result).toBe("done");
+  expect(f.output.mock.calls.map(([part]) => part.text)).toEqual(["Checking stock.", "Three."]);
+  expect(f.invoke).toHaveBeenCalledOnce();
+});
+
+it.each(["cancelled", "incomplete", "failed"])("does not speak or act on a %s response", async status => {
+  const f = fixture();
+  f.event("response.output_text.delta", { item_id: "m", delta: "Checking. More text." });
+  f.event("response.done", { response: { status, output: [message("m", "Checking."), f.call("read")] } });
+  await expect(f.result).rejects.toThrow("Incomplete meeting response");
+  expect(f.output).not.toHaveBeenCalled();
+  expect(f.invoke).not.toHaveBeenCalled();
+});
+
+it("rejects an incomplete item even in a completed response", async () => {
+  const f = fixture();
+  f.done({ ...message("m", "Checking."), status: "incomplete" }, f.call("read"));
+  await expect(f.result).rejects.toThrow("Incomplete meeting item");
+  expect(f.output).not.toHaveBeenCalled();
+  expect(f.invoke).not.toHaveBeenCalled();
+});
+
+it.each(["end", "revoked", "disconnect"])("fences a delayed progress release after %s", async reason => {
+  const f = fixture();
+  await vi.waitFor(() => expect(f.release).toHaveBeenCalledTimes(2));
+  const gate = Promise.withResolvers<void>();
+  f.release.mockImplementationOnce(async send => { await gate.promise; send(); });
+  f.done(message("m", "Checking."), f.call("read"));
+  await vi.waitFor(() => expect(f.release).toHaveBeenCalledTimes(3));
+  const rejected = expect(f.result).rejects.toThrow();
+  if (reason === "end") { f.abort.abort(); gate.resolve(); }
+  else if (reason === "disconnect") { f.socket.socket.dispatchEvent(new Event("close")); gate.resolve(); }
+  else gate.reject(new Error("revoked"));
+  await rejected;
+  expect(f.output).not.toHaveBeenCalled();
+  expect(f.invoke).not.toHaveBeenCalled();
+});
+
+it("keeps drafts silent through reads and stops at a requested write", async () => {
+  const f = fixture(true);
+  f.done(message("m", "Checking."), f.call("read"));
+  f.done(message("n", "Saved."), f.call("write", "w"));
+  expect(await f.result).toBe("confirm");
+  expect(f.output).not.toHaveBeenCalled();
+  expect(f.invoke).toHaveBeenCalledExactlyOnceWith("read", {}, f.abort.signal);
+});
+
+it("does not announce a save before a verified receipt, even on a mixed message and note call", async () => {
+  const f = fixture();
+  f.remember.mockRejectedValueOnce(new Error("ambiguous receipt"));
+  f.done(message("premature", "Saved."), { ...f.call("remember_privately"), arguments: '{"content":"private"}' });
+  await expect(f.result).rejects.toThrow("ambiguous receipt");
+  expect(f.output).not.toHaveBeenCalled();
+});
+
+it("keeps a long lookup update to one sentence and preserves the complete answer", async () => {
+  const f = fixture();
+  f.done(message("p", "Checking the delivery. I’ll look for the invoice too."), f.call("read", "one"));
+  f.done(message("q", "Still looking."), f.call("read", "two"));
+  f.done(message("m", "The delivery arrived. The invoice is missing."));
+  expect(await f.result).toBe("done");
+  expect(f.output.mock.calls.map(([p]) => p.text)).toEqual([
+    "Checking the delivery.", "The delivery arrived. The invoice is missing.",
+  ]);
 });

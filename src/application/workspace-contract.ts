@@ -73,7 +73,7 @@ export type LessonSummary = {
 export type EmployeeTemplate = { name: string; role: string; objectives: string };
 
 export type MeetingEvent =
-  | { type: "speech"; id: string; text: string; complete: boolean }
+  | { type: "speech"; id: string; text: string; complete: boolean; progress?: boolean }
   | { type: "done" | "managed" | "confirm" | "failed" | "revoked" };
 
 export type WorkspaceSummary = {

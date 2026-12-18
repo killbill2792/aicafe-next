@@ -21,7 +21,7 @@ vi.mock("./workforce", async original => ({
 }));
 
 const provider = vi.fn<typeof fetch>();
-function request(body: object, headers = { authorization: "Bearer test" }) {
+function request(body: object, headers: Record<string, string> = { authorization: "Bearer test" }) {
   return meetingRequest(new Request("https://cafe.test/api/workspace/meeting", {
     method: "POST", headers, body: JSON.stringify({ call: crypto.randomUUID(), ...body }),
   }));
@@ -206,4 +206,22 @@ it("voices the existing question format including choices without an approval re
     { id: "a", label: "One box" }, { id: "b", label: "Two boxes" },
   ] }] })).toBe("How many are left? One box Two boxes");
   expect(() => spokenQuestion.speak({ approved: true })).toThrow();
+});
+
+it("correlates floor timing and native usage without logging speech, identities or provider credentials", async () => {
+  const trace = crypto.randomUUID();
+  const log = vi.spyOn(console, "info").mockImplementation(() => {});
+  try {
+    provider.mockResolvedValueOnce(Response.json({ answers: [{ type: "choice", choice: "Rio (1)" }],
+      usage: { input_tokens: 48, input_tokens_details: { cached_tokens: 12 }, output_tokens: 0 } }));
+    const response = await request({ operation: "floor", text: "private owner words" },
+      { authorization: "Bearer test", "X-AICafe-Turn": trace });
+    expect(response.ok).toBe(true);
+    expect(log).toHaveBeenCalledWith("aicafe.meeting", expect.objectContaining({
+      trace, operation: "floor", phase: "floor.selected", elapsedMs: expect.any(Number), input: 48, output: 0, cached: 12,
+    }));
+    const serialized = JSON.stringify(log.mock.calls);
+    for (const value of ["private owner words", "server-secret", "Bearer", owner.userId, active.id, owner.businessId])
+      expect(serialized).not.toContain(value);
+  } finally { log.mockRestore(); }
 });

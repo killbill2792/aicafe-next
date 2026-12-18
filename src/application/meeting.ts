@@ -1,4 +1,4 @@
-import { realtimeMeeting } from "../ai/realtime-meeting";
+import { openMeetingSocket, realtimeMeeting } from "../ai/realtime-meeting";
 import { withMeetingTools } from "../integration/business-mcp";
 import { promptUserTool } from "./generative-ui";
 import { ownerQuestions } from "./conversation-contract";
@@ -103,12 +103,19 @@ async function speech(text: string, voice: string, signal: AbortSignal, deliver:
 
 /** The browser submits speech only. Employee authority and tool invocation stay server-side. */
 export async function meetingRequest(request: Request) {
+  const started = performance.now();
+  const trace = z.uuid().safeParse(request.headers.get("X-AICafe-Turn")).data;
   try {
     const { owner, workforce } = await authorized(request);
     if (!meetingAvailable()) throw new AccessError(403, "Meetings are unavailable for this workspace.");
     const parsed = input.safeParse(await request.json().catch(() => null));
     if (!parsed.success) throw new AccessError(400, "Invalid meeting request.");
     const data = parsed.data;
+    const mark = (phase: string, values?: Record<string, number | null>) => {
+      if (trace) console.info("aicafe.meeting", { trace, operation: data.operation,
+        draft: data.operation === "turn" && data.draft, phase, elapsedMs: Math.round(performance.now() - started), ...values });
+    };
+    mark("authorized");
     const clock = (op: "usage" | "join" | "renew" | "leave" | "check", id?: string) =>
       workforce.withOwnerRead(owner, c => workforce.store.meetingClock(c, owner, op, id));
     if (data.operation === "usage") return json(await clock("usage"));
@@ -127,6 +134,7 @@ export async function meetingRequest(request: Request) {
     const roster = () => workforce.withOwnerRead(owner, async connection =>
       (await workforce.store.employees(owner, connection, true)).filter(ready).map(employeeDisplay));
     const [team] = await Promise.all([roster(), check()]);
+    mark("roster.lease");
     if (!team.length) throw new AccessError(409, "No active participants.");
     const { signal } = request;
     if (data.operation === "listen") {
@@ -156,7 +164,9 @@ export async function meetingRequest(request: Request) {
         choices: [...recent.map(s => ({ value: s.value, description: contributions.get(s.id)! })),
           { value: "none", description: "No earlier contribution is relevant." }],
       }] : [];
-      const decision = await new OpenAI().decisions.create({
+      const decision = await new OpenAI({
+        onRetry: ({ attempt, plannedDelayMs }) => mark("floor.retry", { attempt, plannedDelayMs }),
+      }).decisions.create({
         model: "gpt-6-luna", input: [...context, { role: "user", content: data.text }],
         questions: [{ type: "choice", instructions: "Who is the user addressing in their latest message? Hold only if the owner stopped mid-thought. Speech transcripts may lack punctuation. For a complete request, choose the person addressed, even when another person is mentioned. Only infer a follow-up to the previous speaker if nobody else is addressed. A direct request for an explanation, an update or an answer needs a reply even if the transcript ends with a period.",
           choices: [
@@ -166,6 +176,8 @@ export async function meetingRequest(request: Request) {
             { value: "quiet", description: "The owner explicitly ends the discussion or asks the team to stay silent." },
           ] }, ...reference],
       }, { signal });
+      mark("floor.selected", { input: decision.usage?.input_tokens ?? null, output: decision.usage?.output_tokens ?? null,
+        cached: decision.usage?.input_tokens_details?.cached_tokens ?? null });
       const answer = decision.answers[0];
       if (answer?.type !== "choice") throw new AccessError(503, "Unable to choose a speaker.");
       const [current] = await Promise.all([roster(), check()]);
@@ -183,7 +195,15 @@ export async function meetingRequest(request: Request) {
     if (data.operation === "turn") {
       const cancel = new AbortController();
       const live = AbortSignal.any([signal, cancel.signal]);
-      const employee = await workforce.meetingEmployee(owner, data.employee, data.call, data.text, live, data.thread);
+      let socket: ReturnType<typeof openMeetingSocket> | undefined;
+      const employee = await workforce.meetingEmployee(owner, data.employee, data.call, data.text, live, data.thread, () => {
+        mark("grant");
+        socket = openMeetingSocket(live, mark);
+      }).catch(error => {
+        cancel.abort();
+        throw error;
+      });
+      mark("context");
       const encoder = new TextEncoder();
       const body = new ReadableStream<Uint8Array>({
         async start(controller) {
@@ -193,12 +213,20 @@ export async function meetingRequest(request: Request) {
           };
           try {
             const { history, instructions, deliver } = employee;
-            const type = history === null ? "managed" : await withMeetingTools(employee.tools, (catalog, invoke) =>
-              realtimeMeeting({ history, instructions, catalog, invoke, remember: employee.remember, managed: workforce.agents.conversationFunctions(),
-                question: spokenQuestion, release: deliver,
-                output: part => emit({ type: "speech", ...part }), text: data.text, draft: data.draft }, live));
+            const type = history === null ? "managed" : await withMeetingTools(employee.tools, (catalog, invoke) => {
+              mark("catalog");
+              return realtimeMeeting({ history, instructions, catalog, invoke, remember: employee.remember, managed: workforce.agents.conversationFunctions(),
+                question: spokenQuestion, release: async send => {
+                  const start = performance.now();
+                  await deliver(send);
+                  mark("grant.check", { durationMs: Math.round(performance.now() - start) });
+                },
+                output: part => emit({ type: "speech", ...part }), text: data.text, draft: data.draft }, live, socket);
+            });
             await deliver(() => emit({ type }));
+            mark(type);
           } catch (error) {
+            mark(live.aborted ? "cancelled" : "failed");
             if (!live.aborted) emit({ type: error instanceof AccessError ? "revoked" : "failed" });
           } finally {
             if (!live.aborted) controller.close();
