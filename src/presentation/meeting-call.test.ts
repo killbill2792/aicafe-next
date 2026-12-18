@@ -466,3 +466,26 @@ it("discards a named draft when Decisions selects an earlier colleague quote", a
     expect(speak.mock.calls[0]).toContain("Six.");
   } finally { vi.unstubAllGlobals(); }
 });
+
+it.each(["resumed", "misfire", "mute"])("waits for Silero to resolve speech already starting at the end of the pause (%s)", async outcome => {
+  vi.useFakeTimers();
+  const { state, start } = fixture();
+  const onset = Promise.withResolvers<void>();
+  Object.assign(state, { audio: { stop: vi.fn() } });
+  try {
+    const first = state.respond("Río, we counted forty at noon.", true);
+    await vi.advanceTimersByTimeAsync(285);
+    Object.assign(state, { onset });
+    await vi.advanceTimersByTimeAsync(64);
+    expect(start).not.toHaveBeenCalled();
+    if (outcome === "resumed") state.interrupt();
+    if (outcome === "mute") state.discardSpeech();
+    if (outcome === "misfire") onset.resolve();
+    await first;
+    if (outcome === "resumed") {
+      await state.respond("How many more to reach sixty?");
+      expect(start).toHaveBeenCalledExactlyOnceWith("a", [{ type: "input_text", text: "Río, we counted forty at noon. How many more to reach sixty?" }]);
+    } else if (outcome === "misfire") expect(start).toHaveBeenCalledOnce();
+    else expect(start).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
+});

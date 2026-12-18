@@ -152,6 +152,7 @@ export function appendMeetingFrame(socket: Pick<WebSocket, "send">, data: ArrayB
 export class MeetingCall {
   private lifetime = new AbortController();
   private choosing?: AbortController;
+  private onset?: ReturnType<typeof Promise.withResolvers<void>>;
   private preparation?: Preparation;
   private timing = turnTiming();
   private requests = new Map<string, AbortController>();
@@ -264,6 +265,10 @@ export class MeetingCall {
         ortConfig: ort => { ort.env.wasm.numThreads = 1; },
         minSpeechMs: 96, redemptionMs: 448,
         negativeSpeechThreshold: 0.25,
+        onSpeechStart: () => {
+          if (!this.muted && this.live()) this.onset ??= Promise.withResolvers<void>();
+        },
+        onVADMisfire: () => this.resolveOnset(),
         onSpeechRealStart: () => {
           if (this.muted || this.socket?.readyState !== WebSocket.OPEN || !this.live()) return;
           window.clearTimeout(this.continuation);
@@ -387,7 +392,13 @@ export class MeetingCall {
     this.update({ talking: undefined, partial: false });
   }
 
+  private resolveOnset() {
+    this.onset?.resolve();
+    this.onset = undefined;
+  }
+
   private discardSpeech() {
+    this.resolveOnset();
     window.clearTimeout(this.continuation);
     this.cancelPreparation();
     this.choosing?.abort();
@@ -613,7 +624,13 @@ export class MeetingCall {
       }
       if (floor !== candidate || (reference && reference !== floor)) rejectDraft();
       if (floor === "hold") return this.hold();
-      if (settle) await settle;
+      if (settle) {
+        await settle;
+        // Silero can already have heard the next syllable while it waits
+        // for enough positive frames to distinguish speech from noise.
+        // A real start interrupts this choice. A misfire releases it.
+        if (this.onset) await this.onset.promise;
+      }
       signal.throwIfAborted();
       this.caption("You", text);
       this.pending = "";
@@ -897,6 +914,7 @@ export class MeetingCall {
   }
 
   interrupt() {
+    this.resolveOnset();
     this.cancelPreparation();
     this.choosing?.abort();
     this.choosing = undefined;
