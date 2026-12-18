@@ -544,3 +544,45 @@ it("discovers MCP apps on chat open without compiling unused Toast validators", 
     expect(warn.mock.calls.filter(([message]) => String(message).includes("unknown format"))).toHaveLength(0);
   } finally { warn.mockRestore(); }
 });
+
+it("exposes the pilot as a native app but delivers viewer access only through the owner resource host", async () => {
+ const { desktopOpenTool, desktopResourceUri } = await import("./vercel-desktop");
+ const { businessMcpAppResponse } = await import("./business-mcp");
+ const viewer = vi.fn(async () => ({ origin: "https://sb-fixture.vercel.run", html: "<p>private-grant-fixture</p>" }));
+ const desktop = { open: vi.fn(async () => ({ status: "running" })), screenshot: vi.fn(async () => new Uint8Array([1])),
+   click: vi.fn(async () => ({})), key: vi.fn(async () => ({})), type: vi.fn(async () => ({})), stop: vi.fn(async () => ({})), viewer };
+ const tools: EmployeeTools = { desktop, releaseResponse: async r => r, profile: async () => ({}), coworkers: async () => [], messageCoworker: async () => ({}) };
+ expect(await businessMcpAppCatalog(tools)).toMatchObject({ [desktopOpenTool]: desktopResourceUri });
+ expect(viewer).not.toHaveBeenCalled();
+ const read = await businessMcpAppResponse(tools, desktopOpenTool, "resources/read", { uri: desktopResourceUri });
+ expect(await read.text()).not.toContain("private-grant-fixture");
+ const wrong = await businessMcpAppResponse(tools, desktopOpenTool, "mcp-apps/read-resource", { uri: "ui://other/desktop" });
+ expect(wrong.status).toBe(403);
+ expect(viewer).not.toHaveBeenCalled();
+ const allowed = await businessMcpAppResponse(tools, desktopOpenTool, "mcp-apps/read-resource", { uri: desktopResourceUri });
+ expect(allowed.headers.get("cache-control")).toBe("no-store");
+ expect(await allowed.json()).toMatchObject({ html: "<p>private-grant-fixture</p>", meta: { csp: { frameDomains: ["https://sb-fixture.vercel.run"] } } });
+ expect(viewer).toHaveBeenCalledOnce();
+ const { desktop: _removed, ...withoutPilot } = tools;
+ expect(await businessMcpAppCatalog(withoutPilot)).not.toHaveProperty(desktopOpenTool);
+});
+
+it("rejects another owner and an unrelated native call before issuing any desktop viewer grant", async () => {
+ const { desktopOpenTool, desktopResourceUri } = await import("./vercel-desktop");
+ const viewer = vi.fn(async () => ({ origin: "https://sb-fixture.vercel.run", html: "private-viewer" }));
+ const tools = { desktop: { viewer }, releaseResponse: async (r: Response) => r };
+ const workforce = Object.create(Workforce.prototype) as Workforce;
+ const session = { id: "session", metadata: { requester: "owner-one", business_id: "cafe" } };
+ Object.assign(workforce, {
+   readConversation: async (_owner: unknown, _id: string, fn: (session: unknown, employee: unknown) => Promise<Response>) => fn(session, {}),
+   nativeAppTools: async () => tools,
+   agents: { async *items() { yield { id: "opened", type: "mcp_call", server_label: "aicafe", status: "completed", name: desktopOpenTool }; } },
+ });
+ const params = { serverId: "opened", uri: desktopResourceUri };
+ await expect(workforce.mcpAppRequest({ businessId: "cafe", userId: "owner-two" }, "session", "mcp-apps/read-resource", params)).rejects.toThrow();
+ await expect(workforce.mcpAppRequest({ businessId: "cafe", userId: "owner-one" }, "session", "mcp-apps/read-resource", { ...params, serverId: "forged" })).rejects.toThrow();
+ expect(viewer).not.toHaveBeenCalled();
+ const accepted = await workforce.mcpAppRequest({ businessId: "cafe", userId: "owner-one" }, "session", "mcp-apps/read-resource", params);
+ expect(accepted.status).toBe(200);
+ expect(viewer).toHaveBeenCalledOnce();
+});

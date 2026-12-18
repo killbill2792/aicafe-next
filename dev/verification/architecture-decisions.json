@@ -23272,6 +23272,209 @@
           "after": "178519be7bf5b706f7a315354c3093ae7cca0ab321530f09614be380b81c2557"
         }
       ]
+    },
+    {
+      "id": "vercel-native-offline-desktop-pilot-20261217",
+      "title": "Owner-directed native desktop pilot through the existing conversation MCP surface",
+      "owner": "integration",
+      "necessity": "The current native OpenAI hosted computer publishes read-only screenshots and secure native browser approvals, not an interactive owner stream. The new Vercel native desktop supports actual viewer control. Direct team-wide MCP grants and collaborative observation do not satisfy cafe isolation or private sign-in; prove the offline slice before enabling internet or credentials.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI hosted browser",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/computer-use",
+          "result": "Existing browser origin and secure sign-in maintained. No documented live takeover interface in Agents API."
+        },
+        {
+          "name": "Vercel MCP desktop",
+          "reference": "https://vercel.com/changelog/stream-a-vercel-sandbox-desktop-to-your-browser-or-chat-client",
+          "result": "Provider offers ready-made MCP App but uses team OAuth and collaborative access. No private screenshot/clipboard/terminal lock verified; keep out of business model direct access."
+        },
+        {
+          "name": "Vercel Sandbox SDK 5.4.0 and Screen Relay 0.2.0",
+          "reference": "https://vercel.com/docs/sandbox/examples/desktop-streaming",
+          "result": "Installed exact SDK contracts checked; native named persistent VM and viewer control, fixture tests for connection. Actual live provider viewer and privacy not verified."
+        },
+        {
+          "name": "OpenAI self-hosted Vercel executor",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/environments/providers/vercel",
+          "result": "Supported but would change environment lifecycle; environment-free native service-origin MCP suffices for the pilot."
+        }
+      ],
+      "ownership": "Integration owns native Vercel calls only. Application uses existing signed conversation receipt and current membership; Assistant UI owns presentation, OpenAI owns the agent and conversation. The pilot is only exposed to one explicit synthetic preview account with pinned image and deny-all network; not a parallel production browser.",
+      "capabilities": [
+        "offline-desktop-pilot",
+        "business-mcp",
+        "managed-execution",
+        "conversation-presentation",
+        "identity-and-session-mapping"
+      ],
+      "replacementImpact": "Reuse the existing owner MCP Apps endpoint and registry; no change to native hosted approvals, its artifacts, agent model, memory or scheduling. Production replacement pending real privacy, origin, file and mobile acceptance, actual deployment scope and retirement review.",
+      "authorization": "Owner request Dec 17: verify and implement smallest connector. Existing project policy prohibits new paid compute without explicit approval; no paid provisioning or deployment in this change.",
+      "evidence": [
+        {
+          "path": "src/integration/vercel-desktop.ts",
+          "observation": "SDK and native relay controls; deterministic name, bounded runtime, owner-only grant and no outbound network for pilot."
+        },
+        {
+          "path": "src/integration/vercel-desktop.test.ts",
+          "observation": "Provider fixture exercises authorization, name isolation, lazy start/stop/reopen, native control error and scoped grant; not real compute."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Existing SDK native registry and resource host preserve model/owner separation."
+        },
+        {
+          "path": "docs/native-vercel-desktop-pilot.md",
+          "observation": "Fresh source/version comparison and remaining acceptance, including privacy and actual mobile rendering."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:ARCHITECTURE.md",
+          "before": "2b31ebe85d00fbe240aef9dc6bf55aabfe0e840c356a735e7dd3c93a6dd4a85e",
+          "after": "4565124e31244dd515fca346bbbcde0ef279302e3204ff2db3603f465c87b4cc"
+        },
+        {
+          "id": "architecture-proposal:docs/native-vercel-desktop-pilot.md",
+          "before": null,
+          "after": "ef7a867d4d256c998b4db93cc779ffc923192c65a0bf5147da455b439dee0360"
+        },
+        {
+          "id": "artifact:ARCHITECTURE.md",
+          "before": "2b31ebe85d00fbe240aef9dc6bf55aabfe0e840c356a735e7dd3c93a6dd4a85e",
+          "after": "4565124e31244dd515fca346bbbcde0ef279302e3204ff2db3603f465c87b4cc"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-authorities.json",
+          "before": "e2044823a76d280992a171cb436d69315743077ee56c9c37d0964a3eed2bed26",
+          "after": "ac9169ba857c026f23daba74ee5df2059d8c8a129a3933eddbc7ebaf3449bd7d"
+        },
+        {
+          "id": "artifact:dev/verification/architecture-scope.json",
+          "before": "4c7e9563883ff505c25dbf5ad56c6f85b08a525795f313e2e1b939d0916bda71",
+          "after": "db08273e3896e6c4149f2d6da3b44469aab14be359daabd2a5cbdc56717af099"
+        },
+        {
+          "id": "artifact:dev/verification/feature-map.json",
+          "before": "e5cd08ff716b8f4338987852a3a22de506353ad1700e275c6cc42b99ddd09938",
+          "after": "583af0051d42b1aea0070f53940d2641122e5afd8ea6444f0f8891be8331b9b4"
+        },
+        {
+          "id": "artifact:docs/native-vercel-desktop-pilot.md",
+          "before": null,
+          "after": "ef7a867d4d256c998b4db93cc779ffc923192c65a0bf5147da455b439dee0360"
+        },
+        {
+          "id": "artifact:package-lock.json",
+          "before": "f14c97d5146d1e921d7b34b0ada69093d1db1efd9654c4a071db996099aceb42",
+          "after": "7078f903c96b4fe558617f8119913c139e09255f4d19bafaee0196b0bea4f4cb"
+        },
+        {
+          "id": "artifact:package.json",
+          "before": "1195ce9a43509b7701bb35460c49cdeb5884452bd5822c1e283f700f6c3ae207",
+          "after": "67f95374f13efd038bc2705641b6feb7047d9de13398fa7d05209755e6ffc31c"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "4ab9a61819917781579a01ef496406a672b4fcfb3f9e47ddeaad952f944f702e",
+          "after": "782fc2e4d9bc8a76cce961276e1d83de11ab0b9668b9ccce80c803e5743a92fa"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "d7a1025909b8b11b8cb16fec70e7ffda2255e56756fb20b782b73df880691593",
+          "after": "3cafa5012e754f014af753a3bc20ffa13872bb9db3830deb962dbdb05fa93f16"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "2835c83f65c0e019b29df8fbf129ca309615650c624c5cac12797ba7217f9553",
+          "after": "8bb0d7e55589e5bf00c988d58ab4f86636b986006418e07e1aacedcf646ab283"
+        },
+        {
+          "id": "artifact:src/integration/vercel-desktop.test.ts",
+          "before": null,
+          "after": "4e0e08cdb4a634acb622433b6c03d2effe1a7aa978627f6af94608b2c1543e42"
+        },
+        {
+          "id": "artifact:src/integration/vercel-desktop.ts",
+          "before": null,
+          "after": "5f80f08d62cde2d5b2a4f82e65cd6e39582b67aa7a54eeeab909f60807c75da8"
+        },
+        {
+          "id": "authority:offline-desktop-pilot",
+          "before": null,
+          "after": "09a76385c8584a4c09c3a48292d0d183811b4738afafc9838d801b0e37abda15"
+        },
+        {
+          "id": "contract:application->src/integration/vercel-desktop.ts",
+          "before": null,
+          "after": "1cd524c5d8fef7326c0133b1db2d4376da2712da40261c80c4251c3462a85523"
+        },
+        {
+          "id": "cross-block-use:application->src/integration/vercel-desktop.ts",
+          "before": null,
+          "after": "941ce2d6049ac167eb4c470542d767f3ed8b0f0aaacd9e6a4da677a340acbafa"
+        },
+        {
+          "id": "external-interface:integration:@vercel/sandbox",
+          "before": null,
+          "after": "01e4dcc3ed6c03bfe835a5b29e0b09a6441bb4de3e3e0e387634e0a9997d6d76"
+        },
+        {
+          "id": "external-interface:integration:node:crypto",
+          "before": "df3dabf4f0ada7cc26ce926f6e04ba1ffd793bfcbcc4bcde13f499bb90e2f501",
+          "after": "9113ba30af52c5c5b63db8275bd7f68696cdc7372a2b0a1b2f94217a7c088e03"
+        },
+        {
+          "id": "external-interface:integration:screen-relay",
+          "before": null,
+          "after": "1580bb9094e2857c75d2a53918c0c584a6c0387e4de24ef8a3f20d2943444c22"
+        },
+        {
+          "id": "external-interface:integration:zod",
+          "before": "12ab67c95bdeed556331dcfb90df11b4b179cd76c290986b86904b9928855aff",
+          "after": "ff91202f939e138fbaf3eabc9b60d22e0531d0d1b7b513d30a3ef6285b5726f1"
+        },
+        {
+          "id": "native-capability-candidate:src/integration/vercel-desktop.ts",
+          "before": null,
+          "after": "6e44035857e4feeab6dfddc8c273ad620497516cb6cfddba12316c71d7d597b9"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "b5be839dc9315b72f49f70dccd619aed7fc1615d94b0bb34cc4d1be5a5fac1f3",
+          "after": "66b50015e989bc25ccc30c74914745e533814b84c0b12fbc9fccad5b44680e03"
+        },
+        {
+          "id": "public-interface:src/integration/vercel-desktop.ts",
+          "before": null,
+          "after": "a7e4149304bbab0128ceff9d68c7bb34769d31e8ddb85cb30e0cf741365625f6"
+        },
+        {
+          "id": "runtime-dependency:package.json:@vercel/sandbox",
+          "before": null,
+          "after": "27f9f31a4e4e5a5ff51a513681f5c6704d948e0f10c3cbecb47c4eb273123355"
+        },
+        {
+          "id": "runtime-dependency:package.json:screen-relay",
+          "before": null,
+          "after": "9dff7e916ff65909bb9d3d8ea79e53897c939e85ba02e9c7391ea2f18c224178"
+        },
+        {
+          "id": "runtime-env:integration:object",
+          "before": null,
+          "after": "e96427e4f97bae27734595b1691eeaa91e4ca3ad734dac294989c5b01c0d5dca"
+        },
+        {
+          "id": "runtime-lock:package-lock.json",
+          "before": "2ea948467f76c981c014b4bca02427a7909712ff92dbae74b39012440365a92c",
+          "after": "68165a0b5f0eedad5505458ae4fc0133e5567922e66c4e5747792cda0a486a57"
+        },
+        {
+          "id": "transport:src/integration/vercel-desktop.ts",
+          "before": null,
+          "after": "2119ccc77c2e8bd5ba178f822d2344e3350401a7639f2113cba41d82195adec7"
+        }
+      ]
     }
   ]
 }

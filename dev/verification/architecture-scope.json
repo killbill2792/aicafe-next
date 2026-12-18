@@ -420,6 +420,11 @@
       "path": ".github/workflows/production-outcomes.yml",
       "role": "development",
       "reason": "Development evidence and release checks only. Never imported by the product runtime."
+    },
+    {
+      "path": "src/integration/vercel-desktop.test.ts",
+      "role": "test",
+      "reason": "Vitest provider fixtures for offline desktop adapter; not imported by product runtime."
     }
   ]
 }

@@ -48,6 +48,12 @@
       "owner": "business",
       "authority": "Existing Supabase Auth, PostgreSQL, storage and synchronization",
       "reference": "ARCHITECTURE.md#five-independent-blocks"
+    },
+    {
+      "id": "offline-desktop-pilot",
+      "owner": "integration",
+      "authority": "Vercel Sandbox SDK and Screen Relay, restricted to synthetic preview-only pilot",
+      "reference": "ARCHITECTURE.md#five-independent-blocks"
     }
   ]
 }
