@@ -24879,7 +24879,7 @@
         {
           "id": "architecture-proposal:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "fec55e3298daa7f17cf758791671e8e62416ccb157d67f1447bb77fabd674f62"
+          "after": "8cb00a02e64da2d8123a16a75ff19c46d1831966aa86fa2cf60dfcb4f5fa6c5a"
         },
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
@@ -24893,8 +24893,8 @@
         },
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
-          "before": "93deebc54d24324dc7ee1213e4b8f5e96f2f033a3f7cf0279393ea266ce1426a",
-          "after": "8fa0918b38e460b67463765de478a37f8120757ecb38c570078fa40dcd3d29fb"
+          "before": "6e6fff4b0bcb64c2b8a05867d301f00dc93de37bd773b2a799613d1cc2ac3a6b",
+          "after": "fbdf70241d4cab9b72ce315a6c3e5fd69089479b20aad2de4c9b3ab4323297a3"
         },
         {
           "id": "artifact:dev/verification/feature-map.json",
@@ -24903,13 +24903,13 @@
         },
         {
           "id": "artifact:dev/verification/outcome.json",
-          "before": "e886eb4a1d2e14601c72f023f3dc1c1d62be400d72f9f7d554d71987756466ff",
-          "after": "74c8b6070e51edca6160c2c31ad59d8ca9039cb9e346dbf444d7ab378180166f"
+          "before": "1f88bbe83c838a34bbd8a834489839e2711cc2378592c223f42826a0caede35d",
+          "after": "c79b16a63fd94f9108e7911385809821cc85f894301952b666a293b0d44272a8"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
-          "before": "75cb513095e1b55b75418e6d56092e0c10b2c52c7c99286a9c3e19cc6255a71f",
-          "after": "440d601bb378ccb8ad3ad2d85ffb0fa714d15f09171239e94d7d188c257475d5"
+          "before": "e535e1e38c545a19bd6c107a533cc5a69b21e3723a29d03177e23f30785a5e39",
+          "after": "bc50119fc16e94b6fc37c120b9a439aad3996f57aab1ebfd4dbe048ad4bfb026"
         },
         {
           "id": "artifact:docs/owner-requests.md",
@@ -24919,17 +24919,17 @@
         {
           "id": "artifact:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "fec55e3298daa7f17cf758791671e8e62416ccb157d67f1447bb77fabd674f62"
+          "after": "8cb00a02e64da2d8123a16a75ff19c46d1831966aa86fa2cf60dfcb4f5fa6c5a"
         },
         {
           "id": "artifact:src/ai/managed-agents.test.ts",
-          "before": "c801d88d9c55b34c07c20a46405f9d17c60755bf54518b0c2b7677271c47aed6",
-          "after": "8f4453e33f43a1d3b93ae10a2c56414da0dd7bb71d8d44c39f6d91f1fab660f3"
+          "before": "02440d39142564caa755b1afb558e9fe59d709e692e022e3a466cf6a6943c6ab",
+          "after": "2e7d3bba325f80340b1ba9af4be90cfb50b63e87fe3a8010cec3ed71aa7e9202"
         },
         {
           "id": "artifact:src/ai/managed-agents.ts",
-          "before": "d701af1c23c4d7b48479eee2486df6606f23c26a859fd5d75c97c2a46c7c3253",
-          "after": "3111bf43d3fa9a7030c1970bb17c4a43274d1661914d9e255b235bab3d5f2a2e"
+          "before": "1994773fe526c6a4531703894a8aac8ff3b224b183048e364487c0e8937e4e66",
+          "after": "7fb89ce6569f768a5bde604d680d9d5d54c031214608ab1329b1dcd0c0aef587"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
@@ -25008,8 +25008,8 @@
         },
         {
           "id": "artifact:src/application/workforce.ts",
-          "before": "1f8218d691455d46fdfbadce3df208458162c45da97eb6642de46e0d676d343a",
-          "after": "fd6980c9eca872e0247934eea07220f5a522c83446983f34b730ece7e72436f1"
+          "before": "4b02e6ab5ba71559d4b43a8c044af0c2285f6f71b69ca5870af61499ab125d0e",
+          "after": "7796c9b7d62edee9117d1d77d0988c695b034c950a46a8567725fb7fbfb08380"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -25018,8 +25018,8 @@
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
-          "before": "d6efb786418679deb5849c7e7abce2bd1eaf5505f2f3c995d35c370c3dbfdc94",
-          "after": "407e2e9aa1b63bea2cd404d4ee091263e13f1f2356ad363fed0d1329eeb9070b"
+          "before": "d79a4e667eeb1f15d652fb09850c6fa4824f2cb03475b1d1af2850d5dc61b088",
+          "after": "2e3110d5752d2b3dd4434998de52f02ab6a37ff4b2aec58cbd2235d8ce91a59f"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
@@ -25033,8 +25033,8 @@
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
-          "before": "dcf0a0bda971bb61fb66cb6d28e3ade67c2ce1e9867755a18cbfad2a5e2e1890",
-          "after": "24839c1a4fdf5ea55a4f1840113b1bff6b16e8a947f7960433c8613d7ab56edf"
+          "before": "f591c8075ff55a9ccaad5f504c1e4fc2101403a6d0f116569b9d0a380933c1be",
+          "after": "1bf3024fb15b210a1c9c461f5352aa5ee4f0b43f2ee5c4dbcc390261026113aa"
         },
         {
           "id": "artifact:src/integration/composio-instagram.test.ts",
@@ -25213,8 +25213,8 @@
         },
         {
           "id": "public-interface:src/ai/managed-agents.ts",
-          "before": "0e86cc0a246086db8503f5e69ffc89461f7b4365e2462d8e86cbdc4bf8176518",
-          "after": "933566b440b889fb39786f7a5ae82ad2fa04a6f7c1e3ed505a859c03ae3cec80"
+          "before": "9b06cb008103b2a6a8ebd45ae37718b185325aad057979c505bbeeab2f41de35",
+          "after": "50235beb04a620be95789e16d28046e8af75e33e9d705b11203705a8d1010416"
         },
         {
           "id": "public-interface:src/application/conversation-contract.ts",
@@ -25238,8 +25238,8 @@
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
-          "before": "676bd1f503d29507ef4ef47939258e049ac0fa293cfbe3773b8e59a2d2e09f71",
-          "after": "4adc23d3d9d62997f0f186404bc28b45fa4f66d5cefe3bc8b6a2deb931776712"
+          "before": "bcdfed932e3c2e58a37887b1f7a478e37454b3bfd850ac02d22b09481cd5e584",
+          "after": "474a4d34534c8265421da7ac079da9d53d41d57c7d372f0fc9097844b0a0f82e"
         },
         {
           "id": "public-interface:src/integration/composio-instagram.ts",
@@ -25268,8 +25268,8 @@
         },
         {
           "id": "transport:src/application/workforce.ts",
-          "before": "588e957beb983820d7cc1201b149c2ac4a998e43178aaef08a0bafe02ecaab45",
-          "after": "d25ce4ad1b7208c1631fdbf90bdf8983f659ebd4fc18c915a5d0ccf5bd2bfdb4"
+          "before": "8ba2c7c372a4447ee58853f6d49de9c02767148f5a0eb142eee67685b21e1df9",
+          "after": "11c80ed7af49d9ade66269e67ab3f93cf604e9b83c9c268a7adb72ab65534421"
         },
         {
           "id": "transport:src/business/workforce-store.ts",
