@@ -3755,6 +3755,7 @@ export class Workforce {
     try {
       // Read native history without holding a pooled transaction or the employee mutation lock.
       const read = settled ? await this.unreadQuestions(owner, employee_id, session.id, kind) : undefined;
+      if (read?.pendingObservation) return false;
       const observations = read && await this.completedObservations(session, read.observed, read.grant);
       const dates = await this.questionOrigins(owner, [...(read?.asked ?? []), ...(session.required_actions ?? []).flatMap(a =>
         a.type === "function_call" && a.name === promptUserTool.name ? [a] : [])]
@@ -3834,7 +3835,13 @@ export class Workforce {
     for await (const item of this.agents.items(sessionId, undefined, "asc", after)) {
       // Native in-progress items may still change in place. Leave them beyond the committed
       // cursor so the next settled delivery reads the completed item rather than skipping it.
-      if ("status" in item && item.status === "in_progress") break;
+      if ("status" in item && item.status === "in_progress") {
+        // A delayed idle delivery may overlap the next turn. Its pages
+        // and final result must remain on the same side of the cursor.
+        if (item.turn_id && observed?.turns.has(item.turn_id))
+          return { asked, answered, after, last, observed, grant, pendingObservation: true };
+        break;
+      }
       if (item.id) last = item.id;
       observed?.accept(item);
       if (item.type === "function_call_output") {

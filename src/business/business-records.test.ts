@@ -1074,6 +1074,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await complete([a,b,final]);
       expect(await call(1,"cafe_knowledge",{search:"Orange"})).toEqual([]);
       const id = randomUUID();
+      // An idle event overtaken by the next live turn cannot consume its
+      // pages before the answer arrives.
+      expect(await complete([a,b,{...final,status:"in_progress"}],id)).toBe(false);
+      expect(match).toHaveBeenCalledTimes(1);
       // An interrupted commit must leave neither a revision nor a cursor.
       const cursor = vi.spyOn(store,"saveQuestionHistoryCursor").mockRejectedValueOnce(Error("interrupted"));
       try {

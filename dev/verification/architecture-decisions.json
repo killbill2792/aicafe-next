@@ -24665,7 +24665,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "1f8218d691455d46fdfbadce3df208458162c45da97eb6642de46e0d676d343a",
-          "after": "2a596c4c82310091ae5a5b208416c96067322bfc38ada885a8371a8b361f7f4c"
+          "after": "5c15925e1fdf3ad44a9cf86e9678926a8b75aa7d679e8782d4f5cf8ff519ff78"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -24675,7 +24675,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "d6efb786418679deb5849c7e7abce2bd1eaf5505f2f3c995d35c370c3dbfdc94",
-          "after": "06327dc6a7162451e43da61075b740148dd122a689beec084ade24b7919b99f5"
+          "after": "942e2fd7989ef963076d645c52fb33661b7e1d6631dbfb6034f181c0b53784f6"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
