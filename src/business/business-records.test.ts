@@ -986,7 +986,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         const first = String(input.query?.page) === "1";
         return {source:"Live Toast API",operation,restaurantId:input.restaurantId,status:200,
           paginationMode:"fixed-page-link",retrievedAt:new Date().toISOString(),
-          nextPageToken:null,nextPageQuery:first?{businessDate:"20261216",page:"2"}:null,hasMore:first,
+          nextPageToken:null,nextPageQuery:first?{businessDate:"20261216",page:"02"}:null,hasMore:first,
           payload:first ? [{quantity:889,variant:"full",private:"payload-only"}] :
             [{quantity:2,variant:"splash"},{quantity:1,variant:"uncertain",voided:lateVoid}]};
       },
@@ -1016,12 +1016,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const restaurant="c0433000-0000-4000-8000-000000000001";
     {
       // No preloaded calculation. Recorded employee program over the real MCP transport.
-      const bulk = (i:number,page:number) => call(i,"toast_orders_v2_ordersbulk",{
-        "Toast-Restaurant-External-ID":restaurant,businessDate:"20261216",page});
+      const bulk = (query:object) => call(0,"toast_orders_v2_ordersbulk",{
+        "Toast-Restaurant-External-ID":restaurant,...query});
       const subject = "Synthetic oat-marked sales";
       expect(await call(1,"cafe_knowledge",{subject})).toEqual([]);
       const calculate = async () => {
-        const pages = [await bulk(0,1),await bulk(0,2)];
+        const firstPage = await bulk({businessDate:"20261216",page:1});
+        const pages = [firstPage,await bulk(firstPage.nextPageQuery)];
         for (const page of pages) expect(page).toHaveProperty("pageReceipt");
         const units = pages.flatMap(p=>p.payload).reduce((n,row)=>n+(row.voided?0:row.quantity),0);
         return {subject,topic:"Sold units",lesson:units+" drinks",source:"Dated sales",

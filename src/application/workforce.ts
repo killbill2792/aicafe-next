@@ -3973,8 +3973,12 @@ export class Workforce {
         !((/^\d{8}$/.test(String(query.businessDate))) ||
           [query.startDate,query.endDate].every(v => typeof v === "string" && z.iso.datetime({offset:true}).safeParse(v).success)))
       return result;
+    // A validated Link may spell page 2 as "02". Its MCP input is the
+    // integer 2. Sign those two integer parameters in the same form on
+    // both sides of the continuation, preserving all date strings.
     const normalized = (values: Record<string,unknown>) => Object.fromEntries(Object.entries({page:"1",...values})
-      .sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>[k,String(v)]));
+      .sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>[k,
+        k === "page" || k === "pageSize" ? String(v).replace(/^0+(?=\d)/,"") : String(v)]));
     const body = Buffer.from(JSON.stringify({
       operation, restaurantId:result.restaurantId, account:this.digest(version),
       query:normalized(query), observedAt:result.retrievedAt,

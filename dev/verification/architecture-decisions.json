@@ -24533,11 +24533,16 @@
           "name": "OpenAI Agents sessions 7.77.0 and 7.79.0, 2026-12-19",
           "reference": "https://github.com/openai/openai-node/tree/v7.79.0/src/resources/beta/agents/sessions",
           "result": "Native tools, receipts and automation delivery remain authoritative. No private executable program event or shared business revision is delivered. Use the existing MCP contribution and a dated source fingerprint."
+        },
+        {
+          "name": "Toast ordersBulk and mcp-from-openapi 2.11.0, checked 2026-12-19",
+          "reference": "https://doc.toasttab.com/openapi/orders/operation/ordersBulkGet/",
+          "result": "The generated request mapper owns input keys and integer types. It does not convert Link response URL parameters to subsequent tool arguments. Use its schema at the existing MCP response boundary. Keep provider URLs, payloads, SDK input validation and opaque tokens intact."
         }
       ],
       "ownership": "Business owns grant-filtered immutable evidence, integration owns provider access, application binds selected revisions to existing approval and schedule receipts. Work reads the current owner projection.",
       "replacementImpact": "Retires broad category and endpoint expansion and serial reference lookup. One additive evidence column on the same RLS table, no backfill. Native scheduling, email receipts and personal history remain authoritative. Apply the migration before release.",
-      "authorization": "Owner requested the #150 handoff implemented and verified on #152 through existing paths. No paid run, production migration, deployment or external effect authorized.",
+      "authorization": "Owner requested #150 implementation and #152 verification with real employees isolated from production. No production writes, migration, release, scheduling or external business effects.",
       "evidence": [
         {
           "path": "src/business/business-records.test.ts",
@@ -24554,6 +24559,10 @@
         {
           "path": "src/application/workforce.ts",
           "observation": "The signed page publication, current grant, scoped recheck, owner option and native review request are exercised by the disposable knowledge test. The test uses recorded employees and simulated provider calls."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Removing test-only page conversion exposed a string continuation incompatible with the generated integer schema. The same wire response now drives page two directly. Signed continuation coverage also exercises a zero-padded page number."
         }
       ],
       "changes": [
@@ -24615,7 +24624,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "1f8218d691455d46fdfbadce3df208458162c45da97eb6642de46e0d676d343a",
-          "after": "3c4cd90453ebabb8303e2d7736d813c75dfbaabaf4f8f78f5e3735fae087a03e"
+          "after": "f9bf48f73e340783d7a5943eb04aba62bf1a0e0d3f0b91280bfd1a6aed2df37b"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -24625,7 +24634,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "d6efb786418679deb5849c7e7abce2bd1eaf5505f2f3c995d35c370c3dbfdc94",
-          "after": "d35e26fb2aab432bb2a6812ccf7ab4e4b5c4716d3b9bb0f90d8de5083ee6ae10"
+          "after": "fb32042364b56d56ebfb298de6514e035930dcef43538ea54d8db8500e7f7611"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
@@ -24633,9 +24642,14 @@
           "after": "9c9a21390dec9073c89e4952b6e93a464ae09f8db5ee29c4f479ca058fe7b0c9"
         },
         {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "6182f3e2dff3bec6612122802661c56251a3c11976cad28bcae7993724d5757f",
+          "after": "725a595437e98ac44645df8ff9477a0edd194af0d8b80ef0f250da5b83b82e05"
+        },
+        {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "dcf0a0bda971bb61fb66cb6d28e3ade67c2ce1e9867755a18cbfad2a5e2e1890",
-          "after": "1c5dc6ac1e6f30cdec370f758300529039b225645c5e467185430e2d9674acf0"
+          "after": "b2924137e17067100dc2d1a6ee6881dfb423255fd09e199b5438fc0c7773d898"
         },
         {
           "id": "artifact:src/integration/pos/toast/live-read.server.ts",
@@ -24695,7 +24709,7 @@
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "676bd1f503d29507ef4ef47939258e049ac0fa293cfbe3773b8e59a2d2e09f71",
-          "after": "73f36be10419d5072a60f444b9f40296d38c9bc22e158488b8c7aee9be9d65c3"
+          "after": "0c0b62d91f3c0a6a2c4c9b1fbf7e7636776dcd4880452e417cc463f70bec2b80"
         },
         {
           "id": "service-or-data-config:supabase/migrations/20261224000000_knowledge_evidence.sql",

@@ -294,7 +294,20 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
         const {outputSchema: _providerBodySchema,...nativeConfig}=config;
         server.registerTool(toastReadToolName(operation.endpoint), {
           ...nativeConfig, description:generated.description+toastResponseDescription(operation), annotations:{readOnlyHint:true},
-        },args=>result(()=>toast.read(operation.endpoint,nativeToastInput(operation,args as Record<string,unknown>))));
+        },args=>result(async()=>{
+          const page = await toast.read(operation.endpoint,nativeToastInput(operation,args as Record<string,unknown>));
+          if (!page.nextPageQuery) return page;
+          // Link parameters are strings. Return the generated tool's input keys
+          // and types so callers can pass the continuation back unchanged.
+          const nextPageQuery = Object.fromEntries(Object.entries(page.nextPageQuery).map(([key,value])=>{
+            const parameter = generated.mapper.find(m=>m.type==="query" && m.key===key);
+            const name = parameter?.inputKey ?? key;
+            const schema = generated.inputSchema.properties?.[name];
+            const integer = typeof schema === "object" && schema?.type === "integer";
+            return [name, integer && /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : value];
+          }));
+          return {...page,nextPageQuery};
+        }));
       }else{
         if(!TOAST_KITCHEN_SPEC_GAPS.has(operation.endpoint))throw new Error("Missing official Toast definition: "+operation.endpoint);
         const entity=operation.scope==="id";
