@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AlertDialog, Dialog } from "radix-ui";
-import { AudioLines, Captions, Mic, MicOff, Phone, PhoneOff, ScrollText, UserRound, VolumeX } from "lucide-react";
+import { AudioLines, Captions, Mic, MicOff, Phone, PhoneOff, ScrollText, UserRound, Square } from "lucide-react";
 import { useAui } from "@assistant-ui/react";
 import { Markdown } from "./rich";
 import { meetingTransport } from "./meeting-audio";
@@ -31,7 +31,7 @@ function LiveText({ state, history }: { state: CallState; history: boolean }) {
   const panel = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const { captions, owner, started } = state;
-  const current = owner ? { name: "You", text: owner, self: true, interrupted: false } :
+  const current = owner ? { name: "You", text: owner, self: true, interrupted: false, textOnly: false, device: false } :
     state.talking === "owner" ? undefined : captions.at(-1);
   useEffect(() => {
     const node = panel.current;
@@ -47,9 +47,9 @@ function LiveText({ state, history }: { state: CallState; history: boolean }) {
     }}>
     {history ? <>
       {captions.map((c, i) => <div key={i}><time className="tnum">{elapsed(c.at)}</time>
-        <b>{c.name}</b> {c.interrupted ? <em>Interrupted mid-phrase</em> : c.self ? c.text : <Markdown text={c.text} />}</div>)}
+        <b>{c.name}</b> {c.textOnly && <small>Text only</small>} {c.interrupted ? <em>Interrupted mid-phrase</em> : c.self ? c.text : <Markdown text={c.text} />}</div>)}
       {owner && <p>{state.ownerAt && <time className="tnum">{elapsed(state.ownerAt)}</time>}<b>You</b> {owner}</p>}
-    </> : current && <div><b>{current.name}</b>{current.interrupted ? <em>Interrupted mid-phrase</em> : current.self ? current.text : <Markdown text={current.text} />}</div>}
+    </> : current && <div><b>{current.name}{current.textOnly && " · Voice unavailable"}{current.device && " · Device voice"}</b>{current.interrupted ? <em>Interrupted mid-phrase</em> : current.self ? current.text : <Markdown text={current.text} />}</div>}
     {!current && !captions.length && <small>{history ? "Your transcript appears here during the call." : "Live captions will appear here."}</small>}
   </div>;
 }
@@ -100,6 +100,10 @@ export function TeamMeeting() {
   useEffect(() => {
     gallery.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
   }, [state?.talking, history]);
+
+  useEffect(() => {
+    if (state?.captions.at(-1)?.textOnly) setCaptions(true);
+  }, [state?.captions]);
 
   function join() {
     setState({ captions: [], team: active, listening: false, muted: false, status: "Connecting…" });
@@ -166,7 +170,7 @@ export function TeamMeeting() {
         </header>
         <Dialog.Description className={state ? "sr" : "call-note"}>
           {state ? "Ending the meeting stops the call for everyone. Saved notes and accepted work remain." :
-            "The team can use replies heard here and save notes. The transcript disappears when the call ends. Your mic audio goes to .wave. Replies use OpenAI and NVIDIA."}
+            "The team can use replies heard here and save notes. The transcript disappears when the call ends. Your mic audio goes to .wave. Replies use OpenAI and NVIDIA. If speech is unavailable, the call uses a local device voice or text."}
         </Dialog.Description>
         <ul ref={gallery} className="meeting-roster" data-connected={!!state} aria-label="Participants">
           {participants.map(person => {
@@ -214,8 +218,8 @@ export function TeamMeeting() {
               <button className="btn" title="Transcript" aria-label="Transcript" aria-pressed={history}
                 onClick={() => setHistory(!history)}><ScrollText size={20} /></button>
               <button className="btn" title="Stop playback" aria-label="Stop playback"
-                disabled={state.status !== "Speaking" && state.status !== "Preparing audio…"}
-                onClick={() => call.current?.interrupt()}><VolumeX size={19} /></button>
+                disabled={state.status !== "Speaking" && state.status !== "Preparing audio…" && state.status !== "Preparing your brief…"}
+                onClick={() => call.current?.interrupt()}><Square size={16} fill="currentColor" /></button>
             </>}
             <Dialog.Close asChild><button ref={endButton} className="btn hang-up" title={ended ? "Close" : "End meeting for everyone"}>
               <PhoneOff size={18} /> {ended ? "Close" : "End"}</button></Dialog.Close>

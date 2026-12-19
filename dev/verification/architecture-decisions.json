@@ -24494,6 +24494,167 @@
           "after": "1bae6fd2325924cd92f7921ede051c9f6a2949785b8af794791aeeb8c2ad8e7d"
         }
       ]
+    },
+    {
+      "id": "meeting-opening-voice-dec19",
+      "title": "Open the owner meeting with Luna and preserve delivery when speech stalls",
+      "owner": "application",
+      "necessity": "No event opened the meeting. Four production Magpie timeouts and an isolated 504 held replies for over a minute, leaving the owner without captions or audio.",
+      "capabilities": [
+        "conversation-presentation",
+        "identity-and-session-mapping",
+        "managed-execution",
+        "managed-tools-and-delegation"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "NVIDIA Speech NIM HTTP synthesis",
+          "reference": "https://docs.nvidia.com/nim/speech/latest/reference/api-references/tts/http-tts.html",
+          "result": "Rechecked December 19, 2026. Keep synthesize_online for PCM. A synthetic build measured a 62.08 second gateway failure. Cancel only stalled startup and revalidate delivery before fallback."
+        },
+        {
+          "name": "Web Speech API and assistant-ui core 0.3.41",
+          "reference": "https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesisVoice/localService",
+          "result": "The existing chat adapter uses the default browser service and reports running before audio starts. Use localService, explicit voice selection, native start, end and cancellation for the meeting. Chromium 156 in the test environment had no local voice. Preserve accessible text."
+        },
+        {
+          "name": "OpenAI Realtime and Decisions via openai 7.77.0",
+          "reference": "https://developers.openai.com/api/docs/guides/realtime-conversations/",
+          "result": "Use native system input for a quiet opening and the existing read-only tool boundary. The browser owns join, interruption and reconnect. No synthetic user item or separate employee execution path."
+        }
+      ],
+      "ownership": "Application resolves the existing general manager identity, rechecks the meeting lease and employee grants, and owns the speech connection. Realtime owns the brief using existing MCP reads. Presentation owns the device audio clock and temporary transcript. No additional memory or work authority.",
+      "replacementImpact": "Retire the indefinite wait for Magpie startup and the crossed speaker icon. Keep the meeting route, day balance, on-device VAD, typed chats, knowledge and normal employee tool discovery. No provider migration or new hosted service.",
+      "authorization": "Owner requested investigation of inaudible production meetings and a Luna-led opening with a readiness question and leadership when the owner is quiet. Synthetic Magpie test authorized. No production rollout in this change.",
+      "evidence": [
+        {
+          "path": "docs/native-team-meeting-plan.md",
+          "observation": "Production invocation and synthetic gateway evidence, upstream contracts and remaining verification."
+        },
+        {
+          "path": "src/application/meeting.test.ts",
+          "observation": "Active manager, no forged brief, lease checks on speech failure and startup cancellation."
+        },
+        {
+          "path": "src/ai/realtime-meeting.test.ts",
+          "observation": "System-only opening and draft write prevention."
+        },
+        {
+          "path": "src/presentation/meeting-call.test.ts",
+          "observation": "Reconnection, cancellation, continuation, eligible browser voice and text fallback."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "A generated microphone, real browser audio clock and simulated providers cover greeting, silent lead, text, playback stop and expiry."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:ARCHITECTURE.md",
+          "before": "22f765a471637216e6487e69b8794bd37ac8da8fc23b58845e0dcf52e9088740",
+          "after": "fadd97f83494e89bfc2b5bffcc458be80b157128402056f061d9b0ea68f3cd00"
+        },
+        {
+          "id": "architecture-proposal:docs/native-team-meeting-plan.md",
+          "before": "dac3cd153c10e29a0819eca9eb8479e65147758ab4d79e77600b455fb30002d5",
+          "after": "8c9b2f755ef038e340d608ded22c2caef6cfd4b563c259d56109de929f2d5ff9"
+        },
+        {
+          "id": "artifact:ARCHITECTURE.md",
+          "before": "22f765a471637216e6487e69b8794bd37ac8da8fc23b58845e0dcf52e9088740",
+          "after": "fadd97f83494e89bfc2b5bffcc458be80b157128402056f061d9b0ea68f3cd00"
+        },
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "577159e4fe2666858002435a57d195cb4571810236c501c0a19aa6acf9d3a50b",
+          "after": "1af3c5838ea2c7bd0e87aa35bbc57e7ad73fea7e9bb307b3c77c2afb6b1d0a3c"
+        },
+        {
+          "id": "artifact:dev/verification/feature-map.json",
+          "before": "1da1733c912ab7968040298bf74fe648075b7ea52168e4b61f55c6df61fa7bb7",
+          "after": "22bc8e27354d80e66c6aa3119ad2480316d959ea805e86f9276b3ae053f48a2d"
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "e886eb4a1d2e14601c72f023f3dc1c1d62be400d72f9f7d554d71987756466ff",
+          "after": "256abd38900c162ddb799ab8f79465f498fa82c8cb06f9ba01f3f14d234b9e29"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "75cb513095e1b55b75418e6d56092e0c10b2c52c7c99286a9c3e19cc6255a71f",
+          "after": "4b87de9570637877d3927812459a07608d601431c80e091cc90676be84fd4a22"
+        },
+        {
+          "id": "artifact:docs/native-team-meeting-plan.md",
+          "before": "dac3cd153c10e29a0819eca9eb8479e65147758ab4d79e77600b455fb30002d5",
+          "after": "8c9b2f755ef038e340d608ded22c2caef6cfd4b563c259d56109de929f2d5ff9"
+        },
+        {
+          "id": "artifact:src/ai/realtime-meeting.test.ts",
+          "before": "47de15439066b84401f68ff531a5ad0323335964bcfcc4b8b816b111e1566525",
+          "after": "494143009cc35c3b12195f19a4893bbea00cc86477742101fc23ea8fd36dd213"
+        },
+        {
+          "id": "artifact:src/ai/realtime-meeting.ts",
+          "before": "5c939a3a41d7ea4ea11725ab95e679d9118f98dc33efad4c9b9c61978ff264d4",
+          "after": "66c5d87dfdb910849916bab233ace07347e9101ddbb98525f117b84a78924431"
+        },
+        {
+          "id": "artifact:src/application/meeting.test.ts",
+          "before": "e89b642a335e8c61f5478442f3af88a84795d1bb7dac081cc80792861f4f4abe",
+          "after": "104c053682b35891f8a69f8a7abe42e80cddc5c2d06825b633b3742bd263cf6b"
+        },
+        {
+          "id": "artifact:src/application/meeting.ts",
+          "before": "28093e42bf9382445c7011ee9e50847e9dd6b6c99df3e9f9658ffe29a7a285ba",
+          "after": "0f589544643f8f8a13ac34a9beaeb373e08287938e1d967df7c04a31803886f4"
+        },
+        {
+          "id": "artifact:src/presentation/meeting-audio.ts",
+          "before": "82bbc8c4e451d50741af9ec8e70e23fbf67e22f04b3b898da7ad2a2ad87d7c53",
+          "after": "15bab54f2fa5a5ff79b2875ffafea721291c264ae583939b2bde023262c50ae0"
+        },
+        {
+          "id": "artifact:src/presentation/meeting-call.test.ts",
+          "before": "cacf63c9134a8b87722c21407e898e8bca5cf009fa92318e0b9fb7775cfdff91",
+          "after": "d8cfd0c98758a2b66ca49e32f2d3675599fa9fe03604beddd9894d78a83b86ea"
+        },
+        {
+          "id": "artifact:src/presentation/meeting-call.ts",
+          "before": "3f3be185f4761f3e4016af1cfb2b0c83dafdfcfc0fdfb505f8af85b11eabbc06",
+          "after": "b9a0f12d58d39df52c556db86512a64f9764b43cabb7dc777f8ff06a14ed1915"
+        },
+        {
+          "id": "artifact:src/presentation/meeting.tsx",
+          "before": "8b54e82f212e80be405be2e5013d805bdb2b3f9184462def897be39d1dfea0b5",
+          "after": "fca862836088db4aed34b70c4423fccfdc60a92eb763624ff91cd131d4dab348"
+        },
+        {
+          "id": "contract:application->src/ai/realtime-meeting.ts",
+          "before": "8863a121f1a9323de5d4f617b38f88b04ab4678039ad288209df24040d0d2e6f",
+          "after": "341d9230c28766d98d59e46965248c9461f8491f6eccedfc886f0cf2adb45c89"
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/meeting-call.ts",
+          "before": "25287236ee6e4d1690b0181fc642c5254f701725e53839792c2ec8a4a2d9ae51",
+          "after": "87b6415fa86f2e3dc2a0952fc605ee7cae2f263960d6b40c82e8234e11542e66"
+        },
+        {
+          "id": "public-interface:src/ai/realtime-meeting.ts",
+          "before": "bde44ad945734e0ec9a445f2088cf231fcd7a2329e65bc6ff43ce3f76b0242b5",
+          "after": "26f58c5416b1067155fbfa36a2e7ab3a4bbc4a68f512c4e38a3e2f8e232019c8"
+        },
+        {
+          "id": "transport:src/ai/realtime-meeting.ts",
+          "before": "19c3f621919f6bf13eca081ea63ec7391fabdca762b40dd550547c7cf7101d43",
+          "after": "70b811af0531d9c3dcef4330252bd3ae517646e43fea34fc2877c75c6996d3b6"
+        },
+        {
+          "id": "transport:src/application/meeting.ts",
+          "before": "c8209be418d13bb711db30a0b1153c682ad336cb8b7fe2f98e5934e737e48179",
+          "after": "f75486addd5d142408614b072d5e7366fb1d90cd293a16c040b0ccddd3aea79c"
+        }
+      ]
     }
   ]
 }

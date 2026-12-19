@@ -1,6 +1,8 @@
 import { workspaceEndpoints } from "../application/workspace-contract";
 import type { AuthorizedFetch } from "./workspace-data";
 
+class VoiceUnavailable extends Error {}
+
 export function meetingTransport(fetchAuthorized: AuthorizedFetch, revoked: (message: string) => void, call?: () => string | undefined) {
   return async (body: { operation: string } & Record<string, unknown>, signal: AbortSignal, trace?: string) => {
     signal.throwIfAborted();
@@ -13,6 +15,8 @@ export function meetingTransport(fetchAuthorized: AuthorizedFetch, revoked: (mes
       const reason = await response.json().catch(() => null);
       revoked(reason?.error ?? "Meeting unavailable.");
     }
+    if (body.operation === "speak" && response.status === 503 &&
+      (await response.json().catch(() => null))?.code === "voice_unavailable") throw new VoiceUnavailable();
     if (!response.ok) throw new Error("Meeting service unavailable.");
     return response;
   };
@@ -50,6 +54,7 @@ function* pieces(text: string) {
 export class MeetingAudio {
   private playing = new Set<AudioBufferSourceNode>();
   private next = 0;
+  private deviceVoices = new Map<string, SpeechSynthesisVoice>();
   constructor(readonly context: AudioContext, private post: Transport) {}
 
   // Streaming PCM carries no word timestamps. Reveal each original phrase
@@ -63,7 +68,55 @@ export class MeetingAudio {
     if (next) this.timer = window.setTimeout(this.flush, Math.max(5, (next.at - this.context.currentTime) * 1000));
   };
 
-  async speak(employee: string, original: string, signal: AbortSignal, cue: (text?: string, token?: object) => void,
+  // Browser defaults may send the reply to a remote service. Only use
+  // an explicitly local voice, and never displace another reader's queue.
+  private async deviceSpeech(employee: string, text: string, signal: AbortSignal,
+    cue: (text?: string, token?: object, device?: boolean) => void, heard: (text: string, token: object) => void) {
+    try {
+      const synth = window.speechSynthesis;
+      if (!synth || synth.speaking || synth.pending || synth.paused) return false;
+      const local = synth.getVoices().filter(v => v.localService && /^en(-|$)/i.test(v.lang));
+      if (!local.length) return false;
+      const previous = this.deviceVoices.get(employee);
+      const voice = local.find(v => v === previous) ?? local[this.deviceVoices.size % local.length];
+      this.deviceVoices.set(employee, voice);
+      const line = new SpeechSynthesisUtterance(text);
+      line.voice = voice;
+      line.lang = voice.lang;
+      const token = {};
+      return await new Promise<boolean>(resolve => {
+        let started = false, settled = false;
+        const finish = (complete: boolean, cancel = false) => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timer);
+          signal.removeEventListener("abort", stop);
+          line.onstart = line.onend = line.onerror = null;
+          if (started && !signal.aborted) {
+            if (complete) heard(text, token);
+            cue();
+          }
+          resolve(complete && started);
+          if (cancel) synth.cancel();
+        };
+        const stop = () => finish(false, true);
+        // Some browsers block synthesis without ever dispatching start.
+        const timer = window.setTimeout(stop, 1500);
+        line.onstart = () => {
+          if (settled || signal.aborted) return;
+          window.clearTimeout(timer);
+          started = true;
+          cue(text, token, true);
+        };
+        line.onend = () => finish(true);
+        line.onerror = () => finish(false);
+        signal.addEventListener("abort", stop, { once: true });
+        try { synth.speak(line); } catch { finish(false); }
+      });
+    } catch { return false; }
+  }
+
+  async speak(employee: string, original: string, signal: AbortSignal, cue: (text?: string, token?: object, device?: boolean) => void,
     heard: (text: string, token: object) => void, timing?: { trace: string; mark: (phase: string) => void }) {
     // One phrase of lookahead overlaps the network with streamed playback.
     // Keep the reader ordered even when a shorter second request wins.
@@ -80,7 +133,23 @@ export class MeetingAudio {
     let pending = fetchNext();
     while (pending) {
       const { piece } = pending;
-      const response = await pending.response;
+      let response: Response;
+      try {
+        response = await pending.response;
+      } catch (error) {
+        if (!(error instanceof VoiceUnavailable)) throw error;
+        // Earlier phrases can still be on the audio clock. Don't hide them
+        // or attribute the unread remainder to the spoken conversation.
+        await this.drain(signal);
+        signal.throwIfAborted();
+        const remaining = [piece, ...phrases];
+        for (const [index, text] of remaining.entries()) {
+          const complete = await this.deviceSpeech(employee, text, signal, cue, heard);
+          signal.throwIfAborted();
+          if (!complete) return remaining.slice(index).join(" ");
+        }
+        return;
+      }
       signal.throwIfAborted();
       if (!response.body) throw new Error("Missing audio.");
       const reader = response.body.getReader();

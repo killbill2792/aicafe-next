@@ -6,7 +6,7 @@ import type { MeetingEvent } from "./workspace-contract";
 import OpenAI from "openai";
 import { z } from "zod";
 import { authorized, failure, json, noCache } from "./http";
-import { AccessError, employeeDisplay, ready, type EvidenceDelivery } from "./workforce";
+import { AccessError, employeeDisplay, generalManagerId, ready, type EvidenceDelivery } from "./workforce";
 
 // The deployment operator selects the authorized Magpie service. A Vercel
 // target label cannot establish the service subscription or permitted use.
@@ -41,10 +41,11 @@ const input = z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("leave"), call: z.uuid() }),
   z.object({ operation: z.literal("listen"), call: z.uuid(), language: z.enum(["en-US", "en-GB"]).optional() }),
   z.object({ operation: z.literal("prepare"), call: z.uuid(), employee: z.uuid() }),
+  z.object({ operation: z.literal("brief"), call: z.uuid(), employee: z.uuid() }).strict(),
   z.object({ operation: z.literal("turn"), call: z.uuid(), employee: z.uuid(), text: z.string().trim().min(1),
     draft: z.boolean(), thread: z.string().min(1).optional() }).strict(),
   z.object({ operation: z.literal("floor"), call: z.uuid(), text: z.string().trim().min(1), previous: z.string().optional(),
-    previousRequest: z.string().optional(), contributions: z.array(z.object({ speaker: z.uuid(), text: z.string() })).optional() }),
+    previousRequest: z.string().optional(), previousReply: z.string().optional(), contributions: z.array(z.object({ speaker: z.uuid(), text: z.string() })).optional() }),
   z.object({ operation: z.literal("speak"), call: z.uuid(), employee: z.uuid(), text: z.string().min(1) }),
 ]);
 
@@ -69,7 +70,8 @@ async function listen(signal: AbortSignal, language?: string, explicit = true) {
   return value;
 }
 
-async function speech(text: string, voice: string, signal: AbortSignal, deliver: EvidenceDelivery) {
+async function speech(text: string, voice: string, signal: AbortSignal, deliver: EvidenceDelivery,
+  mark: (phase: string, values?: Record<string, number>) => void) {
   const form = new FormData();
   form.set("text", text);
   form.set("language", "en-US");
@@ -78,24 +80,53 @@ async function speech(text: string, voice: string, signal: AbortSignal, deliver:
   form.set("sample_rate_hz", "22050");
   const endpoint = speechEndpoint();
   if (!endpoint) throw new AccessError(503, "Voice playback is unavailable.");
-  const upstream = await fetch(endpoint, {
-    method: "POST", signal, body: form, headers: { Authorization: "Bearer " + process.env.NVIDIA_API_KEY },
-  });
-  if (!upstream.ok || !upstream.body) throw new AccessError(503, "Voice playback is unavailable.");
-  const reader = upstream.body.getReader();
+  // A stalled gateway held every reply for 62s. Bound only startup, never
+  // the duration of a healthy stream or the employee's underlying work.
+  const startup = new AbortController();
+  const timeout = setTimeout(() => startup.abort(), 4000);
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  let first: Uint8Array | undefined;
+  try {
+    const upstream = await fetch(endpoint, {
+      method: "POST", signal: AbortSignal.any([signal, startup.signal]), body: form,
+      headers: { Authorization: "Bearer " + process.env.NVIDIA_API_KEY },
+    });
+    mark("voice.headers", { status: upstream.status });
+    if (upstream.ok && upstream.body) {
+      reader = upstream.body.getReader();
+      const chunk = await reader.read();
+      if (chunk.value?.length && !startup.signal.aborted) first = chunk.value;
+    } else void upstream.body?.cancel().catch(() => {});
+  } catch {
+    signal.throwIfAborted();
+  } finally {
+    clearTimeout(timeout);
+  }
+  signal.throwIfAborted();
+  if (!reader || !first) {
+    void reader?.cancel().catch(() => {});
+    mark(startup.signal.aborted ? "voice.timeout" : "voice.unavailable");
+    // Distinguish provider failure from lost access. Only the former may
+    // reveal already generated text in the call.
+    await deliver(() => {});
+    return json({ code: "voice_unavailable" }, 503);
+  }
+  mark("voice.first");
+  const audio = reader;
   // No database connection is held while waiting for the provider or client.
   const stream = new ReadableStream({
     async pull(controller) {
       try {
-        const chunk = await reader.read();
+        const chunk = first ? { done: false, value: first } : await audio.read();
+        first = undefined;
         if (chunk.done) return controller.close();
         await deliver(() => controller.enqueue(chunk.value));
       } catch {
         controller.error(new Error("Voice stream interrupted."));
-        await reader.cancel().catch(() => {});
+        await audio.cancel().catch(() => {});
       }
     },
-    cancel: () => reader.cancel(),
+    cancel: () => audio.cancel(),
   }, { highWaterMark: 0 });
   return new Response(stream, { headers: { ...noCache, "Content-Type": "application/octet-stream" } });
 }
@@ -140,13 +171,16 @@ export async function meetingRequest(request: Request) {
       const value = await listen(signal, data.language);
       const [participants] = await Promise.all([roster(), check()]);
       if (!participants.length) throw new AccessError(409, "No active participants.");
-      return json({ value, participants });
+      const manager = generalManagerId(owner);
+      const lead = participants.find(p => p.id === manager)?.id;
+      return json({ value, participants, lead });
     }
     if (data.operation === "floor") {
       const previous = team.find(person => person.id === data.previous);
       // Decisions reads choice values as part of the prompt. Bind readable,
       // unique labels to this snapshot before rechecking access by stable ID.
       const labels = new Set(["hold", "quiet", "clarify", "none", "continue"]);
+      const lead = generalManagerId(owner);
       const speakers = team.map((person, i) => {
         // Use the spoken name directly unless it collides with a control
         // or another name. Never assume names or roles are unique.
@@ -154,17 +188,21 @@ export async function meetingRequest(request: Request) {
         if (team.some(p => p.id !== person.id && p.name === value)) value += " (" + (i + 1) + ")";
         while (labels.has(value)) value += " (" + (i + 1) + ")";
         labels.add(value);
-        return { id: person.id, value, description: person.role };
+        const description = person.id === lead
+          ? person.role + ". Meeting lead for greetings to the room or an invitation to start the brief."
+          : person.role;
+        return { id: person.id, value, description };
       });
       const contributions = new Map(data.contributions?.map(c => [c.speaker, c.text]));
       const recent = speakers.filter(s => contributions.has(s.id));
       // A prior name in the input can compete with a new direct address.
       // Offer the previous exchange as a distinct choice. Only the current
       // utterance is input, and only heard replies are eligible for quotes.
-      const continuation = previous && contributions.has(previous.id) ? [{
+      const reply = data.previousReply ?? (previous && contributions.get(previous.id));
+      const continuation = previous && reply ? [{
         value: "continue", description: "A follow-up to the previous exchange." +
           (data.previousRequest ? " Earlier owner request: " + data.previousRequest : "") +
-          " Reply: " + previous.name + ": " + contributions.get(previous.id),
+          " Reply: " + previous.name + ": " + reply,
       }] : [];
       const reference = recent.length > 0 ? [{
         type: "choice" as const,
@@ -207,11 +245,14 @@ export async function meetingRequest(request: Request) {
       return json({ floor: person.id, participants: current, ...(reference.length && { reference: referenceId }) });
     }
     if (!team.some(p => p.id === data.employee)) throw new AccessError(403, "That employee is unavailable.");
-    if (data.operation === "turn") {
+    if (data.operation === "turn" || data.operation === "brief") {
+      const brief = data.operation === "brief";
+      if (brief && data.employee !== generalManagerId(owner)) throw new AccessError(403, "Meeting lead unavailable.");
+      const text = brief ? "" : data.text;
       const cancel = new AbortController();
       const live = AbortSignal.any([signal, cancel.signal]);
       let socket: ReturnType<typeof openMeetingSocket> | undefined;
-      const employee = await workforce.meetingEmployee(owner, data.employee, data.call, data.text, live, data.thread, () => {
+      const employee = await workforce.meetingEmployee(owner, data.employee, data.call, text, live, brief ? undefined : data.thread, () => {
         mark("grant");
         socket = openMeetingSocket(live, mark);
       }).catch(error => {
@@ -232,16 +273,18 @@ export async function meetingRequest(request: Request) {
               mark("catalog");
               // Use chat's quote boundary. The current request must be its
               // own native item, even when an old answer has the same topic.
-              const current = readQuote(data.text);
-              const prior = current.quote && current.text && data.text.slice(0, -current.text.length).trimEnd();
+              const current = readQuote(text);
+              const prior = current.quote && current.text && text.slice(0, -current.text.length).trimEnd();
               return realtimeMeeting({ history: prior ? [...history, { role: "user", text: prior }] : history,
-                instructions, catalog, invoke, remember: employee.remember, managed: workforce.agents.conversationFunctions(),
+                instructions, invoke, brief,
+                catalog: brief ? catalog.filter(tool => tool.annotations?.readOnlyHint === true) : catalog,
+                remember: brief ? undefined : employee.remember, managed: brief ? [] : workforce.agents.conversationFunctions(),
                 question: spokenQuestion, release: async send => {
                   const start = performance.now();
                   await deliver(send);
                   mark("grant.check", { durationMs: Math.round(performance.now() - start) });
                 },
-                output: part => emit({ type: "speech", ...part }), text: current.text || data.text, draft: data.draft }, live, socket);
+                output: part => emit({ type: "speech", ...part }), text: current.text || text, draft: brief || data.draft }, live, socket);
             });
             await deliver(() => emit({ type }));
             mark(type);
@@ -271,7 +314,7 @@ export async function meetingRequest(request: Request) {
       return speech(data.text, voices[index % voices.length], signal, async send => {
         await check();
         return deliver(send);
-      });
+      }, mark);
     });
   } catch (error) {
     return failure(error);

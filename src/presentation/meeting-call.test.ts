@@ -565,3 +565,124 @@ it("does not turn a colleague name into a quote when the source decision is empt
     expect(state.post.mock.calls[0][0].text).toBe(request);
   } finally { vi.unstubAllGlobals(); }
 });
+
+it("shows only an authorized voice failure as text and never marks it as played", async () => {
+  const { MeetingAudio, meetingTransport } = await import("./meeting-audio");
+  const revoked = vi.fn();
+  const fetch = vi.fn(async () => Response.json({ code: "voice_unavailable" }, { status: 503 }));
+  const audio = new MeetingAudio({} as AudioContext, meetingTransport(fetch, revoked));
+  const cue = vi.fn(), heard = vi.fn();
+  const read = () => audio.speak("lead", "The total is $73. Next day, $126.", new AbortController().signal, cue, heard);
+  expect(await read()).toBe("The total is $73. Next day, $126.");
+  expect(fetch).toHaveBeenCalledOnce();
+  fetch.mockResolvedValueOnce(Response.json({ error: "No access." }, { status: 403 }));
+  await expect(read()).rejects.toThrow();
+  expect(revoked).toHaveBeenCalledOnce();
+  fetch.mockResolvedValueOnce(Response.json({}, { status: 503 }));
+  await expect(read()).rejects.toThrow();
+  expect(heard).not.toHaveBeenCalled();
+  expect(cue).not.toHaveBeenCalled();
+});
+
+it.each(["interrupted", "reconnected", "quiet", "answer", "ended"])("opens once with the verified lead and yields on %s", async scenario => {
+  vi.useFakeTimers();
+  class Socket {
+    static OPEN = 1;
+    readyState = 1;
+    onopen?: () => void;
+    onclose?: () => void;
+    close = vi.fn();
+  }
+  vi.stubGlobal("WebSocket", Socket);
+  const { state, start, update } = fixture();
+  const speak = vi.fn(async (_id, text, _signal, cue, finish) => {
+    const token = {};
+    cue(text, token);
+    finish(text, token);
+  });
+  const post = vi.fn(async body => {
+    if (body.operation === "listen") return Response.json({ participants: team, lead: "b" });
+    if (body.operation === "brief") return new Response('data: {"type":"speech","id":"m","text":"One priority.","complete":true}\n\ndata: {"type":"done"}\n\n');
+    return new Response('data: {"type":"done"}\n\n');
+  });
+  const call = Object.assign(state, { post, audio: { speak, stop: vi.fn(), drain: async () => {}, close: vi.fn() } }) as unknown as {
+    connect(reconnect: boolean): Promise<void>; socket: Socket; close(): void; heard: unknown[];
+  };
+  try {
+    await call.connect(true);
+    call.socket.onopen!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(speak.mock.calls[0][0]).toBe("b");
+    expect(speak.mock.calls[0][1]).toMatch(/ready for a quick brief/i);
+    expect(call.heard).toEqual([]);
+    if (scenario === "interrupted") state.interrupt();
+    if (scenario === "ended") call.close();
+    if (scenario === "reconnected") {
+      call.socket.onclose!();
+      await vi.advanceTimersByTimeAsync(0);
+      call.socket.onopen!();
+    }
+    if (scenario === "answer") {
+      Object.assign(state, { select: async () => ({ participants: team, floor: "b" }) });
+      state.interrupt();
+      await state.respond("Yes");
+      const turn = post.mock.calls.find(([b]) => b.operation === "turn")![0];
+      expect(turn.text).toMatch(/ready for a quick brief.*\n\nYes$/);
+    }
+    await vi.advanceTimersByTimeAsync(30000);
+    const quiet = scenario === "quiet";
+    expect(post.mock.calls.filter(([b]) => b.operation === "brief")).toHaveLength(quiet ? 1 : 0);
+    expect(speak).toHaveBeenCalledTimes(quiet ? 2 : 1);
+    expect(start).not.toHaveBeenCalled();
+    expect(update.mock.calls.some(([s]) => s.captions?.some((c: {self: boolean}) => c.self))).toBe(scenario === "answer");
+  } finally { vi.unstubAllGlobals(); vi.useRealTimers(); }
+});
+
+it.each(["end", "abort", "blocked", "remote"])("uses only an on-device voice during an authorized outage and respects %s", async outcome => {
+  const { MeetingAudio, meetingTransport } = await import("./meeting-audio");
+  const voice = { name: "Device", lang: "en-US", localService: true };
+  const synth = { speak: vi.fn(), cancel: vi.fn(), getVoices: () => [
+    { name: "Network", lang: "en-US", localService: false }, ...(outcome === "remote" ? [] : [voice]),
+  ] };
+  vi.useFakeTimers();
+  vi.stubGlobal("window", { speechSynthesis: synth, setTimeout, clearTimeout });
+  vi.stubGlobal("SpeechSynthesisUtterance", class { constructor(public text: string) {} });
+  try {
+    const fallback = vi.fn(async () => Response.json({ code: "voice_unavailable" }, { status: 503 }));
+    const audio = new MeetingAudio({} as AudioContext, meetingTransport(fallback, vi.fn()));
+    const controller = new AbortController();
+    const cue = vi.fn(), heard = vi.fn();
+    const result = audio.speak("lead", "Welcome.", controller.signal, cue, heard);
+    await vi.advanceTimersByTimeAsync(0);
+    if (outcome === "remote") {
+      expect(await result).toBe("Welcome.");
+      expect(synth.speak).not.toHaveBeenCalled();
+      return;
+    }
+    expect(synth.speak).toHaveBeenCalledOnce();
+    const u = synth.speak.mock.calls[0][0];
+    expect(u.voice).toBe(voice);
+    expect(cue).not.toHaveBeenCalled();
+    if (outcome === "blocked") {
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(await result).toBe("Welcome.");
+      expect(synth.cancel).toHaveBeenCalledOnce();
+      return;
+    }
+    u.onstart();
+    expect(cue.mock.calls[0][0]).toBe("Welcome.");
+    expect(heard).not.toHaveBeenCalled();
+    const late = u.onend;
+    if (outcome === "abort") {
+      controller.abort();
+      late();
+      await expect(result).rejects.toThrow();
+      expect(synth.cancel).toHaveBeenCalledOnce();
+      expect(heard).not.toHaveBeenCalled();
+    } else {
+      u.onend();
+      expect(await result).toBeUndefined();
+      expect(heard).toHaveBeenCalledExactlyOnceWith("Welcome.", cue.mock.calls[0][1]);
+    }
+  } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
+});

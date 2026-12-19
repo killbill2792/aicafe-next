@@ -2935,7 +2935,7 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
   let team, socket, frames = 0, created = 0, steered = 0, target = 0;
   const spoken = [], submissions = [];
   const clocks = [], closed = [];
-  let shortCall = false;
+  let shortCall = false, opening = false, briefs = 0;
   await page.route("**/api/workforce", async route => {
     const response = await route.fetch();
     team = (await response.json()).employees.filter(e => e.state === "active");
@@ -2953,7 +2953,25 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
       return route.fulfill({ response, json: time });
     }
     expect(input.call).toBe(clocks.filter(c => c.operation === "join").at(-1).call);
-    if (input.operation === "listen") return route.fulfill({ json: { value: "test", participants: team } });
+    if (input.operation === "listen") return route.fulfill({ json: {
+      value: "test", participants: team, lead: opening ? team[0].id : undefined,
+    } });
+    if (input.operation === "brief") {
+      briefs++;
+      expect(input).toEqual({ operation: "brief", employee: team[0].id, call: input.call });
+      return route.fulfill({ contentType: "text/event-stream", body: [
+        { type: "speech", id: "lead", text: "Our next delivery is due at noon.", complete: true },
+        { type: "done" },
+      ].map(e => "data: " + JSON.stringify(e) + "\n\n").join("") });
+    }
+    if (opening && input.operation === "speak") {
+      expect(input.employee).toBe(team[0].id);
+      if (shortCall || input.text.includes("delivery")) return route.fulfill({ status: 503, json: { code: "voice_unavailable" } });
+      // A real waveform through the browser audio clock. The microphone is isolated.
+      const pcm = Buffer.alloc(44100 * 2);
+      for (let i = 0; i < pcm.length / 2; i++) pcm.writeInt16LE(Math.round(5000 * Math.sin(2 * Math.PI * i * 440 / 22050)), 2 * i);
+      return route.fulfill({ body: pcm, contentType: "application/octet-stream" });
+    }
     if (input.operation === "turn") {
       const events = input.text === "Any spare boards?" ? [
         { type: "speech", id: "meeting", text: "In the copper cabinet.", complete: true },
@@ -3245,16 +3263,53 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
   await confirm.getByRole("button", { name: "End meeting" }).click();
   await expect.poll(() => clocks.filter(c => c.operation === "leave").length).toBe(3);
   expect(spoken).toHaveLength(afterMini);
+  opening = true;
+  await page.evaluate(() => {
+    // Deterministic device inventory for the two outage cases. No remote default.
+    window.localVoices = [];
+    window.deviceStops = 0;
+    Object.defineProperty(window, "SpeechSynthesisUtterance", { value: class {} });
+    Object.defineProperty(window, "speechSynthesis", { value: {
+      getVoices: () => window.localVoices,
+      speak: line => line.onstart(), cancel: () => window.deviceStops++,
+    } });
+  });
+  await page.getByRole("button", { name: "Team meeting" }).click();
+  await dialog.getByText("Join call").click();
+  await expect(captions).toContainText("ready for a quick brief");
+  await expect(current).toContainText(team[0].name);
+  const stopPlayback = dialog.getByRole("button", { name: "Stop playback" });
+  await expect(stopPlayback).toBeEnabled();
+  await capture(page, "team-welcome", testInfo);
+  await expect(stopPlayback).toBeDisabled();
+  await dialog.getByRole("button", { name: "Live captions" }).click();
+  await expect(captions).toContainText("delivery is due at noon", { timeout: 12000 });
+  await expect(captions).toContainText("Voice unavailable");
+  await expect(current).toHaveCount(0);
+  await expect(dialog.getByText("Skip next quote")).toHaveCount(0);
+  await capture(page, "team-voice-unavailable", testInfo);
+  await dialog.getByRole("button", { name: "Transcript" }).click();
+  await expect(dialog.getByRole("log")).toContainText("Text only");
+  await expect(dialog.getByRole("log")).not.toContainText("You");
+  await end.click();
+  await confirm.getByRole("button", { name: "End meeting" }).click();
+  await expect.poll(() => clocks.filter(c => c.operation === "leave").length).toBe(4);
+  expect(briefs).toBe(1);
   shortCall = true;
+  await page.evaluate(() => window.localVoices.push({ lang: "en-US", localService: true }));
   await page.getByRole("button", { name: "Team meeting" }).click();
   await dialog.getByText("Join call").click();
   await expect(dialog.getByText("Mute", { exact: true })).toBeEnabled();
+  await expect(captions).toContainText("Device voice");
+  await expect(stopPlayback).toBeEnabled();
   await end.click();
   await expect(confirm).toBeVisible();
   await expect(confirm).toHaveCount(0);
+  expect(await page.evaluate(() => window.deviceStops)).toBe(1);
   await expect(dialog).toContainText("Today’s meeting time is used up.");
   expect(await page.evaluate(() => window.meetingTrack.readyState)).toBe("ended");
-  await expect.poll(() => clocks.filter(c => c.operation === "leave").length).toBe(4);
+  await expect.poll(() => clocks.filter(c => c.operation === "leave").length).toBe(5);
+  expect(briefs).toBe(1);
   expect(steered).toBe(3);
   expect(created).toBe(team.length + 1);
   expect(commits).toBe(turns);

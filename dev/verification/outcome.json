@@ -1,18 +1,18 @@
 {
-  "goal": "Enable the owner to open a natural 30-minute team meeting with the existing AI employees: talk, interrupt, discuss business, collaborate, take notes, decide and act. Work continues after the meeting.",
-  "base": "2f90d3735e91731bb85802b41d691757f80dec5e",
-  "prior": "facd0de61091683eb567158f86221b0e15fa8ca0",
-  "reason": "Keep the existing employee grant, tools, knowledge and durable execution while allowing Mini to answer the owner directly in a meeting.",
-  "failure": "Live Managed Agents rejected Mini. Repeated full provider catalogs exhausted the token rate limit. Cancelling a prediction also reopened an already prepared chat stream.",
+  "goal": "please investigate and also no one greets when i enter meeting, they are all silent until i talk, luna should lead the meeting or atleast greething exchange and ask owner if they are ready for brief and luna should lead if owner isnt taking initiative",
+  "base": "743dfab7fd1c023e6d0b4144e065568f328eb5b1",
+  "prior": "4b2824118d7b272fd2e8e6c5679b2463acf6d12b",
+  "reason": "PR 121 aligned captions to actual PCM playback and waited for an owner utterance so no unconfirmed words could initiate work.",
+  "failure": "No one opened the call. Four production synthesis requests timed out after 62 seconds each, leaving completed employee text invisible.",
   "preserve": "Preserve membership, daily call accounting, conversation receipts, revision checks, ordinary chat and independent work. Only confirmed owner words can authorize a submission.",
-  "retirement": "Remove unconditional managed execution for spoken questions. Retain managed chat for edits to existing private notes, approvals and ongoing work. Use the discovered provider schema on demand.",
-  "measure": "Check draft safety, number of writes, first and final Mini text, correct sales amount, shared recall, private note readback and recall in fresh chat, active speaker, cancellation and one subscription on a revised final.",
+  "retirement": "Replace the indefinite voice startup wait and misleading crossed speaker. Use the existing meeting grant, read-only Mini tools and playback queue for a single manager opening.",
+  "measure": "Inspect voice status and first sample timing. Verify an interruptible invitation, one quiet opening, a short answer, safe text delivery and no work attributed to silence.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "A pause can split a request without sending a name alone or attaching an abandoned question to another employee.",
-      "negative": "src/presentation/meeting-call.test.ts::expires a hold and never relays it to the next employee, even before expiry",
-      "positive": "src/presentation/meeting-call.test.ts::retains an isolated roster name through the next pause and sends exactly one complete question"
+      "expected": "The active general manager can offer a brief once. Neither silence nor reconnect submits owner work.",
+      "negative": "src/ai/realtime-meeting.test.ts::starts the opening from system context alone and cannot turn silence into a write",
+      "positive": "src/application/meeting.test.ts::lets only the active manager lead a read-only opening with no fabricated owner input"
     },
     "conversation": {
       "expected": "Chat may deliver the snapshot after sending. Preserve the current owner echo so only the corresponding employee response plays.",
@@ -25,9 +25,9 @@
       "positive": "src/application/conversations.test.ts::claims an owner question's reminder once for the account on the same per-tool-call route"
     },
     "recovery": {
-      "expected": "Idle observation ends explicitly. A missing saved item during active recovery retains its compatible preview.",
-      "negative": "src/application/conversations.test.ts::closes a quiet native event stream before the Vercel invocation deadline",
-      "positive": "src/presentation/managed-conversation-adapter.test.ts::keeps an unpublished live item visible across recovery without inventing missing deltas"
+      "expected": "Audio that arrives plays in order. An unavailable voice keeps authorized text visible without creating a spoken handoff.",
+      "negative": "src/presentation/meeting-call.test.ts::shows only an authorized voice failure as text and never marks it as played",
+      "positive": "src/presentation/meeting-call.test.ts::overlaps synthesis with the current stream while keeping audio, captions and completions in order"
     },
     "coworker": {
       "expected": "Only native coworker receipts can identify a colleague. Context uses speech that played while that colleague was present.",
@@ -45,9 +45,9 @@
       "positive": "src/presentation/workspace-data.test.ts::keeps the last confirmed history and routines, and says when they couldn't be read"
     },
     "meetings": {
-      "expected": "Mini can save a verified private note in the same employee memory used by typed chat. Drafts cannot save facts, and an exact prediction never repeats the question in managed chat.",
-      "negative": "src/ai/realtime-meeting.test.ts::starts a granted read during dictation and withholds all effects in a mixed batch",
-      "positive": "src/presentation/meeting-call.test.ts::uses one exact pause prediction and never submits a Mini answer to managed chat",
+      "expected": "The owner can answer Luna directly. Only an authorized voice outage exposes text, with normal clock and access checks.",
+      "negative": "src/application/meeting.test.ts::only offers readable text for a voice failure after rechecking delivery",
+      "positive": "src/application/meeting.test.ts::offers a short answer to Luna as a continuation without making the invitation a team quote",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares the café day across calls, rejects concurrent and stale callers, and bounds abandoned time",
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door"

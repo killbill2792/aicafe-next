@@ -21,6 +21,7 @@ type Turn = {
   history: { role: "assistant" | "user"; text: string }[];
   text: string;
   draft: boolean;
+  brief?: boolean;
   catalog: Catalog;
   remember?: (content: string) => Promise<{ id: string; revision: number }>;
   managed?: { name: string; description?: string | null; parameters: unknown }[];
@@ -76,13 +77,14 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal, socket = 
   const load = "load_toast_operations";
   // Advertise each operation once. A loaded schema replaces its discovery
   // entry for subsequent responses on this socket, including retries.
-  const availableTools = () => deferred.size ? [...tools, handoff, {
+  const transfer = turn.brief ? [] : [handoff];
+  const availableTools = () => deferred.size ? [...tools, ...transfer, {
     type: "function" as const, name: load,
     description: "Load the Toast tools you need by name. This returns definitions only.\n" +
       [...deferred.values()].map(t => t.name + " — " + t.deferred).join("\n"),
     parameters: { type: "object", properties: { names: { type: "array", items: { type: "string", enum: [...deferred.keys()] } } },
       required: ["names"], additionalProperties: false },
-  }] : [...tools, handoff];
+  }] : [...tools, ...transfer];
   for (const t of turn.managed ?? []) tools.push({
     type: "function", name: t.name, parameters: t.parameters,
     description: "Transfers this request to your managed conversation. " + (t.description ?? ""),
@@ -113,7 +115,7 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal, socket = 
             turn.instructions,
             "You are speaking live to the owner in a team meeting. Lines beginning with > are earlier conversation for context only. Follow the current unquoted request. Resolve follow-ups against the conversation, including corrections, quantities, dates and who said what. Never repeat an earlier action just because it is quoted.",
             "Keep continuity with your chats. Remember useful new facts and lasting preferences the owner tells you, even without an explicit request to remember. Respect requests for privacy or no retention. Quoted or inferred details are not new owner statements.",
-            turn.remember ? "Use remember_privately for a new private fact or preference. For a correction, replacement or deletion of an existing private note, use_managed_tools transfers the exact request to your chat. Keep personal preferences private and team records in shared café knowledge." : "Private memory requires your managed conversation.",
+            turn.brief ? "This opening is read-only. Silence provides no consent or owner facts." : turn.remember ? "Use remember_privately for a new private fact or preference. For a correction, replacement or deletion of an existing private note, use_managed_tools transfers the exact request to your chat. Keep personal preferences private and team records in shared café knowledge." : "Private memory requires your managed conversation.",
             "Only confirm saving after a successful tool receipt. Spoken answers do not settle approvals. Use short, natural speech. For slow work, share meaningful progress when it changes. Avoid filler, repeated updates and recaps.",
             "Distinguish missing records from a verified zero. Use the owner's previous answers instead of repeating a question. If there is nothing more to discuss, say so briefly and stop.",
           ].join("\n\n"),
@@ -138,12 +140,18 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal, socket = 
               "- Resolve a follow-up from the most recent relevant owner request, even if its lookup failed. Keep the subject and apply changes such as relative dates or quantities before looking it up. Answer the changed request on its own unless asked for a comparison.",
               "- If you still need something only the owner can supply, ask one short question and wait. When the owner provides it, answer directly. Include when a changing fact was observed.",
               "- Keep the spoken answer to one breath, usually under fifteen words, unless asked for detail. Be thorough in the work behind it.",
-              "- For several ideas, give each a short phrase. Skip greetings, recaps, caveats unrelated to the answer and unsolicited advice.",
+              "- For several ideas, give each a short phrase. Return a greeting naturally. If the owner accepts your invitation to a brief, lead with verified priorities. Skip recaps, unrelated caveats and unsolicited advice.",
               "- Answer simple questions directly. Before a slow lookup, say what you’re checking in a few words. Keep working until you have the result or a concrete blocker. Tool discovery alone supplies no records.",
               "- A lookup is not a new owner fact. Private notes are for lasting facts and preferences the owner tells you. Keep provider records, calculations and inferred preferences out of private notes.",
             ].join("\n"),
           }] } });
-          rt.send({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: turn.text }] } });
+          if (turn.brief) {
+            rt.send({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text",
+              text: "You already welcomed the owner and offered a brief. They have not spoken. Lead with the most useful verified priority for today and invite their input. If nothing is verified, offer a starting point without inventing an update. Then yield the floor.",
+            }] } });
+          } else {
+            rt.send({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: turn.text }] } });
+          }
           rt.send({ type: "response.create" });
         });
       } else if (!started) {
@@ -259,7 +267,7 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal, socket = 
         });
         // An earlier read cannot establish whether a later write is optional.
         // Stop before any effect or reply and submit the confirmed owner words.
-        if (turn.draft && batch.some(c => !c.read)) return "confirm" as const;
+        if ((turn.draft || turn.brief) && batch.some(c => !c.read)) return "confirm" as const;
         if (!ask && batch.every(c => c.read) && messages.length) {
           // A long update can keep the floor after the lookup has finished.
           // Use only its first complete sentence. Answers are never shortened.
