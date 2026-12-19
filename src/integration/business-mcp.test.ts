@@ -149,13 +149,21 @@ describe("business MCP over the official HTTP transport", () => {
       expect(listed.map(tool => tool.name)).not.toEqual(expect.arrayContaining(["preview_widget"]));
       const saved: AgentSessionItem[] = [];
       let historyReads=0;
+      const remember = vi.fn(async () => { throw new ToolFailure("Missing source receipt"); });
+      const knowledge = {remember, revise:vi.fn(), discover:vi.fn()};
       const scoped = new Client({name:"scoped-native-presentation",version:"1.0.0"});
       await scoped.connect(new StreamableHTTPClientTransport(new URL("https://fixture.test/mcp"), {fetch: async (url, options)=>{
         const request=new Request(url,options);
-        return request.method==="POST"?serveBusinessMcp(request,{...tools,presentationHistory:async()=> {historyReads++; return (async function*(){yield* saved;})();}}):new Response(null,{status:405});
+        return request.method==="POST"?serveBusinessMcp(request,{...tools,knowledge,presentationHistory:async()=> {historyReads++; return (async function*(){yield* saved;})();}}):new Response(null,{status:405});
       }}));
       try {
-        expect((await scoped.listTools()).tools.map(t=>t.name)).toContain("edit_widget");
+        const scopedTools = (await scoped.listTools()).tools;
+        expect(scopedTools.map(t=>t.name)).toContain("edit_widget");
+        const structured = scopedTools.find(t=>t.name==="render_spec")!;
+        expect(structured.annotations?.readOnlyHint).toBe(false);
+        expect(structured.inputSchema.properties?.cafeMeasurements).toMatchObject({
+          type:"array", items:{properties:{amount:{type:"number"},pages:{type:"array"}}}
+        });
         // Discovery and the native read-only guidance/chart tools must not
         // load the provider transcript. Only stateful native executors need it.
         expect(historyReads).toBe(0);
@@ -169,9 +177,14 @@ describe("business MCP over the official HTTP transport", () => {
         };
         expect(await call("show_widget",widget)).toMatchObject({content:[{type:"text",text:expect.stringContaining('"version":1')}]});
         expect(await call("edit_widget",{title:widget.title,edits:[{old_string:"Native widget",new_string:"Updated widget"}]})).toMatchObject({content:[{type:"text",text:expect.stringContaining('"version":2')}]});
-        expect(await call("render_spec",spec)).toMatchObject({content:[{type:"text",text:expect.stringContaining('"version":1')}]});
+        const reading = {subject:"Stock",effectiveFrom:"2026-01-01",metric:"inventory",amount:9,unit:"L",
+          grain:"site",period:"today",method:"physical count",coverage:"complete"};
+        expect(await call("render_spec",{...spec,cafeMeasurements:[reading]})).toMatchObject({
+          content:[{type:"text",text:expect.stringContaining('"saved":false')}]});
+        expect(remember).toHaveBeenCalledTimes(1);
         expect(await call("render_spec",{title:spec.title,patches:JSON.stringify({op:"replace",path:"/elements/fact/props/value",value:"12 L"})})).toMatchObject({content:[{type:"text",text:expect.stringContaining('"version":2')}]});
         expect(historyReads).toBe(4);
+        expect(remember).toHaveBeenCalledTimes(1); // replay is pure
       } finally {await scoped.close();}
       profileFailure = undefined;
       revokeAfterProfile = true;

@@ -4232,8 +4232,19 @@ export class Workforce {
           if (!await read()) return [];
           return {version:ref, checks};
         },
-        remember: async (id, input, collect) => {
+        remember: async (requestedId, input, collect) => {
+          // A structured result needs no caller-generated UUID. Identity excludes
+          // the answer so a conflicting retry cannot create a second revision 1.
           const value = await this.publication(admitted,input,collect);
+          let id = requestedId;
+          if (id === undefined) {
+            const m = value.evidence?.measurement;
+            if (!m) throw new ToolFailure("Missing contribution ID.");
+            const sources = value.evidence?.windows?.map(w => JSON.stringify([w.operation, w.account, w.restaurantId]));
+            id = uuidv5(JSON.stringify(["cafe-measurement-v1", admitted.business_id,
+              input.subject, input.role, input.effectiveFrom, m.metric, m.unit, m.grain, m.period, m.variant,
+              [...new Set(sources)].sort()]), admitted.id);
+          }
           return withCurrent(async (employee, connection) => {
             await this.validateBasis(employee,id,value,connection);
             if (collect) {

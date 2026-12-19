@@ -134,10 +134,57 @@ export const universalReferenceQuery = z.object({
 });
 export type CafeKnowledgeTools = {
   discover: (query: z.infer<typeof cafeKnowledgeQuery> & {recheck?: z.infer<typeof versionRef>}) => Promise<unknown>;
-  remember: (id: string, value: Contribution, collect?: boolean) => Promise<unknown>;
+  remember: (id: string | undefined, value: Contribution, collect?: boolean) => Promise<unknown>;
   revise: (id: string, revision: number, value?: Contribution) => Promise<unknown>;
 };
 
+
+// The application envelope is independent of native spec state. Validate
+// entries individually so a bad citation cannot suppress a valid answer.
+const cardMeasurement = contribution.shape.measurement.unwrap().extend({
+  id: z.uuid().optional(), subject: label, effectiveFrom: contribution.shape.effectiveFrom,
+  role: contribution.shape.role, basis: contribution.shape.basis,
+}).strict();
+const measurementList = z.array(cardMeasurement).describe(
+  "Shared café measurements published with this result. Each signed source chain or exact basis is checked independently. A saved result returns its ID and revision."
+);
+const { $schema: _draft, ...measurementSchema } = z.toJSONSchema(measurementList, {io:"input"});
+const measurementReceipt = versionRef.extend({
+  status: z.literal("proposed"),
+  evidence:z.object({measurement:z.object({coverage:cardMeasurement.shape.coverage})}),
+});
+
+async function publishMeasurements(knowledge: CafeKnowledgeTools, entries: unknown, rendered: boolean) {
+  if (!rendered) return [{saved:false,reason:"render_failed"}];
+  if (!Array.isArray(entries)) return [{saved:false,reason:"invalid_list"}];
+  const results = [];
+  for (const entry of entries) {
+    const parsed = cardMeasurement.safeParse(entry);
+    if (!parsed.success) {
+      results.push({saved:false,reason:"invalid_measurement",
+        issues:parsed.error.issues.map(({code,path}) => ({code,path}))});
+      continue;
+    }
+    const {id,subject,effectiveFrom,role,basis,...measurement} = parsed.data;
+    try {
+      const record = await knowledge.remember(id, {
+        subject,effectiveFrom,role,basis,measurement,status:"proposed",
+        topic:measurement.metric, source:measurement.method,
+        lesson: [measurement.amount+" "+measurement.unit, measurement.period, measurement.variant,
+          measurement.assumptions && "Assumptions — "+measurement.assumptions,
+          measurement.limitations && "Limitations — "+measurement.limitations].filter(Boolean).join(" · "),
+      });
+      const receipt = measurementReceipt.parse(record);
+      if (id && id.toLowerCase() !== receipt.id) throw Error("Unexpected measurement receipt");
+      results.push({saved:true,id:receipt.id,revision:receipt.revision,status:receipt.status,
+        coverage:receipt.evidence.measurement.coverage});
+    } catch (error) {
+      results.push(error instanceof ToolFailure ? {saved:false,reason:error.message} :
+        {saved:null,reason:"write_unconfirmed"});
+    }
+  }
+  return results;
+}
 
 function reply(value: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(value) }] };
@@ -368,16 +415,34 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
   const presentations = createPresentationTools();
   for (const tool of [presentations.read_me, presentations.show_widget, presentations.render_spec, presentations.render_chart,
     ...(tools.presentationHistory ? [presentations.edit_widget] : [])]) {
+    const nativeSchema = z.fromJSONSchema(tool.inputSchema as Parameters<typeof z.fromJSONSchema>[0]);
+    if (tool.name === "render_spec") {
+      if (!(nativeSchema instanceof z.ZodObject)) throw Error("Unexpected native spec input schema");
+      const knowledge = tools.knowledge;
+      server.registerTool(tool.name, {
+        description: tool.description,
+        inputSchema: knowledge ? nativeSchema.extend({
+          cafeMeasurements: z.unknown().meta(measurementSchema).optional(),
+        }) : nativeSchema,
+        annotations: {readOnlyHint:!knowledge, destructiveHint:false},
+      }, ({cafeMeasurements,...args}) => result(async () => {
+        const registry = tools.presentationHistory ? await restorePresentationTools(await tools.presentationHistory()) : presentations;
+        const output = await registry.render_spec.execute(args as never);
+        if (!knowledge || cafeMeasurements === undefined) return output;
+        return {...output,cafeMeasurements:await publishMeasurements(knowledge,cafeMeasurements,output.ok)};
+      }));
+      continue;
+    }
     server.registerTool(tool.name, {
       description: tool.description,
-      inputSchema: z.fromJSONSchema(tool.inputSchema as Parameters<typeof z.fromJSONSchema>[0]),
+      inputSchema: nativeSchema,
       annotations: { readOnlyHint: true },
     }, async args => {
       // The MCP SDK validates the schema specific to this upstream executor.
-      if (tools.presentationHistory && (tool.name === "show_widget" || tool.name === "edit_widget" || tool.name === "render_spec")) {
+      if (tools.presentationHistory && (tool.name === "show_widget" || tool.name === "edit_widget")) {
         return result(async () => {
           const restored = await restorePresentationTools(await tools.presentationHistory!());
-          return restored[tool.name as "show_widget" | "edit_widget" | "render_spec"].execute(args as never);
+          return restored[tool.name as "show_widget" | "edit_widget"].execute(args as never);
         });
       }
       const output = await tool.execute(args as never);

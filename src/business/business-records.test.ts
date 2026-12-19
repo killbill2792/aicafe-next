@@ -979,15 +979,16 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       fetch: async () => { nativeRequests++; throw Error("Knowledge discovery must not execute a colleague"); } });
     let reads = 0, account = "verified-v1", lateVoid = false;
     const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, secret, async () => ({
-      locations: async () => [], sourceAccess: async () => account,
+      locations: async () => ({locations:[]}), sourceAccess: async () => account,
       read: async (operation,input,onAccess) => {
         reads++;
         onAccess?.(account);
-        const first = String(input.query?.page) === "1";
+        const saleDay = input.query?.businessDate === "20261216";
+        const first = saleDay && String(input.query?.page) === "1";
         return {source:"Live Toast API",operation,restaurantId:input.restaurantId,status:200,
           paginationMode:"fixed-page-link",retrievedAt:new Date().toISOString(),
           nextPageToken:null,nextPageQuery:first?{businessDate:"20261216",page:"02"}:null,hasMore:first,
-          payload:first ? [{quantity:889,variant:"full",private:"payload-only"}] :
+          payload:!saleDay ? [] : first ? [{quantity:889,variant:"full",private:"payload-only"}] :
             [{quantity:2,variant:"splash"},{quantity:1,variant:"uncertain",voided:lateVoid}]};
       },
     }));
@@ -1031,6 +1032,66 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
             pages:pages.map(p=>p.pageReceipt)}};
       };
       const observation = await calculate();
+      // The employee program submits its typed result with the card. No separate
+      // remember call, preloaded answer, or page association by proximity.
+      const card = {title:"sales",spec:{root:"fact",elements:{fact:{type:"Fact",
+        props:{label:"Sales",value:observation.lesson}}}}};
+      const render = (entry:object) => call(0,"render_spec",{...card,cafeMeasurements:[entry]});
+      // Thirteen empty dates and one two-page day. An unrelated read stays out.
+      const pages = [];
+      for (let day=4;day<=17;day++) {
+        const businessDate = "202612"+String(day).padStart(2,"0");
+        if (day === 16) pages.push(...observation.measurement.pages);
+        else {
+          const empty = await bulk({businessDate,page:1});
+          expect(empty.payload).toEqual([]);
+          pages.push(empty.pageReceipt);
+        }
+      }
+      await bulk({businessDate:"20261203",page:1});
+      const priorReads = reads;
+      const entry = {subject,effectiveFrom:observation.effectiveFrom,...observation.measurement,pages,
+        period:"Dec 4 through Dec 17, 2026 as of 4:14 pm Pacific on Dec 17",timezone:"America/Los_Angeles",
+        coverage:"partial",limitations:"Final day through cutoff only"};
+      expect(await call(0,"render_spec",card)).toMatchObject({ok:true});
+      expect(await call(1,"cafe_knowledge",{subject})).toEqual([]);
+      expect(await call(0,"render_spec",{title:"invalid",cafeMeasurements:[entry]}))
+        .toMatchObject({ok:false,cafeMeasurements:[{saved:false,reason:"render_failed"}]});
+      expect(await call(1,"cafe_knowledge",{subject})).toEqual([]);
+      const initial = await render(entry);
+      expect(initial).toMatchObject({ok:true,cafeMeasurements:[
+        {saved:true,revision:1,status:"proposed",coverage:"partial"}]});
+      const [receipt] = initial.cafeMeasurements;
+      const measurementId = receipt.id;
+      expect(await render(entry)).toMatchObject({ok:true,cafeMeasurements:[receipt]});
+      expect(await render({...entry,amount:0})).toMatchObject({ok:true,cafeMeasurements:[{saved:false}]});
+      expect(await render({...entry,pages:["invalid"]})).toMatchObject({ok:true,cafeMeasurements:[{saved:false}]});
+      expect(await render({...entry,amount:"private"})).toMatchObject({ok:true,cafeMeasurements:[
+        {saved:false,issues:[{path:["amount"],code:"invalid_type"}]}]});
+      const [committed] = await call(0,"cafe_knowledge",{version:{id:measurementId,revision:1}});
+      expect(committed).toMatchObject({contributor_id:ids[0],evidence:{measurement:{amount:892}}});
+      const [shared] = await call(1,"cafe_knowledge",{search:"oat"});
+      expect(shared).toMatchObject({id:measurementId,revision:1,contributor_id:ids[0],
+        evidence:{measurement:{amount:892,period:entry.period,coverage:"partial",limitations:entry.limitations}}});
+      expect(shared.evidence.windows).toHaveLength(14);
+      expect(shared.evidence.windows).toContainEqual(expect.objectContaining({pages:2,restaurantId:restaurant}));
+      expect(JSON.stringify(shared)).not.toContain("20261203");
+      const meeting = randomUUID();
+      const meetingClock = (op: "join" | "leave") => workforce.withOwnerRead(first, c => store.meetingClock(c, first, op, meeting));
+      await meetingClock("join");
+      const reader = await workforce.meetingEmployee(first,ids[1],meeting,
+        "How many oat milk drinks did we sell from Dec 4 through Dec 17, 2026 as of 4:14 pm Pacific on Dec 17, and what backs that number?",new AbortController().signal);
+      const opening = reader.instructions;
+      expect((await reader.tools.profile(true) as {workingContext:string}).workingContext).toContain(measurementId);
+      await meetingClock("leave");
+      expect(opening).toContain(measurementId);
+      expect(opening).toContain('"amount":892');
+      expect(opening).not.toContain("payload-only");
+      expect(await call(1,"cafe_knowledge",{version:{id:shared.id,revision:shared.revision}}))
+        .toMatchObject([{contributor_id:ids[0],evidence:{measurement:{amount:892}}}]);
+      expect(await call(2,"cafe_knowledge",{subject})).toEqual([]);
+      expect(reads).toBe(priorReads);
+      await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2",[businessId,measurementId]);
       const sale = randomUUID(), partial = randomUUID(), estimate = randomUUID();
       const write = (i:number,id:string,data:object) => call(i,"remember_cafe_knowledge",{id,...data});
       const clipped = {...observation,measurement:{...observation.measurement,pages:observation.measurement.pages.slice(0,1)}};
@@ -1048,7 +1109,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await write(0,sale,observation)).toEqual(saved);
       expect(await call(1,"cafe_knowledge",{search:sale})).toEqual(expect.arrayContaining([expect.objectContaining({id:sale,evidence:saved.evidence})]));
       expect(await call(2,"cafe_knowledge",{search:sale})).toEqual([]);
-      expect(reads).toBe(2);
+      expect(reads).toBe(priorReads);
       expect(await call(0,"revise_cafe_knowledge",{id:sale,revision:1,replacement:clipped})).toHaveProperty("error");
       const modeled = {subject:"Theoretical use",topic:"Ounces",lesson:"4448–4452 fl oz, waste unknown",
         basis:[{id:sale,revision:1}],effectiveFrom:"2026-01-01",source:"Synthetic test",status:"confirmed",

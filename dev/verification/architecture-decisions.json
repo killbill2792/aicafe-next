@@ -24538,6 +24538,11 @@
           "name": "Toast ordersBulk and mcp-from-openapi 2.11.0, checked 2026-12-19",
           "reference": "https://doc.toasttab.com/openapi/orders/operation/ordersBulkGet/",
           "result": "The generated request mapper owns input keys and integer types. It does not convert Link response URL parameters to subsequent tool arguments. Use its schema at the existing MCP response boundary. Keep provider URLs, payloads, SDK input validation and opaque tokens intact."
+        },
+        {
+          "name": "Generative Frame 0.0.13, inspected 2026-12-19",
+          "reference": "https://github.com/assistant-ui/assistant-ui/tree/main/packages/generative-frame",
+          "result": "Native render_spec validates and versions a spec. It has no signed business inputs or shared publication receipt. Preserve its description, execution and replay. The existing MCP adapter separates the optional measurement envelope before execution."
         }
       ],
       "ownership": "Business owns grant-filtered immutable evidence, integration owns provider access, application binds selected revisions to existing approval and schedule receipts. Work reads the current owner projection.",
@@ -24563,13 +24568,21 @@
         {
           "path": "src/integration/business-mcp.test.ts",
           "observation": "Removing test-only page conversion exposed a string continuation incompatible with the generated integer schema. The same wire response now drives page two directly. Signed continuation coverage also exercises a zero-padded page number."
+        },
+        {
+          "path": "src/application/generative-ui.ts",
+          "observation": "Replay passes only native spec arguments to the upstream executor. The MCP transport regression replays a failed publication without invoking the writer again."
+        },
+        {
+          "path": "src/integration/business-mcp.ts",
+          "observation": "The original structured card rejected measurement metadata. The adapter now publishes typed results through the existing knowledge writer after successful render. A card without structured evidence writes nothing. Live adoption is pending."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "ec253ab31de8096c1b2e16550f3b1ff88aaca2d0b3c0d0cef747f3c3b6d0a236"
+          "after": "dbd07a331253a605feff100211214a01fd9d6df9983916be47cd890fbf637a62"
         },
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
@@ -24589,7 +24602,7 @@
         {
           "id": "artifact:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "ec253ab31de8096c1b2e16550f3b1ff88aaca2d0b3c0d0cef747f3c3b6d0a236"
+          "after": "dbd07a331253a605feff100211214a01fd9d6df9983916be47cd890fbf637a62"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
@@ -24612,6 +24625,11 @@
           "after": "7f6934266172a7dcc1bc5fbfefbc8d3ea60c166a3ae8e0450a5ef15ac55eeb81"
         },
         {
+          "id": "artifact:src/application/generative-ui.ts",
+          "before": "4fa63637a8bbfe8501ed396dec1f4cb71fec0390bd060036735f42c609619d3c",
+          "after": "a0723eee6d9b41f3c7bcf3c5d07c9333d1d7ab421b0bc327cd3296697c36a420"
+        },
+        {
           "id": "artifact:src/application/routines.ts",
           "before": "0ae020415a36e213257875419e0c71c955fd548e7fd4521923ec7bf98a0e3141",
           "after": "d4da13cec8f2f80b5934766fa141d66cc66d9cef6644e44ea93dbf1135523cf9"
@@ -24624,7 +24642,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "1f8218d691455d46fdfbadce3df208458162c45da97eb6642de46e0d676d343a",
-          "after": "f9bf48f73e340783d7a5943eb04aba62bf1a0e0d3f0b91280bfd1a6aed2df37b"
+          "after": "b381003755b1ea7486a3396d57436adb17423d3d2cf9253d5949780c6834eb40"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -24634,7 +24652,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "d6efb786418679deb5849c7e7abce2bd1eaf5505f2f3c995d35c370c3dbfdc94",
-          "after": "fb32042364b56d56ebfb298de6514e035930dcef43538ea54d8db8500e7f7611"
+          "after": "765d41818eef4c88a6ed63b9272ede5ee15ac8744197b7a2e0c234a9977699e2"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
@@ -24644,12 +24662,12 @@
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
           "before": "6182f3e2dff3bec6612122802661c56251a3c11976cad28bcae7993724d5757f",
-          "after": "725a595437e98ac44645df8ff9477a0edd194af0d8b80ef0f250da5b83b82e05"
+          "after": "667ad693d78db13ba4d53d7423b5d64bee9f87c24e8b9c269858c4534db62545"
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "dcf0a0bda971bb61fb66cb6d28e3ade67c2ce1e9867755a18cbfad2a5e2e1890",
-          "after": "b2924137e17067100dc2d1a6ee6881dfb423255fd09e199b5438fc0c7773d898"
+          "after": "2c7711e27a3f52ff0b05541f497f567ab5746fece494be7b7f4c6f25caded2ba"
         },
         {
           "id": "artifact:src/integration/pos/toast/live-read.server.ts",
@@ -24697,6 +24715,11 @@
           "after": "d01988fd7c4ff966dd6f3ed9e297cb530954da5292f4fa40a265724333319b25"
         },
         {
+          "id": "public-interface:src/application/generative-ui.ts",
+          "before": "88305eff4f8581c0825a5fbc93f6a7bb715c74695bba62feebf6a955e7207685",
+          "after": "925bd80c9e7f2e2ab8ca8f8a903fe869dc953ad5450a8e15853d97e60d982a9d"
+        },
+        {
           "id": "public-interface:src/application/workspace-contract.ts",
           "before": "2a586d5dbc76ec1a7e36fe4269957ad6309db12f97e086b751b8d9d7264fd82a",
           "after": "0ea8909b7a26035ecc7ce7bfdbac7d163c3b51f2d0906beb5ab5ceb19edfbeaf"
@@ -24709,7 +24732,7 @@
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "676bd1f503d29507ef4ef47939258e049ac0fa293cfbe3773b8e59a2d2e09f71",
-          "after": "0c0b62d91f3c0a6a2c4c9b1fbf7e7636776dcd4880452e417cc463f70bec2b80"
+          "after": "8ebf13cc13285eaff202756a75958ca7c05ef354e6f22f4be903f1c00504afb7"
         },
         {
           "id": "service-or-data-config:supabase/migrations/20261224000000_knowledge_evidence.sql",
@@ -24720,6 +24743,11 @@
           "id": "transport:src/business/workforce-store.ts",
           "before": "ac36ac9c567f20731992c5dd06e2b0561a55c989c9205d8a5488f0a44716ba4a",
           "after": "00ebe6f9b934f4afb6bbb3801893034bbffeef945ba1e80ee00d45c8ee00b36a"
+        },
+        {
+          "id": "transport:src/integration/business-mcp.ts",
+          "before": "dd63b418506ff6dc5f88f14b26ae8b8e71c26b7d38652b8d4d9cb1fa596e6102",
+          "after": "2bd0282ea7a17394a0e67e8f3fda8f233ebc3e27f995a05498019b31692e3765"
         },
         {
           "id": "transport:src/presentation/work.tsx",
