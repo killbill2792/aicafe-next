@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { AgentSessionItem } from "../ai/managed-agents";
 import { toastQuantities, toastReadToolName, type Contribution } from "../integration/business-mcp";
-import type { SourceWindow } from "../business/workforce-store";
+import type { SourceWindow, KnowledgeEvidence } from "../business/workforce-store";
 import { nativeToolResult } from "./generative-ui";
 
 export type SignedPage = Omit<SourceWindow,"pages"|"fingerprint"|"complete"> &
@@ -140,21 +140,23 @@ export type ObservationSet = ReturnType<typeof observationSets>[number] & {windo
 export function observedContribution(
   set: ObservationSet, calculation: z.infer<typeof matchedObservations>["observedCalculations"][number],
   results: unknown[], employee: string, timezone?: string,
-): { contribution: Contribution; dimensions: string[] } | undefined {
+): { contribution: Contribution; dimensions: string[]; calculation: NonNullable<KnowledgeEvidence["calculation"]> } | undefined {
   // A calculation can report its components without ever stating the sum.
   // Verify every part independently and count each source group only once.
   const selected = new Set<number>();
+  let allReported = true;
   for (const { selectionGroupIds, reportedQuantity } of calculation.reportedComponents) {
     const ids = [...new Set(selectionGroupIds)];
     if (!ids.length || ids.some(i => !set.selectionGroups[i] || selected.has(i))) return;
     const subtotal = ids.reduce((n, i) => n + set.selectionGroups[i].quantity, 0);
-    if (subtotal !== reportedQuantity || !reported(results, subtotal)) return;
+    if (subtotal !== reportedQuantity) return;
+    allReported &&= reported(results, subtotal);
     for (const id of ids) selected.add(id);
   }
   if (!selected.size) return;
   const groups = [...selected].map(i => set.selectionGroups[i]).sort((a,b) => a.dimension.localeCompare(b.dimension));
   const amount = groups.reduce((n,g) => n + g.quantity, 0);
-  if (!Number.isFinite(amount)) return;
+  if (!Number.isFinite(amount) || (!allReported && !reported(results, amount))) return;
 
   const first = set.windows[0], last = set.windows.at(-1)!;
   const period = first.query.businessDate ?
@@ -176,5 +178,8 @@ export function observedContribution(
       period, variant, limitations, coverage:"partial", timezone, pages:set.receipts,
     },
   };
-  return { contribution, dimensions: groups.map(g => g.dimension) };
+  return {
+    contribution, dimensions: groups.map(g => g.dimension),
+    calculation: { operation: "sum", inputs: groups.map(({labels,quantity}) => ({labels,quantity})) },
+  };
 }

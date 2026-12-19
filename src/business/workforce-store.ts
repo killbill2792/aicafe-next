@@ -65,6 +65,8 @@ export type SourceWindow = {
 export type KnowledgeEvidence = {
   basis: KnowledgeVersion[];
   windows?: SourceWindow[];
+  /** Application-generated at capture. Never accepted from an employee or owner write. */
+  calculation?: { operation: "sum"; inputs: { labels: string[]; quantity: number }[] };
   measurement?: {
     metric: string; amount: number; unit: string; method: string; period: string; grain: string;
     assumptions?: string; limitations?: string; coverage: "complete" | "partial"; variant?: string;

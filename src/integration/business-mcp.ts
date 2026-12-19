@@ -128,14 +128,16 @@ export const cafeKnowledgeQuery = z.object({
   "Use relatedTo separately from search, subject or reference.").refine(q => !q.version || Object.values(q).filter(v=>v!==undefined).length === 1,
     "Use version separately from other queries.");
 const discovery = cafeKnowledgeQuery.safeExtend({
-  recheck: versionRef.optional().describe("Re-read this version's dated source windows and compare fingerprints"),
+  recheck: versionRef.extend({
+    against: z.enum(["recorded_calculation","live_source"]).optional(),
+  }).optional().describe("Recorded calculation verifies the saved arithmetic at its cutoff. Live source (default) re-reads dated windows and compares fingerprints."),
 }).refine(q => !q.recheck || Object.values(q).filter(v=>v!==undefined).length === 1, "Use recheck separately.");
 export const universalReferenceQuery = z.object({
   search: z.string().min(1).optional().describe("Words that must all appear in a record, such as a product, ingredient, process or activity"),
   id: z.string().min(1).optional().describe("Exact Markdown reference path from your guidance or a concept ID such as FOODON:00001244 including linked records"),
 });
 export type CafeKnowledgeTools = {
-  discover: (query: z.infer<typeof cafeKnowledgeQuery> & {recheck?: z.infer<typeof versionRef>}) => Promise<unknown>;
+  discover: (query: z.infer<typeof discovery>) => Promise<unknown>;
   remember: (id: string, value: Contribution, collect?: boolean) => Promise<unknown>;
   revise: (id: string, revision: number, value?: Contribution) => Promise<unknown>;
 };

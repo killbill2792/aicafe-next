@@ -24590,7 +24590,7 @@
         {
           "id": "architecture-proposal:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "15e70aeea23884686d84106ab0fa0416d705570be37de8b92dd98d1935e7a60e"
+          "after": "e75ea5e4f79b5fd360f549a083b3f40ea467b131f36ba52fd3507c1fa1b6cb84"
         },
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
@@ -24610,7 +24610,7 @@
         {
           "id": "artifact:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "15e70aeea23884686d84106ab0fa0416d705570be37de8b92dd98d1935e7a60e"
+          "after": "e75ea5e4f79b5fd360f549a083b3f40ea467b131f36ba52fd3507c1fa1b6cb84"
         },
         {
           "id": "artifact:src/ai/managed-agents.test.ts",
@@ -24650,7 +24650,7 @@
         {
           "id": "artifact:src/application/observed-results.ts",
           "before": null,
-          "after": "1ece35e46a9d330474d6fb5db16fb4a8ca79889ee8243a49f3dee7e93b77ebd2"
+          "after": "91d0a1a028257aecd34940fa5cf60ee9255ff5ff9ccb5af629962b7442104fa0"
         },
         {
           "id": "artifact:src/application/routines.ts",
@@ -24665,7 +24665,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "1f8218d691455d46fdfbadce3df208458162c45da97eb6642de46e0d676d343a",
-          "after": "9e84f8f5563340c43ffc2880910155d120cc893276e9e75834e40487536ebc53"
+          "after": "7583044f173c63a31f2b180c3ca3b5dcf4136b353c83fec5a3ae1dc3d92e1c84"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -24675,12 +24675,12 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "d6efb786418679deb5849c7e7abce2bd1eaf5505f2f3c995d35c370c3dbfdc94",
-          "after": "1bc1613646c8e50324be6f29ca4f1d0f581b183b0c86f96402e1e07e1e5c9760"
+          "after": "06beda287fc0b4ff726e22f9f47a321f31527eb9d40dd1a5b16dfd1c4447b36a"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "c1ed04f13b96bb44d06f0cfb6bb39c5a1c2821ecbed42c4a6a660d0b74d28ea6",
-          "after": "9c9a21390dec9073c89e4952b6e93a464ae09f8db5ee29c4f479ca058fe7b0c9"
+          "after": "127f45c600d7a2bd91dac5377e519fc1387282ffd23a1a3392dc47e10fbd97a7"
         },
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
@@ -24690,7 +24690,7 @@
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "dcf0a0bda971bb61fb66cb6d28e3ade67c2ce1e9867755a18cbfad2a5e2e1890",
-          "after": "0f6b5465c2e39098620658621cd09e8eb425be29df0d8ef586f12b7738f4542a"
+          "after": "9f6aa13366d7ee40433f49e1264667bea988d7ff36ab5159d37bdbf0a9cb0aeb"
         },
         {
           "id": "artifact:src/integration/pos/toast/live-read.server.ts",
@@ -24725,7 +24725,7 @@
         {
           "id": "cross-block-use:application->src/business/workforce-store.ts",
           "before": "554b4a214ab28744e698687b06f726b83ada6a45bb238a4751dcdddbee153e87",
-          "after": "4fc768c971d40828d5dedc18dda2ce1503f783953707593fedd677987df680c5"
+          "after": "0a8edf522c3a49ee1eb3e0655519fac94717875eade25106d28e484069968b94"
         },
         {
           "id": "cross-block-use:application->src/integration/business-mcp.ts",
@@ -24785,12 +24785,12 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "a46a153b229aa7b5303f36af736b26f6678a179b9a5555f8ed306e75058c00dd",
-          "after": "5354706b28868ea93a3f2bbef1648efcdb27b4f27809998c66332387bc11a6f6"
+          "after": "9515b3fd4c304c670ef7001bc70d9143744cb88090ec3ff3208963808353df9c"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "676bd1f503d29507ef4ef47939258e049ac0fa293cfbe3773b8e59a2d2e09f71",
-          "after": "8848dd4ba2788488e5b6cedc5021168a9331091e3eefa1675e5ab0e5325f5212"
+          "after": "25968204d23b277f5f3c128b80f54e419f33e4978368d903b25ead92cc80931f"
         },
         {
           "id": "service-or-data-config:supabase/migrations/20261224000000_knowledge_evidence.sql",

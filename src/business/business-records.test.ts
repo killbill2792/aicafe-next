@@ -1093,6 +1093,20 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(found).toMatchObject([{revision:1,contributor_id:ids[0],author_id:ids[0],status:"proposed",
         evidence:{windows:[{restaurantId:restaurant,pages:2,complete:true}],measurement:{amount:7,coverage:"partial"}}}]);
       expect(JSON.stringify(found)).not.toContain("private");
+      const verify = (i:number) => call(i,"cafe_knowledge",{recheck:{
+        id:found[0].id,revision:found[0].revision,against:"recorded_calculation",
+      }});
+      expect(await verify(1)).toMatchObject({
+        status:"verified",total:7,liveSourceChecked:false,version:{id:found[0].id,revision:1},
+        calculation:{operation:"sum",inputs:expect.arrayContaining([
+          {labels:["Tea","Lime"],quantity:3},{labels:["Tea","Orange"],quantity:4},
+        ])},
+      });
+      expect(await verify(2)).toEqual([]);
+      account="changed";
+      expect(await verify(1)).toMatchObject({status:"unavailable",liveSourceChecked:false});
+      account="verified-v1";
+      expect(reads).toBe(0);
       expect(await call(2,"cafe_knowledge",{search:found[0].id})).toEqual([]);
       // Same input and dimensions, now described in parts in a later turn.
       const parts = [a,b,{...final,content:[{type:"output_text",text:"Citrus teas: 3 lime and 4 orange."}]}]
@@ -1169,6 +1183,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           method:"889 × 5 + 2 × 1 + 1",assumptions:"5 fl oz or 1 fl oz; ambiguous modifier"}};
       expect(await write(1,estimate,modeled)).toMatchObject({revision:1,status:"proposed"});
       expect(await call(1,"cafe_knowledge",{relatedTo:estimate})).toEqual(expect.arrayContaining([expect.objectContaining({id:sale})]));
+      expect(await call(1,"cafe_knowledge",{recheck:{id:sale,revision:1,against:"recorded_calculation"}}))
+        .toMatchObject({status:"unavailable",liveSourceChecked:false});
       const check = () => call(1,"cafe_knowledge",{recheck:{id:sale,revision:1}});
       expect(await check()).toMatchObject({checks:[{status:"unchanged"}]});
       // The owner picks the second of three independent proposals. The clock

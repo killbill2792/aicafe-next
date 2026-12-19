@@ -3909,7 +3909,9 @@ export class Workforce {
         // menu dimensions have one durable identity across employee turns.
         const id = uuidv5(JSON.stringify(["observed", grant.business_id, set.windows, result.dimensions]), grant.id);
         if (records.some(record => record.id === id)) continue;
-        records.push({ id, value: await this.publication(grant, result.contribution) });
+        const value = await this.publication(grant, result.contribution);
+        if (value.evidence?.windows) value.evidence.calculation = result.calculation;
+        records.push({ id, value });
       }
     }
     return records;
@@ -4077,6 +4079,26 @@ export class Workforce {
       terminal: !result.hasMore,
     })).toString("base64url");
     return {...result, pageReceipt:body+"."+this.pageSignature(employee,body).toString("base64url")};
+  }
+
+  /** Verify arithmetic at a recorded cutoff, without claiming current source freshness. */
+  private async verifyCalculation(employee: GrantedEmployee, row: CafeKnowledge) {
+    const { calculation, measurement, windows } = row.evidence ?? {};
+    const version = { id: row.id, revision: row.revision };
+    const result = { version, against: "recorded_calculation", liveSourceChecked: false };
+    if (row.retired || !measurement || !windows?.length || windows.some(w => !w.complete) ||
+        calculation?.operation !== "sum" || !calculation.inputs.length) return { ...result, status: "unavailable" };
+    const first = windows[0];
+    const provider = await this.liveToast?.(employee.business_id);
+    if (!provider?.sourceAccess || windows.some(w => w.account !== first.account || w.operation !== first.operation ||
+        w.restaurantId !== first.restaurantId) ||
+        this.digest(await provider.sourceAccess(first.operation, first.restaurantId)) !== first.account)
+      return { ...result, status: "unavailable" };
+    const total = calculation.inputs.reduce((sum, input) => sum + input.quantity, 0);
+    return {
+      ...result, status: total === measurement.amount ? "verified" : "mismatch",
+      calculation, total, measurement, observedAt: windows.at(-1)!.observedAt, source: row.source,
+    };
   }
 
   /** Explicit, narrow re-read. A fingerprint can detect a change but
@@ -4321,9 +4343,11 @@ export class Workforce {
           const row = await read();
           if (!row) return [];
           if (!query.recheck) return [row];
-          const checks = await this.recheck(admitted,row,current);
+          const result = query.recheck.against === "recorded_calculation"
+            ? await this.verifyCalculation(admitted, row)
+            : { version: { id: row.id, revision: row.revision }, checks: await this.recheck(admitted, row, current) };
           if (!await read()) return [];
-          return {version:ref, checks};
+          return result;
         },
         remember: async (id, input, collect) => {
           const value = await this.publication(admitted,input,collect);
