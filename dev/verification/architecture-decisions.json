@@ -25019,7 +25019,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "d79a4e667eeb1f15d652fb09850c6fa4824f2cb03475b1d1af2850d5dc61b088",
-          "after": "2e3110d5752d2b3dd4434998de52f02ab6a37ff4b2aec58cbd2235d8ce91a59f"
+          "after": "e08aa747c190e1840dac23e33a22de90629b80a94f29c2d47c3ce72a5c9786e6"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",

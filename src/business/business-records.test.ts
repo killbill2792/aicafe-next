@@ -834,7 +834,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect([...standing.values()].filter(auto => auto.target.session_id === run).map(auto => auto.id)).toEqual(["standing-followup"]);
     expect([...standing.values()].filter(auto => auto.name === "Standing responsibilities" && auto.target.session_id === fresh.id)
       .map(auto => auto.target.instructions)).toEqual([expect.stringMatching(/asked of the owner once/)]);
-    expect(sessions.find(s => s.id === run)!.metadata.title).toBe("Ongoing work · " + cafeDay(runDay * 1000, "America/Los_Angeles"));
+    // The PostgreSQL fixture uses the business's own time zone. Its date
+    // can differ from the browser fixture or from the fallback zone.
+    const cafeRecord = await store.cafeProfile(principal.businessId);
+    expect(cafeRecord?.timezone).toBeTruthy();
+    expect(sessions.find(s => s.id === run)!.metadata.title).toBe("Ongoing work · " + cafeDay(runDay * 1000, cafeRecord!.timezone!));
     // Activation keeps the moved standing routines: no duplicate, no recreation.
     // (Activation's existing cleanup deletes the used-up one-time routine left on the finished run.)
     const live = () => [...standing.values()].filter(auto => auto.status !== "completed").map(auto => auto.id).sort();
