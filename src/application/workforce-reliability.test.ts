@@ -88,3 +88,18 @@ it("routes a late answer by request ID and keeps an unrelated staff message on s
   expect(store.reserveColleagueMessage).toHaveBeenNthCalledWith(2, expect.anything(),
     expect.objectContaining({ targetSessionId: "standing" }), 0, undefined);
 });
+
+it("keeps one standing work session per café day and closes it on the first check of the next day", async () => {
+  const { workforce, session, store, agents } = fixture();
+  Object.assign(store, { cafeProfile: async () => ({ name: "Café", timezone: "America/Los_Angeles", currency: "USD" }) });
+  Object.assign(agents, { turns: async function* () { yield { status: "completed" }; } });
+  const renewed = vi.spyOn(workforce as never as { requestedSession: () => unknown }, "requestedSession")
+    .mockRejectedValue(new Error("renewed"));
+  session.status = "idle";
+  Object.assign(session, { created_at: Math.floor(Date.now() / 1000) - 60 });
+  expect(await workforce.renewStandingWork(session.id)).toBe(true);
+  expect(renewed).not.toHaveBeenCalled();
+  Object.assign(session, { created_at: Math.floor(Date.now() / 1000) - 2 * 86_400 });
+  await expect(workforce.renewStandingWork(session.id)).rejects.toThrow("renewed");
+  expect(renewed).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ title: "Ongoing work" }), expect.anything());
+});

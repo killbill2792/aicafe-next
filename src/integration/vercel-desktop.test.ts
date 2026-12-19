@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { desktopName, desktopSites, vercelDesktop } from "./vercel-desktop";
+import { desktopName, desktopSites, desktopUrl, vercelDesktop } from "./vercel-desktop";
 import { desktopController } from "./desktop/browser.mjs";
 
 const site = "https://shop.example";
@@ -181,5 +181,90 @@ describe("Shared browser", () => {
     f.box.persistent = false;
     f.authorize.mockResolvedValueOnce().mockResolvedValueOnce().mockRejectedValueOnce(Error("revoked"));
     await expect(f.agent({ type: "screenshot" })).rejects.toThrow("revoked");
+  });
+});
+
+describe("Open web browser", () => {
+  it("enables every café's owner conversations and any web address when configured with *", () => {
+    const env = { AICAFE_DESKTOP_ACCOUNT: "*", AICAFE_DESKTOP_ORIGINS: "*" };
+    expect(desktopSites("cafe-a", "owner-a", env)).toEqual(["*"]);
+    expect(desktopSites("cafe-b", "owner-b", env)).toEqual(["*"]);
+    expect(desktopSites("", "owner-b", env)).toBeUndefined();
+    expect(desktopSites("cafe-a", "owner-a", { AICAFE_DESKTOP_ORIGINS: "*" })).toBeUndefined();
+    for (const url of ["https://www.google.com/maps/search/?api=1&query=cafe", "http://example.org/form"])
+      expect(desktopUrl(["*"], url)).toBe(true);
+    for (const url of ["file:///etc/passwd", "javascript:alert(1)", "https://user:pass@example.org", "not a url"])
+      expect(desktopUrl(["*"], url)).toBe(false);
+  });
+
+  it("starts the VM with an open network, reads any page, holds every send for the owner and keeps owner control", async () => {
+    const click = vi.fn();
+    const page = { url: (): string => "https://www.google.com/maps", goto: vi.fn(), on: vi.fn(), frames: () => [], mainFrame: vi.fn(),
+      screenshot: vi.fn(async () => Buffer.from("visible")), mouse: { click }, keyboard: { insertText: vi.fn() } };
+    const route = vi.fn(), routeWebSocket = vi.fn();
+    const browser = { newContext: vi.fn(async () => {
+      let opened: (page: unknown) => void;
+      return { route, routeWebSocket, close: vi.fn(), addCookies: vi.fn(), cookies: async () => [],
+        on: (_: string, fn: typeof opened) => { opened = fn; }, newPage: async () => opened(page) };
+    }), close: vi.fn() };
+    const control = desktopController(browser, ["*"]);
+    const vm = { networkPolicy: "allow-all", domain: () => "https://sb-open.vercel.run", sessionId: "vm-open", stop: vi.fn() };
+    const box = { persistent: false, status: "running", currentSession: () => vm, networkPolicy: "allow-all" };
+    const provider = { getOrCreate: vi.fn(async () => box), get: vi.fn(async () => box) };
+    const fetcher = vi.fn(async (_url, init) => {
+      const { actor, action } = JSON.parse(init.body);
+      if (actor === "health") return new Response("ready");
+      try { return Response.json(await control(actor, action)); }
+      catch (error) { return new Response(null, { status: (error as Error).message === "private" ? 423 : 409 }); }
+    });
+    const desktop = vercelDesktop(scope, "secret", ["*"], vi.fn(async () => {}), provider as never, fetcher as never);
+    await desktop.agent({ type: "open", url: "https://www.google.com/maps/search/?api=1&query=cafe" });
+    expect(provider.getOrCreate).toHaveBeenCalledWith(expect.objectContaining({ networkPolicy: "allow-all", persistent: false }));
+    // Service workers would bypass request routing.
+    expect(browser.newContext).toHaveBeenCalledWith(expect.objectContaining({ serviceWorkers: "block" }));
+    expect(page.goto).toHaveBeenCalledWith("https://www.google.com/maps/search/?api=1&query=cafe", expect.anything());
+    const handler = route.mock.calls[0][1] as (route: unknown) => Promise<void>;
+    const request = (method: string, url = "https://shop.example/checkout") => {
+      const fake = { request: () => ({ method: () => method, url: () => url }), continue: vi.fn(async () => {}), abort: vi.fn(async () => {}) };
+      return fake;
+    };
+    // Reading: any GET, including other origins and query strings, reaches the site.
+    const read = request("GET", "https://maps.example/search?q=cafe");
+    await handler(read);
+    expect(read.continue).toHaveBeenCalled();
+    // Sending while the employee is in control is refused at the browser boundary and reported once.
+    await desktop.agent({ type: "click", x: 0.5, y: 0.5 });
+    expect(click).toHaveBeenCalled();
+    const submit = request("POST");
+    await handler(submit);
+    expect(submit.abort).toHaveBeenCalled();
+    expect(submit.continue).not.toHaveBeenCalled();
+    const after = await desktop.agent({ type: "click", x: 0.4, y: 0.4 });
+    expect(after).toMatchObject({ applied: true, held: ["POST https://shop.example"], notice: expect.stringMatching(/request_desktop_handoff/) });
+    expect(await desktop.agent({ type: "click", x: 0.4, y: 0.4 })).toEqual({ applied: true });
+    const socket = { close: vi.fn(), connectToServer: vi.fn() };
+    (routeWebSocket.mock.calls[0][1] as (socket: unknown) => void)(socket);
+    expect(socket.close).toHaveBeenCalled();
+    await expect(desktop.agent({ type: "open", url: "file:///etc/passwd" })).rejects.toThrow("Only web addresses");
+    const { lease } = await desktop.owner({ type: "take" }, scope.sessionId);
+    expect(lease).toBeTruthy();
+    await expect(desktop.agent({ type: "click", x: 0.1, y: 0.1 })).rejects.toThrow();
+    // Only the owner, in private control, sends.
+    const ownerSubmit = request("POST");
+    await handler(ownerSubmit);
+    expect(ownerSubmit.continue).toHaveBeenCalled();
+    const ownerSocket = { close: vi.fn(), connectToServer: vi.fn() };
+    (routeWebSocket.mock.calls[0][1] as (socket: unknown) => void)(ownerSocket);
+    expect(ownerSocket.connectToServer).toHaveBeenCalled();
+    box.networkPolicy = { allow: ["example.org"] } as never;
+    await expect(vercelDesktop(scope, "secret", ["*"], vi.fn(async () => {}), provider as never, fetcher as never)
+      .agent({ type: "open", url: "https://example.org" })).rejects.toThrow("Unverified browser network policy.");
+  });
+
+  it("offers no wildcard restart after the open-web browser expires", async () => {
+    const box = { persistent: false, status: "stopped", currentSession: vi.fn(), networkPolicy: "allow-all" };
+    const provider = { getOrCreate: vi.fn(), get: vi.fn(async () => box) };
+    const desktop = vercelDesktop(scope, "secret", ["*"], vi.fn(async () => {}), provider as never, vi.fn() as never);
+    expect(await desktop.owner({ type: "view" }, scope.sessionId)).toEqual({ expired: true, sites: [] });
   });
 });

@@ -152,14 +152,15 @@ it("uses native session authorization, automations and input idempotency", async
   expect(calls[0].body.tools).not.toContainEqual({ type: "automations" });
   expect(calls[0].body.tools).not.toEqual(expect.arrayContaining([{ type: "programmatic_tool_calling", enabled: false }]));
   expect(JSON.stringify(calls[0].body)).not.toContain("employee-token");
-  expect(calls[2].body).toMatchObject({ agent_id: "agent-id", environment: { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" } }, input: [{ role: "user", content: input }] });
+  expect(calls[2].body).toMatchObject({ agent_id: "agent-id", environment: { type: "openai_hosted", network: { access: "enabled" } }, input: [{ role: "user", content: input }] });
+  expect(JSON.stringify(calls[2].body)).not.toContain("desktop");
   expect(calls[2].body.vault_ids).toEqual(["vault-1"]);
   expect(calls[2].body).toMatchObject({ environment: { files: [{ type: "inline", path: "/workspace/report.pdf", data: "JVBERg==" }] } });
   expect(JSON.stringify(calls[2].body)).not.toContain("authorization");
   expect(calls[2].body.agent).toEqual({ model: "configured-model", multi_agent: { enabled: false }, instructions: "Owner presentation objective", tools: [
     { type: "mcp", server_label: "aicafe", required: false, connection_origin: "service",
       credential_id: "cred-1", transport: { type: "http", server_url: "https://cafe.test/api/employee-mcp" } },
-    { type: "web_search" }, connector, { type: "computer_use", include_screenshots: true },
+    { type: "web_search" }, connector,
   ] });
   expect(calls[4].body).toMatchObject({ target: { type: "existing_session", session_id: "session-id", instructions: "Follow up" } });
   expect(calls[6].headers.get("idempotency-key")).toBe("input-key");
@@ -409,9 +410,12 @@ it("uses the native hosted environment, browser tool, file service and separate 
   await agents.uploadEnvironmentFile("env-native", "/workspace/report.csv", "YQ==");
   await agents.answerComputerApproval("native", "origin", { type: "browser_origin_access", decision: "approve" });
   await agents.answerComputerApproval("native", "signin", { type: "browser_authentication", action: "submit", fields: [{ field_id: "code", value: "fixture-only" }] });
-  expect(calls[0].body).toMatchObject({ agent: { model: "gpt-6-luna", tools: [{ type: "web_search" }, { type: "computer_use", include_screenshots: true }] },
-    environment: { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" } } });
-  expect(calls[1].body).toMatchObject({ environment: { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" } }, agent: { tools: [...tools, { type: "computer_use", include_screenshots: true }] } });
+  // The shared live browser is the only computer: hosted sessions keep files and code, not the provider computer.
+  expect(calls[0].body).toMatchObject({ agent: { model: "gpt-6-luna", tools: [{ type: "web_search" }] },
+    environment: { type: "openai_hosted", network: { access: "enabled" } } });
+  expect(JSON.stringify(calls[0].body)).not.toContain("computer_use");
+  expect(JSON.stringify(calls[0].body)).not.toContain("desktop");
+  expect(calls[1].body).toMatchObject({ environment: { type: "openai_hosted", network: { access: "enabled" } }, agent: { tools } });
   expect(calls[2].path).toBe("/v1/agents/environments/env-native");
   expect(calls[3].path).toBe("/v1/agents/environments/env-native/files");
   expect(calls[4].body).toEqual({ type: "inline", path: "/workspace/report.csv", data: "YQ==" });
@@ -547,7 +551,7 @@ it("attaches a native suspendable environment using the existing scoped dispatch
   await agents.createSession(input);
   expect(calls.map(c=>c.path)).toEqual(["/v1/agents/environments","/v1/agents/sessions"]);
   expect(calls[0].key).toMatch(/^aicafe-env-[a-f0-9]{64}$/);
-  expect(calls[0].body.environment).toEqual({type:"openai_hosted",desktop:{enabled:true},network:{access:"enabled"},files:input.files});
+  expect(calls[0].body.environment).toEqual({type:"openai_hosted",network:{access:"enabled"},files:input.files});
   expect(calls[0].body.vault_ids).toEqual(["vault-native"]);
   expect(calls[1].body.vault_ids).toEqual(calls[0].body.vault_ids);
   expect(calls[1].body.environment).toEqual({type:"openai_hosted",environment_id:"env-native"});

@@ -7,13 +7,34 @@ export function desktopController(browser, origins, signInUrls = []) {
   const viewport = { width: 1280, height: 800 };
   let context, page, lease, privateContext, lastRelease, documentId;
   let stopped = false;
+  // Sends the open-web page attempted while the employee was in control. Reported once, then cleared.
+  let held = [];
   let tail = Promise.resolve();
+  // "*" is the open web: a normal browser the owner watches and can take over, like a hosted
+  // computer. Any other list keeps the reviewed read-only sites below.
+  const open = origins.length === 1 && origins[0] === "*";
   function allowed(value) {
     const url = new URL(value);
-    return url.protocol === "https:" && !url.username && !url.password && origins.includes(url.origin);
+    if (url.username || url.password) return false;
+    return open ? url.protocol === "https:" || url.protocol === "http:" : url.protocol === "https:" && origins.includes(url.origin);
   }
   async function newContext(cookies) {
+    // Service workers would bypass the routes below, in every mode.
     const next = await browser.newContext({ viewport, acceptDownloads: false, serviceWorkers: "block" });
+    if (open) {
+      // The employee can read any page and fill in forms, but anything that sends data
+      // (a form submission, a purchase, a post, a delete) is refused at this boundary until
+      // the owner takes private control. Only the owner's own action can send it.
+      await next.route("**/*", async route => {
+        const request = route.request(), method = request.method();
+        if (privateContext === next || method === "GET" || method === "HEAD" || method === "OPTIONS")
+          return route.continue().catch(() => {});
+        held.push(method + " " + new URL(request.url()).origin);
+        return route.abort("blockedbyclient").catch(() => {});
+      });
+      await next.routeWebSocket("**/*", socket => privateContext === next ? socket.connectToServer() : socket.close());
+      return ready(next, cookies);
+    }
     // Only reviewed read-only sites belong in origins. Login never grants
     // the employee a write channel. Keep sends in the existing owner cards.
     await next.route("**/*", async route => {
@@ -47,6 +68,9 @@ export function desktopController(browser, origins, signInUrls = []) {
       finally { await response?.dispose?.().catch(() => {}); }
     });
     await next.routeWebSocket("**/*", socket => socket.close());
+    return ready(next, cookies);
+  }
+  async function ready(next, cookies) {
     await next.addCookies(cookies);
     next.on("page", opened => {
       const select = () => { page = opened; documentId = randomUUID(); };
@@ -60,6 +84,12 @@ export function desktopController(browser, origins, signInUrls = []) {
     });
     context = next;
     await next.newPage();
+  }
+  function report(result) {
+    if (!held.length) return result;
+    const sends = [...new Set(held)];
+    held = [];
+    return { ...result, held: sends, notice: "The page tried to send data and it was not sent. Sending is the owner's decision: prepare it, then ask with request_desktop_handoff so the owner reviews and sends it in private control." };
   }
   async function navigate(url) {
     if (!allowed(url)) throw Error("denied");
@@ -79,7 +109,7 @@ export function desktopController(browser, origins, signInUrls = []) {
     if (lease && !owner) throw Error("private");
     if (!context) await newContext([]);
     if (owner && (action.type === "take" || action.type === "reopen")) {
-      if (action.type === "reopen" && (lease || !origins.includes(action.url) || page.url() !== "about:blank"))
+      if (action.type === "reopen" && (lease || !(open ? allowed(action.url) : origins.includes(action.url)) || page.url() !== "about:blank"))
         throw Error("stale");
       lease = randomUUID();
       privateContext = context;
@@ -116,7 +146,7 @@ export function desktopController(browser, origins, signInUrls = []) {
       if (action.url) await navigate(action.url);
       return { status: "running", origins, ...viewport };
     }
-    if (!owner && action.type === "screenshot") return frame();
+    if (!owner && action.type === "screenshot") return report(await frame());
     if (!page || !allowed(page.url())) throw Error("denied");
     if (owner && (action.documentId !== documentId || action.origin !== new URL(page.url()).origin))
       throw Error("changed");
@@ -141,7 +171,7 @@ export function desktopController(browser, origins, signInUrls = []) {
       case "back": await page.goBack({ waitUntil: "domcontentloaded", timeout: 15000 }); break;
       default: throw Error("denied");
     }
-    return { applied: true };
+    return owner ? { applied: true } : report({ applied: true });
   }
   return (actor, action) => {
     const result = tail.then(() => perform(actor, action));
