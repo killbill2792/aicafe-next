@@ -24590,7 +24590,7 @@
         {
           "id": "architecture-proposal:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "b49f2d5aaa65bd54cfa5382f1d17ae52af0db18b0555d48448aff8eced0d9524"
+          "after": "15e70aeea23884686d84106ab0fa0416d705570be37de8b92dd98d1935e7a60e"
         },
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
@@ -24610,7 +24610,7 @@
         {
           "id": "artifact:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "b49f2d5aaa65bd54cfa5382f1d17ae52af0db18b0555d48448aff8eced0d9524"
+          "after": "15e70aeea23884686d84106ab0fa0416d705570be37de8b92dd98d1935e7a60e"
         },
         {
           "id": "artifact:src/ai/managed-agents.test.ts",
@@ -24650,7 +24650,7 @@
         {
           "id": "artifact:src/application/observed-results.ts",
           "before": null,
-          "after": "fbd6784f1d29acc1139993b458b0542b7c797c2115c898ee7e7b9e2b3894d625"
+          "after": "1ece35e46a9d330474d6fb5db16fb4a8ca79889ee8243a49f3dee7e93b77ebd2"
         },
         {
           "id": "artifact:src/application/routines.ts",
@@ -24665,7 +24665,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "1f8218d691455d46fdfbadce3df208458162c45da97eb6642de46e0d676d343a",
-          "after": "5c15925e1fdf3ad44a9cf86e9678926a8b75aa7d679e8782d4f5cf8ff519ff78"
+          "after": "9e84f8f5563340c43ffc2880910155d120cc893276e9e75834e40487536ebc53"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -24675,7 +24675,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "d6efb786418679deb5849c7e7abce2bd1eaf5505f2f3c995d35c370c3dbfdc94",
-          "after": "942e2fd7989ef963076d645c52fb33661b7e1d6631dbfb6034f181c0b53784f6"
+          "after": "1bc1613646c8e50324be6f29ca4f1d0f581b183b0c86f96402e1e07e1e5c9760"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",

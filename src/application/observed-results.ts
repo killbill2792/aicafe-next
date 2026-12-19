@@ -106,7 +106,7 @@ export function observationSets(turn:Turn) {
     if (!groups.size) return [];
     const selectionGroups = [...groups].map(([key,quantity],id)=>{
       const {item,modifiers} = JSON.parse(key) as {item:{name:string};modifiers:{name:string}[]};
-      return {id,labels:[item.name,...modifiers.map(m=>m.name)],quantity};
+      return {id,labels:[item.name,...modifiers.map(m=>m.name)],quantity,dimension:key};
     });
     return [{receipts:pages.map(p=>p.receipt), orders:orders.size, selectionGroups}];
   });
@@ -124,10 +124,12 @@ function reported(value: unknown, amount: number): boolean {
 }
 
 export const matchedObservations = z.object({
-  observedCohorts: z.array(z.object({
-    reportedQuantity: z.number(),
+  observedCalculations: z.array(z.object({
     windowSet: z.number().int().nonnegative(),
-    selectionGroupIds: z.array(z.number().int().nonnegative()),
+    reportedComponents: z.array(z.object({
+      reportedQuantity: z.number(),
+      selectionGroupIds: z.array(z.number().int().nonnegative()),
+    }).strict()),
   }).strict()),
 }).strict();
 
@@ -136,12 +138,23 @@ export type ObservationSet = ReturnType<typeof observationSets>[number] & {windo
 // Only connector dimensions and verified quantities become shared knowledge.
 // The matcher cannot supply a label, decide visibility or declare a day closed.
 export function observedContribution(
-  set: ObservationSet, ids: number[], results: unknown[], reportedQuantity: number, employee: string, timezone?: string,
-): Contribution | undefined {
-  if (!ids.length || ids.some(i=>!set.selectionGroups[i])) return;
-  const groups = ids.map(i=>set.selectionGroups[i]);
-  const amount = groups.reduce((n,g)=>n+g.quantity,0);
-  if (!Number.isFinite(amount) || amount !== reportedQuantity || !reported(results,amount)) return;
+  set: ObservationSet, calculation: z.infer<typeof matchedObservations>["observedCalculations"][number],
+  results: unknown[], employee: string, timezone?: string,
+): { contribution: Contribution; dimensions: string[] } | undefined {
+  // A calculation can report its components without ever stating the sum.
+  // Verify every part independently and count each source group only once.
+  const selected = new Set<number>();
+  for (const { selectionGroupIds, reportedQuantity } of calculation.reportedComponents) {
+    const ids = [...new Set(selectionGroupIds)];
+    if (!ids.length || ids.some(i => !set.selectionGroups[i] || selected.has(i))) return;
+    const subtotal = ids.reduce((n, i) => n + set.selectionGroups[i].quantity, 0);
+    if (subtotal !== reportedQuantity || !reported(results, subtotal)) return;
+    for (const id of ids) selected.add(id);
+  }
+  if (!selected.size) return;
+  const groups = [...selected].map(i => set.selectionGroups[i]).sort((a,b) => a.dimension.localeCompare(b.dimension));
+  const amount = groups.reduce((n,g) => n + g.quantity, 0);
+  if (!Number.isFinite(amount)) return;
 
   const first = set.windows[0], last = set.windows.at(-1)!;
   const period = first.query.businessDate ?
@@ -151,16 +164,17 @@ export function observedContribution(
   const variant = groups.map((g,i)=>labels[i]+" × "+g.quantity).join("; ");
   const method = "Sum of parent selection quantities grouped by item and modifiers, excluding deleted, voided and test sales";
   const cutoff = last.observedAt;
-  const limitations = "As observed, including any partial business day. No closeout, refunds or later adjustments verified.";
-  return {
+  const limitations = "Includes any partial business day. No closeout, refunds or later adjustments verified.";
+  const contribution: Contribution = {
     subject: labels.join(", "), topic: "Selection quantities "+period, effectiveFrom: cutoff,
-    source: [employee, first.operation, set.orders+" distinct orders", set.windows.length+" source windows",
-      "observed through "+cutoff].join(" · "),
-    lesson: [amount+" units", variant, period, limitations].join(" · "),
+    source: [employee, first.operation, set.orders+" distinct orders", set.windows.length+" complete source windows",
+      "Signed pages and quantities verified by the application as of "+cutoff].join(" · "),
+    lesson: [amount+" units in total", variant, period, limitations].join(" · "),
     status: "proposed",
     measurement: {
       metric:"Selection quantity", unit:"units", amount, method, grain:"item and modifier combination",
       period, variant, limitations, coverage:"partial", timezone, pages:set.receipts,
     },
   };
+  return { contribution, dimensions: groups.map(g => g.dimension) };
 }

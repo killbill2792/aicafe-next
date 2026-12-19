@@ -1055,7 +1055,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       vi.spyOn(agents,"items").mockImplementation((_id,_signal,_order,after) =>
         (async function*(){ if (!after) yield* history; })() as never);
       const match = vi.spyOn(agents,"matchObservations").mockResolvedValue({
-        observedCohorts:[{windowSet:0,selectionGroupIds:[1,0,0],reportedQuantity:7}],
+        observedCalculations:[{windowSet:0,reportedComponents:[{selectionGroupIds:[1,0,0],reportedQuantity:7}]}],
       });
       const complete = (items:unknown[],id=randomUUID()) => {
         history=items;
@@ -1070,7 +1070,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await complete([a,b,final]);
       account="verified-v1";
       expect(match).not.toHaveBeenCalled();
-      match.mockResolvedValueOnce({observedCohorts:[{windowSet:0,selectionGroupIds:[0],reportedQuantity:7}]});
+      match.mockResolvedValueOnce({observedCalculations:[{windowSet:0,reportedComponents:[{selectionGroupIds:[0],reportedQuantity:7}]}]});
       await complete([a,b,final]);
       expect(await call(1,"cafe_knowledge",{search:"Orange"})).toEqual([]);
       const id = randomUUID();
@@ -1094,20 +1094,36 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         evidence:{windows:[{restaurantId:restaurant,pages:2,complete:true}],measurement:{amount:7,coverage:"partial"}}}]);
       expect(JSON.stringify(found)).not.toContain("private");
       expect(await call(2,"cafe_knowledge",{search:found[0].id})).toEqual([]);
+      // Same input and dimensions, now described in parts in a later turn.
+      const parts = [a,b,{...final,content:[{type:"output_text",text:"Citrus teas: 3 lime and 4 orange."}]}]
+        .map(item=>({...item,id:randomUUID(),turn_id:"later"}));
+      const components = [{selectionGroupIds:[1],reportedQuantity:4},{selectionGroupIds:[0],reportedQuantity:3}];
+      match.mockResolvedValueOnce({observedCalculations:[{windowSet:0,reportedComponents:components}]});
+      await complete(parts);
+      expect(await call(1,"cafe_knowledge",{search:"Orange"})).toEqual(found);
       await complete([a,b,{...a,id:randomUUID(),name:"remember_cafe_knowledge",output:{
         content:[{type:"text",text:JSON.stringify(found[0])}]}},final]);
-      expect(match).toHaveBeenCalledTimes(3);
+      expect(match).toHaveBeenCalledTimes(4);
+      await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2",[businessId,found[0].id]);
+      match.mockResolvedValueOnce({observedCalculations:[{windowSet:0,reportedComponents:[...components,components[0]]}]});
+      await complete(parts);
+      expect(await call(1,"cafe_knowledge",{search:"Orange"})).toEqual([]);
+      match.mockResolvedValueOnce({observedCalculations:[{windowSet:0,reportedComponents:components}]});
+      await complete(parts);
+      expect(await call(1,"cafe_knowledge",{search:"Orange"})).toMatchObject([{
+        id:found[0].id, revision:1, evidence:found[0].evidence,
+      }]);
       await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2",[businessId,found[0].id]);
       match.mockImplementationOnce(async () => {
         await store.lock(ids[0], async connection => {
           const employee = (await store.employee(first,ids[0],connection))!;
           await store.setState(connection,await store.setState(connection,employee,"paused"),"active");
         });
-        return {observedCohorts:[{windowSet:0,selectionGroupIds:[0,1],reportedQuantity:7}]};
+        return {observedCalculations:[{windowSet:0,reportedComponents:[{selectionGroupIds:[0,1],reportedQuantity:7}]}]};
       });
       await complete([a,b,final]);
       await complete([a,b,final]);
-      expect(match).toHaveBeenCalledTimes(4);
+      expect(match).toHaveBeenCalledTimes(7);
       expect(await call(1,"cafe_knowledge",{search:"Orange"})).toEqual([]);
       expect(bulkReads).toBe(2);
     }

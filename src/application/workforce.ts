@@ -3888,26 +3888,28 @@ export class Workforce {
       const match = matchedObservations.parse(await this.agents.matchObservations({
         completedResults:data.results,
         sourceEvidence:candidates.map(({selectionGroups,windows},windowSet)=>({
-          windowSet, selectionGroups, dates:windows.map(w=>w.query),
+          windowSet, selectionGroups: selectionGroups.map(({id, labels, quantity}) => ({id, labels, quantity})),
+          dates: windows.map(w => w.query),
         })),
       },receipt,matchedObservations));
       if (!await check()) continue;
-      if (!match.observedCohorts.length) {
+      if (!match.observedCalculations.length) {
         console.info("aicafe.observation.unmatched");
         continue;
       }
       const zone = (await this.store.cafeProfile(grant.business_id))?.timezone;
-      for (const cohort of match.observedCohorts) {
-        const set = candidates[cohort.windowSet];
-        const ids = [...new Set(cohort.selectionGroupIds)].sort((a,b)=>a-b);
-        const contribution = set && observedContribution(set, ids, data.results, cohort.reportedQuantity, grant.name, zone ?? undefined);
-        if (!contribution) {
+      for (const calculation of match.observedCalculations) {
+        const set = candidates[calculation.windowSet];
+        const result = set && observedContribution(set, calculation, data.results, grant.name, zone ?? undefined);
+        if (!result) {
           console.info("aicafe.observation.unmatched");
           continue;
         }
-        const id = uuidv5(JSON.stringify(["observed",receipt,cohort.windowSet,ids]),grant.id);
-        if (records.some(record=>record.id===id)) continue;
-        records.push({ id, value: await this.publication(grant, contribution) });
+        // Turn IDs identify inference attempts. The same dated source and
+        // menu dimensions have one durable identity across employee turns.
+        const id = uuidv5(JSON.stringify(["observed", grant.business_id, set.windows, result.dimensions]), grant.id);
+        if (records.some(record => record.id === id)) continue;
+        records.push({ id, value: await this.publication(grant, result.contribution) });
       }
     }
     return records;
