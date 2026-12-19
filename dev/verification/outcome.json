@@ -1,95 +1,66 @@
 {
-  "goal": "Enable the owner to open a natural 30-minute team meeting with the existing AI employees: talk, interrupt, discuss business, collaborate, take notes, decide and act. Work continues after the meeting.",
-  "base": "2f90d3735e91731bb85802b41d691757f80dec5e",
-  "prior": "facd0de61091683eb567158f86221b0e15fa8ca0",
-  "reason": "Keep the existing employee grant, tools, knowledge and durable execution while allowing Mini to answer the owner directly in a meeting.",
-  "failure": "Live Managed Agents rejected Mini. Repeated full provider catalogs exhausted the token rate limit. Cancelling a prediction also reopened an already prepared chat stream.",
-  "preserve": "Preserve membership, daily call accounting, conversation receipts, revision checks, ordinary chat and independent work. Only confirmed owner words can authorize a submission.",
-  "retirement": "Remove unconditional managed execution for spoken questions. Retain managed chat for edits to existing private notes, approvals and ongoing work. Use the discovered provider schema on demand.",
-  "measure": "Check draft safety, number of writes, first and final Mini text, correct sales amount, shared recall, private note readback and recall in fresh chat, active speaker, cancellation and one subscription on a revised final.",
+  "goal": "Give every café one live desktop the owner can watch and take over, let employees look up the café's own facts only when a task needs them, and keep one Ongoing work chat per employee per café day.",
+  "base": "743dfab7fd1c023e6d0b4144e065568f328eb5b1",
+  "prior": "08977a6686548108228397cf414fa21bd025f8db",
+  "reason": "Employees saw two computers. They chose the shared browser, were refused outside a single practice origin, and did not fall back, while only the shared browser offers live owner take-control.",
+  "failure": "Live Dec 19 tests: Olivia and Maya were refused on Google, Luna typed Luna Café on a form, and each routine run or colleague request left another finished Ongoing work thread in the sidebar.",
+  "preserve": "Preserve owner-only browser access, private take-control and handoff, exact-origin mode for explicit origins, hosted file and code sessions, routines moved with native automations, failed-session replacement and memory and history stores.",
+  "retirement": "New sessions no longer receive the provider computer_use tool or the run_hosted_task delegate, and finished runs are no longer renamed per job. Legacy reconcile code remains only for sessions created earlier.",
+  "measure": "In production after the Vercel settings change: an employee opens a real website in an owner chat, the owner watches and takes control, and each employee shows one Ongoing work thread for the day with earlier days dated.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "A pause can split a request without sending a name alone or attaching an abandoned question to another employee.",
-      "negative": "src/presentation/meeting-call.test.ts::expires a hold and never relays it to the next employee, even before expiry",
-      "positive": "src/presentation/meeting-call.test.ts::retains an isolated roster name through the next pause and sends exactly one complete question"
-    },
-    "conversation": {
-      "expected": "Chat may deliver the snapshot after sending. Preserve the current owner echo so only the corresponding employee response plays.",
-      "negative": "src/application/conversations.test.ts::preserves a live owner echo when the same input already landed in the sending snapshot",
-      "positive": "src/presentation/meeting-call.test.ts::only speaks the matching root response, even with identical earlier input and subagent output"
-    },
-    "owner": {
-      "expected": "Only the matching native result settles an owner action. Another device cannot claim its reminder twice.",
-      "negative": "src/presentation/workspace-data.test.ts::settles a decision only with its own native result",
-      "positive": "src/application/conversations.test.ts::claims an owner question's reminder once for the account on the same per-tool-call route"
-    },
-    "recovery": {
-      "expected": "Idle observation ends explicitly. A missing saved item during active recovery retains its compatible preview.",
-      "negative": "src/application/conversations.test.ts::closes a quiet native event stream before the Vercel invocation deadline",
-      "positive": "src/presentation/managed-conversation-adapter.test.ts::keeps an unpublished live item visible across recovery without inventing missing deltas"
-    },
-    "coworker": {
-      "expected": "Only native coworker receipts can identify a colleague. Context uses speech that played while that colleague was present.",
-      "negative": "src/presentation/meeting-call.test.ts::passes only attributed words heard with the recipient present, excluding revoked speakers",
-      "positive": "src/presentation/meeting-call.test.ts::only attributes peer speech to a confirmed reply to this turn's native coworker message"
-    },
-    "existing-records": {
-      "expected": "Open on recent records, recover corrected answers across the older-page boundary and preserve older catalog decisions and profile documents.",
-      "negative": "src/application/conversations.test.ts::opens on recent native items and revalidates both sides of an older-page boundary",
-      "positive": "src/presentation/workspace-data.test.ts::keeps older catalog decisions and employee documents independent of a recent work page"
-    },
-    "routines": {
-      "expected": "Late catalog reads do not reverse a routine change, and failed routine reads stay visibly uncertain.",
-      "negative": "src/presentation/workspace-data.test.ts::does not replace a confirmed routine mutation with an older catalog read",
-      "positive": "src/presentation/workspace-data.test.ts::keeps the last confirmed history and routines, and says when they couldn't be read"
-    },
-    "meetings": {
-      "expected": "Mini can save a verified private note in the same employee memory used by typed chat. Drafts cannot save facts, and an exact prediction never repeats the question in managed chat.",
-      "negative": "src/ai/realtime-meeting.test.ts::starts a granted read during dictation and withholds all effects in a mixed batch",
-      "positive": "src/presentation/meeting-call.test.ts::uses one exact pause prediction and never submits a Mini answer to managed chat",
+      "expected": "A finished standing run on the same café day keeps its session; the first check on a later day renews it once and leaves the old thread dated.",
+      "negative": "src/application/workforce-reliability.test.ts::keeps one standing work session per café day and closes it on the first check of the next day",
+      "positive": "src/application/workforce-reliability.test.ts::keeps intentional pauses and budget limits untouched when a standing target fails",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares the café day across calls, rejects concurrent and stale callers, and bounds abandoned time",
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door"
       ]
+    },
+    "conversation": {
+      "expected": "With * configured, any café's owner conversation can open any http or https site in the live browser, and owner take-control still blocks the employee.",
+      "negative": "src/integration/vercel-desktop.test.ts::Open web browser enables every café's owner conversations and any web address when configured with *",
+      "positive": "src/integration/vercel-desktop.test.ts::Shared browser isolates every tenant, owner, employee, receipt, grant version and site list"
+    },
+    "routines": {
+      "expected": "Routines stay on the day's standing session and move to the fresh session only at the café-day rollover.",
+      "negative": "src/application/workforce-reliability.test.ts::keeps one standing work session per café day and closes it on the first check of the next day",
+      "positive": "src/application/workforce-reliability.test.ts::routes a late answer by request ID and keeps an unrelated staff message on standing work"
     },
     "verification": {
       "expected": "Witness the route regression through application tests and preserve the evidence gate for unrelated changes.",
       "negative": "dev/verification/outcomes.test.cjs::reject missing journeys, missing tests, stale evidence and unsupported exclusions",
       "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
     },
+    "owner": {
+      "unaffected": "Owner questions, decisions and reminders read the same native items; this change does not touch them."
+    },
+    "recovery": {
+      "unaffected": "Failed standing sessions are still replaced at once; stream recovery and send paths are unchanged."
+    },
+    "coworker": {
+      "unaffected": "Colleague messages still land on the employee's current standing session through the same request path."
+    },
+    "existing-records": {
+      "unaffected": "No schema or stored record changes; earlier sessions keep their saved tools until replaced."
+    },
+    "meetings": {
+      "unaffected": "Meeting turns, tools and accounting do not use the hosted computer or standing renewal."
+    },
     "deadlines": {
-      "unaffected": "The daily meeting clock only gates meeting access. Native scheduling, task deadlines and reminder clocks are unchanged."
+      "unaffected": "Native deadlines and one-time follow-ups keep their existing targets and handling."
     },
     "knowledge": {
-      "expected": "Only a matching private store and current note revision can contribute to the normal employee working context.",
-      "negative": "src/ai/managed-agents.test.ts::uses only current pre-read employee note revisions in chat and never carries one across stores",
-      "positive": "src/ai/managed-agents.test.ts::overlaps bounded note reads in one native store without changing provider order",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door"
-      ]
+      "unaffected": "Café knowledge and memory tools are unchanged; only the employee_profile description guides when to read it."
     },
     "staff": {
-      "expected": "An authenticated nonstaff lookup returns no staff messages, and an actual staff conversation still works.",
-      "negative": "src/application/staff-http.test.ts::staff chat treats a signed-in nonstaff probe as an empty result without granting staff access",
-      "positive": "src/application/staff-http.test.ts::staff chat shows only the two people's messages, without sessions or anyone's work"
+      "unaffected": "Staff messaging, holds and replies are unchanged."
     },
     "zero-staff": {
-      "unaffected": "Discovery uses the same authorized employee snapshot even when no staff are eligible. No staff selection or collection code changes."
+      "unaffected": "Cafés with no staff use the same unchanged staff and standing paths."
     },
     "connector": {
-      "expected": "The chat app catalog discovers resources without eagerly compiling Toast tools. The official transport still enforces grants.",
-      "negative": "src/integration/business-mcp.test.ts::discovers MCP apps on chat open without compiling unused Toast validators",
-      "positive": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization reconciles asynchronous native cancellation on signed idle after membership revocation",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization reconciles asynchronous native cancellation on signed idle after owner revocation"
-      ]
-    },
-    "unmapped": {
-      "expected": "Call audio, speaker and captions remain ordered. Saved commentary never becomes a new progress update.",
-      "negative": "src/presentation/meeting-call.test.ts::only considers completed, visible progress from the selected active root",
-      "positive": "src/presentation/meeting-call.test.ts::overlaps synthesis with the current stream while keeping audio, captions and completions in order"
+      "unaffected": "Google, Instagram and point-of-sale connectors are unchanged; the browser does not replace them."
     }
   }
 }
