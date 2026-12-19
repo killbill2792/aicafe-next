@@ -10,7 +10,7 @@
         "public/meeting-mic.js"
       ],
       "evidence": "Owner workspace on Assistant UI: shell, conversations with generative UI allowlist, Work, Team, profiles, Connections and Settings. Verified by dev/verification/owner-app.spec.cjs against the real application, disposable PostgreSQL and the Agents API emulator. The workspace groups due reminders and staff can choose which request to answer.",
-      "journey": "Sign-in, home decisions, streamed conversation, rich results, reopen, routines, employee management and settings, team audio with local Silero detection, interruption, read-only preparation on partial speech, simultaneous speaker and reference choice, pending colleague results, audio-timed captions, live transcript and return to chat",
+      "journey": "Sign-in, home decisions, streamed conversation, rich results, reopen, routines, employee management and settings, team audio with local Silero detection, interruption, read-only preparation on partial speech, simultaneous speaker and reference choice, pending colleague results, Luna’s opening, audio-timed captions, authorized text on voice failure, live transcript and return to chat",
       "roots": [
         "src/presentation/"
       ]
@@ -96,7 +96,7 @@
     {
       "to": "src/ai/realtime-meeting.ts",
       "reason": "Use Realtime Mini for ephemeral spoken employee turns",
-      "inputs": "Employee instructions, authorized context, discovered MCP definitions, release and invocation callbacks, owner transcript and abort signal",
+      "inputs": "Employee instructions, authorized context, discovered MCP definitions, release and invocation callbacks, owner transcript or read-only opening objective and abort signal",
       "outputs": "Text deltas, completed speech, confirmation required or original request handoff",
       "identity": "Server-only Realtime credential. Application rechecks membership, employee revision and meeting lease before release and effects.",
       "errors": "Provider failures terminate the turn without replaying business effects",

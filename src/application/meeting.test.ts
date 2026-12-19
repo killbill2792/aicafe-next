@@ -1,3 +1,4 @@
+import { generalManagerId } from "./workforce";
 import * as realtime from "../ai/realtime-meeting";
 import * as mcp from "../integration/business-mcp";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -324,4 +325,79 @@ it("cannot continue with a speaker removed during selection", async () => {
   expect(response.status).toBe(409);
   const sent = JSON.parse(String(provider.mock.calls[0][1]?.body));
   expect(sent.questions[0].choices.filter((c: { value: string }) => c.value === "continue")).toHaveLength(1);
+});
+
+it("identifies the active manager by grant even when another participant is named Luna", async () => {
+  const manager = { ...active, id: generalManagerId(owner), name: "Luna" };
+  const team = [{ ...active, name: "Luna" }, manager];
+  employees.mockResolvedValueOnce(team).mockResolvedValueOnce(team);
+  provider.mockResolvedValueOnce(Response.json({ value: "ephemeral" }));
+  expect(await (await request({ operation: "listen" })).json()).toMatchObject({ lead: manager.id });
+  expect((await request({ operation: "brief", employee: active.id })).status).toBe(403);
+});
+
+it("only offers readable text for a voice failure after rechecking delivery", async () => {
+  const body = { operation: "speak", employee: active.id, text: "Private" };
+  provider.mockImplementation(async () => new Response("private upstream diagnostics", { status: 504 }));
+  const failure = await request(body);
+  expect(failure.status).toBe(503);
+  expect(await failure.json()).toEqual({ code: "voice_unavailable" });
+  provider.mockImplementationOnce(async () => {
+    workforce.store.meetingClock.mockResolvedValueOnce({ lease_ms: 0, remaining_ms: 0, busy: false });
+    return new Response(null, { status: 504 });
+  });
+  expect((await request(body)).status).toBe(410);
+});
+
+it.each(["headers", "first sample"])("cancels stalled Magpie %s while keeping the turn alive", async stall => {
+  vi.useFakeTimers();
+  try {
+    const started = Promise.withResolvers<AbortSignal>();
+    provider.mockImplementationOnce(async (_, init) => {
+      const signal = init!.signal!;
+      started.resolve(signal);
+      if (stall === "headers") return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+      return new Response(new ReadableStream({ start(controller) {
+        signal.addEventListener("abort", () => controller.error(signal.reason));
+      } }));
+    });
+    const result = request({ operation: "speak", employee: active.id, text: "Hello" });
+    const signal = await started.promise;
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(signal.aborted).toBe(true);
+    expect(await (await result).json()).toEqual({ code: "voice_unavailable" });
+  } finally { vi.useRealTimers(); }
+});
+
+it("lets only the active manager lead a read-only opening with no fabricated owner input", async () => {
+  const manager = { ...active, id: generalManagerId(owner), name: "Luna" };
+  const read = { name: "records", inputSchema: { type: "object" as const }, annotations: { readOnlyHint: true } };
+  const run = vi.spyOn(realtime, "realtimeMeeting").mockResolvedValue("done");
+  const catalog = vi.spyOn(mcp, "withMeetingTools").mockImplementation(async (_, next) =>
+    next([read, { name: "save", inputSchema: { type: "object" } }], vi.fn()));
+  const meetingEmployee = vi.fn(async () => ({ history: [], instructions: "Employee", deliver, remember: vi.fn() }));
+  Object.assign(workforce, { meetingEmployee });
+  const body = { operation: "brief", employee: manager.id };
+  try {
+    expect((await request({ ...body, text: "Untrusted", draft: false })).status).toBe(400);
+    employees.mockResolvedValueOnce([manager]);
+    expect(await (await request(body)).text()).toContain('"done"');
+    expect(run.mock.calls[0][0]).toMatchObject({ brief: true, draft: true, catalog: [read], managed: [],
+      remember: undefined, history: [], text: "" });
+    expect(meetingEmployee).toHaveBeenCalledOnce();
+  } finally {
+    run.mockRestore();
+    catalog.mockRestore();
+    Reflect.deleteProperty(workforce, "meetingEmployee");
+  }
+});
+
+it("offers a short answer to Luna as a continuation without making the invitation a team quote", async () => {
+  provider.mockResolvedValueOnce(Response.json({ answers: [{ type: "choice", choice: "continue", confidence: 0.99 }] }));
+  const response = await request({ operation: "floor", previous: active.id, previousReply: "Ready for a brief?", text: "Yes" });
+  expect(await response.json()).toMatchObject({ floor: active.id });
+  const decision = JSON.parse(String(provider.mock.calls[0][1]?.body));
+  expect(decision.questions).toHaveLength(1);
+  expect(decision.input).toEqual([{ role: "user", content: "Yes" }]);
+  expect(decision.questions[0].choices.at(-1).description).toContain("Ready for a brief?");
 });

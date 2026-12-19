@@ -7,7 +7,7 @@ import { MeetingAudio, meetingTransport, speechPhrases } from "./meeting-audio";
 import type { AuthorizedFetch, WorkspaceData } from "./workspace-data";
 
 type Participant = Pick<EmployeeSummary, "id" | "name" | "role">;
-export type Caption = { self: boolean; name: string; text: string; at: number; interrupted?: boolean };
+export type Caption = { self: boolean; name: string; text: string; at: number; interrupted?: boolean; textOnly?: boolean; device?: boolean };
 export type CallState = {
   captions: Caption[];
   working?: string[];
@@ -177,6 +177,9 @@ export class MeetingCall {
   private segments = new Map<string, string>();
   private seen = new Set<string>();
   private previous?: string;
+  private previousReply?: string;
+  private opened = false;
+  private openingTimer?: number;
   private heard: Heard[] = [];
   // References to finalized owner words and played replies, in call order.
   private exchanges = new Map<string, { name: string; text: string }[]>();
@@ -190,8 +193,8 @@ export class MeetingCall {
   private expires = 0;
   private expiryReason = "Meeting time expired.";
 
-  private caption(name: string, text: string, token?: object) {
-    const caption = { name, self: !token, text, at: !token ? this.ownerAt ?? Date.now() : Date.now() };
+  private caption(name: string, text: string, token?: object, device?: boolean) {
+    const caption = { name, ...(device && { device }), self: !token, text, at: !token ? this.ownerAt ?? Date.now() : Date.now() };
     if (token) this.playingCaption = { token, caption };
     this.captions = [...this.captions, caption];
     this.update({ captions: this.captions });
@@ -245,6 +248,8 @@ export class MeetingCall {
   async join() {
     const { signal } = this.lifetime;
     try {
+      // Prime asynchronous voice discovery without waiting on device speech.
+      try { window.speechSynthesis?.getVoices(); } catch { /* Optional device feature. */ }
       await this.audio.context.resume();
       signal.throwIfAborted();
       this.mic = await navigator.mediaDevices.getUserMedia({
@@ -307,7 +312,7 @@ export class MeetingCall {
     const language = navigator.language;
     const english = (language === "en-US" || language === "en-GB") &&
       navigator.languages.every(tag => tag.split("-")[0] === "en");
-    const { value, participants } = await (await this.post({ operation: "listen",
+    const { value, participants, lead } = await (await this.post({ operation: "listen",
       ...(english && { language }) }, signal)).json();
     signal.throwIfAborted();
     const socket = this.socket = new WebSocket("wss://api.dotwave.ai/v1/realtime?token=" + encodeURIComponent(value));
@@ -315,11 +320,16 @@ export class MeetingCall {
     this.seen.clear();
     this.segments.clear();
     socket.onopen = () => {
-      if (!this.live()) return;
+      if (!this.live() || this.socket !== socket) return;
       if (!this.muted) void this.detector?.start().catch(() => this.fail("Microphone unavailable."));
       reconnect = true;
       this.participants = participants;
       this.update({ status: "Listening", listening: true, team: participants });
+      if (!this.opened) {
+        this.opened = true;
+        const manager = this.participants.find(person => person.id === lead);
+        if (manager) void this.openFloor(manager, false);
+      }
     };
     socket.onmessage = ({ data }) => {
       if (!this.live() || this.socket !== socket) return;
@@ -460,7 +470,8 @@ export class MeetingCall {
     const timing = this.timing;
     timing.mark("floor.start");
     return this.post({ operation: "floor", previous: this.previous, text,
-      previousRequest: this.previous && recent.get(this.previous)?.request,
+      previousRequest: !this.previousReply && this.previous ? recent.get(this.previous)?.request : undefined,
+      previousReply: this.skipContext ? undefined : this.previousReply,
       contributions: Array.from(recent.values(), ({ speaker, text }) => ({ speaker, text })),
     }, signal, timing.trace).then(async response => {
       const selection = await response.json();
@@ -568,6 +579,84 @@ export class MeetingCall {
     });
   }
 
+  // Keep text delivered privately to the owner available for a follow-up,
+  // without turning it into a played quote for a different employee.
+  private rememberReply(person: Participant, text: string) {
+    this.previous = person.id;
+    this.previousReply = text;
+    const history = this.exchanges.get(person.id) ?? [];
+    history.push({ name: person.name, text });
+    this.exchanges.set(person.id, history);
+  }
+
+  private async present(person: Participant, text: string, signal: AbortSignal, timing: ReturnType<typeof turnTiming>,
+    progress: boolean, heard: (text: string) => void, thread?: string) {
+    const speaker = person.id;
+    if (!this.playingCaption) this.update({ speaker, status: "Preparing audio…", thread });
+    const unread = await this.audio.speak(speaker, text, signal, (phrase, token, device) => {
+      if (!this.live() || signal.aborted) return;
+      if (!phrase) return this.update({ talking: undefined, status: "Preparing audio…" });
+      timing.once("playback");
+      timing.once(progress ? "progress.playback" : "answer.playback");
+      this.previous = speaker;
+      this.previousReply = undefined;
+      this.caption(person.name, phrase, token, device);
+      this.update({ status: "Speaking", talking: speaker, speaker });
+    }, (phrase, token) => {
+      if (!this.live() || signal.aborted) return;
+      if (this.playingCaption?.token === token) this.playingCaption = undefined;
+      heard(phrase);
+    }, timing);
+    if (!unread || signal.aborted || !this.live()) return;
+    // A device voice may have started, then failed mid-phrase.
+    this.interruptCaption();
+    if (!progress) this.rememberReply(person, unread);
+    this.captions = [...this.captions, { name: person.name, self: false, at: Date.now(), text: unread, textOnly: true }];
+    this.update({ captions: this.captions, talking: undefined, status: "Voice unavailable" });
+  }
+
+  // Only the initial socket can open the meeting. One short invitation,
+  // then one read-only lead if the owner has not taken the floor.
+  private async openFloor(manager: Participant, brief: boolean) {
+    if (this.onset) await this.onset.promise;
+    if (!this.live() || this.speaking || this.output || this.choosing || this.ownerAt || this.commits ||
+      this.socket?.readyState !== WebSocket.OPEN) return;
+    const request = this.output = new AbortController();
+    const { signal } = request;
+    const timing = turnTiming();
+    try {
+      let text = "Hi, it’s Luna — ready for a quick brief on today’s priorities?";
+      if (brief) {
+        this.update({ status: "Preparing your brief…", speaker: manager.id });
+        const response = await this.post({ operation: "brief", employee: manager.id }, signal, timing.trace);
+        const answers: string[] = [];
+        let done = false;
+        for await (const event of readServerEvents<MeetingEvent>(response)) {
+          signal.throwIfAborted();
+          if (event.type === "revoked") return this.fail("Meeting access changed.");
+          if (event.type === "speech" && event.complete && !event.progress) answers.push(event.text);
+          if (event.type === "done") done = true;
+        }
+        text = answers.join(" ");
+        if (!done || !text.trim()) throw new Error("No completed brief.");
+      }
+      signal.throwIfAborted();
+      if (!this.live()) return;
+      await this.present(manager, text, signal, timing, false, phrase => this.rememberReply(manager, phrase));
+      await this.audio.drain(signal);
+      if (!brief && !signal.aborted && this.live()) {
+        this.openingTimer = window.setTimeout(() => void this.openFloor(manager, true), 7000);
+      }
+    } catch {
+      if (!signal.aborted && this.live()) this.update({ error: "Luna couldn’t finish the opening. You can still speak." });
+    } finally {
+      if (this.output === request) {
+        this.releaseSpeaker(request);
+        if (!this.output) this.update({ status: "Listening", speaker: undefined, talking: undefined });
+      }
+    }
+  }
+
   private async respond(segment: string, automatic = false) {
     if (!Array.from(words.segment(segment)).some(word => word.isWordLike)) {
       this.cancelPreparation();
@@ -651,6 +740,7 @@ export class MeetingCall {
       }
       if (!this.live() || !participants?.some(p => p.id === floor)) throw new Error("Participant unavailable.");
       this.previous = floor;
+      this.previousReply = undefined;
       const spokenInput = this.spokenInput(text, floor, participants, reference);
       const exchange = this.exchanges.get(floor) ?? [];
       exchange.push({ name: "Owner", text });
@@ -696,18 +786,7 @@ export class MeetingCall {
           await this.takeFloor(request);
           signal.throwIfAborted();
           if (!this.live()) return;
-          if (!this.playingCaption) this.update({ speaker, status: "Preparing audio…", thread: id });
-          await this.audio.speak(speaker, next, signal, (phrase, token) => {
-            if (!this.live() || signal.aborted) return;
-            if (!phrase) return this.update({ talking: undefined, status: "Preparing audio…" });
-            timing.once("playback");
-            timing.once(reply.progress ? "progress.playback" : "answer.playback");
-            this.previous = speaker;
-            this.caption(person.name, phrase, token);
-            this.update({ status: "Speaking", talking: speaker, speaker });
-          }, (phrase, token) => {
-            if (!this.live() || signal.aborted) return;
-            if (this.playingCaption?.token === token) this.playingCaption = undefined;
+          await this.present(person, next, signal, timing, !!reply.progress, phrase => {
             if (reply.progress) return;
             let entry = heard.get(reply.id);
             if (!entry) {
@@ -720,7 +799,7 @@ export class MeetingCall {
               this.update({ hasContext: true });
             }
             entry.text = [entry.text, phrase].filter(Boolean).join(" ");
-          }, timing);
+          }, id);
           if (position === sequence) void this.audio.drain(signal).then(() => {
             if (position !== sequence || signal.aborted) return;
             this.releaseSpeaker(request);
@@ -923,19 +1002,24 @@ export class MeetingCall {
     this.update({ muted: this.muted, owner: undefined, partial: false });
   }
 
-  interrupt() {
-    this.resolveOnset();
-    this.cancelPreparation();
-    this.choosing?.abort();
-    this.choosing = undefined;
-    this.output?.abort();
-    this.output = undefined;
+  private interruptCaption() {
     const current = this.playingCaption;
     if (current) {
       this.playingCaption = undefined;
       this.captions = this.captions.map(c => c === current.caption ? { ...c, text: "", interrupted: true } : c);
       this.update({ captions: this.captions });
     }
+  }
+
+  interrupt() {
+    window.clearTimeout(this.openingTimer);
+    this.resolveOnset();
+    this.cancelPreparation();
+    this.choosing?.abort();
+    this.choosing = undefined;
+    this.output?.abort();
+    this.output = undefined;
+    this.interruptCaption();
     this.audio.stop();
     if (!this.lifetime.signal.aborted) this.update({ status: "Listening", talking: undefined, speaker: undefined });
     this.releaseSpeaker();

@@ -7,7 +7,7 @@ vi.mock("openai/realtime/websocket", () => ({ OpenAIRealtimeWebSocket: class {
   constructor(config: object) { return sockets(config); }
 } }));
 
-function fixture(draft = false, discovery = false) {
+function fixture(draft = false, discovery = false, brief = false) {
   const abort = new AbortController();
   const socket = Object.assign(new EventEmitter(), { socket: new EventTarget(), send: vi.fn(), close: vi.fn() });
   const event = (type: string, data = {}) => socket.emit("event", { type, ...data });
@@ -19,7 +19,7 @@ function fixture(draft = false, discovery = false) {
   sockets.mockReturnValueOnce(socket);
   const remember = vi.fn(async (content: string) => ({ id: "native:" + content, revision: 1 }));
   const result = realtimeMeeting({
-    instructions: "Employee context", text: "owner transcript", draft, history: [],
+    instructions: "Employee context", text: "owner transcript", draft, brief, history: [],
     managed: discovery ? [{ name: "request_routine", parameters: {} }] : [],
     catalog: [...(discovery ? [{ name: "orders", deferred: "List orders", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } }] : []),
       { name: "read", inputSchema: {}, annotations: { readOnlyHint: true } }, { name: "write", inputSchema: {} }],
@@ -27,7 +27,7 @@ function fixture(draft = false, discovery = false) {
     invoke, output, release, remember,
   }, abort.signal);
   event("session.created");
-  event("session.updated", { session: { type: "realtime", model: "gpt-realtime-2.1-mini", output_modalities: ["text"], tools: Array(discovery ? 7 : 5) } });
+  event("session.updated", { session: { type: "realtime", model: "gpt-realtime-2.1-mini", output_modalities: ["text"], tools: Array(brief ? 4 : discovery ? 7 : 5) } });
   return { event, done, call, result, invoke, remember, release, output, abort, socket };
 }
 
@@ -300,4 +300,17 @@ it.each(["write", "remember_privately"])("returns a post-lookup %s to the confir
   expect(confirmed.invoke.mock.calls.filter(([tool]) => tool === "write")).toHaveLength(name === "write" ? 1 : 0);
   expect(confirmed.remember).toHaveBeenCalledTimes(name === "remember_privately" ? 1 : 0);
   expect(confirmed.output).toHaveBeenCalledExactlyOnceWith({ id: "a", text: "Four boxes, saved.", complete: true });
+});
+
+it("starts the opening from system context alone and cannot turn silence into a write", async () => {
+  const f = fixture(true, false, true);
+  f.done(f.call("read", "initial"));
+  f.done(f.call("write", "change"));
+  expect(await f.result).toBe("confirm");
+  const items = f.socket.send.mock.calls.map(([e]) => e.item).filter(Boolean);
+  expect(items.some(item => item.role === "system")).toBe(true);
+  expect(items.some(item => item.role === "user")).toBe(false);
+  expect(f.invoke).toHaveBeenCalledExactlyOnceWith("read", {}, f.abort.signal);
+  expect(f.remember).not.toHaveBeenCalled();
+  expect(f.output).not.toHaveBeenCalled();
 });
