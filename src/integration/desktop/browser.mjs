@@ -8,12 +8,17 @@ export function desktopController(browser, origins, signInUrls = []) {
   let context, page, lease, privateContext, lastRelease, documentId;
   let stopped = false;
   let tail = Promise.resolve();
+  // "*" is the open web: a normal browser the owner watches and can take over, like a hosted
+  // computer. Any other list keeps the reviewed read-only sites below.
+  const open = origins.length === 1 && origins[0] === "*";
   function allowed(value) {
     const url = new URL(value);
-    return url.protocol === "https:" && !url.username && !url.password && origins.includes(url.origin);
+    if (url.username || url.password) return false;
+    return open ? url.protocol === "https:" || url.protocol === "http:" : url.protocol === "https:" && origins.includes(url.origin);
   }
   async function newContext(cookies) {
-    const next = await browser.newContext({ viewport, acceptDownloads: false, serviceWorkers: "block" });
+    const next = await browser.newContext({ viewport, acceptDownloads: false, serviceWorkers: open ? "allow" : "block" });
+    if (open) return ready(next, cookies);
     // Only reviewed read-only sites belong in origins. Login never grants
     // the employee a write channel. Keep sends in the existing owner cards.
     await next.route("**/*", async route => {
@@ -47,6 +52,9 @@ export function desktopController(browser, origins, signInUrls = []) {
       finally { await response?.dispose?.().catch(() => {}); }
     });
     await next.routeWebSocket("**/*", socket => socket.close());
+    return ready(next, cookies);
+  }
+  async function ready(next, cookies) {
     await next.addCookies(cookies);
     next.on("page", opened => {
       const select = () => { page = opened; documentId = randomUUID(); };
@@ -79,7 +87,7 @@ export function desktopController(browser, origins, signInUrls = []) {
     if (lease && !owner) throw Error("private");
     if (!context) await newContext([]);
     if (owner && (action.type === "take" || action.type === "reopen")) {
-      if (action.type === "reopen" && (lease || !origins.includes(action.url) || page.url() !== "about:blank"))
+      if (action.type === "reopen" && (lease || !(open ? allowed(action.url) : origins.includes(action.url)) || page.url() !== "about:blank"))
         throw Error("stale");
       lease = randomUUID();
       privateContext = context;

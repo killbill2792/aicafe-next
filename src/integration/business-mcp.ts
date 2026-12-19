@@ -211,7 +211,7 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
   });
   recordToolFailures(server);
   server.registerTool("employee_profile", {
-    description: "Read your current name, responsibilities and operating objectives, the café's own name, time zone and currency, and the café's connected integrations and their state. Optional refreshContext reads current working context for this session without waking another employee.",
+    description: "The café's profile and yours: the café's own name, time zone and currency, your name, responsibilities and operating objectives, and the café's connected integrations and their state. Read it whenever a task depends on who or where the café is, such as forms, emails, outreach, price comparisons or schedules, instead of guessing. The café's street address and published opening hours come from its connected point-of-sale restaurant record and ordering schedule. Confirm holiday or special opening days with the owner once and record the answer as café knowledge. Optional refreshContext reads current working context for this session without waking another employee.",
     inputSchema: z.object({ refreshContext: z.boolean().optional() }),
     annotations: { readOnlyHint: true },
   }, ({refreshContext}) => result(() => tools.profile(refreshContext)));
@@ -222,8 +222,8 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
       catch (error) { return { isError: true, content: [{ type: "text" as const, text: desktopError(error) }] }; }
     };
     server.registerTool(desktopOpenTool, {
-      description: "Open a site in the shared Chromium browser in this conversation, or reconnect. The owner can see and take control of this browser. request_desktop_handoff pauses for private sign-in or other owner interaction.",
-      inputSchema: z.object({ url: z.url({ protocol: /^https$/ }).optional() }),
+      description: "Your computer: open any website in the shared browser in this conversation, or reconnect to it. Use it for interactive browsing: reading pages, searching, filling in forms and working in web apps that have no connector. The owner watches it live and can take control. Use request_desktop_handoff when the owner must sign in, enter private details or confirm a submission. Never submit, send, post, pay or delete without the owner's approval.",
+      inputSchema: z.object({ url: z.url({ protocol: /^https?$/ }).optional() }),
     }, ({ url }) => act({ type: "open", url }));
     const inputDescriptions = {
       click: "Click at fractions of the current browser viewport from 0 to 1.",

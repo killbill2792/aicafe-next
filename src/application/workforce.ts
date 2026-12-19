@@ -189,6 +189,12 @@ const standingRoutines = [
   { key: "standing-routine:", schedule: standingSchedule, reminder: standingReminder },
   { key: "learning-routine:", schedule: learningSchedule, reminder: learningReminder },
 ] as const;
+const cafeFallbackZone = "America/Los_Angeles";
+// The café's local calendar day, as shown in a closed standing work title ("Fri, Dec 18").
+export const cafeDay = (at: number, timeZone: string) => {
+  try { return new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short", month: "short", day: "numeric" }).format(at); }
+  catch { return new Intl.DateTimeFormat("en-US", { timeZone: cafeFallbackZone, weekday: "short", month: "short", day: "numeric" }).format(at); }
+};
 const missing = () => new AccessError(404, "Employee or conversation unavailable.");
 const conflict = () => new AccessError(409, "This employee is being updated. Try again.");
 const definitivelyRejected = (error: unknown) => error instanceof OpenAI.APIError
@@ -1149,11 +1155,12 @@ export class Workforce {
     return outcomes.every(outcome=>outcome.status==="fulfilled");
   }
 
-  /** Standing work runs each job in a fresh session. When an employee's current work session settles
-   * idle after a finished turn, an idle successor takes over: created without input (no turn, no tokens),
-   * with the working context loaded now in its instructions. The employee's routines move to it with the
-   * native automation update and undelivered colleague messages follow it (reconcileColleagueMessages).
-   * The finished session stays readable, titled by what started the run. */
+  /** Standing work keeps one session per café day. Runs and colleague requests on the same local day
+   * continue in it. On the first check after the café's day changes (the idle webhook or the per-minute
+   * revision check), an idle successor takes over: created without input (no turn, no tokens), with the
+   * working context loaded now in its instructions. The employee's routines move to it with the native
+   * automation update and undelivered colleague messages follow it (reconcileColleagueMessages). The
+   * finished day stays readable as "Ongoing work · <date>". A failed session is replaced at once. */
   async renewStandingWork(sessionId: string, upgrade?: { owner: Owner; employeeId: string }) {
     if (!this.nativeLearning) return true;
     const session = await this.sessionIfPresent(sessionId);
@@ -1171,7 +1178,19 @@ export class Workforce {
     this.verifyNativeSession(owner, employee, session);
     if (upgrade && employee.work_session_id !== sessionId) return true;
     if (failed) this.checkedStanding.delete(employee_id);
-    if (!failed && upgrade && session.metadata.aicafe_work_revision === this.workRevision(await this.sessionInstructions(employee))) {
+    let ran = false;
+    if (!failed) {
+      for await (const turn of this.agents.turns(session.id)) {
+        if (turn.status === "in_progress") return true;
+        ran = true;
+        break;
+      }
+    }
+    // A used session from an earlier café day is closed; the same day keeps one thread.
+    const timezone = ran ? (await this.store.cafeProfile(business_id))?.timezone ?? cafeFallbackZone : undefined;
+    const started = timezone && Number.isFinite(session.created_at) ? cafeDay(session.created_at * 1000, timezone) : undefined;
+    const rollover = !!started && started !== cafeDay(Date.now(), timezone!);
+    if (!failed && upgrade && !rollover && session.metadata.aicafe_work_revision === this.workRevision(await this.sessionInstructions(employee))) {
       this.checkedStanding.set(employee_id, { revision: sessionId + ":" + employee.row_version, until: Date.now() + 10 * 60_000 });
       return true;
     }
@@ -1191,19 +1210,13 @@ export class Workforce {
         affected = true;
       }
       if (!affected) return true;
-    } else {
-      // Empty successors emit idle too. Only an explicit owner upgrade may
-      // replace an unused session, and only when its creation contract changed.
-      let ran = false;
-      for await (const turn of this.agents.turns(session.id)) {
-        if (turn.status === "in_progress") return true;
-        ran = true;
-        break;
-      }
-      if (upgrade ? ran : !ran) return true;
+    } else if (!rollover && (upgrade ? ran : true)) {
+      // Empty successors emit idle too. Within one café day the session stays. Only an explicit
+      // owner upgrade may replace an unused session, and only when its creation contract changed.
+      return true;
     }
-    // Read before the routines move: the routine delivered into this run names it. A retry finds it already named.
-    const title = !failed && !upgrade && session.metadata.title === "Ongoing work" ? await this.runTitle(session) : undefined;
+    // A closed day keeps its date in the conversation list. A retry finds it already named.
+    const title = started && session.metadata.title === "Ongoing work" ? "Ongoing work · " + started : undefined;
     const successor = await this.requestedSession(request, employee, { title: "Ongoing work",
       digest: this.digest("standing work renewal:" + session.id), predecessor: session.id }, connection => this.verifyOwner(connection, owner));
     // Fence moves against concurrent edits, delivery and another renewal.
@@ -1286,23 +1299,6 @@ export class Workforce {
     if (!updated) return false;
     if (title) await this.agents.updateSessionMetadata(session.id, { ...session.metadata, title });
     return true;
-  }
-
-  /** What started a finished work run: the routine delivered into it, else the colleague who asked. */
-  private async runTitle(session: AgentSession) {
-    let routine: { name: string; at: number } | undefined;
-    for await (const candidate of this.agents.routines(session.id)) {
-      const delivery = await this.agents.latestRoutineDelivery(candidate.id);
-      if (delivery?.session_id === session.id && (!routine || delivery.created_at < routine.at)) routine = { name: candidate.name, at: delivery.created_at };
-    }
-    if (routine) return routine.name;
-    for await (const item of this.agents.items(session.id)) {
-      if (item.type !== "message" || item.role !== "user") continue;
-      const text = item.content.map(part => part.type === "input_text" ? part.text : "").join("");
-      const sender = /"from":\{[^}]*"name":"([^"]{1,60})"/.exec(text)?.[1];
-      return sender ? "Request from " + sender : undefined;
-    }
-    return undefined;
   }
 
   async stopRevokedNativeSession(sessionId: string, identified?: (owner: Owner) => void) {
@@ -2648,8 +2644,7 @@ export class Workforce {
       // reconcile the native session even if the provider response is lost.
       const instructions = await this.sessionInstructions(employee);
       session = await this.agents.createSession({
-        agentId, tools: tools.concat(request.kind === "conversation" ? [previewWidgetTool, documentDraftTool] : [])
-          .concat(assignment.hosted === false ? [hostedTaskTool] : []),
+        agentId, tools: tools.concat(request.kind === "conversation" ? [previewWidgetTool, documentDraftTool] : []),
         businessVault, externalVaultIds, mcpScope: { ...this.presentationBinding(employee, request), ...(assignment.hosted === false && google?.tools.length ? { external: google } : {}) },
         instructions: [instructions, prepared.memory && request.kind === "conversation" && conversationRecall, context].filter(Boolean).join("\n\n"),
         metadata: { ...metadata, ...(request.kind === "work" ? { aicafe_work_revision: this.workRevision(instructions) } : {}), ...(assignment.title ? { title: assignment.title } : {}), ...(assignment.predecessor ? { aicafe_predecessor: assignment.predecessor } : {}), ...(assignment.hostedParent ? { aicafe_hosted_parent: assignment.hostedParent } : {}), ...(this.nativeLearning ? { aicafe_learning_scope: "employee" } : {}), ...(deferredInitial ? { aicafe_google_initial: "pending" } : {}) },

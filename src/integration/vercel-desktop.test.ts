@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { desktopName, desktopSites, vercelDesktop } from "./vercel-desktop";
+import { desktopName, desktopSites, desktopUrl, vercelDesktop } from "./vercel-desktop";
 import { desktopController } from "./desktop/browser.mjs";
 
 const site = "https://shop.example";
@@ -181,5 +181,57 @@ describe("Shared browser", () => {
     f.box.persistent = false;
     f.authorize.mockResolvedValueOnce().mockResolvedValueOnce().mockRejectedValueOnce(Error("revoked"));
     await expect(f.agent({ type: "screenshot" })).rejects.toThrow("revoked");
+  });
+});
+
+describe("Open web browser", () => {
+  it("enables every café's owner conversations and any web address when configured with *", () => {
+    const env = { AICAFE_DESKTOP_ACCOUNT: "*", AICAFE_DESKTOP_ORIGINS: "*" };
+    expect(desktopSites("cafe-a", "owner-a", env)).toEqual(["*"]);
+    expect(desktopSites("cafe-b", "owner-b", env)).toEqual(["*"]);
+    expect(desktopSites("", "owner-b", env)).toBeUndefined();
+    expect(desktopSites("cafe-a", "owner-a", { AICAFE_DESKTOP_ORIGINS: "*" })).toBeUndefined();
+    for (const url of ["https://www.google.com/maps/search/?api=1&query=cafe", "http://example.org/form"])
+      expect(desktopUrl(["*"], url)).toBe(true);
+    for (const url of ["file:///etc/passwd", "javascript:alert(1)", "https://user:pass@example.org", "not a url"])
+      expect(desktopUrl(["*"], url)).toBe(false);
+  });
+
+  it("starts the VM with an open network, lets the page run normally and keeps owner control", async () => {
+    const click = vi.fn();
+    const page = { url: (): string => "https://www.google.com/maps", goto: vi.fn(), on: vi.fn(), frames: () => [], mainFrame: vi.fn(),
+      screenshot: vi.fn(async () => Buffer.from("visible")), mouse: { click }, keyboard: { insertText: vi.fn() } };
+    const route = vi.fn(), routeWebSocket = vi.fn();
+    const browser = { newContext: vi.fn(async () => {
+      let opened: (page: unknown) => void;
+      return { route, routeWebSocket, close: vi.fn(), addCookies: vi.fn(), cookies: async () => [],
+        on: (_: string, fn: typeof opened) => { opened = fn; }, newPage: async () => opened(page) };
+    }), close: vi.fn() };
+    const control = desktopController(browser, ["*"]);
+    const vm = { networkPolicy: "allow-all", domain: () => "https://sb-open.vercel.run", sessionId: "vm-open", stop: vi.fn() };
+    const box = { persistent: false, status: "running", currentSession: () => vm, networkPolicy: "allow-all" };
+    const provider = { getOrCreate: vi.fn(async () => box), get: vi.fn(async () => box) };
+    const fetcher = vi.fn(async (_url, init) => {
+      const { actor, action } = JSON.parse(init.body);
+      if (actor === "health") return new Response("ready");
+      try { return Response.json(await control(actor, action)); }
+      catch (error) { return new Response(null, { status: (error as Error).message === "private" ? 423 : 409 }); }
+    });
+    const desktop = vercelDesktop(scope, "secret", ["*"], vi.fn(async () => {}), provider as never, fetcher as never);
+    await desktop.agent({ type: "open", url: "https://www.google.com/maps/search/?api=1&query=cafe" });
+    expect(provider.getOrCreate).toHaveBeenCalledWith(expect.objectContaining({ networkPolicy: "allow-all", persistent: false }));
+    expect(browser.newContext).toHaveBeenCalledWith(expect.objectContaining({ serviceWorkers: "allow" }));
+    expect(route).not.toHaveBeenCalled();
+    expect(routeWebSocket).not.toHaveBeenCalled();
+    expect(page.goto).toHaveBeenCalledWith("https://www.google.com/maps/search/?api=1&query=cafe", expect.anything());
+    await desktop.agent({ type: "click", x: 0.5, y: 0.5 });
+    expect(click).toHaveBeenCalled();
+    await expect(desktop.agent({ type: "open", url: "file:///etc/passwd" })).rejects.toThrow("Only web addresses");
+    const { lease } = await desktop.owner({ type: "take" }, scope.sessionId);
+    expect(lease).toBeTruthy();
+    await expect(desktop.agent({ type: "click", x: 0.1, y: 0.1 })).rejects.toThrow();
+    box.networkPolicy = { allow: ["example.org"] } as never;
+    await expect(vercelDesktop(scope, "secret", ["*"], vi.fn(async () => {}), provider as never, fetcher as never)
+      .agent({ type: "open", url: "https://example.org" })).rejects.toThrow("Unverified browser network policy.");
   });
 });

@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import OpenAI from "openai";
 import { ManagedAgents } from "../ai/managed-agents";
-import { Workforce } from "../application/workforce";
+import { Workforce, cafeDay } from "../application/workforce";
 import { emailApprovalId } from "../application/conversation-contract";
 import * as workforceRuntime from "../application/workforce";
 import { managedLifecycleRequest } from "../application/managed-lifecycle";
@@ -778,6 +778,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(sessions).toHaveLength(beforeDelegationTransition + 1); // nothing has run yet
     finishedRuns.add(run);
     deliveredTo.set(runRoutines.find(auto => auto.name === "Standing responsibilities")!.id, run);
+    // The same café day keeps one thread: a finished run is not renewed yet.
+    await expect(workforce.renewStandingWork(run)).resolves.toBe(true);
+    expect(sessions).toHaveLength(beforeDelegationTransition + 1);
+    // On the next café day, the first check closes it and hands over to a fresh idle session.
+    const runDay = Math.floor(Date.now() / 1000) - 2 * 86_400;
+    Object.assign(sessions.find(s => s.id === run)!, { created_at: runDay });
     await expect(workforce.renewStandingWork(run)).resolves.toBe(true);
     expect(sessions).toHaveLength(beforeDelegationTransition + 2);
     const fresh = sessions.at(-1)!;
@@ -788,7 +794,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect([...standing.values()].filter(auto => auto.target.session_id === run).map(auto => auto.id)).toEqual(["standing-followup"]);
     expect([...standing.values()].filter(auto => auto.name === "Standing responsibilities" && auto.target.session_id === fresh.id)
       .map(auto => auto.target.instructions)).toEqual([expect.stringMatching(/asked of the owner once/)]);
-    expect(sessions.find(s => s.id === run)!.metadata.title).toBe("Standing responsibilities");
+    expect(sessions.find(s => s.id === run)!.metadata.title).toBe("Ongoing work · " + cafeDay(runDay * 1000, "America/Los_Angeles"));
     // Activation keeps the moved standing routines: no duplicate, no recreation.
     // (Activation's existing cleanup deletes the used-up one-time routine left on the finished run.)
     const live = () => [...standing.values()].filter(auto => auto.status !== "completed").map(auto => auto.id).sort();
@@ -887,6 +893,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(deliveredTo.get(builtIn.id)).toBe(replacement.id);
     Object.assign(replacement, { status: "idle", required_actions: [] });
     finishedRuns.add(replacement.id);
+    Object.assign(replacement, { created_at: Math.floor(Date.now() / 1000) - 2 * 86_400 });
     await workforce.renewStandingWork(replacement.id);
     await workforce.renewStandingWork(replacement.id);
     expect(sessions).toHaveLength(beforeSessions + 3);
@@ -2759,8 +2766,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const id = operation === "retry" ? "99999999-9999-4999-8999-999999999999" : "88888888-8888-4888-8888-888888888888";
     const session = {
       id: "native-ongoing-" + operation, status: "in_progress", metadata: {} as Record<string, string>,
-      agent: { id: "", model: "fixture-model", tools: [{ type: "computer_use" }], instructions: "" },
-      environment: { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" } },
+      agent: { id: "", model: "fixture-model", tools: [], instructions: "" },
+      environment: { type: "openai_hosted", network: { access: "enabled" } },
     };
     let starts = 0;
     let indexed = false;
@@ -2896,8 +2903,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const id = kind === "peer" ? "11111111-7141-4111-8111-111111111111" : "11111111-7141-4111-8111-111111111112";
     const request = { businessId, kind, requesterId: kind === "peer" ? colleagueId : owner.userId, id };
     const standing = { id: `standing-${kind}`, status: "idle", metadata: { kind: "work", business_id: businessId, employee_id: id },
-      agent: { id: `agent-${kind}`, model: "fixture-model", tools: [{ type: "computer_use" }], instructions: workforceRuntime.professionalGuidance() },
-      environment: { type: "openai_hosted", desktop: { enabled: true }, network: { access: "enabled" } } };
+      agent: { id: `agent-${kind}`, model: "fixture-model", tools: [], instructions: workforceRuntime.professionalGuidance() },
+      environment: { type: "openai_hosted", network: { access: "enabled" } } };
     const hidden = { id: `unindexed-${kind}`, status: "in_progress",
       metadata: { kind, requester: request.requesterId, request: request.id } };
     await store.lock(id, async (connection) => {

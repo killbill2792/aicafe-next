@@ -220,7 +220,7 @@ function emulator() {
       const { authorization, headers, ...transport } = tool.transport;
       return { ...tool, transport };
     }) }, created_at: s.created, last_active_at: s.active,
-    environment: s.hosted ? { type: "openai_hosted", id: s.environmentId, desktop: { enabled: true }, network: { access: "enabled" } } : { type: "none" }, error: null, metadata: s.metadata, required_actions: s.required ?? [],
+    environment: s.hosted ? { type: "openai_hosted", id: s.environmentId, network: { access: "enabled" } } : { type: "none" }, error: null, metadata: s.metadata, required_actions: s.required ?? [],
     spend_control: { consumed: null, limit: null }, status: s.status, usage: null, vault_ids: s.vaultIds,
   });
   const text = (turn, role, value, phase = null) => ({ type: "message", id: id("msg"), turn_id: turn, role, status: "completed", content: [{ type: role === "user" ? "input_text" : "output_text", text: value }], phase });
@@ -534,7 +534,7 @@ function emulator() {
     if (p === "/agents/environments" && req.method === "POST") {
       const key = req.headers["idempotency-key"], configuration = body.environment;
       if (!key || configuration?.type !== "openai_hosted" || configuration.environment_template_id ||
-          configuration.desktop?.enabled !== true || configuration.network?.access !== "enabled")
+          configuration.desktop !== undefined || configuration.network?.access !== "enabled")
         return send(400, {error:{message:"Expected native scoped standalone environment configuration"}});
       const earlier = environmentKeys.get(key);
       if (earlier) {
@@ -561,8 +561,11 @@ function emulator() {
           credential.metadata.business_id !== s.metadata.business_id) {
         return send(400, { error: { message: "MCP credentials must come from the scoped session Vault" } });
       }
-      if (!s.hosted && (body.environment.type!=="none" || !s.tools.some(t=>t.name==="run_hosted_task"&&t.defer_loading) || s.tools.some(t=>t.type==="computer_use")))
-        return send(400,{error:{message:"Expected native no-environment root and deferred hosted tool"}});
+      // The shared live browser (business MCP) is the only computer: no provider computer, no hosted delegate.
+      if (s.tools.some(t=>t.type==="computer_use"||t.name==="run_hosted_task"))
+        return send(400,{error:{message:"Expected no provider computer and no hosted delegate"}});
+      if (!s.hosted && body.environment.type!=="none")
+        return send(400,{error:{message:"Expected native no-environment root"}});
       const prepared=body.environment.environment_id ? environments.get(body.environment.environment_id) : undefined;
       if (s.hosted && !prepared) return send(400,{error:{message:"Expected standalone native environment attachment"}});
       if (prepared && JSON.stringify(prepared.vaultIds) !== JSON.stringify(s.vaultIds)) return send(400,{error:{message:"session vault_ids must match the prewarmed environment vault_ids"}});
@@ -581,9 +584,8 @@ function emulator() {
         return send(400, {error:{message:"Expected scoped native memory and history"}});
       s.instructions = body.agent?.instructions;
       if (s.hosted) {
-        if (!environment.desktop?.enabled || environment.network?.access !== "enabled" ||
-            !s.tools.some(tool => tool.type === "computer_use" && tool.include_screenshots) || s.model !== "gpt-6-luna") {
-          return send(400, { error: { message: "Expected native Luna hosted computer configuration" } });
+        if (environment.desktop !== undefined || environment.network?.access !== "enabled" || s.model !== "gpt-6-luna") {
+          return send(400, { error: { message: "Expected native Luna hosted file and code configuration" } });
         }
         s.environmentId = body.environment.environment_id; s.files = (environment.files ?? []).map(file => ({ environment_id: s.environmentId, object: "agent.environment.file", path: file.path, size_bytes: Buffer.from(file.data, "base64").length }));
       }
