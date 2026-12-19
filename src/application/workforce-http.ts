@@ -5,6 +5,7 @@ import { workforceRoster } from "../../lib/luna/workforce/roster";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { ownerStaffRequest } from "./staff-http";
 import { AccessError, employeeDisplay, referenceLabels, type Workforce } from "./workforce";
+import type { ReviewEntry } from "./workspace-contract";
 import type { Employee, Owner } from "../business/workforce-store";
 import type { Automation, HostedInputFile } from "../ai/managed-agents";
 
@@ -154,10 +155,45 @@ export async function workforceRequest(request: Request, path: string[]) {
       const actor = { id: owner.userId, kind: "owner" as const };
       if (!operation && request.method === "GET") {
         const params = new URL(request.url).searchParams;
+        if (params.has("brief")) return workforce.withOwnerRead(owner, async connection => {
+          const profile = await workforce.store.cafeProfile(owner.businessId,connection);
+          const timeZone = profile?.timezone ?? "UTC";
+          const date = new Intl.DateTimeFormat("sv-SE",{timeZone,year:"numeric",month:"2-digit",day:"2-digit"});
+          const rows = await workforce.store.cafeKnowledge(owner.businessId,{brief:true,asOf:new Date().toISOString()},connection);
+          const records = Array.isArray(rows) ? rows : rows.knowledge;
+          const outcomes = new Map(records.flatMap(row => {
+            const decision = row.evidence?.outcome?.decision;
+            return decision ? [[decision.id+"/"+decision.revision,row] as const] : [];
+          }));
+          const entries: ReviewEntry[] = [];
+          for (const decision of records) {
+            const review = decision.evidence?.review;
+            if (!review || !decision.evidence?.choice?.accepted || decision.author !== "owner") continue;
+            const result = outcomes.get(decision.id+"/"+decision.revision);
+            const measurement = result?.evidence?.measurement;
+            const evidence = result?.evidence?.outcome;
+            const changed = decision.basis_changed || result?.basis_changed || result?.status === "contradicted";
+            const recorded = result?.recorded_at ?? decision.recorded_at;
+            entries.push({
+              id:decision.id, employeeId:review.employeeId, day:date.format(new Date(recorded)),
+              proposal:decision.lesson, due:new Date(review.due*1000).toISOString(),
+              target:review.target+" "+review.unit, metric:review.metric, method:review.method,
+              state:changed ? "Evidence changed" : evidence ? "Reported "+evidence.result :
+                review.due*1000 <= Date.now() ? "Review due" : "Review pending",
+              ...(measurement && measurement.unit === review.unit && measurement.metric === review.metric ?
+                {actual:measurement.amount+" "+measurement.unit+" · "+measurement.period+" · "+measurement.coverage} : {}),
+              adoption:evidence?.adoption ?? "unknown", finding:result?.lesson, comparison:evidence?.comparison,
+              source:result?.source ?? decision.source, limitations:measurement?.limitations,
+              basis:decision.evidence.basis,
+            });
+          }
+          return json({entries:entries.sort((a,b)=>b.day.localeCompare(a.day)),timeZone});
+        });
         const reference = ["referenceSystem","referenceScope","referenceKind","referenceId"].some(key=>params.has(key))
           ? {system:params.get("referenceSystem"),scope:params.get("referenceScope"),
              kind:params.get("referenceKind"),id:params.get("referenceId")} : undefined;
         const parsed = cafeKnowledgeQuery.safeParse({
+          version: params.has("revision") || params.has("id") ? {id:params.get("id"),revision:Number(params.get("revision"))} : undefined,
           relatedTo: params.get("relatedTo") ?? undefined,
           reference,
           subject: params.get("subject") ?? undefined,
@@ -168,6 +204,10 @@ export async function workforceRequest(request: Request, path: string[]) {
         });
         if (!parsed.success) throw new AccessError(400, "The request fields are invalid.");
         return await workforce.withOwnerRead(owner, async connection => {
+          if (parsed.data.version) {
+            const row = await workforce.store.knowledgeVersion(owner.businessId,parsed.data.version,connection);
+            return json({knowledge:row ? [row] : []});
+          }
           const discovered = await workforce.store.cafeKnowledge(owner.businessId, parsed.data, connection, undefined, false, referenceLabels(parsed.data.search));
           return json(Array.isArray(discovered) ? { knowledge: discovered } : discovered);
         });

@@ -4,6 +4,12 @@
  */
 import type { ConversationHistory, OwnerPrompt } from "./conversation-contract";
 
+export type ReviewEntry = {
+  id:string; employeeId:string; day:string; proposal:string; due:string; target:string; metric:string;
+  method:string; state:string; actual?:string; adoption:string; finding?:string; comparison?:string;
+  source:string; limitations?:string; basis:{id:string;revision:number}[];
+};
+
 export type EmployeeAppearance = { kind?: string; color?: string | null };
 
 export type EmployeeSummary = {
@@ -100,6 +106,8 @@ export const workspaceEndpoints = {
   google: "/api/workspace/google",
   instagram: "/api/workspace/instagram",
   employees: "/api/workforce",
+  reviewBrief: "/api/workforce/cafe-knowledge?brief=1",
+  evidence: (input:ReviewEntry["basis"][number]) => "/api/workforce/cafe-knowledge?id="+encodeURIComponent(input.id)+"&revision="+input.revision,
   templates: "/api/workforce/templates",
   initialize: "/api/workforce/initialize",
   conversations: "/api/managed-conversations",

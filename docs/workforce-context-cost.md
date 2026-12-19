@@ -90,3 +90,31 @@ A correct recipe and a price can both be saved while the employee only sees the 
 The disposable learning test covers owner HTTP, employee MCP, PostgreSQL and native session construction with recorded transport. Four separate live OpenAI sessions used the saved model and instructions of Maya and Leo, one per employee per condition, with a projection of the synthetic evidence and a $0.50 cap each. No production tools, memory, history or business writes. Neither baseline produced $4.35. Both changed runs showed $17.40 / 12 = $1.45 and three cups cost $4.35. All four sessions were deleted. This is a small controlled test of evidence use. It does not measure autonomous discovery in an operating café, actual provider spend or repeated performance.
 
 Calculations never saved, unclassified text and later refunds still require source evidence. A missing link is unknown. An employee must verify current figures through the authorized source. This change does not infer sales, automatically record an action result, or turn proposed decisions into verified outcomes.
+
+### Connected evidence, 2026-12-19
+
+[Handoff](https://github.com/killbill2792/aicafe-next/pull/150#issuecomment-7832429301).
+Checked openai-node 7.77.0 (installed) and 7.79.0 (npm latest)
+[Agents sessions](https://github.com/openai/openai-node/tree/v7.79.0/src/resources/beta/agents/sessions).
+Programmatic tool calling is configurable. Neither session item contract delivers the private
+program or a verified aggregate. The Responses item type belongs to another API.
+Keep native execution and use the existing knowledge write for published results.
+The failing three-thousand-record regression on dd99638 returned 2,999 neighbors
+for one invoice. PostgreSQL 17 revision keys and the current scoped snapshot
+already supply ordering and isolation. Retire unqualified shared-key expansion.
+Use the existing native automation request receipt for a dated decision review.
+No new scheduler, ingestion, inference or action authority.
+
+#### What this build can establish
+
+* Apply the additive 20261224000000_knowledge_evidence.sql migration before deploying the reader. It adds a nullable column on the existing RLS-protected revision. No backfill, job, new connector or operator credential. The fixture used a fresh PostgreSQL 17.12 cluster with the CI-pinned PGMQ SQL.
+* A dated fixed-page Toast response can carry a signed reference under the current grant. The existing knowledge contribution accepts a published measure and page references. Only the selected windows, counts and fingerprints survive the write. The application checks account, sequence and coverage. An employee's result remains proposed. Neither arithmetic nor consumption of every row follows from possession of a receipt. The employee may still calculate privately. No card, prose or private program is mined.
+* The isolated MCP regression calculates 889 + 2 + 1 from two synthetic pages. Finance recalls the result without a third read. Explicit recheck reads those pages, compares the fingerprints and writes nothing. A late void changes the total to 891. The prior version stays readable and the modeled estimate loses its current basis. The quantities are synthetic controls, not a replay of fourteen real trading days. Physical stock and waste remain unknown. Existing role, tenant, competing claim, withdrawal and current-grant controls still apply.
+* Only a bound option with its displayed proposal and review method can select a version. Free text, ambiguous choices and dismissals stay in native history. The owner's recorded choice and the assigned native routine use the existing revision and request identities. A retry can reconcile a missing acknowledgement. An expired proposal remains historical. Scheduled work does not grant an external action. Gmail Send still requires its own matching approval and provider receipt. A linked stale decision prevents dispatch. Delivery, adoption and impact are different observations.
+* The synthetic second choice leaves two proposals untouched, schedules once on retry and reports an inconclusive result when adoption is unknown. A second outcome for the decision is refused. Work derives a single dated group from the current records when opened. A separate local Chromium check used synthetic stored rows at 1440 and 390 pixels, opened the baseline and reloaded each view. This checks rendering independently of agent behavior.
+
+#### Open acceptance from #150
+
+No live provider action, production change, paid inference, unsolicited brief delivery or autonomous learning is certified here. The deterministic program supplied the write and links. A private-only calculation still has no receipt. Tool schema metadata adds some discoverable context. Existing unlinked routines cannot be deduplicated by meaning. A source recheck is explicit, with no continuous invalidation. A changed provider result needs a published correction. A scheduled check still needs native delivery and the assigned employee to publish the review. A daily group in Work is not proof of yesterday's complete financial narrative.
+
+The owner acceptance matrix remains open for the unhinted employee run, full closed-day and holiday reconciliation, physical inventory, engagement and review delivery, supplier commitments and receipts, events, customer authorization, staffed hours, changed provider grants, cross-device recovery, live scheduled delivery and attributable benefit. No extra browser, posting, customer or mailbox capability was enabled. Reconcile live behavior and costs under separate authorization. Keep the draft open for those results and independent review.

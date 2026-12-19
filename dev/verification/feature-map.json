@@ -9,7 +9,7 @@
       "paths": [
         "public/meeting-mic.js"
       ],
-      "evidence": "Owner workspace on Assistant UI: shell, conversations with generative UI allowlist, Work, Team, profiles, Connections and Settings. Verified by dev/verification/owner-app.spec.cjs against the real application, disposable PostgreSQL and the Agents API emulator. The workspace groups due reminders and staff can choose which request to answer.",
+      "evidence": "Owner workspace on Assistant UI: shell, conversations with generative UI allowlist, Work, Team, profiles, Connections and Settings. Verified by dev/verification/owner-app.spec.cjs against the real application, disposable PostgreSQL and the Agents API emulator. The workspace groups due reminders and staff can choose which request to answer. Work groups review results by café day with original evidence on demand.",
       "journey": "Sign-in, home decisions, streamed conversation, rich results, reopen, routines, employee management and settings, team audio with local Silero detection, interruption, read-only preparation on partial speech, simultaneous speaker and reference choice, pending colleague results, audio-timed captions, live transcript and return to chat",
       "roots": [
         "src/presentation/"
@@ -59,7 +59,7 @@
       "block": "business",
       "status": "active",
       "paths": [],
-      "evidence": "Existing Supabase Auth and business facts, application state and learned records, PostgreSQL privileges exercised on a disposable database. The existing staff chat and work receipts bind replies to each request, with per-account reminder admission tested under contention. business-records.test.ts covers ordinary dated searches, ranked startup, correction, role and location scope, competing observations and single collection. business-mcp.test.ts checks local closeout and multi-page units independently of transactions. Business record tests cover effective citations, competing claims, scoped endpoints, concept labels and cross-role exclusion.",
+      "evidence": "Existing Supabase Auth and business facts, application state and learned records, PostgreSQL privileges exercised on a disposable database. The existing staff chat and work receipts bind replies to each request, with per-account reminder admission tested under contention. business-records.test.ts covers ordinary dated searches, ranked startup, correction, role and location scope, competing observations and single collection. business-mcp.test.ts checks local closeout and multi-page units independently of transactions. Business record tests cover effective citations, competing claims, scoped endpoints, concept labels, cross-role exclusion, immutable calculation provenance, a changed input and a decision review.",
       "journey": "Authentication, historical business data and ongoing sync",
       "roots": [
         "src/business/"

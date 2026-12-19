@@ -55,6 +55,25 @@ function fixtureOpenAI(options: ConstructorParameters<typeof OpenAI>[0], onCrede
   } });
 }
 
+it("keeps a precise invoice ahead of restaurant, endpoint and classification noise", () => {
+  const rows: CafeKnowledge[] = Array.from({length: 3000}, (_, i) => ({
+    id: randomUUID(), revision:1, subject:"variant "+i, topic:"price", source:"supplier",
+    concept_ids:["FOODON:00004515"], retired:false, contributor_id:employeeId, contributor_kind:"employee",
+    author_id:employeeId, author:"employee", lesson:"unspecified", kind:"fact", effective_from:"2026-01-01",
+    effective_until:null, recorded_at:"2026-01-01", status:"proposed", role:null,
+    links:[{from:{system:"toast",scope:businessId,kind:"restaurant",id:String(Math.floor(i/6))},
+      relation:"reported by",to:{system:"toast",scope:businessId,kind:"endpoint",id:"orders/v2/ordersBulk"}}]
+  }));
+  const [invoice, quote] = rows;
+  quote.source = "Invoice " + invoice.id;
+  invoice.source = "Quote " + quote.id;
+  const neighbors = evidenceNeighbors(rows,businessId);
+  expect(neighbors(quote.id).map(r=>r.id)).toHaveLength(1);
+  expect(neighbors(quote.id)).toEqual([invoice]);
+  expect(neighbors(invoice.id)).toEqual([quote]);
+  expect(rows.slice(2).every(row => !neighbors(row.id).length)).toBe(true);
+});
+
 it("follows a direct café citation with competing claims but never a second hop", () => {
   const fact: CafeKnowledge = {id:lessonId,revision:1,subject:"cups",topic:"price",source:"Invoice",concept_ids:[],links:[],retired:false,
     contributor_id:employeeId,contributor_kind:"employee",author_id:employeeId,author:"employee",lesson:"12 per case",kind:"fact",
@@ -232,6 +251,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261221000000_workspace_activity.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261222000000_idle_reading.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261223000000_meeting_time.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261224000000_knowledge_evidence.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -957,7 +977,20 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     let nativeRequests = 0;
     const client = new OpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1",
       fetch: async () => { nativeRequests++; throw Error("Knowledge discovery must not execute a colleague"); } });
-    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, secret);
+    let reads = 0, account = "verified-v1", lateVoid = false;
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, secret, async () => ({
+      locations: async () => [], sourceAccess: async () => account,
+      read: async (operation,input,onAccess) => {
+        reads++;
+        onAccess?.(account);
+        const first = String(input.query?.page) === "1";
+        return {source:"Live Toast API",operation,restaurantId:input.restaurantId,status:200,
+          paginationMode:"fixed-page-link",retrievedAt:new Date().toISOString(),
+          nextPageToken:null,nextPageQuery:first?{businessDate:"20261216",page:"2"}:null,hasMore:first,
+          payload:first ? [{quantity:889,variant:"full",private:"payload-only"}] :
+            [{quantity:2,variant:"splash"},{quantity:1,variant:"uncertain",voided:lateVoid}]};
+      },
+    }));
     const rawCall = async (i: number, name: string, args: object) => {
       const tools = await workforce.tools(tokens[i]);
       if (!tools) return null;
@@ -981,6 +1014,123 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // Scoped stable source identities from the synthetic menu and owner evidence.
     // #27 independently binds these same envelope fields to actual Toast responses.
     const restaurant="c0433000-0000-4000-8000-000000000001";
+    {
+      // No preloaded calculation. Recorded employee program over the real MCP transport.
+      const bulk = (i:number,page:number) => call(i,"toast_orders_v2_ordersbulk",{
+        "Toast-Restaurant-External-ID":restaurant,businessDate:"20261216",page});
+      const subject = "Synthetic oat-marked sales";
+      expect(await call(1,"cafe_knowledge",{subject})).toEqual([]);
+      const calculate = async () => {
+        const pages = [await bulk(0,1),await bulk(0,2)];
+        for (const page of pages) expect(page).toHaveProperty("pageReceipt");
+        const units = pages.flatMap(p=>p.payload).reduce((n,row)=>n+(row.voided?0:row.quantity),0);
+        return {subject,topic:"Sold units",lesson:units+" drinks",source:"Dated sales",
+          status:"confirmed",effectiveFrom:"2026-01-01",measurement:{amount:units,metric:"sold",unit:"drinks",
+            method:"Sum quantities excluding voids",grain:"day",period:"20261216",coverage:"complete",
+            pages:pages.map(p=>p.pageReceipt)}};
+      };
+      const observation = await calculate();
+      const sale = randomUUID(), partial = randomUUID(), estimate = randomUUID();
+      const write = (i:number,id:string,data:object) => call(i,"remember_cafe_knowledge",{id,...data});
+      const clipped = {...observation,measurement:{...observation.measurement,pages:observation.measurement.pages.slice(0,1)}};
+      expect(await write(0,partial,clipped)).toMatchObject({status:"proposed",evidence:{measurement:{coverage:"partial"}}});
+      expect(await write(1,sale,observation)).toHaveProperty("error");
+      expect(await write(2,sale,observation)).toHaveProperty("error");
+      expect(await write(0,sale,{...observation,measurement:{...observation.measurement,pages:[...observation.measurement.pages].reverse()}})).toHaveProperty("error");
+      account = "replaced";
+      expect(await write(0,sale,observation)).toHaveProperty("error");
+      account = "verified-v1";
+      const saved = await write(0,sale,observation);
+      expect(saved).toMatchObject({id:sale,revision:1,status:"proposed",evidence:{
+        windows:[{restaurantId:restaurant,pages:2,complete:true}],measurement:{amount:892,unit:"drinks"}}});
+      expect(JSON.stringify(saved)).not.toContain("payload-only");
+      expect(await write(0,sale,observation)).toEqual(saved);
+      expect(await call(1,"cafe_knowledge",{search:sale})).toEqual(expect.arrayContaining([expect.objectContaining({id:sale,evidence:saved.evidence})]));
+      expect(await call(2,"cafe_knowledge",{search:sale})).toEqual([]);
+      expect(reads).toBe(2);
+      expect(await call(0,"revise_cafe_knowledge",{id:sale,revision:1,replacement:clipped})).toHaveProperty("error");
+      const modeled = {subject:"Theoretical use",topic:"Ounces",lesson:"4448–4452 fl oz, waste unknown",
+        basis:[{id:sale,revision:1}],effectiveFrom:"2026-01-01",source:"Synthetic test",status:"confirmed",
+        measurement:{metric:"use",amount:4448,unit:"fl oz",grain:"day",period:"20261216",coverage:"partial",
+          method:"889 × 5 + 2 × 1 + 1",assumptions:"5 fl oz or 1 fl oz; ambiguous modifier"}};
+      expect(await write(1,estimate,modeled)).toMatchObject({revision:1,status:"proposed"});
+      expect(await call(1,"cafe_knowledge",{relatedTo:estimate})).toEqual(expect.arrayContaining([expect.objectContaining({id:sale})]));
+      const check = () => call(1,"cafe_knowledge",{recheck:{id:sale,revision:1}});
+      expect(await check()).toMatchObject({checks:[{status:"unchanged"}]});
+      // The owner picks the second of three independent proposals. The clock
+      // advances beyond the original validity without moving the review earlier.
+      const proposals = [randomUUID(),randomUUID(),randomUUID()];
+      const due = Math.floor(Date.now()/1000)+3600;
+      const labels = ["Change opening hours","Try a paired item","Change the sign"];
+      const method = "Compare paired units over comparable weeks";
+      const review = {metric:"paired units",unit:"pairs",employeeId:ids[1],due,method,target:94};
+      for (const [i,id] of proposals.entries()) {
+        expect(await write(1,id,{...modeled,measurement:undefined,subject:labels[i],topic:"Weekly trial",
+          kind:"decision",lesson:labels[i],review,effectiveUntil:new Date((due-600)*1000).toISOString()}))
+          .toMatchObject({id,revision:1,status:"proposed"});
+      }
+      const choose = (optionIds:string[]) => workforce.recordChoice(first,ids[1],"trial-chat",{
+        call_id:"trial-choice",turn_id:"trial-turn",arguments:{questions:[{id:"choice",prompt:"Which trial?",
+          options:proposals.map((id,i)=>({id:String(i),label:labels[i],description:method,proposal:{id,revision:1}}))}]}},
+        {answers:{choice:{optionIds}}});
+      await choose([]);
+      await choose(["0","1"]);
+      const work = "decision-review-session";
+      await admin.query("update aicafe_workforce.employees set autonomous=true,work_session_id=$2 where id=$1",[ids[1],work]);
+      const sessions = vi.spyOn(workforce.agents,"session").mockResolvedValue({id:work,metadata:{kind:"work"}} as never);
+      const automation = {id:"one-decision-check",type:"once",status:"active",run_at:due,
+        target:{type:"existing_session",session_id:work,instructions:method}};
+      const schedule = vi.spyOn(workforce.agents,"schedule").mockResolvedValue(automation as never);
+      const lookup = vi.spyOn(workforce.agents,"routine").mockResolvedValue(automation as never);
+      try {
+        await choose(["1"]);
+        await choose(["1"]);
+        expect(schedule).toHaveBeenCalledTimes(1);
+        expect(schedule).toHaveBeenCalledWith(work,expect.objectContaining({type:"once",run_at:due}),
+          expect.stringContaining(proposals[1]),undefined);
+      } finally {
+        schedule.mockRestore(); sessions.mockRestore(); lookup.mockRestore();
+        await admin.query("update aicafe_workforce.employees set autonomous=false,work_session_id=null where id=$1",[ids[1]]);
+      }
+      const decision = {id:proposals[1],revision:2};
+      const asOf = new Date(due*1000).toISOString();
+      expect(await call(0,"cafe_knowledge",{search:proposals[1],asOf})).toMatchObject([
+        {revision:2,evidence:{choice:{accepted:true,proposal:{revision:1}}}}]);
+      for (const id of [proposals[0],proposals[2]]) {
+        expect(await call(0,"cafe_knowledge",{search:id})).toMatchObject([{revision:1,status:"proposed"}]);
+        expect(await call(0,"cafe_knowledge",{search:id,asOf})).toEqual([]);
+      }
+      const report = {subject:"Trial result",topic:"Adoption",source:"No staff acknowledgement",
+        lesson:"No attribution possible",effectiveFrom:"2026-01-01",
+        outcome:{decision,adoption:"unknown",comparison:"No matched baseline",result:"inconclusive"}};
+      const resultId = randomUUID();
+      expect(await write(1,resultId,report)).toHaveProperty("error");
+      const clock = vi.spyOn(Date,"now").mockReturnValue(due*1000);
+      const auth = vi.spyOn(ownerHttp,"authorized").mockResolvedValue({owner:first,workforce,business:async()=>null});
+      try {
+        expect(await write(0,resultId,report)).toHaveProperty("error");
+        expect(await write(1,resultId,{...report,outcome:{...report.outcome,result:"met"}})).toHaveProperty("error");
+        expect(await write(1,resultId,report)).toMatchObject({revision:1,evidence:{outcome:{result:"inconclusive"}}});
+        expect(await write(1,randomUUID(),report)).toHaveProperty("error");
+        const brief = async () => (await workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge?brief=1"),["cafe-knowledge"])).json();
+        for (let reload=0;reload<2;reload++)
+          expect(await brief()).toMatchObject({entries:[{id:decision.id,state:"Reported inconclusive",adoption:"unknown"}]});
+        expect(await call(0,"cafe_knowledge",{relatedTo:decision.id})).toEqual(
+          expect.arrayContaining([expect.objectContaining({id:resultId,lesson:report.lesson})]));
+      } finally { clock.mockRestore(); auth.mockRestore(); }
+      await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=any($2::uuid[])",[businessId,[...proposals,resultId]]);
+      lateVoid = true;
+      expect(await check()).toMatchObject({checks:[{status:"changed"}]});
+      const correctedSales = await calculate();
+      expect(await call(0,"revise_cafe_knowledge",{id:sale,revision:1,replacement:correctedSales}))
+        .toMatchObject({revision:2,evidence:{measurement:{amount:891}}});
+      expect(await call(0,"revise_cafe_knowledge",{id:sale,revision:1,replacement:correctedSales})).toMatchObject({revision:2});
+      expect(await call(1,"cafe_knowledge",{search:estimate})).toMatchObject([{basis_changed:true,evidence:{basis:[{id:sale,revision:1}]}}]);
+      expect(await call(1,"cafe_knowledge",{relatedTo:estimate})).toEqual([]);
+      expect(await write(1,randomUUID(),modeled)).toHaveProperty("error");
+      expect(await call(1,"cafe_knowledge",{version:{id:sale,revision:1}})).toMatchObject([{evidence:{measurement:{amount:892}}}]);
+      await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=any($2::uuid[])",[businessId,[sale,estimate,partial]]);
+    }
     const itemRef={system:"toast",scope:restaurant,kind:"menuItem",id:"c0433000-0000-4000-8000-000000000002"};
     const modifierRef={system:"toast",scope:restaurant,kind:"modifier",id:"c0433000-0000-4000-8000-000000000003"};
     const recipeRef={system:"cafe-knowledge",scope:businessId,kind:"recipe-evidence",id:record};
@@ -1043,7 +1193,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const pack={subject:"Batch AX",topic:"Pack size",lesson:"12 per case",source:"Label",effectiveFrom:"2026-01-01"};
     expect(await call(0,"remember_cafe_knowledge",{...pack,id:classified,conceptIds:["FOODON:00004515"]})).toMatchObject({id:classified});
     expect(await call(1,"cafe_knowledge",{search:"oat milk"})).toEqual(expect.arrayContaining([expect.objectContaining({id:classified})]));
-    expect(await call(1,"cafe_knowledge",{relatedTo:classified})).toMatchObject([{id:oat}]);
+    expect(await call(1,"cafe_knowledge",{relatedTo:classified})).toEqual([]); // classification alone is searchable, never a dependency
     expect(await call(0,"remember_cafe_knowledge",{...pack,id:elsewhere,subject:"Other location",source:"Supplier "+itemRef.id,
       links:[{from:{...itemRef,scope:"other"},relation:"variant",to:{...modifierRef,scope:"other"}}]})).toMatchObject({id:elsewhere});
     expect(await call(1,"cafe_knowledge",{relatedTo:elsewhere})).toEqual([]);
@@ -1197,7 +1347,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const traced = new Proxy(connection,{
         get(target,property) {
           if (property === "query") return async (sql:string, values?:unknown[]) => {
-            if (sql.startsWith("with applicable as")) {
+            if (sql.startsWith("with recursive applicable as")) {
               const explained = await target.query("explain (analyze, buffers, format json) "+sql,values);
               plan=explained.rows[0]["QUERY PLAN"];
             }
@@ -1965,6 +2115,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(peakCredentials).toBeGreaterThan(1);
       for (const edit of [{ to: ["other@example.test"] }, { body: "Edited" }, { subject: "Edited" }, { cc: ["copy@example.test"] }])
         await expect(press("send", "approve", { ...draft, ...edit })).rejects.toMatchObject({ status: 409 });
+      expect(gmail).toHaveLength(0);
+      const staleDraft = {...draft,decision:{id:randomUUID(),revision:1}};
+      await expect(workforce.decideEmailRequest(principal,id,first.id,emailApprovalId("turn","staleDraft",staleDraft),
+        "approve",async () => [{type:"function_call",id:"staleDraft",name:"send_email",turn_id:"turn",
+          call_id:"staleDraft",status:"completed",arguments:staleDraft}] as any)).rejects.toMatchObject({status:409});
       expect(gmail).toHaveLength(0);
       await Promise.all([press("send", "approve"), press("send", "approve")]);
       expect(gmail).toHaveLength(1);

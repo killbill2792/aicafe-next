@@ -24494,6 +24494,225 @@
           "after": "1bae6fd2325924cd92f7921ede051c9f6a2949785b8af794791aeeb8c2ad8e7d"
         }
       ]
+    },
+    {
+      "id": "connected-cafe-evidence-pr150",
+      "title": "Link published measurements, exact decision reviews and owner evidence using existing café authority",
+      "owner": "business",
+      "necessity": "A current price cited by a recipe was omitted under ordinary search pressure. Endpoint IDs and published concept labels were missing from text search. Serial lookups of up to twelve endpoints placed all matches before linked evidence. One cited invoice yielded 2,999 weak neighbors. Private programs left no receipt. Independent sessions scheduled the same business review.",
+      "capabilities": [
+        "business-auth-data-storage-sync",
+        "business-mcp",
+        "managed-sessions-and-history",
+        "conversation-presentation",
+        "managed-scheduling-and-recovery",
+        "managed-execution"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Agents API, openai 7.77.0, checked 2026-12-18",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
+          "result": "Retain native memory, history and session construction. Employee history cannot authorize another employee's notes or resolve a private café revision. Controlled employee runs show a missing price changes the result."
+        },
+        {
+          "name": "MCP server 2.5.0 and upstream 2.6.0, checked 2026-12-18",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/mcp",
+          "result": "Retain native MCP tool schema, scoped headers and HTTP transport. An optional relatedTo field exposes authorized links. The transport has no knowledge of the business revision or location identities."
+        },
+        {
+          "name": "PostgreSQL 17 text search, checked 2026-12-18",
+          "reference": "https://www.postgresql.org/docs/17/textsearch-controls.html",
+          "result": "Rank using existing native search with additional endpoint and vocabulary fields. Full text ranking alone misses directly cited records without lexical overlap. Join current scoped rows in the existing role-filtered snapshot."
+        },
+        {
+          "name": "Palantir Foundry link types, design comparison 2026-12-18",
+          "reference": "https://www.palantir.com/docs/foundry/object-link-types/create-link-type",
+          "result": "Apply stable identity and explicit link semantics at the existing business authority. No external ontology service or extra permissions needed."
+        },
+        {
+          "name": "OpenAI Agents sessions 7.77.0 and 7.79.0, 2026-12-19",
+          "reference": "https://github.com/openai/openai-node/tree/v7.79.0/src/resources/beta/agents/sessions",
+          "result": "Native tools, receipts and automation delivery remain authoritative. No private executable program event or shared business revision is delivered. Use the existing MCP contribution and a dated source fingerprint."
+        }
+      ],
+      "ownership": "Business owns grant-filtered immutable evidence, integration owns provider access, application binds selected revisions to existing approval and schedule receipts. Work reads the current owner projection.",
+      "replacementImpact": "Retires broad category and endpoint expansion and serial reference lookup. One additive evidence column on the same RLS table, no backfill. Native scheduling, email receipts and personal history remain authoritative. Apply the migration before release.",
+      "authorization": "Owner requested the #150 handoff implemented and verified on #152 through existing paths. No paid run, production migration, deployment or external effect authorized.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Direct citations, competing claims, wrong café or location, role, current and historical correction, withdrawal, concept names and paging are executable controls."
+        },
+        {
+          "path": "tests/cognitive-learning/disposable-learning.cjs",
+          "observation": "Native recorded transport and real application routes exercise crowded cross-employee recall and a session-scoped profile refresh."
+        },
+        {
+          "path": "docs/workforce-context-cost.md",
+          "observation": "The before and after experiment separates application evidence from four controlled live model runs and production follow-up."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "The signed page publication, current grant, scoped recheck, owner option and native review request are exercised by the disposable knowledge test. The test uses recorded employees and simulated provider calls."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/workforce-context-cost.md",
+          "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
+          "after": "bedfe5d40534dc6693dbe412aff86c3ead6bffbba77bbeb32a2ae4a310d7846e"
+        },
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "577159e4fe2666858002435a57d195cb4571810236c501c0a19aa6acf9d3a50b",
+          "after": "fb1cf9be50337b9f6afd6ec69a99dff724bba2f203ea07c6ae87540a682382f1"
+        },
+        {
+          "id": "artifact:dev/verification/feature-map.json",
+          "before": "1da1733c912ab7968040298bf74fe648075b7ea52168e4b61f55c6df61fa7bb7",
+          "after": "1873d67d1eb6085d2b1bc43c02718bd28756775e007eaf6b95d44ee517d7f6aa"
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "e886eb4a1d2e14601c72f023f3dc1c1d62be400d72f9f7d554d71987756466ff",
+          "after": "e9ed4ac0a2f033a124860e2d98ba9f218d3fcf47d616be80629a47649d9fe601"
+        },
+        {
+          "id": "artifact:docs/workforce-context-cost.md",
+          "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
+          "after": "bedfe5d40534dc6693dbe412aff86c3ead6bffbba77bbeb32a2ae4a310d7846e"
+        },
+        {
+          "id": "artifact:src/application/conversation-contract.ts",
+          "before": "040fa733e1fc79acee7d8b9d9a35ad62d831b8bd04ceef1ca4e04108d5193575",
+          "after": "63981656fe9d43ace091fa2c7b76bf6f0ba902007af9613538cd30e6f025543c"
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "e01ba4f686116d86674ce7ada36c21a9dc4bb361f97bc9dfbae8aea226a56ace",
+          "after": "16465133353a94df12ed9efc576acdb3eebe2d09d85b1ef12db64018ac5deb24"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "278237a4e332af173b252b7360a8d2b3ac051f34a43b0054e68b1ff8af7da51e",
+          "after": "3b22e1450f9af629e6c9f4b1a5abaf34da813104d537ff3197e70b4d914e720b"
+        },
+        {
+          "id": "artifact:src/application/email.ts",
+          "before": "dbe4f56abfe88cb1bf4b5d98f195811b6402a6186a9be2c31264089b526eb7ff",
+          "after": "7f6934266172a7dcc1bc5fbfefbc8d3ea60c166a3ae8e0450a5ef15ac55eeb81"
+        },
+        {
+          "id": "artifact:src/application/routines.ts",
+          "before": "0ae020415a36e213257875419e0c71c955fd548e7fd4521923ec7bf98a0e3141",
+          "after": "d4da13cec8f2f80b5934766fa141d66cc66d9cef6644e44ea93dbf1135523cf9"
+        },
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "2d3cbc060a8791b510ab5a0c9b008a970bec20a3ef4d1a56919321a4b378f55e",
+          "after": "a5e0d2e5a0cfa5a774746707926c27139a08953bc4018df408d7ce3d7fd5bc4d"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "1f8218d691455d46fdfbadce3df208458162c45da97eb6642de46e0d676d343a",
+          "after": "3c4cd90453ebabb8303e2d7736d813c75dfbaabaf4f8f78f5e3735fae087a03e"
+        },
+        {
+          "id": "artifact:src/application/workspace-contract.ts",
+          "before": "b3e46855482d406d4dc3f3592f1d19b71807afd524e552d7a80a388735a620e3",
+          "after": "caa30ebde3a7046b0e530603948ccf46c49ca6469e4024a8ed3a041977f35061"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "d6efb786418679deb5849c7e7abce2bd1eaf5505f2f3c995d35c370c3dbfdc94",
+          "after": "855279323d7a6d283d4990b24144440607b206804d3dfd177ebd574b9b7a2755"
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "c1ed04f13b96bb44d06f0cfb6bb39c5a1c2821ecbed42c4a6a660d0b74d28ea6",
+          "after": "9c9a21390dec9073c89e4952b6e93a464ae09f8db5ee29c4f479ca058fe7b0c9"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "dcf0a0bda971bb61fb66cb6d28e3ade67c2ce1e9867755a18cbfad2a5e2e1890",
+          "after": "1c5dc6ac1e6f30cdec370f758300529039b225645c5e467185430e2d9674acf0"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/live-read.server.ts",
+          "before": "a274456b278cd6807e3b39da8825a0f46cd7942ad6cfaba0da22c70c07a3a739",
+          "after": "ad188f42b9460c35e911ab591cd1ef8a31c40701979e2db4e2448694a92432d6"
+        },
+        {
+          "id": "artifact:src/presentation/work.tsx",
+          "before": "61f4f104f5f50b5ea079fa0b0e31a7fbe144748d0bf68b9cb6653cbefa918754",
+          "after": "abf79eed60d0b3bf24a8138c5268e5fabdc8f51f51b07905e1444c7611f54762"
+        },
+        {
+          "id": "artifact:supabase/migrations/20261224000000_knowledge_evidence.sql",
+          "before": null,
+          "after": "f2d1afee3c02aab80b38d2b0d841d7c5eff4422928e16a1b7d81fc3a25e2ff4c"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/disposable-learning.cjs",
+          "before": "eb0e3fabe979ccfab68c017b8db6253fa18c56da003f60a5b9a8f9aa1d28be9b",
+          "after": "a3c7e2666599f111644b9bd3d24105abb72f8fbbc45bdc5acb97ba62de15298d"
+        },
+        {
+          "id": "cross-block-use:application->src/business/workforce-store.ts",
+          "before": "554b4a214ab28744e698687b06f726b83ada6a45bb238a4751dcdddbee153e87",
+          "after": "f92b2e72328fc01ac0f7c4fa83f434aaf462d969f15d926786305ba16955c61c"
+        },
+        {
+          "id": "cross-block-use:application->src/integration/business-mcp.ts",
+          "before": "6069081119af6e0312f4131b71b2698a8208edb04eefee36dad85bfe46aa1d7c",
+          "after": "7a63fd5ff0b85a25ba4ef722f2a7f9c985f7823e5d989fa7f08c57bc595b8576"
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/workspace-contract.ts",
+          "before": "34b1ac22b745b40073a542ac1c2bd69c7f95168a4bbbb3fdbf5f9ba4fe67c89f",
+          "after": "19cd14bc60a45cee201552c12ff58ea5d71f223a8341388723aa40f54c3b19fc"
+        },
+        {
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "ca238d3d49c25f17940c36057cd7b1f37f94aaf4170007fc7a3ab4de4367214b",
+          "after": "a73d2d5abd2d7c447319d8e699f3fd40e7d7538aab2841be261d893215612e20"
+        },
+        {
+          "id": "public-interface:src/application/conversation-contract.ts",
+          "before": "51d1149049aed2c24c750abfae7092e754faace71faaff330f839550bcdd5001",
+          "after": "d01988fd7c4ff966dd6f3ed9e297cb530954da5292f4fa40a265724333319b25"
+        },
+        {
+          "id": "public-interface:src/application/workspace-contract.ts",
+          "before": "2a586d5dbc76ec1a7e36fe4269957ad6309db12f97e086b751b8d9d7264fd82a",
+          "after": "0ea8909b7a26035ecc7ce7bfdbac7d163c3b51f2d0906beb5ab5ceb19edfbeaf"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "a46a153b229aa7b5303f36af736b26f6678a179b9a5555f8ed306e75058c00dd",
+          "after": "5354706b28868ea93a3f2bbef1648efcdb27b4f27809998c66332387bc11a6f6"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "676bd1f503d29507ef4ef47939258e049ac0fa293cfbe3773b8e59a2d2e09f71",
+          "after": "73f36be10419d5072a60f444b9f40296d38c9bc22e158488b8c7aee9be9d65c3"
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261224000000_knowledge_evidence.sql",
+          "before": null,
+          "after": "f2d1afee3c02aab80b38d2b0d841d7c5eff4422928e16a1b7d81fc3a25e2ff4c"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "ac36ac9c567f20731992c5dd06e2b0561a55c989c9205d8a5488f0a44716ba4a",
+          "after": "00ebe6f9b934f4afb6bbb3801893034bbffeef945ba1e80ee00d45c8ee00b36a"
+        },
+        {
+          "id": "transport:src/presentation/work.tsx",
+          "before": "ceedb4c3dd61e21f7090ffd1b09663a01bf5f59cb8931ec286fe5a5bce5299f3",
+          "after": "dc3343cf5ea9dbf39c0b86530e6cbaa9df6337ffb43908ab7867d237c9d610f2"
+        }
+      ]
     }
   ]
 }

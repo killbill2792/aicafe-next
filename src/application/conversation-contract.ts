@@ -106,7 +106,10 @@ export const ownerQuestions = z.object({
   questions: z.array(z.object({
     id: words.describe("A short id for this question, unique within the call, such as \"stock_source\"."),
     prompt: words.describe("The question, as the owner reads it."),
-    options: z.array(z.object({ id: words, label: words, description: z.string().optional()
+    options: z.array(z.object({ id: words, label: words,
+      proposal: z.object({id:z.uuid().toLowerCase(),revision:z.number().int().positive()}).optional()
+        .describe("Exact decision version for a single choice whose label is the proposal lesson and description is its review method"),
+      description: z.string().optional()
       .describe("A short note on what this choice means.") })).optional()
       .describe("The choices, when the answer is one of a few. Omit for an open answer."),
     multiple: z.boolean().optional().describe("Whether the owner may choose more than one option."),
@@ -265,7 +268,7 @@ export function routineApprovalId(turnId: string, callId: string) {
 export function emailApprovalId(turnId: string, callId: string, args: Record<string, unknown>) {
   // A change to any visible field invalidates the old decision. The ID is
   // a content version only. Current owner and native call checks still apply.
-  const version = uuidv5(JSON.stringify([args.to, args.cc, args.subject, args.body]), uuidv5.URL);
+  const version = uuidv5(JSON.stringify([args.to, args.cc, args.subject, args.body, ...(args.decision === undefined ? [] : [args.decision])]), uuidv5.URL);
   return "email:" + turnId + ":" + callId + ":" + version;
 }
 

@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import type { RoutineSummary, RoutineDetailSummary } from "../application/workspace-contract";
+import { useState, useEffect } from "react";
+import { workspaceEndpoints, type ReviewEntry, type RoutineSummary, type RoutineDetailSummary } from "../application/workspace-contract";
 import { Icon, StatusIcon } from "./icons";
 import { describeSchedule, failed, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
 import { EmployeeMark, relativeTime, useNav } from "./ui";
@@ -46,10 +46,40 @@ export function useWorkRows() {
   return rows;
 }
 
+function ReviewBasis({input}:{input:ReviewEntry["basis"][number]}) {
+  const {request} = useWorkspace();
+  const [text,setText] = useState<string>();
+  const [busy,setBusy] = useState(false);
+  async function inspect() {
+    setBusy(true);
+    try {
+      const {knowledge} = await request<{knowledge:{lesson:string;source:string}[]}>(workspaceEndpoints.evidence(input));
+      const row = knowledge[0];
+      setText(row ? row.lesson+" · "+row.source : "This evidence is no longer available.");
+    } catch { setText("Couldn’t verify this evidence."); }
+    finally { setBusy(false); }
+  }
+  return <div>
+    <button className="btn" style={{minHeight:44,marginBlock:4}} disabled={busy} onClick={inspect}>{busy ? "Checking…" : "View original evidence · revision "+input.revision}</button>
+    {text && <p role="status">{text}</p>}
+  </div>;
+}
+
 export function Work() {
   const data = useWorkspace();
   const nav = useNav();
   const [filter, setFilter] = useState<string>("all");
+  const [brief,setBrief] = useState<{entries:ReviewEntry[];timeZone:string} | null | undefined>();
+  const {request} = data;
+  useEffect(() => {
+    const controller = new AbortController();
+    request<{entries:ReviewEntry[];timeZone:string}>(workspaceEndpoints.reviewBrief,{signal:controller.signal})
+      .then(value => { if (!controller.signal.aborted) setBrief(value); })
+      .catch(() => { if (!controller.signal.aborted) setBrief(null); });
+    return () => controller.abort();
+  },[request]);
+  const reviews = brief?.entries.filter(entry => filter === "all" || entry.employeeId === filter) ?? [];
+  const days = Map.groupBy(reviews,entry=>entry.day);
   const saved = data.recordedQuestions.filter(q => filter === "all" || filter === q.employeeId);
   const rows = useWorkRows().filter((r) => filter === "all" || r.employeeId === filter);
   // Say what couldn't be confirmed; never show "nothing to show" on top of unknown state.
@@ -81,6 +111,28 @@ export function Work() {
           <span>{notices.join(" ")}</span>
           {!loading && <button onClick={() => void data.refresh()}>Retry</button>}</div>
       )}
+      {brief === null && <p role="status">Couldn’t load the latest reviews.</p>}
+      {brief && [...days].map(([day,entries]) => (
+        <section key={day} aria-label={"Daily brief "+day} style={{overflowWrap:"anywhere",paddingInline:8}}>
+          <h2 className="group-h">Daily brief · {day}</h2>
+          <ul className="row-list">{entries.map(entry => (
+            <li key={entry.id}>
+              <details>
+                <summary style={{cursor:"pointer", padding:"14px 0"}}>
+                  <b>{entry.proposal}</b> · {entry.state}
+                  <span style={{display:"block",color:"var(--fg-2)",marginTop:4}}>{entry.metric} · Target {entry.target}{entry.actual && " · Reported "+entry.actual}</span>
+                </summary>
+                <p>{entry.finding ?? entry.method}</p>
+                <p>Adoption {entry.adoption} · Review due {new Date(entry.due).toLocaleString(undefined,{timeZone:brief.timeZone,timeZoneName:"short"})}</p>
+                {entry.comparison && <p>{entry.comparison}</p>}
+                {entry.limitations && <p>{entry.limitations}</p>}
+                <p>Source · {entry.source}</p>
+                {entry.basis.map(input => <ReviewBasis key={input.id} input={input} />)}
+              </details>
+            </li>
+          ))}</ul>
+        </section>
+      ))}
       {saved.length > 0 && (
         <section aria-label="Saved questions">
           <div className="group-h">Saved questions</div>
@@ -94,7 +146,7 @@ export function Work() {
           })}</ul>
         </section>
       )}
-      {data.loaded && !rows.length && confirmed && <div className="empty"><b>Nothing to show yet</b>Work appears here as your team investigates, follows up and sets up routines.</div>}
+      {data.loaded && !rows.length && brief && !reviews.length && confirmed && <div className="empty"><b>Nothing to show yet</b>Work appears here as your team investigates, follows up and sets up routines.</div>}
       {groups.map(([g, label]) => {
         const list = rows.filter((r) => r.s === g);
         if (!list.length) return null;

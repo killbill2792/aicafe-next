@@ -1,24 +1,24 @@
 {
   "goal": "go ahead and investigate why our employees arent using the existing intelligence layers and relationships. document the findings on PR 150, then implement the fixes end to end using existing paths and verify with real employees and i think asking or writing them in its instructins to implement this writting in prompt wouldnt be helpfu. we have to understand how palantir does this and we have to implemenrt such things and so agents wouldnt miss and we ocme back again and again to solve the same problem where we implement something and we didnt connect the capabiltiies.",
-  "base": "131a46cf7799cf340b1a4be2b6754563cbe36004",
-  "prior": "77f494528a87cd676b77f243a2b5b3919059169e",
+  "base": "743dfab7fd1c023e6d0b4144e065568f328eb5b1",
+  "prior": "3000769609b32614e4cfea4722b0bcfe5991c7ff",
   "reason": "The original reader preserved scoped reference identity and dated rankings. It placed all related records after text matches and required explicit structured links.",
-  "failure": "On the original app 25 other Saturday notices crowded out the cited price. Neither isolated employee configuration calculated the tray cost.",
+  "failure": "A synthetic invoice had 2,999 neighbors when only one was cited. The recorded private calculation yielded no reusable shared revision.",
   "preserve": "Use only authorized current revisions, retain competition and explicit as-of reads, preserve native private notes, pending questions, context size and reopen performance.",
-  "retirement": "Replace the serial reference loop with a single bounded traversal of the existing listing. No separate store, employee instruction or migration.",
-  "measure": "Run the crowded owner and MCP fixture, inspect the prepared context and compare two isolated employee configurations with the same question. Separately verify reuse on real authorized work after release.",
+  "retirement": "Replace broad restaurant and category expansion with scoped discovery and pinned revisions. Extend the existing knowledge, native schedule and send receipts without a POS worker.",
+  "measure": "Compare original, unchanged and late-void source reads and exact revisions. Replay one option, the scheduled receipt, an unknown outcome and a brief on reload. Live autonomous publication remains unverified.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "The next employee receives a referenced price with the recipe despite competing lexical hits. A second hop cannot create a new association.",
-      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
+      "expected": "One invoice survives 3,000 records. A published synthetic calculation is reusable and a late void marks its dependents.",
+      "negative": "src/business/business-records.test.ts::keeps a precise invoice ahead of restaurant, endpoint and classification noise",
       "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
       ]
     },
     "knowledge": {
-      "expected": "Current café citations, equivalent scoped references and supplied concept identifiers make related evidence discoverable. Corrected relationships disappear.",
+      "expected": "Explicit concepts remain searchable. Only specific objects and direct citations support one-hop discovery. Pinned revisions retain their historical basis.",
       "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
       "positive": "lib/luna/workforce/native-skills.test.ts::searches the versioned universal references with their source, including linked concepts",
       "postgres": [
@@ -42,7 +42,7 @@
       ]
     },
     "owner": {
-      "expected": "Only current authorized owner queries can page through a direct relationship.",
+      "expected": "A single option is bound to its proposal and a repeated Work read returns one inconclusive result.",
       "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
       "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
       "postgres": [
@@ -66,7 +66,7 @@
       ]
     },
     "routines": {
-      "expected": "A session refresh can resolve the most recent decision and supporting records without a question.",
+      "expected": "Replaying the same accepted version schedules one native review for its assigned employee.",
       "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
       "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
       "postgres": [
@@ -87,10 +87,20 @@
       "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
     },
     "recovery": {
-      "unaffected": "Existing-session recovery reads native history and does not construct a new working context."
+      "expected": "An exact correction retry returns the same revision. An accepted choice reconciles its original schedule.",
+      "negative": "src/business/business-records.test.ts::keeps a precise invoice ahead of restaurant, endpoint and classification noise",
+      "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
     },
     "deadlines": {
-      "unaffected": "No clock, reminder, action settlement or scheduled delivery code changes."
+      "expected": "Early adjudication is refused and the accepted decision survives the proposal cutoff.",
+      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
+      "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
     },
     "staff": {
       "unaffected": "Role visibility on shared evidence is checked in the reader. Staff communications and access are not changed."

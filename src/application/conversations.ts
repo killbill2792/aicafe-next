@@ -1055,6 +1055,7 @@ export async function managedConversationRequest(request: Request, path: string[
         throw new AccessError(409, "This question is no longer waiting for an answer.");
       if (question && await workforce.ownerQuestionHeld(owner, employee.id, session.id, callId))
         throw new AccessError(409, "This question is on hold: the team already asked you about this. Answer the open question instead.");
+      if (question) await workforce.recordChoice(owner,employee.id,session.id,question,output);
       await workforce.submitToolResult(owner, employee.id, session.id, { callId, turnId, output: JSON.stringify(output) });
       // The answer is already delivered; a missed record only leaves older copies until they are scrapped.
       if (question) await workforce.settleOwnerQuestion(owner, employee.id, session.id, question).catch(error =>

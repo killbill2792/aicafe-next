@@ -253,6 +253,7 @@ it("accepts an open owner request after its turn ends, refuses one the owner sup
       },
     },
     submitToolResult,
+    recordChoice: vi.fn(async () => {}),
     settleOwnerQuestion,
     ownerQuestionHeld,
   } as unknown as Parameters<typeof conversationHistory>[0];

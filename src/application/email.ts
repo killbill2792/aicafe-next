@@ -4,6 +4,7 @@ import { z } from "zod";
 // proposes the email, the owner's Send press sends it with Gmail's native messages.send, Discard drops it.
 const address = z.email();
 export const emailRequest = z.object({
+  decision: z.object({id:z.uuid().toLowerCase(),revision:z.number().int().positive()}).optional(),
   to: z.array(address).min(1).describe("Recipient email addresses."),
   cc: z.array(address).optional().describe("Copied email addresses, if any."),
   subject: z.string().trim().min(1),
