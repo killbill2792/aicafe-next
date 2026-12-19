@@ -2223,6 +2223,53 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await press("definite-refusal", "approve");
       expect(gmail).toHaveLength(beforeRetry + 1);
       expect(emailResults.at(-1)).toMatchObject({ status: "sent" });
+      // One controlled transaction across a real employee grant, a pinned
+      // source, owner choice, native scheduling, separate Send and outcome.
+      const syntheticBearer = id+".disposable";
+      await admin.query("update aicafe_workforce.employees set grant_digest=$1 where id=$2",
+        [createHash("sha256").update(syntheticBearer).digest("hex"),id]);
+      const knowledge = (await workforce.tools(syntheticBearer))!.knowledge!;
+      const sourceId = randomUUID(), proposalId = randomUUID(), resultId = randomUUID();
+      const startDate = "2026-01-01";
+      const source = {subject:"Quote",topic:"Price",lesson:"40 per case",source:"Signed quote",effectiveFrom:startDate};
+      const basis = [{id:sourceId,revision:1}];
+      await workforce.withOwnerRead(principal,c => store.rememberCafeKnowledge(businessId,
+        {id:principal.userId,kind:"owner"},sourceId,source,c));
+      const due = Math.floor(Date.now()/1000)+3600;
+      const review = {metric:"Quoted price",unit:"USD/case",target:38,due,employeeId:id,method:"Compare the revised quote"};
+      const proposal = {subject:"Supplier terms",topic:"Price",lesson:"Request a new quote",kind:"decision" as const,
+        effectiveFrom:startDate,source:"Current supplier quote",basis,review};
+      await knowledge.remember(proposalId,proposal);
+      const beforeSchedules = googleRoutines.size;
+      const beforeSend = gmail.length;
+      await workforce.recordChoice(principal,id,first.id,{call_id:"quote-review",turn_id:"turn",
+        arguments:{questions:[{id:"terms",prompt:"Which option?",options:[{id:"quote",label:proposal.lesson,
+          description:review.method,proposal:{id:proposalId,revision:1}}]}]}},{answers:{terms:{optionIds:["quote"]}}});
+      expect(googleRoutines.size).toBe(beforeSchedules+1);
+      expect(gmail).toHaveLength(beforeSend);
+      const linked = {to:["supplier@example.test"],subject:"Quote",body:"Please quote one case.",decision:{id:proposalId,revision:2}};
+      const sendQuote = (callId:string) => workforce.decideEmailRequest(principal,id,first.id,
+        emailApprovalId("turn",callId,linked),"approve",async()=>[{
+          type:"function_call",id:callId,name:"send_email",turn_id:"turn",call_id:callId,status:"completed",arguments:linked,
+        }] as any);
+      await Promise.all([sendQuote("approved-quote"),sendQuote("approved-quote")]);
+      expect(gmail).toHaveLength(beforeSend+1);
+      expect(emailResults.at(-1)).toMatchObject({status:"sent",receipt:"gmail-"+(beforeSend+1),decision:linked.decision});
+      await workforce.withOwnerRead(principal,c => store.reviseCafeKnowledge(businessId,
+        {id:principal.userId,kind:"owner"},sourceId,1,{...source,lesson:"42 per case"},c));
+      await expect(sendQuote("changed-quote")).rejects.toMatchObject({status:409});
+      expect(gmail).toHaveLength(beforeSend+1);
+      const clock = vi.spyOn(Date,"now").mockReturnValue(due*1000);
+      try {
+        await knowledge.remember(resultId,{subject:"Quote review",topic:"Result",effectiveFrom:startDate,
+          lesson:"Original quote was corrected. Savings unknown.",source:"Amended quote",
+          outcome:{decision:linked.decision,adoption:"observed",comparison:"Original baseline corrected",result:"inconclusive"}});
+        expect(await knowledge.discover({version:{id:resultId,revision:1}})).toMatchObject([{evidence:{outcome:{result:"inconclusive"}}}]);
+      } finally {
+        clock.mockRestore();
+        await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=any($2::uuid[])",
+          [businessId,[sourceId,proposalId,resultId]]);
+      }
       await admin.query("update public.memberships set can_see_profit=false where business_id=$1 and user_id=$2", [businessId, principal.userId]);
       try {
         const before = [gmail.length, exchanges];

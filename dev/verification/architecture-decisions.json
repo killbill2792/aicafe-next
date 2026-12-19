@@ -24560,7 +24560,7 @@
         {
           "id": "architecture-proposal:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "bedfe5d40534dc6693dbe412aff86c3ead6bffbba77bbeb32a2ae4a310d7846e"
+          "after": "ec253ab31de8096c1b2e16550f3b1ff88aaca2d0b3c0d0cef747f3c3b6d0a236"
         },
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
@@ -24575,12 +24575,12 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "e886eb4a1d2e14601c72f023f3dc1c1d62be400d72f9f7d554d71987756466ff",
-          "after": "e9ed4ac0a2f033a124860e2d98ba9f218d3fcf47d616be80629a47649d9fe601"
+          "after": "74c8b6070e51edca6160c2c31ad59d8ca9039cb9e346dbf444d7ab378180166f"
         },
         {
           "id": "artifact:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "bedfe5d40534dc6693dbe412aff86c3ead6bffbba77bbeb32a2ae4a310d7846e"
+          "after": "ec253ab31de8096c1b2e16550f3b1ff88aaca2d0b3c0d0cef747f3c3b6d0a236"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
@@ -24625,7 +24625,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "d6efb786418679deb5849c7e7abce2bd1eaf5505f2f3c995d35c370c3dbfdc94",
-          "after": "855279323d7a6d283d4990b24144440607b206804d3dfd177ebd574b9b7a2755"
+          "after": "d35e26fb2aab432bb2a6812ccf7ab4e4b5c4716d3b9bb0f90d8de5083ee6ae10"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
