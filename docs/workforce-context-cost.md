@@ -253,3 +253,24 @@ missing prior weeks. A gross amount alone cannot establish profit or causality.
   though the 14-day calculation of 892 was present. The reader now prefers
   the signed observation covering the requested date over a textual mention
   of that date. A PostgreSQL regression test includes both candidates.
+
+#### Recorded acceptance for 9f5799a
+
+[The final isolated run](https://vercel.com/stylits-projects/aicafe-next/9Wj7a2PFhGa91g2x7QPkdsADkSi2)
+used the same restricted bridge, real Maya and Leo profiles, configured model
+and disposable fixture. Maya made 64 bulk requests over 2,362 distinct orders.
+Three employee contributions succeeded without structured measurements.
+The application preserved the 14-day observation of 892 units, including the
+partial-day qualification. The 15-day observation and the 14-day observation
+had the same total and different source windows. The shorter period requested
+by the owner was the sole measurement loaded into Leo's initial context.
+His recorded arithmetic lookup returned that exact revision (log digest
+`b88b1bcd398c`). He returned 892 and made zero order calls. The call trace
+establishes reuse. The final text did not cite the revision. Replaying both
+settlements left the count unchanged. Both test sessions were removed.
+
+The local run passed the project gate, 467 unit tests, 54 PostgreSQL tests
+and 10 desktop and mobile Playwright cases. A built-app test using simulated
+sessions also replayed two signed idle events, once with an early owner report
+and once with a late one. The late report changed an unverified result to
+unimplemented. Each run showed one finding to the second employee.

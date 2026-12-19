@@ -24633,7 +24633,7 @@
         {
           "id": "architecture-proposal:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "6f6648f37d68612cea0a184cddd4ba2b9d2c7bbe52c1e85a1805d9770c8045d3"
+          "after": "a8e9490f061bca19a324e13a65a375b893fdd58f4f2971aca238c5e6eae77b0f"
         },
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
@@ -24668,7 +24668,7 @@
         {
           "id": "artifact:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "6f6648f37d68612cea0a184cddd4ba2b9d2c7bbe52c1e85a1805d9770c8045d3"
+          "after": "a8e9490f061bca19a324e13a65a375b893fdd58f4f2971aca238c5e6eae77b0f"
         },
         {
           "id": "artifact:src/ai/managed-agents.test.ts",
