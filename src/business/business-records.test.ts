@@ -979,16 +979,15 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       fetch: async () => { nativeRequests++; throw Error("Knowledge discovery must not execute a colleague"); } });
     let reads = 0, account = "verified-v1", lateVoid = false;
     const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, secret, async () => ({
-      locations: async () => ({locations:[]}), sourceAccess: async () => account,
+      locations: async () => [], sourceAccess: async () => account,
       read: async (operation,input,onAccess) => {
         reads++;
         onAccess?.(account);
-        const saleDay = input.query?.businessDate === "20261216";
-        const first = saleDay && String(input.query?.page) === "1";
+        const first = String(input.query?.page) === "1";
         return {source:"Live Toast API",operation,restaurantId:input.restaurantId,status:200,
           paginationMode:"fixed-page-link",retrievedAt:new Date().toISOString(),
           nextPageToken:null,nextPageQuery:first?{businessDate:"20261216",page:"02"}:null,hasMore:first,
-          payload:!saleDay ? [] : first ? [{quantity:889,variant:"full",private:"payload-only"}] :
+          payload:first ? [{quantity:889,variant:"full",private:"payload-only"}] :
             [{quantity:2,variant:"splash"},{quantity:1,variant:"uncertain",voided:lateVoid}]};
       },
     }));
@@ -1016,6 +1015,99 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // #27 independently binds these same envelope fields to actual Toast responses.
     const restaurant="c0433000-0000-4000-8000-000000000001";
     {
+      // No knowledge tool and no presentation extension. Native completion
+      // supplies a finished answer alongside the signed MCP results.
+      const agents = new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp");
+      let bulkReads = 0;
+      const service = new Workforce(agents, store, secret, async () => ({
+        locations: async () => [], sourceAccess: async () => account,
+        read: async (operation, input, onAccess) => {
+          bulkReads++;
+          onAccess?.(account);
+          const more = String(input.query?.page) === "1";
+          return {source:"Live Toast API",operation,restaurantId:restaurant,status:200,
+            paginationMode:"fixed-page-link",retrievedAt:new Date().toISOString(),
+            nextPageToken:null,nextPageQuery:more?{businessDate:"20261108",page:"2"}:null,hasMore:more,
+            payload:[{guid:randomUUID(),businessDate:20261108,guest:"private customer",checks:[{selections:[
+              {displayName:"Tea",quantity:more?3:4,modifiers:[{displayName:more?"Lime":"Orange"}]},
+              {displayName:"Tea",quantity:99,voided:true},
+            ]}]}]};
+        },
+      }));
+      const name = "toast_orders_v2_ordersbulk";
+      const page = async (index:number) => {
+        const args = {"Toast-Restaurant-External-ID":restaurant,businessDate:"20261108",page:index};
+        const response = await serveBusinessMcp(new Request("https://fixture.test/mcp", {
+          method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json, text/event-stream"},
+          body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args}}),
+        }), (await service.tools(tokens[0]))!);
+        const {result} = await response.json();
+        return {id:randomUUID(),turn_id:"turn",server_label:"aicafe",type:"mcp_call",name,
+          arguments:args,output:result,status:"completed",error:null};
+      };
+      const a = await page(1), b = await page(2);
+      const final = {id:randomUUID(),turn_id:"turn",type:"message",role:"assistant",status:"completed",
+        phase:"final_answer",content:[{type:"output_text",text:"7 citrus teas. My private estimate is 72."}]};
+      const session = (id:string) => ({id,agent:{id:"knowledge-fixture-"+ids[0]},status:"idle",
+        metadata:{kind:"conversation",business_id:businessId,employee_id:ids[0],requester:first.userId}});
+      vi.spyOn(agents,"session").mockImplementation(id=>Promise.resolve(session(id)) as never);
+      let history:unknown[] = [];
+      vi.spyOn(agents,"items").mockImplementation((_id,_signal,_order,after) =>
+        (async function*(){ if (!after) yield* history; })() as never);
+      const match = vi.spyOn(agents,"matchObservations").mockResolvedValue({
+        observedCohorts:[{windowSet:0,selectionGroupIds:[1,0,0],reportedQuantity:7}],
+      });
+      const complete = (items:unknown[],id=randomUUID()) => {
+        history=items;
+        return service.recordOwnerQuestions(id,true);
+      };
+      const tampered = structuredClone(b);
+      tampered.output.content[0].text = tampered.output.content[0].text.replace("Orange","Apple");
+      await complete([a,final]);
+      await complete([a,tampered,final]);
+      await complete([a,b,{...final,turn_id:"other"}]);
+      account="changed";
+      await complete([a,b,final]);
+      account="verified-v1";
+      expect(match).not.toHaveBeenCalled();
+      match.mockResolvedValueOnce({observedCohorts:[{windowSet:0,selectionGroupIds:[0],reportedQuantity:7}]});
+      await complete([a,b,final]);
+      expect(await call(1,"cafe_knowledge",{search:"Orange"})).toEqual([]);
+      const id = randomUUID();
+      // An interrupted commit must leave neither a revision nor a cursor.
+      const cursor = vi.spyOn(store,"saveQuestionHistoryCursor").mockRejectedValueOnce(Error("interrupted"));
+      try {
+        await expect(complete([a,a,b,final],id)).rejects.toThrow("interrupted");
+        expect(await call(1,"cafe_knowledge",{search:"Orange"})).toEqual([]);
+      } finally { cursor.mockRestore(); }
+      await complete([a,a,b,final],id);
+      await complete([a,a,b,final],id);
+      expect(match).toHaveBeenCalledTimes(3);
+      expect(match.mock.calls[1][1]).toBe(match.mock.calls[2][1]);
+      expect(JSON.stringify(match.mock.calls)).not.toContain("private customer");
+      const found = await call(1,"cafe_knowledge",{search:"Orange"});
+      expect(found).toMatchObject([{revision:1,contributor_id:ids[0],author_id:ids[0],status:"proposed",
+        evidence:{windows:[{restaurantId:restaurant,pages:2,complete:true}],measurement:{amount:7,coverage:"partial"}}}]);
+      expect(JSON.stringify(found)).not.toContain("private");
+      expect(await call(2,"cafe_knowledge",{search:found[0].id})).toEqual([]);
+      await complete([a,b,{...a,id:randomUUID(),name:"remember_cafe_knowledge",output:{
+        content:[{type:"text",text:JSON.stringify(found[0])}]}},final]);
+      expect(match).toHaveBeenCalledTimes(3);
+      await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2",[businessId,found[0].id]);
+      match.mockImplementationOnce(async () => {
+        await store.lock(ids[0], async connection => {
+          const employee = (await store.employee(first,ids[0],connection))!;
+          await store.setState(connection,await store.setState(connection,employee,"paused"),"active");
+        });
+        return {observedCohorts:[{windowSet:0,selectionGroupIds:[0,1],reportedQuantity:7}]};
+      });
+      await complete([a,b,final]);
+      await complete([a,b,final]);
+      expect(match).toHaveBeenCalledTimes(4);
+      expect(await call(1,"cafe_knowledge",{search:"Orange"})).toEqual([]);
+      expect(bulkReads).toBe(2);
+    }
+    {
       // No preloaded calculation. Recorded employee program over the real MCP transport.
       const bulk = (query:object) => call(0,"toast_orders_v2_ordersbulk",{
         "Toast-Restaurant-External-ID":restaurant,...query});
@@ -1032,66 +1124,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
             pages:pages.map(p=>p.pageReceipt)}};
       };
       const observation = await calculate();
-      // The employee program submits its typed result with the card. No separate
-      // remember call, preloaded answer, or page association by proximity.
-      const card = {title:"sales",spec:{root:"fact",elements:{fact:{type:"Fact",
-        props:{label:"Sales",value:observation.lesson}}}}};
-      const render = (entry:object) => call(0,"render_spec",{...card,cafeMeasurements:[entry]});
-      // Thirteen empty dates and one two-page day. An unrelated read stays out.
-      const pages = [];
-      for (let day=4;day<=17;day++) {
-        const businessDate = "202612"+String(day).padStart(2,"0");
-        if (day === 16) pages.push(...observation.measurement.pages);
-        else {
-          const empty = await bulk({businessDate,page:1});
-          expect(empty.payload).toEqual([]);
-          pages.push(empty.pageReceipt);
-        }
-      }
-      await bulk({businessDate:"20261203",page:1});
-      const priorReads = reads;
-      const entry = {subject,effectiveFrom:observation.effectiveFrom,...observation.measurement,pages,
-        period:"Dec 4 through Dec 17, 2026 as of 4:14 pm Pacific on Dec 17",timezone:"America/Los_Angeles",
-        coverage:"partial",limitations:"Final day through cutoff only"};
-      expect(await call(0,"render_spec",card)).toMatchObject({ok:true});
-      expect(await call(1,"cafe_knowledge",{subject})).toEqual([]);
-      expect(await call(0,"render_spec",{title:"invalid",cafeMeasurements:[entry]}))
-        .toMatchObject({ok:false,cafeMeasurements:[{saved:false,reason:"render_failed"}]});
-      expect(await call(1,"cafe_knowledge",{subject})).toEqual([]);
-      const initial = await render(entry);
-      expect(initial).toMatchObject({ok:true,cafeMeasurements:[
-        {saved:true,revision:1,status:"proposed",coverage:"partial"}]});
-      const [receipt] = initial.cafeMeasurements;
-      const measurementId = receipt.id;
-      expect(await render(entry)).toMatchObject({ok:true,cafeMeasurements:[receipt]});
-      expect(await render({...entry,amount:0})).toMatchObject({ok:true,cafeMeasurements:[{saved:false}]});
-      expect(await render({...entry,pages:["invalid"]})).toMatchObject({ok:true,cafeMeasurements:[{saved:false}]});
-      expect(await render({...entry,amount:"private"})).toMatchObject({ok:true,cafeMeasurements:[
-        {saved:false,issues:[{path:["amount"],code:"invalid_type"}]}]});
-      const [committed] = await call(0,"cafe_knowledge",{version:{id:measurementId,revision:1}});
-      expect(committed).toMatchObject({contributor_id:ids[0],evidence:{measurement:{amount:892}}});
-      const [shared] = await call(1,"cafe_knowledge",{search:"oat"});
-      expect(shared).toMatchObject({id:measurementId,revision:1,contributor_id:ids[0],
-        evidence:{measurement:{amount:892,period:entry.period,coverage:"partial",limitations:entry.limitations}}});
-      expect(shared.evidence.windows).toHaveLength(14);
-      expect(shared.evidence.windows).toContainEqual(expect.objectContaining({pages:2,restaurantId:restaurant}));
-      expect(JSON.stringify(shared)).not.toContain("20261203");
-      const meeting = randomUUID();
-      const meetingClock = (op: "join" | "leave") => workforce.withOwnerRead(first, c => store.meetingClock(c, first, op, meeting));
-      await meetingClock("join");
-      const reader = await workforce.meetingEmployee(first,ids[1],meeting,
-        "How many oat milk drinks did we sell from Dec 4 through Dec 17, 2026 as of 4:14 pm Pacific on Dec 17, and what backs that number?",new AbortController().signal);
-      const opening = reader.instructions;
-      expect((await reader.tools.profile(true) as {workingContext:string}).workingContext).toContain(measurementId);
-      await meetingClock("leave");
-      expect(opening).toContain(measurementId);
-      expect(opening).toContain('"amount":892');
-      expect(opening).not.toContain("payload-only");
-      expect(await call(1,"cafe_knowledge",{version:{id:shared.id,revision:shared.revision}}))
-        .toMatchObject([{contributor_id:ids[0],evidence:{measurement:{amount:892}}}]);
-      expect(await call(2,"cafe_knowledge",{subject})).toEqual([]);
-      expect(reads).toBe(priorReads);
-      await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2",[businessId,measurementId]);
       const sale = randomUUID(), partial = randomUUID(), estimate = randomUUID();
       const write = (i:number,id:string,data:object) => call(i,"remember_cafe_knowledge",{id,...data});
       const clipped = {...observation,measurement:{...observation.measurement,pages:observation.measurement.pages.slice(0,1)}};
@@ -1109,7 +1141,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await write(0,sale,observation)).toEqual(saved);
       expect(await call(1,"cafe_knowledge",{search:sale})).toEqual(expect.arrayContaining([expect.objectContaining({id:sale,evidence:saved.evidence})]));
       expect(await call(2,"cafe_knowledge",{search:sale})).toEqual([]);
-      expect(reads).toBe(priorReads);
+      expect(reads).toBe(2);
       expect(await call(0,"revise_cafe_knowledge",{id:sale,revision:1,replacement:clipped})).toHaveProperty("error");
       const modeled = {subject:"Theoretical use",topic:"Ounces",lesson:"4448–4452 fl oz, waste unknown",
         basis:[{id:sale,revision:1}],effectiveFrom:"2026-01-01",source:"Synthetic test",status:"confirmed",

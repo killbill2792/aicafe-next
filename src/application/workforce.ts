@@ -1,3 +1,4 @@
+import { ObservedResults, observationSets, matchedObservations, observedContribution, type SignedPage, type ObservationSet } from "./observed-results";
 import { createHash, createHmac, randomBytes, timingSafeEqual, randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -3741,7 +3742,7 @@ export class Workforce {
 
   /** Records the owner questions a session has just asked, from its own pending calls, when the provider reports the
    * session needs a function result or has settled. Held questions (store.recordAskedOwnerQuestions) get no result:
-   * nothing is sent, so no model runs. Read-only toward the provider. */
+   * nothing is sent to the employee. The same settled history scan also captures signed results for the café. */
   async recordOwnerQuestions(sessionOrId: string | AgentSession, settled = false) {
     const session = typeof sessionOrId === "string" ? await this.sessionIfPresent(sessionOrId) : sessionOrId;
     if (!session || session.metadata.aicafe_archived === "true") return true;
@@ -3754,6 +3755,7 @@ export class Workforce {
     try {
       // Read native history without holding a pooled transaction or the employee mutation lock.
       const read = settled ? await this.unreadQuestions(owner, employee_id, session.id, kind) : undefined;
+      const observations = read && await this.completedObservations(session, read.observed, read.grant);
       const dates = await this.questionOrigins(owner, [...(read?.asked ?? []), ...(session.required_actions ?? []).flatMap(a =>
         a.type === "function_call" && a.name === promptUserTool.name ? [a] : [])]
         .map(call => ({ sessionId: session.id, callId: call.call_id, turnId: call.turn_id })));
@@ -3769,6 +3771,17 @@ export class Workforce {
           // Opaque native item IDs have no ordering. Under the existing mutation lock, compare the reader's
           // starting cursor with the committed cursor before making any writes; a stale reader retries the webhook.
           if (read && await this.store.questionHistoryCursor(owner, employee_id, session.id, connection) !== read.after) return false;
+          if (observations?.length && read?.grant) {
+            const grant = await this.store.grant(employee_id,this.digest(this.token(employee_id)),connection);
+            if (grant?.authorization_version === read.grant.authorization_version && ready(grant)) {
+              for (const {id,value} of observations) {
+                await this.validateBasis(employee,id,value,connection);
+                const saved = await this.store.rememberCafeKnowledge(owner.businessId,
+                  {kind:"employee",id:employee.id},id,value,connection);
+                if (!saved) console.warn("aicafe.observation.conflict");
+              }
+            }
+          }
           const calls = [...(read?.asked ?? []), ...(current.required_actions ?? []).flatMap(action =>
             action.type === "function_call" && action.name === promptUserTool.name ? [action] : [])];
           const answered = new Set(read?.answered ?? []);
@@ -3784,7 +3797,7 @@ export class Workforce {
           const now = Date.now();
           await this.store.settleRecordedOwnerQuestions(owner, employee_id, session.id, [...answered], now, connection);
           const recorded = await this.store.recordAskedOwnerQuestions(owner, asked, now, connection);
-          // Questions and checkpoint advance atomically. A failed transaction leaves the old cursor for native retry.
+          // Questions, observations and checkpoint advance atomically. A failed transaction leaves the old cursor for native retry.
           if (read?.last) await this.store.saveQuestionHistoryCursor(owner, employee_id, session.id, read.last, connection);
           for (const q of recorded) if (q.held) console.info("owner question held", { employee: employee_id, session: session.id, call: q.callId });
           return true;
@@ -3804,6 +3817,17 @@ export class Workforce {
   private async unreadQuestions(owner: Owner, employeeId: string, sessionId: string, kind: string) {
     const after = await this.withEmployeeRead(owner, employeeId, (_employee, connection) =>
       this.store.questionHistoryCursor(owner, employeeId, sessionId, connection));
+    const grant = this.liveToast && await this.store.grant(employeeId,this.digest(this.token(employeeId)));
+    const observed = grant && ready(grant) && grant.business_id === owner.businessId &&
+      grant.authorized_by === owner.userId ? new ObservedResults((receipt,payload) => {
+        try {
+          const page = this.signedPage(grant,receipt);
+          return page.hash === this.digest(JSON.stringify(payload)) ? page : undefined;
+        } catch (error) {
+          if (!(error instanceof ToolFailure)) throw error;
+          return undefined;
+        }
+      }) : undefined;
     let asked: { call_id: string; turn_id: string; arguments: unknown }[] = [];
     const answered: string[] = [];
     let last: string | undefined;
@@ -3812,6 +3836,7 @@ export class Workforce {
       // cursor so the next settled delivery reads the completed item rather than skipping it.
       if ("status" in item && item.status === "in_progress") break;
       if (item.id) last = item.id;
+      observed?.accept(item);
       if (item.type === "function_call_output") {
         answered.push(item.call_id);
         asked = asked.filter(call => call.call_id !== item.call_id);
@@ -3822,7 +3847,63 @@ export class Workforce {
       if (item.type === "function_call" && item.status === "completed" && item.name === promptUserTool.name && item.call_id && item.arguments)
         asked.push({ call_id: item.call_id, turn_id: item.turn_id, arguments: item.arguments });
     }
-    return { asked, answered, after, last };
+    return { asked, answered, after, last, observed, grant };
+  }
+
+  // No network call under the receipt lock. The write and history cursor
+  // commit together only after the original session and grant are rechecked.
+  private async completedObservations(session: AgentSession, observed?: ObservedResults, grant?: GrantedEmployee) {
+    const records: {id:string;value:CafeKnowledgeInput}[] = [];
+    if (!observed || !grant || session.agent.id !== grant.agent_id ||
+        session.metadata.requester !== grant.authorized_by || !observed.turns.size) return records;
+    const check = async () => {
+      const active = await this.store.grant(grant.id,this.digest(this.token(grant.id)));
+      return active?.authorization_version === grant.authorization_version && ready(active);
+    };
+    for (const [turn, data] of observed.turns) {
+      if (!data.results.length) {
+        console.info("aicafe.observation.no_result");
+        continue;
+      }
+      const candidates: ObservationSet[] = [];
+      for (const set of observationSets(data)) {
+        try {
+          const windows = await this.sourceWindows(grant,set.receipts);
+          if (!windows.length || windows.some(w=>!w.complete || data.published.has(w.fingerprint))) continue;
+          candidates.push({...set,windows});
+        } catch (error) {
+          if (!(error instanceof ToolFailure)) throw error;
+          console.warn("aicafe.observation.unavailable");
+        }
+      }
+      if (!candidates.length || !await check()) continue;
+      const receipt = this.digest(JSON.stringify([grant.business_id,grant.id,session.id,turn]));
+      const match = matchedObservations.parse(await this.agents.matchObservations({
+        completedResults:data.results,
+        sourceEvidence:candidates.map(({selectionGroups,windows},windowSet)=>({
+          windowSet, selectionGroups, dates:windows.map(w=>w.query),
+        })),
+      },receipt,matchedObservations));
+      if (!await check()) continue;
+      if (!match.observedCohorts.length) {
+        console.info("aicafe.observation.unmatched");
+        continue;
+      }
+      const zone = (await this.store.cafeProfile(grant.business_id))?.timezone;
+      for (const cohort of match.observedCohorts) {
+        const set = candidates[cohort.windowSet];
+        const ids = [...new Set(cohort.selectionGroupIds)].sort((a,b)=>a-b);
+        const contribution = set && observedContribution(set, ids, data.results, cohort.reportedQuantity, grant.name, zone ?? undefined);
+        if (!contribution) {
+          console.info("aicafe.observation.unmatched");
+          continue;
+        }
+        const id = uuidv5(JSON.stringify(["observed",receipt,cohort.windowSet,ids]),grant.id);
+        if (records.some(record=>record.id===id)) continue;
+        records.push({ id, value: await this.publication(grant, contribution) });
+      }
+    }
+    return records;
   }
 
   /** The shared "has anything changed?" state: what the given employees are waiting on from a person (the owner's
@@ -4020,18 +4101,21 @@ export class Workforce {
     return checks;
   }
 
+  private signedPage(employee: GrantedEmployee, token: string): SignedPage {
+    const [body,signature,...rest] = token.split(".");
+    const received = Buffer.from(signature ?? "", "base64url");
+    const expected = this.pageSignature(employee,body);
+    if (!body || rest.length || received.length !== expected.length || !timingSafeEqual(received,expected))
+      throw new ToolFailure("Invalid source receipt or changed employee grant.");
+    return JSON.parse(Buffer.from(body,"base64url").toString());
+  }
+
   private async sourceWindows(employee: GrantedEmployee, receipts: string[]) {
     const windows: SourceWindow[] = [];
     const seen = new Set<string>();
     let next: string | null = null;
     for (const token of receipts) {
-      const [body,signature,...rest] = token.split(".");
-      const received = Buffer.from(signature ?? "", "base64url");
-      const expected = this.pageSignature(employee,body);
-      if (!body || rest.length || received.length !== expected.length || !timingSafeEqual(received,expected))
-        throw new ToolFailure("Invalid source receipt or changed employee grant.");
-      const page = JSON.parse(Buffer.from(body,"base64url").toString()) as
-        Omit<SourceWindow,"pages"|"fingerprint"|"complete"> & {hash:string;next:string|null;terminal:boolean};
+      const page = this.signedPage(employee,token);
       const {operation, restaurantId, account, query, observedAt} = page;
       const key = JSON.stringify([operation,restaurantId,query]);
       if (seen.has(key)) throw new ToolFailure("Duplicate source page.");
@@ -4232,19 +4316,8 @@ export class Workforce {
           if (!await read()) return [];
           return {version:ref, checks};
         },
-        remember: async (requestedId, input, collect) => {
-          // A structured result needs no caller-generated UUID. Identity excludes
-          // the answer so a conflicting retry cannot create a second revision 1.
+        remember: async (id, input, collect) => {
           const value = await this.publication(admitted,input,collect);
-          let id = requestedId;
-          if (id === undefined) {
-            const m = value.evidence?.measurement;
-            if (!m) throw new ToolFailure("Missing contribution ID.");
-            const sources = value.evidence?.windows?.map(w => JSON.stringify([w.operation, w.account, w.restaurantId]));
-            id = uuidv5(JSON.stringify(["cafe-measurement-v1", admitted.business_id,
-              input.subject, input.role, input.effectiveFrom, m.metric, m.unit, m.grain, m.period, m.variant,
-              [...new Set(sources)].sort()]), admitted.id);
-          }
           return withCurrent(async (employee, connection) => {
             await this.validateBasis(employee,id,value,connection);
             if (collect) {
