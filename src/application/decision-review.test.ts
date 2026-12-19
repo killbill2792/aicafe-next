@@ -1,6 +1,7 @@
 import { describe,expect,it } from "vitest";
 import type { CafeKnowledge, KnowledgeEvidence } from "../business/workforce-store";
-import { reviewFinding } from "./decision-review";
+import { reviewWindows,project } from "./observed-results";
+import { briefObservations,reviewFinding } from "./decision-review";
 
 const decision = {id:"plan",revision:2};
 const initial = {id:"before",revision:1};
@@ -51,5 +52,58 @@ describe("decision review",()=>{
       expect(result.evidence?.outcome?.result).toBe("inconclusive");
       expect(result.evidence?.measurement).toBeUndefined();
     }
+  });
+});
+
+describe("scheduled evidence collection",()=>{
+  const first=observation(true,7);
+  const e=first.evidence!;
+  const projection={dimensions:[],field:"checks"};
+  it("chooses the last fully closed matching weekdays at the due time",()=>{
+    const baseline={...e,projection,measurement:{...e.measurement!,timezone:"America/Los_Angeles",closeoutHour:4},
+      windows:[{...e.windows![0],observedAt:"2026-01-03T12:00:00Z"}]};
+    const check=(at:string,start="2026-01-04T13:00:00Z")=>reviewWindows(baseline,start,Date.parse(at)/1000);
+    expect(check("2026-01-10T11:59:00Z")).toBeUndefined();
+    expect(check("2026-01-10T12:00:00Z")?.[0].query.businessDate).toBe("20260109");
+    expect(check("2026-01-10T17:00:00Z")?.[0].query.businessDate).toBe("20260109");
+    expect(check("2026-01-10T17:00:00Z","2026-01-09T12:00:00Z")).toBeUndefined();
+    expect(check("2026-01-17T17:00:00Z")?.[0].query.businessDate).toBe("20260116");
+  });
+  it("keeps the same labels with different identifiers and changed sources out of a comparison",()=>{
+    const before={...first,evidence:{...e,projection}};
+    const after=observation(false,4);
+    after.evidence!.projection={...projection,eligible:["different"]};
+    expect(reviewFinding(plan,[applied,before,after]).evidence?.outcome?.result).toBe("inconclusive");
+    after.evidence!.projection=projection;
+    expect(reviewFinding(plan,[applied,before,after],"event",true).evidence?.outcome?.result).toBe("inconclusive");
+  });
+  it("combines repeated observations only for the same scope and comparable dates",()=>{
+    const make=(before:boolean,restaurantId:string)=>{
+      const row=observation(before,before?7:4);
+      const data=row.evidence!;
+      data.projection=projection;
+      data.windows![0].restaurantId=restaurantId;
+      data.measurement!.period=[data.measurement!.period,data.measurement!.period].join(" through ");
+      return row;
+    };
+    const earlier=make(true,"a"),later=make(false,"a"),other=make(false,"b");
+    const fmt=new Intl.DateTimeFormat("sv-SE",{timeZone:"UTC"});
+    const entries=briefObservations([earlier,later,later,other],fmt);
+    expect(entries).toHaveLength(3);
+    expect(entries.filter(r=>r.previous)).toMatchObject([{amount:4,previous:initial,comparison:expect.stringContaining("-3 minutes")}]);
+    expect(briefObservations([{...earlier,basis_changed:true},later],fmt).some(r=>r.previous)).toBe(false);
+  });
+  it("checks the denominator, missing prices, currency rounding and matched units",()=>{
+    const set={content:"digest",checks:[
+      {fields:{amount:0.1},selections:[{dimension:"a",quantity:2,price:0.1},{dimension:"b",quantity:4,price:1}]},
+      {fields:{amount:0.2},selections:[{dimension:"a",quantity:1,price:0.2},{dimension:"b",quantity:1}]},
+      {fields:{amount:0.7},selections:[{dimension:"b",quantity:5}]},
+    ],selectionGroups:[],receipts:[],orders:3,windows:e.windows!};
+    const paired={field:"quantity",dimensions:["b"],eligible:["a"]};
+    expect(project(set,paired)).toMatchObject({total:5,unit:"units",denominator:2});
+    expect(project(set,{...paired,field:"price"},"USD")).toBeUndefined();
+    const amount={field:"amount",dimensions:[],eligible:["a"]};
+    expect(project(set,amount)).toBeUndefined();
+    expect(project(set,amount,"USD")).toMatchObject({total:0.3,unit:"USD",denominator:2,inputs:[{quantity:0.1},{quantity:0.2}]});
   });
 });

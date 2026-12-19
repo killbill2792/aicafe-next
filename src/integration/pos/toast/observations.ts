@@ -10,8 +10,10 @@ const menu = z.object({
 });
 const orders = z.array(z.object({
   ...flags, guid: z.uuid(), businessDate:z.number().int(), createdInTestMode:z.boolean().nullish(),
-  checks:z.array(z.object({...flags, selections:z.array(menu.extend({
-    quantity:z.number(), modifiers:z.array(menu).nullish(),
+  checks:z.array(z.object({...flags, guid:z.uuid().nullish(), amount:z.number().nullish(),
+    taxAmount:z.number().nullish(), totalAmount:z.number().nullish(), paymentStatus:z.string().nullish(),
+    selections:z.array(menu.extend({
+    quantity:z.number(), price:z.number().nullish(), modifiers:z.array(menu).nullish(),
   }))})),
 }));
 type Menu = z.infer<typeof menu>;
@@ -25,6 +27,7 @@ export function toastQuantities(operation: string, payload: unknown) {
   if (operation !== "orders/v2/ordersBulk") return;
   const result = orders.safeParse(payload);
   if (!result.success) return;
+  const checks: {id?:string; fields:Record<string,number>; selections:{dimension:string;quantity:number;price?:number}[]}[] = [];
   const quantities = new Map<string,number>();
   const orderIds = new Set<string>();
   const dates = new Set<string>();
@@ -34,6 +37,13 @@ export function toastQuantities(operation: string, payload: unknown) {
     dates.add(String(order.businessDate));
     if (!active(order) || order.createdInTestMode) continue;
     for (const check of order.checks.filter(active)) {
+      const selections:typeof checks[number]["selections"] = [];
+      const fields:Record<string,number> = {};
+      for (const key of ["amount","taxAmount","totalAmount"] as const) {
+        const amount = check[key];
+        if (typeof amount === "number") fields[key] = amount;
+      }
+      checks.push({id:check.guid ?? undefined,fields,selections});
       for (const line of check.selections.filter(active)) {
         const item = dimension(line);
         const modifiers = (line.modifiers ?? []).filter(active).map(dimension);
@@ -41,9 +51,10 @@ export function toastQuantities(operation: string, payload: unknown) {
         // One parent selection contributes once even with multiple modifiers.
         const key = JSON.stringify({item, modifiers:modifiers.sort((a,b) =>
           JSON.stringify(a).localeCompare(JSON.stringify(b)))});
+        selections.push({dimension:key,quantity:line.quantity,price:line.price ?? undefined});
         quantities.set(key, (quantities.get(key) ?? 0) + line.quantity);
       }
     }
   }
-  return {quantities,orderIds,dates};
+  return {quantities,orderIds,dates,checks};
 }

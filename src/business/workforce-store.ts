@@ -66,13 +66,18 @@ export type KnowledgeEvidence = {
   basis: KnowledgeVersion[];
   windows?: SourceWindow[];
   /** Application-generated at capture. Never accepted from an employee or owner write. */
-  calculation?: { operation: "sum"; inputs: { labels: string[]; quantity: number }[] };
+  contentDigest?: string;
+  eligibleChecks?: number;
+  calculation?: { operation: "sum"; digits?:number; inputs: { labels: string[]; quantity: number }[] };
   measurement?: {
     metric: string; amount: number; unit: string; method: string; period: string; grain: string;
     assumptions?: string; limitations?: string; coverage: "complete" | "partial"; variant?: string;
     timezone?: string; closeoutHour?: number;
   };
   review?: { direction?: "at_least" | "at_most"; employeeId: string; due: number; method: string; target: number; unit: string; metric: string };
+  /** App-only repeatable observation and private proposal metadata. */
+  projection?: {dimensions:string[]; field?:string; eligible?:string[]};
+  suggestion?: {owner:string; employeeId:string; metric:string; unit:string; method:string};
   /** Owner confirmation of implementation, independent of a plan or a provider send. */
   implementation?: {decision: KnowledgeVersion; adoption: "observed" | "unimplemented"};
   changedSource?: KnowledgeVersion;
@@ -95,7 +100,7 @@ export type CafeKnowledgeInput = Learning & {
 };
 export type KnowledgeKind = "fact" | "decision" | "playbook" | "source";
 export type KnowledgeStatus = "proposed" | "confirmed" | "contradicted";
-export type CafeKnowledgeQuery = { brief?: boolean; ids?: string[]; relatedTo?: string; subject?: string; search?: string; reference?: KnowledgeReference; asOf?: string; pageSize?: number; offset?: number };
+export type CafeKnowledgeQuery = { suggestionOwner?:string; brief?: boolean; ids?: string[]; relatedTo?: string; subject?: string; search?: string; reference?: KnowledgeReference; asOf?: string; pageSize?: number; offset?: number };
 type KnowledgeActor = { id: string; kind: "employee" | "owner" };
 export type CafeKnowledge = {
   evidence?: KnowledgeEvidence; basis_changed?: boolean;
@@ -1209,6 +1214,8 @@ export class WorkforceStore {
           -- retired rather than unknown and is not re-learned from older conversations.
           (not retired or $3::text is not null or $4::text is not null or $7::jsonb is not null or $8::text is not null) and
           ($10::text is null or role is null or lower(role)=lower($10)) and
+          (not coalesce(evidence ? 'suggestion',false) or
+            ($10::text is null and evidence->'suggestion'->>'owner'=$16::text)) and
           (effective_until is null or effective_until > coalesce($2::timestamptz,transaction_timestamp()))
       ), dependencies as (
         select a.id, b.id as input, b.revision from active a
@@ -1226,6 +1233,13 @@ export class WorkforceStore {
         select d.id from dependencies d join changed c on c.id=d.input
       ), candidates as (
         select subject,topic,
+          -- A reporting day named in prose cannot outweigh a verified
+          -- calculation which actually covers that day at this location.
+          ($8::text is not null and evidence is not null and evidence ? 'calculation' and evidence ? 'projection'
+            and not retired and status <> 'contradicted' and id not in (select id from changed)
+            and exists(select from jsonb_array_elements(evidence->'windows') w
+              where w->>'complete'='true' and to_tsvector('simple',w->'query'->>'businessDate')
+                @@ websearch_to_tsquery('simple',$8))) as observed_day,
           ($4::text is null or id::text=lower($12) or to_tsvector('simple',document) @@ websearch_to_tsquery('simple',$4)
                             or to_tsvector('english',document) @@ websearch_to_tsquery('english',$4)) as precise,
           case when id::text=lower($12) then 1::real when $4::text is null then 0::real else
@@ -1239,15 +1253,17 @@ export class WorkforceStore {
                             or links @> jsonb_build_array(jsonb_build_object('to',$7::jsonb))) and
           -- Prefer the reporting label to incidental dates in a comparison.
           -- Legacy undated subjects can still be found by the evidence body.
-          ($8::text is null or to_tsvector('simple',case when subject ~* $11 then subject else document end)
+          ($8::text is null or to_tsvector('simple',case
+            when evidence ? 'projection' then evidence->'measurement'->>'period'
+            when subject ~* $11 then subject else document end)
              @@ websearch_to_tsquery('simple',$8))
       ), matches as (
         -- A comparison in the body cannot displace the day's own subject.
         -- A partial match is discovery only, never a verified observation.
         select * from candidates where precise or (related and $3 is null
-          and not exists (select from candidates where precise))
+          and (observed_day or not exists (select from candidates where precise)))
       ), relevant as (
-        select subject,topic,bool_or(dated) as dated,max(relevance) as relevance
+        select subject,topic,bool_or(observed_day) as observed_day,bool_or(dated) as dated,max(relevance) as relevance
         from matches group by subject,topic
       )
       select ${knowledgeFields}, id in (select id from changed) as basis_changed,
@@ -1255,12 +1271,12 @@ export class WorkforceStore {
         coalesce(bool_or(author='owner') filter (where not retired) over (partition by subject,topic),false) as owner_evidence
       from active join relevant using(subject,topic)
       where ($14::uuid[] is null or id=any($14))
-        and (not $15::boolean or evidence ?| array['review','choice','outcome','implementation','delivery'])
-      order by dated desc,relevance desc,retired,subject,topic,(author='owner') desc,id
+        and (not $15::boolean or evidence ?| array['review','choice','outcome','implementation','delivery','suggestion','projection'])
+      order by observed_day desc nulls last,dated desc,relevance desc,retired,subject,topic,(author='owner') desc,id
       limit $5::bigint offset $6::bigint`,
       [businessId, query.asOf ?? null, query.subject ?? null, terms ?? null,
         query.relatedTo || query.pageSize === undefined ? null : query.pageSize + 1, query.relatedTo ? 0 : query.offset ?? 0,
-        query.reference === undefined ? null : JSON.stringify(query.reference), period ?? null, any ?? null, reader?.role ?? null, subjectDate, query.search?.trim() ?? null, labels ? JSON.stringify(labels) : null, query.ids ?? null,query.brief ?? false],
+        query.reference === undefined ? null : JSON.stringify(query.reference), period ?? null, any ?? null, reader?.role ?? null, subjectDate, query.search?.trim() ?? null, labels ? JSON.stringify(labels) : null, query.ids ?? null,query.brief ?? false,query.suggestionOwner ?? null],
     )).rows;
     for (const row of snapshot) {
       if (!row.evidence) delete row.evidence;
@@ -1323,15 +1339,17 @@ export class WorkforceStore {
 
   /** Exact historical lookup, including expired decisions. A later role
    * restriction or withdrawal cannot be bypassed with an old revision. */
-  async knowledgeVersion(business: string, ref: KnowledgeVersion, connection: WorkforceConnection, reader?: Pick<Employee,"role">) {
+  async knowledgeVersion(business: string, ref: KnowledgeVersion, connection: WorkforceConnection, reader?: Pick<Employee,"role">, suggestionOwner?:string) {
     await this.knowledgeScope(business,connection);
     return (await connection.query<CafeKnowledge>(
       `select ${knowledgeFields} from aicafe_workforce.cafe_knowledge k
         where business_id=$1 and id=$2 and revision=$3 and not retired
+          and (not coalesce(k.evidence ? 'suggestion',false) or
+            ($4::text is null and k.evidence->'suggestion'->>'owner'=$5::text))
           and ($4::text is null or not exists (
             select from aicafe_workforce.cafe_knowledge v where v.business_id=k.business_id and v.id=k.id
             and v.revision>=k.revision and (v.retired or lower(v.role)<>lower($4))))`,
-      [business,ref.id,ref.revision,reader?.role ?? null])).rows[0];
+      [business,ref.id,ref.revision,reader?.role ?? null,suggestionOwner ?? null])).rows[0];
   }
 
   async lockOutcome(business: string, decision: KnowledgeVersion, connection: WorkforceConnection) {
@@ -1383,6 +1401,8 @@ export class WorkforceStore {
        select business_id,id,revision+1,contributor_id,contributor_kind,$3,$4,${version}
        from aicafe_workforce.cafe_knowledge k
        where business_id=$1 and id=$2 and revision=$5 and not retired
+         and (not coalesce(k.evidence ? 'suggestion',false) or
+           ($4='owner' and k.evidence->'suggestion'->>'owner'=($3::uuid)::text))
          and ($4='owner' or (author='employee' and contributor_kind='employee' and contributor_id=$3))
          and not exists (select 1 from aicafe_workforce.cafe_knowledge newer
            where newer.business_id=k.business_id and newer.id=k.id and newer.revision>k.revision)

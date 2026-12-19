@@ -14,7 +14,7 @@ export type EmailRequest = z.infer<typeof emailRequest>;
 export const emailRequestToolName = "send_email";
 
 export function emailFunctions(metadata: Record<string, string>) {
-  if (metadata.kind !== "conversation") return [];
+  if (metadata.kind !== "conversation" && metadata.kind !== "work") return [];
   return [{
     type: "function" as const, name: emailRequestToolName, async: true, defer_loading: true,
     description: "Propose an email to send from the owner's connected Gmail account. The owner sees the email on a card with Send and Discard, "

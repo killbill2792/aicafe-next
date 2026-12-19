@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { workspaceEndpoints, type PlanAction, type ReviewEntry, type RoutineSummary, type RoutineDetailSummary } from "../application/workspace-contract";
+import { workspaceEndpoints, type PlanAction, type ReviewEntry, type BriefObservation, type RoutineSummary, type RoutineDetailSummary } from "../application/workspace-contract";
 import { ClipboardCheck } from "lucide-react";
 import { ApprovalCard } from "./assistant-ui/elements/approval-card";
 import { Icon, StatusIcon } from "./icons";
@@ -67,7 +67,7 @@ function ReviewBasis({input}:{input:ReviewEntry["basis"][number]}) {
   </div>;
 }
 
-type Brief = {entries:ReviewEntry[]; plans:ReviewEntry[]; timeZone:string};
+type Brief = {observations?:BriefObservation[]; entries:ReviewEntry[]; plans:ReviewEntry[]; timeZone:string};
 
 function target(entry: ReviewEntry) {
   return (entry.direction === "at_least" ? "At least " : entry.direction === "at_most" ? "At most " : "") + entry.target;
@@ -78,20 +78,28 @@ function PlanReview({entry, timeZone, refresh, pending = false}: {
 }) {
   const {request, employees} = useWorkspace();
   const {toast} = useNav();
+  const [when,setWhen] = useState("");
+  const [amount,setAmount] = useState("");
+  const [direction,setDirection] = useState("");
   const [note,setNote] = useState("");
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState<string>();
   const employee = employees.find(e=>e.id===entry.employeeId);
-  const due = new Date(entry.due).toLocaleString(undefined,{timeZone,timeZoneName:"short"});
+  const reviewDate = entry.suggested ? when : entry.due;
+  const due = reviewDate && new Date(reviewDate).toLocaleString(undefined,{timeZone,timeZoneName:"short"});
   async function act(action: PlanAction) {
     if (busy) return;
+    const goal = entry.suggested && action === "accept"
+      ? {direction,target:Number(amount),due:Math.floor(Date.parse(when)/1000)} : undefined;
+    if (goal && (!direction || !amount.trim() || !Number.isFinite(goal.target) || !(goal.due > Date.now()/1000)))
+      return setError("Choose a target, comparison and future review time.");
     const reporting = action === "observed" || action === "unimplemented";
     if (reporting && !note.trim()) return setError("Describe what happened before recording the result.");
     setBusy(true);
     setError(undefined);
     try {
       await request(workspaceEndpoints.plan,{method:"POST",json:{
-        id:entry.id, revision:entry.revision, action, ...(reporting ? {note:note.trim()} : {}),
+        id:entry.id, revision:entry.revision, action, goal, ...(reporting ? {note:note.trim()} : {}),
       }});
       toast(action === "accept" ? "Plan approved" : action === "decline" ? "Plan declined"
         : action === "retry" ? "Review scheduled" : "Update recorded");
@@ -107,12 +115,24 @@ function PlanReview({entry, timeZone, refresh, pending = false}: {
   const canApprove = entry.actions.includes("accept");
   return <div className="aui-kit plan-review">
     {pending && <>
+      {entry.suggested && canApprove && <fieldset className="review-goal" disabled={busy}>
+        <legend>{entry.proposal}</legend>
+        <label>Comparison<select className="input" value={direction} onChange={event=>setDirection(event.target.value)}>
+          <option value="">Choose…</option><option value="at_least">At least</option><option value="at_most">At most</option>
+        </select></label>
+        <label>Target ({entry.suggested.unit})<input className="input" type="number" step="any" value={amount} onChange={event=>setAmount(event.target.value)} /></label>
+        <label>Review in your local time<input className="input" type="datetime-local" value={when} onChange={event=>setWhen(event.target.value)} /></label>
+      </fieldset>}
       <ApprovalCard className="max-w-none" icon={<ClipboardCheck size={16}/>}
-        title={entry.proposal} subtitle={[employee?.name,entry.state].filter(Boolean).join(" · ")}
+        title={entry.suggested && canApprove ? "Approve this plan and review" : entry.proposal} subtitle={[employee?.name,entry.state].filter(Boolean).join(" · ")}
         description={entry.method} details={[
-          {label:entry.metric,value:target(entry)}, {label:"Review",value:due},
+          entry.suggested ? {label:entry.metric,value:"Baseline "+entry.suggested.baseline+" "+entry.suggested.unit}
+            : {label:entry.metric,value:target(entry)},
+          ...(entry.suggested && direction && amount ? [{label:"Target",value:(direction==="at_least"?"At least ":"At most ")+amount+" "+entry.suggested.unit}] : []),
+          ...(entry.limitations ? [{label:"Coverage",value:entry.limitations}] : []),
+          {label:"Review",value:due || "Choose a time"},
           {label:"Source",value:entry.source},
-          {label:"Approval",value:"Schedules the review. Sending or publishing needs separate permission."},
+          {label:"Approval",value:"Shares this plan with the team and schedules the review. Sending or publishing needs separate permission."},
         ]}
         state={busy ? "running" : canApprove ? "request" : "denied"} statusLabel={busy ? "Saving decision…" : entry.state}
         allowOnceLabel="Approve plan" denyLabel="Decline"
@@ -149,7 +169,10 @@ export function Work() {
   },[request,version,data.activity]);
   const plans = brief?.plans?.filter(entry => filter === "all" || entry.employeeId === filter) ?? [];
   const reviews = brief?.entries.filter(entry => filter === "all" || entry.employeeId === filter) ?? [];
-  const days = Map.groupBy(reviews,entry=>entry.day);
+  const observations = brief?.observations?.filter(item=>filter==="all" || item.employeeId===filter) ?? [];
+  const measures = Map.groupBy(observations,item=>item.day);
+  const byDay = Map.groupBy(reviews,entry=>entry.day);
+  const days = [...new Set([...byDay.keys(),...measures.keys()])].sort().reverse();
   const saved = data.recordedQuestions.filter(q => filter === "all" || filter === q.employeeId);
   const rows = useWorkRows().filter((r) => filter === "all" || r.employeeId === filter);
   // Say what couldn't be confirmed; never show "nothing to show" on top of unknown state.
@@ -186,10 +209,22 @@ export function Work() {
         <h2 className="group-h">Proposed plans</h2>
         {plans.map(entry=><PlanReview key={entry.id+entry.revision} entry={entry} timeZone={brief.timeZone} refresh={refresh} pending />)}
       </section>}
-      {brief && [...days].map(([day,entries]) => (
+      {brief && days.map(day => (
         <section key={day} aria-label={"Daily brief "+day} style={{overflowWrap:"anywhere",paddingInline:8}}>
           <h2 className="group-h">Daily brief · {day}</h2>
-          <ul className="row-list review-list">{entries.map(entry => (
+          <ul className="row-list review-list">
+            {measures.get(day)?.map(item=><li key={item.id}>
+              <details>
+                <summary><b>{item.amount.toLocaleString(undefined,{maximumFractionDigits:12})} {item.unit}</b> · {item.label}
+                  <span style={{display:"block",color:"var(--fg-2)",marginTop:4}}>{item.period} · {item.status}</span>
+                </summary>
+                {item.comparison && <p>{item.comparison}</p>}
+                <p>{item.detail}</p>
+                <ReviewBasis input={item}/>
+                {item.previous && <ReviewBasis input={item.previous}/>}
+              </details>
+            </li>)}
+            {byDay.get(day)?.map(entry => (
             <li key={entry.id}>
               <details>
                 <summary>
@@ -224,7 +259,7 @@ export function Work() {
           })}</ul>
         </section>
       )}
-      {data.loaded && !rows.length && brief && !reviews.length && !plans.length && confirmed && <div className="empty"><b>Nothing to show yet</b>Work appears here as your team investigates, follows up and sets up routines.</div>}
+      {data.loaded && !rows.length && brief && !days.length && !plans.length && confirmed && <div className="empty"><b>Nothing to show yet</b>Work appears here as your team investigates, follows up and sets up routines.</div>}
       {groups.map(([g, label]) => {
         const list = rows.filter((r) => r.s === g);
         if (!list.length) return null;

@@ -5,7 +5,13 @@
 import type { ConversationHistory, OwnerPrompt } from "./conversation-contract";
 
 export type PlanAction = "accept" | "decline" | "retry" | "observed" | "unimplemented";
+export type ReviewGoal = {due:number; target:number; direction:"at_least"|"at_most"};
+export type BriefObservation = {
+  id:string; revision:number; employeeId:string; day:string; label:string; period:string;
+  amount:number; unit:string; status:string; detail:string; comparison?:string; previous?:{id:string;revision:number};
+};
 export type ReviewEntry = {
+  suggested?: {unit:string; baseline:number};
   revision: number; actions: PlanAction[]; direction?: "at_least" | "at_most";
   deliveries: {state: "sent" | "discarded" | "unknown"; id: string; receipt?: string}[];
   implementation?: string;

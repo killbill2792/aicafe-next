@@ -1019,18 +1019,21 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       // supplies a finished answer alongside the signed MCP results.
       const agents = new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp");
       const tea = randomUUID();
-      let bulkReads = 0;
+      let bulkReads = 0, corrected=false, verifiedClock=false;
+      const orderIds=[randomUUID(),randomUUID()];
       const service = new Workforce(agents, store, secret, async () => ({
-        locations: async () => [], sourceAccess: async () => account,
+        locations: async () => verifiedClock ? {locations:[{
+          restaurant_guid:restaurant,toast_time_zone:"UTC",closeout_hour:4}]} : [], sourceAccess: async () => account,
         read: async (operation, input, onAccess) => {
           bulkReads++;
           onAccess?.(account);
           const more = String(input.query?.page) === "1";
+          const businessDate=String(input.query?.businessDate);
           return {source:"Live Toast API",operation,restaurantId:restaurant,status:200,
             paginationMode:"fixed-page-link",retrievedAt:new Date().toISOString(),
-            nextPageToken:null,nextPageQuery:more?{businessDate:"20261108",page:"2"}:null,hasMore:more,
-            payload:[{guid:randomUUID(),businessDate:20261108,guest:"private customer",checks:[{selections:[
-              {displayName:"Tea",item:{guid:tea},quantity:more?3:4,modifiers:[{displayName:more?"Lime":"Orange"}]},
+            nextPageToken:null,nextPageQuery:more?{businessDate,page:"2"}:null,hasMore:more,
+            payload:[{guid:orderIds[more?0:1],businessDate:Number(businessDate),guest:"private customer",checks:[{selections:[
+              {displayName:"Tea",item:{guid:tea},quantity:more ? 3 : corrected || businessDate!=="20261108" ? 6 : 4,modifiers:[{displayName:more?"Lime":"Orange"}]},
               {displayName:"Tea",quantity:99,voided:true},
             ]}]}]};
         },
@@ -1056,9 +1059,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       vi.spyOn(agents,"items").mockImplementation((_id,_signal,_order,after) =>
         (async function*(){ if (!after) yield* history; })() as never);
       const match = vi.spyOn(agents,"matchObservations").mockResolvedValue({
-        observedCalculations:[{windowSet:0,reportedComponents:[{selectionGroupIds:[1,0,0],reportedQuantity:7}]}],
+        reportedAggregates:[],answerExcerptAssessments:[],observedCalculations:[{windowSet:0,reportedComponents:[{selectionGroupIds:[1,0,0],reportedQuantity:7}]}],
       });
-      const complete = (items:unknown[],id=randomUUID()) => {
+      const complete = (items:unknown[],id:string=randomUUID()) => {
         history=items;
         return service.recordOwnerQuestions(id,true);
       };
@@ -1071,7 +1074,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await complete([a,b,final]);
       account="verified-v1";
       expect(match).not.toHaveBeenCalled();
-      match.mockResolvedValueOnce({observedCalculations:[{windowSet:0,reportedComponents:[{selectionGroupIds:[0],reportedQuantity:7}]}]});
+      match.mockResolvedValueOnce({reportedAggregates:[],answerExcerptAssessments:[],observedCalculations:[{windowSet:0,reportedComponents:[{selectionGroupIds:[0],reportedQuantity:7}]}]});
       await complete([a,b,final]);
       expect(await call(1,"cafe_knowledge",{search:"Orange"})).toEqual([]);
       const id = randomUUID();
@@ -1115,17 +1118,17 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const parts = [a,b,{...final,content:[{type:"output_text",text:"Citrus teas: 3 lime and 4 orange."}]}]
         .map(item=>({...item,id:randomUUID(),turn_id:"later"}));
       const components = [{selectionGroupIds:[1],reportedQuantity:4},{selectionGroupIds:[0],reportedQuantity:3}];
-      match.mockResolvedValueOnce({observedCalculations:[{windowSet:0,reportedComponents:components}]});
+      match.mockResolvedValueOnce({reportedAggregates:[],answerExcerptAssessments:[],observedCalculations:[{windowSet:0,reportedComponents:components}]});
       await complete(parts);
       expect(await call(1,"cafe_knowledge",{search:"Orange"})).toEqual(found);
       await complete([a,b,{...a,id:randomUUID(),name:"remember_cafe_knowledge",output:{
         content:[{type:"text",text:JSON.stringify(found[0])}]}},final]);
-      expect(match).toHaveBeenCalledTimes(4);
+      expect(match).toHaveBeenCalledTimes(5);
       await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2",[businessId,found[0].id]);
-      match.mockResolvedValueOnce({observedCalculations:[{windowSet:0,reportedComponents:[...components,components[0]]}]});
+      match.mockResolvedValueOnce({reportedAggregates:[],answerExcerptAssessments:[],observedCalculations:[{windowSet:0,reportedComponents:[...components,components[0]]}]});
       await complete(parts);
       expect(await call(1,"cafe_knowledge",{search:"Orange"})).toEqual([]);
-      match.mockResolvedValueOnce({observedCalculations:[{windowSet:0,reportedComponents:components}]});
+      match.mockResolvedValueOnce({reportedAggregates:[],answerExcerptAssessments:[],observedCalculations:[{windowSet:0,reportedComponents:components}]});
       await complete(parts);
       expect(await call(1,"cafe_knowledge",{search:"Orange"})).toMatchObject([{
         id:found[0].id, revision:1, evidence:found[0].evidence,
@@ -1136,13 +1139,91 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           const employee = (await store.employee(first,ids[0],connection))!;
           await store.setState(connection,await store.setState(connection,employee,"paused"),"active");
         });
-        return {observedCalculations:[{windowSet:0,reportedComponents:[{selectionGroupIds:[0,1],reportedQuantity:7}]}]};
+        return {reportedAggregates:[],answerExcerptAssessments:[],observedCalculations:[{windowSet:0,reportedComponents:[{selectionGroupIds:[0,1],reportedQuantity:7}]}]};
       });
       await complete([a,b,final]);
       await complete([a,b,final]);
-      expect(match).toHaveBeenCalledTimes(7);
+      expect(match).toHaveBeenCalledTimes(8);
       expect(await call(1,"cafe_knowledge",{search:"Orange"})).toEqual([]);
       expect(bulkReads).toBe(2);
+      // Neither the proposal nor the follow-up result uses an employee write.
+      // Fresh signed evidence, an owner decision and an authentic occurrence
+      // are each necessary. An ordinary reader never triggers another pull.
+      verifiedClock=true;
+      const work="captured-review";
+      await admin.query("update aicafe_workforce.employees set autonomous=true,work_session_id=$2 where id=$1",[ids[0],work]);
+      const api=vi.spyOn(ownerHttp,"authorized").mockResolvedValue({owner:first,workforce:service,business:async()=>null});
+      const brief=async()=> (await workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge?brief=1"),["cafe-knowledge"])).json();
+      const schedule=vi.spyOn(agents,"schedule").mockImplementation(async (session,params,instructions)=>({
+        ...params,id:"captured-once",status:"active",target:{type:"existing_session",session_id:session,instructions},
+      }) as never);
+      const latest=vi.spyOn(agents,"latestRoutineDelivery");
+      vi.spyOn(agents,"routine").mockImplementation(()=>schedule.mock.results[0].value);
+      vi.mocked(agents.session).mockImplementation(id=>Promise.resolve(id!==work ? session(id) :
+        {...session(id),metadata:{...session(id).metadata,kind:"work"}}) as never);
+      const proposal="Move the display nearer the register.";
+      const alternative="Try a different position.";
+      try {
+        match.mockResolvedValueOnce({observedCalculations:[{windowSet:0,reportedComponents:components}],
+          reportedAggregates:[],answerExcerptAssessments:[1,2,3].map(
+            excerptIndex=>({excerptIndex,isBusinessRecommendation:true,observedBaselineAmount:7}))});
+        await complete([await page(1),await page(2),{...final,content:[{type:"output_text",text:"7 teas. "+proposal+" "+alternative}]}]);
+        const view=await brief();
+        expect(view.plans).toHaveLength(2);
+        const plan=view.plans.find((v:{proposal:string})=>v.proposal===proposal);
+        const other=view.plans.find((v:{proposal:string})=>v.proposal===alternative);
+        const ref={id:plan.id,revision:1};
+        expect(plan.suggested).toEqual({baseline:7,unit:"units"});
+        expect(await call(1,"cafe_knowledge",{version:ref})).toEqual([]);
+        expect(await call(1,"cafe_knowledge",{search:"display"})).toEqual([]);
+        expect(await call(1,"cafe_knowledge",{search:"Orange"})).toMatchObject([{
+          evidence:{measurement:{amount:7,coverage:"complete"}}}]);
+        // A prior estimate can mention the requested cutoff and have an
+        // explicit date in its subject without actually covering the day.
+        await service.withOwnerRead(first,c=>store.rememberCafeKnowledge(businessId,{kind:"owner",id:first.userId},
+          randomUUID(),{subject:"Tea on November 8, 2026",source:"Owner estimate",topic:"Tea",
+            lesson:"Tea comparison for November 8, 2026 excludes that day.",effectiveFrom:"2026-01-01"},c));
+        const opening=await service.withOwnerRead(first,c=>store.cafeKnowledge(businessId,
+          {search:"How many teas did we sell through November 8, 2026?"},c,{role:"Finance"},true));
+        expect((Array.isArray(opening)?opening:opening.knowledge)[0]?.id).toBe(plan.basis[0].id);
+        expect(bulkReads).toBe(4);
+        const due=Math.floor(Date.now()/1000)+14*86400;
+        const goal={target:8,direction:"at_least" as const,due};
+        await service.planAction(first,ref,"accept",undefined,goal);
+        await service.planAction(first,ref,"accept",undefined,goal);
+        expect(schedule).toHaveBeenCalledTimes(1);
+        expect(bulkReads).toBe(6);
+        expect(await call(1,"cafe_knowledge",{search:ref.id})).toMatchObject([{revision:2,lesson:proposal}]);
+        await service.planAction(first,{...ref,revision:2},"observed","Display moved.");
+        const scheduled=await schedule.mock.results[0].value;
+        latest.mockResolvedValue({id:"capture-event",automation_id:scheduled.id,scheduled_at:due,session_id:work,
+          status:"completed",source:{type:"automation",automation:scheduled}} as never);
+        vi.useFakeTimers({toFake:["Date"]});
+        vi.setSystemTime(due*1000);
+        await complete([],work);
+        await complete([],work);
+        expect((await brief()).entries).toMatchObject([{id:plan.id,actual:expect.stringContaining("9")}]);
+        expect(await call(1,"cafe_knowledge",{relatedTo:ref.id,asOf:new Date().toISOString()})).toEqual(expect.arrayContaining([
+          expect.objectContaining({evidence:expect.objectContaining({outcome:expect.objectContaining({result:"met"})})})]));
+        expect(bulkReads).toBe(10);
+        vi.useRealTimers();
+        corrected=true;
+        await expect(service.planAction(first,{id:other.id,revision:1},"accept",undefined,goal)).rejects.toThrow(/source changed/);
+        expect(schedule).toHaveBeenCalledTimes(1);
+        expect(await call(1,"cafe_knowledge",{search:ref.id})).toMatchObject([{basis_changed:true}]);
+        const original=plan.basis[0];
+        match.mockResolvedValueOnce({observedCalculations:[],answerExcerptAssessments:[],reportedAggregates:[
+          {windowSet:0,field:"quantity",selectedGroupIds:[0,1],onChecksContainingAnyGroupIds:[],reportedAmount:9}]});
+        await complete([await page(1),await page(2),{...final,content:[{type:"output_text",text:"9 teas."}]}]);
+        expect(await call(1,"cafe_knowledge",{search:original.id})).toMatchObject([{revision:2,evidence:{measurement:{amount:9}}}]);
+        expect(await call(1,"cafe_knowledge",{version:original})).toMatchObject([{revision:1,evidence:{measurement:{amount:7}}}]);
+        expect(await call(1,"cafe_knowledge",{search:ref.id})).toMatchObject([{basis_changed:true}]);
+      } finally {
+        vi.useRealTimers();
+        api.mockRestore();
+        await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1",[businessId]);
+        await admin.query("update aicafe_workforce.employees set autonomous=false,work_session_id=null where id=$1",[ids[0]]);
+      }
     }
     {
       // No preloaded calculation. Recorded employee program over the real MCP transport.
@@ -2351,6 +2432,18 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const resumed = await workforce.changeState(principal, id, "active");
       expect(resumed.work_session_id).toBe(standing.id);
       expect(messages.get(standing.id)).toHaveLength(1);
+
+      // Ongoing work can prepare the same owner request. Only the assigned
+      // session is eligible and dismissing a draft never contacts Gmail.
+      const pendingDraft=(session:string)=>workforce.decideEmailRequest(principal,id,session,
+        emailApprovalId("turn","prepared",draft),"deny",async()=>[{
+          type:"function_call",id:"prepared",name:"send_email",turn_id:"turn",call_id:"prepared",
+          status:"completed",arguments:draft,
+        }] as any);
+      const priorSends=gmail.length;
+      await pendingDraft(standing.id);
+      expect(emailResults.at(-1)).toMatchObject({status:"discarded"});
+      expect(gmail).toHaveLength(priorSends);
 
       sessionLost = true;
       await expect(begin(lostRequest)).rejects.toMatchObject({ status: 502 });

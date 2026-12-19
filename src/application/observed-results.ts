@@ -1,13 +1,14 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { AgentSessionItem } from "../ai/managed-agents";
-import { toastQuantities, toastReadToolName, type Contribution } from "../integration/business-mcp";
-import type { SourceWindow, KnowledgeEvidence } from "../business/workforce-store";
+import { addCalendarDays, localClock, sourceBusinessDay, toastQuantities, toastReadToolName, type Contribution } from "../integration/business-mcp";
+import type { SourceWindow, KnowledgeEvidence, KnowledgeVersion, CafeKnowledgeInput } from "../business/workforce-store";
 import { nativeToolResult } from "./generative-ui";
 
 export type SignedPage = Omit<SourceWindow,"pages"|"fingerprint"|"complete"> &
   {hash:string;next:string|null;terminal:boolean};
-type ObservedPage = SignedPage & NonNullable<ReturnType<typeof toastQuantities>> & {receipt:string};
-type Turn = {results:unknown[]; pages:Map<string,ObservedPage>; published:Set<string>};
+type ObservedPage = SignedPage & NonNullable<ReturnType<typeof toastQuantities>> & {receipt:string; hashes:string[]};
+type Turn = {evidence:KnowledgeVersion[]; proposed:boolean; answers:string[]; results:unknown[]; pages:Map<string,ObservedPage>};
 
 function decoded(value:unknown) {
   if (typeof value !== "string") return value;
@@ -20,10 +21,20 @@ export class ObservedResults {
   readonly turns = new Map<string,Turn>();
   constructor(private readonly verify:(receipt:string,payload:unknown)=>SignedPage | undefined) {}
 
+  private turn(id:string) {
+    const found = this.turns.get(id);
+    if (found) return found;
+    const turn:Turn = {results:[],answers:[],evidence:[],proposed:false,pages:new Map()};
+    this.turns.set(id,turn);
+    return turn;
+  }
   accept(item: AgentSessionItem) {
     if (item.type === "message" && item.status === "completed" && item.role === "assistant" &&
         item.phase === "final_answer" && item.turn_id) {
-      this.turns.get(item.turn_id)?.results.push(item.content.filter(p=>p.type==="output_text").map(p=>p.text));
+      const parts = item.content.filter(p=>p.type==="output_text").map(p=>p.text);
+      const turn = this.turns.get(item.turn_id);
+      turn?.results.push(parts);
+      turn?.answers.push(...parts);
       return;
     }
     if (item.type !== "mcp_call" || item.server_label !== "aicafe" || item.status !== "completed" ||
@@ -33,30 +44,39 @@ export class ObservedResults {
     const out = envelope.data.structuredContent ?? decoded(envelope.data.content
       .filter(p=>p.type==="text").map(p=>p.text).join(""));
     if (!out || typeof out !== "object") return;
-    let turn = this.turns.get(item.turn_id);
+    if (["cafe_knowledge","remember_cafe_knowledge","revise_cafe_knowledge"].includes(item.name)) {
+      const rows = Array.isArray(out) ? out : "knowledge" in out && Array.isArray(out.knowledge) ? out.knowledge : [out];
+      for (const row of rows) {
+        if (!row || row.role || row.retired || row.basis_changed || row.status === "contradicted" ||
+            !z.uuid().safeParse(row.id).success || !Number.isInteger(row.revision)) continue;
+        const turn = this.turn(item.turn_id);
+        if (item.name !== "cafe_knowledge" && row.evidence?.review) turn.proposed = true;
+        if (row.evidence?.measurement && !row.evidence.outcome) turn.evidence.push({id:row.id,revision:row.revision});
+      }
+    }
+    const turn = this.turns.get(item.turn_id);
     if (item.name === "render_spec" && "ok" in out && out.ok === true) {
       const result = decoded(item.arguments);
       if (result) turn?.results.push(result);
-    } else if (item.name === "remember_cafe_knowledge" || item.name === "revise_cafe_knowledge") {
-      const saved = z.object({evidence:z.object({measurement:z.object({amount:z.number()}),
-        windows:z.array(z.object({fingerprint:z.string()}))})}).safeParse(out);
-      if (saved.success) for (const w of saved.data.evidence.windows) turn?.published.add(w.fingerprint);
     } else if ("pageReceipt" in out && typeof out.pageReceipt === "string" && "payload" in out) {
       const receipt = out.pageReceipt;
       const page = this.verify(receipt,out.payload);
       if (!page || item.name !== toastReadToolName(page.operation)) return;
-      const summary = toastQuantities(page.operation,out.payload);
-      if (!summary) {
-        console.info("aicafe.observation.unsupported");
-        return;
-      }
-      if (!turn) {
-        turn = {results:[],pages:new Map(),published:new Set()};
-        this.turns.set(item.turn_id,turn);
-      }
-      turn.pages.set(JSON.stringify([page.operation,page.account,page.restaurantId,page.query]),
-        {...page,receipt,...summary});
+      this.capture(item.turn_id,receipt,page,out.payload);
     }
+  }
+
+  capture(id:string, receipt:string, page:SignedPage, payload:unknown) {
+    const summary = toastQuantities(page.operation,payload);
+    if (!summary) {
+      console.info("aicafe.observation.unsupported");
+      return;
+    }
+    // This transient digest ignores transport pagination and preserves
+    // corrections to any underlying order, including a late void.
+    const hashes = Array.isArray(payload) ? payload.map(row=>createHash("sha256").update(JSON.stringify(row)).digest("hex")) : [page.hash];
+    this.turn(id).pages.set(JSON.stringify([page.operation,page.account,page.restaurantId,page.query]),
+      {...page,receipt,hashes,...summary});
   }
 }
 
@@ -87,6 +107,16 @@ export function observationSets(turn:Turn) {
     byScope.set(key,windows);
   }
   return [...byScope.values()].flatMap(windows=>{
+    const runs:Map<string,ObservedPage[]>[]=[];
+    let previous:number|undefined;
+    for (const d of [...windows.keys()].sort()) {
+      const day=Date.parse(d.slice(0,4)+"-"+d.slice(4,6)+"-"+d.slice(6));
+      if (previous===undefined || day-previous!==86400000) runs.push(new Map());
+      runs.at(-1)!.set(d,windows.get(d)!);
+      previous=day;
+    }
+    return runs;
+  }).flatMap(windows=>{
     const dates = [...windows.keys()].sort();
     // Never describe disconnected observations as a continuous period.
     const days = dates.filter(Boolean).map(d=>Date.parse(d.slice(0,4)+"-"+d.slice(4,6)+"-"+d.slice(6)));
@@ -103,13 +133,16 @@ export function observationSets(turn:Turn) {
       }
       for (const [key,n] of page.quantities) groups.set(key,(groups.get(key)??0)+n);
     }
-    if (!groups.size) return [];
+    const checks = pages.flatMap(page=>page.checks);
+    const ids = checks.flatMap(c=>c.id ? [c.id] : []);
+    if (ids.length !== new Set(ids).size) return [];
     const selectionGroups = [...groups].map(([key,quantity],id)=>{
       type Selection = {name:string; id?:string};
       const {item,modifiers} = JSON.parse(key) as {item:Selection;modifiers:Selection[]};
       return {id,item,modifiers,labels:[item.name,...modifiers.map(m=>m.name)],quantity,dimension:key};
     });
-    return [{receipts:pages.map(p=>p.receipt), orders:orders.size, selectionGroups}];
+    const content = createHash("sha256").update(pages.flatMap(p=>p.hashes).sort().join("")).digest("hex");
+    return [{checks,content,receipts:pages.map(p=>p.receipt), orders:orders.size, selectionGroups}];
   });
 }
 
@@ -124,7 +157,17 @@ function reported(value: unknown, amount: number): boolean {
   return !!value && typeof value === "object" && Object.values(value).some(v=>reported(v,amount));
 }
 
+const quantityMethod = "Sum of parent selection quantities grouped by item and modifiers, excluding deleted, voided and test sales";
+const index = z.number().int().nonnegative();
 export const matchedObservations = z.object({
+  answerExcerptAssessments:z.array(z.object({
+    excerptIndex:index, isBusinessRecommendation:z.boolean(), observedBaselineAmount:z.number().nullable(),
+  }).strict()),
+  reportedAggregates:z.array(z.object({
+    windowSet:index, field:z.enum(["checks","amount","totalAmount","taxAmount","quantity","price"]),
+    selectedGroupIds:z.array(index), onChecksContainingAnyGroupIds:z.array(index),
+    reportedAmount:z.number(),
+  }).strict()),
   observedCalculations: z.array(z.object({
     windowSet: z.number().int().nonnegative(),
     reportedComponents: z.array(z.object({
@@ -140,7 +183,7 @@ export type ObservationSet = ReturnType<typeof observationSets>[number] & {windo
 // The matcher cannot supply a label, decide visibility or declare a day closed.
 export function observedContribution(
   set: ObservationSet, calculation: z.infer<typeof matchedObservations>["observedCalculations"][number],
-  results: unknown[], employee: string, timezone?: string,
+  results: unknown[], employee: string, timezone?: string, closeoutHour?:number,
 ): { contribution: Contribution; dimensions: string[]; references: {system:string;scope:string;kind:string;id:string}[]; calculation: NonNullable<KnowledgeEvidence["calculation"]> } | undefined {
   // A calculation can report its components without ever stating the sum.
   // Verify every part independently and count each source group only once.
@@ -165,18 +208,19 @@ export function observedContribution(
     first.query.startDate+" to "+first.query.endDate;
   const labels = groups.map(g=>g.labels.join(" / "));
   const variant = groups.map((g,i)=>labels[i]+" × "+g.quantity).join("; ");
-  const method = "Sum of parent selection quantities grouped by item and modifiers, excluding deleted, voided and test sales";
+  const method = quantityMethod;
   const cutoff = last.observedAt;
-  const limitations = "Includes any partial business day. No closeout, refunds or later adjustments verified.";
+  const closed = closedPeriod(set.windows,timezone,closeoutHour);
+  const limitations = closed ? undefined : "Includes any partial business day. No closeout, refunds or later adjustments verified.";
   const contribution: Contribution = {
     subject: labels.join(", "), topic: "Selection quantities "+period, effectiveFrom: cutoff,
     source: [employee, first.operation, set.orders+" distinct orders", set.windows.length+" complete source windows",
       "Signed pages and quantities verified by the application as of "+cutoff].join(" · "),
-    lesson: [amount+" units in total", variant, period, limitations].join(" · "),
+    lesson: [amount+" units in total", variant, period, limitations ?? "At observation time, subject to later adjustments."].join(" · "),
     status: "proposed",
     measurement: {
       metric:"Selection quantity", unit:"units", amount, method, grain:"item and modifier combination",
-      period, variant, limitations, coverage:"partial", timezone, pages:set.receipts,
+      period, variant:labels.join("; "), limitations, coverage:closed ? "complete" : "partial", timezone, closeoutHour, pages:set.receipts,
     },
   };
   const references = new Map<string,{system:string;scope:string;kind:string;id:string}>();
@@ -191,4 +235,117 @@ export function observedContribution(
     references:[...references.values()], contribution, dimensions: groups.map(g => g.dimension),
     calculation: { operation: "sum", inputs: groups.map(({labels,quantity}) => ({labels,quantity})) },
   };
+}
+
+export function closedPeriod(windows:SourceWindow[], zone?:string, hour?:number) {
+  if (!zone || hour === undefined || !Number.isInteger(hour) || hour<0 || hour>23 || !windows.length) return false;
+  try {
+    return windows.every(w=>w.complete && /^\d{8}$/.test(w.query.businessDate) &&
+      w.query.businessDate < sourceBusinessDay(new Date(w.observedAt),zone,hour).replaceAll("-",""));
+  } catch { return false; }
+}
+
+export function locationClock(locations:unknown, restaurantId:string) {
+  const parsed = z.object({locations:z.array(z.unknown())}).safeParse(locations);
+  if (!parsed.success) return;
+  const matches = parsed.data.locations.flatMap(row=>{
+    const result = z.object({restaurant_guid:z.literal(restaurantId),toast_time_zone:z.string().min(1),
+      closeout_hour:z.number().int().min(0).max(23)}).safeParse(row);
+    return result.success ? [result.data] : [];
+  });
+  if (matches.length !== 1) return;
+  return {zone:matches[0].toast_time_zone,hour:matches[0].closeout_hour};
+}
+
+type Projection = NonNullable<KnowledgeEvidence["projection"]>;
+type Aggregate = z.infer<typeof matchedObservations>["reportedAggregates"][number];
+
+// The program chooses the dimensions. Only source values participate in the
+// sum. No customer identifiers, rows, payment details or free text persist.
+export function project(set:ObservationSet, spec:Projection, currency?:string|null) {
+  const {field="quantity",dimensions,eligible=[]} = spec;
+  const line = field === "quantity" || field === "price";
+  if (line !== !!dimensions.length) return;
+  const money = field !== "quantity" && field !== "checks";
+  if (money && (!currency || !/^[A-Z]{3}$/.test(currency))) return;
+  const unit = money ? currency! : line ? "units" : "checks";
+  const selected = new Set(dimensions);
+  const qualifies = new Set(eligible);
+  const checks = set.checks.filter(c=>!qualifies.size || c.selections.some(s=>qualifies.has(s.dimension)));
+  const values = line ? checks.flatMap(c=>c.selections.filter(s=>selected.has(s.dimension))
+    .map(s=>field==="price" ? s.price : s.quantity)) : checks.map(c=>field==="checks"?1:c.fields[field]);
+  const groups = new Map<number,number>();
+  for (const value of values) {
+    if (value === undefined || !Number.isFinite(value)) return;
+    groups.set(value,(groups.get(value)??0)+1);
+  }
+  const inputs = [...groups].map(([value,count])=>({labels:[field,String(value),"×",String(count)],quantity:value*count}));
+  if (!inputs.length) inputs.push({labels:[field,"No matching rows"],quantity:0});
+  const raw = inputs.reduce((n,input)=>n+input.quantity,0);
+  const digits = money ? new Intl.NumberFormat("en",{style:"currency",currency:unit}).resolvedOptions().maximumFractionDigits : undefined;
+  const total = digits===undefined ? raw : Number(raw.toFixed(digits));
+  if (!Number.isFinite(total)) return;
+  return {total,unit,denominator:checks.length,inputs,digits};
+}
+
+export function observationIdentity(set:ObservationSet,projection:Projection) {
+  const scope=set.windows.map(({operation,restaurantId,account,query})=>
+    [operation,restaurantId,account,query.businessDate,query.startDate,query.endDate]);
+  return [scope,projection.field??"quantity",[...projection.dimensions].sort(),[...(projection.eligible??[])].sort()];
+}
+
+export function reportedAggregate(set:ObservationSet, spec:Aggregate, results:unknown[], currency?:string|null) {
+  const keys = (ids:number[])=>[...new Set(ids)].map(i=>set.selectionGroups[i]?.dimension).sort();
+  const dimensions=keys(spec.selectedGroupIds),eligible=keys(spec.onChecksContainingAnyGroupIds);
+  if ([...dimensions,...eligible].some(d=>!d)) return;
+  const projection = {field:spec.field,dimensions,eligible};
+  const sum = project(set,projection,currency);
+  if (!sum || sum.total !== spec.reportedAmount || !reported(results,sum.total)) return;
+  return projection;
+}
+
+export function projectedValue(set:ObservationSet, projection:Projection, clock:ReturnType<typeof locationClock>,
+  currency?:string|null):CafeKnowledgeInput|undefined {
+  const sum = project(set,projection,currency);
+  if (!sum) return;
+  const {total,unit,denominator} = sum;
+  const first=set.windows[0],last=set.windows.at(-1)!;
+  const period = first.query.businessDate ? first.query.businessDate+" through "+last.query.businessDate :
+    first.query.startDate+" to "+first.query.endDate;
+  const label = (dimension:string) => {
+    const {item,modifiers} = JSON.parse(dimension);
+    return [item.name,...modifiers.map((m:{name:string})=>m.name)].join(" / ");
+  };
+  const variant = projection.dimensions.map(label).join("; ") +
+    (projection.eligible?.length ? " on checks containing "+projection.eligible.map(label).join(" or ") : "");
+  const field = projection.field ?? "quantity";
+  const grain = projection.dimensions.length ? "item and modifier combination" : "check";
+  const metric = field === "quantity" ? "Selection quantity" : field === "checks" ? "Check count" : grain+" "+field;
+  const method = field === "quantity" ? quantityMethod : "Sum of "+field+" by "+grain+", excluding deleted, voided and test sales";
+  const coverage = closedPeriod(set.windows,clock?.zone,clock?.hour) ? "complete" : "partial";
+  return {subject:variant || metric,topic:metric+" · "+period,status:"proposed",effectiveFrom:last.observedAt,
+    source:[first.operation,denominator+" eligible checks",last.observedAt].join(" · "),
+    lesson:[total+" "+unit,variant,period,denominator+" eligible checks",
+      "At observation time. Later adjustments and incremental impact unverified."].filter(Boolean).join(" · "),
+    evidence:{basis:[],contentDigest:set.content,projection,windows:set.windows,eligibleChecks:denominator,calculation:{operation:"sum",inputs:sum.inputs,digits:sum.digits},
+      measurement:{metric,amount:total,unit,grain,method,period,variant,coverage,timezone:clock?.zone,closeoutHour:clock?.hour,
+        ...(coverage==="partial"?{limitations:"Business day closeout unverified."}:{})}}};
+}
+
+// Move the original period by whole weeks to the last closed matching
+// weekdays at the scheduled cutoff. A late webhook cannot move the goal.
+export function reviewWindows(baseline:KnowledgeEvidence, appliedAt:string, due:number) {
+  const {windows,measurement:m,projection} = baseline;
+  if (!windows?.length || !projection || !m?.timezone || m.closeoutHour === undefined ||
+      m.coverage !== "complete" || m.limitations || m.assumptions ||
+      !closedPeriod(windows,m.timezone,m.closeoutHour)) return;
+  const dates = windows.map(w=>w.query.businessDate.replace(/^(....)(..)(..)$/, "$1-$2-$3"));
+  const applied = localClock(new Date(appliedAt),m.timezone).today;
+  const last = dates.at(-1)!;
+  const closed = addCalendarDays(sourceBusinessDay(new Date(due*1000),m.timezone,m.closeoutHour),-1);
+  const shift = Math.floor((Date.parse(closed)-Date.parse(last))/(7*86400000))*7;
+  if (!Number.isFinite(shift) || shift<=0 || last>=applied || addCalendarDays(dates[0],shift)<=applied ||
+      windows.some((w,i)=>w.restaurantId!==windows[0].restaurantId || w.account!==windows[0].account ||
+        w.operation!==windows[0].operation || dates[i]!==addCalendarDays(dates[0],i))) return;
+  return windows.map((w,i)=>({...w,query:{...w.query,businessDate:addCalendarDays(dates[i],shift).replaceAll("-","")}}));
 }

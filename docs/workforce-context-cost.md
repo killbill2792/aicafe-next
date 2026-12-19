@@ -186,3 +186,70 @@ simulated Gmail tests cover concurrent approval, changed evidence, reconnect and
 ambiguous delivery. These checks do not establish a new live employee run or
 a real send. Free-form suggestions with no saved proposal, automatic reconciliation
 of every connector and complete financial reporting remain outside this evidence.
+
+### Application capture and follow-up · December 19
+
+A signed, complete chain can support quantities, check counts, check amounts,
+taxes, line prices or a selection on qualifying checks. A matcher can select
+dimensions. Only the application supplies amounts, denominators, currency,
+location and closeout. It retains grouped arithmetic and signed window digests.
+Matching pages in a different batch size do not establish a different metric.
+The same employee, account, location, date range and dimensions identify the
+measurement. The original remains readable after a newer observation advances
+its revision. Owner edits and complete results are protected from late writes.
+
+When the existing session matcher recognizes a recommendation in the final
+answer, the app can bind a sentence to a single saved measure. A suggestion
+is visible only to its owner in Work. The owner chooses the comparison, target
+and review time before sharing the plan. A proposed action, an approval, a
+Gmail delivery and an owner implementation report have separate receipts.
+Only the current standing work session and the owner's conversation can
+propose a Gmail draft. Neither the timer nor a saved plan sends it.
+
+Before approval or a linked Gmail send, the app follows the exact input
+revisions, validates the current grant and rechecks the original signed
+windows. Source changes flag dependent decisions. Missing access blocks
+the effect without claiming a correction. A recorded arithmetic check does
+not re-fetch orders. Scheduled comparison uses the latest matching closed
+weekdays at the due time after reported adoption. Whole business days only.
+No eligible adoption or comparable evidence means no claim of impact.
+Daily Work entries reuse saved measurements, show coverage and identify
+missing prior weeks. A gross amount alone cannot establish profit or causality.
+
+#### Isolated checks
+
+* [Fresh Maya and Leo sessions](https://vercel.com/stylits-projects/aicafe-next/BR59pwqDWAhqAGwATWEvdTnGXx1P)
+  used live managed sessions with a restricted function bridge to disposable
+  PostgreSQL and synthetic paginated orders. Maya issued 76 bulk calls over
+  2,362 distinct orders without a knowledge write. Leo checked the exact
+  application calculation for 892 units with zero order requests. Two records
+  showed 892 in this intermediate run. The later identity change removes page
+  boundaries from a calculation's identity.
+* [One-time native review](https://vercel.com/stylits-projects/aicafe-next/2MgWVWd5KD71a5kg5MHF44oL6EBy)
+  used a controlled employee answer, a live structured match, an isolated
+  owner action, a simulated historical adoption date and a real OpenAI
+  automation. The review session had no tools. The harness called the normal
+  settlement handler on idle. It observed 60 against a minimum of 62 after a
+  baseline of 63. The result was missed, linked to the native invocation and
+  available to a separate employee. Replaying settlement generated no
+  additional reads or outcomes. The disposable automation and agent session
+  were cleaned up.
+* No production deployment or real customer contact. The connected database
+  still needs the existing PR migration for the evidence column. The account
+  check found an existing Gmail grant and no completed Instagram receipt.
+  Live publication, engagement, external review replies and reconciliation
+  after a lost provider response remain unverified. There is no automatic
+  inference of measured depletion, recipe yields, net profit or causality
+  from sales. The controlled checks do not prove every PR 150 scenario.
+* [Repeat after changing pagination](https://vercel.com/stylits-projects/aicafe-next/HN2q6pQASF7qz2Vo1Rrj9DS6VHtj)
+  read the same 158 synthetic orders over two then four pages. One 63-unit
+  measurement and one suggestion remained. Recorded arithmetic cost zero
+  order reads. Approval checked two pages. At review the app rechecked
+  those two and read two for the follow-up. Both idle events ended with
+  twelve total reads and a single missed result for 60 units.
+* [A separate run](https://vercel.com/stylits-projects/aicafe-next/Bu6pL5iUMwGXm5UAQZZzBxtc29mz)
+  showed why zero new order requests is insufficient. Maya had also saved
+  a shorter estimate. The initial context selected 828 over 13 days even
+  though the 14-day calculation of 892 was present. The reader now prefers
+  the signed observation covering the requested date over a textual mention
+  of that date. A PostgreSQL regression test includes both candidates.

@@ -184,7 +184,7 @@ in natural tests; they messaged colleagues or assumed an owner decision (a raise
 
 Google's Gmail MCP server has no send tool, and OpenAI's Vault never returns a stored token, so neither can send
 when the owner presses **Send**. `send_email` is therefore an owner request like `request_routine` (async, owner
-chats only): the employee proposes the email and the server sends it with Gmail's own `users.messages.send` only
+chats and the current ongoing work session). The employee proposes the email and the server sends it with Gmail's own `users.messages.send` only
 after the owner's Send. The one Google connection grants `gmail.send` (replacing `gmail.compose`); when granted, its
 refresh token is kept encrypted (`TOKEN_ENCRYPTION_KEY`, AES-256-GCM) in `google_send_grants`, used only to send,
 deleted and revoked at Google on disconnect. A `work_requests` receipt of kind `email` makes each request send at most

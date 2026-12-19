@@ -3366,3 +3366,41 @@ test("Work shows a saved plan in the shared approval card and records adoption s
   await expect(page.getByText("Owner report · Applied · " + note)).toBeVisible();
   expect(actions).toEqual([{id:plan.id, revision:1, action:"accept"}, {id:plan.id, revision:2, action:"observed", note}]);
 });
+
+test("Work shows a saved plan suggestion privately and collects its review goal", async ({page},testInfo)=>{
+  await signIn(page);
+  const plan={id:"355476bd-9b7e-4c64-93f1-cd2a4e02ae86",revision:1,employeeId:"assigned",proposal:"Move the display nearer the register.",
+    method:"Matched closed weekdays",suggested:{unit:"units",baseline:7},metric:"Selection quantity",target:"",
+    state:"Private suggestion",source:"Till",day:"2026-05-12",actions:["accept","decline"],basis:[],deliveries:[],adoption:"unknown"};
+  const actions=[];
+  await page.route("**/cafe-knowledge?brief=1",route=>route.fulfill({json:{
+    timeZone:"America/Los_Angeles",plans:actions.length?[]:[plan],entries:[],observations:[
+      {id:"observed",employeeId:"assigned",revision:1,amount:7,unit:"units",day:plan.day,label:"Selection quantity",
+        period:"2026-05-11",status:"Closed",detail:"Two receipt pages",comparison:"No comparable closed period saved for the previous week."}],
+  }}));
+  await page.route("**/cafe-knowledge/decision",route=>{
+    actions.push(route.request().postDataJSON());
+    return route.fulfill({json:{id:plan.id,revision:2}});
+  });
+  await page.goto(url()+"/#work");
+  const card=page.locator('.plan-review [data-slot="approval-card"]');
+  await expect(card).toContainText("Baseline 7 units");
+  await page.getByRole("button",{name:"Approve plan"}).click();
+  await expect(page.locator(".plan-review [role=alert]")).toBeVisible();
+  expect(actions).toHaveLength(0);
+  await page.getByRole("combobox",{name:"Comparison"}).selectOption("at_least");
+  await page.getByLabel("Target (units)").fill("8");
+  const local=new Date(new Date().getFullYear()+1,3,10,12,30);
+  const input=local.getFullYear()+"-04-10T12:30";
+  await page.getByLabel("Review in your local time").fill(input);
+  await noHorizontalScroll(page);
+  await capture(page,"suggestion",testInfo);
+  await page.getByRole("button",{name:"Approve plan"}).click();
+  await expect(card).toHaveCount(0);
+  expect(actions).toEqual([{id:plan.id,revision:1,action:"accept",goal:{direction:"at_least",target:8,
+    due:await page.evaluate(value=>Date.parse(value)/1000,input)}}]);
+  await page.reload();
+  await page.locator("summary",{hasText:"7 units"}).click();
+  await expect(page.getByText("Two receipt pages")).toBeVisible();
+  await noHorizontalScroll(page);
+});
