@@ -114,11 +114,10 @@ export class ManagedAgents {
 
   /** Stable declarations only. Credential bindings and per-employee store IDs
    * are reconciled independently and must never enter session metadata. */
-  private readonly computer = { type: "computer_use", include_screenshots: true } as const;
   private readonly delegation = { enabled: false } as const;
 
   standingConfiguration() {
-    return [this.model, this.learningTools(this.tools(), { memory: "", history: "" }), this.computer, this.delegation, this.sessionOptions.sessionFunctions?.({ kind: "work" }) ?? [],
+    return [this.model, this.learningTools(this.tools(), { memory: "", history: "" }), this.delegation, this.sessionOptions.sessionFunctions?.({ kind: "work" }) ?? [],
       this.sessionOptions.containerSize, this.sessionOptions.promptCacheTtl, this.sessionOptions.spendLimitCents];
   }
 
@@ -457,7 +456,7 @@ export class ManagedAgents {
   }
 
   async prepareSessionEnvironment(input: Pick<ConversationInput, "hosted" | "files" | "metadata" | "businessVault">) {
-    const hosted = { type: "openai_hosted" as const, desktop: { enabled: true }, network: { access: "enabled" as const },
+    const hosted = { type: "openai_hosted" as const, network: { access: "enabled" as const },
       ...(input.files?.length ? { files: input.files } : {}) };
     // Standalone native environments suspend when idle. The provider's
     // idempotency key uses the existing scoped dispatch receipt, not a new
@@ -480,10 +479,9 @@ export class ManagedAgents {
   async createSession(input: ConversationInput, prepared?: Awaited<ReturnType<ManagedAgents["prepareSessionEnvironment"]>>) {
     if (input.metadata.kind === "peer") throw new Error("Peer session creation is retired; send a colleague message instead.");
     const nativeFunctions = this.sessionOptions.sessionFunctions?.(input.metadata) ?? [];
-    const tools = this.withFunctionTools(input.hosted === false
-      ? input.tools.filter(tool => tool.type !== "computer_use")
-      : input.tools.some(tool => tool.type === "computer_use")
-        ? input.tools : [...input.tools, this.computer], nativeFunctions);
+    // The shared live browser (open_live_desktop on the business MCP) is the only computer.
+    // A hosted environment still runs files and code, without the provider's own computer.
+    const tools = this.withFunctionTools(input.tools.filter(tool => tool.type !== "computer_use"), nativeFunctions);
     const environment = prepared ?? await this.prepareSessionEnvironment(input);
     return this.api.sessions.create({
       agent_id: input.agentId,
@@ -539,8 +537,8 @@ export class ManagedAgents {
   /** A session's environment cannot be changed by the native session update API. */
   hasCurrentHostedCapabilities(session: AgentSession) {
     const environment = session.environment;
-    return environment?.type === "openai_hosted" && environment.desktop?.enabled === true &&
-      environment.network?.access === "enabled" && !!session.agent.tools?.some(tool => tool.type === "computer_use");
+    return environment?.type === "openai_hosted" && environment.desktop?.enabled !== true &&
+      environment.network?.access === "enabled" && !session.agent.tools?.some(tool => tool.type === "computer_use");
   }
 
   /** Saved-agent changes do not propagate to existing native sessions.
