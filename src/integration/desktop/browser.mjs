@@ -30,6 +30,9 @@ export function desktopController(browser, origins, signInUrls = []) {
         if (privateContext === next || method === "GET" || method === "HEAD" || method === "OPTIONS")
           return route.continue().catch(() => {});
         held.push(method + " " + new URL(request.url()).origin);
+        // A held form submission answers 204: the browser stays on the filled form (no error
+        // page, values kept) so the employee sees the notice and the owner can send it later.
+        if (request.isNavigationRequest()) return route.fulfill({ status: 204, body: "" }).catch(() => {});
         return route.abort("blockedbyclient").catch(() => {});
       });
       await next.routeWebSocket("**/*", socket => privateContext === next ? socket.connectToServer() : socket.close());

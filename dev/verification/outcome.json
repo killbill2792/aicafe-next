@@ -1,31 +1,26 @@
 {
-  "goal": "Give every café one live desktop the owner can watch and take over, let employees look up the café's own facts only when a task needs them, and keep one Ongoing work chat per employee per café day.",
-  "base": "743dfab7fd1c023e6d0b4144e065568f328eb5b1",
-  "prior": "08977a6686548108228397cf414fa21bd025f8db",
-  "reason": "Employees saw two computers. They chose the shared browser, were refused outside a single practice origin, and did not fall back, while only the shared browser offers live owner take-control.",
-  "failure": "Live Dec 19 tests: Olivia and Maya were refused on Google, Luna typed Luna Café on a form, and each routine run or colleague request left another finished Ongoing work thread in the sidebar.",
-  "preserve": "Preserve owner-only browser access, private take-control and handoff, owner-only sends enforced in the browser, exact-origin mode for explicit origins, hosted code and file work, routines moved with native automations, failed-session replacement and memory stores.",
-  "retirement": "New sessions no longer receive the provider computer_use tool, run_hosted_task is narrowed to code and file work without a browser, and finished runs are no longer renamed per job. Legacy reconcile code remains for sessions created earlier.",
-  "measure": "In production after the Vercel settings change: an employee opens a real website in an owner chat, the owner watches and takes control, and each employee shows one Ongoing work thread for the day with earlier days dated.",
+  "goal": "When the live desktop holds an employee's form submission for the owner, keep the filled form on screen and tell the employee it was held, so the owner can review and send it.",
+  "base": "7edc41a440a2e62661576763880cbe95bee99c0c",
+  "prior": "743dfab7fd1c023e6d0b4144e065568f328eb5b1",
+  "reason": "PR #156 aborts a held form submission. The browser then shows its own error page, the next screenshot is refused as an unknown origin, and the employee never receives the held notice.",
+  "failure": "Live Dec 19 test after the PR #156 deploy: Alex filled httpbin.org/forms/post and pressed Submit; nothing was sent, but two live_desktop_screenshot calls failed with 'The browser changed or the action was refused' and Alex reported the outcome as unconfirmed.",
+  "preserve": "Preserve that nothing is sent while the employee is in control: background requests and WebSockets stay refused, every held send is reported once, owner private control still sends, and exact-origin mode is unchanged.",
+  "retirement": "The abort for held form navigations is replaced by an empty 204 answer; nothing else is retired.",
+  "measure": "In production: an employee presses Submit on a public test form, the page stays on the filled form, and the employee reports that the send was held for the owner.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "A finished standing run on the same café day keeps its session; the first check on a later day renews it once and leaves the old thread dated.",
-      "negative": "src/application/workforce-reliability.test.ts::keeps one standing work session per café day and closes it on the first check of the next day",
-      "positive": "src/application/workforce-reliability.test.ts::keeps intentional pauses and budget limits untouched when a standing target fails",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door"
-      ]
+      "expected": "A held form submission answers 204 so the filled form stays on screen, the next screenshot works and carries the held notice; other sends are still refused.",
+      "negative": "src/integration/vercel-desktop.test.ts::Open web browser starts the VM with an open network, reads any page, holds every send for the owner and keeps owner control",
+      "positive": "src/integration/vercel-desktop.test.ts::Shared browser isolates every tenant, owner, employee, receipt, grant version and site list"
     },
     "conversation": {
-      "expected": "With * configured, any café's owner conversation can read any http or https site in the live browser; sends are refused while the employee is in control and pass only in owner private control.",
+      "expected": "A held form submission answers 204 so the filled form stays on screen, the next screenshot works and carries the held notice; other sends are still refused.",
       "negative": "src/integration/vercel-desktop.test.ts::Open web browser starts the VM with an open network, reads any page, holds every send for the owner and keeps owner control",
       "positive": "src/integration/vercel-desktop.test.ts::Shared browser isolates every tenant, owner, employee, receipt, grant version and site list"
     },
     "routines": {
-      "expected": "Routines stay on the day's standing session and move to the fresh session only at the café-day rollover.",
-      "negative": "src/application/workforce-reliability.test.ts::keeps one standing work session per café day and closes it on the first check of the next day",
-      "positive": "src/application/workforce-reliability.test.ts::routes a late answer by request ID and keeps an unrelated staff message on standing work"
+      "unaffected": "Standing work sessions and routines are not touched; only the live desktop's handling of a held form submission changes."
     },
     "verification": {
       "expected": "Witness the route regression through application tests and preserve the evidence gate for unrelated changes.",

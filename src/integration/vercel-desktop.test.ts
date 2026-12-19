@@ -224,8 +224,9 @@ describe("Open web browser", () => {
     expect(browser.newContext).toHaveBeenCalledWith(expect.objectContaining({ serviceWorkers: "block" }));
     expect(page.goto).toHaveBeenCalledWith("https://www.google.com/maps/search/?api=1&query=cafe", expect.anything());
     const handler = route.mock.calls[0][1] as (route: unknown) => Promise<void>;
-    const request = (method: string, url = "https://shop.example/checkout") => {
-      const fake = { request: () => ({ method: () => method, url: () => url }), continue: vi.fn(async () => {}), abort: vi.fn(async () => {}) };
+    const request = (method: string, url = "https://shop.example/checkout", navigation = false) => {
+      const fake = { request: () => ({ method: () => method, url: () => url, isNavigationRequest: () => navigation }),
+        continue: vi.fn(async () => {}), abort: vi.fn(async () => {}), fulfill: vi.fn(async () => {}) };
       return fake;
     };
     // Reading: any GET, including other origins and query strings, reaches the site.
@@ -239,6 +240,15 @@ describe("Open web browser", () => {
     await handler(submit);
     expect(submit.abort).toHaveBeenCalled();
     expect(submit.continue).not.toHaveBeenCalled();
+    // A held form submission keeps the filled form on screen (no browser error page), so the
+    // next screenshot still works and carries the notice.
+    const form = request("POST", "https://shop.example/checkout", true);
+    await handler(form);
+    expect(form.fulfill).toHaveBeenCalledWith({ status: 204, body: "" });
+    expect(form.abort).not.toHaveBeenCalled();
+    expect(form.continue).not.toHaveBeenCalled();
+    expect(await desktop.agent({ type: "screenshot" })).toMatchObject({ held: ["POST https://shop.example"], notice: expect.stringMatching(/request_desktop_handoff/) });
+    await handler(request("POST"));
     const after = await desktop.agent({ type: "click", x: 0.4, y: 0.4 });
     expect(after).toMatchObject({ applied: true, held: ["POST https://shop.example"], notice: expect.stringMatching(/request_desktop_handoff/) });
     expect(await desktop.agent({ type: "click", x: 0.4, y: 0.4 })).toEqual({ applied: true });
