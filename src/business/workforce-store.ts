@@ -68,6 +68,7 @@ export type KnowledgeEvidence = {
   /** Application-generated at capture. Never accepted from an employee or owner write. */
   contentDigest?: string;
   eligibleChecks?: number;
+  variants?:{label:string;amount:number}[];
   calculation?: { operation: "sum"; digits?:number; inputs: { labels: string[]; quantity: number }[] };
   measurement?: {
     metric: string; amount: number; unit: string; method: string; period: string; grain: string;
@@ -82,7 +83,8 @@ export type KnowledgeEvidence = {
   implementation?: {decision: KnowledgeVersion; adoption: "observed" | "unimplemented"};
   changedSource?: KnowledgeVersion;
   invocation?: string;
-  delivery?: {decision: KnowledgeVersion; state: "sent" | "discarded" | "unknown"; request: string};
+  report?: {assignment?:string;kind:string;source:string;date:string;values:Record<string,string|number>};
+  delivery?: {post?:string;metrics?:{asOf:string;likes?:number;comments:number;answered:number;averageMinutes?:number};purpose?:"order"|"event"|"outreach";terms?:{packs:number;total:number;currency:string};channel?:"Instagram"; decision: KnowledgeVersion; state: "sent" | "discarded" | "unknown"; request: string};
   choice?: { proposal: KnowledgeVersion; response: string; accepted: boolean; receipt: string };
   outcome?: { decision: KnowledgeVersion; adoption: "observed" | "unknown" | "unimplemented";
     comparison: string; result: "met" | "missed" | "inconclusive" | "unimplemented" | "unknown" };
@@ -247,7 +249,7 @@ function knowledgeSearch(search: string | undefined, opening: boolean) {
   };
 }
 
-export type WorkRequest = { businessId: string; kind: "conversation" | "peer" | "routine" | "work" | "agent" | "vault" | "credential" | "memory" | "history" | "message" | "email"; requesterId: string; id: string };
+export type WorkRequest = { businessId: string; kind: "conversation" | "peer" | "routine" | "work" | "agent" | "vault" | "credential" | "memory" | "history" | "message" | "email" | "publication"; requesterId: string; id: string };
 type WorkReceipt = {
   kind: WorkRequest["kind"];
   requester_id: string;
@@ -1271,7 +1273,7 @@ export class WorkforceStore {
         coalesce(bool_or(author='owner') filter (where not retired) over (partition by subject,topic),false) as owner_evidence
       from active join relevant using(subject,topic)
       where ($14::uuid[] is null or id=any($14))
-        and (not $15::boolean or evidence ?| array['review','choice','outcome','implementation','delivery','suggestion','projection'])
+        and (not $15::boolean or evidence ?| array['report','review','choice','outcome','implementation','delivery','suggestion','projection'])
       order by observed_day desc nulls last,dated desc,relevance desc,retired,subject,topic,(author='owner') desc,id
       limit $5::bigint offset $6::bigint`,
       [businessId, query.asOf ?? null, query.subject ?? null, terms ?? null,
@@ -1449,6 +1451,19 @@ export class WorkforceStore {
          where business_id=$1 and staff_user_id=$2 order by created_at desc limit 200) recent order by created_at`,
         [businessId, staffUserId])).rows;
     }));
+  }
+
+  /** Verify an owner-selected request and its reply without copying either private message. */
+  async staffAssignment(businessId:string,member:string,request:string,connection:WorkforceConnection){
+    await connection.query("select set_config('aicafe.staff_business',$1,true)",[businessId]);
+    const rows=await connection.query<{reply:string|null}>(
+      `select r.id as reply from aicafe_workforce.staff_messages m
+         join aicafe_workforce.staff_members($1) s on s.user_id=m.staff_user_id
+         left join aicafe_workforce.staff_messages r on r.business_id=m.business_id
+           and r.staff_user_id=m.staff_user_id and r.author='staff' and r.reply_to=m.id
+       where m.business_id=$1 and m.staff_user_id=$2 and m.author='manager' and m.request and m.id=$3`,
+      [businessId,member,request]);
+    return rows.rowCount===1?rows.rows[0]:undefined;
   }
 
   async pendingStaff(businessId: string, connection: WorkforceConnection, since = 0, staffId?: string) {

@@ -165,6 +165,11 @@ function respond({ agent, session, input, answer, text, present, generated, reas
   if (input === "We have 3 liters and need 12 liters") {
     return [text("assistant", "Reorder 9 liters of oat milk.")];
   }
+  if(input==="Draft an Instagram reply about hours."){
+    return [text("assistant","Here’s a draft."),document("request_instagram",{accountId:"390",
+      validFrom:new Date(Date.now()-60000).toISOString(),expiresAt:new Date(Date.now()+3600000).toISOString(),
+      content:{type:"reply",mediaId:"391",commentId:"392",message:"We are open today."}})];
+  }
   if (input === "Email supplier@example.test that we can meet at 8 pm tomorrow.") {
     if (!session.tools.some(tool => tool.type === "function" && tool.name === "send_email" && tool.async)) throw new Error("Expected the async owner email request");
     return [text("assistant", "Here's the email for you to send."), document("send_email", { to: ["supplier@example.test"], subject: "Meeting tomorrow",

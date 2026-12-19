@@ -1,3 +1,5 @@
+import {reportInput,availableReports,variantInputs} from "./follow-up";
+import {publication} from "./publication";
 import { briefObservations } from "./decision-review";
 import { z } from "zod";
 import { routine } from "./routines";
@@ -5,7 +7,7 @@ import { cafeKnowledgeInput, cafeKnowledgeQuery } from "../integration/business-
 import { workforceRoster } from "../../lib/luna/workforce/roster";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { ownerStaffRequest } from "./staff-http";
-import { AccessError, employeeDisplay, referenceLabels, type Workforce } from "./workforce";
+import { configuredWorkforce, AccessError, employeeDisplay, referenceLabels, type Workforce } from "./workforce";
 import type { ReviewEntry } from "./workspace-contract";
 import type { Employee, Owner } from "../business/workforce-store";
 import type { Automation, HostedInputFile } from "../ai/managed-agents";
@@ -125,8 +127,18 @@ async function schedules(request: Request, workforce: Workforce, owner: Owner, e
 export async function workforceRequest(request: Request, path: string[]) {
   try {
     const start = performance.now();
+    if(path.length===1 && path[0]==="publication-image" && request.method==="GET") {
+      const data=await configuredWorkforce().workforce.publicationImage(new URL(request.url).searchParams.get("ticket")??"");
+      return new Response(new Uint8Array(data),{headers:{...noCache,"Content-Type":"image/jpeg","X-Content-Type-Options":"nosniff"}});
+    }
     const { owner, workforce } = await authorized(request);
     const [id, operation, child, ...rest] = path;
+    if(id==="publication-metrics" && !operation && request.method==="POST")
+      return json(await workforce.publicationMetrics(owner,await input(request,z.object({id:uuid,revision:z.int().positive()}).strict())));
+    if(id==="publication-preview" && !operation && request.method==="POST") {
+      const {account,original,binding}=await workforce.publicationPreview(owner,await input(request,publication));
+      return json({account,original,binding});
+    }
     if (!id) {
       if (request.method === "GET") return await workforce.withOwnerRead(owner, async (connection) => json({
         employees: (await workforce.store.employees(owner, connection, true)).map(employeeSummary),
@@ -154,6 +166,13 @@ export async function workforceRequest(request: Request, path: string[]) {
     }
     if (id === "cafe-knowledge" && !child && !rest.length) {
       const actor = { id: owner.userId, kind: "owner" as const };
+      if(operation==="compare" && request.method==="POST"){
+        return json(await workforce.comparePeriod(owner,await input(request,z.object({id:uuid,revision:z.int().positive()}).strict())));
+      }
+      if(operation==="report" && request.method==="POST"){
+        const saved=await workforce.saveReport(owner,await input(request,reportInput));
+        return json({id:saved.id,revision:saved.revision,summary:saved.lesson});
+      }
       if (operation === "decision" && request.method === "POST") {
         const { id,revision,action,note,goal } = await input(request,z.object({
           id: uuid.toLowerCase(), revision:z.number().int().positive(),
@@ -247,14 +266,15 @@ export async function workforceRequest(request: Request, path: string[]) {
             for (const row of emails.get(key) ?? []) {
               const delivery = row.evidence!.delivery!;
               const receipt = delivery.state === "sent" && row.author_id === owner.userId
-                ? await workforce.store.workRequest(connection,{kind:"email",businessId:owner.businessId,
+                ? await workforce.store.workRequest(connection,{kind:delivery.channel==="Instagram"?"publication":"email",businessId:owner.businessId,
                     requesterId:owner.userId,id:delivery.request}) : undefined;
-              deliveries.push({state:delivery.state,id:row.id,receipt:receipt?.native_id ?? undefined});
+              deliveries.push({revision:row.revision,post:!!delivery.post && !!receipt?.native_id,
+                metrics:delivery.metrics?row.lesson+" · "+delivery.metrics.asOf:undefined,followUps:row.author_id===owner.userId?availableReports(row):[],channel:delivery.channel,state:delivery.state,id:row.id,receipt:receipt?.native_id ?? undefined});
             }
             (pending ? plans : entries).push({
               id:decision.id, revision:decision.revision, employeeId:review.employeeId, day:date.format(new Date(recorded)),
               proposal:decision.lesson, due:new Date(review.due*1000).toISOString(), actions, deliveries,
-              direction:review.direction, implementation:implementation?.lesson,
+              followUps:decision.author_id===owner.userId?availableReports(decision):[],direction:review.direction, implementation:implementation?.lesson,
               target:review.target+" "+review.unit, metric:review.metric, method:review.method, state,
               ...(measurement && measurement.unit === review.unit && measurement.metric === review.metric ?
                 {actual:measurement.amount+" "+measurement.unit+" · "+measurement.period+" · "+measurement.coverage} : {}),
@@ -266,7 +286,11 @@ export async function workforceRequest(request: Request, path: string[]) {
                 !decision.evidence!.basis.some(ref=>ref.id===input.id))],
             });
           }
-          return json({plans,observations:briefObservations(records,date),entries:entries.sort((a,b)=>b.day.localeCompare(a.day)),timeZone});
+          const reports=records.flatMap(row=>row.evidence?.report && row.author_id===owner.userId ?
+            [{...row.evidence.report,id:row.id,revision:row.revision,summary:row.lesson,basis:row.evidence.basis[0],stale:row.basis_changed}]:[]);
+          const kinds=new Map(records.map(row=>[row.id,{followUps:availableReports(row),variants:variantInputs(row)}]));
+          const observations=briefObservations(records,date).map(item=>({...item,...kinds.get(item.id)}));
+          return json({plans,reports,observations,entries:entries.sort((a,b)=>b.day.localeCompare(a.day)),timeZone});
         });
         const reference = ["referenceSystem","referenceScope","referenceKind","referenceId"].some(key=>params.has(key))
           ? {system:params.get("referenceSystem"),scope:params.get("referenceScope"),

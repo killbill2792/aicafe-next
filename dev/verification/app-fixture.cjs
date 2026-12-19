@@ -903,6 +903,7 @@ async function startApp({ port, build = true } = {}) {
   const env = {
     ...process.env,
     OPENAI_WEBHOOK_SECRET: webhookSecret,
+    COMPOSIO_API_KEY: "isolated-fixture-only",
     NODE_ENV: "production",
     NEXT_TELEMETRY_DISABLED: "1",
     NEXT_PUBLIC_SUPABASE_URL: supabase.url,

@@ -1067,6 +1067,7 @@ export async function managedConversationRequest(request: Request, path: string[
       const decoded = approvalInput.safeParse(await request.json().catch(() => null));
       if (!decoded.success) throw new AccessError(400, "Send a valid approval decision.");
       const decide = decoded.data.requestId.startsWith("routine:") ? workforce.decideRoutineRequest.bind(workforce)
+        : decoded.data.requestId.startsWith("publication:") ? workforce.decidePublication.bind(workforce)
         : decoded.data.requestId.startsWith("email:") ? workforce.decideEmailRequest.bind(workforce) : undefined;
       if (decide) {
         await decide(owner, employee.id, session.id, decoded.data.requestId, decoded.data.decision,

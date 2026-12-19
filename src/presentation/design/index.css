@@ -179,7 +179,7 @@
   .plan-review { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; margin-block: 12px 20px; }
   .plan-review textarea { display: block; width: 100%; margin-top: 8px; }
   .plan-review [data-slot="approval-card"] { max-width: none; padding: 16px; border-color: var(--line); background: var(--surface); }
-  .email-draft [data-slot="approval-card"] > dl > div { grid-template-columns: 2rem minmax(0,1fr); }
+  .email-draft:not(.expanded-labels) [data-slot="approval-card"] > dl > div { grid-template-columns: 2rem minmax(0,1fr); }
   .email-draft [data-slot="approval-card"] > div:last-child { padding-top: 12px; border-top: 1px solid var(--line); }
   .aui-kit [data-slot="approval-card"] button { scroll-margin-bottom: 10rem; }
   @media (max-width: 40rem) {

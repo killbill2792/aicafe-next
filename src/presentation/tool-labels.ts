@@ -27,6 +27,7 @@ const labels: Record<string, string> = {
   prompt_user: "Asking you a question",
   manage_routine: "Managing a scheduled follow-up",
   request_routine: "Asking you to add a routine",
+  request_instagram: "Instagram approval",
   send_email: "Asking you to send an email",
   create_image: "Creating a picture",
   required_action: "Needs a step we can't show here",

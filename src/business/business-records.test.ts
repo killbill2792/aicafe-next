@@ -2,7 +2,7 @@ import { createHash, createHmac, randomUUID } from "node:crypto";
 import OpenAI from "openai";
 import { ManagedAgents } from "../ai/managed-agents";
 import { Workforce } from "../application/workforce";
-import { emailApprovalId } from "../application/conversation-contract";
+import { emailApprovalId, publicationApprovalId } from "../application/conversation-contract";
 import * as workforceRuntime from "../application/workforce";
 import { managedLifecycleRequest } from "../application/managed-lifecycle";
 import { managedConversationRequest } from "../application/conversations";
@@ -252,6 +252,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261222000000_idle_reading.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261223000000_meeting_time.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261224000000_knowledge_evidence.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261225000000_owner_effects.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -1187,6 +1188,20 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           {search:"How many teas did we sell through November 8, 2026?"},c,{role:"Finance"},true));
         expect((Array.isArray(opening)?opening:opening.knowledge)[0]?.id).toBe(plan.basis[0].id);
         expect(bulkReads).toBe(4);
+        const record=(values:Record<string,number|string>,revision=0)=>workforceRequest(new Request(
+          "https://fixture.test/api/workforce/cafe-knowledge/report",{method:"POST",body:JSON.stringify({
+            basis:plan.basis[0],revision,kind:"inventory",source:"Physical count",date:"2026-11-08",values})}),["cafe-knowledge","report"]);
+        const usage={unit:"oz",low:3,high:4};
+        const partial=await (await record(usage)).json();
+        expect(partial).toMatchObject({revision:1,summary:expect.stringContaining("21–28 oz")});
+        expect(await (await record(usage)).json()).toEqual(partial);
+        const counted={...usage,opening:40,received:4,moves:-2,closing:14,other:2};
+        expect((await record(counted)).status).toBe(409);
+        expect(await (await record(counted,1)).json()).toMatchObject({revision:2,summary:expect.stringContaining("difference -2–5")});
+        expect(await (await record({...counted,low:2},2)).json()).toMatchObject({revision:3,summary:expect.stringContaining("14–28 oz")});
+        expect((await brief()).reports).toMatchObject([{revision:3}]);
+        expect(await call(1,"cafe_knowledge",{version:{id:partial.id,revision:1}})).toMatchObject([{lesson:partial.summary}]);
+        expect(bulkReads).toBe(4);
         const due=Math.floor(Date.now()/1000)+14*86400;
         const goal={target:8,direction:"at_least" as const,due};
         await service.planAction(first,ref,"accept",undefined,goal);
@@ -1207,6 +1222,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           expect.objectContaining({evidence:expect.objectContaining({outcome:expect.objectContaining({result:"met"})})})]));
         expect(bulkReads).toBe(10);
         vi.useRealTimers();
+        const prior=await service.comparePeriod(first,plan.basis[0]);
+        expect(await service.comparePeriod(first,plan.basis[0])).toEqual(prior);
+        expect(bulkReads).toBe(12);
+        expect((await brief()).observations.find((r:{id:string})=>r.id===plan.basis[0].id).comparison).toContain("-2 units");
         corrected=true;
         await expect(service.planAction(first,{id:other.id,revision:1},"accept",undefined,goal)).rejects.toThrow(/source changed/);
         expect(schedule).toHaveBeenCalledTimes(1);
@@ -2149,11 +2168,19 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     let exchanges = 0, revoked = 0;
     let checkingCredentials = 0, peakCredentials = 0;
     const gmail: string[] = [], emailResults: any[] = [];
-    let gmailStatus = 200;
+    let gmailStatus = 200, found=false, marker="";
     vi.stubEnv("TOKEN_ENCRYPTION_KEY", Buffer.alloc(32, 7).toString("base64"));
     vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === "https://oauth2.googleapis.com/revoke") { revoked++; return new Response(null, { status: 200 }); }
+      if (url.includes("/users/me/messages?")) {
+        const query=new URL(url).searchParams;
+        expect(query.get("labelIds")).toBe("SENT");
+        marker=query.get("q")!.replace("rfc822msgid:","");
+        return Response.json({messages:found?[{id:"recovered"}]:[]});
+      }
+      if(url.includes("/users/me/messages/recovered?"))return Response.json({id:"recovered",labelIds:["SENT"],
+        payload:{headers:[{name:"Message-ID",value:"<"+marker+">"}]}});
       if (url.endsWith("/users/me/messages/send")) {
         gmail.push(url);
         return gmailStatus === 200 ? Response.json({ id: "gmail-" + gmail.length }) : new Response(null, { status: gmailStatus });
@@ -2398,6 +2425,63 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await workforce.completeInstagram(principal,"opaque-verifier")).toMatchObject({state:"connected"});
       expect(await workforce.completeInstagram(principal)).toMatchObject({state:"connected"});
       expect(igExchanges).toBe(1);
+      let original="Is this available?",replies=0,posts=0,ticket="";
+      const imageId=randomUUID();
+      await store.addCafeImage(businessId,{id:imageId,employee_id:id,revises:null,description:"Photo",content_type:"image/jpeg",data:Buffer.from("photo")});
+      const execute=vi.spyOn(ig,"execute").mockImplementation(async (_session,name,args)=>{
+        if(name==="INSTAGRAM_GET_USER_INFO")return {id:"301",username:"fixture"};
+        if(name==="INSTAGRAM_GET_IG_MEDIA")return {id:args.ig_media_id,owner:{id:"301"},like_count:9};
+        if(name==="INSTAGRAM_GET_IG_COMMENT_REPLIES")return {data:args.ig_comment_id==="400"?[
+          {id:"410",text:"Yes",username:"fixture",timestamp:"2026-12-01T12:05:00Z"}]:[]};
+        if(name==="INSTAGRAM_POST_IG_USER_MEDIA"){
+          const url=new URL(String(args.image_url));
+          expect(url.origin).toBe("https://cafe.test");
+          ticket=url.searchParams.get("ticket")!;
+          expect(args.caption).toBe("New photo");
+          return {id:"500"};
+        }
+        if(name==="INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH"){
+          expect(args.creation_id).toBe("500");
+          posts++;return {id:"501"};
+        }
+        if(name==="INSTAGRAM_GET_IG_MEDIA_COMMENTS")return {data:[{id:"400",text:original,timestamp:"2026-12-01T12:00:00Z"},{id:"402",text:original}]};
+        if(name==="INSTAGRAM_POST_IG_COMMENT_REPLIES"){
+          replies++;
+          if(args.ig_comment_id==="402")throw new Error("lost confirmation");
+          return {id:"410"};
+        }
+        throw new Error("unexpected action");
+      });
+      const reply={accountId:"301",validFrom:new Date(Date.now()-60000).toISOString(),expiresAt:new Date(Date.now()+60000).toISOString(),
+        content:{type:"reply" as const,mediaId:"390",commentId:"400",message:"Yes."}};
+      const submit=(call:string,binding:string,content=reply,decision:"approve"|"deny"="approve")=>workforce.decidePublication(
+        principal,id,first.id,publicationApprovalId("turn",call,content),decision,
+        async()=>[{name:"request_instagram",turn_id:"turn",call_id:call,arguments:content}] as any,binding);
+      const preview=await workforce.publicationPreview(principal,reply);
+      await submit("no",preview.binding,reply,"deny");
+      await expect(submit("expired",preview.binding,{...reply,expiresAt:reply.validFrom})).rejects.toMatchObject({status:409});
+      original="Edited";
+      await expect(submit("reply",preview.binding)).rejects.toMatchObject({status:409});
+      expect(replies).toBe(0);
+      const updated=await workforce.publicationPreview(principal,reply);
+      await submit("reply",updated.binding);
+      await submit("reply",updated.binding);
+      await expect(submit("duplicate",updated.binding)).rejects.toMatchObject({status:409});
+      expect(replies).toBe(1);
+      const lost={...reply,content:{...reply.content,commentId:"402"}};
+      const later=await workforce.publicationPreview(principal,lost);
+      for(const call of ["lost","lost","fresh"])await expect(submit(call,later.binding,lost)).rejects.toMatchObject({status:409});
+      expect(replies).toBe(2);
+      const post={...reply,content:{type:"image" as const,imageId,caption:"New photo"}};
+      const photo=await workforce.publicationPreview(principal,post);
+      const publish=()=>workforce.decidePublication(principal,id,first.id,publicationApprovalId("turn","post",post),"approve",
+        async()=>[{name:"request_instagram",turn_id:"turn",call_id:"post",arguments:post}] as any,photo.binding);
+      await publish();await publish();
+      expect(posts).toBe(1);
+      expect(String(await workforce.publicationImage(ticket))).toBe("photo");
+      await expect(workforce.publicationImage(ticket+"x")).rejects.toMatchObject({status:404});
+      expect(await ig.engagement("trs_runtime",photo.account,"501")).toEqual({likes:9,comments:2,answered:1,averageMinutes:5});
+      execute.mockRestore();
       // Granting access binds only the standing session now; this conversation binds on its next owner turn (below).
       expect(sessions.get(first.id).agent.tools.filter((t:any)=>t.server_label==="composio_instagram")).toHaveLength(0);
       expect(await workforce.instagramConnection({businessId,userId:otherOwner})).toMatchObject({state:"disconnected"});
@@ -2487,16 +2571,23 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(gmail).toHaveLength(2);
 
       // The Gmail effect may have committed before the gateway lost its reply. A second press
-      // must not even refresh a token; a definite refusal remains retryable.
+      // may verify the original message in Sent. A definite refusal remains retryable.
       for (const status of [502, 504]) {
         gmailStatus = status;
         const before = gmail.length, resultsBefore = emailResults.length;
         await expect(press("ambiguous-" + status, "approve")).rejects.toMatchObject({ status: 502, message: expect.stringContaining("did not confirm") });
         expect(gmail).toHaveLength(before + 1);
         gmailStatus = 200;
-        await blocked("ambiguous-" + status);
+        await expect(press("ambiguous-"+status,"approve")).rejects.toMatchObject({status:409});
+        expect(gmail).toHaveLength(before+1);
         expect(emailResults).toHaveLength(resultsBefore);
       }
+      found=true;
+      const beforeLookup=gmail.length;
+      await press("ambiguous-502","approve");
+      expect(gmail).toHaveLength(beforeLookup);
+      expect(emailResults.at(-1)).toMatchObject({status:"sent",receipt:"recovered"});
+      found=false;
       gmailStatus = 400;
       await expect(press("definite-refusal", "approve")).rejects.toMatchObject({ status: 502, message: expect.stringContaining("Nothing was sent") });
       gmailStatus = 200;
@@ -2540,10 +2631,34 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(Array.isArray(receipts) && receipts.filter(r=>r.evidence?.delivery)).toMatchObject([
         {evidence:{delivery:{decision:linked.decision,state:"sent"}}}]);
       expect(JSON.stringify(receipts)).not.toContain(linked.to[0]);
+      const purchase={...linked,body:"Please deliver this order.",subject:"Order",purpose:{type:"order",packs:4,price:2.46,
+        packSize:"750 mL",currency:"USD",item:"Milk",expiresAt:new Date(Date.now()+60000).toISOString()}};
+      const commit=(call:string,ack:boolean,data:Record<string,unknown>=purchase)=>{
+        const approval=emailApprovalId("turn",call,data);
+        return workforce.decideEmailRequest(principal,id,first.id,approval,"approve",async()=>[{
+          name:"send_email",turn_id:"turn",call_id:call,arguments:data,
+        }] as any,ack?approval+"|"+displayedGrant:displayedGrant);
+      };
+      await expect(commit("order",false)).rejects.toMatchObject({status:409});
+      await commit("order",true);
+      await expect(commit("repeat-order",true)).rejects.toMatchObject({status:409});
+      const customer={...linked,purpose:{type:"outreach",source:"Private opt-in",asOf:"2026-01-01",previousContact:"None",reason:"Invitation"}};
+      await expect(commit("guest",false,customer)).rejects.toMatchObject({status:409});
+      await commit("guest",true,customer);
+      await expect(commit("duplicate",true,customer)).rejects.toMatchObject({status:409});
+      const delivery=await knowledge.discover({relatedTo:proposalId});
+      expect(JSON.stringify(delivery)).not.toContain("Private opt-in");
+      const order=Array.isArray(delivery) && delivery.find(r=>r.evidence?.delivery?.purpose==="order");
+      if(!order)throw new Error("missing order");
+      expect(order.evidence?.delivery?.terms).toEqual({packs:4,total:9.84,currency:"USD"});
+      const received=await workforce.saveReport(principal,{kind:"invoice",revision:0,basis:{id:order.id,revision:1},
+        date:"2026-01-01",source:"Delivery record",values:{delivered:3,invoice:10}});
+      expect(received.lesson).toContain("-1 packs vs order. Invoice difference 0.16 USD");
+      expect(gmail).toHaveLength(beforeSend+3);
       await workforce.withOwnerRead(principal,c => store.reviseCafeKnowledge(businessId,
         {id:principal.userId,kind:"owner"},sourceId,1,{...source,lesson:"42 per case"},c));
       await expect(sendQuote("changed-quote")).rejects.toMatchObject({status:409});
-      expect(gmail).toHaveLength(beforeSend+1);
+      expect(gmail).toHaveLength(beforeSend+3);
       const clock = vi.spyOn(Date,"now").mockReturnValue(due*1000);
       try {
         await knowledge.remember(resultId,{subject:"Quote review",topic:"Result",effectiveFrom:startDate,
@@ -4028,6 +4143,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await waiting()).toEqual(["How many 12 oz cups are left?"]);
     expect(await store.staffWaiting(otherBusiness)).toEqual([]);
     await store.addStaffMessage(businessId, staff, { id: "56565656-3333-4333-8333-000000000002", author: "staff", body: "About 40.", reply_to: "56565656-3333-4333-8333-000000000001", employee_session_id: null });
+    const assignment=(business:string)=>store.withConnection(c=>store.transaction(c,()=>store.staffAssignment(
+      business,staff,"56565656-3333-4333-8333-000000000001",c)));
+    expect(await assignment(businessId)).toEqual({reply:"56565656-3333-4333-8333-000000000002"});
+    expect(await assignment(otherBusiness)).toBeUndefined();
     expect(await waiting()).toEqual([]);
   });
 

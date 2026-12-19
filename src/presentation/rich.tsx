@@ -3,7 +3,7 @@
 import { TextMessagePartProvider, defineToolkit, unstable_interactableTool, useAuiState } from "@assistant-ui/react";
 import { Component, useEffect, useState, type ReactNode } from "react";
 import { Chart } from "diagrammatic/spec";
-import { ShieldCheck, CalendarClock, CheckIcon, ChevronDownIcon, Mail, MinusIcon, Monitor, XIcon } from "lucide-react";
+import { Camera, ShieldCheck, CalendarClock, CheckIcon, ChevronDownIcon, Mail, MinusIcon, Monitor, XIcon } from "lucide-react";
 import { CoworkerCard, CoworkerExchange, type CoworkerReceipt } from "./assistant-ui/elements/coworker-card";
 import { ApprovalCard } from "./assistant-ui/elements/approval-card";
 import { MarkdownText } from "./assistant-ui/elements/markdown-text";
@@ -18,7 +18,7 @@ import {
   JSONGenerativeUI, defaultGenerativeUILibrary, type ActionRegistry, type GenerativeUILibrary,
 } from "@assistant-ui/generative-ui/react";
 import { checkedChart, chartTool, documentComponent, documentDraftTool } from "../application/generative-ui";
-import { promptContext, promptQuestions } from "../application/conversation-contract";
+import { emailPurpose, approvedText, promptContext, promptQuestions } from "../application/conversation-contract";
 import { Icon } from "./icons";
 import { useNav } from "./ui";
 import { workspaceEndpoints, type GoogleConnectionSummary } from "../application/workspace-contract";
@@ -331,14 +331,94 @@ const CafeImageCard: import("@assistant-ui/react").ToolCallMessagePartComponent 
   </figure>;
 };
 
+const InstagramRequest: import("@assistant-ui/react").ToolCallMessagePartComponent = ({args,result,approval,respondToApproval})=>{
+  const {request}=useWorkspace();
+  const account=useAccount();
+  const {sending,respond,error}=useOwnerResponse(respondToApproval);
+  const waiting=!!approval && approval.approved===undefined && approval.resolution===undefined;
+  const draft=(args??{}) as {validFrom?:string;expiresAt?:string;decision?:{revision:number};
+    content?:{type?:string;imageId?:string;commentId?:string;caption?:string;message?:string}};
+  const imageId=draft.content?.imageId;
+  const reply=draft.content?.type==="reply";
+  const body=JSON.stringify(args);
+  type Preview={binding:string;account:{id:string;username:string};original?:string;src?:string;body:string};
+  const [preview,setPreview]=useState<Preview>();
+  const [failed,setFailed]=useState(false);
+  const [retry,reload]=useState(0);
+  useEffect(()=>{
+    if(!waiting)return;
+    const controller=new AbortController();
+    const {signal}=controller;
+    let src:string|undefined;
+    setFailed(false);
+    setPreview(undefined);
+    void (async()=>{
+      const value=await request<Preview>(workspaceEndpoints.publicationPreview,{method:"POST",json:JSON.parse(body),signal});
+      if(imageId) {
+        const response=await account.fetch("/api/workforce/images/"+encodeURIComponent(imageId),{signal});
+        if(!response.ok)throw new Error();
+        const blob=await response.blob();
+        if(signal.aborted)return;
+        src=URL.createObjectURL(blob);
+        const picture=new Image();
+        picture.src=src;
+        await picture.decode();
+      }
+      if(!signal.aborted)setPreview({...value,src,body});
+    })().catch(()=>{if(!signal.aborted)setFailed(true);});
+    return ()=>{controller.abort();if(src)URL.revokeObjectURL(src);};
+  },[waiting,body,imageId,request,account,retry]);
+  const checked=preview?.body===body ? preview : undefined;
+  const output=(()=>{try{return (typeof result==="string"?JSON.parse(result):result) as {status?:string;receipt?:string}|undefined;}catch{return undefined;}})();
+  const settled:Settled|undefined=waiting?undefined:output?.status==="sent"
+    ? {outcome:"done",line:"Instagram "+(reply?"reply":"post")+" confirmed · "+output.receipt}
+    : output?.status==="discarded"||approval?.approved===false ? {outcome:"refused",line:"Instagram draft discarded"}
+    : approval?.approved ? undefined : {outcome:"closed",line:"Instagram draft closed"};
+  const time=(value?:string)=>value && Number.isFinite(Date.parse(value))?
+    new Date(value).toLocaleString(undefined,{month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit",second:"2-digit",timeZoneName:"short"}):"Missing";
+  const details=[{label:"Opens",value:time(draft.validFrom)},{label:"Closes",value:time(draft.expiresAt)}];
+  const [now,setNow]=useState(()=>Date.now());
+  const start=Date.parse(draft.validFrom??""),end=Date.parse(draft.expiresAt??"");
+  useEffect(()=>{
+    if(!waiting)return;
+    const next=now<start?start:end;
+    if(!(now<next))return;
+    const timer=setTimeout(()=>setNow(Date.now()),Math.min(next-now,2147483647));
+    return ()=>clearTimeout(timer);
+  },[waiting,start,end,now]);
+  const open=now>=start && now<end;
+  if(draft.decision)details.push({label:"Plan",value:"Revision "+draft.decision.revision});
+  if(reply)details.push({label:"Comment",value:(checked?.original??"Unavailable")+" · "+draft.content?.commentId});
+  return <OwnerCard ask={reply?"wants to reply publicly":"wants to publish on Instagram"} settled={settled}>
+    <div className="aui-kit email-draft expanded-labels">
+      {checked?.src && <figure className="rich cafe-image"><img src={checked.src} alt="Picture to publish on Instagram"/></figure>}
+      <ApprovalCard className={inCard} icon={<Camera size={16}/>} title={reply?"Public reply":"Instagram post"}
+        subtitle={checked?"@"+checked.account.username+" · "+checked.account.id:failed?"Preview unavailable":"Checking account…"}
+        state={waiting && sending===undefined?"request":!settled?"running":settled.outcome==="done"?"done":"denied"}
+        details={details} description={reply?draft.content?.message:draft.content?.caption}
+        allowOnceLabel={reply?"Reply now":"Publish now"} denyLabel="Discard"
+        onAllowOnce={waiting && open && checked?()=>respond(true,checked.binding):undefined}
+        onDeny={waiting?()=>respond(false):undefined}/>
+      {waiting && !open && checked && <p role="status">{now<start?"The approval window hasn’t opened yet.":"The draft expired. Request a new draft."}</p>}
+      {failed && waiting && <button className="btn" onClick={()=>reload(n=>n+1)}>Retry preview</button>}
+    </div>
+    {error}
+  </OwnerCard>;
+};
+
 const EmailRequest: import("@assistant-ui/react").ToolCallMessagePartComponent = ({ args, result, approval, respondToApproval }) => {
-  const email = (args ?? {}) as { to?: string[]; cc?: string[]; subject?: string; body?: string; decision?: {revision:number} };
+  const email = (args ?? {}) as {purpose?:unknown; to?: string[]; cc?: string[]; subject?: string; body?: string; decision?: {revision:number} };
   const output = (typeof result === "string" ? (() => { try { return JSON.parse(result); } catch { return undefined; } })() : result) as
     { status?: string; reason?: string; receipt?: string } | null | undefined;
   const { sending, respond, error } = useOwnerResponse(respondToApproval);
   const list = (value?: string[]) => (Array.isArray(value) ? value : []).join(", ");
+  const [confirmed,confirm]=useState<string>();
+  const purpose=emailPurpose.safeParse(email.purpose).data;
+  const message=approvedText(typeof email.body==="string"?email.body:"",purpose);
   const subject = email.subject || "(no subject)";
   const details = [["To", list(email.to)], ["Cc", list(email.cc)]].filter(([, value]) => value).map(([label, value]) => ({ label: label!, value: value! }));
+  if(purpose && purpose.type!=="order")details.push({label:"Source",value:purpose.source+" · "+purpose.asOf},
+    {label:"Reason",value:purpose.reason},{label:"History",value:purpose.previousContact});
   if (output?.status === "sent" && output.receipt) details.push({label:"ID",value:output.receipt});
   const waiting = !!approval && approval.approved === undefined && approval.resolution === undefined;
   const {request} = useWorkspace();
@@ -360,12 +440,20 @@ const EmailRequest: import("@assistant-ui/react").ToolCallMessagePartComponent =
     : approval?.approved ? undefined
     : { outcome: "closed", line: "Email closed without a decision · " + subject };
   const state = waiting && sending === undefined ? "request" : !settled ? "running" : settled.outcome === "done" ? "done" : "denied";
+  const eligible=!!message && (email.purpose===undefined || !!purpose && !!email.decision && email.to?.length===1 && !email.cc?.length);
+  const checked=approval?.id+"|"+sender?.sendBinding;
   return <OwnerCard ask="wants to send an email" settled={settled}>
-    <div className="aui-kit email-draft">
+    <div className={purpose?"aui-kit email-draft expanded-labels":"aui-kit email-draft"}>
+      {waiting && !eligible && <p role="alert">Check the recipient, linked plan and terms before sending.</p>}
+      {waiting && purpose && eligible && <label className="mail-authorization">
+        <input type="checkbox" checked={confirmed===checked} onChange={e=>confirm(e.target.checked?checked:undefined)}/>
+        {purpose.type==="order"?"I verified the supplier and authorize this purchase at the stated maximum.":
+          purpose.type==="event"?"I checked the lead, prior contact and permission to send.":"I selected this recipient and verified marketing permission."}
+      </label>}
       <ApprovalCard className={inCard} state={state} title={subject} subtitle={senderLine + (email.decision ? " · Plan revision "+email.decision.revision : "")} details={details}
-        description={email.body} icon={<Mail size={16} />} allowOnceLabel="Send" denyLabel="Discard"
+        description={message} icon={<Mail size={16} />} allowOnceLabel={purpose?.type==="order"?"Place order":"Send"} denyLabel="Discard"
         statusLabel={settled ? settled.line.split(" · ")[0] : sending === false ? "Discarding" : "Sending"}
-        onAllowOnce={waiting && sender !== undefined ? () => respond(true,sender?.sendBinding) : undefined} onDeny={waiting ? () => respond(false) : undefined} />
+        onAllowOnce={waiting && eligible && sender !== undefined && (!purpose || confirmed===checked && sender?.sendBinding) ? () => respond(true,purpose?checked:sender?.sendBinding) : undefined} onDeny={waiting ? () => respond(false) : undefined} />
     </div>
     {error}
   </OwnerCard>;
@@ -402,6 +490,7 @@ export const generativeToolkit = defineToolkit({
   present: presentEntry,
   prompt_user: { type: "backend", display: "standalone", render: OwnerQuestion },
   request_routine: { type: "backend", display: "standalone", render: RoutineRequest },
+  request_instagram: { type: "backend", display: "standalone", render: InstagramRequest },
   send_email: { type: "backend", display: "standalone", render: EmailRequest },
   create_image: { type: "backend", display: "standalone", render: CafeImageCard },
 });

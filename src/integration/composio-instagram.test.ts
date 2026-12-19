@@ -1,5 +1,5 @@
 import {describe,expect,it,vi} from "vitest";
-import {ComposioInstagram,instagramTools} from "./composio-instagram";
+import {ComposioInstagram,instagramReads,instagramTools} from "./composio-instagram";
 const user="aicafe:owner",callback="https://cafe.test/api/workspace/instagram/callback";
 const account={id:"ca_test",user_id:user,status:"ACTIVE",toolkit:{slug:"instagram"},auth_config:{is_composio_managed:true},experimental:{account_type:"PRIVATE"}};
 const endpoint="https://app.composio.dev/tool_router/v3/trs_runtime/mcp";
@@ -55,7 +55,9 @@ describe("Composio managed Instagram",()=>{
     const provider=new ComposioInstagram("fixture-key",f);
     const runtime=await provider.createRuntime(user,"ca_test");
     expect(runtime.id).toBe("trs_runtime");
-    expect(runtime.tool).toMatchObject({server_label:"composio_instagram",transport:{server_url:endpoint,headers:{"x-api-key":"fixture-key"}},allowed_tools:instagramTools});
+    expect(instagramReads).not.toContain("INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH");
+    expect(instagramReads).not.toContain("INSTAGRAM_POST_IG_COMMENT_REPLIES");
+    expect(runtime.tool).toMatchObject({server_label:"composio_instagram",transport:{server_url:endpoint,headers:{"x-api-key":"fixture-key"}},allowed_tools:instagramReads});
     expect(JSON.parse(String(f.mock.calls[1][1]?.body))).toMatchObject({connected_accounts:{instagram:["ca_test"]},instant:false,
       manage_connections:{enable:false},proxy_execute:{enable:false},execute:{enable_multi_execute:false}});
     expect(await provider.runtime(user,"ca_test",runtime.id)).toEqual(runtime);

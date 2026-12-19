@@ -84,10 +84,23 @@ export function reviewFinding(decision:CafeKnowledge, related:CafeKnowledge[], i
     lesson:decision.lesson+" · "+result+" · "+comparison,effectiveFrom:new Date().toISOString(),status:"proposed",evidence};
 }
 
+export function priorPeriod(row:CafeKnowledge) {
+  const {windows,measurement:m,projection}=row.evidence??{};
+  if(!windows?.length || !m?.timezone || !projection || m.closeoutHour===undefined ||
+    m.assumptions || m.limitations || m.coverage!=="complete" || row.basis_changed || row.role || row.retired)return;
+  const day=86400000;
+  const offset=7*Math.ceil(windows.length/7)*day;
+  const dates=windows.map(w=>Date.parse(w.query.businessDate?.replace(/^(....)(..)(..)$/,"$1-$2-$3")));
+  if(windows.some((w,i)=>!w.complete || w.operation!==windows[0].operation || w.account!==windows[0].account ||
+    w.restaurantId!==windows[0].restaurantId || !/^\d{8}$/.test(w.query.businessDate) ||
+    !Number.isFinite(dates[i]) || dates[i]!==dates[0]+i*day))return;
+  return windows.map((w,i)=>({...w,query:{...w.query,businessDate:new Date(dates[i]-offset).toISOString().slice(0,10).replaceAll("-","")}}));
+}
+
 function scope(row:CafeKnowledge) {
   const {projection:p,measurement:m,windows:w}=row.evidence!;
   return JSON.stringify([p?.field??"quantity",p?.dimensions,p?.eligible??[],m?.metric,m?.method,m?.variant,
-    m?.grain,m?.unit,m?.timezone,m?.closeoutHour,w?.map(window=>[window.account,window.operation,window.restaurantId])]);
+    m?.grain,m?.unit,m?.timezone,m?.closeoutHour,w?.map(({account,operation,restaurantId,query:{businessDate:_,...filters}})=>[account,operation,restaurantId,Object.entries(filters).sort()])]);
 }
 
 // A read-only projection of saved observations. No implicit provider reads,
@@ -111,13 +124,8 @@ export function briefObservations(records:CafeKnowledge[],date:Intl.DateTimeForm
       period:m.period,amount:m.amount,unit:m.unit,status,detail:[m.method,m.limitations,
         eligibleChecks===undefined ? undefined : eligibleChecks+" eligible checks",row.source].filter(Boolean).join(" · ")};
     if (status==="Closed") {
-      const previous=windows!.map(w=>{
-        const date=w.query.businessDate;
-        if (!/^\d{8}$/.test(date)) return;
-        const at=Date.parse(date.slice(0,4)+"-"+date.slice(4,6)+"-"+date.slice(6));
-        if (!Number.isFinite(at)) return;
-        return new Date(at-7*86400000).toISOString().slice(0,10).replaceAll("-","");
-      });
+      const requested=priorPeriod(row);
+      const previous=requested?.map(w=>w.query.businessDate)??[];
       const prior=latest.get(key(row,previous[0]+" through "+previous.at(-1)));
       const base=prior?.evidence?.measurement;
       if (prior && base?.coverage==="complete" && !prior.basis_changed && !base.limitations && !m.limitations &&
@@ -126,7 +134,10 @@ export function briefObservations(records:CafeKnowledge[],date:Intl.DateTimeForm
         const delta=Number((m.amount-base.amount).toPrecision(12));
         entry.previous=version(prior);
         entry.comparison=(delta>0?"+":"")+delta+" "+m.unit+" vs "+base.amount+" "+m.unit+" ("+base.period+"). Holidays and other changes may affect this comparison.";
-      } else entry.comparison="No comparable closed period saved for the previous week.";
+      } else {
+        entry.comparison="No comparable closed period saved for the preceding weekdays.";
+        if(requested && !prior && row.author==="employee")entry.canCompare=true;
+      }
     }
     if (row.evidence!.calculation?.digits!==undefined)
       entry.detail+=" · Recorded amounts alone cannot establish profit. Costs and later adjustments are unverified.";

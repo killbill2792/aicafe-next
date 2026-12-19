@@ -191,16 +191,16 @@ const header = (value: string) => /^[\x20-\x7e]*$/.test(value) ? value : "=?UTF-
 const addresses = (list: string[]) => list.map(address => address.replace(/[\r\n,<>"]/g, "")).join(", ");
 
 /** One RFC 5322 plain-text message, base64url as Gmail's messages.send expects. */
-export function googleRawEmail(email: GoogleEmail) {
-  const lines = ["To: " + addresses(email.to), ...(email.cc?.length ? ["Cc: " + addresses(email.cc)] : []),
+export function googleRawEmail(email: GoogleEmail, correlation?:string) {
+  if (correlation && !/^[a-f0-9]{64}$/.test(correlation)) throw new Error("Invalid message identity");
+  const lines = [...(correlation ? ["Message-ID: <"+correlation+"@aicafe.invalid>"] : []),"To: " + addresses(email.to), ...(email.cc?.length ? ["Cc: " + addresses(email.cc)] : []),
     "Subject: " + header(email.subject.replace(/[\r\n]+/g, " ")), "MIME-Version: 1.0",
     "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "",
     Buffer.from(email.body, "utf8").toString("base64").replace(/.{76}/g, "$&\r\n")];
   return Buffer.from(lines.join("\r\n"), "utf8").toString("base64url");
 }
 
-/** Gmail's native users.messages.send from the owner's account, with a fresh access token from the kept refresh token. */
-export async function sendGoogleEmail(config: GoogleOAuthConfig, refreshToken: string, email: GoogleEmail, fetchFn: typeof fetch = fetch) {
+async function mailAccess(config:GoogleOAuthConfig, refreshToken:string, fetchFn:typeof fetch) {
   validateConfig(config);
   const token = await fetchFn(tokenEndpoint, { method: "POST", cache: "no-store", redirect: "error",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -209,9 +209,36 @@ export async function sendGoogleEmail(config: GoogleOAuthConfig, refreshToken: s
   const tokens = z.object({ access_token: z.string().min(1), scope: z.string().optional() }).safeParse(await token.json().catch(() => null));
   if (!token.ok || !tokens.success) throw new GoogleSendFailure("refresh", token.status === 400 || token.status === 401);
   if (tokens.data.scope && !canSendEmail(tokens.data.scope.split(/\s+/))) throw new GoogleSendFailure("refresh", true);
+  return tokens.data.access_token;
+}
+
+// Only a Sent message with the app's exact opaque Message-ID can settle an
+// uncertain effect. An empty search can be indexing delay. Never resend here.
+export async function reconcileGoogleEmail(config:GoogleOAuthConfig, refreshToken:string, correlation:string, fetchFn:typeof fetch=fetch) {
+  if (!/^[0-9a-f]{64}$/.test(correlation)) return;
+  const token=await mailAccess(config,refreshToken,fetchFn);
+  const read=async (path:string)=>{
+    const response=await fetchFn("https://gmail.googleapis.com/gmail/v1/users/me/messages"+path,{
+      headers:{Authorization:"Bearer "+token},cache:"no-store",redirect:"error"});
+    if (!response.ok) return;
+    return response.json();
+  };
+  const marker=correlation+"@aicafe.invalid";
+  const candidates=await read("?"+new URLSearchParams({labelIds:"SENT",q:"rfc822msgid:"+marker}));
+  if (candidates?.nextPageToken || candidates?.messages?.length!==1) return;
+  const id=candidates.messages[0]?.id;
+  if (typeof id!=="string" || !/^[a-zA-Z0-9_-]+$/.test(id)) return;
+  const message=await read("/"+id+"?format=metadata&metadataHeaders=Message-ID");
+  if (message?.id===id && message.labelIds?.includes("SENT") && message.payload?.headers?.some(
+    (h:{name:string;value:string})=>h.name.toLowerCase()==="message-id" && h.value==="<"+marker+">")) return id;
+}
+
+/** Gmail's native users.messages.send from the owner's account, with a fresh access token from the kept refresh token. */
+export async function sendGoogleEmail(config: GoogleOAuthConfig, refreshToken: string, email: GoogleEmail, fetchFn: typeof fetch = fetch, correlation?:string) {
+  const access=await mailAccess(config,refreshToken,fetchFn);
   const sent = await fetchFn("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", { method: "POST", cache: "no-store", redirect: "error",
-    headers: { Authorization: "Bearer " + tokens.data.access_token, "Content-Type": "application/json" },
-    body: JSON.stringify({ raw: googleRawEmail(email) }),
+    headers: { Authorization: "Bearer " + access, "Content-Type": "application/json" },
+    body: JSON.stringify({ raw: googleRawEmail(email,correlation) }),
   }).catch(() => { throw new GoogleSendFailure("send", false, true); });
   if (!sent.ok) {
     // A server/gateway error after dispatch is not proof that Gmail did not accept the message.
@@ -223,7 +250,8 @@ export async function sendGoogleEmail(config: GoogleOAuthConfig, refreshToken: s
     throw new GoogleSendFailure("send", !limited && (sent.status === 401 || sent.status === 403), false, limited);
   }
   const message = z.object({ id: z.string().min(1) }).safeParse(await sent.json().catch(() => null));
-  return { id: message.success ? message.data.id : undefined };
+  if(!message.success)throw new GoogleSendFailure("send",false,true);
+  return {id:message.data.id};
 }
 
 /** Google's revocation endpoint ends the whole grant, including the employees' Vault copy. */

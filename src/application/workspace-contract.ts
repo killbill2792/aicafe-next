@@ -4,16 +4,37 @@
  */
 import type { ConversationHistory, OwnerPrompt } from "./conversation-contract";
 
+// Only aggregate observations are offered for sharing. Provider identities,
+// addressees and staff names stay on their original private surfaces.
+export const reportSources=["Physical count","Recipe or costing sheet","Ledger","Delivery record","Roster and time records","Booking records","Campaign records"] as const;
+export const followUps = {
+  inventory:{title:"Stock and recipe",fields:{
+    unit:"Stock unit",low:"Minimum use per sold unit",high:"Maximum use per sold unit",
+    opening:"Opening count",received:"Received",moves:"Net transfers in (+) or out (−)",closing:"Closing count including open stock",other:"Known non-sale use"}},
+  supply:{title:"Replenishment estimate",fields:{
+    unit:"Stock unit",usage:"Use per sold unit",buffer:"Extra allowance (%)",offset:"Verified available stock",pack:"Stock units per pack",
+    price:"Price per pack",currency:"Currency code"}},
+  margin:{title:"Period costs",fields:{adjustments:"Net adjustments including refunds (+ or −)",costs:"Recorded costs for this period"}},
+  coverage:{title:"Shift coverage",fields:{required:"Required hours",assigned:"Assigned hours",accepted:"Hours confirmed by staff",worked:"Required hours actually covered"}},
+  invoice:{title:"Delivery and invoice",fields:{delivered:"Packs received",invoice:"Invoiced total",shortage:"Hours out of stock"}},
+  event:{title:"Catering outcome",fields:{replies:"Replies",quotes:"Quotes",bookings:"Bookings",realized:"Realized revenue",currency:"Currency code"}},
+  outreach:{title:"Customer response",fields:{replies:"Replies",visits:"Verified return visits",realized:"Recorded spend",currency:"Currency code"}},
+} as const;
+export type FollowUp=keyof typeof followUps;
+export type Report={kind:FollowUp;values:Record<string,string|number>;date:string;source:string;
+  revision:number;summary:string;id:string;basis:{id:string;revision:number};stale?:boolean};
+
 export type PlanAction = "accept" | "decline" | "retry" | "observed" | "unimplemented";
 export type ReviewGoal = {due:number; target:number; direction:"at_least"|"at_most"};
 export type BriefObservation = {
+  followUps?:FollowUp[];canCompare?:boolean;variants?:{label:string;amount:number}[];
   id:string; revision:number; employeeId:string; day:string; label:string; period:string;
   amount:number; unit:string; status:string; detail:string; comparison?:string; previous?:{id:string;revision:number};
 };
 export type ReviewEntry = {
   suggested?: {unit:string; baseline:number};
-  revision: number; actions: PlanAction[]; direction?: "at_least" | "at_most";
-  deliveries: {state: "sent" | "discarded" | "unknown"; id: string; receipt?: string}[];
+  followUps?:FollowUp[]; revision: number; actions: PlanAction[]; direction?: "at_least" | "at_most";
+  deliveries: {post?:boolean;metrics?:string;followUps?:FollowUp[];revision?:number;channel?:"Instagram";state: "sent" | "discarded" | "unknown"; id: string; receipt?: string}[];
   implementation?: string;
   id:string; employeeId:string; day:string; proposal:string; due:string; target:string; metric:string;
   method:string; state:string; actual?:string; adoption:string; finding?:string; comparison?:string;
@@ -117,7 +138,11 @@ export const workspaceEndpoints = {
   google: "/api/workspace/google",
   instagram: "/api/workspace/instagram",
   employees: "/api/workforce",
+  compare:"/api/workforce/cafe-knowledge/compare",
+  report:"/api/workforce/cafe-knowledge/report",
   plan: "/api/workforce/cafe-knowledge/decision",
+  publicationMetrics:"/api/workforce/publication-metrics",
+  publicationPreview:"/api/workforce/publication-preview",
   reviewBrief: "/api/workforce/cafe-knowledge?brief=1",
   evidence: (input:ReviewEntry["basis"][number]) => "/api/workforce/cafe-knowledge?id="+encodeURIComponent(input.id)+"&revision="+input.revision,
   templates: "/api/workforce/templates",

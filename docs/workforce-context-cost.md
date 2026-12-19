@@ -274,3 +274,63 @@ and 10 desktop and mobile Playwright cases. A built-app test using simulated
 sessions also replayed two signed idle events, once with an early owner report
 and once with a late one. The late report changed an unverified result to
 unimplemented. Each run showed one finding to the second employee.
+
+### Operational evidence and delivery · December 19
+
+Work can fill a missing preceding period using the original authorized
+location, account, selection and filters. The dates move back by enough
+whole weeks to avoid overlap. Reopening a brief or checking recorded
+arithmetic reads no orders. An explicit comparison reads the missing
+period. A second press reuses the saved revision.
+
+| Starting evidence | Follow-up available in Work | Remaining uncertainty |
+| --- | --- | --- |
+| Closed sales amount | Record adjustments and period costs to calculate margin | Missing costs or adjustments can change profit |
+| Signed selection quantities | Enter yield ranges per variant and stock counts, receipts, transfers and non-sale use | The difference can include count errors and timing differences |
+| Signed selection quantities | Model replenishment from usage, allowance, available stock and pack size | An estimate does not place an order |
+| Confirmed structured order | Compare delivered packs and invoiced total with approved terms and record stockout hours | The invoice and count are owner reports |
+| Confirmed lead or outreach email | Separate responses, quotes, bookings, visits and realized money | The app cannot infer incremental impact |
+| Accepted shift plan | Check an optional private staff request and exact reply, then record required, assigned, confirmed and covered hours | A reply alone cannot establish agreement or attendance |
+| Confirmed linked Instagram post | Recheck account and media, collect engagement, response count and mean time | Visible comments can change and sales impact is unproven |
+
+The application validates the source revision and computes each result.
+The owner explicitly shares aggregate inputs. A correction creates a new
+revision and preserves the old one. A team reader receives no private staff
+message, recipient list or approval token. The existing café evidence
+migration and the publication request constraint must be applied together
+before release. No production migration was made.
+
+[Isolated verification](https://vercel.com/stylits-projects/aicafe-next/7k2wbsDh5hGd7ABacH3jf1A2MQgb)
+used a disposable database, synthetic receipts and a real native scheduled
+review. The fixture generated 63 sales. The app retained the partial model,
+the count and a corrected yield as revisions 1, 2 and 3. Retrying the count
+returned revision 2. A second employee read the original and corrected
+results with zero additional order reads. Depletion was 7,400 mL, known
+non-sale use was 150 mL and the difference after correction was 5–950 mL.
+A separate estimate rounded the requirement to ten packs after stock.
+The scheduled comparison on the next matching closed weekday recorded 60
+against a minimum of 62. Repeated idle settlement kept one missed result.
+Both disposable OpenAI resources were removed.
+
+[Fresh Maya and Leo repeat](https://vercel.com/stylits-projects/aicafe-next/Cf68bTZ6xnN4bcWuAtWXtYv6bYss)
+used the real managed models and a temporary tool adapter with disposable
+PostgreSQL and synthetic Toast responses. Maya started with zero shared
+records. Across two turns she read 73 pages covering 2,362 distinct orders.
+One invalid knowledge write failed validation. Two ordinary notes existed
+before idle settlement, neither with the sales measurement. Application
+capture added six supported measurements, including one 892-unit revision
+with 14 source windows and an incomplete final day. Leo received that exact
+revision, explicitly checked its saved arithmetic, and returned 892 with
+zero bulk order calls and zero new provider reads. Replaying settlement
+kept eight records. Both temporary sessions were deleted. This establishes
+a managed-session handoff with a controlled source. The trace, rather than
+a citation in the final prose, identifies the reused revision.
+
+The publication, delivery, invoice, customer and staff tests use isolated
+accounts or simulated providers. The engagement check covers authorized
+Instagram media and comments. It does not establish Google Business Profile
+review access. The test did not publish, send mail, contact staff, place an
+order, or measure any real change in customer behavior. A provider-specific
+lost response with no matching receipt remains unresolved. Unattended
+weekly content preparation and owner-offline recurring brief delivery still
+need live acceptance evidence.

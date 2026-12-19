@@ -110,6 +110,7 @@ Monday oat milk check · Mondays at 8:00 AM PST", "✓ Email sent · Meeting tom
 | Question (`prompt_user`) | The employee's `title` and `details` rows, then Assistant UI's question card: each question in words, its choices, one answer box (when it takes typed words), **Send** and **Dismiss**. | The title (or the question) and what the owner chose or wrote; opens to Assistant UI's receipt. |
 | Routine (`request_routine`) | The routine's name, its schedule in words with its time zone, **Add routine** and **Dismiss**. The employee's instructions are not shown. | Routine added, dismissed, not added (with Google's or the server's reason) or closed. |
 | Email (`send_email`) | The email (subject, connected Gmail sender, To, Cc, message), **Send** and **Discard**. | Email sent (with the recipients), discarded, not sent (with Gmail's or the server's reason) or closed. |
+| Instagram (`request_instagram`) | Account, exact post or comment and reply, validity window, **Publish now** or **Reply now**, and **Discard**. | Provider receipt, discarded or held for verification. |
 | Other yes/no permissions | Assistant UI `ApprovalCard` with Allow or Deny and the action's words. | Approved, dismissed or closed. |
 | Saved review proposal in Work | The same `ApprovalCard` with the employee, proposed change, metric, target, method, due time, source and separate permission notice. | A daily brief entry with the choice and review status. |
 
@@ -186,7 +187,7 @@ Google's Gmail MCP server has no send tool, and OpenAI's Vault never returns a s
 when the owner presses **Send**. `send_email` is therefore an owner request like `request_routine` (async, owner
 chats and the current ongoing work session). The employee proposes the email and the server sends it with Gmail's own `users.messages.send` only
 after the owner's Send. The one Google connection grants `gmail.send` (replacing `gmail.compose`); when granted, its
-refresh token is kept encrypted (`TOKEN_ENCRYPTION_KEY`, AES-256-GCM) in `google_send_grants`, used only to send,
+refresh token is kept encrypted (`TOKEN_ENCRYPTION_KEY`, AES-256-GCM) in `google_send_grants`, used to send and check uncertain receipts,
 deleted and revoked at Google on disconnect. A `work_requests` receipt of kind `email` makes each request send at most
 once; a send whose outcome Gmail did not confirm (including transport loss, HTTP 408 and 5xx after dispatch) keeps its receipt so it is never sent twice. Refresh failures before dispatch and definitive send refusals remain retryable.
 The card reads the signed-in owner's Google summary before showing Send. The summary includes
@@ -196,6 +197,43 @@ before decrypting any token. Switching accounts or reconnecting requires reopeni
 The send reuses the existing native Vault connection identity and connected/current owner version under the Google account lock; the stored grant must match the Vault account and send scope. The effect runs inside a current owner-authority transaction. Retained cleanup credentials never authorize sending while disconnecting. Gmail quota and rate limits say "try again later";
 only an authorization failure asks the owner to reconnect. The tool sets no limits of its own on recipients, subject or message. Until the owner
 reconnects Google to grant sending, Connections says "reconnect to send email" and Send explains why it cannot send.
+
+### Delivery verification and commitments
+
+The app includes an opaque Message-ID when dispatching an approved email.
+A successful HTTP response without a Gmail message ID counts as uncertain.
+A second approval after an uncertain result can look up that exact ID in
+Gmail Sent with the existing grant. It requires one result, the matching
+header and the Sent label. A missing, ambiguous or inaccessible result
+remains on hold. Reconciliation never issues another send.
+
+An ordinary email remains suitable for an inquiry. Structured orders, event
+leads and customer outreach add a single verified recipient, the current
+plan revision and a separate owner confirmation. The app calculates the
+maximum commitment in currency minor units. It uses the same text for
+preview and dispatch. Expired terms cannot be sent. Leads and campaigns
+carry the source, date, reason and contact history in the private approval.
+The owner confirms audience and authorization. The system does not infer
+consent from a purchase or classify arbitrary free text as a contract.
+The shared receipt excludes private addresses, contacts and message text.
+
+### Instagram
+
+Managed employee sessions receive only the existing Composio read tools.
+The app resolves the active account and original content for each owner
+request. A post uses a café JPEG, a caption and a time window. A reply
+requires the exact current parent comment on the connected account's
+media. Changing the content, account or linked plan invalidates approval.
+A timer can prepare the draft. Only an authenticated owner can publish it.
+
+Composio receives an expiring, signed URL for that one image after approval.
+The app checks the destination again before publishing the container.
+A confirmed receipt can be replayed. A lost response after dispatch stays
+on hold, including across new calls with the same content. An owner can
+check a linked, confirmed post in Work. The app reads the current visible
+comments and replies, counts unique parents with a response from that
+account and computes time to first reply when timestamps are available.
+Review sites with read-only browser access have no publishing permission.
 
 ## Waiting for replies and time-sensitive work
 

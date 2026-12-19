@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { workspaceEndpoints, type PlanAction, type ReviewEntry, type BriefObservation, type RoutineSummary, type RoutineDetailSummary } from "../application/workspace-contract";
+import { reportSources,followUps,type Report,type FollowUp,workspaceEndpoints, type PlanAction, type ReviewEntry, type BriefObservation, type RoutineSummary, type RoutineDetailSummary } from "../application/workspace-contract";
 import { ClipboardCheck } from "lucide-react";
 import { ApprovalCard } from "./assistant-ui/elements/approval-card";
 import { Icon, StatusIcon } from "./icons";
@@ -67,7 +67,142 @@ function ReviewBasis({input}:{input:ReviewEntry["basis"][number]}) {
   </div>;
 }
 
-type Brief = {observations?:BriefObservation[]; entries:ReviewEntry[]; plans:ReviewEntry[]; timeZone:string};
+type Brief = {reports?:Report[];observations?:BriefObservation[]; entries:ReviewEntry[]; plans:ReviewEntry[]; timeZone:string};
+
+function ComparePeriod({item,refresh}:{item:BriefObservation;refresh:()=>void}){
+  const {request}=useWorkspace();
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState(false);
+  return <>
+    <button className="btn" disabled={busy} onClick={async()=>{
+      setBusy(true);
+      setError(false);
+      try{
+        await request(workspaceEndpoints.compare,{method:"POST",json:{id:item.id,revision:item.revision}});
+        refresh();
+      }catch{setError(true);}
+      finally{setBusy(false);}
+    }}>{busy?"Checking…":"Check previous weekdays in Toast"}</button>
+    {error && <p role="alert">Couldn’t verify the comparison. Check source access and retry.</p>}
+  </>;
+}
+
+function PostMetrics({receipt,refresh}:{receipt:ReviewEntry["deliveries"][number];refresh:()=>void}){
+  const {request}=useWorkspace();
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState(false);
+  return <>{receipt.metrics && <p>{receipt.metrics}</p>}
+    <button className="btn" disabled={busy} onClick={async()=>{
+      setBusy(true);
+      setError(false);
+      try{
+        await request(workspaceEndpoints.publicationMetrics,{method:"POST",json:{id:receipt.id,revision:receipt.revision}});
+        refresh();
+      }catch{setError(true);}
+      finally{setBusy(false);}
+    }}>{busy?"Checking…":"Check post and replies"}</button>
+    {error && <p role="alert">Couldn’t verify this post. Check the connected account and retry.</p>}
+  </>;
+}
+
+// Fetch the owner's existing private thread only when they ask to link it.
+// The shared observation carries no staff identifier, message or name.
+function StaffLink(){
+  const {request}=useWorkspace();
+  const [members,setMembers]=useState<{id:string;name:string|null;email:string|null}[]>();
+  const [member,setMember]=useState("");
+  const [messages,setMessages]=useState<{id:string;body:string;author:string;replyTo?:string;at:string}[]>([]);
+  const [failure,setFailure]=useState(false);
+  useEffect(()=>{
+    if(!member)return;
+    const controller=new AbortController();
+    request<{messages:typeof messages}>("/api/workforce/staff/"+encodeURIComponent(member),{signal:controller.signal})
+      .then(value=>{if(!controller.signal.aborted)setMessages(value.messages);})
+      .catch(()=>{if(!controller.signal.aborted)setFailure(true);});
+    return ()=>controller.abort();
+  },[member,request]);
+  return <div className="coverage-source">
+    {!members?<button type="button" className="btn" onClick={async()=>{
+      try{
+        setFailure(false);
+        setMembers((await request<{staff:NonNullable<typeof members>}>("/api/workforce/staff")).staff);
+      }catch{setFailure(true);}
+    }}>Link a private staff request</button>:<label>Staff member
+      <select value={member} onChange={e=>{setMember(e.target.value);setMessages([]);setFailure(false);}}>
+        <option value="">No linked message</option>
+        {members.map(person=><option key={person.id} value={person.id}>{person.name??person.email}</option>)}
+      </select></label>}
+    {member && <label>Assignment and response
+      <select name="assignment" required defaultValue="" key={member}>
+        <option disabled value="">Choose a request</option>
+        {messages.filter(m=>m.author==="manager").map(m=>{
+          const response=messages.find(r=>r.author==="staff" && r.replyTo===m.id);
+          return <option key={m.id} value={JSON.stringify({member,request:m.id,reply:response?.id})}>
+            {new Date(m.at).toLocaleDateString()} · {m.body} · {response?.body??"Waiting for reply"}
+          </option>;
+        })}
+      </select></label>}
+    {failure && <p role="alert">Couldn’t verify staff requests.</p>}
+  </div>;
+}
+
+function RecordResult({item,brief,refresh}:{item:{id:string;revision?:number;variants?:BriefObservation["variants"];followUps?:FollowUp[]};brief:Brief;refresh:()=>void}) {
+  const {request}=useWorkspace();
+  const {toast}=useNav();
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState<string>();
+  return item.followUps?.map(kind=>{
+    const previous=brief.reports?.find(r=>r.basis.id===item.id && r.kind===kind);
+    const optional=kind==="inventory"?["opening","received","moves","closing","other"]:["accepted","worked","offset","price","shortage"];
+    if(kind==="supply")optional.push("currency");
+    const definition=followUps[kind];
+    const fields:Record<string,string>={...definition.fields};
+    if(kind==="inventory" && item.variants?.length){
+      delete fields.low;delete fields.high;
+      for(const [i,variant] of item.variants.entries()){
+        for(const limit of ["low","high"] as const)
+          fields[limit+i]=variant.label+" ("+variant.amount+" sold) · "+followUps.inventory.fields[limit].toLowerCase();
+      }
+    }
+    return <details key={kind+"-"+previous?.revision} className="work-report">
+      <summary>{definition.title}{previous?" · "+(previous.stale?"Check source":"Revision "+previous.revision):""}</summary>
+      {previous && <p>{previous.summary} · {previous.source} · {previous.date}</p>}
+      <form onSubmit={async event=>{
+        event.preventDefault();
+        if(busy)return;
+        setBusy(true);
+        setError(undefined);
+        const form=new FormData(event.currentTarget);
+        const values=Object.fromEntries(Object.keys(fields).flatMap(key=>{
+          const text=String(form.get(key)??"").trim();
+          return text?[[key,["unit","currency"].includes(key)?text:Number(text)]]:[];
+        }));
+        try{
+          await request(workspaceEndpoints.report,{method:"POST",json:{basis:{id:item.id,revision:item.revision},
+            assignment:form.get("assignment")?JSON.parse(String(form.get("assignment"))):undefined,
+            revision:previous?.revision??0,kind,date:form.get("date"),source:form.get("source"),values}});
+          refresh();
+          toast("Observation saved");
+        }catch(e){setError(e instanceof Error?e.message:"Couldn’t save this observation.");}
+        finally{setBusy(false);}
+      }}>
+        <p>Use the same period, scope and units. Leave unknown optional amounts blank. These figures will be shared with the café team.</p>
+        <label>Observed on<input name="date" type="date" required defaultValue={previous?.date}/></label>
+        <label>Source<select name="source" required defaultValue={previous?.source??""}>
+          <option disabled value="">Choose source</option>
+          {reportSources.map(source=><option key={source}>{source}</option>)}
+        </select></label>
+        {kind==="coverage" && <StaffLink/>}
+        {Object.entries(fields).map(([name,label])=><label key={name}>{label}{optional.includes(name)?" (optional)":""}
+          <input name={name} type={["unit","currency"].includes(name)?"text":"number"} step="any"
+            required={!optional.includes(name)} defaultValue={previous?.basis.revision===item.revision?previous?.values[name]:undefined}/>
+        </label>)}
+        {error && <p role="alert">{error}</p>}
+        <button className="btn" disabled={busy}>{previous?"Share correction":"Share observation"}</button>
+      </form>
+    </details>;
+  });
+}
 
 function target(entry: ReviewEntry) {
   return (entry.direction === "at_least" ? "At least " : entry.direction === "at_most" ? "At most " : "") + entry.target;
@@ -219,8 +354,10 @@ export function Work() {
                   <span style={{display:"block",color:"var(--fg-2)",marginTop:4}}>{item.period} · {item.status}</span>
                 </summary>
                 {item.comparison && <p>{item.comparison}</p>}
+                {item.canCompare && <ComparePeriod item={item} refresh={refresh}/>}
                 <p>{item.detail}</p>
                 <ReviewBasis input={item}/>
+                <RecordResult item={item} brief={brief} refresh={refresh}/>
                 {item.previous && <ReviewBasis input={item.previous}/>}
               </details>
             </li>)}
@@ -235,7 +372,8 @@ export function Work() {
                 {entry.state !== "Declined" && <p>{entry.comparison ? "Scheduled for " : "Review due "}
                   {new Date(entry.due).toLocaleString(undefined,{timeZone:brief.timeZone,timeZoneName:"short"})}</p>}
                 {entry.implementation && <p>Owner report · {entry.adoption === "observed" ? "Applied" : "Not applied"} · {entry.implementation}</p>}
-                {entry.deliveries.map(receipt=><p key={receipt.id}>Gmail · {receipt.state === "unknown" ? "Delivery unconfirmed" : receipt.state}{receipt.receipt && " · Receipt "+receipt.receipt}</p>)}
+                {entry.deliveries.map(receipt=><div key={receipt.id}><p>{receipt.channel??"Gmail"} · {receipt.state === "unknown" ? "Delivery unconfirmed" : receipt.state}{receipt.receipt && " · Receipt "+receipt.receipt}</p>{receipt.post && <PostMetrics receipt={receipt} refresh={refresh}/>}<RecordResult item={receipt} brief={brief} refresh={refresh}/></div>)}
+                <RecordResult item={entry} brief={brief} refresh={refresh}/>
                 {entry.actions.length > 0 && <PlanReview entry={entry} timeZone={brief.timeZone} refresh={refresh}/>}
                 {entry.comparison && entry.finding && !entry.finding.includes(entry.comparison) && <p>{entry.comparison}</p>}
                 {entry.limitations && <p>{entry.limitations}</p>}

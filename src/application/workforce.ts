@@ -1,4 +1,8 @@
-import { reviewFinding } from "./decision-review";
+import {approvedText,orderTerms} from "./conversation-contract";
+import {isDeepStrictEqual} from "node:util";
+import {calculateReport,type ReportInput} from "./follow-up";
+import {followUps} from "./workspace-contract";
+import { briefObservations,priorPeriod,reviewFinding } from "./decision-review";
 import { observationIdentity, reviewWindows, locationClock, projectedValue, reportedAggregate, ObservedResults, observationSets, matchedObservations, observedContribution, type SignedPage, type ObservationSet } from "./observed-results";
 import { createHash, createHmac, randomBytes, timingSafeEqual, randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -14,10 +18,11 @@ import { ManagedAgents, type AgentInput, type HostedInputFile, type AgentSession
 import { evidenceNeighbors, Membership, WorkforceStore, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery, type KnowledgeEvidence, type SourceWindow, type CafeKnowledgeInput, type KnowledgeVersion, type GrantedEmployee } from "../business/workforce-store";
 import { connectLiveToast, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools, type ToastLiveInput, type Contribution } from "../integration/business-mcp";
 import { desktopSites, desktopHandoffTool, ownerDesktopAction, vercelDesktop, type DesktopTools } from "../integration/vercel-desktop";
-import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleTools, googleSessionTool, canSendEmail, sendGoogleEmail, revokeGoogleGrant, GoogleSendFailure, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
+import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleTools, googleSessionTool, canSendEmail, reconcileGoogleEmail, sendGoogleEmail, revokeGoogleGrant, GoogleSendFailure, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
 import { ComposioInstagram, InstagramProviderError, instagramLabel, instagramRuntimeEndpoint } from "../integration/composio-instagram";
 import type { ReviewGoal, PlanAction, ConversationSummary, GoogleConnectionSummary, InstagramConnectionSummary } from "./workspace-contract";
-import { ownerQuestions, colleaguePrefix, questionKey, questionTitle } from "./conversation-contract";
+import { publication, publicationFunctions, assertWindow, type Publication } from "./publication";
+import { publicationApprovalId, ownerQuestions, colleaguePrefix, questionKey, questionTitle } from "./conversation-contract";
 // The existing AES-256-GCM token encryption (TOKEN_ENCRYPTION_KEY), loaded where the Google send grant is used:
 // it is a server-only module, which unit tests of this file do not otherwise load.
 const tokenCrypto = () => import("../integration/pos/security/tokenCrypto");
@@ -1884,6 +1889,194 @@ export class Workforce {
     return receipt;
   }
 
+  private publicationSignature(value:string) {
+    return createHmac("sha256",this.grantSecret).update("publication-v1:"+value).digest("base64url");
+  }
+
+  // Short-lived bearer URL for Meta, issued only during the approved upload.
+  // Do not expose database credentials, original storage URLs or other images.
+  async publicationImage(ticket:string) {
+    const [body,signature,extra]=ticket.split(".");
+    if(!body || !signature || extra!==undefined || body.length>1024)throw missing();
+    const expected=Buffer.from(this.publicationSignature(body));
+    if(expected.length!==Buffer.byteLength(signature) || !timingSafeEqual(expected,Buffer.from(signature)))throw missing();
+    const {owner,imageId,until,version}=JSON.parse(Buffer.from(body,"base64url").toString());
+    if(Date.now()>=until)throw missing();
+    const image=await this.store.cafeImage(owner.businessId,imageId);
+    if(!image || image.content_type!=="image/jpeg" ||
+        version!==this.digest(await this.withOwnerRead(owner,c=>this.ownerVersion(c,owner))))throw missing();
+    return image.data;
+  }
+
+  private async publishingAccount(owner:Owner,c:WorkforceConnection) {
+    const provider=this.instagram;
+    const version=await this.ownerVersion(c,owner);
+    const receipt=await this.instagramReference(owner,c);
+    if(!provider || !receipt?.dispatched || !receipt.native_id || receipt.input_digest!==this.digest(version) ||
+        !await provider.confirm(this.instagramUser(owner),receipt.native_id))throw new AccessError(409,"Connect the Instagram account before approving.");
+    const runtime=(await this.instagramRuntimeState(owner,c,receipt.native_id))?.runtime;
+    if(!runtime)throw conflict();
+    const profile=await provider.execute(runtime.id,"INSTAGRAM_GET_USER_INFO",{ig_user_id:"me",fields:"id,username"});
+    const account=z.object({id:z.string().regex(/^\d+$/),username:z.string().min(1)}).parse(profile);
+    return {provider,runtime:runtime.id,account,version};
+  }
+
+  async publicationMetrics(owner:Owner,ref:KnowledgeVersion) {
+    return this.withOwnerRead(owner,async c=>{
+      await this.store.lockOutcome(owner.businessId,ref,c);
+      const rows=await this.store.cafeKnowledge(owner.businessId,{ids:[ref.id],asOf:new Date().toISOString()},c);
+      const row=(Array.isArray(rows)?rows:rows.knowledge).find(v=>v.id===ref.id);
+      const delivery=row?.evidence?.delivery;
+      if(!row || row.revision!==ref.revision || row.role || row.retired || row.author!=="owner" ||
+          row.author_id!==owner.userId || delivery?.channel!=="Instagram" || delivery.state!=="sent" || !delivery.post)throw missing();
+      const receipt=await this.store.workRequest(c,{kind:"publication",businessId:owner.businessId,requesterId:owner.userId,id:delivery.request});
+      if(!receipt?.native_id || !receipt.dispatched)throw missing();
+      const {provider,runtime,account}=await this.publishingAccount(owner,c);
+      if(this.publicationSignature(account.id)!==delivery.post)throw conflict();
+      const result=await provider.engagement(runtime,account,receipt.native_id);
+      const metrics={...result,asOf:new Date().toISOString()};
+      const summary=[result.likes===undefined?undefined:result.likes+" likes",
+        result.comments+" visible comments",result.answered+" with a reply from this account",
+        result.averageMinutes===undefined?undefined:"Mean first response "+result.averageMinutes+" min",
+        "Changes in sales cannot be attributed to this post alone."].filter(Boolean).join(" · ");
+      const value:CafeKnowledgeInput={subject:row.subject,topic:row.topic,source:row.source,lesson:"Instagram sent · "+summary,
+        effectiveFrom:metrics.asOf,evidence:{...row.evidence!,delivery:{...delivery,metrics}}};
+      const saved=await this.store.reviseCafeKnowledge(owner.businessId,{kind:"owner",id:owner.userId},row.id,row.revision,value,c);
+      if(!saved)throw conflict();
+      await this.store.signalActivity(c,owner);
+      return {summary,revision:saved.revision};
+    });
+  }
+
+  async publicationPreview(owner:Owner,draft:Publication,connection?:WorkforceConnection) {
+    const {account,runtime,version,provider}=connection ? await this.publishingAccount(owner,connection)
+      : await this.withOwnerRead(owner,c=>this.publishingAccount(owner,c));
+    if(account.id!==draft.accountId)throw new AccessError(409,"This draft belongs to a different Instagram account.");
+    const content=draft.content;
+    let original:string|undefined;
+    if(content.type==="reply") {
+      await provider.media(runtime,account.id,content.mediaId);
+      const comments=await provider.comments(runtime,content.mediaId);
+      const comment=comments.find(row=>row.id===content.commentId);
+      if(!comment)throw new AccessError(409,"The original comment is unavailable.");
+      original=comment.text;
+    } else if(!provider.deliveryOrigin || !(await this.store.cafeImage(owner.businessId,content.imageId)))
+      throw new AccessError(409,"The approved picture is unavailable.");
+    const binding=this.publicationSignature(JSON.stringify([owner,version,account,runtime,draft,original]));
+    return {account,original,binding,runtime,version};
+  }
+
+  async decidePublication(owner:Owner, employeeId:string, sessionId:string, approvalId:string, decision:ApprovalDecision,
+    openRequests:()=>Promise<OwnerPrompt[]>,displayed?:string) {
+    const result=await this.store.lock([employeeId,this.externalLock(owner)],async c=>{
+      const employee=await this.withOwnerAuthority(c,owner,()=>this.dispatchEmployee(c,owner,employeeId));
+      const session=await this.agents.session(sessionId);
+      this.verifyNativeSession(owner,employee,session);
+      if(session.metadata.requester!==owner.userId || session.metadata.kind==="work" &&
+        (!employee.autonomous || employee.work_session_id!==session.id))throw missing();
+      const call=(await openRequests()).find(r=>r.name==="request_instagram" &&
+        publicationApprovalId(r.turn_id,r.call_id,r.arguments)===approvalId);
+      if(!call)throw new AccessError(409,"The Instagram draft changed or closed.");
+      const parsed=publication.safeParse(call.arguments);
+      const draft=parsed.data;
+      const approve=decision==="approve";
+      if(approve && !draft)throw new AccessError(400,"The draft needs complete account, timing and content details.");
+      const request:WorkRequest={businessId:owner.businessId,kind:"publication",requesterId:owner.userId,
+        id:starterId(owner,"publication:"+session.id+":"+call.turn_id+":"+call.call_id)};
+      const digest=this.digest(JSON.stringify([approve,approvalId]));
+      const prior=await this.store.workRequest(c,request);
+      if(prior && (prior.input_digest!==digest || prior.recipient_id!==employeeId))throw conflict();
+      const finish=async(state:"sent"|"discarded"|"unknown",receipt?:string)=>{
+        const ref=draft?.decision;
+        await this.withOwnerAuthority(c,owner,async()=>{
+          await this.dispatchEmployee(c,owner,employeeId);
+          if(ref) {
+            const row=await this.store.knowledgeVersion(owner.businessId,ref,c);
+            const id=uuidv5("delivery",request.id);
+            if(row?.author==="owner" && row.author_id===owner.userId && row.evidence?.choice?.accepted &&
+                !await this.store.knowledgeVersion(owner.businessId,{id,revision:1},c)) {
+              await this.store.rememberCafeKnowledge(owner.businessId,{kind:"owner",id:owner.userId},id,{
+                subject:row.subject,topic:"Publication",source:"Instagram",lesson:"Instagram "+state,
+                effectiveFrom:new Date().toISOString(),evidence:{basis:[ref],delivery:{channel:"Instagram",decision:ref,state,request:request.id,
+                  post:draft?.content.type==="image"?this.publicationSignature(draft.accountId):undefined}},
+              },c);
+              await this.store.signalActivity(c,owner);
+            }
+          }
+          if(state!=="unknown")await this.agents.submitToolResult(session.id,{callId:call.call_id,turnId:call.turn_id,
+            output:JSON.stringify({status:state,receipt})},this.digest("publication-result:"+request.id));
+        });
+        if(state==="unknown")throw new AccessError(409,"Instagram did not confirm this action. Check the account before creating another draft.");
+        return true;
+      };
+      if(!approve || !draft) {
+        if(!prior && !await this.store.reserveRequest(c,request,employeeId,digest))throw conflict();
+        return finish("discarded");
+      }
+      if(prior)return prior.native_id ? finish("sent",prior.native_id) : finish("unknown");
+      if(!assertWindow(draft))throw new AccessError(409,"This draft is outside its approval window.");
+      if(draft.decision)await this.checkDecision(owner,employeeId,draft.decision,"send",c);
+      const preview=await this.publicationPreview(owner,draft,c);
+      if(preview.binding!==displayed)throw new AccessError(409,"Review the updated destination and content.");
+      const content=draft.content;
+      const provider=this.instagram!;
+      const effectKey=content.type==="reply" ? ["comment",content.commentId] : ["post",content.imageId,content.caption];
+      const effect:WorkRequest={...request,id:starterId(owner,JSON.stringify(["instagram",preview.account.id,...effectKey]))};
+      await this.store.transaction(c,async()=>{
+        if(!await this.store.reserveRequest(c,effect,employeeId,digest))throw new AccessError(409,"This publication is already pending or completed.");
+        if(!await this.store.reserveRequest(c,request,employeeId,digest))throw conflict();
+      });
+      let attempted=false;
+      let receipt:string;
+      try {
+        receipt=await this.withOwnerAuthority(c,owner,async()=>{
+          const validate=async()=>{
+            const current=await this.dispatchEmployee(c,owner,employeeId);
+            if(!assertWindow(draft) || await this.ownerVersion(c,owner)!==preview.version)throw conflict();
+            const ref=draft.decision;
+            if(ref) {
+              const row=(await this.currentEvidence(current,c,[ref.id])).get(ref.id);
+              if(row?.revision!==ref.revision || row.author_id!==owner.userId || row.author!=="owner" ||
+                 row.status!=="confirmed" || !row.evidence?.choice?.accepted || row.basis_changed)throw conflict();
+            }
+          };
+          await validate();
+          const id=z.string().regex(/^\d+$/);
+          if(content.type==="reply") {
+            attempted=true;
+            const sent=await provider.execute(preview.runtime,"INSTAGRAM_POST_IG_COMMENT_REPLIES",
+              {ig_comment_id:content.commentId,message:content.message});
+            return id.parse(sent.id);
+          }
+          const body=Buffer.from(JSON.stringify({owner,imageId:content.imageId,version:this.digest(preview.version),
+            until:Math.min(Date.parse(draft.expiresAt),Date.now()+10*60*1000)})).toString("base64url");
+          const url=new URL("/api/workforce/publication-image",provider.deliveryOrigin);
+          url.searchParams.set("ticket",body+"."+this.publicationSignature(body));
+          const container=await provider.execute(preview.runtime,"INSTAGRAM_POST_IG_USER_MEDIA",
+            {ig_user_id:preview.account.id,image_url:url.href,caption:content.caption});
+          const creation_id=id.parse(container.id);
+          const latest=await this.publishingAccount(owner,c);
+          if(latest.runtime!==preview.runtime || latest.account.id!==preview.account.id ||
+            latest.account.username!==preview.account.username)throw conflict();
+          await validate();
+          attempted=true;
+          const sent=await provider.execute(preview.runtime,"INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH",
+            {ig_user_id:preview.account.id,creation_id});
+          return id.parse(sent.id);
+        });
+      } catch(error) {
+        if(attempted)return finish("unknown");
+        await this.store.releaseRequest(c,request);
+        await this.store.releaseRequest(c,effect);
+        throw error;
+      }
+      await this.store.recordRequest(c,request,receipt);
+      return finish("sent",receipt);
+    });
+    if(!result)throw conflict();
+    return result;
+  }
+
   async instagramConnection(owner:Owner):Promise<InstagramConnectionSummary> {
     if(!this.instagram)return {state:"unavailable"};
     const {version,receipt,runtime}=await this.transaction(async connection=>{
@@ -2131,6 +2324,8 @@ export class Workforce {
     return (session.agent?.tools??[]).every(tool=>tool.type!=="mcp"||
       !(Object.hasOwn(googleEndpoints,tool.server_label)||tool.server_label===instagramLabel)||
       binding.tools.some(expected=>expected.server_label===tool.server_label&&expected.credential_id===tool.credential_id&&
+        (tool.server_label!==instagramLabel || Array.isArray(tool.allowed_tools) && Array.isArray(expected.allowed_tools) &&
+          JSON.stringify([...tool.allowed_tools].sort())===JSON.stringify([...expected.allowed_tools].sort()))&&
         tool.transport.type==="http"&&expected.transport.type==="http"&&expected.transport.server_url===tool.transport.server_url&&
         (!tool.credential_id||!!binding.vaultId&&session.vault_ids?.includes(binding.vaultId))));
   }
@@ -3100,6 +3295,8 @@ export class Workforce {
       // Project the existing request receipt into shared history. Keep the
       // private draft, recipients and provider ID in their original stores.
       const ref = parsed.data.decision;
+      const purpose=parsed.data.purpose;
+      const terms=purpose?.type==="order"?orderTerms(purpose):undefined;
       const recordDelivery = async (state: "sent" | "discarded" | "unknown") => {
         if (!ref) return;
         await this.withOwnerAuthority(connection,owner,async () => {
@@ -3107,12 +3304,16 @@ export class Workforce {
           if (!row || row.role || row.author !== "owner" || row.author_id !== owner.userId ||
               !row.evidence?.choice?.accepted) return;
           const id = uuidv5("delivery",request.id);
-          if (await this.store.knowledgeVersion(owner.businessId,{id,revision:1},connection)) return;
-          const saved = await this.store.rememberCafeKnowledge(owner.businessId,{id:owner.userId,kind:"owner"},id,{
+          const original=await this.store.knowledgeVersion(owner.businessId,{id,revision:1},connection);
+          if (original && (original.evidence?.delivery?.state!=="unknown" || state!=="sent")) return;
+          const value:CafeKnowledgeInput={
             subject:row.subject,topic:"Email delivery",source:"Gmail",
             lesson:state === "unknown" ? "Email delivery unconfirmed" : "Email "+state,
-            effectiveFrom:new Date().toISOString(),evidence:{basis:[ref],delivery:{decision:ref,state,request:request.id}},
-          },connection);
+            effectiveFrom:new Date().toISOString(),evidence:{basis:[ref],delivery:{decision:ref,state,request:request.id,purpose:purpose?.type,terms}},
+          };
+          const actor={id:owner.userId,kind:"owner" as const};
+          const saved=original ? await this.store.reviseCafeKnowledge(owner.businessId,actor,id,1,value,connection)
+            : await this.store.rememberCafeKnowledge(owner.businessId,actor,id,value,connection);
           if (!saved) throw conflict();
         });
       };
@@ -3132,8 +3333,36 @@ export class Workforce {
           receipt:receipt.native_id, decision:parsed.data.decision });
         return true;
       }
-      if (receipt) await recordDelivery("unknown");
-      if (receipt) throw new AccessError(409, "Gmail did not confirm this email. Check your Gmail Sent folder before sending it again.");
+      if(purpose){
+        if(!ref || parsed.data.to.length!==1 || parsed.data.cc?.length || !displayedGrant?.startsWith(approvalId+"|"))
+          throw new AccessError(409,"Confirm the exact recipient, plan and authorization for this action.");
+        displayedGrant=displayedGrant.slice(approvalId.length+1);
+      }
+      const correlation=createHmac("sha256",this.grantSecret).update(JSON.stringify([request,digest,displayedGrant])).digest("hex");
+      if (receipt) {
+        await recordDelivery("unknown");
+        // A repeat press may reconcile the previous effect but can never
+        // dispatch it a second time. Check the same sender and grant again.
+        const match=await this.withOwnerAuthority(connection,owner,async()=>{
+          const version=await this.ownerVersion(connection,owner);
+          const reference=await this.googleVaultReference(owner,connection);
+          if (!config || !reference?.native_id) return;
+          const vault=await this.currentGoogleVault(owner,version,reference.native_id);
+          if (!vault) return;
+          const grant=await this.googleGrantForVault(owner,vault,connection);
+          if (!grant || displayedGrant!==this.sendBinding(vault.id,version,grant)) return;
+          return reconcileGoogleEmail(config,(await tokenCrypto()).decryptToken(grant.refresh_token_enc),correlation).catch(()=>undefined);
+        });
+        if (!match) throw new AccessError(409,"Gmail did not confirm this email. No duplicate was sent. Check Gmail Sent or retry verification.");
+        await this.store.recordRequest(connection,request,match);
+        await recordDelivery("sent");
+        await send({status:"sent",to:parsed.data.to,subject:parsed.data.subject,receipt:match,decision:ref});
+        return true;
+      }
+      const body=approvedText(parsed.data.body,purpose);
+      if(!body || (purpose?.type==="order" && Date.parse(purpose.expiresAt)<=Date.now()) ||
+        (purpose && purpose.type!=="order" && Date.parse(purpose.asOf)>Date.now()))
+        throw new AccessError(409,"The terms or effective date need review.");
       if (ref) await this.checkDecision(owner,employeeId,ref,"send",connection);
       // The encrypted token can survive an interrupted disconnect for cleanup, not for sending.
       // The account lock orders this native Vault read with connect/disconnect; the owner version
@@ -3144,10 +3373,16 @@ export class Workforce {
       }));
       const vault = vaultReceipt?.native_id ? await this.currentGoogleVault(owner, version, vaultReceipt.native_id) : undefined;
       if (!config || !vault) throw new AccessError(409, "Connect Google in Connections to send email from your Gmail.");
-      if (!await this.store.reserveRequest(connection, request, employeeId, digest)) throw conflict();
+      const effect=purpose && ref ? {...request,id:starterId(owner,JSON.stringify([
+        "mail",purpose.type,ref.id,parsed.data.to[0].toLowerCase()]))} : undefined;
+      await this.store.transaction(connection,async()=>{
+        if(effect && !await this.store.reserveRequest(connection,effect,employeeId,digest))
+          throw new AccessError(409,"This action is already pending or confirmed for the recipient.");
+        if (!await this.store.reserveRequest(connection, request, employeeId, digest)) throw conflict();
+      });
       // The send runs inside a current owner-authority transaction, which holds the owner's membership row,
       // so a revoked owner cannot send and a revocation waits for an accepted send (as routine creation does).
-      let attempted = false, sent: { id?: string };
+      let attempted = false, sent: { id: string };
       try {
         sent = await this.withOwnerAuthority(connection, owner, async () => {
           const current = await this.dispatchEmployee(connection, owner, employeeId);
@@ -3164,19 +3399,23 @@ export class Workforce {
           if (displayedGrant !== this.sendBinding(vault.id,version,grant))
             throw new AccessError(409,"The Gmail account or permission changed. Reopen the draft and check the sender.");
           const refreshToken = (await tokenCrypto()).decryptToken(grant.refresh_token_enc);
-          attempted = true;
-          return sendGoogleEmail(config, refreshToken, parsed.data);
+          if(purpose?.type==="order" && Date.parse(purpose.expiresAt)<=Date.now())throw conflict();
+          attempted=true;
+          return sendGoogleEmail(config, refreshToken, {...parsed.data,body},fetch,correlation);
         });
       } catch (error) {
         const failure = error instanceof GoogleSendFailure ? error : undefined;
         // Nothing was sent: the owner may press Send again. A send Gmail may have received keeps its receipt.
-        if (failure ? !failure.uncertain : !attempted) await this.store.releaseRequest(connection, request);
+        if (failure ? !failure.uncertain : !attempted) await this.store.transaction(connection,async()=>{
+          await this.store.releaseRequest(connection,request);
+          if(effect)await this.store.releaseRequest(connection,effect);
+        });
         else await recordDelivery("unknown");
         if (!failure) throw error;
         console.warn("Gmail send failed", { stage: failure.stage, revoked: failure.revoked, uncertain: failure.uncertain, limited: failure.limited });
         throw new AccessError(failure.revoked ? 409 : failure.limited ? 429 : 502, failure.message);
       }
-      await this.store.recordRequest(connection, request, sent.id ?? "sent");
+      await this.store.recordRequest(connection, request, sent.id);
       await recordDelivery("sent");
       await send({ status: "sent", to: parsed.data.to, subject: parsed.data.subject,
         receipt:sent.id, decision:parsed.data.decision });
@@ -3302,8 +3541,16 @@ export class Workforce {
     const baseline=bases[0].evidence!;
     const windows=reviewWindows(baseline,applied.recorded_at,review.due);
     if (!windows) return;
+    const collected=await this.collectPeriod(grant,baseline,windows,current);
+    if(!collected)return;
+    collected.value.evidence!.basis=[{id:decision.id,revision:decision.revision}];
+    return {value:collected.value,version:grant.authorization_version};
+  }
+
+  private async collectPeriod(grant:GrantedEmployee,baseline:KnowledgeEvidence,windows:SourceWindow[],current:()=>Promise<Employee>) {
+    if(!this.liveToast)return;
     await current();
-    const clock=locationClock(await (await this.liveToast(owner.businessId)).locations(),windows[0].restaurantId);
+    const clock=locationClock(await (await this.liveToast(grant.business_id)).locations(),windows[0].restaurantId);
     if (!clock || clock.zone!==baseline.measurement!.timezone || clock.hour!==baseline.measurement!.closeoutHour) return;
     const capture = new ObservedResults(()=>undefined);
     for (const window of windows) await this.readWindow(grant,window,current,capture);
@@ -3313,10 +3560,53 @@ export class Workforce {
     if (verified.length!==windows.length || verified.some((w,i)=>w.account!==windows[i].account ||
         w.restaurantId!==windows[i].restaurantId || !w.complete || w.query.businessDate!==windows[i].query.businessDate)) return;
     const value=projectedValue({...sets[0],windows:verified},baseline.projection!,clock,
-      (await this.store.cafeProfile(owner.businessId))?.currency);
+      (await this.store.cafeProfile(grant.business_id))?.currency);
     if (!value?.evidence || value.evidence.measurement?.coverage!=="complete") return;
-    value.evidence.basis=[{id:decision.id,revision:decision.revision}];
-    return {value,version:grant.authorization_version};
+    return {value,set:{...sets[0],windows:verified}};
+  }
+
+  // Explicit fill from a saved measure. Opening Work or checking a calculation
+  // never dispatches a source read. Concurrent owners reuse the first result.
+  async comparePeriod(owner:Owner,ref:KnowledgeVersion){
+    if(!this.liveToast)throw conflict();
+    const result=await this.store.lock(ref.id,async c=>{
+      const snapshot=await this.withOwnerAuthority(c,owner,async()=>{
+        const data=await this.store.cafeKnowledge(owner.businessId,{brief:true,asOf:new Date().toISOString()},c);
+        const rows=Array.isArray(data)?data:data.knowledge;
+        const row=rows.find(r=>r.id===ref.id && r.revision===ref.revision);
+        if(!row || row.contributor_kind!=="employee" || row.author!=="employee")throw conflict();
+        const entry=briefObservations(rows,new Intl.DateTimeFormat("sv-SE")).find(r=>r.id===ref.id);
+        if(entry?.previous)return {existing:entry.previous};
+        const windows=entry?.canCompare && priorPeriod(row);
+        if(!windows)throw conflict();
+        const grant=await this.store.grant(row.contributor_id,this.digest(this.token(row.contributor_id)),c);
+        if(!ready(grant) || grant.authorized_by!==owner.userId)throw conflict();
+        return {grant,windows,baseline:row.evidence!};
+      });
+      if(snapshot.existing)return snapshot.existing;
+      const {grant,baseline,windows}=snapshot;
+      const current=async()=>{
+        const active=await this.store.grant(grant.id,this.digest(this.token(grant.id)),c);
+        if(!ready(active) || active.authorization_version!==grant.authorization_version)throw conflict();
+        return active;
+      };
+      const comparison=await this.collectPeriod(grant,baseline,windows,current);
+      if(!comparison || comparison.value.evidence?.measurement?.unit!==baseline.measurement?.unit)
+        throw new AccessError(409,"The previous period could not be verified.");
+      return this.withOwnerAuthority(c,owner,async()=>{
+        const employee=await current();
+        const source=(await this.currentEvidence(employee,c,[ref.id])).get(ref.id);
+        if(!source || source.revision!==ref.revision || source.basis_changed)throw conflict();
+        const {value,set}=comparison;
+        const id=uuidv5(JSON.stringify(["observed",grant.business_id,observationIdentity(set,baseline.projection!)]),grant.id);
+        const saved=await this.store.rememberCafeKnowledge(owner.businessId,{kind:"employee",id:grant.id},id,value,c);
+        if(!saved)throw conflict();
+        await this.store.signalActivity(c,owner);
+        return {id,revision:saved.revision};
+      });
+    });
+    if(!result)throw conflict();
+    return result;
   }
 
   // Both the original chat option and the Work approval resolve the exact
@@ -3442,6 +3732,49 @@ export class Workforce {
         if (saved) await this.store.signalActivity(c,owner);
       });
     }
+  }
+
+  async saveReport(owner:Owner,input:ReportInput) {
+    return this.withOwnerRead(owner,async c=>{
+      const {basis,revision,assignment,...observation}=input;
+      const report:NonNullable<KnowledgeEvidence["report"]> & {kind:ReportInput["kind"]}=observation;
+      if(assignment){
+        if(report.kind!=="coverage")throw conflict();
+        const {member,request,reply}=assignment;
+        const matched=await this.store.staffAssignment(owner.businessId,member,request,c);
+        if(!matched || matched.reply!==(reply??null))throw new AccessError(409,"Refresh the staff request and check the latest reply.");
+        if(!reply && Number(report.values.accepted)>0)throw new AccessError(400,"The selected request is still waiting.");
+        report.assignment=createHmac("sha256",this.grantSecret).update(JSON.stringify([owner.businessId,basis,member,request,reply])).digest("hex");
+      }
+      const id=uuidv5("report:"+report.kind,basis.id);
+      await this.store.lockOutcome(owner.businessId,basis,c);
+      const rows=await this.store.cafeKnowledge(owner.businessId,{ids:[basis.id,id],asOf:new Date().toISOString()},c);
+      const snapshot=Array.isArray(rows)?rows:rows.knowledge;
+      const row=snapshot.find(r=>r.id===basis.id);
+      if(!row || row.revision!==basis.revision || row.role ||
+        (row.author==="owner" && row.author_id!==owner.userId))throw conflict();
+      const profile=await this.store.cafeProfile(owner.businessId,c);
+      const today=new Intl.DateTimeFormat("sv-SE",{timeZone:profile?.timezone??"UTC",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+      if(input.date>today)throw new AccessError(400,"Choose an observation date through today.");
+      let summary;
+      try {summary=calculateReport(row,input);} catch {summary=undefined;}
+      if(!summary)throw new AccessError(400,"Check the observation, quantities, units and source before saving.");
+      if(assignment)summary+=assignment.reply?" Linked staff reply verified. Hours are owner-reported.":" Linked staff request unanswered.";
+      const current=snapshot.find(r=>r.id===id);
+      if(current && (current.author_id!==owner.userId || current.author!=="owner" || !current.evidence?.report))throw conflict();
+      if(current && current.evidence?.basis[0]?.revision===basis.revision &&
+        isDeepStrictEqual(current.evidence?.report,report))return current;
+      if((current?.revision??0)!==revision)throw conflict();
+      const value:CafeKnowledgeInput={subject:row.subject,topic:followUps[report.kind].title,
+        lesson:"Owner reported · "+summary,source:report.source+" · "+report.date,
+        effectiveFrom:new Date().toISOString(),evidence:{basis:[basis],report}};
+      const actor={kind:"owner" as const,id:owner.userId};
+      const saved=current ? await this.store.reviseCafeKnowledge(owner.businessId,actor,id,revision,value,c)
+        : await this.store.rememberCafeKnowledge(owner.businessId,actor,id,value,c);
+      if(!saved)throw conflict();
+      await this.store.signalActivity(c,owner);
+      return saved;
+    });
   }
 
   async planAction(owner: Owner, ref: KnowledgeVersion, action: PlanAction, note?: string, goal?:ReviewGoal) {
@@ -4986,7 +5319,7 @@ export function configuredWorkforce() {
         },
       }), model, url.toString(), [{ type: "function", async: true, ...promptUserTool, parameters: { ...promptUserTool.parameters } }], stagingMcp, employeeInstructions,
         { containerSize, promptCacheTtl, spendLimitCents, sessionFunctions: metadata => [
-          ...(env.OPENAI_WEBHOOK_SECRET ? [...routineFunctions(metadata), ...emailFunctions(metadata)] : []),
+          ...(env.OPENAI_WEBHOOK_SECRET ? [...routineFunctions(metadata), ...emailFunctions(metadata),...(env.COMPOSIO_API_KEY ? publicationFunctions(metadata) : [])] : []),
           ...(desktopEnabled(metadata)
             ? [desktopHandoffTool] : []),
         ] }),

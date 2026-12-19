@@ -3404,3 +3404,52 @@ test("Work shows a saved plan suggestion privately and collects its review goal"
   await expect(page.getByText("Two receipt pages")).toBeVisible();
   await noHorizontalScroll(page);
 });
+
+test("an Instagram reply stays on the common card across reload and can be discarded",async({page},testInfo)=>{
+  await signIn(page);
+  await page.route("**/api/workforce/publication-preview",route=>route.fulfill({json:{
+    account:{id:"390",username:"fixture"},original:"Are you open?",binding:"verified-preview"}}));
+  if(!desktop(testInfo))await page.getByRole("button",{name:/Open menu/}).click();
+  await page.locator(".conv-item",{hasText:"Ready for Saturday's rush?"}).click();
+  await page.getByRole("textbox",{name:/Message Luna/}).fill("Draft an Instagram reply about hours.");
+  await page.locator(".aui-composer-root").getByRole("button",{name:/^Send(?: direction)?$/}).click();
+  const card=page.locator(".owner-request",{hasText:"wants to reply publicly"}).last();
+  await expect(card).toContainText("Are you open?",{timeout:20000});
+  await page.reload();
+  await expect(card).toContainText("@fixture",{timeout:20000});
+  await expect(card).toContainText("We are open today.");
+  await expect(card.getByRole("button",{name:"Reply now"})).toBeEnabled();
+  await noHorizontalScroll(page);
+  await capture(page,"instagram-reply",testInfo);
+  const response=page.waitForResponse(r=>r.url().endsWith("/approvals") && r.request().method()==="POST");
+  await card.getByRole("button",{name:"Discard"}).click();
+  expect((await response).ok()).toBe(true);
+  expect((await response).request().postDataJSON()).toMatchObject({decision:"deny",requestId:expect.stringMatching(/^publication:/)});
+});
+
+test("Work collects measured stock against the displayed revision",async({page},testInfo)=>{
+  await signIn(page);
+  const basis={id:"ae6770c0-6456-4c09-8364-ac851c393c97",revision:2};
+  let saved;
+  await page.route("**/cafe-knowledge?brief=1",route=>route.fulfill({json:{
+    timeZone:"UTC",entries:[],plans:[],observations:[{...basis,day:"2026-06-09",period:"June 8",label:"Cold brew",amount:21,
+      unit:"units",status:"Closed",detail:"Completed checks",followUps:["inventory"]}],reports:saved?[saved]:[]}}));
+  await page.route("**/cafe-knowledge/report",route=>{
+    saved={...route.request().postDataJSON(),revision:1,summary:"Modeled use 42–63 oz"};
+    return route.fulfill({json:saved});
+  });
+  await page.goto(url()+"/#work");
+  await page.getByText("Cold brew",{exact:false}).first().click();
+  await page.getByText("Stock and recipe",{exact:true}).click();
+  const form=page.locator(".work-report form");
+  await form.getByLabel("Observed on").fill("2026-06-09");
+  await form.getByLabel("Source").selectOption("Physical count");
+  await form.getByLabel("Stock unit").fill("oz");
+  await form.getByLabel("Minimum use").fill("2");
+  await form.getByLabel("Maximum use").fill("3");
+  await noHorizontalScroll(page);
+  await capture(page,"inventory-observation",testInfo);
+  await form.getByRole("button",{name:"Share observation"}).click();
+  await expect(page.getByText("Stock and recipe · Revision 1")).toBeVisible();
+  expect(saved).toMatchObject({basis,kind:"inventory",values:{unit:"oz",low:2,high:3}});
+});
