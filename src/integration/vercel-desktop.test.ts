@@ -201,6 +201,12 @@ describe("Shared browser", () => {
     try {
       expect((await post(stream.ticket, [{ t: "text", text: "secret" }])).status).toBe(204);
       expect(f.page.keyboard.insertText).toHaveBeenCalledWith("secret");
+      // Text is never cut short: an oversized piece is refused, not truncated.
+      expect((await post(stream.ticket, [{ t: "text", text: "x".repeat(2001) }])).status).toBe(409);
+      expect(f.page.keyboard.insertText).not.toHaveBeenCalledWith(expect.stringMatching(/^x{2000}$/));
+      // Input that waits past its ticket's expiry is refused when it runs.
+      await expect(f.control.input(lease, [{ t: "text", text: "late" }], Date.now() - 1)).rejects.toThrow("stale");
+      expect(f.page.keyboard.insertText).not.toHaveBeenCalledWith("late");
       expect((await post(watching.stream.ticket, [{ t: "text", text: "x" }])).status).toBe(405);
       expect((await post(desktopTicket("other-token", lease), [{ t: "text", text: "x" }])).status).toBe(403);
       expect((await post(desktopTicket(token, lease, Date.now() - 200_000), [{ t: "text", text: "x" }])).status).toBe(403);

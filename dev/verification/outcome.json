@@ -20,7 +20,7 @@
       "positive": "src/presentation/managed-conversation-adapter.test.ts::connects native tool activity received on the stream to Assistant UI parts"
     },
     "routines": {
-      "unaffected": "Standing work sessions and routines are not touched; scheduled runs still cannot open the browser."
+      "unaffected": "Standing work sessions and routines are not changed and scheduled runs still cannot open the browser; the one-thread-per-day test now expects the date in the fixture café's own time zone, as the code already uses."
     },
     "verification": {
       "expected": "Witness the route regression through application tests and preserve the evidence gate for unrelated changes.",

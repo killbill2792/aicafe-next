@@ -24768,7 +24768,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "1f88bbe83c838a34bbd8a834489839e2711cc2378592c223f42826a0caede35d",
-          "after": "56285578f699d8eadda267a1d35b6e2e0a1b3f5cf75a9d60ba77cae1d828b95d",
+          "after": "8d66ffe22c32aa5f30a589f6e617e4ee0b2ab89b417ea31fd52c3f02b451d2bb",
           "locations": [
             "dev/verification/outcome.json"
           ],
@@ -24777,7 +24777,7 @@
         {
           "id": "artifact:dev/verification/shared-browser.cjs",
           "before": "614025734248a27e4c26fc593ddeb1b57887871b6df7df96b1ede4a1c0ce451c",
-          "after": "bd19d822fde58b93d33943b8bedd584ff7bf21248c6c559a70246aec80b41162",
+          "after": "b753bd4b7cb8afc80782d5c5f4cc35dc9525674b5a270c8eccc94a110f729937",
           "locations": [
             "dev/verification/shared-browser.cjs"
           ],
@@ -24789,6 +24789,15 @@
           "after": "d008b75dd9bfe16f9963af41a4b77ed9c514dbab2c624ac58a68d896d6fa26e5",
           "locations": [
             "docs/native-vercel-desktop-pilot.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "d79a4e667eeb1f15d652fb09850c6fa4824f2cb03475b1d1af2850d5dc61b088",
+          "after": "87423c1ac926c24b60993735be6ac11661a085a40c77fe2d380ebede8d220c51",
+          "locations": [
+            "src/business/business-records.test.ts"
           ],
           "nonMaterialEligible": true
         },
@@ -24813,7 +24822,7 @@
         {
           "id": "artifact:src/integration/desktop/browser.mjs",
           "before": "56b50d0210c5ffb9512ce3f691b30ea9c399a44590daf7adb2b825469508fddc",
-          "after": "ccaefce0b23bb3d96ae6ec788662dfe90e314ffe39f9b89e976bac97775bb532",
+          "after": "72f97fb57f7b78da88bf6c8a11755cfaa3664113d6fd10127eca90d2bdae0092",
           "locations": [
             "src/integration/desktop/browser.mjs"
           ],
@@ -24822,7 +24831,7 @@
         {
           "id": "artifact:src/integration/vercel-desktop.test.ts",
           "before": "a3c5afdfc5052c65220163ccc44401525c322dee41cd6d361a30b8239c71fb26",
-          "after": "bbb2ddf7abc1354a606b874911cad3b9325ae50703fe1197ed4509df301fcaf5",
+          "after": "80d629aaca05575b49af9d14846f8ba8816e246a5155ef6366177343bd903f7a",
           "locations": [
             "src/integration/vercel-desktop.test.ts"
           ],
@@ -24840,7 +24849,7 @@
         {
           "id": "artifact:src/presentation/design/system.css",
           "before": "c3984c565cbbbaf6cdebe5dd2c790c2e7009baeaf26ec848105ab115d4a9848d",
-          "after": "4bc9c7b1912d4a9cb2977fc391c3e9bbbaec634f52c3ad5d47f9ac4a28af275e",
+          "after": "5bcbfed9c485d3c9511c7779d318ab605b7dd459ae0ae63ebbe4c81fecd896a3",
           "locations": [
             "src/presentation/design/system.css"
           ],
@@ -24849,7 +24858,7 @@
         {
           "id": "artifact:src/presentation/live-browser.tsx",
           "before": "833d60ea3008d6a4ff746fbb23ab00497b5d05639962f4e9cf5818723ead5b0a",
-          "after": "b09d942b1cd5abb26362fa2ced70d0ae0b2acd0a4f1d7ae99594c3fd669cd28a",
+          "after": "4eecf22cfaf1e35e6f6b8e420db560657a373dbbf280b14d70ebb823a608bee5",
           "locations": [
             "src/presentation/live-browser.tsx"
           ],
@@ -24876,7 +24885,7 @@
         {
           "id": "native-capability-candidate:src/integration/desktop/browser.mjs",
           "before": null,
-          "after": "6bea146e8b1f181a204e373ace487779dfe37e761e9266a40fc1069dabf2c915",
+          "after": "e83635cc4ad9a17d04c8e873d4aa1e1d54db830e73e33712359dda36314692c2",
           "locations": [
             "src/integration/desktop/browser.mjs"
           ],
@@ -24903,7 +24912,7 @@
         {
           "id": "transport:src/integration/desktop/browser.mjs",
           "before": "342e9fef9538bfd605b8922c172a17129c8d44de5d2067c7008f2d26550999a3",
-          "after": "c9939604f9ca3f71f9fe7c24329d9fc2f37903234a1c14537a620605d09bb7c2",
+          "after": "9b16473d9a08042d432f051ef6b780b408a8186f694aebd5518b68e5b6df72a1",
           "locations": [
             "src/integration/desktop/browser.mjs"
           ],
@@ -24912,7 +24921,7 @@
         {
           "id": "transport:src/presentation/live-browser.tsx",
           "before": null,
-          "after": "974ac7125adcc9e48d0f4617e1a028a8d1ef7f33b9d6039c4e4abe651fca2425",
+          "after": "1722a46c9c300355b5dcc098c1ce390d497aaaff66265b3d3c03937bb2b2495a",
           "locations": [
             "src/presentation/live-browser.tsx"
           ],
@@ -24921,7 +24930,7 @@
         {
           "id": "unclassified-artifact:src/presentation/design/system.css",
           "before": "048b9688cd0544d1aa826535c6146a1034b35ef1bd917ad85bd29acadf35adb4",
-          "after": "e07b4c96d6844d09bf8a7bf3c984bf28b8cdb62c0b41b67e232c343bb69cbb39",
+          "after": "9418e47b4eb943c829894e33a107624690be463e166fc1fb0552bed1e2929a7f",
           "locations": [
             "src/presentation/design/system.css"
           ],

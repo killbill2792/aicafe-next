@@ -753,6 +753,7 @@ fieldset.plain:disabled{opacity:.6}
 .browser-heading svg{flex-shrink:0}
 .browser-screen{display:block;width:100%;padding:0;border:0;user-select:none}
 .browser-screen img{display:block;width:100%;height:auto}
+.browser-screen.stale img{opacity:.55}
 .browser-screen.live{cursor:default;touch-action:none;outline:2px solid var(--accent,#2563eb);outline-offset:-2px}
 .browser-keys{position:absolute;width:1px;height:1px;opacity:0;padding:0;border:0;resize:none;overflow:hidden}
 .browser-heading span{flex:1;min-width:0}

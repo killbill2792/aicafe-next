@@ -147,26 +147,15 @@ async function run() {
     ui = await chromium.launch(launch);
     const page = await ui.newPage({ viewport: { width: 1280, height: 900 } });
     page.setDefaultTimeout(15000);
-    // The owner's browser reaches the VM directly. Locally, relay its two endpoints to
-    // the worker; the live stream is delivered in short slices and reconnects.
-    await page.route("https://sb-fixture.vercel.run/**", async route => {
-      const url = new URL(route.request().url());
-      const target = gatewayUrl + url.pathname + url.search;
-      const cors = { "access-control-allow-origin": "*" };
-      if (url.pathname === "/live") {
-        const abort = new AbortController();
-        const response = await fetch(target, { signal: abort.signal });
-        let body = "";
-        if (response.ok) {
-          const reader = response.body.getReader(), stop = Date.now() + 700;
-          try { while (Date.now() < stop) { const { value, done } = await Promise.race([reader.read(), new Promise(r => setTimeout(() => r({}), 300))]); if (done) break; if (value) body += Buffer.from(value).toString(); } }
-          finally { abort.abort(); }
-        }
-        return route.fulfill({ status: response.status, headers: { ...cors, "content-type": "text/event-stream" }, body });
-      }
-      const response = await fetch(target, { method: route.request().method(), body: route.request().postData() });
-      return route.fulfill({ status: response.status, headers: cors, body: await response.text() });
-    });
+    // The owner's browser reaches the VM directly. Locally the VM's HTTPS address
+    // points at the same worker on loopback, so the live stream flows continuously.
+    await page.addInitScript(base => {
+      const vm = "https://sb-fixture.vercel.run";
+      const Source = window.EventSource;
+      window.EventSource = class extends Source { constructor(url, init) { super(String(url).replace(vm, base), init); } };
+      const send = window.fetch;
+      window.fetch = (url, init) => send(typeof url === "string" ? url.replace(vm, base) : url, init);
+    }, gatewayUrl);
     await page.goto(app.url);
     await page.locator("#email").fill(ownerEmail);
     await page.locator("#password").fill(ownerPassword);
@@ -191,15 +180,30 @@ async function run() {
       return { x: (target.x + 20) * box.width / 1280, y: (target.y + 20) * box.height / 800 };
     };
     // The owner clicks and types on the live page directly, like any browser.
+    const freshScreen = page.locator(".browser-screen.live:not(.stale)");
+    await freshScreen.waitFor();
     await screen.click({ position: await at("input") });
     await page.keyboard.type("dummy-123");
     await shop().waitForFunction(() => document.querySelector("input")?.value === "dummy-123", null, { timeout: 5000 });
+    // A long paste arrives whole, in order.
+    await page.locator(".browser-keys").evaluate(field => {
+      const data = new DataTransfer(); data.setData("text", "p".repeat(2500));
+      field.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    });
+    await shop().waitForFunction(() => document.querySelector("input")?.value === "dummy-123" + "p".repeat(2500), null, { timeout: 5000 });
     await page.screenshot({ path: shots && shots + "/control.png" });
     for (const [name, args] of [["live_desktop_screenshot", { share: true }], ["live_desktop_click", { x: .2, y: .3 }]]) {
       const denied = await client.callTool({ name, arguments: args });
       assert(denied.isError);
       assert.match(denied.content[0].text, /private control/);
     }
+    // Clear the pasted text so the fixture accepts the sign-in.
+    await page.locator(".browser-keys").press("Control+a");
+    await page.locator(".browser-keys").press("Backspace");
+    await shop().waitForFunction(() => document.querySelector("input")?.value === "", null, { timeout: 5000 });
+    await page.keyboard.type("dummy-123");
+    await shop().waitForFunction(() => document.querySelector("input")?.value === "dummy-123", null, { timeout: 5000 });
+    await freshScreen.waitFor();
     await screen.click({ position: await at("button") });
     await shop().getByText("Welcome back").waitFor();
     await page.setViewportSize({ width: 390, height: 844 });

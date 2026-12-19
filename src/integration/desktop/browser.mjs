@@ -215,8 +215,8 @@ export function desktopController(browser, origins, signInUrls = []) {
   }
   // The owner's own mouse and keyboard during private control. Only the current
   // lease reaches the page; the employee's actions and screenshots stay refused.
-  async function input(viewerLease, events) {
-    if (stopped || !lease || viewerLease !== lease || privateContext !== context || !page) throw Error("stale");
+  async function input(viewerLease, events, expires = Infinity) {
+    if (stopped || !lease || viewerLease !== lease || privateContext !== context || !page || Date.now() > expires) throw Error("stale");
     const point = e => [Math.min(Math.max(e.x, 0), 1) * (viewport.width - 1), Math.min(Math.max(e.y, 0), 1) * (viewport.height - 1)];
     for (const e of events) {
       const button = ["left", "middle", "right"].includes(e.button) ? e.button : "left";
@@ -224,7 +224,7 @@ export function desktopController(browser, origins, signInUrls = []) {
       else if (e.t === "down") { await page.mouse.move(...point(e)); await page.mouse.down({ button }); }
       else if (e.t === "up") { await page.mouse.move(...point(e)); await page.mouse.up({ button }); }
       else if (e.t === "wheel") await page.mouse.wheel(Number(e.dx) || 0, Number(e.dy) || 0);
-      else if (e.t === "text" && typeof e.text === "string") await page.keyboard.insertText(e.text.slice(0, 2000));
+      else if (e.t === "text" && typeof e.text === "string" && e.text.length <= 2000) await page.keyboard.insertText(e.text);
       else if (e.t === "key" && typeof e.key === "string" && e.key.length <= 40) await page.keyboard.press(e.key);
       else throw Error("denied");
     }
@@ -236,7 +236,7 @@ export function desktopController(browser, origins, signInUrls = []) {
   }
   const control = (actor, action) => enqueue(() => perform(actor, action));
   control.watch = watch;
-  control.input = (viewerLease, events) => enqueue(() => input(viewerLease, events));
+  control.input = (viewerLease, events, expires) => enqueue(() => input(viewerLease, events, expires));
   return control;
 }
 
@@ -291,7 +291,8 @@ export function desktopServer(control, token) {
           for await (const chunk of req) { body += chunk; if (body.length > 65536) throw Error("denied"); }
           const events = JSON.parse(body);
           if (!Array.isArray(events) || events.length > 200) throw Error("denied");
-          await control.input(ticket.lease, events);
+          // The ticket's expiry also bounds input that arrives or waits in the queue past it.
+          await control.input(ticket.lease, events, ticket.expires);
           res.writeHead(204).end();
         } catch { res.writeHead(409).end(); }
         return;

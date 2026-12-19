@@ -50,6 +50,16 @@ function BrowserControl({ managed, employee, callId, reason, openingTurn }: {
   const [version, setVersion] = useState(0);
   const [watch, setWatch] = useState(false);
   const [large, setLarge] = useState(false);
+  // The live picture stopped: keep it dimmed and ignore input until a fresh frame arrives.
+  const [stale, setStale] = useState(false);
+  const staleRef = useRef(false);
+  staleRef.current = stale;
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    if (!stale) { setPaused(false); return; }
+    const timer = setTimeout(() => setPaused(true), 5000);
+    return () => clearTimeout(timer);
+  }, [stale]);
   const watchingTurn = !!openingTurn && openingTurn === managed.history.activeTurnId;
   const current = useRef(managed);
   current.current = managed;
@@ -79,10 +89,11 @@ function BrowserControl({ managed, employee, callId, reason, openingTurn }: {
         if (next.locked || next.expired) { setLease(undefined); setFrame(undefined); return; }
         if (!next.stream) return;
         source = new EventSource(next.stream.url + "/live?t=" + encodeURIComponent(next.stream.ticket));
-        source.onmessage = event => { try { setFrame(JSON.parse(event.data)); failures = 0; } catch { /* ignore a partial frame */ } };
+        source.onmessage = event => { try { setFrame(JSON.parse(event.data)); setStale(false); failures = 0; } catch { /* ignore a partial frame */ } };
         // The stream ends when its ticket does; repeated failures back off.
         source.onerror = () => {
           source?.close();
+          setStale(true);
           if (!controller.signal.aborted) timer = setTimeout(connect, Math.min(800 * 2 ** failures++, 10_000));
         };
       } catch {
@@ -95,24 +106,43 @@ function BrowserControl({ managed, employee, callId, reason, openingTurn }: {
     return () => { controller.abort(); source?.close(); clearTimeout(timer); };
   }, [active, busy, lease, callId, version]);
 
-  // One request at a time keeps the owner's input in order; pointer moves coalesce.
-  const send = useCallback((event: Input) => {
-    if (!stream) return;
-    const pending = queue.current;
-    if (event.t === "move" && pending.at(-1)?.t === "move") pending[pending.length - 1] = event; else pending.push(event);
-    if (sending.current) return;
+  const streamRef = useRef(stream);
+  streamRef.current = stream;
+  // While the picture is stale, typing waits and is delivered once it is fresh again.
+  const pump = useCallback(() => {
+    if (sending.current || staleRef.current || !queue.current.length) return;
     sending.current = true;
     void (async () => {
-      while (queue.current.length) {
-        const batch = queue.current.splice(0, queue.current.length);
-        const response = await fetch(stream.url + "/input?t=" + encodeURIComponent(stream.ticket), {
+      while (queue.current.length && !staleRef.current && streamRef.current) {
+        const target = streamRef.current;
+        // Each request stays well within the machine's size and count limits.
+        let size = 0, count = 0;
+        while (count < queue.current.length && count < 100 && (count === 0 || size + JSON.stringify(queue.current[count]).length <= 32_000))
+          size += JSON.stringify(queue.current[count++]).length;
+        const batch = queue.current.splice(0, count);
+        const response = await fetch(target.url + "/input?t=" + encodeURIComponent(target.ticket), {
           method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(batch),
         }).catch(() => undefined);
         if (!response?.ok) { queue.current = []; setError("Your input was not delivered. Check the screen."); setVersion(v => v + 1); break; }
       }
       sending.current = false;
     })();
-  }, [stream]);
+  }, []);
+  // One request at a time keeps the owner's input in order; pointer moves coalesce.
+  const send = useCallback((event: Input) => {
+    if (!streamRef.current) return;
+    // A click on a stale picture could land on something else, so it is ignored until a fresh
+    // frame arrives. A button release always goes through so no button stays held.
+    const pointer = event.t === "move" || event.t === "down" || event.t === "wheel";
+    if (pointer && staleRef.current) return;
+    const pending = queue.current;
+    if (event.t === "move" && pending.at(-1)?.t === "move") pending[pending.length - 1] = event;
+    // Long pastes go in pieces the browser machine accepts, in order.
+    else if (event.t === "text") for (let i = 0; i < event.text.length; i += 2000) pending.push({ t: "text", text: event.text.slice(i, i + 2000) });
+    else pending.push(event);
+    pump();
+  }, [pump]);
+  useEffect(() => { if (!stale) pump(); }, [stale, pump]);
 
   async function act(type: string, data?: Record<string, unknown>) {
     if (busy) return;
@@ -120,7 +150,7 @@ function BrowserControl({ managed, employee, callId, reason, openingTurn }: {
     setError("");
     try {
       const result = await current.current.desktop({ type, lease, ...data }, callId);
-      if (type === "take" || type === "reopen") { setFrame(undefined); setLease(result.lease); }
+      if (type === "take" || type === "reopen") { setFrame(undefined); setStale(false); setLease(result.lease); }
       if (result.released || result.stopped || result.declined) {
         setFrame(undefined);
         setLease(undefined);
@@ -169,7 +199,7 @@ function BrowserControl({ managed, employee, callId, reason, openingTurn }: {
     </div>
     {reason && !control && <p>{reason}</p>}
     {active && frame?.image && <ComputerUse url={site || "Blank page"} steps={[]} activeIndex={-1}>
-      <div ref={screen} className={"browser-screen" + (control ? " live" : "")} aria-label={control ? "Browser page, you're in control" : "Live browser screen"}
+      <div ref={screen} className={"browser-screen" + (control ? " live" : "") + (stale ? " stale" : "")} aria-label={control ? "Browser page, you're in control" : "Live browser screen"}
         onPointerDown={control ? event => { event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId);
           keys.current?.focus({ preventScroll: true }); send({ t: "down", ...at(event), button: buttonName(event.button) }); } : undefined}
         onPointerUp={control ? event => send({ t: "up", ...at(event), button: buttonName(event.button) }) : undefined}
@@ -188,6 +218,7 @@ function BrowserControl({ managed, employee, callId, reason, openingTurn }: {
       onPaste={event => { event.preventDefault(); const text = event.clipboardData.getData("text"); if (text) send({ t: "text", text }); }} />}
     {active && !frame && !error && !view?.expired && !view?.locked && <p role="status">Connecting to the browser…</p>}
     {error && <p role="alert">{error}</p>}
+    {active && frame && paused && !error && <p role="status">The live screen stopped updating. Clicks are paused and typing is held until it's back.</p>}
     {control && <p className="foot">Click and type on the page as you normally would. Check the site address before entering details. When you give control back, {employee} sees the page with your sign-in.</p>}
     {active && view?.expired && <p role="status">{restart ? "The browser was closed. Taking control starts a new one at " + restart.replace(/^https?:\/\//, "") + "."
       : "The browser was closed. Its sign-in and unsaved changes are gone."}</p>}
