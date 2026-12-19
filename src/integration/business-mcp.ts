@@ -222,7 +222,7 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
       catch (error) { return { isError: true, content: [{ type: "text" as const, text: desktopError(error) }] }; }
     };
     server.registerTool(desktopOpenTool, {
-      description: "Your computer: open any website in the shared browser in this conversation, or reconnect to it. Use it for interactive browsing: reading pages, searching, filling in forms and working in web apps that have no connector. The owner watches it live and can take control. Use request_desktop_handoff when the owner must sign in, enter private details or confirm a submission. Never submit, send, post, pay or delete without the owner's approval.",
+      description: "Your computer: open any website in the shared browser in this conversation, or reconnect to it. Use it for interactive browsing: reading pages, searching, filling in forms and working in web apps that have no connector. The owner watches it live and can take control. Anything that sends data, such as submitting a form, posting, buying or deleting, is not sent while you are in control: prepare it, then use request_desktop_handoff so the owner reviews and sends it in private control. Also use request_desktop_handoff when the owner must sign in or enter private details.",
       inputSchema: z.object({ url: z.url({ protocol: /^https?$/ }).optional() }),
     }, ({ url }) => act({ type: "open", url }));
     const inputDescriptions = {
@@ -242,9 +242,9 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
       inputSchema: z.object({ share: z.boolean().optional() }),
     }, async () => {
       try {
-        const { image, origin } = await desktop.agent({ type: "screenshot" });
+        const { image, origin, held, notice } = await desktop.agent({ type: "screenshot" });
         if (typeof image !== "string") throw Error();
-        return { content: [{ type: "text" as const, text: JSON.stringify({ origin }) },
+        return { content: [{ type: "text" as const, text: JSON.stringify({ origin, ...(held ? { held, notice } : {}) }) },
           { type: "image" as const, data: image, mimeType: "image/jpeg" }] };
       } catch (error) {
         return { isError: true, content: [{ type: "text" as const, text: desktopError(error) }] };

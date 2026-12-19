@@ -212,7 +212,7 @@ const messageRequest = (message: ColleagueMessage): WorkRequest => ({ businessId
 const hostedTaskArguments = z.object({ task: z.string().trim().min(1) }).strict();
 export const hostedTaskTool = {
   type: "function" as const, name: "run_hosted_task", defer_loading: true,
-  description: "Use the authorized hosted execution session for interactive website browsing, necessary code/file generation, or file work that requires a workspace. Reuses its browser and files. Ordinary questions, web search, native presentation and service-origin MCP do not need it. Website permissions and sign-in are handled by the owner through native approvals.",
+  description: "Use the authorized hosted workspace for necessary code, file generation or file work. It reuses its files between tasks. It has no browser: use open_live_desktop for websites. Ordinary questions, web search, native presentation and service-origin MCP do not need it.",
   parameters: z.toJSONSchema(hostedTaskArguments),
 };
 export const desktopHandoffName = desktopHandoffTool.name;
@@ -2644,7 +2644,8 @@ export class Workforce {
       // reconcile the native session even if the provider response is lost.
       const instructions = await this.sessionInstructions(employee);
       session = await this.agents.createSession({
-        agentId, tools: tools.concat(request.kind === "conversation" ? [previewWidgetTool, documentDraftTool] : []),
+        agentId, tools: tools.concat(request.kind === "conversation" ? [previewWidgetTool, documentDraftTool] : [])
+          .concat(assignment.hosted === false ? [hostedTaskTool] : []),
         businessVault, externalVaultIds, mcpScope: { ...this.presentationBinding(employee, request), ...(assignment.hosted === false && google?.tools.length ? { external: google } : {}) },
         instructions: [instructions, prepared.memory && request.kind === "conversation" && conversationRecall, context].filter(Boolean).join("\n\n"),
         metadata: { ...metadata, ...(request.kind === "work" ? { aicafe_work_revision: this.workRevision(instructions) } : {}), ...(assignment.title ? { title: assignment.title } : {}), ...(assignment.predecessor ? { aicafe_predecessor: assignment.predecessor } : {}), ...(assignment.hostedParent ? { aicafe_hosted_parent: assignment.hostedParent } : {}), ...(this.nativeLearning ? { aicafe_learning_scope: "employee" } : {}), ...(deferredInitial ? { aicafe_google_initial: "pending" } : {}) },
@@ -3444,6 +3445,12 @@ export class Workforce {
         const desktop = (await this.nativeAppTools(session, employee))?.desktop;
         if (!desktop) throw missing();
         result = await desktop.owner(parsed.data, id);
+        // An expired open-web browser restarts at the page the waiting request names.
+        if (result.expired && Array.isArray(result.sites) && !result.sites.length && pending?.type === "function_call") {
+          const start = z.object({ url: z.url({ protocol: /^https?$/ }) }).safeParse(typeof pending.arguments === "string"
+            ? (() => { try { return JSON.parse(pending.arguments); } catch { return {}; } })() : pending.arguments);
+          if (start.success) result = { ...result, sites: [start.data.url] };
+        }
       }
       if (pending?.type === "function_call" && (result.released || result.stopped || result.declined)) {
         await this.submitOwnerInput(owner, employee.id, id, async (current, revalidate) => {

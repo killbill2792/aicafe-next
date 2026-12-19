@@ -7,8 +7,8 @@ import { z } from "zod";
 export const desktopOpenTool = "open_live_desktop";
 export const desktopHandoffTool = {
   type: "function" as const, name: "request_desktop_handoff", defer_loading: true,
-  description: "Pause this turn for the owner to sign in privately or operate the open live desktop. Only the handback or cancellation reaches this conversation.",
-  parameters: z.toJSONSchema(z.object({ reason: z.string().min(1) }).strict()),
+  description: "Pause this turn for the owner to sign in privately, review and send what you prepared, or operate the open live desktop. Give the page's web address as url so the owner can start there if the browser has to be restarted. Only the handback or cancellation reaches this conversation.",
+  parameters: z.toJSONSchema(z.object({ reason: z.string().min(1), url: z.url({ protocol: /^https?$/ }).optional() }).strict()),
 };
 export type DesktopScope = {
   businessId: string; ownerId: string; employeeId: string; sessionId: string; authorizationVersion: string;
@@ -102,7 +102,8 @@ export function vercelDesktop(scope: DesktopScope, secret: string, sites: string
     if (reopen && existing?.status === "running") throw new DesktopFailure("Already running.");
     if (actor === "owner" && action.type === "view" && (!existing || existing.status === "stopped")) {
       await authorize();
-      return { expired: true, sites };
+      // The open web has no fixed site to restart at; the waiting request supplies its page.
+      return { expired: true, sites: open ? [] : sites };
     }
     const box = opening ? await provider.getOrCreate({
       name, image: "vercel-labs/screen-relay/sandbox-desktop@sha256:4607f6e871c45b1394d5c4d3d8944e541423ff5b8b8c6bad019fe6434fd77454",

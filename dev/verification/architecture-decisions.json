@@ -24504,7 +24504,7 @@
         {
           "name": "OpenAI hosted computer_use",
           "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/computer-use",
-          "result": "Checked Dec 19 2026. Secure sign-in and origin approvals, no documented live owner takeover. Removed from new sessions so one computer remains; hosted file and code environments are kept."
+          "result": "Checked Dec 19 2026. Secure sign-in and origin approvals, no documented live owner takeover. Removed from new sessions so one computer remains; hosted code and file work is kept through the existing delegate."
         },
         {
           "name": "Vercel Sandbox SDK 5.4.0 network policy",
@@ -24524,8 +24524,8 @@
         "business-mcp",
         "conversation-presentation"
       ],
-      "replacementImpact": "New sessions receive no computer_use tool and no run_hosted_task delegate; earlier sessions keep their saved tools until replaced, and legacy reconcile code stays for in-flight delegates. The on-demand owner-browser CI suite and the fixture hosted-task security check, which exercised only the removed delegate, are retired. With AICAFE_DESKTOP_ACCOUNT and AICAFE_DESKTOP_ORIGINS set to '*', any authorized owner conversation can open any http or https site with an allow-all sandbox policy; explicit origins keep the previous exact-origin mode. Standing work keeps one session per café day: same-day runs share it, and the first check on a later day closes it as 'Ongoing work · <date>' and hands routines to a fresh idle session. Same-day runs re-read that day's earlier context.",
-      "authorization": "Owner requested on Dec 19 2026: make the new desktop the only one, remove run_hosted_task, allow all websites for all cafés including the Vercel settings, and keep one chat per employee per day. No production rollout before a clean independent review.",
+      "replacementImpact": "New sessions receive no computer_use tool. Environment-free chats keep the deferred run_hosted_task delegate for code and file work only, in a hosted workspace without a browser; legacy reconcile code stays for in-flight delegates. With AICAFE_DESKTOP_ACCOUNT and AICAFE_DESKTOP_ORIGINS set to '*', any authorized owner conversation can read any http or https site with an allow-all sandbox policy, while the worker refuses every non-GET/HEAD/OPTIONS request and WebSocket until the owner holds private control, reports held sends to the employee, and blocks service workers. An expired open-web browser restarts at the url the waiting handoff names. Explicit origins keep the previous exact-origin mode. Standing work keeps one session per café day: same-day runs share it, and the first check on a later day closes it as 'Ongoing work · <date>' and hands routines to a fresh idle session. Same-day runs re-read that day's earlier context.",
+      "authorization": "Owner requested on Dec 19 2026: make the new desktop the only one, remove run_hosted_task as a computer, allow all websites for all cafés including the Vercel settings, and keep one chat per employee per day. No production rollout before a clean independent review.",
       "evidence": [
         {
           "path": "src/integration/vercel-desktop.test.ts",
@@ -24548,37 +24548,27 @@
         {
           "id": "architecture-proposal:docs/native-vercel-desktop-pilot.md",
           "before": "98deede96b4e6df8f9ebbc390e5831819a6d85a95bf1b2aaa4a050c9b94760f6",
-          "after": "74bf5bac33d43118794c5c70bdd7d0a4550759d17846784dbc08881d453667ac"
-        },
-        {
-          "id": "artifact:.github/workflows/development-verification.yml",
-          "before": "db58b43713693932ba0fb76656747f7afb36df95b5e6cf1e48ebfa10a041d7e6",
-          "after": "2339b135e58af404e1e51f496913c09e0d10130df2382a4ceb564a6df56feae5"
+          "after": "fb76fef33229bcd9eb607d988ab185a558c5b8fb524e940f01e187aa2429c73c"
         },
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
           "before": "93deebc54d24324dc7ee1213e4b8f5e96f2f033a3f7cf0279393ea266ce1426a",
-          "after": "1bb9486ad350d5070b063d05d9ab344f2b23a53d0ecd57d60d128e05c553e78e"
+          "after": "6e6fff4b0bcb64c2b8a05867d301f00dc93de37bd773b2a799613d1cc2ac3a6b"
         },
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "e886eb4a1d2e14601c72f023f3dc1c1d62be400d72f9f7d554d71987756466ff",
-          "after": "01ca90a45f71502905c1cc1d783f0f5933f53316254a996112cc34550bcc8ae0"
-        },
-        {
-          "id": "artifact:dev/verification/owner-app.setup.cjs",
-          "before": "2c6cad01b7dd5f4c5dfbca911eca333a39a73515c81d6b5b1f3c1a3e834b8f57",
-          "after": "e7455e7a103dc7ac778cf26f4a91f49512c965954c1d83fa0f4b09508e89b205"
+          "after": "1ed4266231a28d73d56bd9deee451db94019e6f2b74d252ea77495c6a02fd79b"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "75cb513095e1b55b75418e6d56092e0c10b2c52c7c99286a9c3e19cc6255a71f",
-          "after": "a3ea03150f69c51ceed40dcad4c139db0d3f1f58aa22cff08c2b1c64858a450a"
+          "after": "e535e1e38c545a19bd6c107a533cc5a69b21e3723a29d03177e23f30785a5e39"
         },
         {
           "id": "artifact:docs/native-vercel-desktop-pilot.md",
           "before": "98deede96b4e6df8f9ebbc390e5831819a6d85a95bf1b2aaa4a050c9b94760f6",
-          "after": "74bf5bac33d43118794c5c70bdd7d0a4550759d17846784dbc08881d453667ac"
+          "after": "fb76fef33229bcd9eb607d988ab185a558c5b8fb524e940f01e187aa2429c73c"
         },
         {
           "id": "artifact:lib/luna/workforce/native-skills.test.ts",
@@ -24603,7 +24593,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "1f8218d691455d46fdfbadce3df208458162c45da97eb6642de46e0d676d343a",
-          "after": "cf428001a5ff97312181dec141a9142fa2d71fa1582ff10854ade5d4d11197a5"
+          "after": "4b02e6ab5ba71559d4b43a8c044af0c2285f6f71b69ca5870af61499ab125d0e"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
@@ -24613,27 +24603,22 @@
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "dcf0a0bda971bb61fb66cb6d28e3ade67c2ce1e9867755a18cbfad2a5e2e1890",
-          "after": "ac326c9b4aaee6df3079147908d01cd4d377abbc6e1703a459a2a6d29cd09fa5"
+          "after": "f591c8075ff55a9ccaad5f504c1e4fc2101403a6d0f116569b9d0a380933c1be"
         },
         {
           "id": "artifact:src/integration/desktop/browser.mjs",
           "before": "d1ff3a0967087689826a738abe964a20b086149dbb0f0d6c6a47b01fad8fe713",
-          "after": "3a94e4c17f74c4604b42f2cdd3126070a3af753f1a5f83d3096b63d6cd17c93e"
+          "after": "e1e3f8e05bcb189b0ed4a06ff9e7879bfeb7599fe88047dcd26117f99edc3a4a"
         },
         {
           "id": "artifact:src/integration/vercel-desktop.test.ts",
           "before": "bf20a06f570179c340f81904e4478b579d8fdd17df0dcb314287d25ea47768b4",
-          "after": "5d724f66d8612cd3b7b2845010356bcdbc4e9b4c966bfaf70812dcb010e8f3d3"
+          "after": "7f2528615ec522ad5291004fc9122927daf9b563d17d09d318948787482e667f"
         },
         {
           "id": "artifact:src/integration/vercel-desktop.ts",
           "before": "0f89961a39a52d892890bf7fedfee3c887a906c0408cea2436c2c980e141bffe",
-          "after": "a83c1a7425717ae76c97af2d598c2e4496945f340454c13e4a864e9d78048e63"
-        },
-        {
-          "id": "native-capability-candidate:src/application/workforce.ts",
-          "before": "ca238d3d49c25f17940c36057cd7b1f37f94aaf4170007fc7a3ab4de4367214b",
-          "after": "3375b4c72a88d83877327bdc8f9b0b1b2641a6778167b9ce0aad21f070bdea8f"
+          "after": "c07d8616a949742e0a4db91f9e1521a4b5e7402cf781c529071288acc93ffd3e"
         },
         {
           "id": "public-interface:src/ai/managed-agents.ts",
@@ -24643,12 +24628,17 @@
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "676bd1f503d29507ef4ef47939258e049ac0fa293cfbe3773b8e59a2d2e09f71",
-          "after": "e1742ef0e25087c1f6737f545b31eb351d73e8eb66b92ca623f446c336fe6731"
+          "after": "bcdfed932e3c2e58a37887b1f7a478e37454b3bfd850ac02d22b09481cd5e584"
         },
         {
           "id": "public-interface:src/integration/vercel-desktop.ts",
           "before": "fb6afb19a03eebfbb571e489a2bcd62060ab50565c97b6dc9f38f306f130b38e",
-          "after": "2251118d5477387fc3f047ffd4d9778cf74cb5611b0f208437da959303a90585"
+          "after": "ffcc4e9c19d5ab85a0373d7d481c1553196095607c998a04e2e20c806bf5ae4b"
+        },
+        {
+          "id": "transport:src/application/workforce.ts",
+          "before": "588e957beb983820d7cc1201b149c2ac4a998e43178aaef08a0bafe02ecaab45",
+          "after": "8ba2c7c372a4447ee58853f6d49de9c02767148f5a0eb142eee67685b21e1df9"
         },
         {
           "id": "transport:src/integration/business-mcp.ts",
@@ -24656,9 +24646,14 @@
           "after": "d5d8feaabbc305522fed7bb3ddb5407b2146bb50b090c07ea32ece91b7c6f59f"
         },
         {
+          "id": "transport:src/integration/desktop/browser.mjs",
+          "before": "38c3e144f918b0aaa92dedcc39a498b9a157912239854706a0629c715902d963",
+          "after": "342e9fef9538bfd605b8922c172a17129c8d44de5d2067c7008f2d26550999a3"
+        },
+        {
           "id": "transport:src/integration/vercel-desktop.ts",
           "before": "fe481fba7eb79f6c464317c33433e2c3e26d736127df083e08ed34f3e8fe1dc3",
-          "after": "1cbbc7b3fbf2cf19bf8760cef91ad2c95374a8f95ad47fd37c957cbf53221941"
+          "after": "ec06f5095fa1e10dfbf93b45862b9259999f4d3f93a2b4e475d7b4e78eaebf0f"
         }
       ]
     }

@@ -4,8 +4,8 @@
   "prior": "08977a6686548108228397cf414fa21bd025f8db",
   "reason": "Employees saw two computers. They chose the shared browser, were refused outside a single practice origin, and did not fall back, while only the shared browser offers live owner take-control.",
   "failure": "Live Dec 19 tests: Olivia and Maya were refused on Google, Luna typed Luna Café on a form, and each routine run or colleague request left another finished Ongoing work thread in the sidebar.",
-  "preserve": "Preserve owner-only browser access, private take-control and handoff, exact-origin mode for explicit origins, hosted file and code sessions, routines moved with native automations, failed-session replacement and memory and history stores.",
-  "retirement": "New sessions no longer receive the provider computer_use tool or the run_hosted_task delegate, and finished runs are no longer renamed per job. Legacy reconcile code remains only for sessions created earlier.",
+  "preserve": "Preserve owner-only browser access, private take-control and handoff, owner-only sends enforced in the browser, exact-origin mode for explicit origins, hosted code and file work, routines moved with native automations, failed-session replacement and memory stores.",
+  "retirement": "New sessions no longer receive the provider computer_use tool, run_hosted_task is narrowed to code and file work without a browser, and finished runs are no longer renamed per job. Legacy reconcile code remains for sessions created earlier.",
   "measure": "In production after the Vercel settings change: an employee opens a real website in an owner chat, the owner watches and takes control, and each employee shows one Ongoing work thread for the day with earlier days dated.",
   "acceptance": "production",
   "journeys": {
@@ -18,8 +18,8 @@
       ]
     },
     "conversation": {
-      "expected": "With * configured, any café's owner conversation can open any http or https site in the live browser, and owner take-control still blocks the employee.",
-      "negative": "src/integration/vercel-desktop.test.ts::Open web browser enables every café's owner conversations and any web address when configured with *",
+      "expected": "With * configured, any café's owner conversation can read any http or https site in the live browser; sends are refused while the employee is in control and pass only in owner private control.",
+      "negative": "src/integration/vercel-desktop.test.ts::Open web browser starts the VM with an open network, reads any page, holds every send for the owner and keeps owner control",
       "positive": "src/integration/vercel-desktop.test.ts::Shared browser isolates every tenant, owner, employee, receipt, grant version and site list"
     },
     "routines": {

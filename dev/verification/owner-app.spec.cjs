@@ -2443,6 +2443,75 @@ test("native Interactables document: create, owner edit, employee update, reload
   await capture(page,"interactable-restored",testInfo);
 });
 
+test("native on-demand hosted handoff keeps ordinary chat environment-free and reuses the authorized browser",async({page,request},testInfo)=>{
+  test.skip(process.env.AICAFE_NATIVE_ON_DEMAND_HOSTED!=="1","Staged native webhook acceptance");
+  test.setTimeout(150000);
+  const proof=async()=>{const response=await request.get(process.env.OWNER_APP_AGENTS.replace(/\/v1$/,"")+"/fixture/hosted-task-proof");expect(response.ok()).toBe(true);return response.json();};
+  const before=await proof();
+  await signIn(page);
+  const input=page.locator(".aui-composer-root textarea");
+  const send=async text=>{await input.fill(text);const button=page.locator(".aui-composer-root").getByRole("button",{name:"Send",exact:true});await expect(button).toBeEnabled();await button.click();};
+  await send("Fixture ordinary on-demand conversation "+testInfo.project.name);
+  await expect(page.getByText("I'll post what I find here, even if you close the app.",{exact:true})).toBeVisible({timeout:30000});
+  const newRoots=(await proof()).roots.filter(r=>!before.roots.some(old=>old.id===r.id));
+  expect(newRoots).toHaveLength(1);expect(newRoots[0].hosted).toBe(false);
+  const root=newRoots[0].id;
+  expect((await proof()).children).toHaveLength(before.children.length);
+  await expect(page.getByRole("button",{name:"Open computer",exact:true})).toHaveCount(0);
+  const rootUrl=page.url();
+  const fixtureBase=process.env.OWNER_APP_AGENTS.replace(/\/v1$/, "");
+  const armed=await request.post(fixtureBase+"/fixture/require-owner-disconnect",{data:{root}});
+  expect(armed.status()).toBe(204);
+  const handoffResponse=page.waitForResponse(response=>
+    response.request().method()==="POST"&&new URL(response.url()).pathname==="/api/managed-conversations/"+root);
+  await send("Fixture on-demand browser first");
+  // Wait until the application has accepted the native input, then disconnect
+  // the owner page before the fixture releases the signed provider webhook.
+  expect((await handoffResponse).status()).toBe(202);
+  await page.goto("about:blank");
+  const disconnected=await request.post(fixtureBase+"/fixture/owner-disconnected",{data:{root}});
+  expect(disconnected.status()).toBe(204);
+  await expect.poll(async()=> (await proof()).children.filter(c=>c.parent===root).length,{timeout:30000}).toBe(1);
+  expect((await proof()).ownerDisconnected).toContain(root);
+  await page.goto(rootUrl);
+  const pane=page.getByRole("complementary",{name:"Computer",exact:true});
+  const thread=page.locator(".aui-thread-root");
+  await expect(thread.getByText("https://reports.example.test")).toBeVisible({timeout:45000});
+  await expect(pane).toHaveCount(0);
+  const websiteAccess=thread.getByRole("group",{name:"Website access",exact:true});
+  await expect(websiteAccess).toHaveCount(1);
+  await expect(websiteAccess.getByRole("button",{name:"Don’t allow",exact:true})).toBeVisible();
+  await capture(page,"on-demand-native-origin-in-chat",testInfo);
+  await websiteAccess.getByRole("button",{name:"Allow",exact:true}).click();
+  await expect.poll(async()=> (await proof()).resultKeys.length,{timeout:30000}).toBe(before.resultKeys.length+1);
+  const afterFirst=await proof(),child=afterFirst.children.find(c=>c.parent===root);
+  expect(child).toBeTruthy();
+  await expect(page.getByText("Public report verified.",{exact:true})).toBeVisible({timeout:30000});
+  await send("Fixture on-demand browser again");
+  await expect.poll(async()=> (await proof()).resultKeys.length,{timeout:30000}).toBe(before.resultKeys.length+2);
+  const afterSecond=await proof();
+  expect(afterSecond.children.filter(c=>c.parent===root)).toEqual([{...child,turns:child.turns+1}]);
+  expect(afterSecond.rootCalls-before.rootCalls).toBe(2);
+  expect(new Set(afterSecond.inputKeys.slice(before.inputKeys.length)).size).toBe(2);
+  expect(new Set(afterSecond.resultKeys.slice(before.resultKeys.length)).size).toBe(2);
+  expect(afterSecond.roots.find(r=>r.id===root).hosted).toBe(false);
+  if(await pane.isVisible())await pane.getByRole("button",{name:desktop(testInfo)?"Close":"Back",exact:true}).click();
+  await expect(page.getByText("Reused the same browser session.",{exact:true})).toBeVisible({timeout:30000});
+  const acknowledgement = "I'll post what I find here, even if you close the app.";
+  const replies = thread.locator("[data-slot=aui_assistant-message-root]", {hasText:acknowledgement});
+  const previousReplies = await replies.count();
+  await send("Fixture ordinary follow-up");
+  await expect(page.getByText("Fixture ordinary follow-up",{exact:true})).toBeVisible();
+  await expect.poll(async()=> (await proof()).rootCalls).toBe(afterSecond.rootCalls);
+  expect((await proof()).children.filter(c=>c.parent===root)).toHaveLength(1);
+  await expect(replies).toHaveCount(previousReplies+1,{timeout:30000});
+  await expect(thread.locator("[data-slot=aui_assistant-message-root]").last().getByText(acknowledgement,{exact:true})).toBeVisible({timeout:30000});
+  await expect(page.getByRole("button",{name:"Stop",exact:true})).toHaveCount(0,{timeout:30000});
+  await expect(page.locator(".aui-composer-root").getByRole("button",{name:"Send",exact:true})).toBeVisible({timeout:30000});
+  await capture(page,"on-demand-parent-completed",testInfo);
+});
+
+
 test("Instagram uses the existing shared connection row and native owner callback",async({page},testInfo)=>{
   await signIn(page);
   let linked=false,completed=0;
