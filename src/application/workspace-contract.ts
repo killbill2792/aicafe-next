@@ -4,7 +4,11 @@
  */
 import type { ConversationHistory, OwnerPrompt } from "./conversation-contract";
 
+export type PlanAction = "accept" | "decline" | "retry" | "observed" | "unimplemented";
 export type ReviewEntry = {
+  revision: number; actions: PlanAction[]; direction?: "at_least" | "at_most";
+  deliveries: {state: "sent" | "discarded" | "unknown"; id: string; receipt?: string}[];
+  implementation?: string;
   id:string; employeeId:string; day:string; proposal:string; due:string; target:string; metric:string;
   method:string; state:string; actual?:string; adoption:string; finding?:string; comparison?:string;
   source:string; limitations?:string; basis:{id:string;revision:number}[];
@@ -94,6 +98,7 @@ export type GoogleConnectionSummary = {
   services: Array<"gmail" | "drive" | "calendar" | "sheets" | "docs">;
   /** Google granted sending and AI Cafe keeps the grant, so the owner's Send on an email card sends from Gmail. */
   sends?: boolean;
+  sendBinding?: string;
   /** Native account grant confirmed; an active turn may need to finish before its tool list changes. */
   sessionsPending?: boolean;
 };
@@ -106,6 +111,7 @@ export const workspaceEndpoints = {
   google: "/api/workspace/google",
   instagram: "/api/workspace/instagram",
   employees: "/api/workforce",
+  plan: "/api/workforce/cafe-knowledge/decision",
   reviewBrief: "/api/workforce/cafe-knowledge?brief=1",
   evidence: (input:ReviewEntry["basis"][number]) => "/api/workforce/cafe-knowledge?id="+encodeURIComponent(input.id)+"&revision="+input.revision,
   templates: "/api/workforce/templates",

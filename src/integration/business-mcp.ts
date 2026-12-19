@@ -109,7 +109,7 @@ const contribution = cafeKnowledgeInput.extend({
     timezone: label.optional(), closeoutHour: z.number().int().min(0).max(23).optional(),
     pages: z.array(label).optional().describe("Source page receipts in continuation order"),
   }).optional(),
-  review: z.object({ ...metric, target: z.number(), employeeId: z.uuid().toLowerCase(),
+  review: z.object({ ...metric, direction: z.enum(["at_least","at_most"]).optional(), target: z.number(), employeeId: z.uuid().toLowerCase(),
     due: z.number().int().positive().describe("Unix seconds"), method: label }).optional(),
   outcome: z.object({ decision: versionRef, adoption: z.enum(["observed","unknown","unimplemented"]),
     comparison: label, result: z.enum(["met","missed","inconclusive","unimplemented","unknown"]) }).optional(),

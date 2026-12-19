@@ -1,7 +1,9 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { workspaceEndpoints, type ReviewEntry, type RoutineSummary, type RoutineDetailSummary } from "../application/workspace-contract";
+import { workspaceEndpoints, type PlanAction, type ReviewEntry, type RoutineSummary, type RoutineDetailSummary } from "../application/workspace-contract";
+import { ClipboardCheck } from "lucide-react";
+import { ApprovalCard } from "./assistant-ui/elements/approval-card";
 import { Icon, StatusIcon } from "./icons";
 import { describeSchedule, failed, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
 import { EmployeeMark, relativeTime, useNav } from "./ui";
@@ -65,19 +67,87 @@ function ReviewBasis({input}:{input:ReviewEntry["basis"][number]}) {
   </div>;
 }
 
+type Brief = {entries:ReviewEntry[]; plans:ReviewEntry[]; timeZone:string};
+
+function target(entry: ReviewEntry) {
+  return (entry.direction === "at_least" ? "At least " : entry.direction === "at_most" ? "At most " : "") + entry.target;
+}
+
+function PlanReview({entry, timeZone, refresh, pending = false}: {
+  entry:ReviewEntry; timeZone:string; refresh:()=>void; pending?:boolean;
+}) {
+  const {request, employees} = useWorkspace();
+  const {toast} = useNav();
+  const [note,setNote] = useState("");
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState<string>();
+  const employee = employees.find(e=>e.id===entry.employeeId);
+  const due = new Date(entry.due).toLocaleString(undefined,{timeZone,timeZoneName:"short"});
+  async function act(action: PlanAction) {
+    if (busy) return;
+    const reporting = action === "observed" || action === "unimplemented";
+    if (reporting && !note.trim()) return setError("Describe what happened before recording the result.");
+    setBusy(true);
+    setError(undefined);
+    try {
+      await request(workspaceEndpoints.plan,{method:"POST",json:{
+        id:entry.id, revision:entry.revision, action, ...(reporting ? {note:note.trim()} : {}),
+      }});
+      toast(action === "accept" ? "Plan approved" : action === "decline" ? "Plan declined"
+        : action === "retry" ? "Review scheduled" : "Update recorded");
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : "Couldn’t confirm this update.";
+      setError(message);
+      toast(message);
+    } finally {
+      refresh();
+      setBusy(false);
+    }
+  }
+  const canApprove = entry.actions.includes("accept");
+  return <div className="aui-kit plan-review">
+    {pending && <>
+      <ApprovalCard className="max-w-none" icon={<ClipboardCheck size={16}/>}
+        title={entry.proposal} subtitle={[employee?.name,entry.state].filter(Boolean).join(" · ")}
+        description={entry.method} details={[
+          {label:entry.metric,value:target(entry)}, {label:"Review",value:due},
+          {label:"Source",value:entry.source},
+          {label:"Approval",value:"Schedules the review. Sending or publishing needs separate permission."},
+        ]}
+        state={busy ? "running" : canApprove ? "request" : "denied"} statusLabel={busy ? "Saving decision…" : entry.state}
+        allowOnceLabel="Approve plan" denyLabel="Decline"
+        onAllowOnce={()=>act("accept")} onDeny={()=>act("decline")}/>
+      {entry.basis.map(input => <ReviewBasis key={input.id} input={input} />)}
+    </>}
+    {entry.actions.includes("retry") && <button className="btn" disabled={busy} onClick={()=>act("retry")}>Retry scheduling</button>}
+    {entry.actions.includes("observed") && <>
+      <label>What happened?
+        <textarea className="input" value={note} onChange={event=>setNote(event.target.value)} disabled={busy} required />
+      </label>
+      <ApprovalCard className="max-w-none" icon={<ClipboardCheck size={16}/>} state={busy ? "running" : "request"}
+        title="Was this plan put into practice?" subtitle="Your report will be part of the review."
+        allowOnceLabel="Applied" denyLabel="Not applied" onAllowOnce={()=>act("observed")} onDeny={()=>act("unimplemented")} />
+    </>}
+    {error && <p role="alert" className="owner-error">{error}</p>}
+  </div>;
+}
+
 export function Work() {
   const data = useWorkspace();
   const nav = useNav();
   const [filter, setFilter] = useState<string>("all");
-  const [brief,setBrief] = useState<{entries:ReviewEntry[];timeZone:string} | null | undefined>();
+  const [brief,setBrief] = useState<Brief | null | undefined>();
+  const [version,setVersion] = useState(0);
+  const refresh = () => setVersion(v=>v+1);
   const {request} = data;
   useEffect(() => {
     const controller = new AbortController();
-    request<{entries:ReviewEntry[];timeZone:string}>(workspaceEndpoints.reviewBrief,{signal:controller.signal})
+    request<Brief>(workspaceEndpoints.reviewBrief,{signal:controller.signal})
       .then(value => { if (!controller.signal.aborted) setBrief(value); })
       .catch(() => { if (!controller.signal.aborted) setBrief(null); });
     return () => controller.abort();
-  },[request]);
+  },[request,version,data.activity]);
+  const plans = brief?.plans?.filter(entry => filter === "all" || entry.employeeId === filter) ?? [];
   const reviews = brief?.entries.filter(entry => filter === "all" || entry.employeeId === filter) ?? [];
   const days = Map.groupBy(reviews,entry=>entry.day);
   const saved = data.recordedQuestions.filter(q => filter === "all" || filter === q.employeeId);
@@ -111,20 +181,28 @@ export function Work() {
           <span>{notices.join(" ")}</span>
           {!loading && <button onClick={() => void data.refresh()}>Retry</button>}</div>
       )}
-      {brief === null && <p role="status">Couldn’t load the latest reviews.</p>}
+      {brief === null && <p role="status">Couldn’t load the latest reviews. <button className="btn" onClick={refresh}>Retry</button></p>}
+      {brief && plans.length > 0 && <section aria-label="Proposed plans">
+        <h2 className="group-h">Proposed plans</h2>
+        {plans.map(entry=><PlanReview key={entry.id+entry.revision} entry={entry} timeZone={brief.timeZone} refresh={refresh} pending />)}
+      </section>}
       {brief && [...days].map(([day,entries]) => (
         <section key={day} aria-label={"Daily brief "+day} style={{overflowWrap:"anywhere",paddingInline:8}}>
           <h2 className="group-h">Daily brief · {day}</h2>
-          <ul className="row-list">{entries.map(entry => (
+          <ul className="row-list review-list">{entries.map(entry => (
             <li key={entry.id}>
               <details>
-                <summary style={{cursor:"pointer", padding:"14px 0"}}>
+                <summary>
                   <b>{entry.proposal}</b> · {entry.state}
-                  <span style={{display:"block",color:"var(--fg-2)",marginTop:4}}>{entry.metric} · Target {entry.target}{entry.actual && " · Reported "+entry.actual}</span>
+                  <span style={{display:"block",color:"var(--fg-2)",marginTop:4}}>{entry.metric} · {target(entry)}{entry.actual && " · Reported "+entry.actual}</span>
                 </summary>
-                <p>{entry.finding ?? entry.method}</p>
-                <p>Adoption {entry.adoption} · Review due {new Date(entry.due).toLocaleString(undefined,{timeZone:brief.timeZone,timeZoneName:"short"})}</p>
-                {entry.comparison && <p>{entry.comparison}</p>}
+                <p>{entry.finding ?? entry.comparison ?? entry.method}</p>
+                {entry.state !== "Declined" && <p>{entry.comparison ? "Scheduled for " : "Review due "}
+                  {new Date(entry.due).toLocaleString(undefined,{timeZone:brief.timeZone,timeZoneName:"short"})}</p>}
+                {entry.implementation && <p>Owner report · {entry.adoption === "observed" ? "Applied" : "Not applied"} · {entry.implementation}</p>}
+                {entry.deliveries.map(receipt=><p key={receipt.id}>Gmail · {receipt.state === "unknown" ? "Delivery unconfirmed" : receipt.state}{receipt.receipt && " · Receipt "+receipt.receipt}</p>)}
+                {entry.actions.length > 0 && <PlanReview entry={entry} timeZone={brief.timeZone} refresh={refresh}/>}
+                {entry.comparison && entry.finding && !entry.finding.includes(entry.comparison) && <p>{entry.comparison}</p>}
                 {entry.limitations && <p>{entry.limitations}</p>}
                 <p>Source · {entry.source}</p>
                 {entry.basis.map(input => <ReviewBasis key={input.id} input={input} />)}
@@ -146,7 +224,7 @@ export function Work() {
           })}</ul>
         </section>
       )}
-      {data.loaded && !rows.length && brief && !reviews.length && confirmed && <div className="empty"><b>Nothing to show yet</b>Work appears here as your team investigates, follows up and sets up routines.</div>}
+      {data.loaded && !rows.length && brief && !reviews.length && !plans.length && confirmed && <div className="empty"><b>Nothing to show yet</b>Work appears here as your team investigates, follows up and sets up routines.</div>}
       {groups.map(([g, label]) => {
         const list = rows.filter((r) => r.s === g);
         if (!list.length) return null;

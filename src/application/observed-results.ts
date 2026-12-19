@@ -105,8 +105,9 @@ export function observationSets(turn:Turn) {
     }
     if (!groups.size) return [];
     const selectionGroups = [...groups].map(([key,quantity],id)=>{
-      const {item,modifiers} = JSON.parse(key) as {item:{name:string};modifiers:{name:string}[]};
-      return {id,labels:[item.name,...modifiers.map(m=>m.name)],quantity,dimension:key};
+      type Selection = {name:string; id?:string};
+      const {item,modifiers} = JSON.parse(key) as {item:Selection;modifiers:Selection[]};
+      return {id,item,modifiers,labels:[item.name,...modifiers.map(m=>m.name)],quantity,dimension:key};
     });
     return [{receipts:pages.map(p=>p.receipt), orders:orders.size, selectionGroups}];
   });
@@ -140,7 +141,7 @@ export type ObservationSet = ReturnType<typeof observationSets>[number] & {windo
 export function observedContribution(
   set: ObservationSet, calculation: z.infer<typeof matchedObservations>["observedCalculations"][number],
   results: unknown[], employee: string, timezone?: string,
-): { contribution: Contribution; dimensions: string[]; calculation: NonNullable<KnowledgeEvidence["calculation"]> } | undefined {
+): { contribution: Contribution; dimensions: string[]; references: {system:string;scope:string;kind:string;id:string}[]; calculation: NonNullable<KnowledgeEvidence["calculation"]> } | undefined {
   // A calculation can report its components without ever stating the sum.
   // Verify every part independently and count each source group only once.
   const selected = new Set<number>();
@@ -178,8 +179,16 @@ export function observedContribution(
       period, variant, limitations, coverage:"partial", timezone, pages:set.receipts,
     },
   };
+  const references = new Map<string,{system:string;scope:string;kind:string;id:string}>();
+  for (const group of groups) {
+    for (const [index,selection] of [group.item,...group.modifiers].entries()) {
+      if (!selection.id) continue;
+      const kind = index ? "modifier" : "menuItem";
+      references.set(kind+selection.id,{system:"toast",scope:first.restaurantId,kind,id:selection.id});
+    }
+  }
   return {
-    contribution, dimensions: groups.map(g => g.dimension),
+    references:[...references.values()], contribution, dimensions: groups.map(g => g.dimension),
     calculation: { operation: "sum", inputs: groups.map(({labels,quantity}) => ({labels,quantity})) },
   };
 }

@@ -3,7 +3,7 @@
 import { TextMessagePartProvider, defineToolkit, unstable_interactableTool, useAuiState } from "@assistant-ui/react";
 import { Component, useEffect, useState, type ReactNode } from "react";
 import { Chart } from "diagrammatic/spec";
-import { CalendarClock, CheckIcon, ChevronDownIcon, Mail, MinusIcon, Monitor, XIcon } from "lucide-react";
+import { ShieldCheck, CalendarClock, CheckIcon, ChevronDownIcon, Mail, MinusIcon, Monitor, XIcon } from "lucide-react";
 import { CoworkerCard, CoworkerExchange, type CoworkerReceipt } from "./assistant-ui/elements/coworker-card";
 import { ApprovalCard } from "./assistant-ui/elements/approval-card";
 import { MarkdownText } from "./assistant-ui/elements/markdown-text";
@@ -21,7 +21,8 @@ import { checkedChart, chartTool, documentComponent, documentDraftTool } from ".
 import { promptContext, promptQuestions } from "../application/conversation-contract";
 import { Icon } from "./icons";
 import { useNav } from "./ui";
-import { describeSchedule, useAccount } from "./workspace-data";
+import { workspaceEndpoints, type GoogleConnectionSummary } from "../application/workspace-contract";
+import { describeSchedule, useAccount, useWorkspace } from "./workspace-data";
 import { DocumentWorkspace } from "./documents";
 import { useConversationEmployee } from "./conversation-runtime";
 
@@ -137,9 +138,9 @@ const inCard = "max-w-none gap-2 rounded-none border-0 bg-transparent p-0 dark:b
 function useOwnerResponse(respondToApproval: ToolPart["respondToApproval"]) {
   const [sending, setSending] = useState<boolean>();
   const [failed, setFailed] = useState<string>();
-  const respond = (approved: boolean) => {
+  const respond = (approved: boolean, reason?:string) => {
     setSending(approved); setFailed(undefined);
-    respondToApproval({ approved }).then(() => undefined, (reason: unknown) => {
+    respondToApproval({ approved, ...(reason ? {reason} : {}) }).then(() => undefined, (reason: unknown) => {
       setSending(undefined); setFailed(reason instanceof Error && reason.message ? reason.message : "That wasn't sent. Try again.");
     });
   };
@@ -161,6 +162,21 @@ export function OwnerApproval(props: ToolPart & { children?: ReactNode }) {
   const subject = label === toolLabel(undefined) ? toolLabel("approval") : label;
   const waiting = !!props.approval && props.approval.approved === undefined && props.approval.resolution === undefined;
   const settled = approvalSettled(props.approval, subject, props.approval?.approved ? "Approved" : undefined);
+  const {sending,respond,error} = useOwnerResponse(props.respondToApproval);
+  if (props.approval && !props.approval.questions?.length && !props.approval.options?.length &&
+      !props.approval.allowFreeform && !props.interrupt) {
+    return <OwnerCard ask="needs your approval" settled={settled}>
+      {props.children}
+      <div className="aui-kit">
+        <ApprovalCard className={inCard} icon={<ShieldCheck size={16}/>} title={subject} subtitle="One-time permission"
+          description={props.approval.prompt} allowOnceLabel="Allow" denyLabel="Deny"
+          state={settled ? props.approval.approved ? "done" : "denied" : sending === undefined ? "request" : "running"}
+          statusLabel={settled?.line ?? "Saving decision…"}
+          onAllowOnce={() => respond(true)} onDeny={() => respond(false)} />
+      </div>
+      {error}
+    </OwnerCard>;
+  }
   return <OwnerCard ask="needs your approval" settled={settled}>
     <p className="owner-title">{subject}</p>
     {props.children}
@@ -206,7 +222,7 @@ const RoutineRequest: import("@assistant-ui/react").ToolCallMessagePartComponent
   const input = (args ?? {}) as { schedule?: Record<string, unknown> } & Record<string, unknown>;
   const schedule = (input.schedule ?? input) as { name?: unknown; expression?: unknown; timezone?: unknown };
   const output = (typeof result === "string" ? (() => { try { return JSON.parse(result); } catch { return undefined; } })() : result) as
-    { status?: string; reason?: string } | null | undefined;
+    { status?: string; reason?: string; receipt?: string } | null | undefined;
   const { sending, respond, error } = useOwnerResponse(respondToApproval);
   const name = typeof schedule.name === "string" ? schedule.name : "Routine";
   const when = routineSchedule(typeof schedule.expression === "string" ? schedule.expression : undefined,
@@ -316,14 +332,27 @@ const CafeImageCard: import("@assistant-ui/react").ToolCallMessagePartComponent 
 };
 
 const EmailRequest: import("@assistant-ui/react").ToolCallMessagePartComponent = ({ args, result, approval, respondToApproval }) => {
-  const email = (args ?? {}) as { to?: string[]; cc?: string[]; subject?: string; body?: string };
+  const email = (args ?? {}) as { to?: string[]; cc?: string[]; subject?: string; body?: string; decision?: {revision:number} };
   const output = (typeof result === "string" ? (() => { try { return JSON.parse(result); } catch { return undefined; } })() : result) as
-    { status?: string; reason?: string } | null | undefined;
+    { status?: string; reason?: string; receipt?: string } | null | undefined;
   const { sending, respond, error } = useOwnerResponse(respondToApproval);
   const list = (value?: string[]) => (Array.isArray(value) ? value : []).join(", ");
   const subject = email.subject || "(no subject)";
   const details = [["To", list(email.to)], ["Cc", list(email.cc)]].filter(([, value]) => value).map(([label, value]) => ({ label: label!, value: value! }));
+  if (output?.status === "sent" && output.receipt) details.push({label:"ID",value:output.receipt});
   const waiting = !!approval && approval.approved === undefined && approval.resolution === undefined;
+  const {request} = useWorkspace();
+  const [sender,setSender] = useState<GoogleConnectionSummary | null>();
+  useEffect(()=>{
+    if (!waiting) return;
+    const controller = new AbortController();
+    request<GoogleConnectionSummary>(workspaceEndpoints.google,{signal:controller.signal})
+      .then(value=>{ if (!controller.signal.aborted) setSender(value); })
+      .catch(()=>{ if (!controller.signal.aborted) setSender(null); });
+    return ()=>controller.abort();
+  },[waiting,request,approval?.id]);
+  const from = waiting && sender?.sends ? sender.account : undefined;
+  const senderLine = waiting && sender === undefined ? "Checking sender…" : from ? "From "+from : "From your Gmail";
   const settled: Settled | undefined = waiting ? undefined
     : output?.status === "sent" ? { outcome: "done", line: `Email sent · ${subject} · ${list(email.to)}` }
     : output?.status === "discarded" || approval?.approved === false ? { outcome: "refused", line: "Email discarded · " + subject }
@@ -333,10 +362,10 @@ const EmailRequest: import("@assistant-ui/react").ToolCallMessagePartComponent =
   const state = waiting && sending === undefined ? "request" : !settled ? "running" : settled.outcome === "done" ? "done" : "denied";
   return <OwnerCard ask="wants to send an email" settled={settled}>
     <div className="aui-kit email-draft">
-      <ApprovalCard className={inCard} state={state} title={subject} subtitle="From your Gmail" details={details}
+      <ApprovalCard className={inCard} state={state} title={subject} subtitle={senderLine + (email.decision ? " · Plan revision "+email.decision.revision : "")} details={details}
         description={email.body} icon={<Mail size={16} />} allowOnceLabel="Send" denyLabel="Discard"
         statusLabel={settled ? settled.line.split(" · ")[0] : sending === false ? "Discarding" : "Sending"}
-        onAllowOnce={waiting ? () => respond(true) : undefined} onDeny={waiting ? () => respond(false) : undefined} />
+        onAllowOnce={waiting && sender !== undefined ? () => respond(true,sender?.sendBinding) : undefined} onDeny={waiting ? () => respond(false) : undefined} />
     </div>
     {error}
   </OwnerCard>;

@@ -72,7 +72,12 @@ export type KnowledgeEvidence = {
     assumptions?: string; limitations?: string; coverage: "complete" | "partial"; variant?: string;
     timezone?: string; closeoutHour?: number;
   };
-  review?: { employeeId: string; due: number; method: string; target: number; unit: string; metric: string };
+  review?: { direction?: "at_least" | "at_most"; employeeId: string; due: number; method: string; target: number; unit: string; metric: string };
+  /** Owner confirmation of implementation, independent of a plan or a provider send. */
+  implementation?: {decision: KnowledgeVersion; adoption: "observed" | "unimplemented"};
+  changedSource?: KnowledgeVersion;
+  invocation?: string;
+  delivery?: {decision: KnowledgeVersion; state: "sent" | "discarded" | "unknown"; request: string};
   choice?: { proposal: KnowledgeVersion; response: string; accepted: boolean; receipt: string };
   outcome?: { decision: KnowledgeVersion; adoption: "observed" | "unknown" | "unimplemented";
     comparison: string; result: "met" | "missed" | "inconclusive" | "unimplemented" | "unknown" };
@@ -1209,6 +1214,11 @@ export class WorkforceStore {
         select a.id, b.id as input, b.revision from active a
         cross join lateral jsonb_to_recordset(a.evidence->'basis') as b(id uuid,revision integer)
       ), changed(id) as (
+        select a.id from active flag join active a
+          on a.id=(flag.evidence->'changedSource'->>'id')::uuid
+          and a.revision=(flag.evidence->'changedSource'->>'revision')::integer
+        where not flag.retired and flag.evidence ? 'changedSource'
+        union
         select d.id from dependencies d where not exists (
           select from active a where a.id=d.input and a.revision=d.revision and not a.retired
           and a.status <> 'contradicted' and a.effective_from <= coalesce($2::timestamptz,transaction_timestamp()))
@@ -1245,7 +1255,7 @@ export class WorkforceStore {
         coalesce(bool_or(author='owner') filter (where not retired) over (partition by subject,topic),false) as owner_evidence
       from active join relevant using(subject,topic)
       where ($14::uuid[] is null or id=any($14))
-        and (not $15::boolean or evidence ?| array['choice','outcome'])
+        and (not $15::boolean or evidence ?| array['review','choice','outcome','implementation','delivery'])
       order by dated desc,relevance desc,retired,subject,topic,(author='owner') desc,id
       limit $5::bigint offset $6::bigint`,
       [businessId, query.asOf ?? null, query.subject ?? null, terms ?? null,

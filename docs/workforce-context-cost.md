@@ -109,13 +109,13 @@ No new scheduler, ingestion, inference or action authority.
 
 * Apply the additive 20261224000000_knowledge_evidence.sql migration before deploying the reader. It adds a nullable column on the existing RLS-protected revision. No backfill, job, new connector or operator credential. The fixture used a fresh PostgreSQL 17.12 cluster with the CI-pinned PGMQ SQL.
 * A dated fixed-page Toast response can carry a signed reference under the current grant. The existing knowledge contribution accepts a published measure and page references. Only the selected windows, counts and fingerprints survive the write. The application checks account, sequence and coverage. An employee's result remains proposed. Neither arithmetic nor consumption of every row follows from possession of a receipt. The employee may still calculate privately. No card, prose or private program is mined.
-* The isolated MCP regression calculates 889 + 2 + 1 from two synthetic pages. Finance recalls the result without a third read. Explicit recheck reads those pages, compares the fingerprints and writes nothing. A late void changes the total to 891. The prior version stays readable and the modeled estimate loses its current basis. The quantities are synthetic controls, not a replay of fourteen real trading days. Physical stock and waste remain unknown. Existing role, tenant, competing claim, withdrawal and current-grant controls still apply.
-* Only a bound option with its displayed proposal and review method can select a version. Free text, ambiguous choices and dismissals stay in native history. The owner's recorded choice and the assigned native routine use the existing revision and request identities. A retry can reconcile a missing acknowledgement. An expired proposal remains historical. Scheduled work does not grant an external action. Gmail Send still requires its own matching approval and provider receipt. A linked stale decision prevents dispatch. Delivery, adoption and impact are different observations.
+* The isolated MCP regression calculates 889 + 2 + 1 from two synthetic pages. Finance recalls the result without a third read. Explicit recheck compares fingerprints. A verified change on the same account flags the exact revision and dependent results until corrected. An unavailable source cannot produce a change flag. A late void changes the total to 891. The prior version stays readable and the modeled estimate loses its current basis. The quantities are synthetic controls, not a replay of fourteen real trading days. Physical stock and waste remain unknown. Existing role, tenant, competing claim, withdrawal and current-grant controls still apply.
+* The owner can choose a saved proposal in Work or use a bound chat option with the displayed proposal and review method. Free text, ambiguous choices and dismissals stay in native history. The owner's recorded choice and the assigned native routine use the existing revision and request identities. A retry can reconcile a missing acknowledgement. An expired proposal remains historical. Scheduled work does not grant an external action. Gmail Send still requires its own matching approval and provider receipt. A linked stale decision prevents dispatch. Delivery, adoption and impact are different observations.
 * The synthetic second choice leaves two proposals untouched, schedules once on retry and reports an inconclusive result when adoption is unknown. A second outcome for the decision is refused. Work derives a single dated group from the current records when opened. A separate local Chromium check used synthetic stored rows at 1440 and 390 pixels, opened the baseline and reloaded each view. This checks rendering independently of agent behavior.
 
 #### Open acceptance from #150
 
-No live provider action, production change, paid inference, unsolicited brief delivery or autonomous learning is certified here. The deterministic program supplied the write and links. A private-only calculation still has no receipt. Tool schema metadata adds some discoverable context. Existing unlinked routines cannot be deduplicated by meaning. A source recheck is explicit, with no continuous invalidation. A changed provider result needs a published correction. A scheduled check still needs native delivery and the assigned employee to publish the review. A daily group in Work is not proof of yesterday's complete financial narrative.
+No live provider action, production change, paid inference, unsolicited brief delivery or autonomous learning is certified here. The deterministic program supplied the write and links. A private-only calculation still has no receipt. Tool schema metadata adds some discoverable context. Existing unlinked routines cannot be deduplicated by meaning. A source recheck is explicit, with no continuous invalidation. A changed provider result needs a published correction. A scheduled check needs confirmed native delivery to the assigned work session and a settled idle event. The app can record the finding if the employee omits it. A daily group in Work is not proof of yesterday's complete financial narrative.
 
 The owner acceptance matrix remains open for the unhinted employee run, full closed-day and holiday reconciliation, physical inventory, engagement and review delivery, supplier commitments and receipts, events, customer authorization, staffed hours, changed provider grants, cross-device recovery, live scheduled delivery and attributable benefit. No extra browser, posting, customer or mailbox capability was enabled. Reconcile live behavior and costs under separate authorization. Keep the draft open for those results and independent review.
 
@@ -151,3 +151,38 @@ Verification of a recorded calculation and refresh of current source data are se
 * The app checked both turns against the same 14 signed source windows. It saved **one** proposed measurement of 892 from 889 + 2 + 1, retaining the partial-day qualification. A repeat delivery left one revision. No estimate of ingredient use or waste was saved as a measured fact.
 * Before Leo started, his working context contained Maya's exact revision 1, identified in these logs by the truncated digest `3923219c02ab`. His first request combined a search and a live recheck. Validation rejected the incompatible filters before any order access. His subsequent recorded calculation check targeted that same revision, returned verified, and his subject search returned it again. Leo looked up locations and displayed 892 with the breakdown. Direct order calls, source recheck pages and total order pages were all zero. His card contained no explicit employee name or revision citation. The evidence of reuse is the trace.
 * This establishes one unhinted handoff. A request for a live refresh can still read orders. Both disposable employee sessions were removed. No production state was changed.
+
+
+### Owner approval and scheduled review on PR 152
+
+The existing shared evidence store holds the proposal, exact baseline revisions,
+choice, owner report and finding. The published concept catalogue still supplies
+universal names. A real menu item or modifier ID is linked to its restaurant.
+A matching name alone never creates a recipe or supplier link. Personal notes and
+private session history stay private. No employee instruction changed.
+
+The application accepts a proposal only from its current version. An approval
+creates the existing one-time routine with a stable request ID. Work shows a
+retry when scheduling needs confirmation. Declining schedules nothing. Gmail
+requires its own Send on the exact draft and the current displayed Google grant.
+The shared decision carries delivery status. The provider ID remains in the
+owner's request receipt. Recipients and message text stay out of the shared record.
+
+On the native idle event, the app verifies the scheduled occurrence, request,
+session, employee and original review instructions. An existing outcome wins.
+Missing adoption stays unknown. An owner report can establish that the plan was
+never applied. A late report revises the application finding without adding a
+second brief entry. A reported numerical comparison requires an owner report,
+one matching baseline and one linked result, equivalent signed source windows,
+a known target direction and comparable closed business days. A partial source
+or missing comparison gives an inconclusive result. Signed pages establish
+provenance. Employee arithmetic and causal impact require separate verification.
+
+The local integration run used the built app, real PostgreSQL, browser and
+employee MCP endpoints with simulated provider sessions. A proposal submitted
+using Maya's fixture grant was accepted in Work. Two signed idle events yielded
+one result for the one scheduled review. Leo's separate grant found it. The
+simulated Gmail tests cover concurrent approval, changed evidence, reconnect and
+ambiguous delivery. These checks do not establish a new live employee run or
+a real send. Free-form suggestions with no saved proposal, automatic reconciliation
+of every connector and complete financial reporting remain outside this evidence.
