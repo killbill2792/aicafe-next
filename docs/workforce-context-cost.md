@@ -71,3 +71,206 @@ The archive provides stronger evidence than the legacy day-status table. For the
 **Billing.** [OpenAI Organization Costs](https://platform.openai.com/docs/api-reference/usage/costs) reports monetary amounts in aggregate buckets. The installed SDK's session spend_control.consumed is best effort, floored to whole USD cents when available. The retained audit contains token usage without attributable settled amounts. Different prompts, missing per-call lineage and unhealthy routine targets preclude attributing savings. Compare matched healthy workloads after release and reconcile the same project, attributable usage and billing windows before reporting a monetary difference.
 
 **Cross-check after #146.** The deployed external_commit_page function writes the observation members and advances the checkpoint in the same transaction. Grouping these members by the PostgreSQL [row version's inserting transaction](https://www.postgresql.org/docs/17/ddl-system-columns.html) showed two batches. The second shared the completed checkpoint write. Both contributed distinct orders and beverage quantities. All eligible checks were closed. One ungrouped paid open item had a beverage-like display name but no sales category or matching named catalog entry. The saved fact already distinguishes the grouped count and the inclusive possibility. Neither a display name nor a database transaction is a provider pagination receipt. The existing daily checkpoint needs no rewrite.
+
+## Connected evidence in employee sessions, 18 December 2026
+
+A correct recipe and a price can both be saved while the employee only sees the recipe. In the #150 reproduction a new employee asked about one Saturday tasting tray. The recipe cited the supplier record by its café ID. Twenty-five other Saturday entries matched the question. On 131a46c the price fell outside the 12,000-character working context. The same read after the change put the price beside the recipe. Both snapshots fit 17 records (11,567 and 11,590 characters in that run).
+
+### What an existing citation means
+
+* The reader matches a UUID in a source only against an accessible café record. A structured café endpoint must also name this café. Other structured references use the full system, scope, kind and ID. Only explicit concept IDs use the pinned reference vocabulary. The text index includes endpoint IDs and the published label. A search hit can be ambiguous. A restaurant name, date or bare vendor ID cannot establish a relationship.
+* New work interleaves each match with its closest available neighbor. Profile refresh without a question starts with the latest decision. The reader resolves direct references in both directions, includes competing claims, keeps complete records and preserves the existing context limit and source reservations. It rechecks the revision against the final authorized listing. No recursive expansion or old relationship carried into a replacement.
+* The existing café knowledge tool and owner GET accept relatedTo with one café knowledge ID, optional asOf and paging. Resolve the anchor against the authorized snapshot before paging. The existing effective date rules include announced future changes for planning unless asOf is specified. Check dates, status and competing evidence before acting. A citation establishes provenance only. Private notes and OpenAI session history remain personal.
+* This replaces up to twelve serial endpoint lookups with an in-memory index over the role-filtered listing already read for startup. A question uses one ranked query and one listing. Refresh uses one listing. Explicit relatedTo also needs one full authorized snapshot, even for a short page. There is no persistent graph, backfill, new model call, chat reopen work, archive read or change to standing employee prompts. Large-catalog latency and monetary savings have not been established.
+
+### Boundaries checked
+
+[Palantir link types](https://www.palantir.com/docs/foundry/object-link-types/create-link-type) use keys to join objects. [Action types](https://www.palantir.com/docs/foundry/action-types/overview) apply controlled changes. Here the existing scoped identities, grants and versioned writes provide those boundaries. [OpenAI memory and history](https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history) and [MCP](https://developers.openai.com/api/docs/guides/agents-api/tools/mcp) provide native personal context and tool access. Neither specifies which café revisions and roles may join. The installed openai 7.77.0 and MCP server 2.5.0 provide this transport. The available MCP 2.6.0 release does not supply tenant data or business semantics. PostgreSQL 17 [text search](https://www.postgresql.org/docs/17/textsearch-controls.html) continues to rank the document we provide.
+
+The disposable learning test covers owner HTTP, employee MCP, PostgreSQL and native session construction with recorded transport. Four separate live OpenAI sessions used the saved model and instructions of Maya and Leo, one per employee per condition, with a projection of the synthetic evidence and a $0.50 cap each. No production tools, memory, history or business writes. Neither baseline produced $4.35. Both changed runs showed $17.40 / 12 = $1.45 and three cups cost $4.35. All four sessions were deleted. This is a small controlled test of evidence use. It does not measure autonomous discovery in an operating café, actual provider spend or repeated performance.
+
+Calculations never saved, unclassified text and later refunds still require source evidence. A missing link is unknown. An employee must verify current figures through the authorized source. This change does not infer sales, automatically record an action result, or turn proposed decisions into verified outcomes.
+
+### Connected evidence, 2026-12-19
+
+[Handoff](https://github.com/killbill2792/aicafe-next/pull/150#issuecomment-7832429301).
+Checked openai-node 7.77.0 (installed) and 7.79.0 (npm latest)
+[Agents sessions](https://github.com/openai/openai-node/tree/v7.79.0/src/resources/beta/agents/sessions).
+Programmatic tool calling is configurable. Neither session item contract delivers the private
+program or a verified aggregate. The Responses item type belongs to another API.
+Keep native execution and use the existing knowledge write for published results.
+The failing three-thousand-record regression on dd99638 returned 2,999 neighbors
+for one invoice. PostgreSQL 17 revision keys and the current scoped snapshot
+already supply ordering and isolation. Retire unqualified shared-key expansion.
+Use the existing native automation request receipt for a dated decision review.
+No new scheduler, ingestion, inference or action authority.
+
+#### What this build can establish
+
+* Apply the additive 20261224000000_knowledge_evidence.sql migration before deploying the reader. It adds a nullable column on the existing RLS-protected revision. No backfill, job, new connector or operator credential. The fixture used a fresh PostgreSQL 17.12 cluster with the CI-pinned PGMQ SQL.
+* A dated fixed-page Toast response can carry a signed reference under the current grant. The existing knowledge contribution accepts a published measure and page references. Only the selected windows, counts and fingerprints survive the write. The application checks account, sequence and coverage. An employee's result remains proposed. Neither arithmetic nor consumption of every row follows from possession of a receipt. The employee may still calculate privately. No card, prose or private program is mined.
+* The isolated MCP regression calculates 889 + 2 + 1 from two synthetic pages. Finance recalls the result without a third read. Explicit recheck compares fingerprints. A verified change on the same account flags the exact revision and dependent results until corrected. An unavailable source cannot produce a change flag. A late void changes the total to 891. The prior version stays readable and the modeled estimate loses its current basis. The quantities are synthetic controls, not a replay of fourteen real trading days. Physical stock and waste remain unknown. Existing role, tenant, competing claim, withdrawal and current-grant controls still apply.
+* The owner can choose a saved proposal in Work or use a bound chat option with the displayed proposal and review method. Free text, ambiguous choices and dismissals stay in native history. The owner's recorded choice and the assigned native routine use the existing revision and request identities. A retry can reconcile a missing acknowledgement. An expired proposal remains historical. Scheduled work does not grant an external action. Gmail Send still requires its own matching approval and provider receipt. A linked stale decision prevents dispatch. Delivery, adoption and impact are different observations.
+* The synthetic second choice leaves two proposals untouched, schedules once on retry and reports an inconclusive result when adoption is unknown. A second outcome for the decision is refused. Work derives a single dated group from the current records when opened. A separate local Chromium check used synthetic stored rows at 1440 and 390 pixels, opened the baseline and reloaded each view. This checks rendering independently of agent behavior.
+
+#### Open acceptance from #150
+
+No live provider action, production change, paid inference, unsolicited brief delivery or autonomous learning is certified here. The deterministic program supplied the write and links. A private-only calculation still has no receipt. Tool schema metadata adds some discoverable context. Existing unlinked routines cannot be deduplicated by meaning. A source recheck is explicit, with no continuous invalidation. A changed provider result needs a published correction. A scheduled check needs confirmed native delivery to the assigned work session and a settled idle event. The app can record the finding if the employee omits it. A daily group in Work is not proof of yesterday's complete financial narrative.
+
+The owner acceptance matrix remains open for the unhinted employee run, full closed-day and holiday reconciliation, physical inventory, engagement and review delivery, supplier commitments and receipts, events, customer authorization, staffed hours, changed provider grants, cross-device recovery, live scheduled delivery and attributable benefit. No extra browser, posting, customer or mailbox capability was enabled. Reconcile live behavior and costs under separate authorization. Keep the draft open for those results and independent review.
+
+The disposable Google journey also joins an owner-supplied quote, the employee contribution, an exact selected option, one native automation and two concurrent presses of the same Send. The fake Gmail provider sees one request. Its result carries the message ID and accepted decision revision. A corrected quote prevents a new send. Advancing the review clock admits an inconclusive result and preserves the original input. This checks the delivery boundary with a synthetic grant and a recorded provider. It establishes no real supplier response or financial savings.
+
+### D1 · Application persistence on completion (2026-12-19)
+
+On #152 two isolated handoffs failed when the first employee omitted the result from shared knowledge. [The 86246f5 replay](https://vercel.com/stylits-projects/aicafe-next/6FDMZpf5CzKDfb3sv1GuzNT3z4k5) tested an optional measurement field on the card. Maya rendered three cards and supplied no measurement. Leo pulled 57 pages directly and 31 through rechecks. This revision removes the optional field. Generative Frame continues to own rendering and replay, including old cards. Employee instructions and tools for explicit knowledge contributions are unchanged.
+
+The application handles completed results on the existing native idle delivery for conversations and standing work. It reads incremental session history under the employee's current authority. A completed first-party MCP response must include the signed page and matching payload. The Toast adapter projects nonvoid parent selection quantities grouped by menu item and modifier combination. It discards guest and order content. Distinct order IDs are transient duplicate checks. Only completed continuation chains for one source, location and period are eligible. Repeated calls do not multiply quantities.
+
+For an eligible turn, the app uses one additional tool-free Managed Session with the configured model and session spend settings. The pinned OpenAI 7.77.0 SDK supports zodAgentTextFormat and finalResult. It has no event for a private intermediate calculation. Only completed assistant results, successful structured render arguments, source dates and selection summaries enter the matching call. It gets no owner messages, reasoning, credentials, order rows or employee tools. Its temporary session is deleted after processing. It can return group indices and a reported quantity. There is no save action for it to choose. This adds latency and inference cost on the idle worker. It leaves the 12,000-character working context budget unchanged.
+
+The app checks the result against the independently summed source groups and the employee's reported amount. It rechecks the source account and employee authority, then writes the contributor's proposed revision and history cursor in one transaction. The source, windows, item breakdown, coverage, cutoff and limitations remain available to the existing knowledge reader. The application never promotes assumed ingredient use, physical waste or a closeout from these counts. A missing or ambiguous result, unsupported provider response, missing page or changed authority can prevent capture. Diagnostics carry categories only. Access to the visible record uses existing café grants. A completed private computation without a matching observable result remains unavailable.
+
+The disposable PostgreSQL test uses two real MCP pages of synthetic tea orders and a simulated native selection. It checks an unrelated estimate, voids, replay, interrupted commit, explicit prior publication, source replacement, grant rotation during matching, isolation and a second employee's lookup with no extra reads. The SDK transport test checks structured parsing, absence of tools and instructions, and deletion on both success and invalid output. These controls do not establish live employee adoption.
+
+#### Live handoff on December 19
+
+[The isolated 856704c replay](https://vercel.com/stylits-projects/aicafe-next/3926tebfwkq7njYfehMmok57MBMe) used live managed employees, the original owner exchange, a restricted function bridge, simulated order pages and disposable PostgreSQL. Maya read 76 pages. Her only successful explicit write was a waste note. The app saved four proposed measurements from two turns, 889, 2, 1 and a duplicate 2. A second completion left the record count unchanged. Leo read the shared records and answered 892. He issued no direct orders call but rechecked 31 pages. That fails the zero-read test.
+
+The application now verifies each reported component within a calculation, rejects overlap and sums the distinct source groups. The total can be application-derived even when the employee reports only the breakdown. A given employee, business, dated source snapshot and set of menu dimensions determine the durable ID. A turn ID identifies an inference attempt only. The PostgreSQL regression covers equivalent totals across turns, separate components and overlapping groups. The existing explicit source recheck still performs a live read.
+
+[The aeb3c87 replay](https://vercel.com/stylits-projects/aicafe-next/CHuVcYV8tiQmXinp1skb2zACfKCU) started empty. Maya made 63 order calls and no save calls. One of two matches was rejected because only the combined amount was visible. The app committed 889 + 2 + 1 as a single proposed 892 with 14 complete source windows and partial-day coverage. Replaying completion left one revision. The same revision (redacted reference 358a3227df80) appeared in Leo's opening context and his recheck request. He answered 892, with zero direct order calls and 31 provider reads through the recheck. He did not include a visible revision citation.
+
+Verification of a recorded calculation and refresh of current source data are separate operations on the same authorized reader. The application records the input labels and quantities in the immutable evidence JSON. Employee and owner writes cannot supply this field. A verified sum needs source agreement and either the overall amount or every component in the reported result. A recorded calculation check recomputes the sum under the current reader and source account, identifies the cutoff and returns liveSourceChecked=false. It cannot attest to later adjustments. Records without the app's calculation are unavailable for this check. A live source check still reads every required page, including when an older caller omits the check target. No freshness caching, prompt change or order access restriction was added.
+
+#### Verified handoff at 1709292
+
+[Live isolated preview](https://vercel.com/stylits-projects/aicafe-next/Eby8Fs9Td38XD8TWcNWQ3d1Z78yX) ran the employee profiles and the app's structured matching with the configured managed model. The fixture bundle SHA-256 was `ef833c11a085e029910013a12b53a8594eb6155f9416188382d94c7326d42bcf`. It used simulated Toast data, disposable PostgreSQL and a restricted function bridge to the application MCP tools. The bridge mapped completed calls back to session items and invoked the real settled history handler. This exercise did not test production webhook delivery or the full remote MCP inventory.
+
+* Maya began with no shared records, made 107 bulk calls covering 2,362 distinct orders, rendered three cards and made no knowledge writes. Just before settlement, the store still contained zero records.
+* The app checked both turns against the same 14 signed source windows. It saved **one** proposed measurement of 892 from 889 + 2 + 1, retaining the partial-day qualification. A repeat delivery left one revision. No estimate of ingredient use or waste was saved as a measured fact.
+* Before Leo started, his working context contained Maya's exact revision 1, identified in these logs by the truncated digest `3923219c02ab`. His first request combined a search and a live recheck. Validation rejected the incompatible filters before any order access. His subsequent recorded calculation check targeted that same revision, returned verified, and his subject search returned it again. Leo looked up locations and displayed 892 with the breakdown. Direct order calls, source recheck pages and total order pages were all zero. His card contained no explicit employee name or revision citation. The evidence of reuse is the trace.
+* This establishes one unhinted handoff. A request for a live refresh can still read orders. Both disposable employee sessions were removed. No production state was changed.
+
+
+### Owner approval and scheduled review on PR 152
+
+The existing shared evidence store holds the proposal, exact baseline revisions,
+choice, owner report and finding. The published concept catalogue still supplies
+universal names. A real menu item or modifier ID is linked to its restaurant.
+A matching name alone never creates a recipe or supplier link. Personal notes and
+private session history stay private. No employee instruction changed.
+
+The application accepts a proposal only from its current version. An approval
+creates the existing one-time routine with a stable request ID. Work shows a
+retry when scheduling needs confirmation. Declining schedules nothing. Gmail
+requires its own Send on the exact draft and the current displayed Google grant.
+The shared decision carries delivery status. The provider ID remains in the
+owner's request receipt. Recipients and message text stay out of the shared record.
+
+On the native idle event, the app verifies the scheduled occurrence, request,
+session, employee and original review instructions. An existing outcome wins.
+Missing adoption stays unknown. An owner report can establish that the plan was
+never applied. A late report revises the application finding without adding a
+second brief entry. A reported numerical comparison requires an owner report,
+one matching baseline and one linked result, equivalent signed source windows,
+a known target direction and comparable closed business days. A partial source
+or missing comparison gives an inconclusive result. Signed pages establish
+provenance. Employee arithmetic and causal impact require separate verification.
+
+The local integration run used the built app, real PostgreSQL, browser and
+employee MCP endpoints with simulated provider sessions. A proposal submitted
+using Maya's fixture grant was accepted in Work. Two signed idle events yielded
+one result for the one scheduled review. Leo's separate grant found it. The
+simulated Gmail tests cover concurrent approval, changed evidence, reconnect and
+ambiguous delivery. These checks do not establish a new live employee run or
+a real send. Free-form suggestions with no saved proposal, automatic reconciliation
+of every connector and complete financial reporting remain outside this evidence.
+
+### Application capture and follow-up · December 19
+
+A signed, complete chain can support quantities, check counts, check amounts,
+taxes, line prices or a selection on qualifying checks. A matcher can select
+dimensions. Only the application supplies amounts, denominators, currency,
+location and closeout. It retains grouped arithmetic and signed window digests.
+Matching pages in a different batch size do not establish a different metric.
+The same employee, account, location, date range and dimensions identify the
+measurement. The original remains readable after a newer observation advances
+its revision. Owner edits and complete results are protected from late writes.
+
+When the existing session matcher recognizes a recommendation in the final
+answer, the app can bind a sentence to a single saved measure. A suggestion
+is visible only to its owner in Work. The owner chooses the comparison, target
+and review time before sharing the plan. A proposed action, an approval, a
+Gmail delivery and an owner implementation report have separate receipts.
+Only the current standing work session and the owner's conversation can
+propose a Gmail draft. Neither the timer nor a saved plan sends it.
+
+Before approval or a linked Gmail send, the app follows the exact input
+revisions, validates the current grant and rechecks the original signed
+windows. Source changes flag dependent decisions. Missing access blocks
+the effect without claiming a correction. A recorded arithmetic check does
+not re-fetch orders. Scheduled comparison uses the latest matching closed
+weekdays at the due time after reported adoption. Whole business days only.
+No eligible adoption or comparable evidence means no claim of impact.
+Daily Work entries reuse saved measurements, show coverage and identify
+missing prior weeks. A gross amount alone cannot establish profit or causality.
+
+#### Isolated checks
+
+* [Fresh Maya and Leo sessions](https://vercel.com/stylits-projects/aicafe-next/BR59pwqDWAhqAGwATWEvdTnGXx1P)
+  used live managed sessions with a restricted function bridge to disposable
+  PostgreSQL and synthetic paginated orders. Maya issued 76 bulk calls over
+  2,362 distinct orders without a knowledge write. Leo checked the exact
+  application calculation for 892 units with zero order requests. Two records
+  showed 892 in this intermediate run. The later identity change removes page
+  boundaries from a calculation's identity.
+* [One-time native review](https://vercel.com/stylits-projects/aicafe-next/2MgWVWd5KD71a5kg5MHF44oL6EBy)
+  used a controlled employee answer, a live structured match, an isolated
+  owner action, a simulated historical adoption date and a real OpenAI
+  automation. The review session had no tools. The harness called the normal
+  settlement handler on idle. It observed 60 against a minimum of 62 after a
+  baseline of 63. The result was missed, linked to the native invocation and
+  available to a separate employee. Replaying settlement generated no
+  additional reads or outcomes. The disposable automation and agent session
+  were cleaned up.
+* No production deployment or real customer contact. The connected database
+  still needs the existing PR migration for the evidence column. The account
+  check found an existing Gmail grant and no completed Instagram receipt.
+  Live publication, engagement, external review replies and reconciliation
+  after a lost provider response remain unverified. There is no automatic
+  inference of measured depletion, recipe yields, net profit or causality
+  from sales. The controlled checks do not prove every PR 150 scenario.
+* [Repeat after changing pagination](https://vercel.com/stylits-projects/aicafe-next/HN2q6pQASF7qz2Vo1Rrj9DS6VHtj)
+  read the same 158 synthetic orders over two then four pages. One 63-unit
+  measurement and one suggestion remained. Recorded arithmetic cost zero
+  order reads. Approval checked two pages. At review the app rechecked
+  those two and read two for the follow-up. Both idle events ended with
+  twelve total reads and a single missed result for 60 units.
+* [A separate run](https://vercel.com/stylits-projects/aicafe-next/Bu6pL5iUMwGXm5UAQZZzBxtc29mz)
+  showed why zero new order requests is insufficient. Maya had also saved
+  a shorter estimate. The initial context selected 828 over 13 days even
+  though the 14-day calculation of 892 was present. The reader now prefers
+  the signed observation covering the requested date over a textual mention
+  of that date. A PostgreSQL regression test includes both candidates.
+
+#### Recorded acceptance for 9f5799a
+
+[The final isolated run](https://vercel.com/stylits-projects/aicafe-next/9Wj7a2PFhGa91g2x7QPkdsADkSi2)
+used the same restricted bridge, real Maya and Leo profiles, configured model
+and disposable fixture. Maya made 64 bulk requests over 2,362 distinct orders.
+Three employee contributions succeeded without structured measurements.
+The application preserved the 14-day observation of 892 units, including the
+partial-day qualification. The 15-day observation and the 14-day observation
+had the same total and different source windows. The shorter period requested
+by the owner was the sole measurement loaded into Leo's initial context.
+His recorded arithmetic lookup returned that exact revision (log digest
+`b88b1bcd398c`). He returned 892 and made zero order calls. The call trace
+establishes reuse. The final text did not cite the revision. Replaying both
+settlements left the count unchanged. Both test sessions were removed.
+
+The local run passed the project gate, 467 unit tests, 54 PostgreSQL tests
+and 10 desktop and mobile Playwright cases. A built-app test using simulated
+sessions also replayed two signed idle events, once with an early owner report
+and once with a late one. The late report changed an unverified result to
+unimplemented. Each run showed one finding to the second employee.

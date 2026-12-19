@@ -109,8 +109,14 @@ Monday oat milk check · Mondays at 8:00 AM PST", "✓ Email sent · Meeting tom
 | --- | --- | --- |
 | Question (`prompt_user`) | The employee's `title` and `details` rows, then Assistant UI's question card: each question in words, its choices, one answer box (when it takes typed words), **Send** and **Dismiss**. | The title (or the question) and what the owner chose or wrote; opens to Assistant UI's receipt. |
 | Routine (`request_routine`) | The routine's name, its schedule in words with its time zone, **Add routine** and **Dismiss**. The employee's instructions are not shown. | Routine added, dismissed, not added (with Google's or the server's reason) or closed. |
-| Email (`send_email`) | The email (subject, From your Gmail, To, Cc, message), **Send** and **Discard**. | Email sent (with the recipients), discarded, not sent (with Gmail's or the server's reason) or closed. |
-| Other approvals | `ToolFallback.Approval` (Allow or Deny, the action's words). | Approved, dismissed or closed. |
+| Email (`send_email`) | The email (subject, connected Gmail sender, To, Cc, message), **Send** and **Discard**. | Email sent (with the recipients), discarded, not sent (with Gmail's or the server's reason) or closed. |
+| Other yes/no permissions | Assistant UI `ApprovalCard` with Allow or Deny and the action's words. | Approved, dismissed or closed. |
+| Saved review proposal in Work | The same `ApprovalCard` with the employee, proposed change, metric, target, method, due time, source and separate permission notice. | A daily brief entry with the choice and review status. |
+
+Work and the bound option in chat call the same decision handler. The Work buttons
+only accept or decline that revision. The owner can report what was actually applied
+on the accepted plan. A separate Send, Discard or native action remains necessary.
+Text answers, options and native interrupts keep their own Assistant UI controls.
 
 While a routine or email answer is being sent its buttons lock; if the send fails the card says so and unlocks them.
 On Home, a failed answer is re-raised to the question card, which unlocks its controls to try again.
@@ -178,11 +184,15 @@ in natural tests; they messaged colleagues or assumed an owner decision (a raise
 
 Google's Gmail MCP server has no send tool, and OpenAI's Vault never returns a stored token, so neither can send
 when the owner presses **Send**. `send_email` is therefore an owner request like `request_routine` (async, owner
-chats only): the employee proposes the email and the server sends it with Gmail's own `users.messages.send` only
+chats and the current ongoing work session). The employee proposes the email and the server sends it with Gmail's own `users.messages.send` only
 after the owner's Send. The one Google connection grants `gmail.send` (replacing `gmail.compose`); when granted, its
 refresh token is kept encrypted (`TOKEN_ENCRYPTION_KEY`, AES-256-GCM) in `google_send_grants`, used only to send,
 deleted and revoked at Google on disconnect. A `work_requests` receipt of kind `email` makes each request send at most
 once; a send whose outcome Gmail did not confirm (including transport loss, HTTP 408 and 5xx after dispatch) keeps its receipt so it is never sent twice. Refresh failures before dispatch and definitive send refusals remain retryable.
+The card reads the signed-in owner's Google summary before showing Send. The summary includes
+an opaque version of the current grant. The existing Assistant UI approval response carries
+the displayed version back with Send. The server verifies it again under the account lock
+before decrypting any token. Switching accounts or reconnecting requires reopening the draft.
 The send reuses the existing native Vault connection identity and connected/current owner version under the Google account lock; the stored grant must match the Vault account and send scope. The effect runs inside a current owner-authority transaction. Retained cleanup credentials never authorize sending while disconnecting. Gmail quota and rate limits say "try again later";
 only an authorization failure asks the owner to reconnect. The tool sets no limits of its own on recipients, subject or message. Until the owner
 reconnects Google to grant sending, Connections says "reconnect to send email" and Send explains why it cannot send.

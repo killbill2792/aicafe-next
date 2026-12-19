@@ -1,0 +1,136 @@
+import type { BriefObservation } from "./workspace-contract";
+import type { CafeKnowledge, CafeKnowledgeInput, KnowledgeEvidence, KnowledgeVersion } from "../business/workforce-store";
+
+type Review = NonNullable<KnowledgeEvidence["review"]>;
+type Adoption = NonNullable<KnowledgeEvidence["outcome"]>["adoption"];
+const version = ({id,revision}: CafeKnowledge): KnowledgeVersion => ({id,revision});
+const same = (ref:KnowledgeVersion, row:CafeKnowledge) => ref.id === row.id && ref.revision === row.revision;
+
+function measured(row:CafeKnowledge, review:Review) {
+  const m = row.evidence?.measurement;
+  return !row.role && !row.retired && !row.basis_changed && row.status !== "contradicted" &&
+    m?.metric === review.metric && m.unit === review.unit;
+}
+
+// A signed page proves provenance only. Keep the result a reported
+// comparison. Never infer a direction, a date range or causal impact.
+function comparable(before:CafeKnowledge, after:CafeKnowledge, applied:CafeKnowledge) {
+  const a = before.evidence!.measurement!, b = after.evidence!.measurement!;
+  if (a.coverage !== "complete" || b.coverage !== "complete" || a.assumptions || b.assumptions ||
+      a.limitations || b.limitations || a.period === b.period || a.variant !== b.variant ||
+      a.method !== b.method || a.grain !== b.grain || !a.timezone || a.timezone !== b.timezone ||
+      a.closeoutHour === undefined || a.closeoutHour !== b.closeoutHour) return false;
+  if (before.evidence!.projection && (!after.evidence!.projection || scope(before)!==scope(after))) return false;
+  const original = before.evidence!.windows, actual = after.evidence!.windows;
+  if (!original?.length || actual?.length !== original.length) return false;
+  let local: Intl.DateTimeFormat;
+  try { local = new Intl.DateTimeFormat("sv-SE",{timeZone:a.timezone,hour:"2-digit",hourCycle:"h23",year:"numeric",month:"2-digit",day:"2-digit"}); }
+  catch { return false; }
+  const localDay = (at:string) => local.format(new Date(at)).slice(0,10).replaceAll("-","");
+  const adoptionDate = localDay(applied.recorded_at);
+  const day = (date:string) => Date.parse(date.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3"));
+  const offset = day(actual[0].query.businessDate ?? "") - day(original[0].query.businessDate ?? "");
+  if (!(offset > 0) || offset % (7*86400000) !== 0) return false;
+  const dates = new Set<string>();
+  return original.every((window,i)=>{
+    const next = actual[i];
+    const {businessDate:start,...filters} = window.query, {businessDate:end,...nextFilters} = next.query;
+    if (!/^\d{8}$/.test(start) || !/^\d{8}$/.test(end) || dates.has(end) ||
+        end <= adoptionDate || start >= adoptionDate || day(end)-day(start) !== offset) return false;
+    const observed = localDay(next.observedAt);
+    if (observed <= end || (day(observed)-day(end) === 86400000 &&
+        Number(local.formatToParts(new Date(next.observedAt)).find(part=>part.type==="hour")?.value) < a.closeoutHour!)) return false;
+    dates.add(end);
+    return window.complete && next.complete && window.account === next.account &&
+      window.restaurantId === next.restaurantId && window.operation === next.operation &&
+      JSON.stringify(Object.entries(filters).sort()) === JSON.stringify(Object.entries(nextFilters).sort());
+  });
+}
+
+export function reviewFinding(decision:CafeKnowledge, related:CafeKnowledge[], invocation?:string,unavailable=false): CafeKnowledgeInput {
+  const review = decision.evidence!.review!;
+  const basis = [version(decision)];
+  const implementation = related.find(r=>r.author === "owner" && r.author_id === decision.author_id &&
+    !r.role && !r.retired && r.status !== "contradicted" && r.evidence?.implementation &&
+    same(r.evidence.implementation.decision,decision));
+  const adoption:Adoption = implementation?.evidence?.implementation?.adoption ?? "unknown";
+  if (implementation) basis.push(version(implementation));
+  const evidence:KnowledgeEvidence = {basis,invocation};
+  const baseline = related.filter(r=>measured(r,review) && decision.evidence!.basis.some(ref=>same(ref,r)));
+  const results = related.filter(r=>measured(r,review) && r.evidence?.basis.some(ref=>same(ref,decision)));
+  let result:NonNullable<KnowledgeEvidence["outcome"]>["result"] = "inconclusive";
+  let comparison = "No single comparable measurement was available.";
+  if (adoption === "unimplemented") {
+    result = "unimplemented";
+    comparison = "The owner reported that the plan was not applied.";
+  } else if (decision.basis_changed) comparison = "The original evidence changed or expired.";
+  else if (!implementation) {
+    result = "unknown";
+    comparison = "Implementation has not been verified.";
+  } else if (unavailable) comparison="Could not verify the original source or collect the review period.";
+  else if (baseline.length === 1 && results.length === 1 && review.direction &&
+             comparable(baseline[0],results[0],implementation)) {
+    const actual = results[0].evidence!.measurement!;
+    evidence.measurement = actual;
+    basis.push(version(results[0]));
+    const met = review.direction === "at_least" ? actual.amount >= review.target : actual.amount <= review.target;
+    result = met ? "met" : "missed";
+    comparison = "Reported "+actual.amount+" "+actual.unit+" against a target of "+
+      (review.direction === "at_least" ? "at least " : "at most ")+review.target+
+      " "+review.unit+". Previous period was "+baseline[0].evidence!.measurement!.amount+" "+actual.unit+". Cause unverified.";
+  }
+  evidence.outcome = {decision:version(decision),adoption,result,comparison};
+  return {subject:decision.subject,topic:"Review · "+review.metric,source:"Scheduled review",
+    lesson:decision.lesson+" · "+result+" · "+comparison,effectiveFrom:new Date().toISOString(),status:"proposed",evidence};
+}
+
+function scope(row:CafeKnowledge) {
+  const {projection:p,measurement:m,windows:w}=row.evidence!;
+  return JSON.stringify([p?.field??"quantity",p?.dimensions,p?.eligible??[],m?.metric,m?.method,m?.variant,
+    m?.grain,m?.unit,m?.timezone,m?.closeoutHour,w?.map(window=>[window.account,window.operation,window.restaurantId])]);
+}
+
+// A read-only projection of saved observations. No implicit provider reads,
+// session scan or second report store. Never combine different locations.
+export function briefObservations(records:CafeKnowledge[],date:Intl.DateTimeFormat) {
+  const rows=records.filter(r=>!r.role && !r.retired && r.status!=="contradicted" && r.evidence?.projection &&
+    r.evidence.measurement && r.evidence.windows?.length).sort((a,b)=>Date.parse(b.recorded_at)-Date.parse(a.recorded_at));
+  const latest = new Map<string,CafeKnowledge>();
+  const key=(row:CafeKnowledge,period:string)=>JSON.stringify([scope(row),period]);
+  for (const row of rows) {
+    const id=key(row,row.evidence!.measurement!.period);
+    if (!latest.has(id)) latest.set(id,row);
+  }
+  const result:BriefObservation[]=[];
+  for (const row of latest.values()) {
+    const {measurement,windows,eligibleChecks}=row.evidence!;
+    const m=measurement!;
+    const status=row.basis_changed ? "Needs recheck" : m.coverage==="complete" ? "Closed" : "Partial";
+    const entry:BriefObservation={...version(row),employeeId:row.contributor_id,
+      day:date.format(new Date(row.recorded_at)),label:[m.metric,m.variant].filter(Boolean).join(" · "),
+      period:m.period,amount:m.amount,unit:m.unit,status,detail:[m.method,m.limitations,
+        eligibleChecks===undefined ? undefined : eligibleChecks+" eligible checks",row.source].filter(Boolean).join(" · ")};
+    if (status==="Closed") {
+      const previous=windows!.map(w=>{
+        const date=w.query.businessDate;
+        if (!/^\d{8}$/.test(date)) return;
+        const at=Date.parse(date.slice(0,4)+"-"+date.slice(4,6)+"-"+date.slice(6));
+        if (!Number.isFinite(at)) return;
+        return new Date(at-7*86400000).toISOString().slice(0,10).replaceAll("-","");
+      });
+      const prior=latest.get(key(row,previous[0]+" through "+previous.at(-1)));
+      const base=prior?.evidence?.measurement;
+      if (prior && base?.coverage==="complete" && !prior.basis_changed && !base.limitations && !m.limitations &&
+          !m.assumptions && !base.assumptions && previous.at(-1)! < windows![0].query.businessDate &&
+          previous.every((d,i)=>d && prior.evidence!.windows![i].query.businessDate===d)) {
+        const delta=Number((m.amount-base.amount).toPrecision(12));
+        entry.previous=version(prior);
+        entry.comparison=(delta>0?"+":"")+delta+" "+m.unit+" vs "+base.amount+" "+m.unit+" ("+base.period+"). Holidays and other changes may affect this comparison.";
+      } else entry.comparison="No comparable closed period saved for the previous week.";
+    }
+    if (row.evidence!.calculation?.digits!==undefined)
+      entry.detail+=" · Recorded amounts alone cannot establish profit. Costs and later adjustments are unverified.";
+    result.push(entry);
+  }
+  return result;
+}

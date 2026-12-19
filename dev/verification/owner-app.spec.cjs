@@ -412,8 +412,8 @@ for (const { title, conversation, employee, ask, request, decision, outcome } of
     request: "Assign a Saturday staffing review.", decision: "Deny", outcome: "Understood, I won't assign that review." },
 ]) {
   test(`a native approval holds the employee until the owner ${title} it`, async ({ page }, testInfo) => {
-    test.skip(!desktop(testInfo));
     await signIn(page);
+    if (!desktop(testInfo)) await page.getByRole("button", {name:/Open menu/}).click();
     await page.locator(".conv-item", { hasText: conversation }).click();
     const composer = page.getByRole("textbox", { name: new RegExp("Message " + employee) });
     await composer.fill(ask);
@@ -427,11 +427,14 @@ for (const { title, conversation, employee, ask, request, decision, outcome } of
     // The owner reads the message to be sent on the card itself, as words, not as the call's input.
     const card = await ownerCard(page, "Messaging a colleague");
     await expect(card).toContainText("Review Saturday staffing");
+    await expect(card.locator('[data-slot="approval-card"]')).toHaveCount(1);
+    await noHorizontalScroll(page);
     await expect(page.locator('[data-slot="tool-fallback-args"]')).toHaveCount(0);
     // While it waits, the request is listed on Work as needing the owner.
     await page.goto(url() + "/#work");
     const waiting = page.locator("section[aria-label='Needs you'] .lrow", { hasText: "Assign a Saturday staffing review" });
     await expect(waiting).toContainText("Waiting for your approval to continue");
+    if (!desktop(testInfo)) await page.getByRole("button", {name:/Open menu/}).click();
     await page.locator(".conv-item", { hasText: conversation }).click();
     const receipt = page.waitForResponse(r => r.url().endsWith("/approvals") && r.request().method() === "POST");
     await page.getByRole("button", { name: decision, exact: true }).click();
@@ -448,8 +451,13 @@ for (const { title, conversation, employee, ask, request, decision, outcome } of
 // An employee's email is the owner's to send: Send sends it from the owner's Gmail, Discard drops it, and
 // without a Google connection that allows sending, Send says so on the card and nothing is sent.
 test("an employee's email shows as the email and is sent only by the owner's Send", async ({ page }, testInfo) => {
-  test.skip(!desktop(testInfo));
   await signIn(page);
+  // The sender shown while the card is open is bound to the approval.
+  // The actual server below has no Google grant and must refuse the send.
+  await page.route("**/api/workspace/google", route => route.fulfill({json:{
+    state:"connected",account:"orders@example.test",sends:true,sendBinding:"displayed-grant",services:["gmail"],
+  }}));
+  if (!desktop(testInfo)) await page.getByRole("button", {name:/Open menu/}).click();
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
   await page.getByRole("textbox", { name: /Message Luna/ }).fill("Email supplier@example.test that we can meet at 8 pm tomorrow.");
   await page.locator(".aui-composer-root").getByRole("button", { name: /^Send(?: direction)?$/ }).click();
@@ -457,12 +465,20 @@ test("an employee's email shows as the email and is sent only by the owner's Sen
   const send = card.getByRole("button", { name: "Send", exact: true });
   await expect(send).toBeVisible({ timeout: 20_000 });
   await expect(card).toContainText("Meeting tomorrow");
+  await expect(card).toContainText("From orders@example.test");
   await expect(card).toContainText("supplier@example.test");
   await expect(card).toContainText("We can meet at 8 pm tomorrow.");
   await expect(card.locator("[data-slot=tool-fallback-root]")).toHaveCount(0);
+  await noHorizontalScroll(page);
+  expect((await send.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  const label = await card.locator("dt").first().boundingBox();
+  const address = await card.locator("dd").first().boundingBox();
+  expect(address.x-label.x).toBeLessThanOrEqual(52);
   await capture(page, "gmail-email-card", testInfo);
   // The fixture café has not connected Google: Send explains, and the card stays open.
+  const attempt = page.waitForRequest(r=>r.url().endsWith("/approvals") && r.method()==="POST");
   await send.click();
+  expect((await attempt).postDataJSON()).toMatchObject({decision:"approve",sendBinding:"displayed-grant"});
   await expect(card.getByRole("alert")).toContainText("Connect Google in Connections", { timeout: 20_000 });
   await expect(send).toBeEnabled();
   const receipt = page.waitForResponse(r => r.url().endsWith("/approvals") && r.request().method() === "POST" && r.ok());
@@ -3315,4 +3331,76 @@ test("eight sessions can open the workspace and send two waves to all five emplo
     expect(creations).toEqual(Array(10).fill(201));
     expect(errors).toEqual([]);
   } finally { await Promise.all(contexts.map(c => c.close())); }
+});
+
+test("Work shows a saved plan in the shared approval card and records adoption separately", async ({ page }, testInfo) => {
+  await signIn(page);
+  const plan = {id: "ce6770c0-6456-4c09-8364-ac851c393c97", revision: 1, employeeId: "assigned",
+    proposal: "Try a second pickup shelf during the morning rush", method: "Compare pickup times over two similar weeks.",
+    metric: "Median wait", target: "4 minutes", direction: "at_most", source: "Pickup times · completed orders",
+    day: "2026-05-12", due: "2026-05-19T18:00:00Z", actions: ["accept","decline"], state: "Needs approval",
+    basis: [], deliveries: [], adoption: "unknown"};
+  const actions = [];
+  await page.route("**/cafe-knowledge?brief=1", route => route.fulfill({json: {
+    plans: actions.length ? [] : [plan], timeZone: "UTC",
+    entries: actions.length ? [{...plan, revision: 2, state: "Review pending", actions: actions.length === 1 ? ["observed","unimplemented"] : [],
+      adoption: actions[1]?.action ?? "unknown", implementation: actions[1]?.note}] : [],
+  }}));
+  await page.route("**/cafe-knowledge/decision", route => {
+    actions.push(route.request().postDataJSON());
+    return route.fulfill({json:{id:plan.id,revision:2}});
+  });
+  await page.goto(url() + "/#work");
+  const card = page.locator('.plan-review [data-slot="approval-card"]');
+  await expect(card).toContainText("At most 4 minutes");
+  await expect(card).toContainText("separate permission");
+  await noHorizontalScroll(page);
+  await capture(page, "plan-approval", testInfo);
+  await card.getByRole("button",{name:"Approve plan"}).click();
+  await page.locator("summary",{hasText: "Review pending"}).click();
+  await card.getByRole("button",{name:"Applied",exact:true}).click();
+  await expect(page.getByRole("alert").filter({hasText:"Describe what happened"})).toBeVisible();
+  const note = "The shift lead confirmed the shelf was installed.";
+  await page.getByLabel("What happened?").fill(note);
+  await card.getByRole("button",{name:"Applied",exact:true}).click();
+  await expect(page.getByText("Owner report · Applied · " + note)).toBeVisible();
+  expect(actions).toEqual([{id:plan.id, revision:1, action:"accept"}, {id:plan.id, revision:2, action:"observed", note}]);
+});
+
+test("Work shows a saved plan suggestion privately and collects its review goal", async ({page},testInfo)=>{
+  await signIn(page);
+  const plan={id:"355476bd-9b7e-4c64-93f1-cd2a4e02ae86",revision:1,employeeId:"assigned",proposal:"Move the display nearer the register.",
+    method:"Matched closed weekdays",suggested:{unit:"units",baseline:7},metric:"Selection quantity",target:"",
+    state:"Private suggestion",source:"Till",day:"2026-05-12",actions:["accept","decline"],basis:[],deliveries:[],adoption:"unknown"};
+  const actions=[];
+  await page.route("**/cafe-knowledge?brief=1",route=>route.fulfill({json:{
+    timeZone:"America/Los_Angeles",plans:actions.length?[]:[plan],entries:[],observations:[
+      {id:"observed",employeeId:"assigned",revision:1,amount:7,unit:"units",day:plan.day,label:"Selection quantity",
+        period:"2026-05-11",status:"Closed",detail:"Two receipt pages",comparison:"No comparable closed period saved for the previous week."}],
+  }}));
+  await page.route("**/cafe-knowledge/decision",route=>{
+    actions.push(route.request().postDataJSON());
+    return route.fulfill({json:{id:plan.id,revision:2}});
+  });
+  await page.goto(url()+"/#work");
+  const card=page.locator('.plan-review [data-slot="approval-card"]');
+  await expect(card).toContainText("Baseline 7 units");
+  await page.getByRole("button",{name:"Approve plan"}).click();
+  await expect(page.locator(".plan-review [role=alert]")).toBeVisible();
+  expect(actions).toHaveLength(0);
+  await page.getByRole("combobox",{name:"Comparison"}).selectOption("at_least");
+  await page.getByLabel("Target (units)").fill("8");
+  const local=new Date(new Date().getFullYear()+1,3,10,12,30);
+  const input=local.getFullYear()+"-04-10T12:30";
+  await page.getByLabel("Review in your local time").fill(input);
+  await noHorizontalScroll(page);
+  await capture(page,"suggestion",testInfo);
+  await page.getByRole("button",{name:"Approve plan"}).click();
+  await expect(card).toHaveCount(0);
+  expect(actions).toEqual([{id:plan.id,revision:1,action:"accept",goal:{direction:"at_least",target:8,
+    due:await page.evaluate(value=>Date.parse(value)/1000,input)}}]);
+  await page.reload();
+  await page.locator("summary",{hasText:"7 units"}).click();
+  await expect(page.getByText("Two receipt pages")).toBeVisible();
+  await noHorizontalScroll(page);
 });

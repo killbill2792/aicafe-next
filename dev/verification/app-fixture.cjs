@@ -858,7 +858,7 @@ function emulator() {
       if (!a) return send(404, { error: { message: "No automation" } });
       // Recorded native delivery only; it does not establish a business result.
       return list([{ id: "invocation_" + a.id, automation_id: a.id, session_id: a.target.session_id, status: "completed",
-        created_at: now(), scheduled_at: now(), source: { type: "automation" } }]);
+        created_at: now(), scheduled_at: a.run_at ?? now(), source: { type: "automation", automation: a } }]);
     }
     if ((m = p.match(/^\/agents\/automations\/(auto_[a-f0-9]+)(?:\/(pause|resume))?$/))) {
       const a = automations.get(m[1]);

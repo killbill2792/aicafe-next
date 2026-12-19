@@ -1,4 +1,5 @@
 import OpenAI, { toFile } from "openai";
+import { zodAgentTextFormat } from "openai/helpers/beta/agents/zod";
 import type { MemoryNote, MemoryNoteMetadata, NoteCreateParams } from "openai/resources/beta/agents/memory-stores/notes";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -495,6 +496,28 @@ export class ManagedAgents {
       metadata: input.metadata,
       ...(input.input === undefined ? {} : { input: typeof input.input === "string" ? input.input : [message(input.input)] }),
     }, { maxRetries: 0 });
+  }
+
+  /** Structured selection over completed evidence. No employee history store,
+   * tools, credentials, instructions or authority to publish. */
+  async matchObservations(input: unknown, key: string, schema: Parameters<typeof zodAgentTextFormat>[0]) {
+    const stream = await this.api.sessions.create({
+      stream: true, environment: { type: "none" },
+      agent: { model: this.model, tools: [], multi_agent: this.delegation, text: { format: zodAgentTextFormat(schema) } },
+      metadata: { kind: "evidence", receipt: key }, input: JSON.stringify(input),
+      ...(this.sessionOptions.spendLimitCents === undefined ? {} : { spend_control: { limit: this.sessionOptions.spendLimitCents } }),
+    }, { maxRetries: 0, headers: { "Idempotency-Key": key } });
+    let id: string | undefined;
+    try {
+      for await (const event of stream.withResultCollection()) {
+        if (event.type === "agent.session.created") id = event.session.id;
+      }
+      const result = await stream.finalResult();
+      id ??= result.session_id;
+      return result.output_parsed as unknown;
+    } finally {
+      if (id) await this.deleteSession(id);
+    }
   }
 
   /** OpenAI's image API (Agents have no hosted image tool). References are photos or a prior image to build on. */

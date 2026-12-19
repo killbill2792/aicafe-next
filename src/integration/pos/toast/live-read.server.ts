@@ -112,7 +112,8 @@ export function configuredToastLiveRead(businessId:string):ToastLiveTools {
       }):[];
       return {locations,asOf:now.toISOString(),source:"Live Toast API"};
     },
-    read:async(operationName,input)=>{
+    sourceAccess:(operation,restaurantId)=>client.assertSourceAccess(restaurantId,...connectionPermissions(operation)),
+    read:async(operationName,input,onAccess)=>{
       const {operation,path}=toastReadPath(operationName,input);
       // The existing provider credential version/location fence is checked
       // before and after transport; the existing MCP release fence separately
@@ -128,6 +129,7 @@ export function configuredToastLiveRead(businessId:string):ToastLiveTools {
         });
         if(before!==await client.assertSourceAccess(input.restaurantId,...permissions))
           throw new ToolFailure("The Toast connection authorization changed.");
+        onAccess?.(before);
         const retained=retainProviderPayload(payload);
         const size=JSON.stringify(retained).length;
         return {...(size>DIRECT_READ_LIMIT?{directRead:"This result is "+size+" characters. A direct call shows only its first and last "+

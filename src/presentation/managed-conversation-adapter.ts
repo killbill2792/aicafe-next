@@ -1379,7 +1379,7 @@ export function useManagedConversation(
     },
     // Owner questions return the owner's answers as the call's native result; native MCP approvals and routine
     // requests are decided in place. The runtime keeps the controls retryable on failure.
-    onRespondToToolApproval: async ({ approvalId, approved, answers }) => {
+    onRespondToToolApproval: async ({ approvalId, approved, answers, reason }) => {
       if (approvalId.startsWith("prompt:")) {
         const callId = approvalId.slice("prompt:".length);
         const call = history.items.find((item) => item.type === "function_call" && item.call_id === callId);
@@ -1389,7 +1389,8 @@ export function useManagedConversation(
       const response = await postAction(endpoint + "/approvals", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ requestId: approvalId, decision: approved ? "approve" : "deny" }),
+        body: JSON.stringify({ requestId: approvalId, decision: approved ? "approve" : "deny",
+          ...(approvalId.startsWith("email:") && approved && reason ? {sendBinding:reason} : {}) }),
       });
       if (!response.ok) throw new Error((await response.json().catch(() => null) as { error?: string } | null)?.error ?? "The approval was not confirmed. Try again.");
       setAnsweredApprovals((answered) => ({ ...answered, [approvalId]: approved }));

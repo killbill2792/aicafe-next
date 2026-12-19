@@ -18,7 +18,7 @@ const submittedInput = z.object({
   content: conversationInputParts,
   documentTool: z.object({name:z.literal("update_document_draft"),description:z.string(),parameters:z.record(z.string(),z.json())}).optional(),
 });
-const approvalInput = z.object({ requestId: z.string().min(1), decision: z.enum(["approve", "deny", "cancel"]) });
+const approvalInput = z.object({ sendBinding:z.string().optional(), requestId: z.string().min(1), decision: z.enum(["approve", "deny", "cancel"]) });
 const computerApprovalInput = z.object({
   requestId: z.string().min(1),
   response: z.union([
@@ -1055,6 +1055,7 @@ export async function managedConversationRequest(request: Request, path: string[
         throw new AccessError(409, "This question is no longer waiting for an answer.");
       if (question && await workforce.ownerQuestionHeld(owner, employee.id, session.id, callId))
         throw new AccessError(409, "This question is on hold: the team already asked you about this. Answer the open question instead.");
+      if (question) await workforce.recordChoice(owner,employee.id,session.id,question,output);
       await workforce.submitToolResult(owner, employee.id, session.id, { callId, turnId, output: JSON.stringify(output) });
       // The answer is already delivered; a missed record only leaves older copies until they are scrapped.
       if (question) await workforce.settleOwnerQuestion(owner, employee.id, session.id, question).catch(error =>
@@ -1069,7 +1070,7 @@ export async function managedConversationRequest(request: Request, path: string[
         : decoded.data.requestId.startsWith("email:") ? workforce.decideEmailRequest.bind(workforce) : undefined;
       if (decide) {
         await decide(owner, employee.id, session.id, decoded.data.requestId, decoded.data.decision,
-          async () => openOwnerRequests(await conversationHistory(workforce, session.id, request.signal)));
+          async () => openOwnerRequests(await conversationHistory(workforce, session.id, request.signal)),decoded.data.sendBinding);
         return new Response(null, { status: 202, headers: noCache });
       }
       await workforce.answerApproval(owner, employee.id, session.id, decoded.data.requestId, decoded.data.decision);
