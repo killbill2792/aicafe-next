@@ -1,26 +1,26 @@
 {
-  "goal": "When the live desktop holds an employee's form submission for the owner, keep the filled form on screen and tell the employee it was held, so the owner can review and send it.",
-  "base": "7edc41a440a2e62661576763880cbe95bee99c0c",
-  "prior": "743dfab7fd1c023e6d0b4144e065568f328eb5b1",
-  "reason": "PR #156 aborts a held form submission. The browser then shows its own error page, the next screenshot is refused as an unknown origin, and the employee never receives the held notice.",
-  "failure": "Live Dec 19 test after the PR #156 deploy: Alex filled httpbin.org/forms/post and pressed Submit; nothing was sent, but two live_desktop_screenshot calls failed with 'The browser changed or the action was refused' and Alex reported the outcome as unconfirmed.",
-  "preserve": "Preserve that nothing is sent while the employee is in control: background requests and WebSockets stay refused, every held send is reported once, owner private control still sends, and exact-origin mode is unchanged.",
-  "retirement": "The abort for held form navigations is replaced by an empty 204 answer; nothing else is retired.",
-  "measure": "In production: an employee presses Submit on a public test form, the page stays on the filled form, and the employee reports that the send was held for the owner.",
+  "goal": "When an employee needs the owner in the browser, show the live browser and let the owner take control with their own mouse and keyboard, sign in and give it back, as other agent products do; show one prompt per request and plain tool results.",
+  "base": "7c3bce72bbc8aabe1985b73b6bb31e251e22ca89",
+  "prior": "7edc41a440a2e62661576763880cbe95bee99c0c",
+  "reason": "PR #151 replaced the live desktop with refreshed screenshots, a typed text box and Tab/Enter/Scroll buttons after Screen Relay let the employee capture the screen during owner control; tool results returned raw JSON with request lines; a pending handoff showed a generic Allow/Deny next to its own card.",
+  "failure": "Owner report on Dec 19 with a photo of Luna's handoff: the chat showed 'POST https://…' and 'applied: true', two prompts for one request (Waiting on tool · Allow/Deny plus 'Luna needs your help'), and screenshot controls instead of a live browser to operate directly.",
+  "preserve": "Preserve private control: the employee cannot capture or act while the owner holds the browser, a watcher never sees private frames, a replaced lease gets nothing, sends stay held while the employee is in control, and the tool descriptions given to the model are unchanged.",
+  "retirement": "The server-relayed owner click, type, key, scroll and back actions and the screenshot-plus-text-box control are retired; the raw JSON tool results and their instruction notice are replaced by plain sentences.",
+  "measure": "In production: an employee requests help in the browser, the owner sees one card, takes control of the live browser, types and clicks directly on a test site, gives control back, and the employee continues from that page; no Allow/Deny or raw request text appears.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "A held form submission answers 204 so the filled form stays on screen, the next screenshot works and carries the held notice; other sends are still refused.",
-      "negative": "src/integration/vercel-desktop.test.ts::Open web browser starts the VM with an open network, reads any page, holds every send for the owner and keeps owner control",
+      "expected": "The owner's browser receives a short signed ticket after authorization, streams live frames from the VM and sends input there only while holding the current lease; a watcher, a stale lease or an expired ticket gets nothing.",
+      "negative": "src/integration/vercel-desktop.test.ts::Shared browser hands the owner's browser a short ticket for the live screen and checks it at the VM",
       "positive": "src/integration/vercel-desktop.test.ts::Shared browser isolates every tenant, owner, employee, receipt, grant version and site list"
     },
     "conversation": {
-      "expected": "A held form submission answers 204 so the filled form stays on screen, the next screenshot works and carries the held notice; other sends are still refused.",
-      "negative": "src/integration/vercel-desktop.test.ts::Open web browser starts the VM with an open network, reads any page, holds every send for the owner and keeps owner control",
-      "positive": "src/integration/vercel-desktop.test.ts::Shared browser isolates every tenant, owner, employee, receipt, grant version and site list"
+      "expected": "A pending browser handoff appears only as its handoff card, with no second Allow or Deny, and desktop tool results read as plain sentences.",
+      "negative": "src/presentation/managed-conversation-adapter.test.ts::shows a pending browser handoff only through its handoff card, never a second Allow or Deny",
+      "positive": "src/presentation/managed-conversation-adapter.test.ts::connects native tool activity received on the stream to Assistant UI parts"
     },
     "routines": {
-      "unaffected": "Standing work sessions and routines are not touched; only the live desktop's handling of a held form submission changes."
+      "unaffected": "Standing work sessions and routines are not touched; scheduled runs still cannot open the browser."
     },
     "verification": {
       "expected": "Witness the route regression through application tests and preserve the evidence gate for unrelated changes.",
@@ -37,7 +37,7 @@
       "unaffected": "Colleague messages still land on the employee's current standing session through the same request path."
     },
     "existing-records": {
-      "unaffected": "No schema or stored record changes; earlier sessions keep their saved tools until replaced."
+      "unaffected": "No schema or stored record changes; saved shared screenshots render as before."
     },
     "meetings": {
       "unaffected": "Meeting turns, tools and accounting do not use the hosted computer or standing renewal."
@@ -46,7 +46,7 @@
       "unaffected": "Native deadlines and one-time follow-ups keep their existing targets and handling."
     },
     "knowledge": {
-      "unaffected": "Café knowledge and memory tools are unchanged; only the employee_profile description guides when to read it."
+      "unaffected": "Café knowledge and memory tools and their descriptions are unchanged."
     },
     "staff": {
       "unaffected": "Staff messaging, holds and replies are unchanged."

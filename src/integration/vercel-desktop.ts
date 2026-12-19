@@ -3,6 +3,7 @@ import { createHmac } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
+import { desktopTicket } from "./desktop/browser.mjs";
 
 export const desktopOpenTool = "open_live_desktop";
 export const desktopHandoffTool = {
@@ -48,7 +49,8 @@ export const desktopInputs = {
   scroll: z.object({ dx: z.number(), dy: z.number() }),
   back: z.object({}),
 };
-const control = z.object({ lease: z.uuid(), origin: z.string(), documentId: z.uuid() });
+// The owner drives the page directly through the live stream during private control,
+// so the server handles only the control transitions.
 export const ownerDesktopAction = z.discriminatedUnion("type", [
   z.object({ type: z.literal("view"), lease: z.uuid().optional() }),
   z.object({ type: z.literal("status") }),
@@ -56,7 +58,6 @@ export const ownerDesktopAction = z.discriminatedUnion("type", [
   z.object({ type: z.literal("reopen"), url: z.url() }),
   z.object({ type: z.literal("release"), lease: z.uuid() }),
   z.object({ type: z.literal("stop"), lease: z.uuid() }),
-  ...Object.entries(desktopInputs).map(([type, input]) => control.extend({ ...input.shape, type: z.literal(type) })),
 ]);
 export type DesktopAction = { type: string; [key: string]: unknown };
 export type DesktopTools = {
@@ -155,6 +156,13 @@ export function vercelDesktop(scope: DesktopScope, secret: string, sites: string
     const result = await response.json() as Record<string, unknown>;
     await authorize();
     if (action.type === "stop" && result.stopped === true) await vm.stop();
+    // The owner's browser streams the screen and sends private input straight to the VM
+    // with a two-minute ticket, renewed through this authorized path.
+    if (actor === "owner" && !result.locked && (action.type === "view" || action.type === "take" || action.type === "reopen")) {
+      const lease = typeof result.lease === "string" ? result.lease : action.type === "view" && result.private ? action.lease : undefined;
+      if (action.type !== "view" || !result.private || lease)
+        result.stream = { url, ticket: desktopTicket(token, typeof lease === "string" ? lease : null) };
+    }
     return result;
   }
   return {

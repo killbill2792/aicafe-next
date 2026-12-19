@@ -804,3 +804,18 @@ it("tracks successful browser opens and stops in the existing snapshot and strea
   expect(applyConversationEvent(saved, { type: "agent.session.turn.item.done", item: stop }).browserTurnId).toBeUndefined();
   expect(applyConversationEvent(saved, { type: "aicafe.session.snapshot", history: initial }).browserTurnId).toBeUndefined();
 });
+
+it("shows a pending browser handoff only through its handoff card, never a second Allow or Deny", () => {
+  const reply: ConversationItem = { id: "m1", type: "message", turn_id: "t1", status: "completed", role: "assistant",
+    phase: "commentary", content: [{ type: "output_text", text: "Sign in to check your order." }] };
+  const call: ConversationItem = { id: "h1", type: "function_call", call_id: "call_h", turn_id: "t1",
+    name: "request_desktop_handoff", status: "in_progress", arguments: { reason: "Sign in to check your order." } };
+  const waiting: ConversationHistory = { ...initial, status: "requires_action", items: [reply, call],
+    approvals: [{ id: "desktop:call_h", turnId: "t1", tool: "desktop_handoff", server: "aicafe", message: "Sign in to check your order." }] };
+  const parts = toAssistantMessages(waiting).flatMap(message => message.content as readonly Record<string, unknown>[]);
+  expect(parts.some(part => part.type === "tool-call")).toBe(false);
+  // Answered, the call is an ordinary finished step.
+  const done = toAssistantMessages({ ...initial, items: [reply, { ...call, status: "completed", output: "The owner gave control back." }] })
+    .flatMap(message => message.content as readonly Record<string, unknown>[]);
+  expect(done).toContainEqual(expect.objectContaining({ type: "tool-call", toolName: "request_desktop_handoff" }));
+});

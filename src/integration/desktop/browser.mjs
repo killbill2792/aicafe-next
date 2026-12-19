@@ -1,4 +1,4 @@
-import { randomUUID, timingSafeEqual } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 
 // One process owns the page inside the conversation's VM. All callers (including
@@ -10,6 +10,11 @@ export function desktopController(browser, origins, signInUrls = []) {
   // Sends the open-web page attempted while the employee was in control. Reported once, then cleared.
   let held = [];
   let tail = Promise.resolve();
+  // Live screen. Each viewer is bound to a lease (owner private control) or to
+  // null (watching the employee). A frame goes only to viewers of the lease the
+  // stream was started under, so the employee's watchers never see private input.
+  const viewers = new Set();
+  let cast, castLease, castPage, lastFrame;
   // "*" is the open web: a normal browser the owner watches and can take over, like a hosted
   // computer. Any other list keeps the reviewed read-only sites below.
   const open = origins.length === 1 && origins[0] === "*";
@@ -76,13 +81,13 @@ export function desktopController(browser, origins, signInUrls = []) {
   async function ready(next, cookies) {
     await next.addCookies(cookies);
     next.on("page", opened => {
-      const select = () => { page = opened; documentId = randomUUID(); };
+      const select = () => { page = opened; documentId = randomUUID(); void live(); };
       select();
       opened.on("framenavigated", frame => {
         if (opened === page && frame === opened.mainFrame()) documentId = randomUUID();
       });
       opened.on("close", () => {
-        if (opened === page) { page = next.pages().at(-1); documentId = randomUUID(); }
+        if (opened === page) { page = next.pages().at(-1); documentId = randomUUID(); void live(); }
       });
     });
     context = next;
@@ -92,7 +97,42 @@ export function desktopController(browser, origins, signInUrls = []) {
     if (!held.length) return result;
     const sends = [...new Set(held)];
     held = [];
-    return { ...result, held: sends, notice: "The page tried to send data and it was not sent. Sending is the owner's decision: prepare it, then ask with request_desktop_handoff so the owner reviews and sends it in private control." };
+    return { ...result, held: sends };
+  }
+  // Restart the screencast whenever the page or the lease changes. Events from a
+  // replaced stream are ignored, so a frame is never shown under another lease.
+  async function live() {
+    const previous = cast;
+    cast = undefined; castPage = undefined; lastFrame = undefined;
+    await previous?.detach().catch(() => {});
+    const want = [...viewers].some(v => v.lease === (lease ?? null));
+    if (!want || !page || !context || stopped) return;
+    const target = page;
+    let session;
+    try { session = await context.newCDPSession(target); } catch { return; }
+    if (!session) return;
+    if (cast || target !== page) { await session.detach().catch(() => {}); return; }
+    cast = session; castPage = target; castLease = lease ?? null;
+    session.on("Page.screencastFrame", ({ data, sessionId }) => {
+      session.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
+      if (session !== cast) return;
+      const url = URL.parse(castPage.url());
+      lastFrame = { image: data, url: url && (url.protocol === "https:" || url.protocol === "http:") ? url.origin + url.pathname : "" };
+      for (const viewer of viewers) if (viewer.lease === castLease) viewer.send(lastFrame);
+    });
+    await session.send("Page.startScreencast", { format: "jpeg", quality: 70, maxWidth: viewport.width, maxHeight: viewport.height })
+      .catch(() => {});
+  }
+  function watch(viewerLease, send, end) {
+    const viewer = { lease: viewerLease, send, end };
+    if (viewerLease && viewerLease !== lease) { end(); return () => {}; }
+    viewers.add(viewer);
+    if (cast && castLease === viewerLease) { if (lastFrame) send(lastFrame); }
+    else void enqueue(live);
+    return () => { viewers.delete(viewer); };
+  }
+  function endViewers(which) {
+    for (const viewer of [...viewers]) if (which(viewer)) { viewers.delete(viewer); viewer.end(); }
   }
   async function navigate(url) {
     if (!allowed(url)) throw Error("denied");
@@ -117,18 +157,20 @@ export function desktopController(browser, origins, signInUrls = []) {
       lease = randomUUID();
       privateContext = context;
       lastRelease = undefined;
+      await live();
       if (action.type === "reopen") await navigate(action.url);
       return { lease };
     }
     if (owner && action.type === "view") {
       if (lease && lease !== action.lease) return { locked: true };
-      return { ...await frame(), private: !!lease };
+      return { running: true, private: !!lease };
     }
     if (owner && action.type === "release" && !lease && lastRelease === action.lease && lastRelease)
       return { released: true };
     if (owner && (!lease || action.lease !== lease)) throw Error("stale");
     if (action.type === "stop") {
       stopped = true;
+      endViewers(() => true);
       await browser.close();
       return { stopped: true };
     }
@@ -137,12 +179,17 @@ export function desktopController(browser, origins, signInUrls = []) {
       // Only cookies move into a fresh context. Never replay a POST or a URL token.
       const url = new URL(page.url());
       const cookies = await context.cookies();
+      // Stop the private stream before anything can be shown to watchers again.
+      const ended = lease;
+      cast?.detach().catch(() => {}); cast = undefined; lastFrame = undefined;
+      endViewers(viewer => viewer.lease === ended);
       privateContext = undefined;
       await context.close();
       await newContext(cookies);
       if (allowed(url.href)) await navigate(url.origin + url.pathname);
       lastRelease = lease;
       lease = undefined;
+      await live();
       return { released: true };
     }
     if (!owner && action.type === "open") {
@@ -151,17 +198,7 @@ export function desktopController(browser, origins, signInUrls = []) {
     }
     if (!owner && action.type === "screenshot") return report(await frame());
     if (!page || !allowed(page.url())) throw Error("denied");
-    if (owner && (action.documentId !== documentId || action.origin !== new URL(page.url()).origin))
-      throw Error("changed");
-    // A sign-in iframe can have a different destination than the displayed
-    // top-level origin. Never forward owner keystrokes into a hidden origin.
-    if (owner && (action.type === "type" || action.type === "key")) {
-      for (const frame of page.frames()) {
-        if (frame !== page.mainFrame() && new URL(frame.url()).origin !== action.origin &&
-            await frame.evaluate(() => document.hasFocus())) throw Error("changed");
-      }
-      if (documentId !== action.documentId) throw Error("changed");
-    }
+    if (owner) throw Error("denied");
     switch (action.type) {
       case "click":
         await page.mouse.click(action.x * (viewport.width - 1), action.y * (viewport.height - 1), { button: action.button });
@@ -174,13 +211,53 @@ export function desktopController(browser, origins, signInUrls = []) {
       case "back": await page.goBack({ waitUntil: "domcontentloaded", timeout: 15000 }); break;
       default: throw Error("denied");
     }
-    return owner ? { applied: true } : report({ applied: true });
+    return report({ applied: true });
   }
-  return (actor, action) => {
-    const result = tail.then(() => perform(actor, action));
+  // The owner's own mouse and keyboard during private control. Only the current
+  // lease reaches the page; the employee's actions and screenshots stay refused.
+  async function input(viewerLease, events) {
+    if (stopped || !lease || viewerLease !== lease || privateContext !== context || !page) throw Error("stale");
+    const point = e => [Math.min(Math.max(e.x, 0), 1) * (viewport.width - 1), Math.min(Math.max(e.y, 0), 1) * (viewport.height - 1)];
+    for (const e of events) {
+      const button = ["left", "middle", "right"].includes(e.button) ? e.button : "left";
+      if (e.t === "move") await page.mouse.move(...point(e));
+      else if (e.t === "down") { await page.mouse.move(...point(e)); await page.mouse.down({ button }); }
+      else if (e.t === "up") { await page.mouse.move(...point(e)); await page.mouse.up({ button }); }
+      else if (e.t === "wheel") await page.mouse.wheel(Number(e.dx) || 0, Number(e.dy) || 0);
+      else if (e.t === "text" && typeof e.text === "string") await page.keyboard.insertText(e.text.slice(0, 2000));
+      else if (e.t === "key" && typeof e.key === "string" && e.key.length <= 40) await page.keyboard.press(e.key);
+      else throw Error("denied");
+    }
+  }
+  function enqueue(work) {
+    const result = tail.then(work);
     tail = result.catch(() => {});
     return result;
-  };
+  }
+  const control = (actor, action) => enqueue(() => perform(actor, action));
+  control.watch = watch;
+  control.input = (viewerLease, events) => enqueue(() => input(viewerLease, events));
+  return control;
+}
+
+// A short-lived ticket lets the owner's own browser stream the screen and send
+// input straight to this VM. The server signs it with this VM's capability after
+// authorizing the owner; the VM never accepts input without the current lease.
+export function desktopTicket(token, lease, now = Date.now(), ttl = 120_000) {
+  const payload = Buffer.from(JSON.stringify({ l: lease ?? null, e: now + ttl })).toString("base64url");
+  return payload + "." + createHmac("sha256", token).update("live:" + payload).digest("base64url");
+}
+function readTicket(token, ticket) {
+  const [payload, signature] = String(ticket ?? "").split(".");
+  if (!payload || !signature) return;
+  const expected = Buffer.from(createHmac("sha256", token).update("live:" + payload).digest("base64url"));
+  const given = Buffer.from(signature);
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return;
+  try {
+    const { l, e } = JSON.parse(Buffer.from(payload, "base64url").toString());
+    if (typeof e !== "number" || e < Date.now() || (l !== null && typeof l !== "string")) return;
+    return { lease: l, expires: e };
+  } catch { return; }
 }
 
 export function desktopServer(control, token) {
@@ -188,6 +265,40 @@ export function desktopServer(control, token) {
   return createServer(async (req, res) => {
     const auth = Buffer.from(req.headers.authorization ?? "");
     res.setHeader("Cache-Control", "no-store");
+    const path = new URL(req.url ?? "/", "http://vm");
+    if (path.pathname === "/live" || path.pathname === "/input") {
+      // The owner's browser calls these directly. The ticket is the only credential;
+      // no cookie or ambient authority is involved.
+      res.setHeader("Access-Control-Allow-Origin", "*");
+      const ticket = readTicket(token, path.searchParams.get("t"));
+      if (!ticket) { res.writeHead(403).end(); return; }
+      if (path.pathname === "/live" && req.method === "GET") {
+        res.writeHead(200, { "Content-Type": "text/event-stream", "X-Accel-Buffering": "no" });
+        res.write(": live\n\n");
+        let closed = false, stop = () => {};
+        const end = () => { if (!closed) { closed = true; clearInterval(beat); clearTimeout(expiry); stop(); res.end(); } };
+        const beat = setInterval(() => res.write(": beat\n\n"), 15000);
+        const expiry = setTimeout(end, Math.max(0, ticket.expires - Date.now()));
+        stop = control.watch(ticket.lease, frame => { if (!closed) res.write("data: " + JSON.stringify(frame) + "\n\n"); }, end);
+        if (closed) stop();
+        req.on("close", end);
+        return;
+      }
+      if (path.pathname === "/input" && req.method === "POST" && ticket.lease) {
+        try {
+          let body = "";
+          req.setEncoding("utf8");
+          for await (const chunk of req) { body += chunk; if (body.length > 65536) throw Error("denied"); }
+          const events = JSON.parse(body);
+          if (!Array.isArray(events) || events.length > 200) throw Error("denied");
+          await control.input(ticket.lease, events);
+          res.writeHead(204).end();
+        } catch { res.writeHead(409).end(); }
+        return;
+      }
+      res.writeHead(405).end();
+      return;
+    }
     if (req.method !== "POST" || req.url !== "/" || auth.length !== expected.length || !timingSafeEqual(auth, expected)) {
       res.writeHead(403).end();
       return;

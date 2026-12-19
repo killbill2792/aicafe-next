@@ -217,8 +217,15 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
   }, ({refreshContext}) => result(() => tools.profile(refreshContext)));
   if (tools.desktop) {
     const desktop = tools.desktop;
+    // Plain sentences, not raw fields: employees repeat what tools say.
+    const heldText = (held: unknown) => Array.isArray(held) && held.length
+      ? " The page tried to send data to " + [...new Set(held.map(h => String(h).split(" ").at(-1)?.replace(/^https?:\/\//, "")))].join(", ") + ". It was not sent."
+      : "";
+    const said = (action: { type: string }, result: Record<string, unknown>) =>
+      action.type === "open" ? "The browser is open." :
+      action.type === "stop" ? "The browser is closed." : "Done." + heldText(result.held);
     const act = async (action: { type: string; [key: string]: unknown }) => {
-      try { return reply(await desktop.agent(action)); }
+      try { return { content: [{ type: "text" as const, text: said(action, await desktop.agent(action)) }] }; }
       catch (error) { return { isError: true, content: [{ type: "text" as const, text: desktopError(error) }] }; }
     };
     server.registerTool(desktopOpenTool, {
@@ -242,9 +249,10 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
       inputSchema: z.object({ share: z.boolean().optional() }),
     }, async () => {
       try {
-        const { image, origin, held, notice } = await desktop.agent({ type: "screenshot" });
+        const { image, origin, held } = await desktop.agent({ type: "screenshot" });
         if (typeof image !== "string") throw Error();
-        return { content: [{ type: "text" as const, text: JSON.stringify({ origin, ...(held ? { held, notice } : {}) }) },
+        const page = typeof origin === "string" && origin !== "null" ? origin.replace(/^https?:\/\//, "") : "a blank page";
+        return { content: [{ type: "text" as const, text: "The browser shows " + page + "." + heldText(held) },
           { type: "image" as const, data: image, mimeType: "image/jpeg" }] };
       } catch (error) {
         return { isError: true, content: [{ type: "text" as const, text: desktopError(error) }] };

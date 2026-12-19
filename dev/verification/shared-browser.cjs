@@ -20,6 +20,7 @@ async function listen(server) {
 }
 
 async function run() {
+  const shots = process.env.AICAFE_SHOTS;
   const { chromium } = require("playwright");
   const { Client, StreamableHTTPClientTransport } = require("@modelcontextprotocol/client");
   const { startApp, seed, ownerEmail, ownerPassword, businessId } = require("./app-fixture.cjs");
@@ -47,7 +48,7 @@ async function run() {
     },
     close: () => browser.close(),
   }, [site]);
-  let worker, ui, app;
+  let worker, ui, app, gatewayUrl;
   const gateway = createServer((req, res) => worker ? worker.emit("request", req, res) : res.writeHead(503).end());
   const api = createServer((req, res) => {
     const name = new URL(req.url, "http://local").pathname.split("/").at(-1);
@@ -71,7 +72,7 @@ async function run() {
     Object.assign(process.env, {
       AICAFE_DESKTOP_ACCOUNT: businessId + ":aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", AICAFE_DESKTOP_ORIGINS: site,
       VERCEL_SANDBOX_API_URL: await listen(api), VERCEL_TOKEN: "fixture", VERCEL_TEAM_ID: "team_fixture", VERCEL_PROJECT_ID: "prj_fixture",
-      AICAFE_FIXTURE_BROWSER: await listen(gateway), NODE_OPTIONS: '--require="' + __filename + '"',
+      AICAFE_FIXTURE_BROWSER: gatewayUrl = await listen(gateway), NODE_OPTIONS: '--require="' + __filename + '"',
     });
     app = await startApp();
     const { ids, bearer } = await seed(app);
@@ -124,6 +125,8 @@ async function run() {
           turn.status = "waiting";
           session.required = [pending];
           send({ type: "agent.session.requires_action", session: sessionView(session) });
+          // The waiting call also appears among the saved items, still open and without output.
+          publish({ ...pending, id: randomUUID(), status: "in_progress" });
           return;
         }
         assert.equal(result.call_id, pending.call_id);
@@ -144,6 +147,26 @@ async function run() {
     ui = await chromium.launch(launch);
     const page = await ui.newPage({ viewport: { width: 1280, height: 900 } });
     page.setDefaultTimeout(15000);
+    // The owner's browser reaches the VM directly. Locally, relay its two endpoints to
+    // the worker; the live stream is delivered in short slices and reconnects.
+    await page.route("https://sb-fixture.vercel.run/**", async route => {
+      const url = new URL(route.request().url());
+      const target = gatewayUrl + url.pathname + url.search;
+      const cors = { "access-control-allow-origin": "*" };
+      if (url.pathname === "/live") {
+        const abort = new AbortController();
+        const response = await fetch(target, { signal: abort.signal });
+        let body = "";
+        if (response.ok) {
+          const reader = response.body.getReader(), stop = Date.now() + 700;
+          try { while (Date.now() < stop) { const { value, done } = await Promise.race([reader.read(), new Promise(r => setTimeout(() => r({}), 300))]); if (done) break; if (value) body += Buffer.from(value).toString(); } }
+          finally { abort.abort(); }
+        }
+        return route.fulfill({ status: response.status, headers: { ...cors, "content-type": "text/event-stream" }, body });
+      }
+      const response = await fetch(target, { method: route.request().method(), body: route.request().postData() });
+      return route.fulfill({ status: response.status, headers: cors, body: await response.text() });
+    });
     await page.goto(app.url);
     await page.locator("#email").fill(ownerEmail);
     await page.locator("#password").fill(ownerPassword);
@@ -154,24 +177,34 @@ async function run() {
     await composer.press("Enter");
     await page.getByText("Sign in to check your order.", { exact: true }).first().waitFor();
     await page.reload();
-    await page.getByRole("button", { name: "Take private control" }).click();
-    await page.getByRole("button", { name: "Tab", exact: true }).click();
-    await page.getByLabel("Private text").fill("dummy-123");
-    await page.getByRole("button", { name: "Type", exact: true }).click();
+    await page.getByText("Luna needs your help").waitFor();
+    await page.getByText("Luna needs your help").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: shots && shots + "/handoff.png" });
+    // One request, one prompt: the handoff card is the only control for it.
+    assert.equal(await page.getByRole("button", { name: "Allow", exact: true }).count(), 0, "duplicate Allow/Deny for the handoff");
+    await page.getByRole("button", { name: "Take control", exact: true }).click();
+    await page.getByText(/You're in control/).first().waitFor();
+    const screen = page.locator(".browser-screen.live");
+    await screen.locator("img").waitFor();
+    const at = async element => {
+      const target = await shop().locator(element).boundingBox(), box = await screen.boundingBox();
+      return { x: (target.x + 20) * box.width / 1280, y: (target.y + 20) * box.height / 800 };
+    };
+    // The owner clicks and types on the live page directly, like any browser.
+    await screen.click({ position: await at("input") });
+    await page.keyboard.type("dummy-123");
     await shop().waitForFunction(() => document.querySelector("input")?.value === "dummy-123", null, { timeout: 5000 });
+    await page.screenshot({ path: shots && shots + "/control.png" });
     for (const [name, args] of [["live_desktop_screenshot", { share: true }], ["live_desktop_click", { x: .2, y: .3 }]]) {
       const denied = await client.callTool({ name, arguments: args });
       assert(denied.isError);
       assert.match(denied.content[0].text, /private control/);
     }
-    const login = await shop().locator("button").boundingBox();
-    const screen = page.locator(".browser-screen");
-    const box = await screen.boundingBox();
-    await screen.click({ position: { x: (login.x + 30) * box.width / 1280, y: (login.y + 25) * box.height / 800 } });
+    await screen.click({ position: await at("button") });
     await shop().getByText("Welcome back").waitFor();
     await page.setViewportSize({ width: 390, height: 844 });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await page.getByRole("button", { name: "Return control to Luna" }).click();
+    await page.getByRole("button", { name: "Give control back to Luna" }).click();
     const result = page.getByAltText("Browser screenshot shared by your employee");
     await result.waitFor();
     assert.equal(await finished.promise, undefined);
@@ -182,9 +215,9 @@ async function run() {
     // Take control without a pending call. Simulate newer completed turns
     // pushing the browser open outside the recent history window.
     const button = name => page.getByRole("button", { name, exact: true });
-    await button("View screen").click();
-    await button("Take private control").click();
-    await page.getByLabel("Private text").waitFor();
+    await button("Show browser").click();
+    await button("Take control").click();
+    await page.getByText(/You're in control ·/).waitFor();
     for (let i = 0; i < 40; i++) {
       const id = "turn_" + randomUUID();
       session.turns.push({ id, status: "completed", subagent_id: null });
@@ -194,13 +227,13 @@ async function run() {
     await page.reload();
     await page.getByText("Later message 39", { exact: true }).first().waitFor();
     assert.equal(await result.count(), 0);
-    await button("View screen").click();
-    await page.getByText("Private control on another screen").waitFor();
-    await button("Take private control").click();
-    await page.getByLabel("Private text").waitFor();
+    await button("Show browser").click();
+    await page.getByText("You're in control on another screen").waitFor();
+    await button("Take control").click();
+    await page.getByText(/You're in control ·/).waitFor();
     assert((await client.callTool({ name: "live_desktop_screenshot" })).isError);
-    await button("Return control to Luna").click();
-    await button("View screen").waitFor();
+    await button("Give control back to Luna").click();
+    await button("Show browser").waitFor();
     assert(!(await client.callTool({ name: "live_desktop_screenshot" })).isError);
     console.log("PASS reclaim and return after a manual takeover outside the recent window.");
     // Use the existing knowledge tools after verifying the result. Only the

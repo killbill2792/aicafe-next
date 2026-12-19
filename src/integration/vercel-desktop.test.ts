@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { desktopName, desktopSites, desktopUrl, vercelDesktop } from "./vercel-desktop";
-import { desktopController } from "./desktop/browser.mjs";
+import { createServer } from "node:http";
+import { desktopController, desktopServer, desktopTicket } from "./desktop/browser.mjs";
 
 const site = "https://shop.example";
 const scope = { businessId: "cafe-a", ownerId: "owner-a", employeeId: "employee-a", sessionId: "session-a", authorizationVersion: "v1" };
@@ -8,13 +9,21 @@ function fixture() {
   const click = vi.fn();
   const screenshot = vi.fn(async () => Buffer.from("visible"));
   const page = { url: (): string => site, goto: vi.fn(), on: vi.fn(), frames: () => [], mainFrame: vi.fn(),
-    screenshot, mouse: { click }, keyboard: { insertText: vi.fn() } };
+    screenshot, mouse: { click, move: vi.fn(), down: vi.fn(), up: vi.fn(), wheel: vi.fn() }, keyboard: { insertText: vi.fn(), press: vi.fn() } };
+  // A minimal CDP session: the test emits screencast frames through cast.frame.
+  const cast = { frame: (_data: string) => {}, sessions: 0, detached: 0 };
+  const newCDPSession = vi.fn(async () => {
+    cast.sessions++;
+    let listener: (event: { data: string; sessionId: number }) => void = () => {};
+    cast.frame = data => listener({ data, sessionId: 1 });
+    return { on: (_: string, fn: typeof listener) => { listener = fn; }, send: vi.fn(async () => ({})), detach: vi.fn(async () => { cast.detached++; }) };
+  });
   const close = vi.fn();
   const addCookies = vi.fn();
   const route = vi.fn();
   const browser = { newContext: vi.fn(async () => {
     let opened: (page: unknown) => void;
-    return { route, routeWebSocket: vi.fn(), close, addCookies, cookies: async () => [{ name: "signed-in" }],
+    return { route, routeWebSocket: vi.fn(), close, addCookies, cookies: async () => [{ name: "signed-in" }], newCDPSession,
       on: (_: string, fn: typeof opened) => { opened = fn; }, newPage: async () => opened(page) };
   }), close: vi.fn() };
   const control = desktopController(browser, [site], [site + "/login"]);
@@ -30,7 +39,7 @@ function fixture() {
   });
   const desktop = vercelDesktop(scope, "secret", [site], authorize, provider as never, fetcher as never);
   const owner = (action: { type: string; [key: string]: unknown }) => desktop.owner(action, scope.sessionId);
-  return { route, owner, agent: desktop.agent, control, vm, provider, box, authorize, screenshot, click, browser, page, close, addCookies };
+  return { route, owner, agent: desktop.agent, control, vm, provider, box, authorize, screenshot, click, browser, page, close, addCookies, cast, fetcher };
 }
 
 describe("Shared browser", () => {
@@ -134,18 +143,77 @@ describe("Shared browser", () => {
   it("resumes with cookies in a fresh page and rejects stale input and handbacks", async () => {
     const f = fixture();
     const { lease } = await f.owner({ type: "take" });
-    const { documentId, origin } = await f.owner({ type: "view", lease });
-    await expect(f.owner({ type: "type", lease, documentId: crypto.randomUUID(), origin, text: "wrong" })).rejects.toThrow();
-    await f.owner({ type: "type", lease, documentId, origin, text: "fixture" });
+    await expect(f.control.input(crypto.randomUUID(), [{ t: "text", text: "wrong" }])).rejects.toThrow();
+    await f.control.input(lease, [{ t: "text", text: "fixture" }, { t: "key", key: "Tab" }, { t: "down", x: .5, y: .5 }, { t: "up", x: .5, y: .5 }]);
     expect(f.page.keyboard.insertText).toHaveBeenCalledExactlyOnceWith("fixture");
+    expect(f.page.keyboard.press).toHaveBeenCalledWith("Tab");
+    expect(f.page.mouse.down).toHaveBeenCalledOnce();
+    // The server no longer relays owner keystrokes; the owner drives the page through the live stream.
+    await expect((async () => f.owner({ type: "type", lease, text: "relayed" }))()).rejects.toThrow();
     const second = await f.owner({ type: "take" });
     await expect(f.owner({ type: "release", lease })).rejects.toThrow();
     await f.owner({ type: "release", lease: second.lease });
     expect(f.close).toHaveBeenCalledOnce();
     expect(f.addCookies).toHaveBeenLastCalledWith([{ name: "signed-in" }]);
+    await expect(f.control.input(second.lease, [{ t: "text", text: "late" }])).rejects.toThrow();
     await f.agent({ type: "click", x: 0, y: 0 });
     expect(f.click).toHaveBeenCalledOnce();
     expect(await f.agent({ type: "screenshot" })).toHaveProperty("image");
+  });
+  it("streams live frames only to viewers of the current control, never private frames to watchers", async () => {
+    const f = fixture();
+    await f.agent({ type: "open", url: site });
+    const watcher: unknown[] = [], ended = vi.fn();
+    f.control.watch(null, (frame: unknown) => watcher.push(frame), ended);
+    await vi.waitFor(() => expect(f.cast.sessions).toBe(1));
+    f.cast.frame("employee-view");
+    expect(watcher).toEqual([{ image: "employee-view", url: site + "/" }]);
+    const { lease } = await f.owner({ type: "take" });
+    const owner: unknown[] = [];
+    f.control.watch(lease, (frame: unknown) => owner.push(frame), vi.fn());
+    await vi.waitFor(() => expect(f.cast.sessions).toBe(2));
+    f.cast.frame("private-view");
+    expect(owner).toEqual([{ image: "private-view", url: site + "/" }]);
+    expect(watcher).toHaveLength(1);
+    // A viewer for a lease that is not current gets nothing and is closed at once.
+    const stale = vi.fn();
+    f.control.watch(crypto.randomUUID(), vi.fn(), stale);
+    expect(stale).toHaveBeenCalledOnce();
+    await f.owner({ type: "release", lease });
+    f.cast.frame("after-release");
+    await vi.waitFor(() => expect(watcher.at(-1)).toEqual({ image: "after-release", url: site + "/" }));
+    expect(owner).toHaveLength(1);
+    expect(ended).not.toHaveBeenCalled();
+  });
+  it("hands the owner's browser a short ticket for the live screen and checks it at the VM", async () => {
+    const f = fixture();
+    await f.agent({ type: "open", url: site });
+    const watching = await f.owner({ type: "view" }) as { stream: { url: string; ticket: string } };
+    expect(watching.stream.url).toBe("https://sb-test.vercel.run");
+    const { lease, stream } = await f.owner({ type: "take" }) as { lease: string; stream: { ticket: string } };
+    const token = (f.fetcher.mock.calls[0]![1] as { headers: Record<string, string> }).headers.Authorization.slice(7);
+    expect(stream.ticket).toBe(desktopTicket(token, lease, JSON.parse(Buffer.from(stream.ticket.split(".")[0]!, "base64url").toString()).e - 120_000));
+    expect(await f.owner({ type: "view", lease })).toMatchObject({ private: true, stream: { ticket: expect.any(String) } });
+    const server = createServer(desktopServer(f.control, token).listeners("request")[0] as never);
+    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+    const base = "http://127.0.0.1:" + (server.address() as { port: number }).port;
+    const post = (ticket: string, events: unknown) => fetch(base + "/input?t=" + encodeURIComponent(ticket), { method: "POST", body: JSON.stringify(events) });
+    try {
+      expect((await post(stream.ticket, [{ t: "text", text: "secret" }])).status).toBe(204);
+      expect(f.page.keyboard.insertText).toHaveBeenCalledWith("secret");
+      expect((await post(watching.stream.ticket, [{ t: "text", text: "x" }])).status).toBe(405);
+      expect((await post(desktopTicket("other-token", lease), [{ t: "text", text: "x" }])).status).toBe(403);
+      expect((await post(desktopTicket(token, lease, Date.now() - 200_000), [{ t: "text", text: "x" }])).status).toBe(403);
+      expect((await fetch(base + "/live?t=bad")).status).toBe(403);
+      const live = await fetch(base + "/live?t=" + encodeURIComponent(stream.ticket));
+      expect(live.headers.get("content-type")).toBe("text/event-stream");
+      await live.body?.cancel();
+      await f.owner({ type: "release", lease });
+      expect((await post(stream.ticket, [{ t: "text", text: "after" }])).status).toBe(409);
+      // A stream for a lease that was given back ends at once, and the VM keeps serving.
+      expect(await (await fetch(base + "/live?t=" + encodeURIComponent(stream.ticket))).text()).toBe(": live\n\n");
+      expect((await fetch(base + "/live?t=bad")).status).toBe(403);
+    } finally { server.close(); }
   });
   it("drains an in-flight capture before granting control and locks every subsequent capture", async () => {
     const f = fixture();
@@ -241,16 +309,18 @@ describe("Open web browser", () => {
     expect(submit.abort).toHaveBeenCalled();
     expect(submit.continue).not.toHaveBeenCalled();
     // A held form submission keeps the filled form on screen (no browser error page), so the
-    // next screenshot still works and carries the notice.
+    // next screenshot still works and reports what was held, as a plain fact.
     const form = request("POST", "https://shop.example/checkout", true);
     await handler(form);
     expect(form.fulfill).toHaveBeenCalledWith({ status: 204, body: "" });
     expect(form.abort).not.toHaveBeenCalled();
     expect(form.continue).not.toHaveBeenCalled();
-    expect(await desktop.agent({ type: "screenshot" })).toMatchObject({ held: ["POST https://shop.example"], notice: expect.stringMatching(/request_desktop_handoff/) });
+    const shot = await desktop.agent({ type: "screenshot" });
+    expect(shot).toMatchObject({ held: ["POST https://shop.example"] });
+    expect(shot).not.toHaveProperty("notice");
     await handler(request("POST"));
     const after = await desktop.agent({ type: "click", x: 0.4, y: 0.4 });
-    expect(after).toMatchObject({ applied: true, held: ["POST https://shop.example"], notice: expect.stringMatching(/request_desktop_handoff/) });
+    expect(after).toEqual({ applied: true, held: ["POST https://shop.example"] });
     expect(await desktop.agent({ type: "click", x: 0.4, y: 0.4 })).toEqual({ applied: true });
     const socket = { close: vi.fn(), connectToServer: vi.fn() };
     (routeWebSocket.mock.calls[0][1] as (socket: unknown) => void)(socket);

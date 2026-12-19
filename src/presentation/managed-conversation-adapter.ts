@@ -431,7 +431,9 @@ export function toAssistantMessages(
   const openRequests = openOwnerRequests({ ...history, items: rootItems }).filter(item => !(item.name === "prompt_user" && heldPrompts.has(item.call_id)));
   const openPrompts = new Set(openRequests.filter(item => item.name === "prompt_user").map(item => item.call_id));
   const requestApprovals = openRequests.flatMap(item => { const approval = ownerRequestApproval(item); return approval ? [approval] : []; });
-  const approvalCalls = new Set(openRequests.flatMap(item => ownerRequestApproval(item) ? [item.call_id] : []));
+  // The browser handoff card is the owner's one control for its call, so the call is not also a tool row.
+  const approvalCalls = new Set([...openRequests.flatMap(item => ownerRequestApproval(item) ? [item.call_id] : []),
+    ...(history.approvals ?? []).flatMap(approval => approval.id.startsWith("desktop:") ? [approval.id.slice("desktop:".length)] : [])]);
   // A turn the owner started: by writing, or by answering an earlier request (its result starts a new turn).
   const userTurns = new Set([...rootItems.filter(item => item.type === "message" && item.role === "user").map(item => item.turn_id),
     ...rootItems.flatMap(item => item.type === "function_call" && item.answer_turn_id ? [item.answer_turn_id] : [])]);

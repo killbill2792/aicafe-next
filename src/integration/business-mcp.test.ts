@@ -560,10 +560,19 @@ it("publishes browser actions and image results without owner controls over MCP"
     expect(listed).not.toContain("request_desktop_handoff");
     expect(listed).not.toContain("live_desktop_release");
     expect(await businessMcpAppCatalog(tools)).not.toHaveProperty("open_live_desktop");
-    await client.callTool({ name: "live_desktop_click", arguments: { type: "release", x: 0.3, y: 0.4 } });
+    const clicked = await client.callTool({ name: "live_desktop_click", arguments: { type: "release", x: 0.3, y: 0.4 } });
     expect(agent).toHaveBeenCalledWith({ type: "click", x: 0.3, y: 0.4 });
+    // Employees repeat what tools say, so results are plain sentences rather than raw fields.
+    expect(clicked.content).toEqual([{ type: "text", text: "Done." }]);
     const result = await client.callTool({ name: "live_desktop_screenshot", arguments: { share: true } });
     expect(result.content).toContainEqual({ type: "image", data: "YWJj", mimeType: "image/jpeg" });
+    expect(result.content).toContainEqual({ type: "text", text: "The browser shows fixture.test." });
+    agent.mockResolvedValueOnce({ applied: true, held: ["POST https://shop.example", "POST https://shop.example"] } as never);
+    const held = await client.callTool({ name: "live_desktop_click", arguments: { x: 0.5, y: 0.5 } });
+    expect(held.content).toEqual([{ type: "text", text: "Done. The page tried to send data to shop.example. It was not sent." }]);
+    expect(JSON.stringify(held.content)).not.toMatch(/applied|POST|https:/);
+    expect((await client.callTool({ name: "open_live_desktop", arguments: { url: "https://fixture.test" } })).content)
+      .toEqual([{ type: "text", text: "The browser is open." }]);
     expect(owner).not.toHaveBeenCalled();
   } finally { await client.close(); }
 });
