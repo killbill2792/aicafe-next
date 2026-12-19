@@ -361,6 +361,13 @@ export const generativeToolkit = defineToolkit({
     },
   }),
   computer_use_call: { type: "backend", render: ComputerActivityLink },
+  shared_browser_screenshot: { type: "backend", display: "standalone", render: ({ result }: ToolPart) => {
+    const src = result && typeof result === "object" && "screenshot" in result ? result.screenshot : undefined;
+    return typeof src === "string" && src.startsWith("data:image/jpeg;base64,")
+      ? <a href={src} download="browser-result.jpg" aria-label="Download browser screenshot">
+          <img className="computer-frame" alt="Browser screenshot shared by your employee" src={src} />
+        </a> : <p role="status">The browser screenshot is unavailable.</p>;
+  } },
   message_coworker: {type:"backend",display:"standalone",render:CoworkerMessageReceipt},
   render_chart: chartEntry,
   present: presentEntry,

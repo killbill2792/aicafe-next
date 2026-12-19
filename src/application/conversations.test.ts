@@ -1047,6 +1047,37 @@ it("never treats an employee hint as authority to send to a different session", 
   expect(steer).not.toHaveBeenCalled();
 });
 
+it("preserves a live owner echo when the same input already landed in the sending snapshot", async () => {
+  const owner = { businessId: "b", userId: "u" };
+  const session = { id: "racing-send", status: "in_progress", environment: { type: "none" } };
+  const employee = { id: "e" };
+  const current = { type: "message", role: "user", status: "completed", id: "new", turn_id: "current",
+    content: [{ type: "input_text", text: "Check once more" }] };
+  const workforce = {
+    readConversation: async (_o: unknown, _id: string, read: (...args: unknown[]) => unknown) => read(session, employee),
+    withEmployeeRead: async (_o: unknown, _id: string, read: () => unknown) => read(),
+    withEmployeeEvidence: async (_o: unknown, _id: string, read: () => Promise<unknown>, emit: (value: unknown) => void) => {
+      const value = await read(); emit(value); return value;
+    },
+    agents: {
+      session: async () => session, async *turns() {},
+      async *items() { yield { ...current, id: "old", turn_id: "prior" }; yield current; },
+      async *subscribe() {
+        yield { type: "agent.session.turn.item.added", item: current };
+        yield { type: "agent.session.turn.item.done", item: current };
+      },
+    },
+  } as unknown as Awaited<ReturnType<typeof authorized>>["workforce"];
+  vi.mocked(authorized).mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof authorized>>);
+  const response = await managedConversationRequest(new Request("https://example.test/events", {
+    headers: { "X-AICafe-Stream": "sending" },
+  }), [session.id, "events"]);
+  const frames = (await response.text()).trim().split("\n\n").map(frame => JSON.parse(frame.slice(6)));
+  expect(frames[0].type).toBe("aicafe.stream.subscribed");
+  expect(frames[1].history.items.map((i: typeof current) => i.id)).toEqual(["old", "new"]);
+  expect(frames.filter(e => e.item)).toMatchObject([{ type: "agent.session.turn.item.added", item: { id: "new" } }]);
+});
+
 it("shares simultaneous scans only for identical authority and releases the reader after disconnect", async () => {
   const ready = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
@@ -1161,4 +1192,48 @@ it.each([false, true])("only previews a verified root answer while a single long
     if (!subagent) expect(preview).toHaveBeenCalledWith([expect.objectContaining({id:"answer-0"})]);
   } finally { nextPage.resolve(); }
   expect((await read).items).toHaveLength(65);
+});
+
+it("only publishes successful explicitly shared browser images from our server", async () => {
+  const image = { type: "image", mimeType: "image/jpeg", data: "YWJj" };
+  const call = { type: "mcp_call", turn_id: "turn", name: "live_desktop_screenshot", server_label: "aicafe",
+    status: "completed", arguments: '{"share":true}', output: JSON.stringify({ content: [image] }) };
+  const workforce = { agents: {
+    session: async () => ({ id: "s", status: "idle", environment: { type: "none" } }),
+    async *items() {
+      yield { ...call, id: "open", name: "open_live_desktop", output: "{}" };
+      yield { ...call, id: "result" };
+      yield { ...call, id: "private", arguments: "{}" };
+      yield { ...call, id: "failed", output: JSON.stringify({ content: [image], isError: true }) };
+      yield { ...call, id: "foreign", server_label: "other" };
+    },
+    async *turns() {},
+  } } as unknown as Parameters<typeof conversationHistory>[0];
+  const { items, browserTurnId } = await conversationHistory(workforce, "s");
+  expect(browserTurnId).toBe("turn");
+  expect(items).toHaveLength(5);
+  expect(items.find(item => item.id === "result")).toMatchObject({ output: { screenshot: "data:image/jpeg;base64,YWJj" } });
+  expect(JSON.stringify(items.filter(item => item.id !== "result"))).not.toContain(image.data);
+});
+
+it("opens a waiting browser request without scanning for an unpublished call", async () => {
+  const action = { type: "function_call", name: "request_desktop_handoff", call_id: "signin", turn_id: "new",
+    arguments: { reason: "Please sign in." } };
+  let read = 0;
+  const workforce = { agents: {
+    session: async () => ({ status: "requires_action", environment: { type: "none" },
+      metadata: { kind: "conversation" }, required_actions: [action] }),
+    async *items() {
+      for (let i = 0; i < 91; i++) {
+        read++;
+        yield { id: "item" + i, turn_id: i < 9 ? "new" : "old", type: "message", role: "assistant",
+          phase: "final_answer", status: "completed", content: [{ type: "output_text", text: "saved" }] };
+      }
+    },
+    async *turns() { yield { id: "new", status: "waiting" }; },
+  }} as unknown as Workforce;
+  const first = await conversationHistory(workforce, "s", undefined, undefined, {});
+  expect(first.approvals).toMatchObject([{ id: "desktop:signin", message: "Please sign in." }]);
+  expect(read).toBeLessThanOrEqual(32);
+  expect(first.page).toEqual({ oldest: "item8", hasEarlier: true });
 });

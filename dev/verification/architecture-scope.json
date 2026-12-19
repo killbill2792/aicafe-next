@@ -77,6 +77,11 @@
       "reason": "Deterministic scripted agent turns used only by the disposable owner-app fixture."
     },
     {
+      "path": "dev/verification/shared-browser.cjs",
+      "role": "test",
+      "reason": "Local chat and handoff journey with synthetic websites and API fixtures. Only launched from development tooling."
+    },
+    {
       "path": "dev/verification/app-fixture.cjs",
       "role": "test",
       "reason": "Disposable end-to-end fixture: PostgreSQL, a Supabase Auth stand-in and an Agents API emulator for owner-app journeys; never imported by the product."
@@ -420,6 +425,26 @@
       "path": ".github/workflows/production-outcomes.yml",
       "role": "development",
       "reason": "Development evidence and release checks only. Never imported by the product runtime."
+    },
+    {
+      "path": "src/integration/vercel-desktop.test.ts",
+      "role": "test",
+      "reason": "Vitest fixtures for the shared browser and its native provider; not imported by product runtime."
+    },
+    {
+      "path": "dev/verification/meeting-stop.mp3",
+      "role": "test",
+      "reason": "Synthetic FFmpeg flite utterance used exclusively as microphone input by the owner Playwright journey."
+    },
+    {
+      "path": "src/application/meeting.test.ts",
+      "role": "test",
+      "reason": "Vitest-only meeting transport and identity verification using synthetic data."
+    },
+    {
+      "path": "src/presentation/meeting-call.test.ts",
+      "role": "test",
+      "reason": "Vitest-only meeting transport and identity verification using synthetic data."
     }
   ]
 }

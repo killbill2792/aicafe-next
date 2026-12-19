@@ -186,10 +186,11 @@ function respond({ agent, session, input, answer, text, present, generated, reas
     if (/\?\s*$/.test(input)) return [text("assistant", "Priya's rate is **$23 an hour**, so six hours is **$138**. The shift decision is still yours whenever you're ready.")];
     if (/\b(yes|go ahead|bring her)\b/i.test(input)) return [text("assistant", "Great. Choose **Yes, bring Priya in** on the shift question and I'll book her straight away.")];
   }
-  if (/saturday/i.test(input)) {
+  if (input === "Anything else for today?") return [text("assistant", "I have nothing else to add today.")];
+  if (/saturday/i.test(input.split("\n\n").at(-1))) {
     return [
       text("assistant", "Checked Saturday's rota against the last four Saturdays", "commentary"),
-      text("assistant", "Mostly. The **9–11 AM rush is covered** with two on bar and a floater. We sold out of cold brew at 10:40 last Saturday, so Maya is starting an extra batch tonight."),
+      text("assistant", "Mostly. The **9–11 AM rush is covered** with two on bar and a floater. We sold out of cold brew at 10:40 last Saturday, so Maya is starting an extra batch tonight.", "final_answer"),
       present(table(undefined, ["Station", "Cover", "Change"], [["Espresso bar", "Priya, Tom", "Keep both until 11 AM"], ["Counter", "Sara + floater", "Floater moves up at 9 AM"], ["Kitchen", "Ana", "Pastries in 30 min earlier"]])),
     ];
   }

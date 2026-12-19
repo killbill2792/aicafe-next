@@ -1,0 +1,185 @@
+import { describe, expect, it, vi } from "vitest";
+import { desktopName, desktopSites, vercelDesktop } from "./vercel-desktop";
+import { desktopController } from "./desktop/browser.mjs";
+
+const site = "https://shop.example";
+const scope = { businessId: "cafe-a", ownerId: "owner-a", employeeId: "employee-a", sessionId: "session-a", authorizationVersion: "v1" };
+function fixture() {
+  const click = vi.fn();
+  const screenshot = vi.fn(async () => Buffer.from("visible"));
+  const page = { url: (): string => site, goto: vi.fn(), on: vi.fn(), frames: () => [], mainFrame: vi.fn(),
+    screenshot, mouse: { click }, keyboard: { insertText: vi.fn() } };
+  const close = vi.fn();
+  const addCookies = vi.fn();
+  const route = vi.fn();
+  const browser = { newContext: vi.fn(async () => {
+    let opened: (page: unknown) => void;
+    return { route, routeWebSocket: vi.fn(), close, addCookies, cookies: async () => [{ name: "signed-in" }],
+      on: (_: string, fn: typeof opened) => { opened = fn; }, newPage: async () => opened(page) };
+  }), close: vi.fn() };
+  const control = desktopController(browser, [site], [site + "/login"]);
+  const vm = { networkPolicy: { allow: ["registry.npmjs.org", "shop.example"] }, domain: () => "https://sb-test.vercel.run", sessionId: "vm-1", stop: vi.fn() };
+  const box = { persistent: false, status: "running", currentSession: () => vm, networkPolicy: { allow: ["registry.npmjs.org", "shop.example"] } };
+  const provider = { getOrCreate: vi.fn(async () => box), get: vi.fn(async () => box) };
+  const authorize = vi.fn(async () => {});
+  const fetcher = vi.fn(async (_url, init) => {
+    const { actor, action } = JSON.parse(init.body);
+    if (actor === "health") return new Response("ready");
+    try { return Response.json(await control(actor, action)); }
+    catch (error) { return new Response(null, { status: (error as Error).message === "private" ? 423 : 409 }); }
+  });
+  const desktop = vercelDesktop(scope, "secret", [site], authorize, provider as never, fetcher as never);
+  const owner = (action: { type: string; [key: string]: unknown }) => desktop.owner(action, scope.sessionId);
+  return { route, owner, agent: desktop.agent, control, vm, provider, box, authorize, screenshot, click, browser, page, close, addCookies };
+}
+
+describe("Shared browser", () => {
+  it("isolates every tenant, owner, employee, receipt, grant version and site list", () => {
+    const name = desktopName(scope, "secret", [site]);
+    expect(name).toBe(desktopName(scope, "secret", [site]));
+    for (const key of Object.keys(scope)) expect(desktopName({ ...scope, [key]: "other" }, "secret", [site])).not.toBe(name);
+    expect(desktopName(scope, "secret", [])).not.toBe(name);
+    const env = { AICAFE_DESKTOP_ACCOUNT: "cafe-a:owner-a", AICAFE_DESKTOP_ORIGINS: site };
+    expect(desktopSites("cafe-a", "owner-a", env)).toEqual([site]);
+    expect(desktopSites("cafe-a", "owner-b", env)).toBeUndefined();
+    for (const value of ["http://shop.example", site + "/login", "https://*.example", "https://a@shop.example", "https://127.0.0.1"])
+      expect(desktopSites("cafe-a", "owner-a", { ...env, AICAFE_DESKTOP_ORIGINS: value })).toBeUndefined();
+  });
+  it("checks each redirect before starting a fresh navigation and rejects redirected subresources", async () => {
+    const f = fixture();
+    await f.agent({ type: "open", url: site });
+    const route = f.route.mock.calls[0]![1];
+    async function redirect(method: string, location: string, navigation = true) {
+      const fetch = vi.fn(async () => ({ status: () => method === "POST" ? 303 : 302, headers: () => ({ location }) }));
+      const fulfill = vi.fn(), abort = vi.fn(), proceed = vi.fn();
+      await route({ request: () => ({ url: () => site + "/login", method: () => method,
+        isNavigationRequest: () => navigation }), fetch, fulfill, abort, continue: proceed });
+      expect(proceed).not.toHaveBeenCalled();
+      expect(fetch).toHaveBeenCalledWith(expect.objectContaining({ maxRedirects: 0 }));
+      return fulfill.mock.calls[0]?.[0];
+    }
+    for (const method of ["GET", "HEAD"]) {
+      expect(await redirect(method, "https://registry.npmjs.org/")).toBeUndefined();
+      expect(await redirect(method, "/next", false)).toBeUndefined();
+    }
+    await f.owner({ type: "take" });
+    for (const method of ["GET", "POST"]) {
+      expect(await redirect(method, "/next")).toMatchObject({ status: 200, headers: { refresh: "0;url=" + site + "/next" } });
+      expect(await redirect("GET", "//other.example/")).toBeUndefined();
+    }
+  });
+
+  it("checks running status without starting a VM or taking a screenshot", async () => {
+    const f = fixture();
+    expect(await f.owner({ type: "status" })).toEqual({ running: true });
+    f.box.status = "stopped";
+    expect(await f.owner({ type: "status" })).toEqual({ running: false });
+    expect(f.provider.get).toHaveBeenCalledWith(expect.objectContaining({ resume: false }));
+    expect(f.provider.getOrCreate).not.toHaveBeenCalled();
+    expect(f.screenshot).not.toHaveBeenCalled();
+    expect(f.browser.newContext).not.toHaveBeenCalled();
+  });
+
+  it("keeps sign-in separate from purchase, publish and send authorization", async () => {
+    const f = fixture();
+    await f.agent({ type: "open", url: site });
+    const route = f.route.mock.calls[0]![1];
+    const attempt = async (method: string, path: string, status = 200, location?: string) => {
+      const next = vi.fn(), abort = vi.fn();
+      const fetch = vi.fn(async () => ({ status: () => status, headers: () => ({ location }) }));
+      await route({ request: () => ({ url: () => site + path, method: () => method, isNavigationRequest: () => true }), continue: next, abort, fetch, fulfill: next });
+      if (fetch.mock.calls.length) expect(fetch).toHaveBeenCalledWith(expect.objectContaining({ maxRedirects: 0 }));
+      return next.mock.calls.length;
+    };
+    const { lease } = await f.owner({ type: "take" });
+    expect(await attempt("POST", "/login")).toBe(1);
+    expect(await attempt("POST", "/login", 303, "/secure")).toBe(1);
+    expect(await attempt("POST", "/login", 303, site + "/secure")).toBe(1);
+    for (const location of [undefined, "//other.example", "http://shop.example", "https://a@shop.example", "/secure?token=private", "/#private"])
+      expect(await attempt("POST", "/login", 303, location)).toBe(0);
+    for (const status of [301, 302, 307, 308])
+      expect(await attempt("POST", "/login", status, "/secure")).toBe(0);
+    expect(await attempt("POST", "/purchase")).toBe(0);
+    await f.owner({ type: "release", lease });
+    expect(await attempt("POST", "/login")).toBe(0);
+    for (const method of ["POST", "PATCH", "PUT", "DELETE"])
+      expect(await attempt(method, "/purchase")).toBe(0);
+    expect(await attempt("GET", "/invoice")).toBe(1);
+  });
+  it("requires an explicit reopen after expiry and starts again in private control", async () => {
+    const f = fixture();
+    f.box.status = "stopped";
+    expect(await f.owner({ type: "view" })).toEqual({ expired: true, sites: [site] });
+    expect(f.provider.getOrCreate).not.toHaveBeenCalled();
+    await expect(f.owner({ type: "reopen", url: site + "/action" })).rejects.toThrow();
+    expect(f.provider.getOrCreate).not.toHaveBeenCalled();
+    f.provider.getOrCreate.mockImplementationOnce(async () => { f.box.status = "running"; return f.box; });
+    f.page.url = () => "about:blank";
+    const { lease } = await f.owner({ type: "reopen", url: site });
+    expect(lease).toBeTruthy();
+    expect(f.page.goto).toHaveBeenCalledWith(site, expect.anything());
+    await expect(f.agent({ type: "screenshot" })).rejects.toThrow("private control");
+  });
+  it("blocks screenshots after the owner takes control", async () => {
+    const f = fixture();
+    await f.agent({ type: "open", url: site });
+    const { lease } = await f.owner({ type: "take" });
+    for (const type of ["screenshot", "open", "click", "type", "key", "stop", "scroll", "release", "back"])
+      await expect(f.agent({ type, lease })).rejects.toThrow("private control");
+    expect(f.screenshot).not.toHaveBeenCalled();
+    expect(f.click).not.toHaveBeenCalled();
+    expect(f.vm.stop).not.toHaveBeenCalled();
+    expect(await f.owner({ type: "view" })).toEqual({ locked: true });
+  });
+  it("resumes with cookies in a fresh page and rejects stale input and handbacks", async () => {
+    const f = fixture();
+    const { lease } = await f.owner({ type: "take" });
+    const { documentId, origin } = await f.owner({ type: "view", lease });
+    await expect(f.owner({ type: "type", lease, documentId: crypto.randomUUID(), origin, text: "wrong" })).rejects.toThrow();
+    await f.owner({ type: "type", lease, documentId, origin, text: "fixture" });
+    expect(f.page.keyboard.insertText).toHaveBeenCalledExactlyOnceWith("fixture");
+    const second = await f.owner({ type: "take" });
+    await expect(f.owner({ type: "release", lease })).rejects.toThrow();
+    await f.owner({ type: "release", lease: second.lease });
+    expect(f.close).toHaveBeenCalledOnce();
+    expect(f.addCookies).toHaveBeenLastCalledWith([{ name: "signed-in" }]);
+    await f.agent({ type: "click", x: 0, y: 0 });
+    expect(f.click).toHaveBeenCalledOnce();
+    expect(await f.agent({ type: "screenshot" })).toHaveProperty("image");
+  });
+  it("drains an in-flight capture before granting control and locks every subsequent capture", async () => {
+    const f = fixture();
+    const capture = Promise.withResolvers<Buffer<ArrayBuffer>>();
+    f.screenshot.mockImplementationOnce(() => capture.promise);
+    const first = f.control("agent", { type: "screenshot" });
+    const taken = vi.fn();
+    const taking = f.control("owner", { type: "take" }).then(taken);
+    const after = f.control("agent", { type: "screenshot" });
+    await vi.waitFor(() => expect(f.screenshot).toHaveBeenCalledOnce());
+    expect(taken).not.toHaveBeenCalled();
+    capture.resolve(Buffer.from("public"));
+    await first;
+    await taking;
+    await expect(after).rejects.toThrow("private");
+    expect(f.screenshot).toHaveBeenCalledOnce();
+  });
+  it("does not resume from a view and checks network and authority before release", async () => {
+    const f = fixture();
+    f.box.status = "stopped";
+    expect(await f.owner({ type: "view" })).toMatchObject({ expired: true });
+    expect(f.provider.getOrCreate).not.toHaveBeenCalled();
+    expect(f.provider.get).toHaveBeenCalledWith(expect.objectContaining({ resume: false }));
+    f.box.status = "running";
+    f.box.networkPolicy.allow.push("unknown.example");
+    await expect(f.agent({ type: "screenshot" })).rejects.toThrow("policy");
+    f.box.networkPolicy.allow.pop();
+    f.vm.networkPolicy.allow.push("unknown.example");
+    await expect(f.agent({ type: "screenshot" })).rejects.toThrow("policy");
+    f.vm.networkPolicy.allow.pop();
+    f.box.persistent = true;
+    await expect(f.owner({ type: "take" })).rejects.toThrow("temporary");
+    f.box.persistent = false;
+    f.authorize.mockResolvedValueOnce().mockResolvedValueOnce().mockRejectedValueOnce(Error("revoked"));
+    await expect(f.agent({ type: "screenshot" })).rejects.toThrow("revoked");
+  });
+});

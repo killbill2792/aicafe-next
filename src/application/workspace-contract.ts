@@ -72,7 +72,12 @@ export type LessonSummary = {
 
 export type EmployeeTemplate = { name: string; role: string; objectives: string };
 
+export type MeetingEvent =
+  | { type: "speech"; id: string; text: string; complete: boolean; progress?: boolean }
+  | { type: "done" | "managed" | "confirm" | "failed" | "revoked" };
+
 export type WorkspaceSummary = {
+  meeting?: boolean;
   recordedQuestions?: { employeeId: string; count: number }[];
   business: { name: string | null; timezone: string | null; currency: string | null } | null;
 };
@@ -91,6 +96,7 @@ export type InstagramConnectionSummary = { state: "unavailable" | "disconnected"
 
 export const workspaceEndpoints = {
   workspace: "/api/workspace",
+  meeting: "/api/workspace/meeting",
   google: "/api/workspace/google",
   instagram: "/api/workspace/instagram",
   employees: "/api/workforce",

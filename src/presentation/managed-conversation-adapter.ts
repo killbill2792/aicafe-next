@@ -9,7 +9,7 @@ import {
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import { HostedDocumentAttachmentAdapter, hostedDocumentFiles } from "./document-attachment";
 import {
-  conversationPreview, openOwnerRequests, ownerRequestApproval, promptQuestions, promptDecision, promptResult, pendingPreview, isBrowserPresentationTool, type FrontendDocumentTool, type ComputerApprovalResponse, type WorkspaceFilePage, type ConversationColleagueMessage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
+  browserState, readQuote, conversationPreview, openOwnerRequests, ownerRequestApproval, promptQuestions, promptDecision, promptResult, pendingPreview, isBrowserPresentationTool, type FrontendDocumentTool, type ComputerApprovalResponse, type WorkspaceFilePage, type ConversationColleagueMessage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
 } from "../application/conversation-contract";
 
 
@@ -159,10 +159,10 @@ export function applyConversationEvent(history: ConversationHistory, event: Reco
         }
         return history;
       }
-      return { ...history, items: upsert(history.items, item) };
+      return { ...history, ...browserState(item), items: upsert(history.items, item) };
     }
     case "agent.session.turn.item.done":
-      return { ...history, items: upsert(history.items, event.item) };
+      return { ...history, ...browserState(event.item), items: upsert(history.items, event.item) };
     case "agent.session.turn.output_text.delta":
     case "aicafe.session.saved_text":
     case "agent.session.turn.output_text.done": {
@@ -238,13 +238,6 @@ const unescapeName = (name: string) =>
  * session accepts; reading it back restores the message's native quote. */
 export function quotedInput(quote: string, text: string) {
   return quote.split("\n").map((line) => "> " + line).join("\n") + "\n\n" + text;
-}
-
-function readQuote(text: string): { quote?: string; text: string } {
-  const lines = text.split("\n");
-  const end = lines.findIndex((line) => !line.startsWith(">"));
-  if (end <= 0 || lines[end] !== "") return { text };
-  return { quote: lines.slice(0, end).map((line) => line.replace(/^> ?/, "")).join("\n"), text: lines.slice(end + 1).join("\n") };
 }
 
 // Managed Sessions stores input content, not Assistant UI's custom metadata.
@@ -340,7 +333,8 @@ function assistantParts(
   if (item.type === "computer_use_approval_request" || item.type === "computer_use_approval_request_result") return []; // rendered once at their native turn
   if (item.type !== "message") {
     const { type, id, turn_id: _turn, status, name, server_label, call_id, arguments: args, output, failed, messages, ...details } = item;
-    const toolName = type === "mcp_call" && server_label !== "aicafe"
+    const shared = type === "mcp_call" && server_label === "aicafe" && name === "live_desktop_screenshot" && args?.share === true;
+    const toolName = shared ? "shared_browser_screenshot" : type === "mcp_call" && server_label !== "aicafe"
       ? `${server_label}/${name ?? type}` : name ?? type;
     const prompt = type === "function_call" && name === "prompt_user";
     const preview = type === "function_call" && isBrowserPresentationTool(name) && item.turn_id === activeTurnId && status !== "incomplete";
@@ -494,7 +488,7 @@ export function toAssistantMessages(
   };
   for (const approval of [...(history.approvals ?? []), ...requestApprovals]) {
     const approved = answeredApprovals[approval.id];
-    appendAction(approval.turnId, approval.computerRequest ? undefined : {
+    appendAction(approval.turnId, approval.computerRequest || approval.id.startsWith("desktop:") ? undefined : {
       type:"tool-call",toolCallId:"approval:"+approval.id,toolName:approval.server&&approval.server!=="aicafe"&&approval.tool?approval.server+"/"+approval.tool:approval.tool??"approval",
       args:(approval.arguments??{}) as never,...(!approval.arguments?{argsText:""}:{}),
       approval:{id:approval.id,prompt:approval.message,...(approved===undefined?{}:{approved})},
@@ -563,7 +557,11 @@ export function toAssistantMessages(
   });
 }
 
-export async function* readConversationEvents(response: Response): AsyncGenerator<ConversationEvent> {
+export function readConversationEvents(response: Response) {
+  return readServerEvents<ConversationEvent>(response);
+}
+
+export async function* readServerEvents<T>(response: Response): AsyncGenerator<T> {
   if (!response.ok || !response.body) throw new Error("Unable to connect to this conversation.");
   const reader = response.body
     .pipeThrough(new TextDecoderStream())
@@ -573,7 +571,7 @@ export async function* readConversationEvents(response: Response): AsyncGenerato
     while (true) {
       const { done, value } = await reader.read();
       if (done) return;
-      yield JSON.parse(value.data) as ConversationEvent;
+      yield JSON.parse(value.data) as T;
     }
   } finally {
     await reader.cancel().catch(() => {});
@@ -1246,6 +1244,14 @@ export function useManagedConversation(
     artifacts: history.artifacts,
     history,
     connected,
+    desktop: async (action: Record<string, unknown>, callId?: string, signal?: AbortSignal) => {
+      const finish = ["release", "decline", "stop"].includes(String(action.type));
+      const request = finish ? postAction : fetchAuthorized;
+      const response = await request(endpoint + "/desktop", { method: "POST", signal,
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, callId }) });
+      if (!response.ok) throw new Error("Browser unavailable");
+      return response.json();
+    },
     answerComputerApproval: async (requestId: string, response: ComputerApprovalResponse) => {
       const result = await postAction(endpoint + "/computer-approval", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId, response }),

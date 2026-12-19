@@ -4,10 +4,10 @@ import { z } from "zod";
 import type { Owner, ColleagueReceipt } from "../business/workforce-store";
 import type { ConversationSummary } from "./workspace-contract";
 import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/managed-agents";
-import { AccessError, requiredActions, type Workforce, type EvidenceDelivery } from "./workforce";
+import { AccessError, desktopEnabled, desktopHandoffName, requiredActions, type Workforce, type EvidenceDelivery } from "./workforce";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { nativeToolResult, retiredPresentTool } from "./generative-ui";
-import { conversationPreview, conversationKind, colleaguePrefix, openOwnerRequests, isOwnerRequest, workFindingTitle, ownerMessage, pendingPreview } from "./conversation-contract";
+import { browserState, conversationPreview, conversationKind, colleaguePrefix, openOwnerRequests, isOwnerRequest, workFindingTitle, ownerMessage, pendingPreview } from "./conversation-contract";
 import type {
   ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
   ConversationMessage, ConversationTurn, NativeTraceItem, NativeExecutionError, OwnerPrompt,
@@ -110,6 +110,13 @@ function visibleItem(item: AgentSessionItem, index?: number, hosted = false): Co
       const output = response.success ? response.data : undefined;
       const text = output?.content.filter((part) => part.type === "text");
       const failed = item.error != null || output?.isError === true;
+      if (name === "live_desktop_screenshot") {
+        const image = output?.content.find(part => part.type === "image" && part.mimeType === "image/jpeg");
+        const shared = args?.share === true && native.status === "completed" && !failed && image?.type === "image"
+          && /^[A-Za-z0-9+/]+=*$/.test(image.data);
+        return { ...native, name, server_label, arguments: { share: args?.share === true }, failed,
+          ...(shared ? { output: { screenshot: "data:image/jpeg;base64," + image.data } } : {}) };
+      }
       const result = output?.structuredContent ?? (text?.length ? functionOutput(text) : typeof item.output === "string" ? raw : undefined);
       return { ...native, name, server_label, arguments: args, failed,
         ...(native.status !== "in_progress" && !failed ? { output: result } : {}),
@@ -400,7 +407,7 @@ export async function conversationHistory(
       if (oldest?.id && oldest.turn_id !== item.turn_id && through && before) boundary = items.length;
       if (boundary && boundary === items.length && older >= historyBatchSize) {
         pending ??= new Set((await sessionRead).required_actions?.flatMap(action =>
-          action.type === "function_call" && !items.some(candidate => candidate.type === "function_call" && candidate.call_id === action.call_id)
+          action.type === "function_call" && action.name !== desktopHandoffName && !items.some(candidate => candidate.type === "function_call" && candidate.call_id === action.call_id)
             ? [action.call_id] : []) ?? []);
         if (!pending.size) { omitted = true; break; }
       }
@@ -413,9 +420,10 @@ export async function conversationHistory(
       if (items.length === historyPageSize && !window.before && through) {
         const session = await sessionRead;
         // An unusually large previous turn can occupy hundreds of items.
-        // Keep the last complete boundary on this page. A required action
-        // may still need its older call, so never shortcut that search.
-        if (boundary && !session.required_actions?.length) {
+        // The provider can report the full browser handoff before publishing
+        // the call item. Other required actions may still need an older call.
+        if (boundary && !session.required_actions?.some(action =>
+          action.type !== "function_call" || action.name !== desktopHandoffName)) {
           items.length = boundary;
           omitted = true;
           break;
@@ -457,6 +465,7 @@ export async function conversationHistory(
   const messages: ConversationItem[] = [];
   const results = new Map<string, { output: unknown; failed: boolean; turn: string }>();
   const { items: nativeItems, page } = await saved;
+  let browser: ReturnType<typeof browserState>;
   const legacyIndexes = new Map<string, number>();
   for (const item of nativeItems) {
     if (item.type === "function_call_output") {
@@ -473,7 +482,10 @@ export async function conversationHistory(
       legacyIndexes.set(item.turn_id, index + 1);
     }
     const visible = visibleItem(item, index, session.environment.type === "openai_hosted");
-    if (visible) messages.push(visible);
+    if (visible) {
+      browser = browserState(visible) ?? browser;
+      messages.push(visible);
+    }
   }
   // A `prompt_user` call is answered exactly when the session holds its native result.
   const unpaired = page?.hasEarlier ? new Map(results) : undefined;
@@ -558,7 +570,8 @@ export async function conversationHistory(
   // the selected timeline's payload scoped to turns this window can show.
   const visibleTurns = page?.hasEarlier ? new Set([...items.map(item => item.turn_id), latestTurn?.id]) : undefined;
   const visibleFiles = visibleTurns ? files.filter(file => visibleTurns.has(file.turnId)) : files;
-  return { status, activeTurnId, latestTurn, ...(kind ? { kind } : {}), ...(Object.keys(subagentTurns).length ? { subagentTurns } : {}), ...(mcpApps&&Object.keys(mcpApps).length?{mcpApps}:{}),
+  return { status, activeTurnId, latestTurn, ...browser, ...(kind ? { kind } : {}), ...(Object.keys(subagentTurns).length ? { subagentTurns } : {}), ...(mcpApps&&Object.keys(mcpApps).length?{mcpApps}:{}),
+    ...(!browser && page?.hasEarlier && desktopEnabled(session.metadata) ? { checkBrowser: true } : {}),
     ...(session.environment.type === "openai_hosted" ? { environment: { type: "openai_hosted" as const, desktop: session.environment.desktop?.enabled === true } } : {}), ...(executionError ? { executionError } : {}),
     ...(page ? { page: { ...page, ...(unpaired?.size ? { unpairedResultTurns: [...new Set([...unpaired.values()].map(result => result.turn))] } : {}) } } : {}),
     items, artifacts: visibleFiles, ...requiredActions(session) };
@@ -788,7 +801,11 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
             const itemId = "item" in visible ? visible.item.id : "item_id" in visible ? visible.item_id : undefined;
             // A saved completed browser item can omit the image that is still
             // queued on the native stream. Do not discard that provider output.
-            if (itemId && complete.has(itemId) && !(visible.type === "agent.session.turn.item.done"
+            // A sending subscriber uses the live owner echo to distinguish
+            // this send from an identical earlier one when history races it.
+            const echo = mode === "sending" && visible.type === "agent.session.turn.item.added" &&
+              visible.item.type === "message" && ownerMessage(visible.item);
+            if (!echo && itemId && complete.has(itemId) && !(visible.type === "agent.session.turn.item.done"
                 && visible.item.type === "computer_use_call" && visible.item.screenshot)) continue;
             // A reconnect delta has no offset. Use the complete native command item rather than duplicating saved output.
             if (visible.type === "agent.output.command_execution_output.delta" && existingCommands.has(visible.item_id)) continue;
@@ -952,6 +969,9 @@ export async function managedConversationRequest(request: Request, path: string[
         if (!input.success) throw new AccessError(400,"Send a valid widget state snapshot.");
         return json(await workforce.saveWidgetInteraction(owner,id,input.data,request.signal));
       }
+    }
+    if (operation === "desktop" && request.method === "POST") {
+      return json(await workforce.desktopRequest(owner, id, await request.json().catch(() => null), request.signal));
     }
     if(operation==="mcp-apps"&&request.method==="POST"){
       const body=await request.json().catch(()=>null);

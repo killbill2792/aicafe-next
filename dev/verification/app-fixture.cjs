@@ -756,7 +756,9 @@ function emulator() {
           }
           if (event.type === "agent.session.input.tool_result") {
             // The owner answered a `prompt_user` call: record its native result, then the employee continues.
-            const call = s.items.find((item) => item.type === "function_call" && item.call_id === event.call_id && item.turn_id === event.turn_id);
+            const call = s.items.find((item) => item.type === "function_call" && item.call_id === event.call_id && item.turn_id === event.turn_id)
+              ?? (s.onBrowserTurn && s.required?.find(action => action.type === "function_call" && action.name === "request_desktop_handoff"
+                && action.call_id === event.call_id && action.turn_id === event.turn_id));
             if (!call || !asyncCall(s, call) && (s.turns.at(-1)?.id !== event.turn_id || !["in_progress", "waiting"].includes(s.turns.at(-1)?.status))) {
               return send(409, { error: { message: "No pending function call" } });
             }
@@ -767,6 +769,10 @@ function emulator() {
             const result = { type: "function_call_output", id: id("fco"), call_id: event.call_id, turn_id: event.turn_id, status: "completed", error: null, output: event.output };
             s.items.push(result);
             s.required = (s.required ?? []).filter(action => action.call_id !== event.call_id);
+            if (s.onBrowserTurn && call.name === "request_desktop_handoff") {
+              s.onBrowserTurn({ result, emit, sessionView });
+              continue;
+            }
             if(["preview_widget","document_draft","update_document_draft"].includes(call.name)){emit(s.id,{type:"agent.session.turn.item.added",item:result});continue;}
             if(call.name==="run_hosted_task"){
               if(!nativeKey)return send(400,{error:{message:"Expected native result idempotency"}});
@@ -782,6 +788,10 @@ function emulator() {
           }
           const messages = (event.input ?? []).map(message => userInput("pending", message.content));
           const input = inputText(messages);
+          if (s.onBrowserTurn) {
+            s.onBrowserTurn({ input, messages, emit, sessionView });
+            continue;
+          }
           if(!s.hosted&&s.tools.some(t=>t.name==="run_hosted_task")&&input.startsWith("Fixture on-demand browser")){
             const turn=id("turn");const call={type:"function_call",id:id("fc"),call_id:id("call"),turn_id:turn,name:"run_hosted_task",status:"completed",arguments:JSON.stringify({task:input})};
             s.items.push(...messages.map(m=>({...m,turn_id:turn})),call);s.turns.push({id:turn,status:"waiting",subagent_id:null});
@@ -899,6 +909,9 @@ async function startApp({ port, build = true } = {}) {
     NEXT_PUBLIC_SUPABASE_ANON_KEY: "fixture-anon-key",
     CAFE_BUSINESS_ID: businessId,
     OPENAI_API_KEY: "fixture-key",
+    NVIDIA_TTS_ENDPOINT: "https://speech.fixture.test/v1/audio/synthesize_online",
+    DOTWAVE_API_KEY: "fixture-key",
+    NVIDIA_API_KEY: "fixture-key",
     OPENAI_BASE_URL: agents.url,
     OPENAI_AGENT_MODEL: "gpt-6-luna",
      AICAFE_MCP_URL: "https://mcp.fixture.test/api/employee-mcp",
