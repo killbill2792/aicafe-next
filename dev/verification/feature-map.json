@@ -10,7 +10,7 @@
         "public/meeting-mic.js"
       ],
       "evidence": "Owner workspace on Assistant UI: shell, conversations with generative UI allowlist, Work, Team, profiles, Connections and Settings. Verified by dev/verification/owner-app.spec.cjs against the real application, disposable PostgreSQL and the Agents API emulator. The workspace groups due reminders and staff can choose which request to answer.",
-      "journey": "Sign-in, home decisions, streamed conversation, rich results, reopen, routines, employee management and settings, team audio with local Silero detection, interruption, read-only preparation on partial speech, simultaneous speaker and reference choice, pending colleague results, audio-timed captions, live transcript and return to chat",
+      "journey": "Sign-in, home decisions, streamed conversation, rich results, reopen, routines, employee management and settings, team audio with local Silero detection and Pipecat end-of-turn classification, interruption, matched provisional read-only lookups during partial speech, simultaneous speaker and reference choice, pending colleague results, Luna’s opening, audio-timed captions, authorized caption and device fallback with current delivery checks, live transcript and return to chat",
       "roots": [
         "src/presentation/"
       ]
@@ -80,7 +80,8 @@
     "src/integration/google-workspace.ts",
     "src/integration/composio-instagram.ts",
     "src/integration/pos/security/tokenCrypto.ts",
-    "src/integration/vercel-desktop.ts"
+    "src/integration/vercel-desktop.ts",
+    "src/integration/meeting-voice.ts"
   ],
   "connections": [
     {
@@ -96,7 +97,7 @@
     {
       "to": "src/ai/realtime-meeting.ts",
       "reason": "Use Realtime Mini for ephemeral spoken employee turns",
-      "inputs": "Employee instructions, authorized context, discovered MCP definitions, release and invocation callbacks, owner transcript and abort signal",
+      "inputs": "Employee instructions, authorized context, discovered MCP definitions, release and invocation callbacks, owner transcript or read-only opening objective and abort signal",
       "outputs": "Text deltas, completed speech, confirmation required or original request handoff",
       "identity": "Server-only Realtime credential. Application rechecks membership, employee revision and meeting lease before release and effects.",
       "errors": "Provider failures terminate the turn without replaying business effects",
@@ -242,6 +243,16 @@
       "identity": "Existing signed MCP receipt and current membership; server-derived named sandbox and Vercel OIDC",
       "errors": "Sanitized provider status; no provider token, URL or secret-bearing command output in model history",
       "replacementImpact": "Integration owns the browser. Existing native hosted tasks and approvals continue independently."
+    },
+    {
+      "from": "application",
+      "to": "src/integration/meeting-voice.ts",
+      "reason": "Adapt the configured speech service to the existing authorized meeting player",
+      "inputs": "Configured hosted voice model, stable hire-order slot, employee reply text and abort signal",
+      "outputs": "Authorized speech with optional matched word ending times",
+      "identity": "Server-only credentials. The meeting route checks owner, employee and call before returning speech.",
+      "errors": "The existing meeting voice-unavailable path shows authorized text or uses a local device voice.",
+      "replacementImpact": "Change voice delivery without changing employees, conversations, tools or memory."
     }
   ],
   "outcomes": [

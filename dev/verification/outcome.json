@@ -1,61 +1,91 @@
 {
-  "goal": "When the live desktop holds an employee's form submission for the owner, keep the filled form on screen and tell the employee it was held, so the owner can review and send it.",
-  "base": "7edc41a440a2e62661576763880cbe95bee99c0c",
-  "prior": "743dfab7fd1c023e6d0b4144e065568f328eb5b1",
-  "reason": "PR #156 aborts a held form submission. The browser then shows its own error page, the next screenshot is refused as an unknown origin, and the employee never receives the held notice.",
-  "failure": "Live Dec 19 test after the PR #156 deploy: Alex filled httpbin.org/forms/post and pressed Submit; nothing was sent, but two live_desktop_screenshot calls failed with 'The browser changed or the action was refused' and Alex reported the outcome as unconfirmed.",
-  "preserve": "Preserve that nothing is sent while the employee is in control: background requests and WebSockets stay refused, every held send is reported once, owner private control still sends, and exact-origin mode is unchanged.",
-  "retirement": "The abort for held form navigations is replaced by an empty 204 answer; nothing else is retired.",
-  "measure": "In production: an employee presses Submit on a public test form, the page stays on the filled form, and the employee reports that the send was held for the owner.",
+  "goal": "go ahead and implement the pending fixes in PR 155, including Bluebird-style personality and safe lookups while the owner is still talking. keep writes behind confirmation, fix the fallback and test both voices and captions live in Vercel.",
+  "base": "7c3bce72bbc8aabe1985b73b6bb31e251e22ca89",
+  "prior": "4b2824118d7b272fd2e8e6c5679b2463acf6d12b",
+  "reason": "PR 121 aligned captions to actual PCM playback and waited for an owner utterance so no unconfirmed words could initiate work.",
+  "failure": "No one opened the call. Four production synthesis requests timed out after 62 seconds each, leaving completed employee text invisible. A failed hosted phrase could cause subsequent device or text phrases to bypass a fresh grant check. Early work warmed context but could not execute a read during an uncommitted utterance.",
+  "preserve": "Preserve membership, daily call accounting, conversation receipts, revision checks, ordinary chat and independent work. Only confirmed owner words can authorize a submission. All durable business effects use the same employee infrastructure.",
+  "retirement": "Replace the indefinite voice startup wait and misleading crossed speaker. Use the existing meeting grant, read-only Mini tools and playback queue for a single manager opening. Move the speech configuration into one integration adapter, and let Smart Turn assess unfinished pauses locally.",
+  "measure": "Inspect voice status and first sample timing. Verify an interruptible invitation, one quiet opening, a short answer, safe text delivery and no work attributed to silence. Compare hosted WAV latency and cost when authenticated. Verify word timing and resumed speech in browser and route fixtures. Revoke a grant halfway through device playback, correct an in-flight lookup and verify the final read alone can be heard. Verify personality and both voices with fictional preview utterances.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "A held form submission answers 204 so the filled form stays on screen, the next screenshot works and carries the held notice; other sends are still refused.",
-      "negative": "src/integration/vercel-desktop.test.ts::Open web browser starts the VM with an open network, reads any page, holds every send for the owner and keeps owner control",
-      "positive": "src/integration/vercel-desktop.test.ts::Shared browser isolates every tenant, owner, employee, receipt, grant version and site list"
+      "expected": "The active general manager can offer a brief once. Neither silence nor reconnect submits owner work.",
+      "negative": "src/ai/realtime-meeting.test.ts::starts the opening from system context alone and cannot turn silence into a write",
+      "positive": "src/application/meeting.test.ts::lets only the active manager lead a read-only opening with no fabricated owner input"
     },
     "conversation": {
-      "expected": "A held form submission answers 204 so the filled form stays on screen, the next screenshot works and carries the held notice; other sends are still refused.",
-      "negative": "src/integration/vercel-desktop.test.ts::Open web browser starts the VM with an open network, reads any page, holds every send for the owner and keeps owner control",
-      "positive": "src/integration/vercel-desktop.test.ts::Shared browser isolates every tenant, owner, employee, receipt, grant version and site list"
+      "expected": "Chat may deliver the snapshot after sending. Preserve the current owner echo so only the corresponding employee response plays.",
+      "negative": "src/application/conversations.test.ts::preserves a live owner echo when the same input already landed in the sending snapshot",
+      "positive": "src/presentation/meeting-call.test.ts::only speaks the matching root response, even with identical earlier input and subagent output"
+    },
+    "owner": {
+      "expected": "Only the matching native result settles an owner action. Another device cannot claim its reminder twice.",
+      "negative": "src/presentation/workspace-data.test.ts::settles a decision only with its own native result",
+      "positive": "src/application/conversations.test.ts::claims an owner question's reminder once for the account on the same per-tool-call route"
+    },
+    "recovery": {
+      "expected": "Audio that arrives plays in order. An unavailable voice keeps authorized text visible without creating a spoken handoff.",
+      "negative": "src/presentation/meeting-call.test.ts::shows only an authorized voice failure as text and never marks it as played",
+      "positive": "src/presentation/meeting-call.test.ts::overlaps synthesis with the current stream while keeping audio, captions and completions in order"
+    },
+    "coworker": {
+      "expected": "Only native coworker receipts can identify a colleague. Context uses speech that played while that colleague was present.",
+      "negative": "src/presentation/meeting-call.test.ts::passes only attributed words heard with the recipient present, excluding revoked speakers",
+      "positive": "src/presentation/meeting-call.test.ts::only attributes peer speech to a confirmed reply to this turn's native coworker message"
+    },
+    "existing-records": {
+      "expected": "Open on recent records, recover corrected answers across the older-page boundary and preserve older catalog decisions and profile documents.",
+      "negative": "src/application/conversations.test.ts::opens on recent native items and revalidates both sides of an older-page boundary",
+      "positive": "src/presentation/workspace-data.test.ts::keeps older catalog decisions and employee documents independent of a recent work page"
     },
     "routines": {
-      "unaffected": "Standing work sessions and routines are not touched; only the live desktop's handling of a held form submission changes."
+      "expected": "Late catalog reads do not reverse a routine change, and failed routine reads stay visibly uncertain.",
+      "negative": "src/presentation/workspace-data.test.ts::does not replace a confirmed routine mutation with an older catalog read",
+      "positive": "src/presentation/workspace-data.test.ts::keeps the last confirmed history and routines, and says when they couldn't be read"
+    },
+    "meetings": {
+      "expected": "Unfinished speech has time to resume, interrupted playback cannot reveal unheard words, and the same call grant controls either voice.",
+      "negative": "src/presentation/meeting-call.test.ts::stops the device fallback before the next phrase when employee access is revoked",
+      "positive": "src/presentation/meeting-call.test.ts::reads during speech, cancels on a correction and only plays the matching final draft"
     },
     "verification": {
       "expected": "Witness the route regression through application tests and preserve the evidence gate for unrelated changes.",
       "negative": "dev/verification/outcomes.test.cjs::reject missing journeys, missing tests, stale evidence and unsupported exclusions",
       "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
     },
-    "owner": {
-      "unaffected": "Owner questions, decisions and reminders read the same native items; this change does not touch them."
-    },
-    "recovery": {
-      "unaffected": "Failed standing sessions are still replaced at once; stream recovery and send paths are unchanged."
-    },
-    "coworker": {
-      "unaffected": "Colleague messages still land on the employee's current standing session through the same request path."
-    },
-    "existing-records": {
-      "unaffected": "No schema or stored record changes; earlier sessions keep their saved tools until replaced."
-    },
-    "meetings": {
-      "unaffected": "Meeting turns, tools and accounting do not use the hosted computer or standing renewal."
-    },
     "deadlines": {
-      "unaffected": "Native deadlines and one-time follow-ups keep their existing targets and handling."
+      "unaffected": "The daily meeting clock only gates meeting access. Native scheduling, task deadlines and reminder clocks are unchanged."
     },
     "knowledge": {
-      "unaffected": "Café knowledge and memory tools are unchanged; only the employee_profile description guides when to read it."
+      "expected": "Only a matching private store and current note revision can contribute to the normal employee working context.",
+      "negative": "src/ai/managed-agents.test.ts::uses only current pre-read employee note revisions in chat and never carries one across stores",
+      "positive": "src/ai/managed-agents.test.ts::overlaps bounded note reads in one native store without changing provider order",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door"
+      ]
     },
     "staff": {
-      "unaffected": "Staff messaging, holds and replies are unchanged."
+      "expected": "An authenticated nonstaff lookup returns no staff messages, and an actual staff conversation still works.",
+      "negative": "src/application/staff-http.test.ts::staff chat treats a signed-in nonstaff probe as an empty result without granting staff access",
+      "positive": "src/application/staff-http.test.ts::staff chat shows only the two people's messages, without sessions or anyone's work"
     },
     "zero-staff": {
-      "unaffected": "Cafés with no staff use the same unchanged staff and standing paths."
+      "unaffected": "Discovery uses the same authorized employee snapshot even when no staff are eligible. No staff selection or collection code changes."
     },
     "connector": {
-      "unaffected": "Google, Instagram and point-of-sale connectors are unchanged; the browser does not replace them."
+      "expected": "The chat app catalog discovers resources without eagerly compiling Toast tools. The official transport still enforces grants.",
+      "negative": "src/integration/business-mcp.test.ts::discovers MCP apps on chat open without compiling unused Toast validators",
+      "positive": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization reconciles asynchronous native cancellation on signed idle after membership revocation",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization reconciles asynchronous native cancellation on signed idle after owner revocation"
+      ]
+    },
+    "unmapped": {
+      "expected": "Call audio, speaker and captions remain ordered. Saved commentary never becomes a new progress update.",
+      "negative": "src/presentation/meeting-call.test.ts::only considers completed, visible progress from the selected active root",
+      "positive": "src/presentation/meeting-call.test.ts::overlaps synthesis with the current stream while keeping audio, captions and completions in order"
     }
   }
 }

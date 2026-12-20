@@ -1,6 +1,8 @@
 import { workspaceEndpoints } from "../application/workspace-contract";
 import type { AuthorizedFetch } from "./workspace-data";
 
+class VoiceUnavailable extends Error {}
+
 export function meetingTransport(fetchAuthorized: AuthorizedFetch, revoked: (message: string) => void, call?: () => string | undefined) {
   return async (body: { operation: string } & Record<string, unknown>, signal: AbortSignal, trace?: string) => {
     signal.throwIfAborted();
@@ -13,12 +15,29 @@ export function meetingTransport(fetchAuthorized: AuthorizedFetch, revoked: (mes
       const reason = await response.json().catch(() => null);
       revoked(reason?.error ?? "Meeting unavailable.");
     }
+    if (body.operation === "speak" && response.status === 503 &&
+      (await response.json().catch(() => null))?.code === "voice_unavailable") throw new VoiceUnavailable();
     if (!response.ok) throw new Error("Meeting service unavailable.");
     return response;
   };
 }
 
 type Transport = ReturnType<typeof meetingTransport>;
+type Cue = (text?: string, token?: object, device?: boolean, aligned?: boolean) => void;
+
+function timedWords(text: string, header: string | null, duration: number) {
+  if (!header) return;
+  try {
+    const ends = JSON.parse(header);
+    const words = [...text.matchAll(/\S+/gu)];
+    if (!Array.isArray(ends) || ends.length !== words.length || !ends.length ||
+      !ends.every((end, i) => Number.isFinite(end) && end >= (ends[i - 1] ?? 0) && end <= duration * 1000 + 100)) return;
+    return words.map((word, i) => ({
+      time: Math.min(duration, ends[i] / 1000),
+      text: text.slice(0, word.index + word[0].length),
+    }));
+  } catch { return; }
+}
 
 // Use natural clause boundaries for long utterances. A space and the
 // following word must both have arrived. Never split a formatted number.
@@ -50,6 +69,7 @@ function* pieces(text: string) {
 export class MeetingAudio {
   private playing = new Set<AudioBufferSourceNode>();
   private next = 0;
+  private deviceVoices = new Map<string, SpeechSynthesisVoice>();
   constructor(readonly context: AudioContext, private post: Transport) {}
 
   // Streaming PCM carries no word timestamps. Reveal each original phrase
@@ -63,7 +83,71 @@ export class MeetingAudio {
     if (next) this.timer = window.setTimeout(this.flush, Math.max(5, (next.at - this.context.currentTime) * 1000));
   };
 
-  async speak(employee: string, original: string, signal: AbortSignal, cue: (text?: string, token?: object) => void,
+  // Browser defaults may send the reply to a remote service. Only use
+  // an explicitly local voice, and never displace another reader's queue.
+  private async deviceSpeech(employee: string, text: string, signal: AbortSignal,
+    cue: Cue, heard: (text: string, token: object) => void) {
+    try {
+      const synth = window.speechSynthesis;
+      if (!synth || synth.speaking || synth.pending || synth.paused) return false;
+      const local = synth.getVoices().filter(v => v.localService && /^en(-|$)/i.test(v.lang));
+      if (!local.length) return false;
+      const previous = this.deviceVoices.get(employee);
+      const voice = local.find(v => v === previous) ?? local[this.deviceVoices.size % local.length];
+      this.deviceVoices.set(employee, voice);
+      const line = new SpeechSynthesisUtterance(text);
+      line.voice = voice;
+      line.lang = voice.lang;
+      const token = {};
+      return await new Promise<boolean>(resolve => {
+        let started = false, settled = false;
+        const finish = (complete: boolean, cancel = false) => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timer);
+          signal.removeEventListener("abort", stop);
+          line.onstart = line.onend = line.onerror = null;
+          if (started && !signal.aborted) {
+            if (complete) heard(text, token);
+            cue();
+          }
+          resolve(complete && started);
+          if (cancel) synth.cancel();
+        };
+        const stop = () => finish(false, true);
+        // Some browsers block synthesis without ever dispatching start.
+        const timer = window.setTimeout(stop, 1500);
+        line.onstart = () => {
+          if (settled || signal.aborted) return;
+          window.clearTimeout(timer);
+          started = true;
+          cue(text, token, true);
+        };
+        line.onend = () => finish(true);
+        line.onerror = () => finish(false);
+        signal.addEventListener("abort", stop, { once: true });
+        try { synth.speak(line); } catch { finish(false); }
+      });
+    } catch { return false; }
+  }
+
+  private schedule(buffer: AudioBuffer, signal: AbortSignal, cue: Cue) {
+    const source = this.context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(this.context.destination);
+    this.playing.add(source);
+    source.onended = () => {
+      if (!this.playing.delete(source) || signal.aborted) return;
+      this.flush();
+      if (!this.playing.size) cue();
+    };
+    const at = Math.max(this.context.currentTime, this.next);
+    this.next = at + buffer.duration;
+    source.start(at);
+    return { source, at };
+  }
+
+  async speak(employee: string, original: string, signal: AbortSignal, cue: Cue,
     heard: (text: string, token: object) => void, timing?: { trace: string; mark: (phase: string) => void }) {
     // One phrase of lookahead overlaps the network with streamed playback.
     // Keep the reader ordered even when a shorter second request wins.
@@ -80,8 +164,53 @@ export class MeetingAudio {
     let pending = fetchNext();
     while (pending) {
       const { piece } = pending;
-      const response = await pending.response;
+      let response: Response;
+      let decoded: AudioBuffer | undefined;
+      try {
+        response = await pending.response;
+        signal.throwIfAborted();
+        if (response.headers.get("Content-Type") === "audio/wav") {
+          try { decoded = await this.context.decodeAudioData(await response.arrayBuffer()); }
+          catch { throw new VoiceUnavailable(); }
+        }
+      } catch (error) {
+        if (!(error instanceof VoiceUnavailable)) throw error;
+        // Earlier phrases can still be on the audio clock. Don't hide them
+        // or attribute the unread remainder to the spoken conversation.
+        await this.drain(signal);
+        signal.throwIfAborted();
+        const remaining = [piece, ...phrases];
+        const check = () => this.post({ operation: "checkDelivery", employee }, signal, timing?.trace);
+        for (const [index, text] of remaining.entries()) {
+          await check();
+          signal.throwIfAborted();
+          const complete = await this.deviceSpeech(employee, text, signal, cue, heard);
+          signal.throwIfAborted();
+          if (!complete) {
+            // The device can fail after playback started. Text needs current
+            // authority at release, even when an earlier check succeeded.
+            await check();
+            signal.throwIfAborted();
+            return remaining.slice(index).join(" ");
+          }
+        }
+        return;
+      }
       signal.throwIfAborted();
+      if (decoded) {
+        pending = fetchNext();
+        timing?.mark("audio.bytes");
+        const token = {};
+        const { source, at } = this.schedule(decoded, signal, cue);
+        const timeline = timedWords(piece, response.headers.get("X-AICafe-Word-Ends"), decoded.duration);
+        const show = (text: string, time: number) => this.cues.push({ at: at + time,
+          show: () => { if (!signal.aborted) cue(text, token, undefined, !!timeline); } });
+        show(timeline ? "" : piece, 0);
+        for (const word of timeline ?? []) show(word.text, word.time);
+        source.addEventListener("ended", () => { if (!signal.aborted) heard(piece, token); }, { once: true });
+        this.flush();
+        continue;
+      }
       if (!response.body) throw new Error("Missing audio.");
       const reader = response.body.getReader();
       pending = fetchNext();
@@ -107,23 +236,13 @@ export class MeetingAudio {
         const buffer = this.context.createBuffer(1, length, 22050);
         const channel = buffer.getChannelData(0);
         for (let n = 0; n < length; n++) channel[n] = samples.getInt16(n * 2, true) / 32768;
-        const source = tail = this.context.createBufferSource();
-        source.buffer = buffer;
-        source.connect(this.context.destination);
-        this.playing.add(source);
-        source.onended = () => {
-          if (!this.playing.delete(source) || signal.aborted) return;
-          this.flush();
-          if (!this.playing.size) cue();
-        };
-        const at = Math.max(this.context.currentTime, this.next);
-        source.start(at);
+        const { source, at } = this.schedule(buffer, signal, cue);
+        tail = source;
         if (first) {
           this.cues.push({ at, show: () => { if (!signal.aborted) cue(piece, token); } });
           this.flush();
           first = false;
         }
-        this.next = at + buffer.duration;
       }
       if (carry !== undefined) throw new Error("Incomplete audio sample.");
       if (!tail) throw new Error("Empty audio.");

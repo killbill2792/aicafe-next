@@ -4,10 +4,11 @@ import {
   applyConversationEvent, conversationEndpoint, matchingNativeInput, quotedInput, readConversationEvents, readServerEvents, submitConversationInput,
 } from "./managed-conversation-adapter";
 import { MeetingAudio, meetingTransport, speechPhrases } from "./meeting-audio";
+import { MeetingTurn, turnWindow } from "./meeting-turn";
 import type { AuthorizedFetch, WorkspaceData } from "./workspace-data";
 
 type Participant = Pick<EmployeeSummary, "id" | "name" | "role">;
-export type Caption = { self: boolean; name: string; text: string; at: number; interrupted?: boolean };
+export type Caption = { self: boolean; name: string; text: string; at: number; interrupted?: boolean; textOnly?: boolean; device?: boolean };
 export type CallState = {
   captions: Caption[];
   working?: string[];
@@ -142,6 +143,15 @@ type Preparation = {
   read?: { thread: Promise<string>; connection: Promise<Connection | undefined> };
 };
 
+type MeetingDraft = {
+  text: string;
+  input: string;
+  employee: string;
+  thread?: Promise<string>;
+  controller: AbortController;
+  response: Promise<Response | undefined>;
+};
+
 // .wave clocks the stream from its first frame. Holding frames until
 // Silero detects onset puts transcription behind the commit boundary.
 export function appendMeetingFrame(socket: Pick<WebSocket, "send">, data: ArrayBuffer, muted: boolean) {
@@ -154,6 +164,8 @@ export class MeetingCall {
   private choosing?: AbortController;
   private onset?: ReturnType<typeof Promise.withResolvers<void>>;
   private preparation?: Preparation;
+  private readAhead?: MeetingDraft;
+  private readAheadTimer?: number;
   private timing = turnTiming();
   private requests = new Map<string, AbortController>();
   private working = new Set<string>();
@@ -162,12 +174,18 @@ export class MeetingCall {
   private ownerAt?: number;
   private participants: Participant[] = [];
   private continuation?: number;
-  private playingCaption?: { token: object; caption: Caption };
+  private playingCaption?: { token: object; caption: Caption; aligned?: boolean };
   private post;
   private audio;
   private mic?: MediaStream;
   private socket?: WebSocket;
   private detector?: import("@ricky0123/vad-web").MicVAD;
+  private smartTurn?: MeetingTurn;
+  private turnFrames: Float32Array[] = [];
+  private turnSilence = 0;
+  private turnPrediction?: Promise<boolean | undefined>;
+  private turnVersion = 0;
+  private turnPause?: number;
   private speaking = false;
   private commits = 0;
   private mutedCommits = 0;
@@ -177,6 +195,9 @@ export class MeetingCall {
   private segments = new Map<string, string>();
   private seen = new Set<string>();
   private previous?: string;
+  private previousReply?: string;
+  private opened = false;
+  private openingTimer?: number;
   private heard: Heard[] = [];
   // References to finalized owner words and played replies, in call order.
   private exchanges = new Map<string, { name: string; text: string }[]>();
@@ -190,10 +211,17 @@ export class MeetingCall {
   private expires = 0;
   private expiryReason = "Meeting time expired.";
 
-  private caption(name: string, text: string, token?: object) {
-    const caption = { name, self: !token, text, at: !token ? this.ownerAt ?? Date.now() : Date.now() };
-    if (token) this.playingCaption = { token, caption };
-    this.captions = [...this.captions, caption];
+  private caption(name: string, text: string, token?: object, device?: boolean, aligned?: boolean) {
+    const previous = this.playingCaption;
+    if (token && previous?.token === token) {
+      const caption = { ...previous.caption, text };
+      this.playingCaption = { ...previous, caption };
+      this.captions = this.captions.map(item => item === previous.caption ? caption : item);
+    } else if (text) {
+      const caption = { name, ...(device && { device }), self: !token, text, at: !token ? this.ownerAt ?? Date.now() : Date.now() };
+      if (token) this.playingCaption = { token, caption, aligned };
+      this.captions = [...this.captions, caption];
+    }
     this.update({ captions: this.captions });
   }
 
@@ -245,6 +273,8 @@ export class MeetingCall {
   async join() {
     const { signal } = this.lifetime;
     try {
+      // Prime asynchronous voice discovery without waiting on device speech.
+      try { window.speechSynthesis?.getVoices(); } catch { /* Optional device feature. */ }
       await this.audio.context.resume();
       signal.throwIfAborted();
       this.mic = await navigator.mediaDevices.getUserMedia({
@@ -255,6 +285,7 @@ export class MeetingCall {
       const stream = this.mic;
       const { MicVAD } = await import("@ricky0123/vad-web");
       signal.throwIfAborted();
+      try { this.smartTurn = new MeetingTurn(); } catch { /* Silero remains available. */ }
       const assets = new URL("/meeting-vad/", location.origin).href;
       // Silero resamples its own branch to 16 kHz. Only the original
       // continuous 24 kHz branch goes to .wave, including speech onset.
@@ -263,22 +294,33 @@ export class MeetingCall {
         getStream: async () => stream, pauseStream: async () => {}, resumeStream: async () => stream,
         baseAssetPath: assets, onnxWASMBasePath: assets,
         ortConfig: ort => { ort.env.wasm.numThreads = 1; },
-        minSpeechMs: 96, redemptionMs: 448,
+        minSpeechMs: 96, redemptionMs: 448, preSpeechPadMs: 160,
         negativeSpeechThreshold: 0.25,
         onSpeechStart: () => {
-          if (!this.muted && this.live()) this.onset ??= Promise.withResolvers<void>();
+          if (!this.muted && this.live()) {
+            this.cancelTurnPause();
+            this.onset ??= Promise.withResolvers<void>();
+          }
         },
-        onVADMisfire: () => this.resolveOnset(),
+        onVADMisfire: () => {
+          this.resolveOnset();
+          if (this.speaking) this.commit(true);
+        },
         onSpeechRealStart: () => {
           if (this.muted || this.socket?.readyState !== WebSocket.OPEN || !this.live()) return;
           window.clearTimeout(this.continuation);
+          if (this.speaking) {
+            this.resolveOnset();
+            return;
+          }
           this.speaking = true;
           this.interrupt();
           if (!this.ownerAt) this.timing = turnTiming();
           this.ownerAt ??= Date.now();
           this.update({ talking: "owner", ownerAt: this.ownerAt, partial: true, speaker: undefined, error: undefined });
         },
-        onSpeechEnd: () => this.commit(true),
+        onFrameProcessed: (probability, frame) => this.analyzeSpeechFrame(probability.isSpeech, frame),
+        onSpeechEnd: audio => { void this.endOfSpeech(audio); },
       });
       if (signal.aborted) return void this.detector.destroy();
       await this.detector.pause();
@@ -307,7 +349,7 @@ export class MeetingCall {
     const language = navigator.language;
     const english = (language === "en-US" || language === "en-GB") &&
       navigator.languages.every(tag => tag.split("-")[0] === "en");
-    const { value, participants } = await (await this.post({ operation: "listen",
+    const { value, participants, lead } = await (await this.post({ operation: "listen",
       ...(english && { language }) }, signal)).json();
     signal.throwIfAborted();
     const socket = this.socket = new WebSocket("wss://api.dotwave.ai/v1/realtime?token=" + encodeURIComponent(value));
@@ -315,11 +357,16 @@ export class MeetingCall {
     this.seen.clear();
     this.segments.clear();
     socket.onopen = () => {
-      if (!this.live()) return;
+      if (!this.live() || this.socket !== socket) return;
       if (!this.muted) void this.detector?.start().catch(() => this.fail("Microphone unavailable."));
       reconnect = true;
       this.participants = participants;
       this.update({ status: "Listening", listening: true, team: participants });
+      if (!this.opened) {
+        this.opened = true;
+        const manager = this.participants.find(person => person.id === lead);
+        if (manager) void this.openFloor(manager, false);
+      }
     };
     socket.onmessage = ({ data }) => {
       if (!this.live() || this.socket !== socket) return;
@@ -363,8 +410,10 @@ export class MeetingCall {
       // Start read-only employee work on a word boundary, including first chats.
       if (event.type === "conversation.item.input_audio_transcription.delta") {
         if (this.speaking) this.prepare();
-        else if (this.preparation && this.preparation.text !== [this.pending, text].filter(Boolean).join(" ").trim()) {
-          this.preparation.prediction.abort();
+        else {
+          const partial = [this.pending, text].filter(Boolean).join(" ").trim();
+          if (this.preparation && this.preparation.text !== partial) this.preparation.prediction.abort();
+          if (this.readAhead && this.readAhead.text !== partial) this.cancelReadAhead();
         }
       }
       this.update({ owner: [this.pending, text].filter(Boolean).join(" ") });
@@ -385,10 +434,51 @@ export class MeetingCall {
     };
   }
 
+  private analyzeSpeechFrame(probability: number, frame: Float32Array) {
+    if (!this.smartTurn || this.muted || !this.live()) return;
+    this.turnFrames.push(frame);
+    const limit = this.speaking ? 250 : 5;
+    if (this.turnFrames.length > limit) this.turnFrames.splice(0, this.turnFrames.length - limit);
+    if (!this.speaking) return;
+    if (probability >= 0.25) {
+      this.turnSilence = 0;
+      this.turnPrediction = undefined;
+      return;
+    }
+    this.turnSilence += frame.length;
+    // Start at 160 ms of acoustic silence, during Silero's existing
+    // 448 ms pause. Resumed speech invalidates the result before commit.
+    if (this.turnSilence >= 2560 && !this.turnPrediction)
+      this.turnPrediction = this.smartTurn.predict(turnWindow(this.turnFrames));
+  }
+
+  private cancelTurnPause() {
+    this.turnVersion++;
+    this.turnPrediction = undefined;
+    this.turnSilence = 0;
+    window.clearTimeout(this.turnPause);
+  }
+
+  private async endOfSpeech(audio: Float32Array) {
+    if (!this.speaking || this.muted || !this.live()) return;
+    const version = this.turnVersion;
+    const prediction = this.turnPrediction ?? this.smartTurn?.predict(this.turnFrames.length ? turnWindow(this.turnFrames) : audio);
+    const complete = prediction && await prediction;
+    if (version !== this.turnVersion) return;
+    if (complete !== false) return this.commit(true);
+    this.timing.mark("speech.paused");
+    // Allow a natural mid-thought pause and still submit if the owner goes
+    // quiet. Resumed speech, Finish, mute and End invalidate this deadline.
+    this.turnPause = window.setTimeout(() => this.commit(true), 650);
+  }
+
   commit(automatic = false) {
     // Manual Finish and the VAD boundary can race. Claim the buffer
     // synchronously, even when the recognizer has sent zero deltas.
     if (!this.speaking || this.muted || this.socket?.readyState !== WebSocket.OPEN || !this.live()) return;
+    this.cancelTurnPause();
+    window.clearTimeout(this.readAheadTimer);
+    this.turnFrames = [];
     this.automatic = automatic;
     this.timing.mark("speech.end");
     this.speaking = false;
@@ -403,6 +493,8 @@ export class MeetingCall {
   }
 
   private discardSpeech() {
+    this.cancelTurnPause();
+    this.turnFrames = [];
     this.resolveOnset();
     window.clearTimeout(this.continuation);
     this.cancelPreparation();
@@ -460,7 +552,8 @@ export class MeetingCall {
     const timing = this.timing;
     timing.mark("floor.start");
     return this.post({ operation: "floor", previous: this.previous, text,
-      previousRequest: this.previous && recent.get(this.previous)?.request,
+      previousRequest: !this.previousReply && this.previous ? recent.get(this.previous)?.request : undefined,
+      previousReply: this.skipContext ? undefined : this.previousReply,
       contributions: Array.from(recent.values(), ({ speaker, text }) => ({ speaker, text })),
     }, signal, timing.trace).then(async response => {
       const selection = await response.json();
@@ -469,12 +562,45 @@ export class MeetingCall {
     });
   }
 
+  private cancelReadAhead() {
+    window.clearTimeout(this.readAheadTimer);
+    this.readAhead?.controller.abort();
+    this.readAhead = undefined;
+  }
+
+  private startDraft(text: string, employee: string, input: string, timing: ReturnType<typeof turnTiming>): MeetingDraft {
+    const controller = new AbortController();
+    timing.mark("draft.start");
+    return { text, input, employee, thread: this.threads.get(employee), controller,
+      response: this.mini(employee, input, true, controller.signal, timing).catch(() => undefined) };
+  }
+
+  private stageReadAhead(text: string) {
+    if (this.readAhead?.text === text) return;
+    this.cancelReadAhead();
+    // Wait for a stable partial rather than dispatching on every ASR delta.
+    // An explicit address fixes the provisional employee independently of
+    // any later floor decision. The browser keeps the entire draft quiet.
+    const names = this.addressed(text);
+    if (names.length !== 1 || this.addressed(text, true).length) return;
+    const employee = names[0].id;
+    this.readAheadTimer = window.setTimeout(() => {
+      if (!this.speaking || this.commits || this.muted || !this.live()) return;
+      this.timing.mark("draft.partial");
+      this.readAhead = this.startDraft(text, employee, this.spokenInput(text, employee, this.participants, null), this.timing);
+    }, 240);
+  }
+
   private prepare() {
     const prior = this.preparation;
     if (this.commits || this.muted || !this.live()) return;
     const partial = [this.pending, ...this.segments.values()].filter(Boolean).join(" ");
     const text = partial.trim();
-    if (!text || text === this.pending || !hasWordBoundary(partial)) return;
+    if (!text || text === this.pending || !hasWordBoundary(partial)) {
+      this.cancelReadAhead();
+      return;
+    }
+    this.stageReadAhead(text);
     if (prior) {
       if (prior.text !== text) prior.prediction.abort();
       return;
@@ -537,6 +663,7 @@ export class MeetingCall {
   }
 
   private cancelPreparation() {
+    this.cancelReadAhead();
     this.preparation?.controller.abort();
     this.preparation = undefined;
   }
@@ -568,6 +695,84 @@ export class MeetingCall {
     });
   }
 
+  // Keep text delivered privately to the owner available for a follow-up,
+  // without turning it into a played quote for a different employee.
+  private rememberReply(person: Participant, text: string) {
+    this.previous = person.id;
+    this.previousReply = text;
+    const history = this.exchanges.get(person.id) ?? [];
+    history.push({ name: person.name, text });
+    this.exchanges.set(person.id, history);
+  }
+
+  private async present(person: Participant, text: string, signal: AbortSignal, timing: ReturnType<typeof turnTiming>,
+    progress: boolean, heard: (text: string) => void, thread?: string) {
+    const speaker = person.id;
+    if (!this.playingCaption) this.update({ speaker, status: "Preparing audio…", thread });
+    const unread = await this.audio.speak(speaker, text, signal, (phrase, token, device, aligned) => {
+      if (!this.live() || signal.aborted) return;
+      if (phrase === undefined) return this.update({ talking: undefined, status: "Preparing audio…" });
+      timing.once("playback");
+      timing.once(progress ? "progress.playback" : "answer.playback");
+      this.previous = speaker;
+      this.previousReply = undefined;
+      this.caption(person.name, phrase, token, device, aligned);
+      this.update({ status: "Speaking", talking: speaker, speaker });
+    }, (phrase, token) => {
+      if (!this.live() || signal.aborted) return;
+      if (this.playingCaption?.token === token) this.playingCaption = undefined;
+      heard(phrase);
+    }, timing);
+    if (!unread || signal.aborted || !this.live()) return;
+    // A device voice may have started, then failed mid-phrase.
+    this.interruptCaption();
+    if (!progress) this.rememberReply(person, unread);
+    this.captions = [...this.captions, { name: person.name, self: false, at: Date.now(), text: unread, textOnly: true }];
+    this.update({ captions: this.captions, talking: undefined, status: "Voice unavailable" });
+  }
+
+  // Only the initial socket can open the meeting. One short invitation,
+  // then one read-only lead if the owner has not taken the floor.
+  private async openFloor(manager: Participant, brief: boolean) {
+    if (this.onset) await this.onset.promise;
+    if (!this.live() || this.speaking || this.output || this.choosing || this.ownerAt || this.commits ||
+      this.socket?.readyState !== WebSocket.OPEN) return;
+    const request = this.output = new AbortController();
+    const { signal } = request;
+    const timing = turnTiming();
+    try {
+      let text = "Hi, it’s Luna — ready for a quick brief on today’s priorities?";
+      if (brief) {
+        this.update({ status: "Preparing your brief…", speaker: manager.id });
+        const response = await this.post({ operation: "brief", employee: manager.id }, signal, timing.trace);
+        const answers: string[] = [];
+        let done = false;
+        for await (const event of readServerEvents<MeetingEvent>(response)) {
+          signal.throwIfAborted();
+          if (event.type === "revoked") return this.fail("Meeting access changed.");
+          if (event.type === "speech" && event.complete && !event.progress) answers.push(event.text);
+          if (event.type === "done") done = true;
+        }
+        text = answers.join(" ");
+        if (!done || !text.trim()) throw new Error("No completed brief.");
+      }
+      signal.throwIfAborted();
+      if (!this.live()) return;
+      await this.present(manager, text, signal, timing, false, phrase => this.rememberReply(manager, phrase));
+      await this.audio.drain(signal);
+      if (!brief && !signal.aborted && this.live()) {
+        this.openingTimer = window.setTimeout(() => void this.openFloor(manager, true), 7000);
+      }
+    } catch {
+      if (!signal.aborted && this.live()) this.update({ error: "Luna couldn’t finish the opening. You can still speak." });
+    } finally {
+      if (this.output === request) {
+        this.releaseSpeaker(request);
+        if (!this.output) this.update({ status: "Listening", speaker: undefined, talking: undefined });
+      }
+    }
+  }
+
   private async respond(segment: string, automatic = false) {
     if (!Array.from(words.segment(segment)).some(word => word.isWordLike)) {
       this.cancelPreparation();
@@ -594,29 +799,28 @@ export class MeetingCall {
     this.preparation = undefined;
     if (prepared && prepared.text !== text) prepared.prediction.abort();
     const reader = new AbortController();
-    let draftController: AbortController | undefined;
+    window.clearTimeout(this.readAheadTimer);
+    let draft = this.readAhead;
+    this.readAhead = undefined;
     const rejectDraft = () => {
-      if (!draftController) return;
-      draftController.abort();
-      draftController = undefined;
+      if (!draft) return;
+      draft.controller.abort();
+      draft = undefined;
       timing.mark("draft.discard");
     };
     const discard = () => { rejectDraft(); prepared?.controller.abort(); };
     signal.addEventListener("abort", discard, { once: true });
     try {
       if (this.addressed(text, true).length) return this.hold();
-      // ASR completion fixes the words of this segment. The owner may
-      // still resume, or Decisions may pick a different speaker or quote.
-      // Overlap only an effect-free read with that existing wait.
-      const names = automatic ? this.addressed(text) : [];
+      // Reuse the in-flight read only when final words, employee, context
+      // and chat all match. Otherwise a fresh draft can overlap the remaining
+      // selection wait, using the finalized ASR segment.
+      const names = this.addressed(text);
       const candidate = names.length === 1 ? names[0].id : undefined;
       const messageForDraft = candidate && this.spokenInput(text, candidate, this.participants, null);
-      let prediction: Promise<Response | undefined> | undefined;
-      if (candidate && messageForDraft) {
-        timing.mark("draft.start");
-        draftController = new AbortController();
-        prediction = this.mini(candidate, messageForDraft, true, draftController.signal, timing).catch(() => undefined);
-      }
+      if (draft && (draft.text !== text || draft.employee !== candidate || draft.input !== messageForDraft ||
+        draft.thread !== this.threads.get(draft.employee))) rejectDraft();
+      if (automatic && !draft && candidate && messageForDraft) draft = this.startDraft(text, candidate, messageForDraft, timing);
       // Never wait for a stale prediction. A changed final gets its
       // own decision and can reuse only a read of the exact same thread.
       const early = prepared?.text === text && !prepared.prediction.signal.aborted ? await prepared.result : undefined;
@@ -651,6 +855,7 @@ export class MeetingCall {
       }
       if (!this.live() || !participants?.some(p => p.id === floor)) throw new Error("Participant unavailable.");
       this.previous = floor;
+      this.previousReply = undefined;
       const spokenInput = this.spokenInput(text, floor, participants, reference);
       const exchange = this.exchanges.get(floor) ?? [];
       exchange.push({ name: "Owner", text });
@@ -696,18 +901,7 @@ export class MeetingCall {
           await this.takeFloor(request);
           signal.throwIfAborted();
           if (!this.live()) return;
-          if (!this.playingCaption) this.update({ speaker, status: "Preparing audio…", thread: id });
-          await this.audio.speak(speaker, next, signal, (phrase, token) => {
-            if (!this.live() || signal.aborted) return;
-            if (!phrase) return this.update({ talking: undefined, status: "Preparing audio…" });
-            timing.once("playback");
-            timing.once(reply.progress ? "progress.playback" : "answer.playback");
-            this.previous = speaker;
-            this.caption(person.name, phrase, token);
-            this.update({ status: "Speaking", talking: speaker, speaker });
-          }, (phrase, token) => {
-            if (!this.live() || signal.aborted) return;
-            if (this.playingCaption?.token === token) this.playingCaption = undefined;
+          await this.present(person, next, signal, timing, !!reply.progress, phrase => {
             if (reply.progress) return;
             let entry = heard.get(reply.id);
             if (!entry) {
@@ -720,7 +914,7 @@ export class MeetingCall {
               this.update({ hasContext: true });
             }
             entry.text = [entry.text, phrase].filter(Boolean).join(" ");
-          }, timing);
+          }, id);
           if (position === sequence) void this.audio.drain(signal).then(() => {
             if (position !== sequence || signal.aborted) return;
             this.releaseSpeaker(request);
@@ -732,9 +926,8 @@ export class MeetingCall {
       };
       this.working.add(floor);
       this.update({ status: "Working…", working: [...this.working] });
-      if (messageForDraft !== spokenInput) rejectDraft();
-      const draft = draftController && prediction;
-      const speculative = draft ? await draft : undefined;
+      if (draft && (draft.input !== spokenInput || draft.thread !== this.threads.get(floor))) rejectDraft();
+      const speculative = await draft?.response;
       signal.throwIfAborted();
       const receiveMini = async (response: Response, predicted: boolean) => {
         const parts = new Map<string, string>();
@@ -773,7 +966,7 @@ export class MeetingCall {
         throw new Error("Meeting answer interrupted.");
       };
       const first = speculative && await receiveMini(speculative, true);
-      if (first === "done") draftController = undefined;
+      if (first === "done") draft = undefined;
       else rejectDraft();
       const result = !first || first === "confirm"
         ? await receiveMini(await this.mini(floor, spokenInput, false, signal, timing), false) : first;
@@ -923,19 +1116,24 @@ export class MeetingCall {
     this.update({ muted: this.muted, owner: undefined, partial: false });
   }
 
+  private interruptCaption() {
+    const current = this.playingCaption;
+    if (current) {
+      this.playingCaption = undefined;
+      this.captions = this.captions.map(c => c === current.caption ? { ...c, text: current.aligned ? c.text : "", interrupted: true } : c);
+      this.update({ captions: this.captions });
+    }
+  }
+
   interrupt() {
+    window.clearTimeout(this.openingTimer);
     this.resolveOnset();
     this.cancelPreparation();
     this.choosing?.abort();
     this.choosing = undefined;
     this.output?.abort();
     this.output = undefined;
-    const current = this.playingCaption;
-    if (current) {
-      this.playingCaption = undefined;
-      this.captions = this.captions.map(c => c === current.caption ? { ...c, text: "", interrupted: true } : c);
-      this.update({ captions: this.captions });
-    }
+    this.interruptCaption();
     this.audio.stop();
     if (!this.lifetime.signal.aborted) this.update({ status: "Listening", talking: undefined, speaker: undefined });
     this.releaseSpeaker();
@@ -961,6 +1159,8 @@ export class MeetingCall {
     this.release();
     this.interrupt();
     this.socket?.close(1000);
+    this.cancelTurnPause();
+    this.smartTurn?.close();
     void this.detector?.destroy();
     this.mic?.getTracks().forEach(track => track.stop());
     this.audio.close();
