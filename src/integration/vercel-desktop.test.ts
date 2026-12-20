@@ -479,6 +479,44 @@ describe("Café computer accounts", () => {
     await expect(stuck.m.toOwner(site)).rejects.toThrow("carry");
     expect(stuck.calls.some(c => c.startsWith("start sudo -n -u " + OWNER))).toBe(false);
   });
+  it("keeps a sign-in made in private control when the computer is turned off, or stops on its own, instead of given back", async () => {
+    const back = (calls: string[]) => calls.findIndex(c => c.includes("realpath") && c.endsWith(OWNER_PROFILE + "/Default/Cookies " + PROFILE + "/Default/Cookies " + CAFE));
+    // Turned off: the owner's Chrome closes as Chrome closes, then only its cookies come back, then its profile goes.
+    const off = machine();
+    await off.m.boot();
+    await off.m.toOwner(site);
+    off.calls.length = 0;
+    await off.m.stop();
+    const index = (part: string) => off.calls.findIndex(c => c.includes(part));
+    expect(index("kill -TERM 900")).toBeGreaterThan(-1);
+    expect(back(off.calls)).toBeGreaterThan(index("pkill -KILL -u " + OWNER));
+    expect(back(off.calls)).toBeLessThan(index("sudo -n rm -rf -- " + OWNER_PROFILE));
+    // The employee stays paused and its Chrome is not started again.
+    expect(off.calls.some(c => c.includes("pkill -CONT"))).toBe(false);
+    expect(off.launch).toHaveBeenCalledTimes(0);
+    // A Chrome that will not close does not keep the computer on: it is ended and what it last wrote comes back.
+    const stuck = machine({ ownerIgnoresTerm: true });
+    await stuck.m.boot();
+    await stuck.m.toOwner(site);
+    stuck.calls.length = 0;
+    await stuck.m.stop();
+    expect(back(stuck.calls)).toBeGreaterThan(stuck.calls.findIndex(c => c.includes("pkill -KILL -u " + OWNER)));
+    // Stopped on its own (a time-out) in private control: the next start brings the owner's cookies home, after
+    // every employee process has ended, before anything else runs.
+    const timedOut = machine();
+    await timedOut.m.boot();
+    await timedOut.m.toOwner(site);
+    timedOut.calls.length = 0;
+    await timedOut.m.boot();
+    const at = (part: string) => timedOut.calls.findIndex(c => c.includes(part));
+    expect(back(timedOut.calls)).toBeGreaterThan(at("pkill -KILL -u " + CAFE));
+    expect(back(timedOut.calls)).toBeLessThan(at("sudo -n rm -rf -- " + OWNER_PROFILE));
+    expect(at("sudo -n rm -rf -- " + OWNER_PROFILE)).toBeLessThan(at("startxfce4"));
+    // A start with no owner profile left keeps the employee's cookies.
+    timedOut.calls.length = 0;
+    await timedOut.m.boot();
+    expect(back(timedOut.calls)).toBe(-1);
+  });
   it("closes the owner's Chrome the way Chrome closes, so a sign-in made just before give-back is written, and never forces it", async () => {
     const f = machine();
     await f.m.boot();

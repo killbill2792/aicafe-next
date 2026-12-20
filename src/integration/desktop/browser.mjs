@@ -176,6 +176,16 @@ export function cafeMachine({ run, start, relay, publicUrl, state, sessionFile, 
   let current;
   // The owner's last page, read before their profile is deleted and kept until a give-back has finished.
   let ownerPage;
+  // The owner's profile is never deleted with sign-ins still in it: whenever it ends (give-back, the computer
+  // turned off, or the next start after the computer stopped on its own) its Chrome is closed, then only its
+  // cookies come back to the employee's profile. A step repeated after this finds no owner profile.
+  async function bringHome(force) {
+    await endOwner(force);
+    if (sudo(["sh", "-c", "test -d " + OWNER_PROFILE + " && echo yes || echo no"]).trim() !== "yes") return;
+    ownerPage = lastVisit() ?? ownerPage;
+    carry(OWNER_PROFILE + "/Default/Cookies", PROFILE + "/Default/Cookies", CAFE);
+    sudo(["rm", "-rf", "--", OWNER_PROFILE]);
+  }
   function relayOn(name) {
     relayDown();
     run(relay, ["up", "-d", "--display", name, "--bind", "0.0.0.0", "--public", publicUrl, "--audio-output", "off", "--mic", "off", "--json"],
@@ -191,8 +201,8 @@ export function cafeMachine({ run, start, relay, publicUrl, state, sessionFile, 
       sudo(["sh", "-ec", setupScript(worker)]);
       relayDown();
       await endChrome(true);
-      await endOwner(true);
       quiet(() => sudo(["pkill", "-KILL", "-u", CAFE]));
+      await bringHome(true);
       quiet(() => run("pkill", ["-f", "^Xvfb " + OWNER_DISPLAY + " "]));
       quiet(() => sudo(["rm", "-f", ownerCookie]));
       own(CAFE);
@@ -233,17 +243,10 @@ export function cafeMachine({ run, start, relay, publicUrl, state, sessionFile, 
     // Back to the employee: every step is repeatable, and the employee stays paused until all have succeeded.
     async toEmployee() {
       relayDown();
-      await endOwner();
+      await bringHome();
       quiet(() => run("pkill", ["-f", "^Xvfb " + OWNER_DISPLAY + " "]));
       await waitFor(() => !alive("^Xvfb " + OWNER_DISPLAY + " "), "display");
       sudo(["rm", "-f", ownerCookie, cookie(OWNER_DISPLAY)]);
-      // Only the owner's sign-in cookies come back; the rest of the owner's profile is deleted. A give-back
-      // repeated after this step finds no owner profile and keeps the employee's cookies.
-      if (sudo(["sh", "-c", "test -d " + OWNER_PROFILE + " && echo yes || echo no"]).trim() === "yes") {
-        ownerPage = lastVisit() ?? ownerPage;
-        carry(OWNER_PROFILE + "/Default/Cookies", PROFILE + "/Default/Cookies", CAFE);
-        sudo(["rm", "-rf", "--", OWNER_PROFILE]);
-      }
       policy(employeePolicy);
       const relayed = relayOn(EMPLOYEE_DISPLAY);
       quiet(() => sudo(["pkill", "-CONT", "-u", CAFE]));
@@ -251,7 +254,12 @@ export function cafeMachine({ run, start, relay, publicUrl, state, sessionFile, 
       ownerPage = undefined;
       return { ...relayed, url };
     },
-    async stop() { relayDown(); },
+    // Turning the computer off keeps a sign-in the owner made in private control. The employee stays paused; a
+    // Chrome that will not close is ended so the computer still turns off, keeping what it last wrote.
+    async stop() {
+      relayDown();
+      await bringHome().catch(() => bringHome(true));
+    },
   };
 }
 
