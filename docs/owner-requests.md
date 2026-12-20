@@ -336,3 +336,25 @@ previously uncertain mail. A direct incoming In-Reply-To match contributes to
 the reply count. A reply may be automated and cannot prove a sale, booking or
 agreement. The observation references the delivery revision, so it cannot
 change ordered quantities or invalidate an invoice solely because mail arrived.
+
+### Owner follow-through in Work
+
+A failed source left unresolved at idle creates one owner-only entry for
+its session when no native question is waiting. It records the tool name
+and thread reference. The owner can reopen the work or share a dated
+observation and resume with that confirmed revision. Only the original
+authorized employee receives the owner-selected fact. This cannot retry
+an external action or grant browser access.
+
+An unsent Gmail or Instagram card can link to an open, accepted plan.
+The server checks the exact revision, grant, account, draft and current
+basis when the owner acts. A calendar event can prepare a draft. Only
+a separate owner action authorizes dispatch. Check uncertain deliveries
+before considering another attempt.
+
+A completed review can outlive the original plan. Historical review reads
+preserve its basis while ordinary work ignores expired facts. A later
+owner correction revises the same finding and keeps the earlier version.
+Repeated comparable periods can produce a proposed playbook with the
+number of successes and contrary results. A correlation never establishes
+causation. Daily delivery is private to the owner and local café date.

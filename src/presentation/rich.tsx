@@ -331,6 +331,40 @@ const CafeImageCard: import("@assistant-ui/react").ToolCallMessagePartComponent 
   </figure>;
 };
 
+// A standalone action stays standalone unless the owner explicitly
+// selects an accepted revision. Never infer a link from similar wording.
+function usePlanLink(id:string|undefined,active:boolean) {
+  type Option={id:string;revision:number;proposal:string;linkable?:boolean};
+  const {request}=useWorkspace();
+  const [options,setOptions]=useState<Option[]>();
+  const [selected,setSelected]=useState<{approval:string;plan:Option}>();
+  const [failed,setFailed]=useState(false);
+  const [retry,setRetry]=useState(0);
+  useEffect(()=>{
+    if(!active || !id)return;
+    const controller=new AbortController();
+    setFailed(false);
+    setOptions(undefined);
+    request<{entries:Option[]}>(workspaceEndpoints.reviewBrief,{signal:controller.signal}).then(data=>{
+      if(!controller.signal.aborted)setOptions(data.entries.filter(e=>e.linkable));
+    }).catch(()=>{if(!controller.signal.aborted)setFailed(true);});
+    return ()=>controller.abort();
+  },[active,id,request,retry]);
+  const plan=active && selected?.approval===id ? selected?.plan : undefined;
+  const control=!active || (!failed && !options?.length)?null:<div className="work-report approval-link">
+    {!options ? <button type="button" className="chip-btn" onClick={()=>setRetry(n=>n+1)}>Retry loading plans</button> :
+    options.length ? <label>Follow up on<select value={plan?.id??""} onChange={e=>{
+      const option=options.find(o=>o.id===e.target.value);
+      setSelected(option && id ? {approval:id,plan:option}:undefined);
+    }}><option value="">Standalone action</option>
+    {options.map(o=><option key={o.id} value={o.id}>{o.proposal} · Revision {o.revision}</option>)}</select></label> :
+    <span>No open accepted plans</span>}
+    {plan && <p>{plan.proposal} · Revision {plan.revision}</p>}
+  </div>;
+  return {control,plan,bind:(sendBinding?:string)=>plan && sendBinding ?
+    JSON.stringify({sendBinding,linkedPlan:{id:plan.id,revision:plan.revision}}):sendBinding};
+}
+
 const InstagramRequest: import("@assistant-ui/react").ToolCallMessagePartComponent = ({args,result,approval,respondToApproval})=>{
   const {request}=useWorkspace();
   const account=useAccount();
@@ -338,6 +372,7 @@ const InstagramRequest: import("@assistant-ui/react").ToolCallMessagePartCompone
   const waiting=!!approval && approval.approved===undefined && approval.resolution===undefined;
   const draft=(args??{}) as {validFrom?:string;expiresAt?:string;decision?:{revision:number};
     content?:{type?:string;imageId?:string;commentId?:string;caption?:string;message?:string}};
+  const link=usePlanLink(approval?.id,waiting && !draft.decision);
   const imageId=draft.content?.imageId;
   const reply=draft.content?.type==="reply";
   const body=JSON.stringify(args);
@@ -391,13 +426,14 @@ const InstagramRequest: import("@assistant-ui/react").ToolCallMessagePartCompone
   if(reply)details.push({label:"Comment",value:(checked?.original??"Unavailable")+" · "+draft.content?.commentId});
   return <OwnerCard ask={reply?"wants to reply publicly":"wants to publish on Instagram"} settled={settled}>
     <div className="aui-kit email-draft expanded-labels">
+      {link.control}
       {checked?.src && <figure className="rich cafe-image"><img src={checked.src} alt="Picture to publish on Instagram"/></figure>}
       <ApprovalCard className={inCard} icon={<Camera size={16}/>} title={reply?"Public reply":"Instagram post"}
         subtitle={checked?"@"+checked.account.username+" · "+checked.account.id:failed?"Preview unavailable":"Checking account…"}
         state={waiting && sending===undefined?"request":!settled?"running":settled.outcome==="done"?"done":"denied"}
         details={details} description={reply?draft.content?.message:draft.content?.caption}
         allowOnceLabel={reply?"Reply now":"Publish now"} denyLabel="Discard"
-        onAllowOnce={waiting && open && checked?()=>respond(true,checked.binding):undefined}
+        onAllowOnce={waiting && open && checked?()=>respond(true,link.bind(checked.binding)):undefined}
         onDeny={waiting?()=>respond(false):undefined}/>
       {waiting && !open && checked && <p role="status">{now<start?"The approval window hasn’t opened yet.":"The draft expired. Request a new draft."}</p>}
       {failed && waiting && <button className="btn" onClick={()=>reload(n=>n+1)}>Retry preview</button>}
@@ -440,10 +476,12 @@ const EmailRequest: import("@assistant-ui/react").ToolCallMessagePartComponent =
     : approval?.approved ? undefined
     : { outcome: "closed", line: "Email closed without a decision · " + subject };
   const state = waiting && sending === undefined ? "request" : !settled ? "running" : settled.outcome === "done" ? "done" : "denied";
-  const eligible=!!message && (email.purpose===undefined || !!purpose && !!email.decision && email.to?.length===1 && !email.cc?.length);
-  const checked=approval?.id+"|"+sender?.sendBinding;
+  const link=usePlanLink(approval?.id,waiting && !email.decision);
+  const eligible=!!message && (email.purpose===undefined || !!purpose && !!(email.decision??link.plan) && email.to?.length===1 && !email.cc?.length);
+  const checked=link.bind(approval?.id+"|"+sender?.sendBinding)!;
   return <OwnerCard ask="wants to send an email" settled={settled}>
     <div className={purpose?"aui-kit email-draft expanded-labels":"aui-kit email-draft"}>
+      {link.control}
       {waiting && !eligible && <p role="alert">Check the recipient, linked plan and terms before sending.</p>}
       {waiting && purpose && eligible && <label className="mail-authorization">
         <input type="checkbox" checked={confirmed===checked} onChange={e=>confirm(e.target.checked?checked:undefined)}/>
@@ -453,7 +491,7 @@ const EmailRequest: import("@assistant-ui/react").ToolCallMessagePartComponent =
       <ApprovalCard className={inCard} state={state} title={subject} subtitle={senderLine + (email.decision ? " · Plan revision "+email.decision.revision : "")} details={details}
         description={message} icon={<Mail size={16} />} allowOnceLabel={purpose?.type==="order"?"Place order":"Send"} denyLabel="Discard"
         statusLabel={settled ? settled.line.split(" · ")[0] : sending === false ? "Discarding" : "Sending"}
-        onAllowOnce={waiting && eligible && sender !== undefined && (!purpose || confirmed===checked && sender?.sendBinding) ? () => respond(true,purpose?checked:sender?.sendBinding) : undefined} onDeny={waiting ? () => respond(false) : undefined} />
+        onAllowOnce={waiting && eligible && sender !== undefined && (!purpose || confirmed===checked && sender?.sendBinding) ? () => respond(true,purpose?checked:link.bind(sender?.sendBinding)) : undefined} onDeny={waiting ? () => respond(false) : undefined} />
     </div>
     {error}
   </OwnerCard>;

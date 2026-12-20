@@ -1406,8 +1406,9 @@ export function useManagedConversation(
       const response = await postAction(endpoint + "/approvals", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ requestId: approvalId, decision: approved ? "approve" : "deny",
-          ...((approvalId.startsWith("email:") || approvalId.startsWith("publication:")) && approved && reason ? {sendBinding:reason} : {}) }),
+        body: JSON.stringify({
+          ...((approvalId.startsWith("email:") || approvalId.startsWith("publication:")) && approved && reason ? (reason.startsWith("{") ? JSON.parse(reason) : {sendBinding:reason}) : {}),
+          requestId:approvalId,decision:approved?"approve":"deny" }),
       });
       if (!response.ok) throw new Error((await response.json().catch(() => null) as { error?: string } | null)?.error ?? "The approval was not confirmed. Try again.");
       setAnsweredApprovals((answered) => ({ ...answered, [approvalId]: approved }));

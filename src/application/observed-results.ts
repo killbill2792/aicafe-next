@@ -18,6 +18,7 @@ function decoded(value:unknown) {
 // Consume only completed first-party calls. Provider history is never a
 // grant. Discard raw page rows immediately after verification and projection.
 export class ObservedResults {
+  readonly failures=new Map<string,string>();
   readonly turns = new Map<string,Turn>();
   constructor(private readonly verify:(receipt:string,payload:unknown)=>SignedPage | undefined) {}
 
@@ -36,6 +37,13 @@ export class ObservedResults {
       turn?.results.push(parts);
       turn?.answers.push(...parts);
       return;
+    }
+    if(item.type==="mcp_call" && item.turn_id && item.name){
+      const key=JSON.stringify([item.server_label,item.name]);
+      const result=item.server_label==="aicafe"?nativeToolResult(decoded(item.output)):undefined;
+      if(item.error!=null || item.status==="failed" || (result?.success && result.data.isError))
+        this.failures.set(key,item.name);
+      else if(item.status==="completed")this.failures.delete(key);
     }
     if (item.type !== "mcp_call" || item.server_label !== "aicafe" || item.status !== "completed" ||
         item.error != null || !item.turn_id) return;
@@ -158,31 +166,15 @@ function reported(value: unknown, amount: number): boolean {
 }
 
 const quantityMethod = "Sum of parent selection quantities grouped by item and modifiers, excluding deleted, voided and test sales";
-const index = z.number().int().nonnegative();
-export const matchedObservations = z.object({
-  answerExcerptAssessments:z.array(z.object({
-    excerptIndex:index, isBusinessRecommendation:z.boolean(), observedBaselineAmount:z.number().nullable(),
-  }).strict()),
-  reportedAggregates:z.array(z.object({
-    windowSet:index, field:z.enum(["checks","amount","totalAmount","taxAmount","quantity","price"]),
-    selectedGroupIds:z.array(index), onChecksContainingAnyGroupIds:z.array(index),
-    reportedAmount:z.number(),
-  }).strict()),
-  observedCalculations: z.array(z.object({
-    windowSet: z.number().int().nonnegative(),
-    reportedComponents: z.array(z.object({
-      reportedQuantity: z.number(),
-      selectionGroupIds: z.array(z.number().int().nonnegative()),
-    }).strict()),
-  }).strict()),
-}).strict();
+type SelectionCalculation = {reportedComponents:{reportedQuantity:number;selectionGroupIds:number[]}[]};
+type Aggregate = {field:NonNullable<Projection["field"]>;selectedGroupIds:number[];onChecksContainingAnyGroupIds:number[];reportedAmount:number};
 
 export type ObservationSet = ReturnType<typeof observationSets>[number] & {windows: SourceWindow[]};
 
 // Only connector dimensions and verified quantities become shared knowledge.
 // The matcher cannot supply a label, decide visibility or declare a day closed.
 export function observedContribution(
-  set: ObservationSet, calculation: z.infer<typeof matchedObservations>["observedCalculations"][number],
+  set: ObservationSet, calculation: SelectionCalculation,
   results: unknown[], employee: string, timezone?: string, closeoutHour?:number,
 ): { contribution: Contribution; dimensions: string[]; references: {system:string;scope:string;kind:string;id:string}[]; calculation: NonNullable<KnowledgeEvidence["calculation"]> } | undefined {
   // A calculation can report its components without ever stating the sum.
@@ -258,7 +250,7 @@ export function locationClock(locations:unknown, restaurantId:string) {
 }
 
 type Projection = NonNullable<KnowledgeEvidence["projection"]>;
-type Aggregate = z.infer<typeof matchedObservations>["reportedAggregates"][number];
+
 
 // The program chooses the dimensions. Only source values participate in the
 // sum. No customer identifiers, rows, payment details or free text persist.
@@ -326,8 +318,11 @@ export function projectedValue(set:ObservationSet, projection:Projection, clock:
   const variants=field==="quantity" && !projection.eligible?.length
     ? projection.dimensions.map(d=>({label:label(d),amount:set.selectionGroups.find(g=>g.dimension===d)?.quantity??0})) : undefined;
   const grain = projection.dimensions.length ? "item and modifier combination" : "check";
-  const metric = field === "quantity" ? "Selection quantity" : field === "checks" ? "Check count" : grain+" "+field;
-  const method = field === "quantity" ? quantityMethod : "Sum of "+field+" by "+grain+", excluding deleted, voided and test sales";
+  const metric = field==="netSales"?"Sales net of recorded item refunds by sale date":
+    field==="itemRefunds"?"Recorded item refunds by sale date":field === "quantity" ? "Selection quantity" : field === "checks" ? "Check count" : grain+" "+field;
+  const method = field==="netSales"?"Closed check amount less item refunds once, by sale date":
+    field==="itemRefunds"?"Closed check item refunds by original sale date, independent of settlement":
+    field === "quantity" ? quantityMethod : "Sum of "+field+" by "+grain+", excluding deleted, voided and test sales";
   const coverage = closedPeriod(set.windows,clock?.zone,clock?.hour) ? "complete" : "partial";
   return {subject:variant || metric,topic:metric+" · "+period,status:"proposed",effectiveFrom:last.observedAt,
     source:[first.operation,denominator+" eligible checks",last.observedAt].join(" · "),
@@ -355,4 +350,127 @@ export function reviewWindows(baseline:KnowledgeEvidence, appliedAt:string, due:
       windows.some((w,i)=>w.restaurantId!==windows[0].restaurantId || w.account!==windows[0].account ||
         w.operation!==windows[0].operation || dates[i]!==addCalendarDays(dates[0],i))) return;
   return windows.map((w,i)=>({...w,query:{...w.query,businessDate:addCalendarDays(dates[i],shift).replaceAll("-","")}}));
+}
+
+// Index source dimensions, never arbitrary subsets that happen to add up to
+// the same number. The display can corroborate a source total but cannot
+// supply its value, labels, dates or authority. Keep the actual variants.
+export function selectObservations(sets:ObservationSet[],results:unknown[],currency?:string|null) {
+  const sourceGroups:{windowSet:number;dimensions:string[]}[]=[];
+  const observedCalculations:(SelectionCalculation & {windowSet:number})[]=[];
+  const reportedAggregates:(Aggregate & {windowSet:number})[]=[];
+  const text=JSON.stringify(results).normalize("NFKC").toLowerCase();
+  const words=new Set(text.match(/[\p{L}\p{N}]+/gu));
+  const mentions=(s:string)=>text.includes(s.normalize("NFKC").toLowerCase());
+  const totals=new Map<number,Set<number>>();
+  sets.forEach((set,windowSet)=>{
+    const buckets=new Map<string,Set<number>>();
+    const add=(key:string,id:number)=>{
+      const group=buckets.get(key)??new Set<number>();
+      group.add(id);
+      buckets.set(key,group);
+    };
+    for(const g of set.selectionGroups){
+      add(g.dimension,g.id);
+      for(const [i,label] of g.labels.entries()){
+        const normalized=label.normalize("NFKC").toLowerCase();
+        if(mentions(label))add(JSON.stringify([i===0,normalized]),g.id);
+        // Source-derived tokens support shared modifiers across variants.
+        for(const token of normalized.match(/[\p{L}\p{N}]+/gu)??[])
+          if(words.has(token))add(JSON.stringify([i===0,token]),g.id);
+      }
+    }
+    // Preserve the exact named subset in addition to a whole-store
+    // aggregate. Only actual connector labels can supply this grouping.
+    // A token match alone cannot establish a recipe, class or equivalence.
+    const indexed=new Map<string,Set<string>>();
+    for(const g of set.selectionGroups){
+      for(const [i,label] of g.labels.entries()){
+        const normalized=label.normalize("NFKC").toLowerCase();
+        if(!mentions(label))continue;
+        const key=JSON.stringify([i===0,normalized]);
+        if(indexed.has(key))continue;
+        const pattern=normalized.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+        if(!pattern.length)continue;
+        const dims=new Set<string>();
+        for(const candidate of set.selectionGroups){
+          if(candidate.labels.some((name,j)=>{
+            if((i===0)!==(j===0))return false;
+            const tokens=name.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]+/gu)??[];
+            return tokens.some((_,k)=>pattern.every((word,n)=>tokens[k+n]===word));
+          }))dims.add(candidate.dimension);
+        }
+        if(dims.size)indexed.set(key,dims);
+      }
+    }
+    const choices=new Map<string,number[]>();
+    for(const group of buckets.values()){
+      const ids=[...group];
+      choices.set(ids.join(","),ids);
+    }
+    const groups=[...choices.values()].sort((a,b)=>b.length-a.length);
+    const combined=new Set<number>();
+    for(const ids of groups){
+      // A reported grand total cannot consume its independently reported
+      // subgroups. Suppress only redundant individual component records.
+      if(ids.length===1 && combined.has(ids[0]))continue;
+      const parts=ids.map(id=>set.selectionGroups[id]);
+      const sum=parts.reduce((n,g)=>n+g.quantity,0);
+      if(ids.length===1 && !parts[0].labels.some(mentions))continue;
+      if(!reported(results,sum) && !parts.every(g=>reported(results,g.quantity)))continue;
+      if(ids.length===1 && !parts[0].labels.every(mentions) && set.selectionGroups.length>1)continue;
+      if(groups.some(other=>other!==ids && other.length===ids.length &&
+        other.reduce((n,i)=>n+set.selectionGroups[i].quantity,0)===sum &&
+        other.every(i=>set.selectionGroups[i].labels.every(mentions))) &&
+        !parts.every(g=>g.labels.every(mentions)))continue;
+      ids.forEach(i=>combined.add(i));
+      observedCalculations.push({windowSet,reportedComponents:parts.map(g=>({selectionGroupIds:[g.id],reportedQuantity:g.quantity}))});
+    }
+    const seenGroups=new Set<string>();
+    for(const dims of indexed.values()){
+      const dimensions=[...dims].sort();
+      const key=JSON.stringify(dimensions);
+      if(seenGroups.has(key))continue;
+      seenGroups.add(key);
+      // Avoid unrelated single selections where a more specific grouping
+      // contains them. Each component is already pinned in that calculation.
+      if(dimensions.length===1 && [...indexed.values()].some(s=>s.size>1 && s.has(dimensions[0])))continue;
+      if(dimensions.length===set.selectionGroups.length && indexed.size>1)continue;
+      sourceGroups.push({windowSet,dimensions});
+    }
+    const record=(field:Aggregate["field"],selectedGroupIds:number[]=[],onChecksContainingAnyGroupIds:number[]=[])=>{
+      const dimensions=selectedGroupIds.map(i=>set.selectionGroups[i].dimension);
+      const eligible=onChecksContainingAnyGroupIds.map(i=>set.selectionGroups[i].dimension);
+      const value=project(set,{field,dimensions,eligible},currency);
+      if(!value || !value.total || !reported(results,value.total))return;
+      const seen=totals.get(value.total)??new Set<number>();
+      seen.add(windowSet);
+      totals.set(value.total,seen);
+      reportedAggregates.push({field,windowSet,selectedGroupIds,onChecksContainingAnyGroupIds,reportedAmount:value.total});
+    };
+    for(const field of ["checks","amount","taxAmount","totalAmount","itemRefunds","netSales"] as const)record(field);
+    // Enumerate actual co-occurrences among explicitly named dimensions.
+    // Require a distinct reported denominator and measured numerator.
+    const named=new Map(set.selectionGroups.filter(g=>g.labels.every(mentions)).map(g=>[g.dimension,g]));
+    const pairs=new Map<number,Set<number>>();
+    for(const check of set.checks){
+      const present=new Set(check.selections.flatMap(s=>named.get(s.dimension)??[]));
+      for(const selected of present)for(const eligible of present){
+        if(selected.item.name===eligible.item.name)continue;
+        const ids=pairs.get(selected.id)??new Set<number>();
+        ids.add(eligible.id);
+        pairs.set(selected.id,ids);
+      }
+    }
+    for(const [selected,eligible] of pairs)for(const condition of eligible){
+      const projection={dimensions:[set.selectionGroups[selected].dimension],eligible:[set.selectionGroups[condition].dimension]};
+      const paired=project(set,projection);
+      if(paired && paired.denominator!==paired.total && paired.total!==set.selectionGroups[selected].quantity &&
+        reported(results,paired.denominator) && reported(results,paired.total))
+        record("quantity",[selected],[condition]);
+    }
+    for(const {reportedComponents} of observedCalculations.filter(c=>c.windowSet===windowSet))
+      record("price",reportedComponents.flatMap(c=>c.selectionGroupIds));
+  });
+  return {sourceGroups,observedCalculations,reportedAggregates:reportedAggregates.filter(r=>totals.get(r.reportedAmount)?.size===1)};
 }

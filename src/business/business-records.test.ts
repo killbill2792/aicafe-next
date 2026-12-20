@@ -1071,13 +1071,29 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       let history:unknown[] = [];
       vi.spyOn(agents,"items").mockImplementation((_id,_signal,_order,after) =>
         (async function*(){ if (!after) yield* history; })() as never);
-      const match = vi.spyOn(agents,"matchObservations").mockResolvedValue({
-        reportedAggregates:[],answerExcerptAssessments:[],observedCalculations:[{windowSet:0,reportedComponents:[{selectionGroupIds:[1,0,0],reportedQuantity:7}]}],
-      });
+      const createSession = vi.spyOn(agents,"createSession");
       const complete = (items:unknown[],id:string=randomUUID()) => {
         history=items;
         return service.recordOwnerQuestions(id,true);
       };
+      const interrupted=randomUUID();
+      const failed={...a,server_label:"fixture",name:"read_source",output:null,status:"failed",error:"private error"};
+      await complete([failed,{...failed,id:randomUUID()},final],interrupted);
+      const pending=async()=> (await admin.query("select id,revision,evidence from aicafe_workforce.cafe_knowledge where business_id=$1 and evidence ? 'handoff' order by revision",[businessId])).rows;
+      const [handoff]=await pending();
+      expect(await pending()).toMatchObject([{revision:1,evidence:{handoff:{session:interrupted,source:"read_source"}}}]);
+      expect(JSON.stringify(handoff)).not.toContain("private");
+      const ref={id:handoff.id,revision:1},answer={id:randomUUID(),revision:1};
+      await expect(service.resumeSource(first,ref,answer)).rejects.toThrow();
+      await service.withOwnerRead(first,c=>store.rememberCafeKnowledge(businessId,{kind:"owner",id:first.userId},answer.id,{
+        subject:"Morning check",topic:"Hours",source:"Signed log",lesson:"Two hours",status:"confirmed",effectiveFrom:"2026-01-01"},c));
+      const resume=vi.spyOn(service,"submitConversation").mockResolvedValue(undefined as never);
+      try{
+        await service.resumeSource(first,ref,answer);
+        await expect(service.resumeSource(first,ref,answer)).rejects.toThrow();
+        expect(resume).toHaveBeenCalledTimes(1);
+        expect(await pending()).toMatchObject([{revision:1},{revision:2,evidence:{handoff:{answer}}}]);
+      }finally{resume.mockRestore();}
       const tampered = structuredClone(b);
       tampered.output.content[0].text = tampered.output.content[0].text.replace("Orange","Apple");
       await complete([a,final]);
@@ -1086,15 +1102,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       account="changed";
       await complete([a,b,final]);
       account="verified-v1";
-      expect(match).not.toHaveBeenCalled();
-      match.mockResolvedValueOnce({reportedAggregates:[],answerExcerptAssessments:[],observedCalculations:[{windowSet:0,reportedComponents:[{selectionGroupIds:[0],reportedQuantity:7}]}]});
-      await complete([a,b,final]);
+      await complete([a,b,{...final,content:[{type:"output_text",text:"72 unrelated guesses."}]}]);
       expect(await call(1,"cafe_knowledge",{search:"Orange"})).toEqual([]);
       const id = randomUUID();
       // An idle event overtaken by the next live turn cannot consume its
       // pages before the answer arrives.
       expect(await complete([a,b,{...final,status:"in_progress"}],id)).toBe(false);
-      expect(match).toHaveBeenCalledTimes(1);
       // An interrupted commit must leave neither a revision nor a cursor.
       const cursor = vi.spyOn(store,"saveQuestionHistoryCursor").mockRejectedValueOnce(Error("interrupted"));
       try {
@@ -1103,9 +1116,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       } finally { cursor.mockRestore(); }
       await complete([a,a,b,final],id);
       await complete([a,a,b,final],id);
-      expect(match).toHaveBeenCalledTimes(3);
-      expect(match.mock.calls[1][1]).toBe(match.mock.calls[2][1]);
-      expect(JSON.stringify(match.mock.calls)).not.toContain("private customer");
+      expect(createSession).not.toHaveBeenCalled();
       const found = await call(1,"cafe_knowledge",{search:"Orange"});
       expect(found).toMatchObject([{revision:1,contributor_id:ids[0],author_id:ids[0],status:"proposed",
         evidence:{windows:[{restaurantId:restaurant,pages:2,complete:true}],measurement:{amount:7,coverage:"partial"}}}]);
@@ -1122,6 +1133,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         ])},
       });
       expect(await verify(2)).toEqual([]);
+      expect(await call(1,"cafe_knowledge",{recheck:{id:found[0].id,revision:1}}))
+        .toMatchObject({against:"recorded_calculation",total:7,liveSourceChecked:false});
+      expect(await call(1,"cafe_knowledge",{recheck:{id:found[0].id,revision:1,against:"live_source"}}))
+        .toMatchObject({liveComparison:"unavailable_at_original_partial_day_cutoff",liveSourceChecked:false,total:7});
       account="changed";
       expect(await verify(1)).toMatchObject({status:"unavailable",liveSourceChecked:false});
       account="verified-v1";
@@ -1130,33 +1145,28 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       // Same input and dimensions, now described in parts in a later turn.
       const parts = [a,b,{...final,content:[{type:"output_text",text:"Citrus teas: 3 lime and 4 orange."}]}]
         .map(item=>({...item,id:randomUUID(),turn_id:"later"}));
-      const components = [{selectionGroupIds:[1],reportedQuantity:4},{selectionGroupIds:[0],reportedQuantity:3}];
-      match.mockResolvedValueOnce({reportedAggregates:[],answerExcerptAssessments:[],observedCalculations:[{windowSet:0,reportedComponents:components}]});
       await complete(parts);
       expect(await call(1,"cafe_knowledge",{search:"Orange"})).toEqual(found);
       await complete([a,b,{...a,id:randomUUID(),name:"remember_cafe_knowledge",output:{
         content:[{type:"text",text:JSON.stringify(found[0])}]}},final]);
-      expect(match).toHaveBeenCalledTimes(5);
       await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2",[businessId,found[0].id]);
-      match.mockResolvedValueOnce({reportedAggregates:[],answerExcerptAssessments:[],observedCalculations:[{windowSet:0,reportedComponents:[...components,components[0]]}]});
-      await complete(parts);
+      await complete([a,b,{...final,content:[{type:"output_text",text:"Only private guesses."}]}]);
       expect(await call(1,"cafe_knowledge",{search:"Orange"})).toEqual([]);
-      match.mockResolvedValueOnce({reportedAggregates:[],answerExcerptAssessments:[],observedCalculations:[{windowSet:0,reportedComponents:components}]});
       await complete(parts);
       expect(await call(1,"cafe_knowledge",{search:"Orange"})).toMatchObject([{
         id:found[0].id, revision:1, evidence:found[0].evidence,
       }]);
       await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2",[businessId,found[0].id]);
-      match.mockImplementationOnce(async () => {
+      const lookup=store.cafeProfile.bind(store);
+      vi.spyOn(store,"cafeProfile").mockImplementationOnce(async (...args)=>{
         await store.lock(ids[0], async connection => {
           const employee = (await store.employee(first,ids[0],connection))!;
           await store.setState(connection,await store.setState(connection,employee,"paused"),"active");
         });
-        return {reportedAggregates:[],answerExcerptAssessments:[],observedCalculations:[{windowSet:0,reportedComponents:[{selectionGroupIds:[0,1],reportedQuantity:7}]}]};
+        return lookup(...args);
       });
       await complete([a,b,final]);
       await complete([a,b,final]);
-      expect(match).toHaveBeenCalledTimes(8);
       expect(await call(1,"cafe_knowledge",{search:"Orange"})).toEqual([]);
       expect(bulkReads).toBe(2);
       // Neither the proposal nor the follow-up result uses an employee write.
@@ -1189,9 +1199,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           id:"daily-native",type:"periodic",metadata:{aicafe_request_id:dailyId,aicafe_request_digest:"daily-digest"},
           target:{type:"existing_session",session_id:work}}}} as never);
       try {
-        match.mockResolvedValueOnce({observedCalculations:[{windowSet:0,reportedComponents:components}],
-          reportedAggregates:[],answerExcerptAssessments:[1,2,3].map(
-            excerptIndex=>({excerptIndex,isBusinessRecommendation:true,observedBaselineAmount:7}))});
         await complete([await page(1),await page(2),{...final,content:[{type:"output_text",text:"7 teas. "+proposal+" "+alternative}]}],work);
         const view=await brief();
         expect(view.plans).toHaveLength(2);
@@ -1268,10 +1275,28 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         latest.mockResolvedValue({id:"capture-event",automation_id:scheduled.id,scheduled_at:due,session_id:work,
           status:"completed",source:{type:"automation",automation:scheduled}} as never);
         vi.useFakeTimers({toFake:["Date"]});
+        // The operational fact expired five hours before review. The
+        // ordinary reader must not revive it to settle the historical check.
+        await admin.query("update aicafe_workforce.cafe_knowledge set effective_until=to_timestamp($3) where business_id=$1 and id=$2 and revision=2",
+          [businessId,plan.id,due-5*3600]);
         vi.setSystemTime(due*1000);
+        expect(await call(1,"cafe_knowledge",{search:plan.id,asOf:new Date().toISOString()})).toEqual([]);
         await complete([],work);
         await complete([],work);
         expect((await brief()).entries).toMatchObject([{id:plan.id,actual:expect.stringContaining("9")}]);
+        expect((await brief()).daily.filter((d:{summary:string})=>d.summary.includes("against a target"))).toHaveLength(1);
+        const shift=(worked:number,revision:number)=>service.saveReport(first,{
+          basis:{id:plan.id,revision:2},revision,kind:"coverage",source:"Time sheet",date:"2026-11-09",
+          values:{required:9,assigned:9,accepted:8,worked}});
+        await shift(7,0);
+        expect((await brief()).entries[0].comparison).toContain("2 hours uncovered");
+        await shift(8,1);
+        const shifted=(await brief()).entries;
+        expect(shifted).toHaveLength(1);
+        expect(shifted[0].comparison).toContain("1 hour uncovered");
+        expect(shifted[0].comparison).not.toContain("2 hours uncovered");
+        expect(shifted[0].linkable).toBe(false);
+        await admin.query("update aicafe_workforce.cafe_knowledge set effective_until=null where business_id=$1 and id=$2 and revision=2",[businessId,plan.id]);
         expect(await call(1,"cafe_knowledge",{relatedTo:ref.id,asOf:new Date().toISOString()})).toEqual(expect.arrayContaining([
           expect.objectContaining({evidence:expect.objectContaining({outcome:expect.objectContaining({result:"met"})})})]));
         expect(bulkReads).toBe(12);
@@ -1285,8 +1310,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect(schedule).toHaveBeenCalledTimes(1);
         expect(await call(1,"cafe_knowledge",{search:ref.id})).toMatchObject([{basis_changed:true}]);
         const original=plan.basis[0];
-        match.mockResolvedValueOnce({observedCalculations:[],answerExcerptAssessments:[],reportedAggregates:[
-          {windowSet:0,field:"quantity",selectedGroupIds:[0,1],onChecksContainingAnyGroupIds:[],reportedAmount:9}]});
         await complete([await page(1),await page(2),{...final,content:[{type:"output_text",text:"9 teas."}]}]);
         expect(await call(1,"cafe_knowledge",{search:original.id})).toMatchObject([{revision:2,evidence:{measurement:{amount:9}}}]);
         expect(await call(1,"cafe_knowledge",{version:original})).toMatchObject([{revision:1,evidence:{measurement:{amount:7}}}]);
@@ -1315,7 +1338,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
             pages:pages.map(p=>p.pageReceipt)}};
       };
       const observation = await calculate();
-      const sale = randomUUID(), partial = randomUUID(), estimate = randomUUID();
+      const sale = "63520203-79ed-4a63-9ded-804d0fb38a4b", partial = randomUUID(), estimate = randomUUID();
       const write = (i:number,id:string,data:object) => call(i,"remember_cafe_knowledge",{id,...data});
       const clipped = {...observation,measurement:{...observation.measurement,pages:observation.measurement.pages.slice(0,1)}};
       expect(await write(0,partial,clipped)).toMatchObject({status:"proposed",evidence:{measurement:{coverage:"partial"}}});
@@ -2718,6 +2741,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const received=await workforce.saveReport(principal,{kind:"invoice",revision:0,basis:{id:order.id,revision:1},
         date:"2026-01-01",source:"Delivery record",values:{delivered:3,invoice:10}});
       expect(received.lesson).toContain("-1 packs vs order. Invoice difference 0.16 USD");
+      const feedback=await knowledge.discover({relatedTo:proposalId});
+      expect(Array.isArray(feedback) && feedback.find(r=>r.id===received.id)?.evidence?.basis)
+        .toEqual([{id:order.id,revision:1},linked.decision]);
       for(let retry=0;retry<2;retry++)await workforce["checkMailReceipt"](principal,id,{id:order.id,revision:1});
       const mailRecords=await knowledge.discover({relatedTo:order.id});
       expect(Array.isArray(mailRecords) && mailRecords.filter(r=>r.evidence?.mail)).toMatchObject([

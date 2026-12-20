@@ -938,3 +938,10 @@ span.call-wave{width:30px;height:30px;background:var(--accent);color:var(--bg);b
 .work-report :is(input,select) { width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; padding-inline: 10px; font: inherit; }
 .mail-authorization { display: flex; align-items: center; gap: 12px; padding: 12px 16px; line-height: 1.5; }
 .coverage-source { display: grid; grid-column: 1/-1; gap: 12px; min-width: 0; }
+.approval-link { margin: 0; padding-inline: 0; overflow-wrap: anywhere; min-width: 0; }
+.approval-link .chip-btn { white-space: normal; height: auto; min-height: 44px; padding-inline: 12px; }
+/* The computer and meeting buttons share the header with the profile. */
+@media (max-width:860px) {
+  .topbar.float .title-pill { position:static; transform:none; min-width:0; margin-inline:auto; }
+  .topbar.float .title-pill .mark { flex:none; }
+}

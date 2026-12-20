@@ -14,13 +14,22 @@ type Frame = { image: string; origin: string; documentId: string; private: boole
 
 // The owner chooses exactly what becomes team knowledge. Do not prefill
 // the address, clipboard, browser text, a screen capture or an agent claim.
-function ShareSource() {
+export function ShareSource({handoff,refresh}:{handoff?:{id:string;revision:number};refresh?:()=>void}={}) {
   const {request}=useWorkspace();
   const [busy,setBusy]=useState(false);
-  const [saved,setSaved]=useState<number>();
+  const [saved,setSaved]=useState<{id:string;revision:number}>();
   const [error,setError]=useState(false);
   const attempt=useRef<{id:string;body:string} | undefined>(undefined);
-  if(saved)return <p role="status">Shared with your team · Revision {saved}</p>;
+  if(saved)return <div role="status">Shared with your team · Revision {saved.revision}
+    {handoff && <button className="btn" disabled={busy} onClick={async()=>{
+      setBusy(true);
+      try {
+        await request(workspaceEndpoints.resumeSource,{method:"POST",json:{ref:{id:handoff.id,revision:handoff.revision},answer:saved}});
+        refresh?.();
+      } catch {setError(true);setBusy(false);}
+    }}>Resume with this fact</button>}
+    {error && <p role="alert">Delivery unconfirmed. Check the original conversation before retrying.</p>}
+  </div>;
   return <details className="work-report">
     <summary>Share a verified fact with the team</summary>
     <form onSubmit={async event=>{
@@ -41,7 +50,7 @@ function ShareSource() {
         const result=await request<{id:string;revision:number}>(workspaceEndpoints.knowledge,{method:"POST",json:{id,...value}});
         if(result.id!==id || !result.revision)throw Error();
         form.reset();
-        setSaved(result.revision);
+        setSaved({id:result.id,revision:result.revision});
       }catch{setError(true);}
       finally{setBusy(false);}
     }}>

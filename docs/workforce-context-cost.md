@@ -127,11 +127,11 @@ On #152 two isolated handoffs failed when the first employee omitted the result 
 
 The application handles completed results on the existing native idle delivery for conversations and standing work. It reads incremental session history under the employee's current authority. A completed first-party MCP response must include the signed page and matching payload. The Toast adapter projects nonvoid parent selection quantities grouped by menu item and modifier combination. It discards guest and order content. Distinct order IDs are transient duplicate checks. Only completed continuation chains for one source, location and period are eligible. Repeated calls do not multiply quantities.
 
-For an eligible turn, the app uses one additional tool-free Managed Session with the configured model and session spend settings. The pinned OpenAI 7.77.0 SDK supports zodAgentTextFormat and finalResult. It has no event for a private intermediate calculation. Only completed assistant results, successful structured render arguments, source dates and selection summaries enter the matching call. It gets no owner messages, reasoning, credentials, order rows or employee tools. Its temporary session is deleted after processing. It can return group indices and a reported quantity. There is no save action for it to choose. This adds latency and inference cost on the idle worker. It leaves the 12,000-character working context budget unchanged.
+The first version used an additional tool-free Managed Session to match completed output. That path has been removed. Application code now selects source groups from signed complete chains and computes the amounts independently. A named subset can be preserved even when only a derived estimate appeared. The employee’s text and cards can narrow the candidate set. Neither supplies a confirmed amount. This adds no model call or instruction. Arbitrary private program output remains unavailable.
 
 The app checks the result against the independently summed source groups and the employee's reported amount. It rechecks the source account and employee authority, then writes the contributor's proposed revision and history cursor in one transaction. The source, windows, item breakdown, coverage, cutoff and limitations remain available to the existing knowledge reader. The application never promotes assumed ingredient use, physical waste or a closeout from these counts. A missing or ambiguous result, unsupported provider response, missing page or changed authority can prevent capture. Diagnostics carry categories only. Access to the visible record uses existing café grants. A completed private computation without a matching observable result remains unavailable.
 
-The disposable PostgreSQL test uses two real MCP pages of synthetic tea orders and a simulated native selection. It checks an unrelated estimate, voids, replay, interrupted commit, explicit prior publication, source replacement, grant rotation during matching, isolation and a second employee's lookup with no extra reads. The SDK transport test checks structured parsing, absence of tools and instructions, and deletion on both success and invalid output. These controls do not establish live employee adoption.
+The disposable PostgreSQL test uses two real MCP pages of synthetic tea orders. It checks unrelated estimates, voids, replay, interrupted commits, explicit prior publication, account replacement, isolation and a second employee’s lookup with zero additional order reads. The test also checks that capture opens no additional session.
 
 #### Live handoff on December 19
 
@@ -190,7 +190,7 @@ of every connector and complete financial reporting remain outside this evidence
 ### Application capture and follow-up · December 19
 
 A signed, complete chain can support quantities, check counts, check amounts,
-taxes, line prices or a selection on qualifying checks. A matcher can select
+taxes, line prices or a selection on qualifying checks. The app selects
 dimensions. Only the application supplies amounts, denominators, currency,
 location and closeout. It retains grouped arithmetic and signed window digests.
 Matching pages in a different batch size do not establish a different metric.
@@ -198,8 +198,8 @@ The same employee, account, location, date range and dimensions identify the
 measurement. The original remains readable after a newer observation advances
 its revision. Owner edits and complete results are protected from late writes.
 
-When the existing session matcher recognizes a recommendation in the final
-answer, the app can bind a sentence to a single saved measure. A suggestion
+When a single baseline can be identified in a completed response,
+the app offers subsequent sentences as private excerpts. A suggestion
 is visible only to its owner in Work. The owner chooses the comparison, target
 and review time before sharing the plan. A proposed action, an approval, a
 Gmail delivery and an owner implementation report have separate receipts.
@@ -387,3 +387,41 @@ the page and shared a separate verified fact. In a fresh employee session
 the fact and reference were present, while the password, sign-in cookie,
 site and screenshot were absent. Desktop and mobile also covered a failed
 source, one private-start control and a confirmed team revision.
+
+### December 20 · Saved calculations, delivery and review
+
+An [isolated negative control](https://vercel.com/stylits-projects/aicafe-next/Fp5A8VmhrCpUcmiAZWcf2xC38k91)
+withheld the two voluntary knowledge writers. The app captured a proposed
+892 units over 14 business dates. Leo used the exact reference. His direct
+order count was zero but live fingerprint verification fetched 31 pages.
+This failed the no-repeat condition. Counting only direct tool calls hides
+this cost.
+
+A business-date query cannot reproduce a partial trading day at an earlier
+cutoff. For application calculations in that situation the knowledge reader
+returns the recorded arithmetic, the observed time, a false live-check flag
+and the unavailable live comparison. Full-window live checks, explicit
+fresh source queries, approvals and scheduled reviews remain separate.
+A different account cannot verify the recorded inputs.
+
+The [isolated expiry run](https://vercel.com/stylits-projects/aicafe-next/81ArQxsgm7CTiq3Eb6xfQeuTCyeK)
+used a live one-time OpenAI automation and controlled source pages, owner
+responses and social effects. The original decision expired before review.
+The app found 60 against a minimum of 62, wrote a single missed finding,
+and included it and the two uncovered hours in one owner brief. Replaying
+idle kept the same finding. A peer could read the finding by revision.
+The harness invoked the application settlement handler after observing
+native delivery. This does not measure production webhook reliability.
+One simulated publication survived two approvals. The simulated account
+had one reply after seven minutes. No public post or business order was made.
+
+The [repeat control](https://vercel.com/stylits-projects/aicafe-next/GXLsPf6grevRr2bfL1QLUuwA8iJX)
+started with empty shared knowledge. Real Maya and Leo managed sessions
+used a restricted function bridge, signed synthetic order pages and
+disposable PostgreSQL. Voluntary save tools were absent. After Maya read
+76 pages the app saved two distinct windows, including the requested
+14-day partial period. Leo opened its exact revision 1 (trace digest
+`4cd0a3c3f9ef`), verified the recorded calculation and answered 892.
+Direct order calls, verification page reads and total provider page reads
+were all zero for Leo. The trace identifies the revision. The final prose
+did not name it. Idle replay retained two records. Both sessions were removed.

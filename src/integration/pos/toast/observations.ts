@@ -2,6 +2,47 @@
 // and non-void quantities cross this boundary. No open text or guest fields.
 import { z } from "zod";
 
+const discount=z.object({nonTaxDiscountAmount:z.number().nullish()});
+const selection=z.object({salesCategory:z.object({name:z.string().nullish()}).nullish(),displayName:z.string().nullish(),item:z.object({guid:z.uuid()}).nullish(),
+  quantity:z.number(),price:z.number(),voided:z.boolean().nullish(),
+  modifiers:z.array(z.object({displayName:z.string().nullish(),item:z.object({guid:z.uuid()}).nullish()})).nullish(),
+  refundDetails:z.object({refundAmount:z.number().nullish()}).nullish(),
+  appliedDiscounts:z.array(discount).nullish()});
+export const financialCheck=z.object({amount:z.number(),taxAmount:z.number(),paymentStatus:z.string(),
+  closedDate:z.string().nullish(),appliedDiscounts:z.array(discount).nullish(),
+  appliedServiceCharges:z.array(z.unknown()).nullish(),
+  selections:z.array(selection),payments:z.array(z.object({
+    tipAmount:z.number().nullish(),refundStatus:z.string().nullish(),
+    refund:z.object({refundAmount:z.number().nullish(),tipRefundAmount:z.number().nullish()}).nullish()}))});
+
+export function roundedCents(value:number) {
+  if(!Number.isFinite(value))return;
+  // Round half away from zero; sub-cent provider values must not abort a day.
+  const cents=Math.sign(value)*Math.round(Math.abs(value)*100+1e-9);
+  if(!Number.isSafeInteger(cents))return;
+  return cents;
+}
+const cents=(v:number|null|undefined)=>{
+  const amount=roundedCents(v??0);
+  if(amount===undefined)throw new RangeError();
+  return amount;
+};
+// Reuse the connector's normalization for signed pages. A payment
+// refund and the corresponding item refund describe the same effect.
+// A missing split does not justify allocating the payment across items.
+export function closedCheckAmounts(raw:unknown) {
+  const parsed=financialCheck.safeParse(raw);
+  if(!parsed.success)return;
+  const c=parsed.data;
+  if(c.paymentStatus!=="CLOSED" || !c.closedDate || c.appliedServiceCharges?.length ||
+      c.selections.some(s=>s.voided))return;
+  const refunds=c.selections.reduce((sum,line)=>sum+cents(line.refundDetails?.refundAmount),0);
+  if(refunds<0 || refunds>cents(c.amount) ||
+      c.payments.some(p=>p.refundStatus && p.refundStatus!=="NONE" && !refunds))return;
+  const payments=c.payments.reduce((sum,p)=>sum+cents(p.refund?.refundAmount),0);
+  if(payments && payments!==refunds)return;
+  return {netSales:(cents(c.amount)-refunds)/100,itemRefunds:refunds/100};
+}
 const flags = { deleted: z.boolean().nullish(), voided: z.boolean().nullish() };
 const menu = z.object({
   ...flags, displayName: z.string().trim().min(1).nullish(),
@@ -31,17 +72,24 @@ export function toastQuantities(operation: string, payload: unknown) {
   const quantities = new Map<string,number>();
   const orderIds = new Set<string>();
   const dates = new Set<string>();
-  for (const order of result.data) {
+  for (const [index,order] of result.data.entries()) {
     if (orderIds.has(order.guid)) return;
     orderIds.add(order.guid);
     dates.add(String(order.businessDate));
     if (!active(order) || order.createdInTestMode) continue;
-    for (const check of order.checks.filter(active)) {
+    for (const [position,check] of order.checks.entries()) {
+      if(!active(check))continue;
       const selections:typeof checks[number]["selections"] = [];
       const fields:Record<string,number> = {};
       for (const key of ["amount","taxAmount","totalAmount"] as const) {
         const amount = check[key];
         if (typeof amount === "number") fields[key] = amount;
+      }
+      // These remain sales-date observations. Never move a refund to
+      // another business date or infer cash settlement from an order.
+      const raw=Array.isArray(payload)?payload[index]?.checks?.[position]:undefined;
+      if(!check.selections.some(s=>s.deleted) && raw?.closedDate){
+        try{Object.assign(fields,closedCheckAmounts(raw));}catch{ /* incomplete monetary evidence */ }
       }
       checks.push({id:check.guid ?? undefined,fields,selections});
       for (const line of check.selections.filter(active)) {

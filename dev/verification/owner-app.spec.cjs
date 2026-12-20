@@ -3438,7 +3438,9 @@ test("Work collects measured stock against the displayed revision",async({page},
   let saved;
   await page.route("**/cafe-knowledge?brief=1",route=>route.fulfill({json:{
     timeZone:"UTC",entries:[],plans:[],observations:[{...basis,day:"2026-06-09",period:"June 8",label:"Cold brew",amount:21,
-      unit:"units",status:"Closed",detail:"Completed checks",followUps:["inventory"]}],reports:saved?[saved]:[]}}));
+      unit:"units",status:"Closed",detail:"Completed checks",followUps:[{kind:"inventory",title:"Stock and recipe",fields:[
+      {key:"unit",label:"Stock unit",type:"text",required:true},{key:"low",label:"Minimum use",type:"number",required:true},
+      {key:"high",label:"Maximum use",type:"number",required:true}]}]}],reports:saved?[saved]:[]}}));
   await page.route("**/cafe-knowledge/report",route=>{
     saved={...route.request().postDataJSON(),revision:1,summary:"Modeled use 42–63 oz"};
     return route.fulfill({json:saved});
@@ -3448,7 +3450,7 @@ test("Work collects measured stock against the displayed revision",async({page},
   await page.getByText("Stock and recipe",{exact:true}).click();
   const form=page.locator(".work-report form");
   await form.getByLabel("Observed on").fill("2026-06-09");
-  await form.getByLabel("Source").selectOption("Physical count");
+  await form.getByLabel("Source").fill("Physical count");
   await form.getByLabel("Stock unit").fill("oz");
   await form.getByLabel("Minimum use").fill("2");
   await form.getByLabel("Maximum use").fill("3");
@@ -3518,4 +3520,19 @@ test("A failed source offers one private handoff and an owner can share only a v
   expect(JSON.stringify(saved.request().postDataJSON())).not.toContain("fixture.test");
   await expect(help).toContainText("Shared with your team · Revision 1");
   expect(actions.filter(a=>a==="start")).toHaveLength(1);
+});
+
+test("A saved daily brief and one interrupted source survive reload",async({page})=>{
+  await signIn(page);
+  const day="2026-06-09";
+  await page.route("**/cafe-knowledge?brief=1",route=>route.fulfill({json:{
+    timeZone:"UTC",entries:[],plans:[],daily:[{day,summary:"Two hours uncovered.",stale:false}],
+    handoffs:[{id:"pending",revision:1,employee:"employee",source:"Stock count",session:"original"}]}}));
+  await page.goto(url()+"/#work");
+  for(const reload of [false,true]){
+    if(reload)await page.reload();
+    await expect(page.getByText("Two hours uncovered.")).toHaveCount(1);
+    await expect(page.getByRole("button",{name:"Open original work"})).toHaveCount(1);
+    await noHorizontalScroll(page);
+  }
 });

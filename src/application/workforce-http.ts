@@ -166,6 +166,11 @@ export async function workforceRequest(request: Request, path: string[]) {
     }
     if (id === "cafe-knowledge" && !child && !rest.length) {
       const actor = { id: owner.userId, kind: "owner" as const };
+      if(operation==="resume" && request.method==="POST"){
+        const version=z.object({id:uuid,revision:z.int().positive()}).strict();
+        const {ref,answer}=await input(request,z.object({ref:version,answer:version}).strict());
+        return json(await workforce.resumeSource(owner,ref,answer));
+      }
       if(operation==="compare" && request.method==="POST"){
         return json(await workforce.comparePeriod(owner,await input(request,z.object({id:uuid,revision:z.int().positive()}).strict())));
       }
@@ -189,7 +194,7 @@ export async function workforceRequest(request: Request, path: string[]) {
           const profile = await workforce.store.cafeProfile(owner.businessId,connection);
           const timeZone = profile?.timezone ?? "UTC";
           const date = new Intl.DateTimeFormat("sv-SE",{timeZone,year:"numeric",month:"2-digit",day:"2-digit"});
-          const rows = await workforce.store.cafeKnowledge(owner.businessId,{brief:true,suggestionOwner:owner.userId,asOf:new Date().toISOString()},connection);
+          const rows = await workforce.store.cafeKnowledge(owner.businessId,{brief:true,reviewHistory:true,suggestionOwner:owner.userId,asOf:new Date().toISOString()},connection);
           const records = Array.isArray(rows) ? rows : rows.knowledge;
           const outcomes = new Map(records.flatMap(row => {
             const decision = row.evidence?.outcome?.decision;
@@ -213,6 +218,8 @@ export async function workforceRequest(request: Request, path: string[]) {
           for (const decision of records) {
             const review = decision.evidence?.review;
             if (decision.kind !== "decision" || decision.role) continue;
+            const expired=!!decision.effective_until && Date.parse(decision.effective_until)<=Date.now();
+            if(expired && !decision.evidence?.choice)continue;
             const suggestion = decision.evidence?.suggestion;
             if (suggestion && !decision.evidence?.choice?.accepted) {
               const declined=decision.evidence?.choice?.accepted===false;
@@ -239,7 +246,7 @@ export async function workforceRequest(request: Request, path: string[]) {
             const measurement = result?.evidence?.measurement;
             const evidence = result?.evidence?.outcome;
             const changed = decision.basis_changed || result?.basis_changed || result?.status === "contradicted";
-            const recorded = result?.recorded_at ?? implementation?.recorded_at ?? decision.recorded_at;
+            const recorded = (result?.evidence?.invocation ? result.effective_from : result?.recorded_at) ?? implementation?.recorded_at ?? decision.recorded_at;
             const employee = employees.find(e=>e.id===review.employeeId);
             const enabled = employee?.state==="active" && employee.authorized_by===owner.userId && employee.autonomous &&
               employee.work_session_id && decision.contributor_id===employee.id;
@@ -261,7 +268,7 @@ export async function workforceRequest(request: Request, path: string[]) {
               if (due) state = "Review due";
               if (!receipt?.native_id) {
                 state = "Review scheduling unconfirmed";
-                if (enabled && !due && decision.author_id===owner.userId) actions.push("retry");
+                if (enabled && !expired && !due && decision.author_id===owner.userId) actions.push("retry");
               }
             }
             if (enabled && !changed && choice?.accepted && !implementation && decision.author_id===owner.userId &&
@@ -278,7 +285,7 @@ export async function workforceRequest(request: Request, path: string[]) {
             }
             (pending ? plans : entries).push({
               id:decision.id, revision:decision.revision, employeeId:review.employeeId, day:date.format(new Date(recorded)),
-              needsSource:!!changed || evidence?.result==="inconclusive" || evidence?.result==="unknown",
+              linkable:!expired && !!choice?.accepted && !changed && decision.author_id===owner.userId && decision.status==="confirmed" && !result,needsSource:!!changed || evidence?.result==="inconclusive" || evidence?.result==="unknown",
               proposal:decision.lesson, due:new Date(review.due*1000).toISOString(), actions, deliveries,
               followUps:decision.author_id===owner.userId?availableReports(decision):[],direction:review.direction, implementation:implementation?.lesson,
               target:review.target+" "+review.unit, metric:review.metric, method:review.method, state,
@@ -296,7 +303,14 @@ export async function workforceRequest(request: Request, path: string[]) {
             [{...row.evidence.report,id:row.id,revision:row.revision,summary:row.lesson,basis:row.evidence.basis[0],stale:row.basis_changed}]:[]);
           const kinds=new Map(records.map(row=>[row.id,{followUps:availableReports(row),variants:variantInputs(row)}]));
           const observations=briefObservations(records,date).map(item=>({...item,...kinds.get(item.id)}));
-          return json({plans,reports,observations,entries:entries.sort((a,b)=>b.day.localeCompare(a.day)),timeZone});
+          const daily=records.flatMap(row=>row.evidence?.daily?.owner===owner.userId ?
+            [{day:row.evidence.daily.day,summary:row.lesson,stale:!!row.basis_changed,basis:row.evidence.basis}]:[]);
+          const handoffs=records.flatMap(row=>{
+            const h=row.evidence?.handoff;
+            if(!h || h.owner!==owner.userId || h.answer || !employees.some(e=>e.id===h.employee && e.state==="active" && e.authorized_by===owner.userId))return [];
+            return [{id:row.id,revision:row.revision,employee:h.employee,session:h.session,source:h.source}];
+          });
+          return json({handoffs,daily,plans,reports,observations,entries:entries.sort((a,b)=>b.day.localeCompare(a.day)),timeZone});
         });
         const reference = ["referenceSystem","referenceScope","referenceKind","referenceId"].some(key=>params.has(key))
           ? {system:params.get("referenceSystem"),scope:params.get("referenceScope"),

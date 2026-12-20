@@ -1,7 +1,8 @@
 "use client";
 
+import {ShareSource} from "./live-browser";
 import { useState, useEffect } from "react";
-import { reportSources,followUps,type Report,type FollowUp,workspaceEndpoints, type PlanAction, type ReviewEntry, type BriefObservation, type RoutineSummary, type RoutineDetailSummary } from "../application/workspace-contract";
+import { type Report,type FollowUp,workspaceEndpoints, type PlanAction, type ReviewEntry, type BriefObservation, type RoutineSummary, type RoutineDetailSummary } from "../application/workspace-contract";
 import { ClipboardCheck } from "lucide-react";
 import { ApprovalCard } from "./assistant-ui/elements/approval-card";
 import { Icon, StatusIcon } from "./icons";
@@ -67,7 +68,7 @@ function ReviewBasis({input}:{input:ReviewEntry["basis"][number]}) {
   </div>;
 }
 
-type Brief = {reports?:Report[];observations?:BriefObservation[]; entries:ReviewEntry[]; plans:ReviewEntry[]; timeZone:string};
+type Brief = {handoffs?:{employee:string;source:string;session:string;id:string;revision:number}[];daily?:{day:string;summary:string;stale:boolean}[];reports?:Report[];observations?:BriefObservation[]; entries:ReviewEntry[]; plans:ReviewEntry[]; timeZone:string};
 
 function CheckSource({employeeId}:{employeeId:string}){
   const nav=useNav();
@@ -160,21 +161,13 @@ function RecordResult({item,brief,refresh}:{item:{id:string;revision?:number;var
   const {toast}=useNav();
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState<string>();
-  return item.followUps?.map(kind=>{
-    const previous=brief.reports?.find(r=>r.basis.id===item.id && r.kind===kind);
-    const optional=kind==="inventory"?["opening","received","moves","closing","other"]:["accepted","worked","offset","price","shortage"];
-    if(kind==="supply")optional.push("currency");
-    const definition=followUps[kind];
-    const fields:Record<string,string>={...definition.fields};
-    if(kind==="inventory" && item.variants?.length){
-      delete fields.low;delete fields.high;
-      for(const [i,variant] of item.variants.entries()){
-        for(const limit of ["low","high"] as const)
-          fields[limit+i]=variant.label+" ("+variant.amount+" sold) · "+followUps.inventory.fields[limit].toLowerCase();
-      }
-    }
-    return <details key={kind+"-"+previous?.revision} className="work-report">
-      <summary>{definition.title}{previous?" · "+(previous.stale?"Check source":"Revision "+previous.revision):""}</summary>
+  return item.followUps?.map(definition=>{
+    const {kind,fields}=definition;
+    const existing=brief.reports?.filter(r=>r.basis.id===item.id && r.kind===kind)??[];
+    const options=kind==="measurement"?[...existing,undefined]:[existing[0]];
+    return options.map(previous=>{
+    return <details key={[kind,previous?.id,previous?.revision].join("-")} className="work-report">
+      <summary>{definition.title}{kind==="measurement" && previous?" · "+previous.values.metric+" · "+previous.values.period:""}{previous?" · "+(previous.stale?"Check source":"Revision "+previous.revision):""}</summary>
       {previous && <p>{previous.summary} · {previous.source} · {previous.date}</p>}
       <form onSubmit={async event=>{
         event.preventDefault();
@@ -182,9 +175,9 @@ function RecordResult({item,brief,refresh}:{item:{id:string;revision?:number;var
         setBusy(true);
         setError(undefined);
         const form=new FormData(event.currentTarget);
-        const values=Object.fromEntries(Object.keys(fields).flatMap(key=>{
+        const values=Object.fromEntries(fields.flatMap(({key,type})=>{
           const text=String(form.get(key)??"").trim();
-          return text?[[key,["unit","currency"].includes(key)?text:Number(text)]]:[];
+          return text?[[key,type==="text"?text:Number(text)]]:[];
         }));
         try{
           await request(workspaceEndpoints.report,{method:"POST",json:{basis:{id:item.id,revision:item.revision},
@@ -197,19 +190,18 @@ function RecordResult({item,brief,refresh}:{item:{id:string;revision?:number;var
       }}>
         <p>Use the same period, scope and units. Leave unknown optional amounts blank. These figures will be shared with the café team.</p>
         <label>Observed on<input name="date" type="date" required defaultValue={previous?.date}/></label>
-        <label>Source<select name="source" required defaultValue={previous?.source??""}>
-          <option disabled value="">Choose source</option>
-          {reportSources.map(source=><option key={source}>{source}</option>)}
-        </select></label>
-        {kind==="coverage" && <StaffLink/>}
-        {Object.entries(fields).map(([name,label])=><label key={name}>{label}{optional.includes(name)?" (optional)":""}
-          <input name={name} type={["unit","currency"].includes(name)?"text":"number"} step="any"
-            required={!optional.includes(name)} defaultValue={previous?.basis.revision===item.revision?previous?.values[name]:undefined}/>
+        <label>Source<input name="source" required defaultValue={previous?.source}/></label>
+        {definition.assignment && <StaffLink/>}
+        {fields.map(({key,label,type,required,initial})=><label key={key}>{label}{required?"":" (optional)"}
+          <input name={key} type={type} step={type==="number"?"any":undefined}
+            readOnly={!!previous && kind==="measurement" && ["metric","unit","period"].includes(key)}
+            required={required} defaultValue={previous && (kind==="measurement" || previous.basis.revision===item.revision)?previous.values[key]:initial}/>
         </label>)}
         {error && <p role="alert">{error}</p>}
         <button className="btn" disabled={busy}>{previous?"Share correction":"Share observation"}</button>
       </form>
     </details>;
+    });
   });
 }
 
@@ -330,7 +322,8 @@ export function Work() {
   const observations = brief?.observations?.filter(item=>filter==="all" || item.employeeId===filter) ?? [];
   const measures = Map.groupBy(observations,item=>item.day);
   const byDay = Map.groupBy(reviews,entry=>entry.day);
-  const days = [...new Set([...byDay.keys(),...measures.keys()])].sort().reverse();
+  const delivered=new Map((filter==="all"?brief?.daily??[]:[]).map(d=>[d.day,d]));
+  const days = [...new Set([...byDay.keys(),...measures.keys(),...delivered.keys()])].sort().reverse();
   const saved = data.recordedQuestions.filter(q => filter === "all" || filter === q.employeeId);
   const rows = useWorkRows().filter((r) => filter === "all" || r.employeeId === filter);
   // Say what couldn't be confirmed; never show "nothing to show" on top of unknown state.
@@ -363,6 +356,13 @@ export function Work() {
           {!loading && <button onClick={() => void data.refresh()}>Retry</button>}</div>
       )}
       {brief === null && <p role="status">Couldn’t load the latest reviews. <button className="btn" onClick={refresh}>Retry</button></p>}
+      {brief?.handoffs?.filter(h=>filter==="all" || h.employee===filter).map(h=>
+        <section key={h.id+h.revision} aria-label="Interrupted work" className="work-report">
+          <h2 className="group-h">{data.employees.find(e=>e.id===h.employee)?.name} needs a source check</h2>
+          <p>{h.source} · Check for a receipt before repeating any action.</p>
+          <button className="btn" onClick={()=>nav.go({name:"thread",id:h.session})}>Open original work</button>
+          <ShareSource handoff={h} refresh={refresh}/>
+        </section>)}
       {brief && plans.length > 0 && <section aria-label="Proposed plans">
         <h2 className="group-h">Proposed plans</h2>
         {plans.map(entry=><PlanReview key={entry.id+entry.revision} entry={entry} timeZone={brief.timeZone} refresh={refresh} pending />)}
@@ -370,7 +370,9 @@ export function Work() {
       {brief && days.map(day => (
         <section key={day} aria-label={"Daily brief "+day} style={{overflowWrap:"anywhere",paddingInline:8}}>
           <h2 className="group-h">Daily brief · {day}</h2>
-          <DailySummary measures={measures.get(day)??[]} reviews={byDay.get(day)??[]}/>
+          {delivered.has(day) ? <p className="brief-summary">{delivered.get(day)?.stale ?
+            "Evidence changed since delivery. Check the updated figures below." : delivered.get(day)?.summary}</p> :
+          <DailySummary measures={measures.get(day)??[]} reviews={byDay.get(day)??[]}/>}
           <ul className="row-list review-list">
             {measures.get(day)?.map(item=><li key={item.id}>
               <details>

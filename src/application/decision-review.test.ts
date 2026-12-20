@@ -1,7 +1,7 @@
 import { describe,expect,it } from "vitest";
 import type { CafeKnowledge, KnowledgeEvidence } from "../business/workforce-store";
 import { reviewWindows,project,projectedValue } from "./observed-results";
-import { briefObservations,reviewFinding } from "./decision-review";
+import { briefObservations,reviewFinding,repeatedReviews } from "./decision-review";
 
 const decision = {id:"plan",revision:2};
 const initial = {id:"before",revision:1};
@@ -31,6 +31,27 @@ describe("decision review",()=>{
     expect(value).toMatchObject({status:"proposed",evidence:{invocation:"event",measurement:{amount},
       basis:[decision,{id:"report",revision:1},{id:"after",revision:1}],outcome:{decision,result,adoption:"observed"}}});
     expect(value.lesson).toContain("Cause unverified");
+  });
+  it("learns only from independent periods of the same accepted action and keeps contrary outcomes",()=>{
+    function sample(period:string,result:"met"|"missed",restaurantId="shop"){
+      const decision={id:"trial-"+period,revision:2};
+      const trial={...plan,...decision,evidence:{...plan.evidence!,choice:{
+        proposal:{id:decision.id,revision:1},response:"yes",accepted:true,receipt:period}}};
+      const raw=observation(false,result==="met"?4:6).evidence!;
+      const measurement={...raw.measurement!,period};
+      const actual=record("value-"+period,{...raw,measurement,projection:{dimensions:[]},
+        windows:[{...raw.windows![0],restaurantId,query:{businessDate:period}}]});
+      const outcome=record("review-"+period,{basis:[decision,{id:actual.id,revision:1}],invocation:period,
+        measurement,outcome:{decision,adoption:"observed",result,comparison:result}});
+      return [trial,actual,outcome];
+    }
+    const first=sample("20260109","met"),second=sample("20260116","missed");
+    const learn=(rows:CafeKnowledge[])=>repeatedReviews(rows,"employee","owner");
+    expect(learn([...first,...first])).toEqual([]);
+    expect(learn([...first,...sample("20260116","met","other")])).toEqual([]);
+    expect(learn([...first,...second])).toMatchObject([{lesson:expect.stringContaining("1 of 2"),
+      basis:[{id:"review-20260109",revision:1},{id:"review-20260116",revision:1}]}]);
+    expect(learn([...first,...second,{...second[1],revision:2}])).toEqual([]);
   });
   it("does not treat delivery or approval as implementation",()=>{
     const receipt = record("email",{basis:[decision],delivery:{decision,state:"sent",request:"request"}});
@@ -113,4 +134,25 @@ describe("scheduled evidence collection",()=>{
     expect(project(set,amount)).toBeUndefined();
     expect(project(set,amount,"USD")).toMatchObject({total:0.3,unit:"USD",denominator:2,inputs:[{quantity:0.1},{quantity:0.2}]});
   });
+});
+
+it("retains a named subgroup alongside a reported overall total without an inference call",async()=>{
+  const {selectObservations}=await import("./observed-results");
+  const selectionGroups=["Blue","Splash Blue","Other"].map((name,id)=>({
+    id,labels:["Fizzy",name],item:{name:"Fizzy"},modifiers:[{name}],dimension:name,quantity:[18,4,42][id],
+  }));
+  const set={content:"digest",selectionGroups,checks:[],orders:64,windows:[],receipts:[]};
+  const result=selectObservations([set],["64 Fizzy drinks, including 22 Blue selections"]);
+  expect(result.observedCalculations.map(c=>c.reportedComponents.reduce((n,g)=>n+g.reportedQuantity,0))).toEqual([64,22]);
+  expect(selectObservations([set],["Unavailable."]).observedCalculations).toEqual([]);
+  expect(selectObservations([set],["Blue consumption is provisional"]).sourceGroups).toEqual([{windowSet:0,dimensions:["Blue","Splash Blue"]}]);
+});
+
+it("pins the delivery observation and keeps implementation independent of the receipt",()=>{
+  const report={...record("delivery",{basis:[{id:"order",revision:1},decision],report:{kind:"invoice",source:"Ledger",date:"2026-01-08",values:{delivered:3}}}),
+    author:"owner" as const,author_id:plan.author_id,lesson:"One pack short"};
+  const result=reviewFinding(plan,[report]);
+  expect(result.evidence?.basis).toContainEqual({id:report.id,revision:1});
+  expect(result.evidence?.outcome).toMatchObject({result:"unknown",comparison:expect.stringContaining(report.lesson)});
+  expect(reviewFinding(plan,[{...report,basis_changed:true}]).lesson).not.toContain(report.lesson);
 });

@@ -5,6 +5,7 @@ vi.mock("./client",async(importOriginal)=>{
  const original=await importOriginal<typeof import("./client")>();
  return {...original,createToastClient:()=>({request,assertSourceAccess:async()=>"verified"})};
 });
+import {toastQuantities} from "./observations";
 import {createToastAdapter,normalizeToastOrder,toastMoneyCents} from "./adapter";
 import {ToastApiError,toastNextPageQuery} from "./client";
 import type {SupabaseClient} from "@supabase/supabase-js";
@@ -58,6 +59,10 @@ describe("Toast read-only normalization",()=>{
    const check={...base.checks[0],
     selections:[{...base.checks[0].selections[0],refundDetails:{refundAmount:3}}],
     payments:[{tipAmount:2,refundStatus:"PARTIAL",refund:{refundAmount:3,tipRefundAmount:0.5}}]};
+   const project=(value:unknown)=>toastQuantities("orders/v2/ordersBulk",[{...base,businessDate:20261010,checks:[value]}])?.checks[0].fields;
+   expect(project(check)).toMatchObject({amount:10,netSales:7,itemRefunds:3});
+   expect(project({...check,selections:base.checks[0].selections})).not.toHaveProperty("netSales");
+   expect(project({...check,paymentStatus:"OPEN"})).not.toHaveProperty("netSales");
    expect(normalizeToastOrder({...base,checks:[check]},restaurant)).toMatchObject({
      grossSalesCents:1200,discountsCents:200,refundsCents:300,netSalesCents:700,tipCents:150});
  });

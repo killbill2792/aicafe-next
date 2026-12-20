@@ -79,6 +79,8 @@ export type KnowledgeEvidence = {
   review?: { direction?: "at_least" | "at_most"; employeeId: string; due: number; method: string; target: number; unit: string; metric: string };
   /** App-only repeatable observation and private proposal metadata. */
   projection?: {dimensions:string[]; field?:string; eligible?:string[]};
+  handoff?:{owner:string;employee:string;session:string;source:string;answer?:KnowledgeVersion};
+  daily?:{owner:string;day:string};
   suggestion?: {owner:string; employeeId:string; metric:string; unit:string; method:string};
   /** Owner confirmation of implementation, independent of a plan or a provider send. */
   implementation?: {decision: KnowledgeVersion; adoption: "observed" | "unimplemented"};
@@ -104,7 +106,7 @@ export type CafeKnowledgeInput = Learning & {
 };
 export type KnowledgeKind = "fact" | "decision" | "playbook" | "source";
 export type KnowledgeStatus = "proposed" | "confirmed" | "contradicted";
-export type CafeKnowledgeQuery = { suggestionOwner?:string; brief?: boolean; ids?: string[]; relatedTo?: string; subject?: string; search?: string; reference?: KnowledgeReference; asOf?: string; pageSize?: number; offset?: number };
+export type CafeKnowledgeQuery = { reviewHistory?:boolean; suggestionOwner?:string; brief?: boolean; ids?: string[]; relatedTo?: string; subject?: string; search?: string; reference?: KnowledgeReference; asOf?: string; pageSize?: number; offset?: number };
 type KnowledgeActor = { id: string; kind: "employee" | "owner" };
 export type CafeKnowledge = {
   evidence?: KnowledgeEvidence; basis_changed?: boolean;
@@ -234,7 +236,8 @@ function calendarLabels(text: string) {
 
 function knowledgeSearch(search: string | undefined, opening: boolean) {
   if (!search) return {};
-  const dates = calendarLabels(search);
+  // A UUID can start with eight decimal digits that resemble YYYYMMDD.
+  const dates = calendarLabels(search.replace(knowledgeIdPattern," "));
   // Preserve native quotes, negation, disjunctions and multi-period queries.
   const date = dates.length === 1 && (opening || !/"|(?:^|\s)-\S|\bor\b/i.test(search)) ? dates[0] : undefined;
   const rest = date ? search.replace(date.literal, " ") : search;
@@ -1223,7 +1226,13 @@ export class WorkforceStore {
           ($10::text is null or role is null or lower(role)=lower($10)) and
           (not coalesce(evidence ? 'suggestion',false) or
             ($10::text is null and evidence->'suggestion'->>'owner'=$16::text)) and
-          (effective_until is null or effective_until > coalesce($2::timestamptz,transaction_timestamp()))
+          (not coalesce(evidence ? 'handoff',false) or
+            ($10::text is null and $15::boolean and evidence->'handoff'->>'owner'=$16::text)) and
+          (not coalesce(evidence ? 'daily',false) or
+            ($10::text is null and $15::boolean and evidence->'daily'->>'owner'=$16::text)) and
+          -- Internal review snapshots keep the latest applicable revision
+          -- through expiry. Revocation, retirement and replacement still win.
+          (effective_until is null or effective_until > coalesce($2::timestamptz,transaction_timestamp()) or $17::boolean)
       ), dependencies as (
         select a.id, b.id as input, b.revision from active a
         cross join lateral jsonb_to_recordset(a.evidence->'basis') as b(id uuid,revision integer)
@@ -1278,12 +1287,12 @@ export class WorkforceStore {
         coalesce(bool_or(author='owner') filter (where not retired) over (partition by subject,topic),false) as owner_evidence
       from active join relevant using(subject,topic)
       where ($14::uuid[] is null or id=any($14))
-        and (not $15::boolean or evidence ?| array['mail','report','review','choice','outcome','implementation','delivery','suggestion','projection'])
+        and (not $15::boolean or evidence ?| array['daily','handoff','mail','report','review','choice','outcome','implementation','delivery','suggestion','projection'])
       order by observed_day desc nulls last,dated desc,relevance desc,retired,subject,topic,(author='owner') desc,id
       limit $5::bigint offset $6::bigint`,
       [businessId, query.asOf ?? null, query.subject ?? null, terms ?? null,
         query.relatedTo || query.pageSize === undefined ? null : query.pageSize + 1, query.relatedTo ? 0 : query.offset ?? 0,
-        query.reference === undefined ? null : JSON.stringify(query.reference), period ?? null, any ?? null, reader?.role ?? null, subjectDate, query.search?.trim() ?? null, labels ? JSON.stringify(labels) : null, query.ids ?? null,query.brief ?? false,query.suggestionOwner ?? null],
+        query.reference === undefined ? null : JSON.stringify(query.reference), period ?? null, any ?? null, reader?.role ?? null, subjectDate, query.search?.trim() ?? null, labels ? JSON.stringify(labels) : null, query.ids ?? null,query.brief ?? false,query.suggestionOwner ?? null,query.reviewHistory ?? false],
     )).rows;
     for (const row of snapshot) {
       if (!row.evidence) delete row.evidence;
@@ -1351,6 +1360,10 @@ export class WorkforceStore {
     return (await connection.query<CafeKnowledge>(
       `select ${knowledgeFields} from aicafe_workforce.cafe_knowledge k
         where business_id=$1 and id=$2 and revision=$3 and not retired
+          and (not coalesce(k.evidence ? 'handoff',false) or
+            ($4::text is null and k.evidence->'handoff'->>'owner'=$5::text))
+          and (not coalesce(k.evidence ? 'daily',false) or
+            ($4::text is null and k.evidence->'daily'->>'owner'=$5::text))
           and (not coalesce(k.evidence ? 'suggestion',false) or
             ($4::text is null and k.evidence->'suggestion'->>'owner'=$5::text))
           and ($4::text is null or not exists (
@@ -1408,6 +1421,10 @@ export class WorkforceStore {
        select business_id,id,revision+1,contributor_id,contributor_kind,$3,$4,${version}
        from aicafe_workforce.cafe_knowledge k
        where business_id=$1 and id=$2 and revision=$5 and not retired
+         and (not coalesce(k.evidence ? 'daily',false) or
+           ($4='owner' and k.evidence->'daily'->>'owner'=($3::uuid)::text))
+         and (not coalesce(k.evidence ? 'handoff',false) or
+           ($4='owner' and k.evidence->'handoff'->>'owner'=($3::uuid)::text))
          and (not coalesce(k.evidence ? 'suggestion',false) or
            ($4='owner' and k.evidence->'suggestion'->>'owner'=($3::uuid)::text))
          and ($4='owner' or (author='employee' and contributor_kind='employee' and contributor_id=$3))

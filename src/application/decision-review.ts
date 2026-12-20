@@ -57,7 +57,7 @@ export function reviewFinding(decision:CafeKnowledge, related:CafeKnowledge[], i
   if (implementation) basis.push(version(implementation));
   const evidence:KnowledgeEvidence = {basis,invocation};
   const baseline = related.filter(r=>measured(r,review) && decision.evidence!.basis.some(ref=>same(ref,r)));
-  const results = related.filter(r=>measured(r,review) && r.evidence?.basis.some(ref=>same(ref,decision)));
+  const results = related.filter(r=>!r.evidence?.report && !r.evidence?.outcome && measured(r,review) && r.evidence?.basis.some(ref=>same(ref,decision)));
   let result:NonNullable<KnowledgeEvidence["outcome"]>["result"] = "inconclusive";
   let comparison = "No single comparable measurement was available.";
   if (adoption === "unimplemented") {
@@ -87,6 +87,16 @@ export function reviewFinding(decision:CafeKnowledge, related:CafeKnowledge[], i
     };
     comparison+=" Review period "+describe(results[0])+". Baseline "+describe(baseline[0])+
       ". Incremental revenue and profit are unverified.";
+  }
+  // The owner can document an effect independently of the target.
+  // A supplier shortage, response count or actual hours is evidence, never
+  // an automatic assertion of adoption, savings or attribution.
+  for(const row of related){
+    const e=row.evidence;
+    if(!e?.report || row.author!=="owner" || row.author_id!==decision.author_id || row.role ||
+      row.retired || row.basis_changed || row.status==="contradicted" || !e.basis.some(b=>same(b,decision)))continue;
+    basis.push(version(row));
+    comparison+=" "+e.report.date+" · "+row.lesson;
   }
   evidence.outcome = {decision:version(decision),adoption,result,comparison};
   return {subject:decision.subject,topic:"Review · "+review.metric,source:"Scheduled review",
@@ -154,4 +164,79 @@ export function briefObservations(records:CafeKnowledge[],date:Intl.DateTimeForm
     result.push(entry);
   }
   return result;
+}
+
+// Preserve the period the source actually measured. Never add income,
+// changes in sales and owner estimates into one alleged savings figure.
+export function dailySummary(rows:CafeKnowledge[],day:string,date:Intl.DateTimeFormat,owner:string){
+  const prior=new Date(day+"T00:00:00Z");
+  prior.setUTCDate(prior.getUTCDate()-1);
+  const yesterday=prior.toISOString().slice(0,10).replaceAll("-","");
+  const basis=new Map<string,KnowledgeVersion>();
+  const current=rows.filter(r=>!r.role && !r.retired && !r.basis_changed && r.status!=="contradicted" &&
+    !r.evidence?.daily && (!r.evidence?.suggestion || r.evidence.suggestion.owner===owner));
+  const conclusions=new Set(current.flatMap(r=>r.evidence?.outcome ? [r.evidence.outcome.decision.id]:[]));
+  const measures=briefObservations(current,date);
+  const lines:string[]=[];
+  const include=(row:KnowledgeVersion)=>basis.set(row.id,{id:row.id,revision:row.revision});
+  for(const item of measures){
+    if(item.period!==yesterday+" through "+yesterday || item.status!=="Closed")continue;
+    include(item);
+    if(item.previous)include(item.previous);
+    lines.push(item.label+" · "+item.amount+" "+item.unit+". "+item.comparison);
+  }
+  if(!lines.length)lines.push("No closed figures for yesterday.");
+  for(const row of current){
+    const e=row.evidence;
+    if(!e)continue;
+    const today=date.format(new Date(e.outcome && e.invocation ? row.effective_from : row.recorded_at))===day;
+    if(e.choice?.accepted && e.review && !conclusions.has(row.id)){
+      lines.push(row.subject+" · review due "+date.format(new Date(e.review.due*1000))+".");
+    }else if(today && (e.outcome || e.report || e.implementation || e.mail || e.delivery)){
+      lines.push(row.subject+" · "+row.lesson);
+    }else if((e.suggestion || e.review) && !e.choice && row.kind==="decision" &&
+      (!row.effective_until || Date.parse(row.effective_until)>Date.now())){
+      lines.push(row.subject+" · awaiting your decision.");
+    }else continue;
+    include(row);
+  }
+  return {lesson:[...new Set(lines)].join(" "),basis:[...basis.values()].sort((a,b)=>a.id.localeCompare(b.id))};
+}
+
+// A pattern requires independent, comparable observations of the same
+// accepted action. Similar prose, a new location or another measured cohort
+// alone cannot carry a rule forward.
+export function repeatedReviews(rows:CafeKnowledge[],employee:string,owner:string){
+  const records=new Map(rows.filter(r=>!r.retired && !r.role && !r.basis_changed &&
+    r.status!=="contradicted").map(r=>[r.id,r]));
+  const groups=new Map<string,Map<string,CafeKnowledge>>();
+  for(const row of records.values()){
+    const e=row.evidence;
+    const outcome=e?.outcome;
+    if(!e?.invocation || !outcome || outcome.adoption!=="observed" ||
+        !["met","missed"].includes(outcome.result) || e.measurement?.coverage!=="complete" ||
+        row.author!=="employee" || row.author_id!==employee)continue;
+    const decision=records.get(outcome.decision.id);
+    const review=decision?.evidence?.review;
+    if(!decision || !review || !same(outcome.decision,decision) || decision.author_id!==owner ||
+      !decision.evidence?.choice?.accepted || review.employeeId!==employee)continue;
+    const actual=e.basis.map(v=>records.get(v.id)).find(r=>r?.evidence?.windows?.length &&
+      r.evidence.measurement?.period===e.measurement!.period && e.basis.some(b=>same(b,r)));
+    if(!actual?.evidence?.projection)continue;
+    const key=JSON.stringify([decision.subject,decision.lesson,scope(actual),review.method,review.target,review.direction]);
+    const periods=groups.get(key)??new Map();
+    periods.set(e.measurement.period,row);
+    groups.set(key,periods);
+  }
+  return [...groups].flatMap(([key,periods])=>{
+    if(periods.size<2)return [];
+    const history=[...periods.values()].sort((a,b)=>a.evidence!.measurement!.period.localeCompare(b.evidence!.measurement!.period));
+    const latest=history.at(-1)!;
+    const plan=records.get(latest.evidence!.outcome!.decision.id)!;
+    const met=history.filter(r=>r.evidence!.outcome!.result==="met").length;
+    const lesson=plan.lesson+" · Target met in "+met+" of "+history.length+" measured periods. Latest result "+
+      latest.evidence!.outcome!.result+". "+(met===history.length?"Repeated association.":"Results do not support consistent success.")+
+      " Causation unverified.";
+    return [{key,subject:plan.subject,lesson,basis:history.map(version)}];
+  });
 }

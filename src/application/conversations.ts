@@ -18,7 +18,7 @@ const submittedInput = z.object({
   content: conversationInputParts,
   documentTool: z.object({name:z.literal("update_document_draft"),description:z.string(),parameters:z.record(z.string(),z.json())}).optional(),
 });
-const approvalInput = z.object({ sendBinding:z.string().optional(), requestId: z.string().min(1), decision: z.enum(["approve", "deny", "cancel"]) });
+const approvalInput = z.object({ linkedPlan:z.object({id:z.uuid(),revision:z.int().positive()}).strict().optional(), sendBinding:z.string().optional(), requestId: z.string().min(1), decision: z.enum(["approve", "deny", "cancel"]) });
 const computerApprovalInput = z.object({
   requestId: z.string().min(1),
   response: z.union([
@@ -1072,7 +1072,7 @@ export async function managedConversationRequest(request: Request, path: string[
         : decoded.data.requestId.startsWith("email:") ? workforce.decideEmailRequest.bind(workforce) : undefined;
       if (decide) {
         await decide(owner, employee.id, session.id, decoded.data.requestId, decoded.data.decision,
-          async () => openOwnerRequests(await conversationHistory(workforce, session.id, request.signal)),decoded.data.sendBinding);
+          async () => openOwnerRequests(await conversationHistory(workforce, session.id, request.signal)),decoded.data.sendBinding,decoded.data.linkedPlan);
         return new Response(null, { status: 202, headers: noCache });
       }
       await workforce.answerApproval(owner, employee.id, session.id, decoded.data.requestId, decoded.data.decision);
