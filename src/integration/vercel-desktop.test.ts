@@ -249,17 +249,37 @@ describe("Shared browser", () => {
   it("keeps the employee locked out while a private tab refuses to close", async () => {
     const f = await fixture();
     const { lease } = await f.owner({ type: "take" });
-    f.first.close.mockRejectedValueOnce(new Error("tab hung"));
+    // New tabs start blank, as in Chrome.
+    const open = f.context.newPage.getMockImplementation()!;
+    f.context.newPage.mockImplementation(async () => Object.assign(await open() as object, { url: () => "about:blank" }) as never);
+    const close = f.first.close.getMockImplementation()!;
+    f.first.close.mockRejectedValue(new Error("tab hung"));
     await expect(f.owner({ type: "release", lease })).rejects.toThrow();
     expect(f.pages).toContain(f.first);
     await expect(f.agent({ type: "screenshot" })).rejects.toThrow();
     await expect(f.agent({ type: "click", x: 0, y: 0 })).rejects.toThrow();
     expect(f.click).not.toHaveBeenCalled();
+    f.first.close.mockImplementation(close);
     expect(await f.owner({ type: "release", lease })).toEqual({ released: true });
     expect(f.pages).not.toContain(f.first);
     expect(f.pages).toHaveLength(1);
-    await f.agent({ type: "click", x: 0, y: 0 });
-    expect(f.click).toHaveBeenCalledOnce();
+    // The retry still hands back the owner's page, not the blank tab opened by the failed attempt.
+    expect((f.pages[0] as { goto: ReturnType<typeof vi.fn> }).goto).toHaveBeenCalledWith(site + "/", expect.anything());
+    expect(await f.agent({ type: "screenshot" })).toMatchObject({ image: expect.any(String) });
+  });
+  it("closes popups a private tab opens during give-back before the employee gets the computer back", async () => {
+    const f = await fixture();
+    const { lease } = await f.owner({ type: "take" });
+    const open = f.context.newPage.getMockImplementation()!;
+    let popup: { close: ReturnType<typeof vi.fn> } | undefined;
+    f.context.newPage.mockImplementationOnce(async () => {
+      popup = await open() as never; // the private tab opens a popup while the fresh page is being made
+      return await open();
+    });
+    expect(await f.owner({ type: "release", lease })).toEqual({ released: true });
+    expect(popup!.close).toHaveBeenCalled();
+    expect(f.pages).toHaveLength(1);
+    expect(f.pages).not.toContain(popup);
   });
   it("drains an in-flight capture before granting control and locks every subsequent capture", async () => {
     const f = await fixture();

@@ -33,6 +33,8 @@ export async function desktopController(context, origins, signInUrls = [], grant
   // private pages are gone; `ownerSends` lets the page send data only while the owner is driving.
   // Give-back ends sends first and lifts the lease only after cleanup succeeds.
   let ownerSends = false;
+  // The address to hand back while a give-back is unfinished (null: none worth reopening).
+  let handback;
   let stopped = false;
   // Sends the open-web page attempted while the employee was in control. Reported once, then cleared.
   let held = [];
@@ -174,6 +176,7 @@ export async function desktopController(context, origins, signInUrls = [], grant
       await endWatchers();
       lease = randomUUID();
       ownerSends = true;
+      handback = undefined;
       lastRelease = undefined;
       if (action.type === "reopen" && page.url() === "about:blank") await navigate(action.url);
       await page.bringToFront().catch(() => {});
@@ -207,22 +210,31 @@ export async function desktopController(context, origins, signInUrls = [], grant
       // still running on the private one are back under the employee's send rules. The employee
       // stays locked out until the private pages are closed; a failed cleanup can be retried.
       ownerSends = false;
-      // The owner may have switched tabs in the desktop; hand back the tab on screen.
-      const shown = [];
-      for (const open of context.pages())
-        if (await open.evaluate(() => document.visibilityState === "visible").catch(() => false)) shown.push(open);
-      const url = URL.parse((shown.includes(page) ? page : shown.at(-1) ?? page).url());
-      const previous = context.pages();
+      // The owner may have switched tabs in the desktop; hand back the tab on screen. The address is
+      // kept across retries so a failed cleanup does not lose the page the owner meant to return.
+      if (handback === undefined) {
+        const shown = [];
+        for (const open of context.pages())
+          if (await open.evaluate(() => document.visibilityState === "visible").catch(() => false)) shown.push(open);
+        const url = URL.parse((shown.includes(page) ? page : shown.at(-1) ?? page).url());
+        handback = url && allowed(url.href) ? url.origin + url.pathname : null;
+      }
       const fresh = await context.newPage();
-      for (const old of previous) await old.close().catch(() => {});
       page = fresh;
-      // A tab that refused to close may still show private content: stay locked so giving back retries.
-      const open = new Set(context.pages());
-      if (previous.some(old => open.has(old))) throw Error("cleanup");
+      // Close every other tab, including popups opened while cleanup ran. A tab that refuses to close
+      // may still show private content: stay locked so giving back retries.
+      for (let round = 0; ; round++) {
+        const others = context.pages().filter(open => open !== fresh);
+        if (!others.length) break;
+        if (round === 5) throw Error("cleanup");
+        for (const old of others) await old.close().catch(() => {});
+      }
       // The private pages are gone: only now may the employee see or act again.
       lastRelease = lease;
       lease = undefined;
-      if (url && allowed(url.href)) await navigate(url.origin + url.pathname).catch(() => {});
+      const address = handback;
+      handback = undefined;
+      if (address) await navigate(address).catch(() => {});
       return { released: true };
     }
     if (!owner && action.type === "open") {
