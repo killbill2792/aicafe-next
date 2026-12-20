@@ -29,6 +29,10 @@ export function relayGrants(base, relayToken, fetcher = fetch) {
 // functions and conversations) cross this queue before touching it.
 export async function desktopController(context, origins, signInUrls = [], grants) {
   let page, lease, lastRelease, documentId;
+  // Two separate locks: `lease` keeps the employee out (no screenshots or actions) until the owner's
+  // private pages are gone; `ownerSends` lets the page send data only while the owner is driving.
+  // Give-back ends sends first and lifts the lease only after cleanup succeeds.
+  let ownerSends = false;
   let stopped = false;
   // Sends the open-web page attempted while the employee was in control. Reported once, then cleared.
   let held = [];
@@ -52,21 +56,21 @@ export async function desktopController(context, origins, signInUrls = [], grant
     // the owner takes control. Only the owner's own action can send it.
     await context.route("**/*", async route => {
       const request = route.request(), method = request.method();
-      if (lease || method === "GET" || method === "HEAD" || method === "OPTIONS") return route.continue().catch(() => {});
+      if (ownerSends || method === "GET" || method === "HEAD" || method === "OPTIONS") return route.continue().catch(() => {});
       held.push(method + " " + new URL(request.url()).origin);
       // A held form submission answers 204: the browser stays on the filled form (no error
       // page, values kept) so the employee sees the notice and the owner can send it later.
       if (request.isNavigationRequest()) return route.fulfill({ status: 204, body: "" }).catch(() => {});
       return route.abort("blockedbyclient").catch(() => {});
     });
-    await context.routeWebSocket("**/*", socket => lease ? socket.connectToServer() : socket.close());
+    await context.routeWebSocket("**/*", socket => ownerSends ? socket.connectToServer() : socket.close());
   } else {
     // Only reviewed read-only sites belong in origins. Login never grants
     // the employee a write channel. Keep sends in the existing owner cards.
     await context.route("**/*", async route => {
       const request = route.request();
       const method = request.method(), url = request.url();
-      const login = !!lease && method === "POST" && signInUrls.includes(url);
+      const login = ownerSends && method === "POST" && signInUrls.includes(url);
       if (!allowed(url)) return route.abort();
       if (method !== "GET" && method !== "HEAD" && !login) return route.abort();
       // Chromium can follow an entire redirect chain after one Playwright
@@ -75,7 +79,7 @@ export async function desktopController(context, origins, signInUrls = [], grant
       let response;
       try {
         response = await route.fetch({ maxRedirects: 0, timeout: 15000 });
-        if (login && !lease) return route.abort();
+        if (login && !ownerSends) return route.abort();
         const status = response.status();
         if (status >= 300 && status < 400) {
           if (method === "HEAD" || !request.isNavigationRequest() ||
@@ -169,6 +173,7 @@ export async function desktopController(context, origins, signInUrls = [], grant
       // Every earlier viewer ends before the owner can type anything.
       await endWatchers();
       lease = randomUUID();
+      ownerSends = true;
       lastRelease = undefined;
       if (action.type === "reopen" && page.url() === "about:blank") await navigate(action.url);
       await page.bringToFront().catch(() => {});
@@ -177,7 +182,8 @@ export async function desktopController(context, origins, signInUrls = [], grant
     if (owner && action.type === "view") {
       if (lease && lease !== action.lease) return { locked: true };
       // Reconnecting during control replaces the single-connection control pass.
-      if (lease) return { running: true, private: true, viewer: await controller() };
+      // During an unfinished give-back the owner gets no new control pass; giving back again retries it.
+      if (lease) return ownerSends ? { running: true, private: true, viewer: await controller() } : { running: true, private: true };
       return { running: true, private: false, viewer: await watcher() };
     }
     if (owner && action.type === "release" && !lease && lastRelease === action.lease && lastRelease)
@@ -198,10 +204,9 @@ export async function desktopController(context, origins, signInUrls = [], grant
       // page at the same address. Never replay a POST or a URL token.
       await endControl();
       // Owner network authority ends before any page loads again: the fresh page and anything
-      // still running on the private one are back under the employee's send rules. The queue
-      // keeps every employee action waiting until this handback finishes.
-      lastRelease = lease;
-      lease = undefined;
+      // still running on the private one are back under the employee's send rules. The employee
+      // stays locked out until the private pages are closed; a failed cleanup can be retried.
+      ownerSends = false;
       // The owner may have switched tabs in the desktop; hand back the tab on screen.
       const shown = [];
       for (const open of context.pages())
@@ -211,6 +216,9 @@ export async function desktopController(context, origins, signInUrls = [], grant
       const fresh = await context.newPage();
       for (const old of previous) await old.close().catch(() => {});
       page = fresh;
+      // The private pages are gone: only now may the employee see or act again.
+      lastRelease = lease;
+      lease = undefined;
       if (url && allowed(url.href)) await navigate(url.origin + url.pathname).catch(() => {});
       return { released: true };
     }

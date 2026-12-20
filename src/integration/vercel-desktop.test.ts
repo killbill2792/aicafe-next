@@ -230,6 +230,22 @@ describe("Shared browser", () => {
     expect(f.pages).toHaveLength(1);
     expect((f.pages[0] as { goto: ReturnType<typeof vi.fn> }).goto).toHaveBeenCalledWith(site + "/checkout", expect.anything());
   });
+  it("keeps the employee locked out until the private page is gone, and lets the owner retry a failed handback", async () => {
+    const f = await fixture();
+    const { lease } = await f.owner({ type: "take" });
+    f.context.newPage.mockRejectedValueOnce(new Error("page crashed"));
+    await expect(f.owner({ type: "release", lease })).rejects.toThrow();
+    // The private page is still open: the employee may neither look nor act.
+    expect(f.first.close).not.toHaveBeenCalled();
+    await expect(f.agent({ type: "screenshot" })).rejects.toThrow();
+    await expect(f.agent({ type: "click", x: 0, y: 0 })).rejects.toThrow();
+    expect(f.click).not.toHaveBeenCalled();
+    // Giving back again finishes the cleanup; only then does the employee get the computer back.
+    expect(await f.owner({ type: "release", lease })).toEqual({ released: true });
+    expect(f.first.close).toHaveBeenCalledOnce();
+    await f.agent({ type: "click", x: 0, y: 0 });
+    expect(f.click).toHaveBeenCalledOnce();
+  });
   it("drains an in-flight capture before granting control and locks every subsequent capture", async () => {
     const f = await fixture();
     const capture = Promise.withResolvers<Buffer<ArrayBuffer>>();
