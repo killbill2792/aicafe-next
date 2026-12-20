@@ -3343,7 +3343,8 @@ test("Work shows a saved plan in the shared approval card and records adoption s
   const plan = {id: "ce6770c0-6456-4c09-8364-ac851c393c97", revision: 1, employeeId: "assigned",
     proposal: "Try a second pickup shelf during the morning rush", method: "Compare pickup times over two similar weeks.",
     metric: "Median wait", target: "4 minutes", direction: "at_most", source: "Pickup times · completed orders",
-    day: "2026-05-12", due: "2026-05-19T18:00:00Z", actions: ["accept","decline"], state: "Needs approval",
+    day: "2026-05-12", due: "2026-05-19T18:00:00Z", period:{from:"2026-05-12",through:"2026-05-18"},
+    actions: ["accept","decline"], state: "Needs approval",
     basis: [], deliveries: [], adoption: "unknown"};
   const actions = [];
   await page.route("**/cafe-knowledge?brief=1", route => route.fulfill({json: {
@@ -3366,10 +3367,12 @@ test("Work shows a saved plan in the shared approval card and records adoption s
   await card.getByRole("button",{name:"Applied",exact:true}).click();
   await expect(page.getByRole("alert").filter({hasText:"Describe what happened"})).toBeVisible();
   const note = "The shift lead confirmed the shelf was installed.";
+  await page.getByLabel("First day in practice (optional)").fill("2026-05-12");
   await page.getByLabel("What happened?").fill(note);
   await card.getByRole("button",{name:"Applied",exact:true}).click();
   await expect(page.getByText("Owner report · Applied · " + note)).toBeVisible();
-  expect(actions).toEqual([{id:plan.id, revision:1, action:"accept"}, {id:plan.id, revision:2, action:"observed", note}]);
+  expect(actions).toEqual([{id:plan.id, revision:1, action:"accept"},
+    {id:plan.id, revision:2, action:"observed", note, adoptionDay:"2026-05-12"}]);
 });
 
 test("Work shows a saved plan suggestion privately and collects its review goal", async ({page},testInfo)=>{
@@ -3397,13 +3400,20 @@ test("Work shows a saved plan suggestion privately and collects its review goal"
   await page.getByLabel("Target (units)").fill("8");
   const local=new Date(new Date().getFullYear()+1,3,10,12,30);
   const input=local.getFullYear()+"-04-10T12:30";
+  const from=local.getFullYear()+"-04-03",through=local.getFullYear()+"-04-09";
   await page.getByLabel("Review in your local time").fill(input);
+  await page.getByLabel("First trial day (optional)").fill(from);
+  await page.getByRole("button",{name:"Approve plan"}).click();
+  await expect(page.getByRole("alert").filter({hasText:"Choose both trial dates"})).toBeVisible();
+  expect(actions).toHaveLength(0);
+  await page.getByLabel("Last trial day (optional)").fill(through);
+  await expect(card).toContainText(from+" through "+through);
   await noHorizontalScroll(page);
   await capture(page,"suggestion",testInfo);
   await page.getByRole("button",{name:"Approve plan"}).click();
   await expect(card).toHaveCount(0);
   expect(actions).toEqual([{id:plan.id,revision:1,action:"accept",goal:{direction:"at_least",target:8,
-    due:await page.evaluate(value=>Date.parse(value)/1000,input)}}]);
+    due:await page.evaluate(value=>Date.parse(value)/1000,input),period:{from,through}}}]);
   await page.reload();
   await page.locator("summary",{hasText:"7 units"}).click();
   await expect(page.getByText("Two receipt pages")).toBeVisible();

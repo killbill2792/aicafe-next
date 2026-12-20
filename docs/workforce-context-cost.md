@@ -443,3 +443,24 @@ finding stale when the original plan expired. The dependency check now
 retains the approved historical choice for result lineage. The expired
 choice stays out of normal search. Changing the original source still
 flags the result for recheck.
+
+### PR #150 E6 · Explicit observation dates and target evaluation
+
+The regression reproduces the Dec 18–24 samosa trial against Dec 3–16 as its
+baseline. At 03:59 Pacific on Dec 25 the final trading day is still open.
+At 04:00 and 09:00 the application can collect the same seven closed days.
+With synthetic signed-source data it evaluates 96 paired units against a
+target of 94. A comparable 178-unit, 14-day baseline can be expressed as
+89 per seven days. The original café trace established only an eligible
+check baseline, so historical attachment and incremental impact remain
+unknown in that case. The test also covers a missed target, missing day,
+late adoption, unknown implementation and qualified owner evidence.
+
+Work can approve the period and record an adoption date separately from the
+later report. The disposable PostgreSQL test exercises owner HTTP, scoped
+MCP, a recorded native occurrence, duplicate delivery, historical expiry,
+one Work result and peer access. Native Automations in OpenAI SDK 7.77.0
+provide scheduling and occurrence state. The automation contract has no
+café closeout, approved trial period or measurement comparison. These
+remain in the existing application review and evidence records. This
+regression uses controlled providers and does not verify a café’s sales.

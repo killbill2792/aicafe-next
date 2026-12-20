@@ -1236,9 +1236,16 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect(bulkReads).toBe(6);
         expect(view.observations.find((r:{id:string})=>r.id===plan.basis[0].id).comparison).toContain("-2 units");
         const due=Math.floor(Date.now()/1000)+14*86400;
-        const goal={target:8,direction:"at_least" as const,due};
-        await service.planAction(first,ref,"accept",undefined,goal);
-        await service.planAction(first,ref,"accept",undefined,goal);
+        const period={from:"2026-11-15",through:"2026-11-15"};
+        const goal={target:8,direction:"at_least" as const,due,period};
+        const decide=(body:object)=>workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge/decision",{
+          method:"POST",body:JSON.stringify(body),
+        }),["cafe-knowledge","decision"]);
+        expect((await decide({...ref,action:"accept",goal:{...goal,period:{...period,from:"2026-11-16"}}})).status).toBe(400);
+        const approval=await decide({...ref,action:"accept",goal});
+        expect(approval.status).toBe(200);
+        expect(await approval.json()).toEqual({...ref,revision:2});
+        expect((await decide({...ref,action:"accept",goal})).status).toBe(200);
         expect(schedule).toHaveBeenCalledTimes(1);
         expect(bulkReads).toBe(8);
         expect(await call(1,"cafe_knowledge",{search:ref.id})).toMatchObject([{revision:2,lesson:proposal}]);
@@ -1270,7 +1277,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           submit.mockRestore();routines.mockRestore();
           await admin.query("update aicafe_workforce.employees set autonomous=false,work_session_id=null where id=$1",[ids[1]]);
         }
-        await service.planAction(first,{...ref,revision:2},"observed","Display moved.");
+        expect((await decide({...ref,revision:2,action:"observed",note:"Display moved.",adoptionDay:period.from})).status).toBe(200);
         const scheduled=await schedule.mock.results[0].value;
         latest.mockResolvedValue({id:"capture-event",automation_id:scheduled.id,scheduled_at:due,session_id:work,
           status:"completed",source:{type:"automation",automation:scheduled}} as never);
@@ -1283,7 +1290,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect(await call(1,"cafe_knowledge",{search:plan.id,asOf:new Date().toISOString()})).toEqual([]);
         await complete([],work);
         await complete([],work);
-        expect((await brief()).entries).toMatchObject([{id:plan.id,actual:expect.stringContaining("9")}]);
+        expect((await brief()).entries).toMatchObject([{id:plan.id,period,
+          actual:expect.stringContaining("20261115"),comparison:expect.stringContaining("Reported 9 units")}]);
         expect((await brief()).daily.filter((d:{summary:string})=>d.summary.includes("against a target"))).toHaveLength(1);
         const shift=(worked:number,revision:number)=>service.saveReport(first,{
           basis:{id:plan.id,revision:2},revision,kind:"coverage",source:"Time sheet",date:"2026-11-09",

@@ -3,10 +3,10 @@
   "base": "7c3bce72bbc8aabe1985b73b6bb31e251e22ca89",
   "prior": "77f494528a87cd676b77f243a2b5b3919059169e",
   "reason": "The original reader preserved scoped reference identity and dated rankings. It placed all related records after text matches and required explicit structured links.",
-  "failure": "A synthetic invoice had 2,999 neighbors when only one was cited. The recorded private calculation yielded no reusable shared revision.",
+  "failure": "A synthetic invoice had 2,999 neighbors when only one was cited. The recorded private calculation yielded no reusable shared revision. The samosa trial had no eligible review window because the old evaluator shifted all fourteen baseline dates together.",
   "preserve": "Use only authorized current revisions, retain competition and explicit as-of reads, preserve native private notes, pending questions, context size and reopen performance.",
   "retirement": "Replace broad restaurant and category expansion with scoped discovery and pinned revisions. Extend the existing knowledge, native schedule and send receipts without a POS worker.",
-  "measure": "Compare original, unchanged and late-void source reads and exact revisions. Replay one option, the scheduled receipt, an unknown outcome and a brief on reload. Live autonomous publication remains unverified.",
+  "measure": "Compare original, unchanged and late-void source reads and exact revisions. Replay one option, the scheduled receipt, an unknown outcome and a brief on reload. Evaluate an explicitly approved seven-day trial against a fourteen-day baseline at the local closeout. Live autonomous publication remains unverified.",
   "acceptance": "production",
   "journeys": {
     "primary": {
@@ -96,8 +96,8 @@
       ]
     },
     "deadlines": {
-      "expected": "Early adjudication is refused and the accepted decision survives the proposal cutoff.",
-      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
+      "expected": "Early adjudication is refused and the accepted decision survives the proposal cutoff. The original samosa dates remain fixed across schedule delivery and the absolute target can be evaluated without asserting uplift.",
+      "negative": "src/application/decision-review.test.ts::scheduled evidence collection measures the approved seven-day samosa trial against an independent fourteen-day baseline",
       "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"

@@ -2,7 +2,7 @@ import {approvedText,orderTerms} from "./conversation-contract";
 import {isDeepStrictEqual} from "node:util";
 import {calculateReport,type ReportInput,availableReports,ownerMeasurement} from "./follow-up";
 import { repeatedReviews,dailySummary,briefObservations,priorPeriod,reviewFinding } from "./decision-review";
-import { observationIdentity, reviewWindows, locationClock, projectedValue, reportedAggregate, ObservedResults, observationSets, selectObservations, observedContribution, type SignedPage, type ObservationSet } from "./observed-results";
+import { observationIdentity, reviewDayCount, reviewWindows, locationClock, projectedValue, reportedAggregate, ObservedResults, observationSets, selectObservations, observedContribution, type SignedPage, type ObservationSet } from "./observed-results";
 import { createHash, createHmac, randomBytes, timingSafeEqual, randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -15,7 +15,7 @@ import { parseRoutineAction, parseRoutineRequest, routineApprovalId, routineFunc
 import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
 import { ManagedAgents, type AgentInput, type HostedInputFile, type AgentSession, type ComputerApprovalResponse, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
 import { evidenceNeighbors, knowledgeReferences, Membership, WorkforceStore, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery, type KnowledgeEvidence, type SourceWindow, type CafeKnowledgeInput, type KnowledgeVersion, type GrantedEmployee } from "../business/workforce-store";
-import { connectLiveToast, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools, type ToastLiveInput, type Contribution } from "../integration/business-mcp";
+import { connectLiveToast, localClock, sourceBusinessDay, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools, type ToastLiveInput, type Contribution } from "../integration/business-mcp";
 import { desktopSites, desktopHandoffTool, ownerDesktopAction, vercelDesktop, type DesktopTools } from "../integration/vercel-desktop";
 import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleTools, googleSessionTool, canSendEmail, inspectGoogleEmail, reconcileGoogleEmail, sendGoogleEmail, revokeGoogleGrant, GoogleSendFailure, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
 import { ComposioInstagram, InstagramProviderError, instagramLabel, instagramRuntimeEndpoint } from "../integration/composio-instagram";
@@ -3636,7 +3636,7 @@ export class Workforce {
     if (!applied || bases.length!==1 || !review.direction || related.some(r=>!r.evidence?.report && !r.evidence?.outcome && r.evidence?.measurement?.metric===review.metric &&
         r.evidence.basis.some(linked))) return;
     const baseline=bases[0].evidence!;
-    const windows=reviewWindows(baseline,applied.recorded_at,review.due);
+    const windows=reviewWindows(baseline,applied.recorded_at,review.due,review.period,applied.evidence?.implementation?.day);
     if (!windows) return;
     const collected=await this.collectPeriod(grant,baseline,windows,current);
     if(!collected)return;
@@ -3710,6 +3710,8 @@ export class Workforce {
   // stored proposal. Neither grants permission to send, post or purchase.
   private async choosePlan(owner: Owner, employeeId: string, ref: KnowledgeVersion, accept: boolean,
     receipt: string, displayed?: {response:string; method?:string}, goal?:ReviewGoal) {
+    if (goal?.period && !reviewDayCount(goal.period))
+      throw new AccessError(400,"Choose both trial dates in order.");
     if (accept) await this.checkDecision(owner,employeeId,ref,"proposal");
     const saved = await this.withOwnerRead(owner, async connection => {
       const employee = await this.dispatchEmployee(connection,owner,employeeId);
@@ -3741,6 +3743,15 @@ export class Workforce {
         const current = inputs.get(input.id);
         return current?.revision !== input.revision || current.role || current.basis_changed || current.status === "contradicted";
       })) throw new AccessError(409,"The original evidence is no longer available.");
+      const review=evidence.review;
+      if (accept && review?.period) {
+        const measurement=[...inputs.values()].map(r=>r.evidence?.measurement)
+          .find(m=>m?.metric===review.metric && m.unit===review.unit);
+        const profile=await this.store.cafeProfile(owner.businessId,connection);
+        if (!reviewDayCount(review.period) || review.period.through>=sourceBusinessDay(new Date(review.due*1000),
+              measurement?.timezone??profile?.timezone??"UTC",measurement?.closeoutHour??0))
+          throw new AccessError(400,"Choose a review time after the trial’s last business day closes.");
+      }
       const record = await this.store.reviseCafeKnowledge(owner.businessId,{id:owner.userId,kind:"owner"},
         row.id,row.revision,{subject:row.subject,topic:row.topic,lesson:row.lesson,source:row.source,
           conceptIds:row.concept_ids,links:row.links,effectiveFrom:new Date().toISOString(),
@@ -4087,11 +4098,12 @@ export class Workforce {
     });
   }
 
-  async planAction(owner: Owner, ref: KnowledgeVersion, action: PlanAction, note?: string, goal?:ReviewGoal) {
+  async planAction(owner: Owner, ref: KnowledgeVersion, action: PlanAction, note?: string, goal?:ReviewGoal, adoptionDay?:string) {
     const row = await this.withOwnerRead(owner,c=>this.store.knowledgeVersion(owner.businessId,ref,c,undefined,owner.userId));
     const review = row?.evidence?.review;
     const assignment = review ?? row?.evidence?.suggestion;
     if (!row || !assignment || row.role || row.kind !== "decision") throw missing();
+    if (adoptionDay && action!=="observed") throw conflict();
     if (action === "accept" || action === "decline")
       return this.choosePlan(owner,assignment.employeeId,ref,action === "accept",
         this.digest(JSON.stringify(["work",owner.userId,ref.id,ref.revision,action,goal])),undefined,goal);
@@ -4107,18 +4119,24 @@ export class Workforce {
         return decision;
       }
       if (!note?.trim()) throw new AccessError(400,"Describe what happened.");
+      if (adoptionDay) {
+        const profile=await this.store.cafeProfile(owner.businessId,c);
+        if (!z.iso.date().safeParse(adoptionDay).success ||
+            adoptionDay>localClock(new Date(),profile?.timezone??"UTC").today)
+          throw new AccessError(400,"Choose the date the plan was put into practice.");
+      }
       await this.store.lockOutcome(owner.businessId,ref,c);
       const id = uuidv5("implementation-"+ref.revision,ref.id);
       const prior = await this.store.knowledgeVersion(owner.businessId,{id,revision:1},c);
       if (prior) {
         if (prior.author_id !== owner.userId || prior.evidence?.implementation?.adoption !== action ||
-            prior.lesson !== note.trim()) throw conflict();
+            prior.lesson !== note.trim() || prior.evidence?.implementation?.day!==adoptionDay) throw conflict();
         return prior;
       }
       const saved = await this.store.rememberCafeKnowledge(owner.businessId,{kind:"owner",id:owner.userId},id,{
         subject:decision.subject,topic:"Implementation",lesson:note.trim(),source:"Owner report",
         effectiveFrom:new Date().toISOString(),status:"confirmed",
-        evidence:{basis:[ref],implementation:{decision:ref,adoption:action}},
+        evidence:{basis:[ref],implementation:{decision:ref,adoption:action,...(adoptionDay ? {day:adoptionDay} : {})}},
       },c);
       if (!saved) throw conflict();
       // An owner may report after an inconclusive scheduled check. Amend

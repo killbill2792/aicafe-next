@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { AgentSessionItem } from "../ai/managed-agents";
 import { addCalendarDays, localClock, sourceBusinessDay, toastQuantities, toastReadToolName, type Contribution } from "../integration/business-mcp";
-import type { SourceWindow, KnowledgeEvidence, KnowledgeVersion, CafeKnowledgeInput } from "../business/workforce-store";
+import type { SourceWindow, KnowledgeEvidence, KnowledgeVersion, CafeKnowledgeInput, ReviewPeriod } from "../business/workforce-store";
 import { nativeToolResult } from "./generative-ui";
 
 export type SignedPage = Omit<SourceWindow,"pages"|"fingerprint"|"complete"> &
@@ -334,19 +334,46 @@ export function projectedValue(set:ObservationSet, projection:Projection, clock:
         ...(coverage==="partial"?{limitations:"Business day closeout unverified."}:{})}}};
 }
 
-// Move the original period by whole weeks to the last closed matching
-// weekdays at the scheduled cutoff. A late webhook cannot move the goal.
-export function reviewWindows(baseline:KnowledgeEvidence, appliedAt:string, due:number) {
+export function reviewDayCount(period: ReviewPeriod) {
+  if (!z.iso.date().safeParse(period.from).success || !z.iso.date().safeParse(period.through).success ||
+      period.from > period.through) return 0;
+  return (Date.parse(period.through)-Date.parse(period.from))/86400000+1;
+}
+
+export function windowScope({account,operation,restaurantId,query:{businessDate:_,...filters}}:SourceWindow) {
+  return JSON.stringify([account,operation,restaurantId,Object.entries(filters).sort()]);
+}
+
+export function completeReviewPeriod(windows:SourceWindow[], period:ReviewPeriod, zone:string, hour:number) {
+  const count=reviewDayCount(period);
+  return count>0 && windows.length===count && closedPeriod(windows,zone,hour) &&
+    windows.every((w,i)=>windowScope(w)===windowScope(windows[0]) &&
+      w.query.businessDate===addCalendarDays(period.from,i).replaceAll("-",""));
+}
+
+// An explicit trial uses its approved business dates. Older plans retain
+// their matching-weekday behavior. A late webhook cannot move either cutoff.
+export function reviewWindows(baseline:KnowledgeEvidence, appliedAt:string, due:number, period?:ReviewPeriod, adoptionDay?:string) {
   const {windows,measurement:m,projection} = baseline;
   if (!windows?.length || !projection || !m?.timezone || m.closeoutHour === undefined ||
       m.coverage !== "complete" || m.limitations || m.assumptions ||
       !closedPeriod(windows,m.timezone,m.closeoutHour)) return;
   const dates = windows.map(w=>w.query.businessDate.replace(/^(....)(..)(..)$/, "$1-$2-$3"));
-  const applied = localClock(new Date(appliedAt),m.timezone).today;
+  const applied = adoptionDay ?? localClock(new Date(appliedAt),m.timezone).today;
   const last = dates.at(-1)!;
   const closed = addCalendarDays(sourceBusinessDay(new Date(due*1000),m.timezone,m.closeoutHour),-1);
+  if (period) {
+    const count=reviewDayCount(period);
+    if (!count || (adoptionDay ? period.from<applied : period.from<=applied) ||
+        period.through>closed || last>=period.from ||
+        windows.some((w,i)=>windowScope(w)!==windowScope(windows[0]) || dates[i]!==addCalendarDays(dates[0],i))) return;
+    return Array.from({length:count},(_,i)=>({...windows[0],query:{...windows[0].query,
+      businessDate:addCalendarDays(period.from,i).replaceAll("-","")}}));
+  }
   const shift = Math.floor((Date.parse(closed)-Date.parse(last))/(7*86400000))*7;
-  if (!Number.isFinite(shift) || shift<=0 || last>=applied || addCalendarDays(dates[0],shift)<=applied ||
+  if (!Number.isFinite(shift) || shift<=0) return;
+  const first=addCalendarDays(dates[0],shift);
+  if (last>=applied || (adoptionDay ? first<applied : first<=applied) ||
       windows.some((w,i)=>w.restaurantId!==windows[0].restaurantId || w.account!==windows[0].account ||
         w.operation!==windows[0].operation || dates[i]!==addCalendarDays(dates[0],i))) return;
   return windows.map((w,i)=>({...w,query:{...w.query,businessDate:addCalendarDays(dates[i],shift).replaceAll("-","")}}));

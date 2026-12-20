@@ -179,13 +179,15 @@ export async function workforceRequest(request: Request, path: string[]) {
         return json({id:saved.id,revision:saved.revision,summary:saved.lesson});
       }
       if (operation === "decision" && request.method === "POST") {
-        const { id,revision,action,note,goal } = await input(request,z.object({
+        const { id,revision,action,note,goal,adoptionDay } = await input(request,z.object({
           id: uuid.toLowerCase(), revision:z.number().int().positive(),
           goal:z.object({due:z.number().int().positive().max(8640000000000),target:z.number(),
-            direction:z.enum(["at_least","at_most"])}).strict().optional(),
+            direction:z.enum(["at_least","at_most"]),
+            period:z.object({from:z.iso.date(),through:z.iso.date()}).strict().optional()}).strict().optional(),
+          adoptionDay:z.iso.date().optional(),
           action:z.enum(["accept","decline","retry","observed","unimplemented"]), note:text.optional(),
         }).strict());
-        const saved = await workforce.planAction(owner,{id,revision},action,note,goal);
+        const saved = await workforce.planAction(owner,{id,revision},action,note,goal,adoptionDay);
         return json({id:saved.id,revision:saved.revision});
       }
       if (!operation && request.method === "GET") {
@@ -286,7 +288,7 @@ export async function workforceRequest(request: Request, path: string[]) {
             (pending ? plans : entries).push({
               id:decision.id, revision:decision.revision, employeeId:review.employeeId, day:date.format(new Date(recorded)),
               linkable:!expired && !!choice?.accepted && !changed && decision.author_id===owner.userId && decision.status==="confirmed" && !result,needsSource:!!changed || evidence?.result==="inconclusive" || evidence?.result==="unknown",
-              proposal:decision.lesson, due:new Date(review.due*1000).toISOString(), actions, deliveries,
+              proposal:decision.lesson, due:new Date(review.due*1000).toISOString(), period:review.period, actions, deliveries,
               followUps:decision.author_id===owner.userId?availableReports(decision):[],direction:review.direction, implementation:implementation?.lesson,
               target:review.target+" "+review.unit, metric:review.metric, method:review.method, state,
               ...(measurement && measurement.unit === review.unit && measurement.metric === review.metric ?

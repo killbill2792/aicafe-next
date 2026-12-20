@@ -72,7 +72,9 @@ export function availableReports(row:CafeKnowledge):FollowUp[]{
     return {kind,title:schema.description!,assignment:kind==="coverage",fields:Object.entries(schema.shape).map(([key,field])=>{
       const inner=field instanceof z.ZodOptional ? field.unwrap():field;
       const label=field.description??inner.description??key[0].toUpperCase()+key.slice(1);
-      const initial=schema===observation && e.review && (key==="metric" || key==="unit" || key==="method") ? e.review[key]:undefined;
+      const review=schema===observation ? e.review : undefined;
+      const initial=review && (key==="metric" || key==="unit" || key==="method") ? review[key]
+        : key==="period" && review?.period ? review.period.from+" through "+review.period.through : undefined;
       return {key,label,initial,type:inner instanceof z.ZodNumber?"number" as const:"text" as const,required:!field.isOptional()};
     })};
   });

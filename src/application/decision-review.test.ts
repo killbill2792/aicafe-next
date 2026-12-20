@@ -80,6 +80,50 @@ describe("scheduled evidence collection",()=>{
   const first=observation(true,7);
   const e=first.evidence!;
   const projection={dimensions:[],field:"checks"};
+  it("measures the approved seven-day samosa trial against an independent fourteen-day baseline",()=>{
+    const period={from:"2026-12-18",through:"2026-12-24"};
+    const due=Date.parse("2026-12-25T09:00:00-08:00")/1000;
+    const trial={...plan,evidence:{...plan.evidence!,review:{...review,metric:"Paired units",
+      unit:"units",target:94,direction:"at_least" as const,period,due}}};
+    const adoption={...applied,recorded_at:"2026-12-25T17:00:00Z",evidence:{...applied.evidence!,
+      implementation:{decision,adoption:"observed" as const,day:"2026-12-18"}}};
+    const observation=(base:boolean,amount:number)=>{
+      const from=base?3:18, through=base?16:24;
+      const row=record(base?initial.id:"paired-trial",{basis:base?[]:[decision],
+        projection:{field:"quantity",dimensions:["samosa"],eligible:["beverage"]},
+        eligibleChecks:base?2342:1180,lineSales:{amount:base?900:502.08,currency:"USD"},
+        measurement:{amount,metric:"Paired units",unit:"units",period:`${from}–${through}`,
+          grain:"day",method:"Matched line quantities",coverage:"complete",timezone:"America/Los_Angeles",closeoutHour:4},
+        windows:Array.from({length:through-from+1},(_,i)=>({...e.windows![0],observedAt:"2026-12-25T17:00:00Z",
+          query:{businessDate:String(20261200+from+i)}}))});
+      return row;
+    };
+    const before=observation(true,178), after=observation(false,96);
+    const at=(hour:string)=>reviewWindows(before.evidence!,adoption.recorded_at,Date.parse(`2026-12-25T${hour}:00-08:00`)/1000,
+      period,adoption.evidence.implementation.day);
+    expect(at("03:59")).toBeUndefined();
+    expect(at("04:00")?.map(w=>w.query.businessDate)).toEqual(after.evidence!.windows!.map(w=>w.query.businessDate));
+    expect(at("09:00")).toEqual(at("04:00"));
+    expect(reviewFinding(trial,[adoption,before,after]).evidence?.outcome)
+      .toMatchObject({result:"met",comparison:expect.stringContaining("89 units per 7 days")});
+    expect(reviewFinding(trial,[adoption,after]).evidence?.outcome)
+      .toMatchObject({result:"met",comparison:expect.stringContaining("Historical comparison unavailable")});
+    const report=record("owner-observation",{basis:[decision],report:{kind:"measurement",date:"2026-12-25",source:"Till export",values:{}},
+      measurement:{...after.evidence!.measurement!,period:"2026-12-18 through 2026-12-24",
+        coverage:"partial",limitations:"Owner reported. Source coverage unverified."}});
+    report.author="owner";report.author_id="owner";
+    expect(reviewFinding(trial,[adoption,report],"scheduled",true).evidence)
+      .toMatchObject({measurement:{coverage:"partial"},outcome:{result:"met",comparison:expect.stringContaining("Owner reported 96")}});
+    expect(reviewFinding(trial,[adoption,report,before,observation(false,93)]).evidence?.outcome?.result).toBe("missed");
+    report.evidence!.measurement!.period="2026-12-17 through 2026-12-24";
+    expect(reviewFinding(trial,[adoption,report]).evidence?.outcome?.result).toBe("inconclusive");
+    expect(reviewFinding(trial,[adoption,before,observation(false,93)]).evidence?.outcome?.result).toBe("missed");
+    expect(reviewFinding(trial,[before,after]).evidence?.outcome?.result).toBe("unknown");
+    const late={...adoption,evidence:{...adoption.evidence,implementation:{...adoption.evidence.implementation,day:"2026-12-19"}}};
+    expect(reviewFinding(trial,[late,before,after]).evidence?.outcome?.result).toBe("inconclusive");
+    after.evidence!.windows!.pop();
+    expect(reviewFinding(trial,[adoption,before,after]).evidence?.outcome?.result).toBe("inconclusive");
+  });
   it("chooses the last fully closed matching weekdays at the due time",()=>{
     const baseline={...e,projection,measurement:{...e.measurement!,timezone:"America/Los_Angeles",closeoutHour:4},
       windows:[{...e.windows![0],observedAt:"2026-01-03T12:00:00Z"}]};

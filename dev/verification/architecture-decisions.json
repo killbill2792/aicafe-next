@@ -24786,6 +24786,11 @@
           "name": "Generative Frame spec replay, checked 2026-12-20",
           "reference": "https://www.npmjs.com/package/generative-frame",
           "result": "The installed toolkit suppresses an earlier card for any later same-title render. Keep native repair history but project a rejected terminal edit through existing tool-error UI."
+        },
+        {
+          "name": "OpenAI Agents Automations, installed SDK 7.77.0 and current API reference checked 2026-12-20",
+          "reference": "https://developers.openai.com/api/reference/resources/beta/subresources/agents/subresources/automations/",
+          "result": "The native automation exposes scheduling and delivery state, and cannot represent the approved café trial dates, local closeout, comparison or adoption. The existing managed timer stays authoritative. The application stores the trial period and adoption date on their existing revisions."
         }
       ],
       "ownership": "Business owns grant-filtered immutable revisions. Integration owns signed page projections. Application owns arithmetic, correction, review and the existing settled history checkpoint. Managed Sessions owns employee execution and scheduling. Work renders the owner projection.",
@@ -24927,6 +24932,10 @@
         {
           "path": "docs/workforce-context-cost.md",
           "observation": "Document retirement of the matching model, provider page accounting and controlled live evidence."
+        },
+        {
+          "path": "src/application/decision-review.test.ts",
+          "observation": "The original samosa regression returned no window at the December 25 closeout. The independent seven-day trial now evaluates against its absolute target, preserves the fourteen-day baseline and qualifies missing historical comparison and owner-reported evidence."
         }
       ],
       "changes": [
@@ -24943,12 +24952,12 @@
         {
           "id": "architecture-proposal:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "e54a98e3581020a0cc836ff4a6766c3c20ec631ce2237a64cd6b1e09e5dcc8a3"
+          "after": "ecb346e6983604d78bacbb40aa470411696cddd4a5b60f93d1fb66e6d40e5261"
         },
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "577159e4fe2666858002435a57d195cb4571810236c501c0a19aa6acf9d3a50b",
-          "after": "fb1cf9be50337b9f6afd6ec69a99dff724bba2f203ea07c6ae87540a682382f1"
+          "after": "00111b424897e6d8b7c89f03eda5ab7681aa5308ece2e9fb3288c647367fc4c4"
         },
         {
           "id": "artifact:dev/verification/app-fixture-script.cjs",
@@ -24968,12 +24977,12 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "1f88bbe83c838a34bbd8a834489839e2711cc2378592c223f42826a0caede35d",
-          "after": "c79b16a63fd94f9108e7911385809821cc85f894301952b666a293b0d44272a8"
+          "after": "3411cafee2bf5c6f4d62beea0c04789a415175a4b563c1dfe5c4e01fe26d08f7"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "e535e1e38c545a19bd6c107a533cc5a69b21e3723a29d03177e23f30785a5e39",
-          "after": "ae9488b34c91e90d3b90791982a5b7b51a6fcb728b3e6907ed473e8be2981823"
+          "after": "30f3f2aba2fc2c3cdd1478edd0d0a5da9ec93487851f74a733d16f1e4e3b077f"
         },
         {
           "id": "artifact:dev/verification/shared-browser.cjs",
@@ -24993,7 +25002,7 @@
         {
           "id": "artifact:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "e54a98e3581020a0cc836ff4a6766c3c20ec631ce2237a64cd6b1e09e5dcc8a3"
+          "after": "ecb346e6983604d78bacbb40aa470411696cddd4a5b60f93d1fb66e6d40e5261"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
@@ -25013,12 +25022,12 @@
         {
           "id": "artifact:src/application/decision-review.test.ts",
           "before": null,
-          "after": "ba88fd4d04efa62007ad55eeab663bb5d47604d72eb0a7870811c1b6deb8e8a1"
+          "after": "dc12f47ddc66a1ec734cf46152b34bc8efa2fa003f886051a25f55c94ee024b6"
         },
         {
           "id": "artifact:src/application/decision-review.ts",
           "before": null,
-          "after": "776e408684050508f4559f21b74c2d2c0e32a8d59dcca5ef655b314d8d3e6771"
+          "after": "4f4ec7c4f2510a6e7246c0270240faf75900784485d23e32577f2c6a9b0df697"
         },
         {
           "id": "artifact:src/application/email.ts",
@@ -25033,7 +25042,7 @@
         {
           "id": "artifact:src/application/follow-up.ts",
           "before": null,
-          "after": "4e8738e8c87348be919917133534670a4870964ae3f31d55d6911c32fc3f278c"
+          "after": "cac3f5e9d15b4d9335297104b62023e4bc357dcb62429eab0b0cf3dc44015305"
         },
         {
           "id": "artifact:src/application/generative-ui.ts",
@@ -25048,7 +25057,7 @@
         {
           "id": "artifact:src/application/observed-results.ts",
           "before": null,
-          "after": "c488303e66e25b56673f1d5fc5c8c37d74bf474eb1b73ca9636aac98c4aab94a"
+          "after": "5c8c623acc1b5593437114f4c25d1092c3b0e5f6047d31c0b044a52e262e140d"
         },
         {
           "id": "artifact:src/application/publication.ts",
@@ -25068,7 +25077,7 @@
         {
           "id": "artifact:src/application/workforce-http.ts",
           "before": "2d3cbc060a8791b510ab5a0c9b008a970bec20a3ef4d1a56919321a4b378f55e",
-          "after": "2b6088f27065c68d74480ae751d78394c07e4ef1af2d408ad702627e50e43e50"
+          "after": "01f832201c2ae7c2322deec7ff4e79557f3f4703e81905d7e9728b0c3ab537b2"
         },
         {
           "id": "artifact:src/application/workforce-reliability.test.ts",
@@ -25078,22 +25087,22 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "4b02e6ab5ba71559d4b43a8c044af0c2285f6f71b69ca5870af61499ab125d0e",
-          "after": "75192a1c34a873193b16834e1d0bd54751fe8ef0db85f15ef2855087aa3d0b7c"
+          "after": "18fcace3d36db8db7e465b4524d9e5cdb64505d046a74a358af48e15ed5cad0b"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
           "before": "b3e46855482d406d4dc3f3592f1d19b71807afd524e552d7a80a388735a620e3",
-          "after": "2f2bbbf6fdec653550a41982985fef358341a1de73859a736bf26ea1822c6d5f"
+          "after": "4c4a8e967c9b1543068c643736cbcf40860784c421e657f07b92868305c6691f"
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "d79a4e667eeb1f15d652fb09850c6fa4824f2cb03475b1d1af2850d5dc61b088",
-          "after": "d97224d0c8394ec784b6c87d1084057cb163d1428699655aeb26099ecdb85051"
+          "after": "22a3668e37843927991becdad78b3869fec605234fc9131312dcdb78f2c6166d"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "c1ed04f13b96bb44d06f0cfb6bb39c5a1c2821ecbed42c4a6a660d0b74d28ea6",
-          "after": "4b263783d2fe2ef754b8377084e307c55619be6c574a7032aa53da3e07f1532f"
+          "after": "f4ce44e2fb831656d5610619351ed71cba4a24b2aa68a9dc7bd7dd4f1c6e83cd"
         },
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
@@ -25103,7 +25112,7 @@
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "f591c8075ff55a9ccaad5f504c1e4fc2101403a6d0f116569b9d0a380933c1be",
-          "after": "1bf3024fb15b210a1c9c461f5352aa5ee4f0b43f2ee5c4dbcc390261026113aa"
+          "after": "3cfe1682d55f242b748c3e7a03594f46a98600fb7a408a50f5e67eff53c38d28"
         },
         {
           "id": "artifact:src/integration/composio-instagram.test.ts",
@@ -25203,7 +25212,7 @@
         {
           "id": "artifact:src/presentation/work.tsx",
           "before": "61f4f104f5f50b5ea079fa0b0e31a7fbe144748d0bf68b9cb6653cbefa918754",
-          "after": "4cfb588432ddb3a4bfebb1a185a2af1b6477fab8c10402f00539e654400a6b74"
+          "after": "1acc390abd0ec8e4502d1073121cf90166fba0004d106b3ea62cc601e7e4d79d"
         },
         {
           "id": "artifact:supabase/migrations/20261224000000_knowledge_evidence.sql",
@@ -25228,12 +25237,12 @@
         {
           "id": "cross-block-use:application->src/business/workforce-store.ts",
           "before": "554b4a214ab28744e698687b06f726b83ada6a45bb238a4751dcdddbee153e87",
-          "after": "5dffa3b5a0784174e9987e5bf97e594e44d46487489ff9ae267d10178153f9b9"
+          "after": "df69e9510967e9cfe52edd8c60c21d2c11f1ccfa42537f859dfbfa90915e5556"
         },
         {
           "id": "cross-block-use:application->src/integration/business-mcp.ts",
           "before": "6069081119af6e0312f4131b71b2698a8208edb04eefee36dad85bfe46aa1d7c",
-          "after": "affff7896e913b750c1116855f7cb90caf1434f6cb0dc30b7dfeeae7fb6e4fb1"
+          "after": "17ad45ca2950784ce9bbf889664c04660b8fee44d9fcc778079815892209afff"
         },
         {
           "id": "cross-block-use:application->src/integration/google-workspace.ts",
@@ -25328,17 +25337,17 @@
         {
           "id": "public-interface:src/application/workspace-contract.ts",
           "before": "2a586d5dbc76ec1a7e36fe4269957ad6309db12f97e086b751b8d9d7264fd82a",
-          "after": "179c41b157e69d50ba07ce41d84263ea5fc999329c2048fb49c99d39bec0fcb0"
+          "after": "8a7f17daae812b90fc247c48d449028053d49db7a9d78423bc967419101d878c"
         },
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "a46a153b229aa7b5303f36af736b26f6678a179b9a5555f8ed306e75058c00dd",
-          "after": "a64c50f1605e1f4d5d20feb9b2eaa3b826ff9653dcf0e90b1b026b5312ce0f05"
+          "after": "7a776001c72308b88bcf4eb70b37a9327cabf3f8e6f86218d0e0d05ce206f51d"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "bcdfed932e3c2e58a37887b1f7a478e37454b3bfd850ac02d22b09481cd5e584",
-          "after": "474a4d34534c8265421da7ac079da9d53d41d57c7d372f0fc9097844b0a0f82e"
+          "after": "bc12991205f7b38ddaec8965fee15d8d3a9cbafc42e9cad6016ea424998ad75d"
         },
         {
           "id": "public-interface:src/integration/composio-instagram.ts",
@@ -25403,7 +25412,7 @@
         {
           "id": "transport:src/presentation/work.tsx",
           "before": "ceedb4c3dd61e21f7090ffd1b09663a01bf5f59cb8931ec286fe5a5bce5299f3",
-          "after": "c54756a6bb04abfe27ebca49bbf694a3e6d0a1e21e7a3a0975571757df27ec4a"
+          "after": "6c458d0e0f0529b90647ff34b50dc3b5082beb408d0fc52e7dfa733133b0aae3"
         },
         {
           "id": "unclassified-artifact:src/presentation/design/index.css",

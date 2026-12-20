@@ -13,7 +13,7 @@ export type Report={kind:string;values:Record<string,string|number>;date:string;
   revision:number;summary:string;id:string;basis:{id:string;revision:number};stale?:boolean};
 
 export type PlanAction = "accept" | "decline" | "retry" | "observed" | "unimplemented";
-export type ReviewGoal = {due:number; target:number; direction:"at_least"|"at_most"};
+export type ReviewGoal = {due:number; target:number; direction:"at_least"|"at_most"; period?:{from:string;through:string}};
 export type BriefObservation = {
   followUps?:FollowUp[];canCompare?:boolean;variants?:{label:string;amount:number}[];
   id:string; revision:number; employeeId:string; day:string; label:string; period:string;
@@ -26,7 +26,7 @@ export type ReviewEntry = {
   deliveries: {post?:boolean;metrics?:string;followUps?:FollowUp[];revision?:number;channel?:"Instagram";state: "sent" | "discarded" | "unknown"; id: string; receipt?: string}[];
   implementation?: string;
   id:string; employeeId:string; day:string; proposal:string; due:string; target:string; metric:string;
-  method:string; state:string; actual?:string; adoption:string; finding?:string; comparison?:string;
+  method:string; state:string; actual?:string; adoption:string; finding?:string; comparison?:string; period?:ReviewGoal["period"];
   source:string; limitations?:string; basis:{id:string;revision:number}[];
 };
 

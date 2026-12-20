@@ -217,18 +217,25 @@ function PlanReview({entry, timeZone, refresh, pending = false}: {
   const [when,setWhen] = useState("");
   const [amount,setAmount] = useState("");
   const [direction,setDirection] = useState("");
+  const [from,setFrom] = useState("");
+  const [through,setThrough] = useState("");
+  const [adoptionDay,setAdoptionDay] = useState("");
   const [note,setNote] = useState("");
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState<string>();
   const employee = employees.find(e=>e.id===entry.employeeId);
   const reviewDate = entry.suggested ? when : entry.due;
   const due = reviewDate && new Date(reviewDate).toLocaleString(undefined,{timeZone,timeZoneName:"short"});
+  const displayPeriod=entry.period ?? (from && through ? {from,through} : undefined);
   async function act(action: PlanAction) {
     if (busy) return;
+    const period = from || through ? {from,through} : undefined;
     const goal = entry.suggested && action === "accept"
-      ? {direction,target:Number(amount),due:Math.floor(Date.parse(when)/1000)} : undefined;
+      ? {direction,target:Number(amount),due:Math.floor(Date.parse(when)/1000),period} : undefined;
     if (goal && (!direction || !amount.trim() || !Number.isFinite(goal.target) || !(goal.due > Date.now()/1000)))
       return setError("Choose a target, comparison and future review time.");
+    if (goal?.period && (!from || !through || from>through))
+      return setError("Choose both trial dates in order.");
     const reporting = action === "observed" || action === "unimplemented";
     if (reporting && !note.trim()) return setError("Describe what happened before recording the result.");
     setBusy(true);
@@ -236,6 +243,7 @@ function PlanReview({entry, timeZone, refresh, pending = false}: {
     try {
       await request(workspaceEndpoints.plan,{method:"POST",json:{
         id:entry.id, revision:entry.revision, action, goal, ...(reporting ? {note:note.trim()} : {}),
+        adoptionDay:action==="observed" && adoptionDay ? adoptionDay : undefined,
       }});
       toast(action === "accept" ? "Plan approved" : action === "decline" ? "Plan declined"
         : action === "retry" ? "Review scheduled" : "Update recorded");
@@ -258,6 +266,8 @@ function PlanReview({entry, timeZone, refresh, pending = false}: {
         </select></label>
         <label>Target ({entry.suggested.unit})<input className="input" type="number" step="any" value={amount} onChange={event=>setAmount(event.target.value)} /></label>
         <label>Review in your local time<input className="input" type="datetime-local" value={when} onChange={event=>setWhen(event.target.value)} /></label>
+        <label>First trial day (optional)<input className="input" type="date" value={from} onChange={event=>setFrom(event.target.value)} /></label>
+        <label>Last trial day (optional)<input className="input" type="date" min={from || undefined} value={through} onChange={event=>setThrough(event.target.value)} /></label>
       </fieldset>}
       <ApprovalCard className="max-w-none" icon={<ClipboardCheck size={16}/>}
         title={entry.suggested && canApprove ? "Approve this plan and review" : entry.proposal} subtitle={[employee?.name,entry.state].filter(Boolean).join(" · ")}
@@ -265,6 +275,7 @@ function PlanReview({entry, timeZone, refresh, pending = false}: {
           entry.suggested ? {label:entry.metric,value:"Baseline "+entry.suggested.baseline+" "+entry.suggested.unit}
             : {label:entry.metric,value:target(entry)},
           ...(entry.suggested && direction && amount ? [{label:"Target",value:(direction==="at_least"?"At least ":"At most ")+amount+" "+entry.suggested.unit}] : []),
+          ...(displayPeriod ? [{label:"Trial days",value:displayPeriod.from+" through "+displayPeriod.through}] : []),
           ...(entry.limitations ? [{label:"Coverage",value:entry.limitations}] : []),
           {label:"Review",value:due || "Choose a time"},
           {label:"Source",value:entry.source},
@@ -277,6 +288,9 @@ function PlanReview({entry, timeZone, refresh, pending = false}: {
     </>}
     {entry.actions.includes("retry") && <button className="btn" disabled={busy} onClick={()=>act("retry")}>Retry scheduling</button>}
     {entry.actions.includes("observed") && <>
+      {entry.period && <label>First day in practice (optional)
+        <input className="input" type="date" value={adoptionDay} onChange={event=>setAdoptionDay(event.target.value)} disabled={busy} />
+      </label>}
       <label>What happened?
         <textarea className="input" value={note} onChange={event=>setNote(event.target.value)} disabled={busy} required />
       </label>

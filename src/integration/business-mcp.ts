@@ -111,7 +111,8 @@ const contribution = cafeKnowledgeInput.extend({
     pages: z.array(label).optional().describe("Source page receipts in continuation order"),
   }).optional(),
   review: z.object({ ...metric, direction: z.enum(["at_least","at_most"]).optional(), target: z.number(), employeeId: z.uuid().toLowerCase(),
-    due: z.number().int().positive().describe("Unix seconds"), method: label }).optional(),
+    due: z.number().int().positive().describe("Unix seconds"), method: label,
+    period:z.object({from:z.iso.date(),through:z.iso.date()}).strict().optional() }).optional(),
   outcome: z.object({ decision: versionRef, adoption: z.enum(["observed","unknown","unimplemented"]),
     comparison: label, result: z.enum(["met","missed","inconclusive","unimplemented","unknown"]) }).optional(),
 });

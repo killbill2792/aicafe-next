@@ -58,6 +58,7 @@ export type Learning = Pick<Lesson, "topic" | "lesson" | "source">;
 export type KnowledgeReference = { system: string; scope: string; kind: string; id: string };
 export type KnowledgeLink = { from: KnowledgeReference; relation: string; to: KnowledgeReference };
 export type KnowledgeVersion = { id: string; revision: number };
+export type ReviewPeriod = { from: string; through: string };
 export type SourceWindow = {
   operation: string; restaurantId: string; query: Record<string,string>; observedAt: string;
   pages: number; fingerprint: string; complete: boolean; account: string;
@@ -76,14 +77,14 @@ export type KnowledgeEvidence = {
     assumptions?: string; limitations?: string; coverage: "complete" | "partial"; variant?: string;
     timezone?: string; closeoutHour?: number;
   };
-  review?: { direction?: "at_least" | "at_most"; employeeId: string; due: number; method: string; target: number; unit: string; metric: string };
+  review?: { direction?: "at_least" | "at_most"; employeeId: string; due: number; method: string; target: number; unit: string; metric: string; period?: ReviewPeriod };
   /** App-only repeatable observation and private proposal metadata. */
   projection?: {dimensions:string[]; field?:string; eligible?:string[]};
   handoff?:{owner:string;employee:string;session:string;source:string;answer?:KnowledgeVersion};
   daily?:{owner:string;day:string};
   suggestion?: {owner:string; employeeId:string; metric:string; unit:string; method:string};
   /** Owner confirmation of implementation, independent of a plan or a provider send. */
-  implementation?: {decision: KnowledgeVersion; adoption: "observed" | "unimplemented"};
+  implementation?: {decision: KnowledgeVersion; adoption: "observed" | "unimplemented"; day?: string};
   changedSource?: KnowledgeVersion;
   invocation?: string;
   report?: {assignment?:string;kind:string;source:string;date:string;values:Record<string,string|number>};

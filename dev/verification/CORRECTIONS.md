@@ -207,3 +207,7 @@ Mini heard “Twenty more cups” and understood “remind me tomorrow to buy th
 A separate PostgreSQL connection could not lock the café meeting balance during a native note readback. Serialize the note creation with revocation, release the transaction for the provider read, then check the lease, employee, notebook and exact revision before delivery. The test acquires the row with NOWAIT and ends a call during retrieval. The completed write survives and the late receipt is rejected.
 
 A second utterance can be in the microphone buffer while earlier commits are still transcribing. The old mute path waited for the commits but left the discarded utterance in the next request. A socket regression covers duplicate finals and both unmute orders. Clear once after all outstanding items drain, before resuming detection.
+
+### PR #150 E6 · Preserve the approved trial dates
+
+The original review shifted all baseline dates together and required equal-length periods. The Dec 18–24 samosa trial produced no review window at the Dec 25 closeout, even with complete synthetic paired sales. Save the trial dates on the approved decision and the actual adoption date on its separate implementation record. Evaluate the absolute target from the closed trial dates. Normalize historical figures only when complete weekdays are comparable. Label owner reports and observed line sales separately from incremental impact. Keep the historical matching-weekday behavior for existing plans without explicit dates.
