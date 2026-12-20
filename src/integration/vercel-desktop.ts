@@ -7,7 +7,7 @@ import { z } from "zod";
 export const computerTool = "computer";
 export const desktopHandoffTool = {
   type: "function" as const, name: "request_desktop_handoff", defer_loading: true,
-  description: "Asks the owner to take private control of the café computer, for example to sign in or to send what the page held. The turn waits until the owner gives control back or declines. url is the page to start from if the computer has to restart.",
+  description: "Asks the owner about the café computer: to allow an action (reason says what), or to take private control, for example to sign in. The turn waits until the owner allows it, gives control back or declines; the result says which. url is the page to start from if the computer has to restart.",
   parameters: z.toJSONSchema(z.object({ reason: z.string().min(1), url: z.url({ protocol: /^https?$/ }).optional() }).strict()),
 };
 export type DesktopScope = {
@@ -146,7 +146,7 @@ export function vercelDesktop(scope: DesktopScope, secret: string, authorize: ()
         "if ! cmp -s package-lock.json .installed-lock; then npm ci --ignore-scripts --no-audit --no-fund && " +
         "node_modules/.bin/screen-relay install --yes && cp package-lock.json .installed-lock; fi; " +
         "if ! command -v google-chrome >/dev/null; then curl -fsSLo /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb && " +
-        "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q /tmp/chrome.deb && rm -f /tmp/chrome.deb; fi; " +
+        "sudo apt-get update -q && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q /tmp/chrome.deb && rm -f /tmp/chrome.deb; fi; " +
         "exec node start.mjs"],
         detached: true, env: { VERCEL: "1", DESKTOP_TOKEN: token, DESKTOP_RELAY_URL: relay } });
       const deadline = Date.now() + 45000;

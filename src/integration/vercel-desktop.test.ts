@@ -259,6 +259,10 @@ describe("Clean-screen take-over", () => {
     f.machine.toEmployee.mockRejectedValueOnce(Error("wipe"));
     await expect(f.owner({ type: "release", lease })).rejects.toThrow();
     await expect(f.agent({ type: "screenshot" })).rejects.toThrow("private control");
+    // Given back only once the employee's Chrome is running again.
+    f.machine.employee.mockRejectedValueOnce(Error("chrome"));
+    await expect(f.owner({ type: "release", lease })).rejects.toThrow();
+    await expect(f.agent({ type: "screenshot" })).rejects.toThrow("private control");
     expect(await f.owner({ type: "release", lease })).toEqual({ released: true });
     expect(await f.agent({ type: "screenshot" })).toHaveProperty("image");
   });
@@ -334,10 +338,12 @@ describe("Café computer tool", () => {
 });
 
 // The machine side, with every command recorded instead of run.
-function machine(options: { policyReadBack?: string; wipe?: "gone" | "present" } = {}) {
+function machine(options: { policyReadBack?: string; wipe?: "gone" | "present"; ownerIgnoresTerm?: boolean } = {}) {
   const calls: string[] = [];
   let policy = "", profile: string = CAFE, display = ":1";
-  const procs = new Set<string>();
+  // Each account's Chrome: its browser process (pid) and the helpers it started.
+  const chromes: Record<string, { pid: string; browser: boolean; helpers: boolean }> = {
+    [CAFE]: { pid: "800", browser: false, helpers: false }, [OWNER]: { pid: "900", browser: false, helpers: false } };
   const run = vi.fn((cmd: string, args: string[], opts: { input?: string } = {}) => {
     const line = [cmd, ...args].join(" ");
     calls.push(line);
@@ -346,9 +352,15 @@ function machine(options: { policyReadBack?: string; wipe?: "gone" | "present" }
     if (c === "cat") return options.policyReadBack ?? policy;
     if (c === "stat") return profile + "\n";
     if (c === "chown") profile = a.at(-2)!.split(":")[0]!;
+    if (c === "ps" && a.includes("pid=,comm=,args=")) {
+      const p = chromes[a[a.indexOf("-u") + 1]!]!;
+      return p.browser ? p.pid + " chrome /opt/google/chrome/chrome --user-data-dir=" + PROFILE + "\n" + p.pid + "1 chrome /opt/google/chrome/chrome --type=renderer\n" : "";
+    }
     if (c === "ps") return "T\nT\nZ\n";
-    if (c === "pgrep") { if (a.includes(OWNER) && a.includes("/opt/google/chrome/") && procs.has("owner-chrome")) return "1"; throw Error("none"); }
-    if (c === "pkill" && a.includes(OWNER)) procs.delete("owner-chrome");
+    if (c === "kill" && a[1] === "-TERM") for (const [user, p] of Object.entries(chromes))
+      if (p.pid === a[2] && !(user === OWNER && options.ownerIgnoresTerm)) p.browser = false;
+    if (c === "pkill" && a[1] === "-KILL" && chromes[a[3]!]) chromes[a[3]!] = { ...chromes[a[3]!]!, browser: false, helpers: false };
+    if (c === "pgrep") { const p = chromes[a[a.indexOf("-u") + 1]!]; if (p && (p.browser || p.helpers)) return "1"; throw Error("none"); }
     if (cmd === "relay" && args[0] === "status") return JSON.stringify({ session: { running: false } });
     if (cmd === "relay" && args[0] === "up") display = args[3]!;
     if (c === "-u" && line.includes("test -e")) return options.wipe ?? "gone";
@@ -356,11 +368,11 @@ function machine(options: { policyReadBack?: string; wipe?: "gone" | "present" }
   });
   const start = vi.fn((cmd: string, args: string[]) => {
     calls.push("start " + [cmd, ...args].join(" "));
-    if (args.includes(OWNER) && args.some(x => x.endsWith("google-chrome"))) procs.add("owner-chrome");
+    if (args.includes(OWNER) && args.some(x => x.endsWith("google-chrome"))) chromes[OWNER] = { ...chromes[OWNER]!, browser: true, helpers: true };
   });
-  const launch = vi.fn(async () => ({}));
+  const launch = vi.fn(async () => { chromes[CAFE] = { ...chromes[CAFE]!, browser: true, helpers: true }; return {}; });
   const m = cafeMachine({ run, start, relay: "relay", publicUrl: "https://sb-relay.vercel.run", state: "/vercel/aicafe", sessionFile: "/s.json",
-    launch, worker: "ubuntu", files: { exists: () => true, read: (path: string) => path === "/s.json"
+    launch, worker: "ubuntu", closeWait: 300, files: { exists: () => true, read: (path: string) => path === "/s.json"
       ? JSON.stringify({ display, port: display === ":1" ? 4001 : 4002, tokenFile: "/token" }) : "relay-token\n" } });
   return { m, calls, run, start, launch, profile: () => profile };
 }
@@ -381,9 +393,13 @@ describe("Café computer accounts", () => {
   it("opens the owner's clean screen only after the employee's Chrome is gone and its programs are paused", async () => {
     const f = machine();
     await f.m.boot();
+    await f.m.employee();
     f.calls.length = 0;
     expect(await f.m.toOwner(site)).toEqual({ base: "http://127.0.0.1:4002", token: "relay-token" });
     const index = (part: string) => f.calls.findIndex(c => c.includes(part));
+    // Chrome is asked to close (its browser process only) and its helpers end after it has gone.
+    expect(f.calls).not.toContain("sudo -n kill -TERM 8001");
+    expect(index("kill -TERM 800")).toBeLessThan(index("pkill -KILL -u " + CAFE + " -f /opt/google/chrome/"));
     expect(index("pkill -KILL -u " + CAFE + " -f /opt/google/chrome/")).toBeLessThan(index("pkill -STOP -u " + CAFE));
     expect(index("pkill -STOP -u " + CAFE)).toBeLessThan(index("tee"));
     const owner = f.calls.find(c => c.startsWith("start sudo -n -u " + OWNER))!;
@@ -421,6 +437,28 @@ describe("Café computer accounts", () => {
     await stuck.m.toOwner(site);
     stuck.calls.length = 0;
     await expect(stuck.m.toEmployee()).rejects.toThrow("wipe");
+    expect(stuck.calls.some(c => c.includes("pkill -CONT"))).toBe(false);
+    expect(stuck.profile()).toBe(OWNER);
+  });
+  it("closes the owner's Chrome the way Chrome closes, so a sign-in made just before give-back is written, and never forces it", async () => {
+    const f = machine();
+    await f.m.boot();
+    await f.m.toOwner(site);
+    f.calls.length = 0;
+    await f.m.toEmployee();
+    const index = (part: string) => f.calls.findIndex(c => c.includes(part));
+    expect(index("kill -TERM 900")).toBeGreaterThan(-1);
+    expect(index("kill -TERM 900")).toBeLessThan(index("pkill -KILL -u " + OWNER));
+    expect(index("pkill -KILL -u " + OWNER)).toBeLessThan(index("chown -R -P -h " + CAFE));
+
+    // A Chrome that does not close fails the give-back: nothing kills it, the profile stays the owner's and the
+    // employee stays paused; giving back again asks it again.
+    const stuck = machine({ ownerIgnoresTerm: true });
+    await stuck.m.boot();
+    await stuck.m.toOwner(site);
+    stuck.calls.length = 0;
+    await expect(stuck.m.toEmployee()).rejects.toThrow("chrome");
+    expect(stuck.calls.some(c => c.includes("pkill -KILL -u " + OWNER))).toBe(false);
     expect(stuck.calls.some(c => c.includes("pkill -CONT"))).toBe(false);
     expect(stuck.profile()).toBe(OWNER);
   });

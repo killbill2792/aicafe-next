@@ -77,7 +77,7 @@ export function setupScript(worker) {
 
 // The machine operations the controller needs. `run(cmd, args, options)` runs a command and returns its stdout;
 // `start(cmd, args, env)` starts a long-running program in the background.
-export function cafeMachine({ run, start, relay, publicUrl, state, sessionFile, launch, worker,
+export function cafeMachine({ run, start, relay, publicUrl, state, sessionFile, launch, worker, closeWait = 30_000,
   files = { exists: existsSync, read: path => readFileSync(path, "utf8") } }) {
   const sudo = (args, input) => run("sudo", ["-n", ...args], input === undefined ? {} : { input });
   const cookieDir = state + "/x";
@@ -105,16 +105,29 @@ export function cafeMachine({ run, start, relay, publicUrl, state, sessionFile, 
     // Fail closed: a Chrome is started only under the policy this step wrote.
     if (JSON.stringify(JSON.parse(sudo(["cat", POLICY]))) !== JSON.stringify(value)) throw Error("policy");
   }
+  // A user's Chrome browser processes (not its renderers, GPU or network helpers).
+  function browsers(user) {
+    let list = "";
+    try { list = run("ps", ["-u", user, "-o", "pid=,comm=,args="]); } catch {}
+    return list.split("\n").map(line => line.trim().match(/^(\d+)\s+(\S+)\s+(.*)$/))
+      .filter(m => m && m[2] === "chrome" && !m[3].includes("--type=")).map(m => m[1]);
+  }
+  // Chrome closes on SIGTERM as it does from its own menu: it writes its profile, cookies included, before it
+  // exits. Its helpers are ended only after the browser has gone. A browser that does not close fails the step
+  // (the caller stays paused and retries); only `force`, where nothing claims the profile was saved, kills it.
+  async function closeChrome(user, everything, force = false) {
+    const pids = browsers(user);
+    for (const pid of pids) quiet(() => sudo(["kill", "-CONT", pid]));
+    for (const pid of pids) quiet(() => sudo(["kill", "-TERM", pid]));
+    try { await waitFor(() => browsers(user).length === 0, "chrome", closeWait / 100); }
+    catch (error) { if (!force) throw error; }
+    quiet(() => sudo(["pkill", "-KILL", "-u", user, ...(everything ? [] : ["-f", "/opt/google/chrome/"])]));
+    await waitFor(() => !alive(everything ? "." : "/opt/google/chrome/", user), "chrome");
+  }
   // Every Chrome process of the `cafe` account ends, so nothing the employee (or a site) did inside it keeps running.
-  async function endChrome() {
-    quiet(() => sudo(["pkill", "-KILL", "-u", CAFE, "-f", "/opt/google/chrome/"]));
-    await waitFor(() => !alive("/opt/google/chrome/", CAFE), "chrome");
-  }
+  const endChrome = force => closeChrome(CAFE, false, force);
   // The owner's browser and everything it started.
-  async function endOwner() {
-    quiet(() => sudo(["pkill", "-KILL", "-u", OWNER]));
-    await waitFor(() => !alive(".", OWNER), "owner");
-  }
+  const endOwner = force => closeChrome(OWNER, true, force);
   // The employee does nothing while the owner is in control: every `cafe` process is stopped, including one that
   // started meanwhile. Privacy does not depend on this (the owner's screen and browser are another account's).
   function pause() {
@@ -153,8 +166,8 @@ export function cafeMachine({ run, start, relay, publicUrl, state, sessionFile, 
     async boot() {
       sudo(["sh", "-ec", setupScript(worker)]);
       relayDown();
-      await endChrome();
-      await endOwner();
+      await endChrome(true);
+      await endOwner(true);
       quiet(() => sudo(["pkill", "-KILL", "-u", CAFE]));
       quiet(() => run("pkill", ["-f", "^Xvfb " + OWNER_DISPLAY + " "]));
       quiet(() => sudo(["rm", "-f", ownerCookie]));
@@ -382,6 +395,9 @@ export async function desktopController(machine, connect) {
       relay = connect(await machine.toEmployee());
       watchers = [];
       controlGrant = undefined;
+      // Given back means the employee's Chrome is running again with the profile; opening the page is best effort.
+      await closeEmployee();
+      await current();
       phase = "employee";
       lastRelease = lease;
       lease = undefined;

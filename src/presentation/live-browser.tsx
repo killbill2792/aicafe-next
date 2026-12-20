@@ -176,7 +176,7 @@ function BrowserControl({ managed, employee, callId, reason, openingTurn, url, r
         <button className="btn primary" disabled={busy} onClick={() => void act("release")}>Give control back to {employee}</button>
         <button className="btn" disabled={busy} onClick={() => void act("stop")}>Turn off computer</button>
       </>}
-      {held && <button className="btn primary" disabled={busy} onClick={() => void act("allow")}>Allow sending</button>}
+      {callId && !lease && <button className="btn primary" disabled={busy} onClick={() => void act("allow")}>{held ? "Allow sending" : "Allow"}</button>}
       {callId && !lease && <button className="btn" disabled={busy} onClick={() => void act("decline")}>Decline</button>}
       {lease && <button className="btn" disabled={busy} onClick={() => {
         if (confirm("Erase the café computer? Its sign-ins and saved files are deleted.")) void act("forget");

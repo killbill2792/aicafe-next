@@ -214,7 +214,10 @@ async function run() {
     await page.getByText("Luna needs your help").scrollIntoViewIfNeeded();
     await page.screenshot({ path: shots && shots + "/handoff.png" });
     // One request, one prompt: the handoff card is the only control for it.
-    assert.equal(await page.getByRole("button", { name: "Allow", exact: true }).count(), 0, "duplicate Allow/Deny for the handoff");
+    // The card's own Allow and Decline answer the employee's request; no second Allow/Deny for the same call.
+    assert.equal(await page.getByRole("button", { name: "Allow", exact: true }).count(), 1, "one Allow for the handoff");
+    assert.equal(await page.getByRole("button", { name: "Decline", exact: true }).count(), 1, "one Decline for the handoff");
+    assert.equal(await page.getByRole("button", { name: "Deny", exact: true }).count(), 0, "duplicate Allow/Deny for the handoff");
     await page.getByRole("button", { name: "Take control", exact: true }).click();
     await page.getByText(/You're in control/).first().waitFor();
     // The live desktop is Screen Relay's viewer with a single-connection control pass.
