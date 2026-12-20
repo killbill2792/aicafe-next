@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { computerAction, desktopAvailable, desktopName, desktopRetention, desktopUrl, signInWait, vercelDesktop } from "./vercel-desktop";
-import { CAFE, OWNER, OWNER_PROFILE, PROFILE, cafeMachine, desktopController, employeePolicy, ownerPolicy, pngSize, relayGrants, setupScript } from "./desktop/browser.mjs";
+import { computerAction, desktopAvailable, desktopDeadline, desktopName, desktopRetention, desktopUrl, signInWait, vercelDesktop } from "./vercel-desktop";
+import { CAFE, CHROME_CLOSE_WAIT, OWNER, OWNER_PROFILE, PROFILE, cafeMachine, desktopController, employeePolicy, ownerPolicy, pngSize, relayGrants, setupScript } from "./desktop/browser.mjs";
 
 const site = "https://shop.example";
 const scope = { businessId: "cafe-a", ownerId: "owner-a", employeeId: "employee-a", sessionId: "session-a", authorizationVersion: "v1" };
@@ -161,6 +161,14 @@ describe("Café computer", () => {
     expect(await f.owner({ type: "stop", lease })).toEqual({ stopped: true });
     expect(f.machine.stop).toHaveBeenCalledOnce();
     expect(f.vm.stop).toHaveBeenCalledOnce();
+    // Asked again (its answer lost to a time-out), turning off is answered the same way and the VM is stopped.
+    expect(await f.owner({ type: "stop", lease })).toEqual({ stopped: true });
+    expect(f.machine.stop).toHaveBeenCalledOnce();
+    expect(f.vm.stop).toHaveBeenCalledTimes(2);
+    await expect(f.agent({ type: "screenshot" })).rejects.toThrow();
+    // Steps that wait for a Chrome to close get longer than Chrome's close wait; other steps do not.
+    for (const type of ["take", "reopen", "release", "stop"]) expect(desktopDeadline(type)).toBeGreaterThanOrEqual(CHROME_CLOSE_WAIT + 20_000);
+    expect(desktopDeadline("screenshot")).toBe(20_000);
     expect(f.box.delete).not.toHaveBeenCalled();
     expect(await f.owner({ type: "forget" })).toEqual({ forgotten: true });
     expect(f.box.delete).toHaveBeenCalledWith({ deleteOrphanSnapshots: true });

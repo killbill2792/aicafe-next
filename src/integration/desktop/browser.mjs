@@ -33,6 +33,8 @@ const SUDOERS = "/etc/sudoers.d/aicafe";
 // expiry and reloads them at the next start, so those sign-ins survive the switch between the two Chromes.
 export const employeePolicy = { ExtensionInstallBlocklist: ["*"], RestoreOnStartup: 1 };
 export const ownerPolicy = { ...employeePolicy, DeveloperToolsAvailability: 2 };
+// How long Chrome is given to close as it does from its own menu before a switch fails (or, turning off, ends it).
+export const CHROME_CLOSE_WAIT = 30_000;
 
 // Screen Relay viewer passes for the owner. Only this account holds the relay's session token; a pass can
 // stream (watch) or stream and drive the screen (control), never screenshot or read the clipboard, and
@@ -82,7 +84,7 @@ export function setupScript(worker) {
 
 // The machine operations the controller needs. `run(cmd, args, options)` runs a command and returns its stdout;
 // `start(cmd, args, env)` starts a long-running program in the background.
-export function cafeMachine({ run, start, relay, publicUrl, state, sessionFile, launch, worker, closeWait = 30_000,
+export function cafeMachine({ run, start, relay, publicUrl, state, sessionFile, launch, worker, closeWait = CHROME_CLOSE_WAIT,
   files = { exists: existsSync, read: path => readFileSync(path, "utf8") } }) {
   const sudo = (args, input) => run("sudo", ["-n", ...args], input === undefined ? {} : { input });
   const cookieDir = state + "/x";
@@ -255,10 +257,10 @@ export function cafeMachine({ run, start, relay, publicUrl, state, sessionFile, 
       return { ...relayed, url };
     },
     // Turning the computer off keeps a sign-in the owner made in private control. The employee stays paused; a
-    // Chrome that will not close is ended so the computer still turns off, keeping what it last wrote.
+    // Chrome that does not close in time is ended so the computer still turns off, keeping what it last wrote.
     async stop() {
       relayDown();
-      await bringHome().catch(() => bringHome(true));
+      await bringHome(true);
     },
   };
 }
@@ -381,7 +383,9 @@ export async function desktopController(machine, connect) {
     phase = "owner";
   }
   async function perform(actor, action, session) {
-    if (stopped) throw Error("stopped");
+    // Turning off is answered the same way when it is asked again (a response lost to a time-out), so the
+    // caller still stops the computer.
+    if (stopped) { if (action.type === "stop") return { stopped: true }; throw Error("stopped"); }
     const owner = actor === "owner";
     if (lease && !owner) throw Error("private");
     if (!owner) {

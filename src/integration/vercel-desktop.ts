@@ -44,6 +44,11 @@ export const computerAction = z.discriminatedUnion("action", [
 export type ComputerAction = z.infer<typeof computerAction>;
 // The owner drives the café computer directly through Screen Relay's viewer during control,
 // so the server handles only the control transitions.
+// How long the server waits for the computer. Switching between the two Chromes and turning off wait for a Chrome to
+// close (up to 30 seconds, CHROME_CLOSE_WAIT in desktop/browser.mjs), so they get longer than one Chrome step.
+export function desktopDeadline(type: string) {
+  return ["take", "reopen", "release", "stop"].includes(type) ? 60_000 : 20_000;
+}
 export const ownerDesktopAction = z.discriminatedUnion("type", [
   z.object({ type: z.literal("view"), lease: z.uuid().optional() }),
   z.object({ type: z.literal("status") }),
@@ -124,8 +129,8 @@ export function vercelDesktop(scope: DesktopScope, secret: string, authorize: ()
     const url = vm.domain(8081), relay = vm.domain(8080);
     if (![url, relay].every(u => /^https:\/\/[a-z0-9-]+\.vercel\.run$/.test(u))) throw new DesktopFailure("Unverified browser endpoint.");
     const token = createHmac("sha256", secret).update(JSON.stringify(["browser-worker", name, vm.sessionId])).digest("hex");
-    const request = (body: unknown) => fetcher(url, {
-      method: "POST", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(20000),
+    const request = (body: unknown, wait = 20000) => fetcher(url, {
+      method: "POST", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(wait),
       headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
@@ -156,7 +161,7 @@ export function vercelDesktop(scope: DesktopScope, secret: string, authorize: ()
       }
     }
     await authorize();
-    const response = await request({ actor, action, session: scope.sessionId });
+    const response = await request({ actor, action, session: scope.sessionId }, desktopDeadline(action.type));
     if (response.status === 423) throw new DesktopFailure("The owner has private control. Browser input and screenshots are paused.");
     if (response.status === 429) throw new DesktopFailure("The café computer is in use in another conversation. Try again in a few minutes.");
     if (!response.ok) throw new DesktopFailure("The browser changed or the action was refused. Its outcome is unconfirmed.");
