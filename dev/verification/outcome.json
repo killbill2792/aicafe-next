@@ -63,7 +63,7 @@
       "positive": "src/integration/desktop-viewer.test.ts::Café computer viewer accepts only a Vercel Sandbox relay or a local test relay as the viewer's address"
     },
     "computer": {
-      "expected": "The employee has one computer tool; screenshots and input go through Screen Relay on the same desktop the owner sees, positions are pixels of the last screenshot, any web address opens, every send is held for the owner, and the tool description states facts only.",
+      "expected": "The employee has one computer tool; screenshots and input go through Screen Relay on the same desktop the owner sees, positions are pixels of the last screenshot, any web address opens, every send is held for the owner, and the tool description states facts only. Chrome is the only program the employee can reach on the desktop, so no other program can send outside the hold.",
       "negative": "src/integration/vercel-desktop.test.ts::Café computer tool drives the same desktop the owner sees, through Screen Relay's screenshot and input",
       "positive": "src/integration/business-mcp.test.ts::publishes one computer tool with plain-sentence results and no owner controls over MCP"
     }

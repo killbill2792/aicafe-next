@@ -36,6 +36,36 @@ export function relayGrants(base, relayToken, fetcher = fetch) {
   };
 }
 
+// Chrome is the only program the employee can reach on the café computer. Its request routes hold every
+// send, but they cannot see another program's traffic, and the VM's network is open. So the desktop offers
+// nothing else to run: no panel or desktop menus, file manager, terminal, launcher or settings tools (where
+// an application shortcut or autostart command could be defined). The session itself, the window manager and
+// the settings daemon stay. The desktop session will not start without its panel and desktop, so they are
+// runnable while Screen Relay starts it (before the employee is served), then locked and stopped.
+export const desktopLaunchers = ["exo-*", "thunar*", "Thunar", "xfdesktop*", "xfce4-panel", "xfce4-popup-*", "xfce4-terminal*",
+  "xfce4-*-settings", "xfce4-settings-*", "xfce4-mime-*", "xfce4-find-cursor", "xfce4-session-logout", "xfce4-appfinder",
+  "xfwm4-*settings", "xfrun4", "xfd", "xfontsel", "xflock4", "foot", "xterm", "x-terminal-emulator", "xdg-open"];
+const launchers = mode => ["find", "/usr/bin", "/usr/local/bin", "-maxdepth", "1", "(",
+  ...desktopLaunchers.flatMap((name, i) => [...(i ? ["-o"] : []), "-name", name]), ")", "-exec", "chmod", mode, "{}", "+"];
+export function unlockDesktop(run) { run("sudo", launchers("a+x")); }
+export function lockDesktop(run) {
+  run("sudo", launchers("a-x"));
+  for (const name of ["xfce4-panel", "xfdesktop", "Thunar", "xfce4-terminal"]) { try { run("pkill", ["-x", name]); } catch {} }
+  // Fail closed: the employee is not served while a terminal or launcher could still start.
+  run("sh", ["-c", "for f in /usr/bin/xfce4-terminal /usr/bin/thunar /usr/bin/exo-open /usr/bin/xfce4-panel; do [ ! -x \"$f\" ] || exit 1; done; "
+    + "for i in 1 2 3 4 5 6 7 8 9 10; do pgrep -x xfce4-panel || pgrep -x xfdesktop || pgrep -x Thunar || exit 0; sleep 0.5; done; exit 1"]);
+}
+// Keys the employee may press: anything a page or Chrome takes. Window-manager and desktop shortcuts
+// (the Super key, Ctrl+Alt combinations, Alt+F1–F12, Ctrl+Esc) are refused.
+export function allowedKey(combo) {
+  const parts = String(combo).toLowerCase().split("+").map(part => part.trim());
+  if (parts.some(part => ["super", "meta", "hyper", "win", "cmd", "command", "mod4"].includes(part))) return false;
+  if (parts.includes("ctrl") && parts.includes("alt") || parts.includes("control") && parts.includes("alt")) return false;
+  if (parts.includes("alt") && parts.some(part => /^f([1-9]|1[0-2])$/.test(part))) return false;
+  if ((parts.includes("ctrl") || parts.includes("control")) && (parts.includes("escape") || parts.includes("esc"))) return false;
+  return true;
+}
+
 // PNG width and height, from the IHDR chunk Screen Relay's screenshot starts with.
 export function pngSize(bytes) {
   const data = Buffer.from(bytes);
@@ -237,7 +267,10 @@ export async function desktopController(context, grants, screen) {
         break;
       }
       case "type": await screen.type(action.text); break;
-      case "key": await screen.key(...action.keys); break;
+      case "key":
+        if (!action.keys.every(allowedKey)) throw Error("denied");
+        await screen.key(...action.keys);
+        break;
       case "scroll": await screen.scroll(...at(action.x, action.y), { dx: action.dx ?? 0, dy: action.dy ?? 0 }); break;
       default: throw Error("denied");
     }

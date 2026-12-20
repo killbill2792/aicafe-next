@@ -16,6 +16,17 @@ type ComputerCall = Item & { type: "mcp_call"; name: "computer"; turn_id?: strin
 const useManaged = () => useAuiState(s => s.thread.extras) as ManagedConversation | undefined;
 const isComputer = (item: Item): item is ComputerCall =>
   item.type === "mcp_call" && (item as { server_label?: string }).server_label === "aicafe" && (item as { name?: string }).name === "computer";
+// A screenshot the employee shared is its own image part; it shows no computer controls.
+const sharedShot = (item: ComputerCall) => {
+  const args = item.arguments as { action?: string; share?: boolean } | undefined;
+  return args?.action === "screenshot" && args.share === true;
+};
+/** Where the owner's computer controls go: on the latest turn with a computer step that renders them, or,
+ * when no such step is among the loaded messages, after the messages (an older turn, or only shared screenshots). */
+export function computerSurface(items: readonly Item[], browserTurnId?: string) {
+  const steps = items.filter(isComputer).filter(item => !sharedShot(item));
+  return { latestTurn: steps.at(-1)?.turn_id, fallback: !!browserTurnId && !steps.length };
+}
 const site = (value: unknown) => { const match = /Chrome shows ([^\s"]+?)\./.exec(typeof value === "string" ? value : JSON.stringify(value ?? "")); return match?.[1]; };
 
 /** The employee's work on the café computer, as one Assistant UI tool part per turn: the last call of a
@@ -26,12 +37,9 @@ export const ComputerPart: ToolCallMessagePartComponent = ({ toolCallId }) => {
   if (!managed || !employee) return null;
   const calls = managed.history.items.filter(isComputer);
   const mine = calls.find(item => (item.call_id ?? item.id) === toolCallId);
-  // A screenshot the employee shared is its own image part; the computer shows with the turn's other steps.
-  const shared = (item: ComputerCall) => (item.arguments as { action?: string; share?: boolean } | undefined)?.share === true
-    && (item.arguments as { action?: string }).action === "screenshot";
-  const turn = calls.filter(item => item.turn_id === mine?.turn_id && !shared(item));
+  const turn = calls.filter(item => item.turn_id === mine?.turn_id && !sharedShot(item));
   if (!mine || turn.at(-1) !== mine) return null;
-  const latest = calls.at(-1)?.turn_id === mine.turn_id;
+  const latest = computerSurface(managed.history.items).latestTurn === mine.turn_id;
   const handoff = managed.history.approvals?.some(a => a.id.startsWith("desktop:"));
   const url = turn.map(item => site(item.output)).filter(Boolean).at(-1);
   const live = latest && !handoff && managed.connected && employee.state === "active";
@@ -55,7 +63,7 @@ export function DesktopHandoff({ callId, reason, restart }: { callId: string; re
 export function ComputerOutsideWindow({ managed, employee }: { managed: ManagedConversation; employee?: { name: string; state?: string } }) {
   const { history } = managed;
   const pending = history.approvals?.some(a => a.id.startsWith("desktop:"));
-  const shown = !!history.browserTurnId && history.items.some(item => isComputer(item) && item.turn_id === history.browserTurnId);
+  const { latestTurn, fallback } = computerSurface(history.items, history.browserTurnId);
   // A truncated transcript may omit the computer call: check once through the owner endpoint, without starting anything.
   const check = history.checkBrowser && !pending && managed.connected && employee?.state === "active";
   const current = useRef(managed);
@@ -70,7 +78,7 @@ export function ComputerOutsideWindow({ managed, employee }: { managed: ManagedC
       () => { if (!signal.aborted) setRunning(false); });
     return () => controller.abort();
   }, [check, managed.id]);
-  if (pending || shown || !(history.browserTurnId || (check && running))) return null;
+  if (pending || latestTurn || !(fallback || (check && running))) return null;
   if (!managed.connected || employee?.state !== "active") return <p role="status">Computer access paused.</p>;
   return <BrowserControl managed={managed} employee={employee.name} openingTurn={history.browserTurnId} />;
 }

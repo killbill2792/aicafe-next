@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { computerAction, desktopAvailable, desktopName, desktopRetention, desktopUrl, vercelDesktop } from "./vercel-desktop";
-import { desktopController, freshRelay, pngSize, relayGrants } from "./desktop/browser.mjs";
+import { allowedKey, desktopController, desktopLaunchers, freshRelay, lockDesktop, pngSize, relayGrants, unlockDesktop } from "./desktop/browser.mjs";
 
 const site = "https://shop.example";
 const scope = { businessId: "cafe-a", ownerId: "owner-a", employeeId: "employee-a", sessionId: "session-a", authorizationVersion: "v1" };
@@ -392,6 +392,42 @@ describe("Café computer tool", () => {
     await f.look();
     await f.agent({ type: "click", x: 640, y: 400 });
     expect(f.click).toHaveBeenLastCalledWith(0.25, 0.25, { button: "left" });
+  });
+
+  it("leaves Chrome as the only program the employee can reach, failing closed", () => {
+    const calls: [string, string[]][] = [];
+    const run = (cmd: string, args: string[]) => { calls.push([cmd, args]); };
+    // The desktop session needs its panel and desktop to start; they are runnable only until it is up.
+    unlockDesktop(run);
+    lockDesktop(run);
+    const [unlock, lock, ...rest] = calls;
+    expect(unlock).toEqual(["sudo", [...lock![1].slice(0, -3), "a+x", "{}", "+"]]);
+    expect(lock![0]).toBe("sudo");
+    expect(lock![1].slice(0, 4)).toEqual(["find", "/usr/bin", "/usr/local/bin", "-maxdepth"]);
+    expect(lock![1].slice(-4)).toEqual(["chmod", "a-x", "{}", "+"]);
+    // Terminals, the file manager, launchers, panel and desktop menus, and settings tools (application shortcuts, autostart).
+    for (const name of ["xfce4-terminal*", "thunar*", "exo-*", "xfce4-panel", "xfdesktop*", "xfce4-*-settings", "xfce4-settings-*", "foot", "xterm"])
+      expect(desktopLaunchers).toContain(name);
+    // The session, window manager, settings daemon and Chrome keep running.
+    for (const kept of ["xfce4-session", "xfwm4", "xfsettingsd", "google-chrome", "screen-relay"])
+      expect(desktopLaunchers.some(pattern => new RegExp("^" + pattern.replace(/\*/g, ".*") + "$").test(kept)), kept).toBe(false);
+    expect(rest.filter(([cmd]) => cmd === "pkill").map(([, args]) => args[1])).toEqual(["xfce4-panel", "xfdesktop", "Thunar", "xfce4-terminal"]);
+    expect(rest.at(-1)![1].join(" ")).toContain("/usr/bin/xfce4-terminal");
+    // A missing process is fine; a terminal that can still start stops the worker.
+    expect(() => lockDesktop((cmd: string) => { if (cmd === "pkill") throw new Error("no process"); })).not.toThrow();
+    expect(() => lockDesktop((cmd: string) => { if (cmd === "sh") throw new Error("still executable"); })).toThrow();
+  });
+
+  it("refuses window-manager and desktop shortcuts, and passes page and Chrome keys", async () => {
+    for (const combo of ["Enter", "Tab", "ctrl+l", "ctrl+a", "shift+Tab", "alt+Left", "ctrl+shift+i", "F5", "Escape", "PageDown"])
+      expect(allowedKey(combo), combo).toBe(true);
+    for (const combo of ["super", "Super_L", "meta+e", "ctrl+alt+t", "ctrl+alt+Delete", "alt+F2", "alt+f3", "ctrl+Escape", "win+r"])
+      expect(allowedKey(combo.replace("Super_L", "super")), combo).toBe(false);
+    const f = await fixture();
+    await f.look();
+    await expect(f.agent({ type: "key", keys: ["ctrl+l", "ctrl+alt+t"] })).rejects.toThrow();
+    // Nothing is pressed when any combination in the request is refused.
+    expect(f.screen.key).not.toHaveBeenCalled();
   });
 
   it("opens any web address, reads every page and holds every send for the owner", async () => {
