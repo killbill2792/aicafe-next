@@ -24705,42 +24705,42 @@
     },
     {
       "id": "live-desktop-takeover-20261219",
-      "title": "Live browser take-over for the owner, one prompt per request, plain desktop results",
+      "title": "One persistent café computer with Screen Relay's live desktop and owner take-over",
       "owner": "integration",
-      "necessity": "The owner asked (PR #151 and again on Dec 19) for a take-over like other agent products: see the live browser, operate it with their own mouse and keyboard, sign in and give it back. The shipped control was refreshed screenshots relayed through the application server, a typed text box and Tab/Enter/Scroll buttons. A photo from production also showed raw 'POST https://… applied: true' tool results and a generic Allow/Deny next to the handoff card for the same call.",
+      "necessity": "The owner asked in PR #151 and again in the PR #158 review (Dec 19–20) for one Vercel computer per café with a real desktop the owner watches live and takes over with their own mouse and keyboard, as in Grok or ChatGPT, keeping sign-ins between uses. The shipped control was refreshed screenshots with a typed text box on a per-conversation nonpersistent sandbox; the first #158 draft streamed a custom Chrome screencast of one page. Production also showed raw 'POST https://… applied: true' results and a second Allow/Deny for the same handoff.",
       "nativeAlternatives": [
         {
           "name": "Vercel desktop streaming with Screen Relay",
-          "reference": "https://vercel.com/docs/sandbox/examples/desktop-streaming",
-          "result": "Used by the first PR #151 pilot and removed: the relay let the employee capture the screen during owner control and refuses embedding in another page. Not reused."
+          "reference": "https://github.com/vercel-labs/screen-relay",
+          "result": "Used. Screen Relay 0.2.0 grants give the owner watch and single-connection control passes that cannot screenshot, read the clipboard or mint grants; only the VM worker holds the session token, which closes the PR #151 privacy gap. Its packaged viewer is served by the app because the relay refuses framing."
+        },
+        {
+          "name": "Vercel Sandbox persistent sandboxes",
+          "reference": "https://vercel.com/docs/sandbox/concepts/persistent-sandboxes",
+          "result": "Used: persistent: true with a 30-day snapshot expiry keeps Chrome's profile (sign-ins) between uses; delete with deleteOrphanSnapshots erases it."
         },
         {
           "name": "Chrome DevTools Protocol Page.startScreencast",
           "reference": "https://chromedevtools.github.io/devtools-protocol/tot/Page/#method-startScreencast",
-          "result": "Native to the existing Playwright Chromium page. Used for the live view, started only for a matching viewer and restarted on every change of control so private frames never reach a watcher."
+          "result": "Removed: streams one page, not the computer, and needed a custom input protocol."
         },
         {
           "name": "OpenAI hosted computer_use",
           "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/computer-use",
-          "result": "Checked Dec 19 2026: no documented live owner takeover. Already removed from new sessions in PR #156."
-        },
-        {
-          "name": "Vercel Sandbox per-session endpoints",
-          "reference": "https://vercel.com/docs/sandbox/sdk/javascript",
-          "result": "The worker's existing port 8080 endpoint carries the stream and input; no new port, service or sandbox."
+          "result": "Checked Dec 19 2026: no documented live owner takeover. Already removed from new sessions in PR #156; hosted file and code work is kept."
         }
       ],
-      "ownership": "Integration owns the VM worker, its live stream and input endpoints and the short ticket. Application keeps owner authorization for view, take, reopen, release and stop. OpenAI owns the waiting request_desktop_handoff function. Assistant UI renders the handoff card and the live view.",
+      "ownership": "Integration owns the café computer: the persistent Vercel Sandbox, Screen Relay, Google Chrome and the VM worker that drives Chrome for the employee and mints and revokes relay grants. Application keeps owner authorization for view, take, reopen, release, stop and forget. OpenAI owns the waiting request_desktop_handoff function. Assistant UI renders the handoff card with Screen Relay's viewer.",
       "capabilities": [
         "shared-browser",
         "conversation-presentation"
       ],
-      "replacementImpact": "After the existing owner authorization, the application returns a two-minute HMAC ticket signed with the sandbox worker token and bound to the current lease or to watching. The owner's browser opens Server-Sent Events at /live and posts input to /input on the existing worker endpoint; the VM verifies the ticket, streams only to viewers of the current control and accepts input only from the current lease. Server-relayed owner click/type/key/scroll/back actions are removed. Desktop tool results are plain sentences without JSON or instructions. A pending handoff call is not also rendered as a tool row.",
-      "authorization": "Owner requested on Dec 19 2026: 'I want the live desktop as I have asked in PR151 and not this screenshot and buttons… fix the raw text in the chat without adding instructions into the prompt.' No production rollout before a clean independent review and the owner's merge.",
+      "replacementImpact": "One persistent sandbox per café (named from café, owner and sites) runs Screen Relay's desktop on port 8080 and the worker on 8081. After owner authorization the worker returns a watch pass or, on take, revokes every watch pass and returns one control pass; the app frames its served copy of the relay viewer pointed at the café's relay. Employee captures and actions are refused during control. Give-back revokes the control pass, discards the private page and reopens the same path with the profile's sign-in. The custom screencast, /live, /input, owner tickets, screenshot fallbacks and the nonpersistent per-conversation sandbox are removed. Desktop tool results stay plain sentences; a pending handoff is not also a tool row.",
+      "authorization": "Owner requested on Dec 19–20 2026 in the PR #158 review and in chat ('Build my plan'), approving the Vercel storage for one saved computer per café. No production rollout before a clean independent review and the owner's merge.",
       "evidence": [
         {
           "path": "src/integration/vercel-desktop.test.ts",
-          "observation": "Frames go only to viewers of the current control; a real HTTP server over the worker accepts a valid lease ticket (204), refuses a wrong or expired ticket (403) and other methods (405), streams text/event-stream, and refuses input after release (409)."
+          "observation": "One computer per café; persistent start with 30-day retention and the relay and worker ports; watch passes revoked before a single control pass; employee actions and screenshots refused during control; fresh-page give-back keeps the sign-in; in-flight captures drain; one conversation at a time; stop keeps and forget erases; no viewer pass reaches the employee."
         },
         {
           "path": "src/presentation/managed-conversation-adapter.test.ts",
@@ -24748,27 +24748,49 @@
         },
         {
           "path": "dev/verification/shared-browser.cjs",
-          "observation": "Local journey with Chromium, Next.js and disposable PostgreSQL: one handoff card and no Allow button, Take control, click and type directly on the live image, sign in, agent captures and clicks denied, give back, reclaim on another screen and the saved result."
+          "observation": "Local journey with Chromium, Next.js and disposable PostgreSQL: one handoff card and no Allow button, the served relay viewer with a strict content policy, Take control framing the viewer with a control pass after every watch pass is revoked, agent captures and clicks denied, sign-in, give back, reclaim on another screen and the saved result."
         },
         {
           "path": "src/integration/business-mcp.test.ts",
           "observation": "Desktop tool results read 'Done.', 'The browser shows fixture.test.' and 'The page tried to send data to shop.example. It was not sent.' with no applied, POST or URL scheme."
+        },
+        {
+          "path": "docs/native-vercel-desktop-pilot.md",
+          "observation": "Real Vercel VM probe: Screen Relay desktop with Chrome, watch and control passes, employee refused (423) during control, a grant cannot fetch /screenshot.png (401), revoked pass cannot reconnect, and a cookie survived stop and resume from a 910 MB snapshot."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:docs/native-vercel-desktop-pilot.md",
           "before": "fb76fef33229bcd9eb607d988ab185a558c5b8fb524e940f01e187aa2429c73c",
-          "after": "d008b75dd9bfe16f9963af41a4b77ed9c514dbab2c624ac58a68d896d6fa26e5",
+          "after": "1d93982de2670d5c4ff262bc3661e301be443912910f866a7ca4b85e40b40f46",
           "locations": [
             "docs/native-vercel-desktop-pilot.md"
           ],
           "nonMaterialEligible": true
         },
         {
+          "id": "artifact:app/api/desktop-viewer/route.ts",
+          "before": null,
+          "after": "12ed540b1b6891c6b35a4437b98a981b7a82f94fab8cd5f5d13b6f496f32a2d3",
+          "locations": [
+            "app/api/desktop-viewer/route.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:dev/verification/architecture-authorities.json",
+          "before": "ef90e9ea9a18ab6e9c49130621a8d1c3bcaa7be9eccb7702670112f6850410b5",
+          "after": "f0c0bf6a691ffea887f84934124f6846c54885763f8b5fa3f509f8fd10ee905d",
+          "locations": [
+            "dev/verification/architecture-authorities.json"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
           "id": "artifact:dev/verification/outcome.json",
           "before": "1f88bbe83c838a34bbd8a834489839e2711cc2378592c223f42826a0caede35d",
-          "after": "8d66ffe22c32aa5f30a589f6e617e4ee0b2ab89b417ea31fd52c3f02b451d2bb",
+          "after": "1a3ceb9c36f3f78f20c258e1db3014bbc772ce63ca0ac19dfba87a906e42a326",
           "locations": [
             "dev/verification/outcome.json"
           ],
@@ -24777,7 +24799,7 @@
         {
           "id": "artifact:dev/verification/shared-browser.cjs",
           "before": "614025734248a27e4c26fc593ddeb1b57887871b6df7df96b1ede4a1c0ce451c",
-          "after": "b753bd4b7cb8afc80782d5c5f4cc35dc9525674b5a270c8eccc94a110f729937",
+          "after": "f65dd4eb241a8983053bd688a1dea778582dcd47548161d60b9dcb9ac58edfd4",
           "locations": [
             "dev/verification/shared-browser.cjs"
           ],
@@ -24786,9 +24808,45 @@
         {
           "id": "artifact:docs/native-vercel-desktop-pilot.md",
           "before": "fb76fef33229bcd9eb607d988ab185a558c5b8fb524e940f01e187aa2429c73c",
-          "after": "d008b75dd9bfe16f9963af41a4b77ed9c514dbab2c624ac58a68d896d6fa26e5",
+          "after": "1d93982de2670d5c4ff262bc3661e301be443912910f866a7ca4b85e40b40f46",
           "locations": [
             "docs/native-vercel-desktop-pilot.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:next.config.ts",
+          "before": "e9dcbab9ba346abe9f6c854a230ea6c6f9b313681637c8d80debcf44f3ddefdd",
+          "after": "b0b22ae3e43fa4bb6d1c6d4bc403d96076341e2762083cc0e82f7a91bda5fde1",
+          "locations": [
+            "next.config.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:package-lock.json",
+          "before": "9b9efcb3581216cade09d4da46e196d595e6a2740012bbf9512725a6bbaa5f63",
+          "after": "37b06da7f06fe4dd7779d35f368ff10bed3d38e06b60ce6b5bc4cebb6596d96a",
+          "locations": [
+            "package-lock.json"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:package.json",
+          "before": "2e59f070ac33fa3eb44b4c79d6911ad6ff50e85254ea86670a0e95185ad49a05",
+          "after": "4980620cc0026a802fad8d4233f4a1ab3f6a6d97415ae9a079fa375f92f04111",
+          "locations": [
+            "package.json"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "4b02e6ab5ba71559d4b43a8c044af0c2285f6f71b69ca5870af61499ab125d0e",
+          "after": "e407ebe288e67bd2ce5c042626fb32344a843def7c37e104aef775c99dfed615",
+          "locations": [
+            "src/application/workforce.ts"
           ],
           "nonMaterialEligible": true
         },
@@ -24820,18 +24878,54 @@
           "nonMaterialEligible": true
         },
         {
+          "id": "artifact:src/integration/desktop-viewer.ts",
+          "before": null,
+          "after": "fdf332f78af863db10220dd5f87830418dfc4544fba40c3b13c8b1b2059ca47d",
+          "locations": [
+            "src/integration/desktop-viewer.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
           "id": "artifact:src/integration/desktop/browser.mjs",
           "before": "56b50d0210c5ffb9512ce3f691b30ea9c399a44590daf7adb2b825469508fddc",
-          "after": "72f97fb57f7b78da88bf6c8a11755cfaa3664113d6fd10127eca90d2bdae0092",
+          "after": "2044d28ff2e3d3ebf7e581c2963b8a1175fff59bec97e63efb3bedef8ae24a6d",
           "locations": [
             "src/integration/desktop/browser.mjs"
           ],
           "nonMaterialEligible": true
         },
         {
+          "id": "artifact:src/integration/desktop/package-lock.json",
+          "before": "a6d953fc28567e9e31e5e1ee507f1322cfb3bf45c52ca6c0b101c5224e12c5b1",
+          "after": "4c3cd6b5fd74d90c03f611625f60f015fd6c81e69b0210d6bf50b1adcd201f4c",
+          "locations": [
+            "src/integration/desktop/package-lock.json"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/desktop/package.json",
+          "before": "5578d3431797ef573dabf735c9f89f7f27b352f9ef7fb90aff68db5c656cd088",
+          "after": "9118b81b918a8be5a67ff5715fb0be78f9c855311ca08eb748553bc0c9da92de",
+          "locations": [
+            "src/integration/desktop/package.json"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/desktop/start.mjs",
+          "before": "1b8e4c89f47e339b5618d785860191d2415bfee8cbd53ceefba4b73de9647fae",
+          "after": "be1730331e99e47b396befc0243c2c7bd805517313f5dd7f102822733e0b82f0",
+          "locations": [
+            "src/integration/desktop/start.mjs"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
           "id": "artifact:src/integration/vercel-desktop.test.ts",
           "before": "a3c5afdfc5052c65220163ccc44401525c322dee41cd6d361a30b8239c71fb26",
-          "after": "80d629aaca05575b49af9d14846f8ba8816e246a5155ef6366177343bd903f7a",
+          "after": "b7a3620be02f872f664531358add6500116b6aab0db7e593e9f5fa7620e37c1b",
           "locations": [
             "src/integration/vercel-desktop.test.ts"
           ],
@@ -24840,7 +24934,7 @@
         {
           "id": "artifact:src/integration/vercel-desktop.ts",
           "before": "c07d8616a949742e0a4db91f9e1521a4b5e7402cf781c529071288acc93ffd3e",
-          "after": "a3f057fcd38852bc51c1bafa3a76ba010026e5116f1906060dfe6e71cf68dd14",
+          "after": "a98dd7696f1778bbcae89dfa1ef8748094ac6fa7b340720263a638e9eb41eb8e",
           "locations": [
             "src/integration/vercel-desktop.ts"
           ],
@@ -24849,7 +24943,7 @@
         {
           "id": "artifact:src/presentation/design/system.css",
           "before": "c3984c565cbbbaf6cdebe5dd2c790c2e7009baeaf26ec848105ab115d4a9848d",
-          "after": "5bcbfed9c485d3c9511c7779d318ab605b7dd459ae0ae63ebbe4c81fecd896a3",
+          "after": "0e04a20af6591b4464d17509de2dd17686eff97aab9ed730c29f94624589aa47",
           "locations": [
             "src/presentation/design/system.css"
           ],
@@ -24858,7 +24952,7 @@
         {
           "id": "artifact:src/presentation/live-browser.tsx",
           "before": "833d60ea3008d6a4ff746fbb23ab00497b5d05639962f4e9cf5818723ead5b0a",
-          "after": "4eecf22cfaf1e35e6f6b8e420db560657a373dbbf280b14d70ebb823a608bee5",
+          "after": "ffc3a6b2b25963289208b1bad257b0f40cbe7192aa32b3e45c699a01ea258d1b",
           "locations": [
             "src/presentation/live-browser.tsx"
           ],
@@ -24883,11 +24977,93 @@
           "nonMaterialEligible": true
         },
         {
+          "id": "authority:shared-browser",
+          "before": "4ef2996d92f3192d79af50481f42563f9538cfe337406a7199c6e69b26ea326a",
+          "after": "09c84da829f2b8c1f0175819ec92ea2ec16c3c25f8dfe2fe279d1674dd9329f1",
+          "locations": [
+            "dev/verification/architecture-authorities.json"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "cross-block-use:application->src/integration/desktop-viewer.ts",
+          "before": null,
+          "after": "431adda09139dce1771ba02ffccb5bd6a8381bfb2c0374f9b76b3970d376e55f",
+          "locations": [
+            "app/api/desktop-viewer/route.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "endpoint:app/api/desktop-viewer/route.ts",
+          "before": null,
+          "after": "3fe9f3e5463537f1318ef3c2a4da1c2d496349f8f9c88cc7327e52045ea5938a",
+          "locations": [
+            "app/api/desktop-viewer/route.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "external-interface:integration:@sparticuz/chromium",
+          "before": "c4312cc9253ecb01c7dd6c95f2bf9a77d90394aa74459a111b6ae343f008ce21",
+          "after": null,
+          "locations": [
+            "src/integration/desktop/start.mjs"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "external-interface:integration:node:child_process",
+          "before": null,
+          "after": "b63b4313d95ab372f99a795ec18c6f66c22b5189f15dbd799f2b90226f3baa54",
+          "locations": [
+            "src/integration/desktop/start.mjs"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "external-interface:integration:node:fs",
+          "before": null,
+          "after": "2c0479739c33b9fe31a9cf136d709792d60df725d9a7e4060ae76d60bf3fe535",
+          "locations": [
+            "src/integration/desktop/start.mjs"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "external-interface:integration:node:fs/promises",
+          "before": "732ac6a210e41338a968b93df8bee0a6115651b913fbb86873908eac0d26a968",
+          "after": "e82f9eee1bbfbeb1e2cdbe24ca1630fc56c434c6a4828d206667a17a2adfeb8f",
+          "locations": [
+            "src/integration/desktop-viewer.ts",
+            "src/integration/vercel-desktop.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "framework-entrypoint:app/api/desktop-viewer/route.ts",
+          "before": null,
+          "after": "a34cfe71eb9cb86462ec49bea651c9e05ba5ad638653b21720277ffb54978239",
+          "locations": [
+            "app/api/desktop-viewer/route.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
           "id": "native-capability-candidate:src/integration/desktop/browser.mjs",
           "before": null,
-          "after": "e83635cc4ad9a17d04c8e873d4aa1e1d54db830e73e33712359dda36314692c2",
+          "after": "ff07e20f5e77b43f4fe7477ee41e37f14cd4c46ee7600c742ccab9fbda61a600",
           "locations": [
             "src/integration/desktop/browser.mjs"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "native-capability-candidate:src/integration/vercel-desktop.ts",
+          "before": "618cad9314249f30f0f4ed6b9697fa188bc31dac4cc8cb36d38640f91aa49849",
+          "after": "3e765eeb4586b3831d44559d70591b8129e21baee5d7fc974bfc2331d197a83f",
+          "locations": [
+            "src/integration/vercel-desktop.ts"
           ],
           "nonMaterialEligible": false
         },
@@ -24903,25 +25079,124 @@
         {
           "id": "public-interface:src/integration/vercel-desktop.ts",
           "before": "ffcc4e9c19d5ab85a0373d7d481c1553196095607c998a04e2e20c806bf5ae4b",
-          "after": "0db78bfe2a103d49d2b37d0f89175425d17284bfa00640a84e09058e80e0bd39",
+          "after": "7fe8803c10df65f7701692901453907ad94ba110736966280296fcf01a5f8a94",
           "locations": [
             "src/integration/vercel-desktop.ts"
           ],
           "nonMaterialEligible": false
         },
         {
+          "id": "runtime-dependency:package.json:screen-relay",
+          "before": null,
+          "after": "9dff7e916ff65909bb9d3d8ea79e53897c939e85ba02e9c7391ea2f18c224178",
+          "locations": [
+            "package.json"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "runtime-dependency:src/integration/desktop/package.json:@sparticuz/chromium",
+          "before": "71cb1600dd61561f8b939fd12c72e901920e24046f5028e52ffc25582b3b8aa5",
+          "after": null,
+          "locations": [
+            "src/integration/desktop/package.json"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "runtime-dependency:src/integration/desktop/package.json:screen-relay",
+          "before": null,
+          "after": "bdfe55c9ce250054432e6e35d8a25b9691e48a9fb40c004bf40e7e9418da45c3",
+          "locations": [
+            "src/integration/desktop/package.json"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "runtime-env:integration:DESKTOP_RELAY_URL",
+          "before": null,
+          "after": "73ddb54e9864068a9776062a52c0eeccde3b3f614f7d150e5700e05cd5bc9e6c",
+          "locations": [
+            "src/integration/desktop/start.mjs"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "runtime-env:integration:FONTCONFIG_PATH",
+          "before": "390814a6e3ffa4356120f3fda88dc8397f0e01875c479186ba80a57857b94be9",
+          "after": null,
+          "locations": [
+            "src/integration/desktop/start.mjs"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "runtime-env:integration:HOME",
+          "before": null,
+          "after": "9e0950519bf5393c309a37653c1a36f9e6bd06bb93764f417c7e27e24d8276b6",
+          "locations": [
+            "src/integration/desktop/start.mjs"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "runtime-env:integration:LD_LIBRARY_PATH",
+          "before": "94c51cda61b1f7466ea893dbb0f9cc67fc6d4a5e26e63772ff5a396828b5cb29",
+          "after": null,
+          "locations": [
+            "src/integration/desktop/start.mjs"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "runtime-lock:package-lock.json",
+          "before": "a2ceb5bdcd799f3b713410f6d99ea18013c1af8b6e1fe26186aeaa334d480516",
+          "after": "ec40504c8d3b40b7951643a48fab6ef1a9ebb518cfcf25dd162ae2e46e69eaf6",
+          "locations": [
+            "package-lock.json"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "runtime-lock:src/integration/desktop/package-lock.json",
+          "before": "c7b4a8808979679a3dbf7ebbfe6a4ed160ae42b3a5caf7b9ac6ec59afa483a2d",
+          "after": "3ce71ade9a1908ae7769dba9de1f93fe0f433aac84bbf9f4129a0b6e7792af5c",
+          "locations": [
+            "src/integration/desktop/package-lock.json"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
           "id": "transport:src/integration/desktop/browser.mjs",
           "before": "342e9fef9538bfd605b8922c172a17129c8d44de5d2067c7008f2d26550999a3",
-          "after": "9b16473d9a08042d432f051ef6b780b408a8186f694aebd5518b68e5b6df72a1",
+          "after": "74f628f7d3e4500b48eca3bccbd5ee2fbc76d7c2a34f998d78105f5c16c8852e",
           "locations": [
             "src/integration/desktop/browser.mjs"
           ],
           "nonMaterialEligible": false
         },
         {
+          "id": "transport:src/integration/desktop/start.mjs",
+          "before": "38e8ce45b115da84d0ca04d6cf56d1e240895f465dea75af19c4cacf6983527c",
+          "after": "942679140fd592a5ab039be0c0cc064176c8dff444df690aa3809dc7c8ae0b8c",
+          "locations": [
+            "src/integration/desktop/start.mjs"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "transport:src/integration/vercel-desktop.ts",
+          "before": "ec06f5095fa1e10dfbf93b45862b9259999f4d3f93a2b4e475d7b4e78eaebf0f",
+          "after": "7e2ff3d036df187959eb1d411edadf633523cd7d9b80e4be70bd0cfb49257248",
+          "locations": [
+            "src/integration/vercel-desktop.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
           "id": "transport:src/presentation/live-browser.tsx",
           "before": null,
-          "after": "1722a46c9c300355b5dcc098c1ce390d497aaaff66265b3d3c03937bb2b2495a",
+          "after": "10efb487d1864fcf990180559b57b8368f59bbbd39a9f540d5e981ed9d65928a",
           "locations": [
             "src/presentation/live-browser.tsx"
           ],
@@ -24930,27 +25205,18 @@
         {
           "id": "unclassified-artifact:src/presentation/design/system.css",
           "before": "048b9688cd0544d1aa826535c6146a1034b35ef1bd917ad85bd29acadf35adb4",
-          "after": "9418e47b4eb943c829894e33a107624690be463e166fc1fb0552bed1e2929a7f",
+          "after": "31482dc8503d3b21e6a021d3006b8e03f118fa6df44769081406fc3d45901259",
           "locations": [
             "src/presentation/design/system.css"
           ],
           "nonMaterialEligible": true
         },
         {
-          "id": "wire-format:src/integration/desktop/browser.mjs",
-          "before": "83fa4aa4037b39e1b3da44e844398f449c9acc0c446460ad57fc281bb4409ac8",
-          "after": "e05daafad7df351c6188b35b84c6aad969e36309652fdc451dd7618076b9b222",
-          "locations": [
-            "src/integration/desktop/browser.mjs"
-          ],
-          "nonMaterialEligible": false
-        },
-        {
-          "id": "wire-format:src/presentation/live-browser.tsx",
+          "id": "wire-format:app/api/desktop-viewer/route.ts",
           "before": null,
-          "after": "8cdce89f36e3f9b229662d2c00476733b17eca46e44e4bd99297ee0df1c00d56",
+          "after": "5caa158c49afd1c47948b4990f3b4f99727af9efd39ed51a26628f61bedcc12c",
           "locations": [
-            "src/presentation/live-browser.tsx"
+            "app/api/desktop-viewer/route.ts"
           ],
           "nonMaterialEligible": false
         }

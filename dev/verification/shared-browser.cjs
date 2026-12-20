@@ -1,6 +1,6 @@
 // Run with the development kit's Playwright on NODE_PATH. All services use loopback.
 const assert = require("node:assert/strict");
-const { createHmac, randomUUID } = require("node:crypto");
+const { createHmac, randomBytes, randomUUID } = require("node:crypto");
 const { createServer } = require("node:http");
 
 // Only in the fixture's Next.js child. The Vercel SDK derives the HTTPS domain
@@ -26,41 +26,45 @@ async function run() {
   const { startApp, seed, ownerEmail, ownerPassword, businessId } = require("./app-fixture.cjs");
   const { desktopController, desktopServer } = await import("../../src/integration/desktop/browser.mjs");
   const site = "https://shop.example";
+  const relay = "https://sb-relay.vercel.run";
   const launch = { executablePath: process.env.AICAFE_CHROMIUM || undefined };
   const browser = await chromium.launch(launch);
-  // Fulfill only the dummy shop locally. All application controls and screenshots
-  // run on the production controller with a separate, real Chromium process.
-  const control = desktopController({
-    async newContext(options) {
-      const context = await browser.newContext(options);
-      const route = context.route.bind(context);
-      context.route = async (...args) => {
-        await route(...args);
-        await route(site + "/**", async request => {
-          const signed = (await context.cookies()).some(cookie => cookie.name === "signed");
-          await request.fulfill({ contentType: "text/html", body:
-            '<style>body{font:36px system-ui;margin:70px}input,button{font:inherit;padding:16px}</style>' +
-            (signed ? `<h1>Welcome back</h1><button onclick="document.body.innerText='Order checked. Invoice INV-5419. 12 cartons for $48.'">Check order</button>` :
-              `<h1>Sign in</h1><input type=password><button onclick="if(document.querySelector('input').value==='dummy-123'){document.cookie='signed=yes; Secure';location.reload()}">Sign in</button>`) });
-        });
-      };
-      return context;
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  // Screen Relay's grant API stands in for the VM's relay. The log proves every
+  // viewer pass ends before the owner's control pass exists.
+  const grantLog = [];
+  let grantId = 0;
+  const grants = {
+    async mint(scope, ttl) {
+      const grant = { id: String(++grantId), token: randomBytes(32).toString("hex"), scope, expiresAt: Date.now() + ttl * 1000 };
+      grantLog.push(["mint", grant.id, scope]);
+      return grant;
     },
-    close: () => browser.close(),
-  }, [site]);
+    async revoke(id) { grantLog.push(["revoke", id]); },
+  };
+  // The production controller on a real, separate Chromium. Only the dummy shop is
+  // fulfilled locally (registered after the controller's own routes, so it wins).
+  const control = await desktopController(context, [site], [], grants);
+  await context.route(site + "/**", async request => {
+    const signed = (await context.cookies()).some(cookie => cookie.name === "signed");
+    await request.fulfill({ contentType: "text/html", body:
+      '<style>body{font:36px system-ui;margin:70px}input,button{font:inherit;padding:16px}</style>' +
+      (signed ? `<h1>Welcome back</h1><button onclick="document.body.innerText='Order checked. Invoice INV-5419. 12 cartons for $48.'">Check order</button>` :
+        `<h1>Sign in</h1><input type=password><button onclick="if(document.querySelector('input').value==='dummy-123'){document.cookie='signed=yes; Secure';location.reload()}">Sign in</button>`) });
+  });
   let worker, ui, app, gatewayUrl;
   const gateway = createServer((req, res) => worker ? worker.emit("request", req, res) : res.writeHead(503).end());
   const api = createServer((req, res) => {
     const name = new URL(req.url, "http://local").pathname.split("/").at(-1);
-    const networkPolicy = { mode: "custom", allowedDomains: ["registry.npmjs.org", "shop.example"] };
+    const networkPolicy = { mode: "custom", allowedDomains: ["archive.ubuntu.com", "dl.google.com", "registry.npmjs.org", "security.ubuntu.com", "shop.example"] };
     const common = { createdAt: Date.now(), updatedAt: Date.now(), status: "running", networkPolicy };
     const session = { ...common, id: "sbx_fake", memory: 4096, vcpus: 2, timeout: 900000, cwd: "/workspace", requestedAt: Date.now(), region: "iad1" };
     const token = createHmac("sha256", "fixture-grant-secret-0123456789")
       .update(JSON.stringify(["browser-worker", name, session.id])).digest("hex");
     worker ??= desktopServer(control, token);
     res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({
-      session, sandbox: { ...common, name, persistent: false, currentSessionId: session.id },
-      routes: [{ port: 8080, subdomain: "sb-fixture", url: "https://sb-fixture.vercel.run" }],
+      session, sandbox: { ...common, name, persistent: true, currentSessionId: session.id },
+      routes: [{ port: 8080, subdomain: "sb-relay", url: relay }, { port: 8081, subdomain: "sb-fixture", url: "https://sb-fixture.vercel.run" }],
     }));
   });
   const client = new Client({ name: "browser-journey", version: "1" });
@@ -97,7 +101,7 @@ async function run() {
     const turn = { id: "turn_" + randomUUID(), status: "in_progress", subagent_id: null };
     const pending = { type: "function_call", name: "request_desktop_handoff", turn_id: turn.id, call_id: "call_handoff",
       arguments: JSON.stringify({ reason: "Sign in to check your order." }) };
-    const shop = () => browser.contexts().at(-1).pages().at(-1);
+    const shop = () => context.pages().at(-1);
     const finished = Promise.withResolvers();
     // Simulate only model decisions and provider events. Each action must
     // succeed through the application's signed HTTP MCP connection.
@@ -109,7 +113,7 @@ async function run() {
       };
       async function call(name, args) {
         const output = await client.callTool({ name, arguments: args });
-        assert(!output.isError, name);
+        assert(!output.isError, name + ": " + JSON.stringify(output.content));
         publish({ type: "mcp_call", server_label: "aicafe", id: randomUUID(), name, status: "completed",
           turn_id: turn.id, arguments: JSON.stringify(args), output: JSON.stringify(output), error: null });
       }
@@ -147,15 +151,14 @@ async function run() {
     ui = await chromium.launch(launch);
     const page = await ui.newPage({ viewport: { width: 1280, height: 900 } });
     page.setDefaultTimeout(15000);
-    // The owner's browser reaches the VM directly. Locally the VM's HTTPS address
-    // points at the same worker on loopback, so the live stream flows continuously.
-    await page.addInitScript(base => {
-      const vm = "https://sb-fixture.vercel.run";
-      const Source = window.EventSource;
-      window.EventSource = class extends Source { constructor(url, init) { super(String(url).replace(vm, base), init); } };
-      const send = window.fetch;
-      window.fetch = (url, init) => send(typeof url === "string" ? url.replace(vm, base) : url, init);
-    }, gatewayUrl);
+    // Screen Relay's own viewer, served by the app with its socket aimed at the VM's relay.
+    const served = await fetch(app.url + "/api/desktop-viewer");
+    assert.equal(served.status, 200);
+    assert.match(served.headers.get("content-security-policy"), /connect-src wss:\/\/\*\.vercel\.run/);
+    assert.match(served.headers.get("content-security-policy"), /frame-ancestors 'self'/);
+    assert.equal(served.headers.get("cache-control"), "no-store");
+    const viewerHtml = await served.text();
+    assert(!viewerHtml.includes('src="viewer.js"') && viewerHtml.includes("new URL(relayOrigin)"));
     await page.goto(app.url);
     await page.locator("#email").fill(ownerEmail);
     await page.locator("#password").fill(ownerPassword);
@@ -173,38 +176,32 @@ async function run() {
     assert.equal(await page.getByRole("button", { name: "Allow", exact: true }).count(), 0, "duplicate Allow/Deny for the handoff");
     await page.getByRole("button", { name: "Take control", exact: true }).click();
     await page.getByText(/You're in control/).first().waitFor();
-    const screen = page.locator(".browser-screen.live");
-    await screen.locator("img").waitFor();
-    const at = async element => {
-      const target = await shop().locator(element).boundingBox(), box = await screen.boundingBox();
-      return { x: (target.x + 20) * box.width / 1280, y: (target.y + 20) * box.height / 800 };
-    };
-    // The owner clicks and types on the live page directly, like any browser.
-    const freshScreen = page.locator(".browser-screen.live:not(.stale)");
-    await freshScreen.waitFor();
-    await screen.click({ position: await at("input") });
-    await page.keyboard.type("dummy-123");
-    await shop().waitForFunction(() => document.querySelector("input")?.value === "dummy-123", null, { timeout: 5000 });
-    // A long paste arrives whole, in order.
-    await page.locator(".browser-keys").evaluate(field => {
-      const data = new DataTransfer(); data.setData("text", "p".repeat(2500));
-      field.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
-    });
-    await shop().waitForFunction(() => document.querySelector("input")?.value === "dummy-123" + "p".repeat(2500), null, { timeout: 5000 });
+    // The live desktop is Screen Relay's viewer with a single-connection control pass.
+    const viewer = page.locator("iframe.desktop-viewer.control");
+    await viewer.waitFor();
+    const hash = new URLSearchParams((await viewer.getAttribute("src")).split("#")[1]);
+    assert.equal(hash.get("scope"), "control");
+    assert.equal(hash.get("relay"), relay);
+    assert.equal(hash.get("transport"), "ws");
+    assert.match(hash.get("token"), /^[0-9a-f]{64}$/);
+    const controlAt = grantLog.findIndex(([op, , scope]) => op === "mint" && scope === "control");
+    const watched = grantLog.filter(([op, , scope]) => op === "mint" && scope === "watch").map(([, id]) => id);
+    for (const id of watched) {
+      const revoked = grantLog.findIndex(([op, rid]) => op === "revoke" && rid === id);
+      assert(revoked >= 0 && revoked < controlAt, "a viewer pass outlived the take-over");
+    }
+    // No screenshot, typing box or key buttons: the owner uses the real desktop.
+    assert.equal(await page.locator(".browser-screen, .browser-keys, textarea.browser-keys").count(), 0);
+    assert.equal(await page.getByRole("button", { name: "Allow", exact: true }).count(), 0);
     await page.screenshot({ path: shots && shots + "/control.png" });
     for (const [name, args] of [["live_desktop_screenshot", { share: true }], ["live_desktop_click", { x: .2, y: .3 }]]) {
       const denied = await client.callTool({ name, arguments: args });
       assert(denied.isError);
       assert.match(denied.content[0].text, /private control/);
     }
-    // Clear the pasted text so the fixture accepts the sign-in.
-    await page.locator(".browser-keys").press("Control+a");
-    await page.locator(".browser-keys").press("Backspace");
-    await shop().waitForFunction(() => document.querySelector("input")?.value === "", null, { timeout: 5000 });
-    await page.keyboard.type("dummy-123");
-    await shop().waitForFunction(() => document.querySelector("input")?.value === "dummy-123", null, { timeout: 5000 });
-    await freshScreen.waitFor();
-    await screen.click({ position: await at("button") });
+    // The owner's input reaches the page through Screen Relay; drive it directly here.
+    await shop().locator("input").fill("dummy-123");
+    await shop().locator("button").click();
     await shop().getByText("Welcome back").waitFor();
     await page.setViewportSize({ width: 390, height: 844 });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -219,7 +216,8 @@ async function run() {
     // Take control without a pending call. Simulate newer completed turns
     // pushing the browser open outside the recent history window.
     const button = name => page.getByRole("button", { name, exact: true });
-    await button("Show browser").click();
+    await button("Show computer").click();
+    await page.locator("iframe.desktop-viewer:not(.control)").waitFor();
     await button("Take control").click();
     await page.getByText(/You're in control ·/).waitFor();
     for (let i = 0; i < 40; i++) {
@@ -231,13 +229,13 @@ async function run() {
     await page.reload();
     await page.getByText("Later message 39", { exact: true }).first().waitFor();
     assert.equal(await result.count(), 0);
-    await button("Show browser").click();
+    await button("Show computer").click();
     await page.getByText("You're in control on another screen").waitFor();
     await button("Take control").click();
     await page.getByText(/You're in control ·/).waitFor();
     assert((await client.callTool({ name: "live_desktop_screenshot" })).isError);
     await button("Give control back to Luna").click();
-    await button("Show browser").waitFor();
+    await button("Show computer").waitFor();
     assert(!(await client.callTool({ name: "live_desktop_screenshot" })).isError);
     console.log("PASS reclaim and return after a manual takeover outside the recent window.");
     // Use the existing knowledge tools after verifying the result. Only the
@@ -259,6 +257,7 @@ async function run() {
   } finally {
     await client.close();
     await ui?.close();
+    await context.close().catch(() => {});
     await browser.close();
     await app?.stop();
     api.close();

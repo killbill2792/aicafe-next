@@ -1,18 +1,18 @@
 {
-  "goal": "When an employee needs the owner in the browser, show the live browser and let the owner take control with their own mouse and keyboard, sign in and give it back, as other agent products do; show one prompt per request and plain tool results.",
+  "goal": "Give each café one persistent Vercel computer with Screen Relay's real desktop, shown live in the chat, that the owner watches, takes over with their own mouse and keyboard, signs in on and gives back, keeping sign-ins between uses while the employee can neither see nor act during owner control.",
   "base": "7c3bce72bbc8aabe1985b73b6bb31e251e22ca89",
   "prior": "7edc41a440a2e62661576763880cbe95bee99c0c",
-  "reason": "PR #151 replaced the live desktop with refreshed screenshots, a typed text box and Tab/Enter/Scroll buttons after Screen Relay let the employee capture the screen during owner control; tool results returned raw JSON with request lines; a pending handoff showed a generic Allow/Deny next to its own card.",
-  "failure": "Owner report on Dec 19 with a photo of Luna's handoff: the chat showed 'POST https://…' and 'applied: true', two prompts for one request (Waiting on tool · Allow/Deny plus 'Luna needs your help'), and screenshot controls instead of a live browser to operate directly.",
-  "preserve": "Preserve private control: the employee cannot capture or act while the owner holds the browser, a watcher never sees private frames, a replaced lease gets nothing, sends stay held while the employee is in control, and the tool descriptions given to the model are unchanged.",
-  "retirement": "The server-relayed owner click, type, key, scroll and back actions and the screenshot-plus-text-box control are retired; the raw JSON tool results and their instruction notice are replaced by plain sentences.",
-  "measure": "In production: an employee requests help in the browser, the owner sees one card, takes control of the live browser, types and clicks directly on a test site, gives control back, and the employee continues from that page; no Allow/Deny or raw request text appears.",
+  "reason": "PR #151 removed the agreed Screen Relay desktop for a privacy gap and shipped refreshed screenshots with a text box; the first PR #158 draft replaced that with a custom Chrome screencast of one page. Both ran a new nonpersistent sandbox per conversation that forgot every sign-in, instead of one computer per café.",
+  "failure": "Owner review on PR #158 (Dec 19): the take-over must be the real Vercel computer with Screen Relay's desktop and viewer, not a screenshot simulation or a custom stream, one per café, started only when needed, keeping sign-ins, with the employee unable to see or act while the owner is in control.",
+  "preserve": "Preserve private control and the kept fixes: the employee cannot capture or act while the owner holds control, captures in flight finish first, no earlier viewer keeps watching, a stale lease gets nothing, sends stay held while the employee is in control, one prompt per request, plain-sentence results, and the model's tool descriptions are unchanged.",
+  "retirement": "The custom Chrome DevTools screencast, the /live stream, the /input endpoint and custom input protocol, the HMAC owner tickets, screenshot polling, the screenshot and text-box fallbacks, the per-conversation nonpersistent sandbox and the serverless Chromium package are removed.",
+  "measure": "In production on a phone and a computer: an employee requests help on a test site, the owner sees one card with the live desktop, takes control, signs in with a dummy login, gives control back and the employee continues; employee screenshots fail during control; after the computer stops and starts again the sign-in is still there.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "The owner's browser receives a short signed ticket after authorization, streams live frames from the VM and sends input there only while holding the current lease; a watcher, a stale lease or an expired ticket gets nothing.",
-      "negative": "src/integration/vercel-desktop.test.ts::Shared browser hands the owner's browser a short ticket for the live screen and checks it at the VM",
-      "positive": "src/integration/vercel-desktop.test.ts::Shared browser isolates every tenant, owner, employee, receipt, grant version and site list"
+      "expected": "Owner views get Screen Relay watch passes; taking control revokes every watch pass before a single-connection control pass; the employee's screenshots and actions are refused during control; give-back revokes the control pass and keeps the sign-in; the computer is one persistent sandbox per café.",
+      "negative": "src/integration/vercel-desktop.test.ts::Shared browser gives the owner a watch pass, then on taking control revokes every viewer before a single control pass",
+      "positive": "src/integration/vercel-desktop.test.ts::Shared browser gives each café owner one computer, separate from every other café, owner and site list"
     },
     "conversation": {
       "expected": "A pending browser handoff appears only as its handoff card, with no second Allow or Deny, and desktop tool results read as plain sentences.",

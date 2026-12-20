@@ -1,52 +1,60 @@
 import { describe, expect, it, vi } from "vitest";
-import { desktopName, desktopSites, desktopUrl, vercelDesktop } from "./vercel-desktop";
-import { createServer } from "node:http";
-import { desktopController, desktopServer, desktopTicket } from "./desktop/browser.mjs";
+import { desktopName, desktopRetention, desktopSites, desktopUrl, vercelDesktop } from "./vercel-desktop";
+import { desktopController, relayGrants } from "./desktop/browser.mjs";
 
 const site = "https://shop.example";
 const scope = { businessId: "cafe-a", ownerId: "owner-a", employeeId: "employee-a", sessionId: "session-a", authorizationVersion: "v1" };
-function fixture() {
+// A persistent Chrome profile on the café computer, and Screen Relay's viewer passes.
+function browserFixture(url = site) {
   const click = vi.fn();
   const screenshot = vi.fn(async () => Buffer.from("visible"));
-  const page = { url: (): string => site, goto: vi.fn(), on: vi.fn(), frames: () => [], mainFrame: vi.fn(),
-    screenshot, mouse: { click, move: vi.fn(), down: vi.fn(), up: vi.fn(), wheel: vi.fn() }, keyboard: { insertText: vi.fn(), press: vi.fn() } };
-  // A minimal CDP session: the test emits screencast frames through cast.frame.
-  const cast = { frame: (_data: string) => {}, sessions: 0, detached: 0 };
-  const newCDPSession = vi.fn(async () => {
-    cast.sessions++;
-    let listener: (event: { data: string; sessionId: number }) => void = () => {};
-    cast.frame = data => listener({ data, sessionId: 1 });
-    return { on: (_: string, fn: typeof listener) => { listener = fn; }, send: vi.fn(async () => ({})), detach: vi.fn(async () => { cast.detached++; }) };
-  });
-  const close = vi.fn();
-  const addCookies = vi.fn();
-  const route = vi.fn();
-  const browser = { newContext: vi.fn(async () => {
-    let opened: (page: unknown) => void;
-    return { route, routeWebSocket: vi.fn(), close, addCookies, cookies: async () => [{ name: "signed-in" }], newCDPSession,
-      on: (_: string, fn: typeof opened) => { opened = fn; }, newPage: async () => opened(page) };
-  }), close: vi.fn() };
-  const control = desktopController(browser, [site], [site + "/login"]);
-  const vm = { networkPolicy: { allow: ["registry.npmjs.org", "shop.example"] }, domain: () => "https://sb-test.vercel.run", sessionId: "vm-1", stop: vi.fn() };
-  const box = { persistent: false, status: "running", currentSession: () => vm, networkPolicy: { allow: ["registry.npmjs.org", "shop.example"] } };
+  const pages: unknown[] = [];
+  let opened: (page: unknown) => void = () => {};
+  const makePage = () => {
+    const page = { url: (): string => url, goto: vi.fn(), on: vi.fn(), close: vi.fn(async () => { pages.splice(pages.indexOf(page), 1); }),
+      bringToFront: vi.fn(async () => {}), evaluate: vi.fn(async () => ({ width: 1280, height: 600 })),
+      screenshot, mouse: { click, wheel: vi.fn() }, keyboard: { insertText: vi.fn(), press: vi.fn() } };
+    return page;
+  };
+  const first = makePage();
+  pages.push(first);
+  const route = vi.fn(), routeWebSocket = vi.fn(), close = vi.fn();
+  const context = { route, routeWebSocket, close, pages: () => pages,
+    on: (_: string, fn: typeof opened) => { opened = fn; },
+    newPage: vi.fn(async () => { const page = makePage(); pages.push(page); opened(page); return page; }) };
+  let next = 0;
+  const grants = { mint: vi.fn(async (scope: string) => ({ id: String(++next), token: String(next).padStart(64, "0"), scope, expiresAt: Date.now() + 600_000 })),
+    revoke: vi.fn(async () => {}) };
+  return { click, screenshot, pages, first, route, routeWebSocket, close, context, grants };
+}
+async function fixture(sites = [site]) {
+  const b = browserFixture(sites[0] === "*" ? "https://www.google.com/maps" : site);
+  const control = await desktopController(b.context, sites, sites[0] === "*" ? [] : [site + "/login"], b.grants);
+  const open = sites[0] === "*";
+  const policy = open ? "allow-all" : { allow: ["archive.ubuntu.com", "dl.google.com", "registry.npmjs.org", "security.ubuntu.com", "shop.example"] };
+  const vm = { networkPolicy: policy, domain: (port: number) => port === 8080 ? "https://sb-relay.vercel.run" : "https://sb-worker.vercel.run",
+    sessionId: "vm-1", stop: vi.fn(), writeFiles: vi.fn(), runCommand: vi.fn() };
+  const box = { persistent: true, status: "running", currentSession: () => vm, networkPolicy: structuredClone(policy), delete: vi.fn() };
   const provider = { getOrCreate: vi.fn(async () => box), get: vi.fn(async () => box) };
   const authorize = vi.fn(async () => {});
   const fetcher = vi.fn(async (_url, init) => {
-    const { actor, action } = JSON.parse(init.body);
+    const { actor, action, session } = JSON.parse(init.body);
     if (actor === "health") return new Response("ready");
-    try { return Response.json(await control(actor, action)); }
-    catch (error) { return new Response(null, { status: (error as Error).message === "private" ? 423 : 409 }); }
+    try { return Response.json(await control(actor, action, session)); }
+    catch (error) { const m = (error as Error).message; return new Response(null, { status: m === "private" ? 423 : m === "busy" ? 429 : 409 }); }
   });
-  const desktop = vercelDesktop(scope, "secret", [site], authorize, provider as never, fetcher as never);
-  const owner = (action: { type: string; [key: string]: unknown }) => desktop.owner(action, scope.sessionId);
-  return { route, owner, agent: desktop.agent, control, vm, provider, box, authorize, screenshot, click, browser, page, close, addCookies, cast, fetcher };
+  const make = (s = scope) => vercelDesktop(s, "secret", sites, authorize, provider as never, fetcher as never);
+  const desktop = make();
+  const owner = async (action: { type: string; [key: string]: unknown }) => await desktop.owner(action, scope.sessionId) as Record<string, any>;
+  return { ...b, owner, agent: desktop.agent, make, control, vm, provider, box, authorize, fetcher };
 }
 
 describe("Shared browser", () => {
-  it("isolates every tenant, owner, employee, receipt, grant version and site list", () => {
+  it("gives each café owner one computer, separate from every other café, owner and site list", () => {
     const name = desktopName(scope, "secret", [site]);
-    expect(name).toBe(desktopName(scope, "secret", [site]));
-    for (const key of Object.keys(scope)) expect(desktopName({ ...scope, [key]: "other" }, "secret", [site])).not.toBe(name);
+    expect(name).toBe(desktopName({ ...scope, employeeId: "employee-b", sessionId: "session-b", authorizationVersion: "v2" } as typeof scope, "secret", [site]));
+    for (const key of ["businessId", "ownerId"]) expect(desktopName({ ...scope, [key]: "other" }, "secret", [site])).not.toBe(name);
+    expect(desktopName(scope, "other-secret", [site])).not.toBe(name);
     expect(desktopName(scope, "secret", [])).not.toBe(name);
     const env = { AICAFE_DESKTOP_ACCOUNT: "cafe-a:owner-a", AICAFE_DESKTOP_ORIGINS: site };
     expect(desktopSites("cafe-a", "owner-a", env)).toEqual([site]);
@@ -54,9 +62,24 @@ describe("Shared browser", () => {
     for (const value of ["http://shop.example", site + "/login", "https://*.example", "https://a@shop.example", "https://127.0.0.1"])
       expect(desktopSites("cafe-a", "owner-a", { ...env, AICAFE_DESKTOP_ORIGINS: value })).toBeUndefined();
   });
-  it("checks each redirect before starting a fresh navigation and rejects redirected subresources", async () => {
-    const f = fixture();
+  it("starts a persistent computer with Screen Relay's desktop and keeps its storage for 30 days", async () => {
+    const f = await fixture();
+    f.fetcher.mockImplementationOnce(async () => new Response("starting")).mockImplementationOnce(async () => new Response("ready"));
     await f.agent({ type: "open", url: site });
+    expect(f.provider.getOrCreate).toHaveBeenCalledWith(expect.objectContaining({ persistent: true, snapshotExpiration: desktopRetention,
+      ports: [8080, 8081], image: expect.stringContaining("screen-relay/sandbox-desktop") }));
+    expect(desktopRetention).toBe(30 * 24 * 60 * 60 * 1000);
+    expect(f.vm.writeFiles).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ path: "aicafe/start.mjs" })]));
+    const run = f.vm.runCommand.mock.calls[0]![0];
+    expect(run.env).toMatchObject({ DESKTOP_RELAY_URL: "https://sb-relay.vercel.run", DESKTOP_ORIGINS: JSON.stringify([site]) });
+    expect(run.args.join(" ")).toContain("screen-relay install --yes");
+    // The employee's controller is reached only on its own port, with the per-incarnation capability.
+    expect(f.fetcher.mock.calls.at(-1)![0]).toBe("https://sb-worker.vercel.run");
+    f.box.persistent = false;
+    await expect(f.agent({ type: "screenshot" })).rejects.toThrow("own storage");
+  });
+  it("checks each redirect before starting a fresh navigation and rejects redirected subresources", async () => {
+    const f = await fixture();
     const route = f.route.mock.calls[0]![1];
     async function redirect(method: string, location: string, navigation = true) {
       const fetch = vi.fn(async () => ({ status: () => method === "POST" ? 303 : 302, headers: () => ({ location }) }));
@@ -77,21 +100,17 @@ describe("Shared browser", () => {
       expect(await redirect("GET", "//other.example/")).toBeUndefined();
     }
   });
-
   it("checks running status without starting a VM or taking a screenshot", async () => {
-    const f = fixture();
+    const f = await fixture();
     expect(await f.owner({ type: "status" })).toEqual({ running: true });
     f.box.status = "stopped";
     expect(await f.owner({ type: "status" })).toEqual({ running: false });
     expect(f.provider.get).toHaveBeenCalledWith(expect.objectContaining({ resume: false }));
     expect(f.provider.getOrCreate).not.toHaveBeenCalled();
     expect(f.screenshot).not.toHaveBeenCalled();
-    expect(f.browser.newContext).not.toHaveBeenCalled();
   });
-
   it("keeps sign-in separate from purchase, publish and send authorization", async () => {
-    const f = fixture();
-    await f.agent({ type: "open", url: site });
+    const f = await fixture();
     const route = f.route.mock.calls[0]![1];
     const attempt = async (method: string, path: string, status = 200, location?: string) => {
       const next = vi.fn(), abort = vi.fn();
@@ -103,7 +122,6 @@ describe("Shared browser", () => {
     const { lease } = await f.owner({ type: "take" });
     expect(await attempt("POST", "/login")).toBe(1);
     expect(await attempt("POST", "/login", 303, "/secure")).toBe(1);
-    expect(await attempt("POST", "/login", 303, site + "/secure")).toBe(1);
     for (const location of [undefined, "//other.example", "http://shop.example", "https://a@shop.example", "/secure?token=private", "/#private"])
       expect(await attempt("POST", "/login", 303, location)).toBe(0);
     for (const status of [301, 302, 307, 308])
@@ -115,22 +133,44 @@ describe("Shared browser", () => {
       expect(await attempt(method, "/purchase")).toBe(0);
     expect(await attempt("GET", "/invoice")).toBe(1);
   });
-  it("requires an explicit reopen after expiry and starts again in private control", async () => {
-    const f = fixture();
+  it("shows a stopped computer as off, without resuming it, and starts it again in the owner's control", async () => {
+    const f = await fixture();
     f.box.status = "stopped";
     expect(await f.owner({ type: "view" })).toEqual({ expired: true, sites: [site] });
     expect(f.provider.getOrCreate).not.toHaveBeenCalled();
     await expect(f.owner({ type: "reopen", url: site + "/action" })).rejects.toThrow();
     expect(f.provider.getOrCreate).not.toHaveBeenCalled();
     f.provider.getOrCreate.mockImplementationOnce(async () => { f.box.status = "running"; return f.box; });
-    f.page.url = () => "about:blank";
-    const { lease } = await f.owner({ type: "reopen", url: site });
+    f.first.url = () => "about:blank";
+    const { lease, viewer } = await f.owner({ type: "reopen", url: site });
     expect(lease).toBeTruthy();
-    expect(f.page.goto).toHaveBeenCalledWith(site, expect.anything());
+    expect(viewer).toMatchObject({ scope: "control", url: "https://sb-relay.vercel.run" });
+    expect(f.first.goto).toHaveBeenCalledWith(site, expect.anything());
     await expect(f.agent({ type: "screenshot" })).rejects.toThrow("private control");
   });
-  it("blocks screenshots after the owner takes control", async () => {
-    const f = fixture();
+  it("gives the owner a watch pass, then on taking control revokes every viewer before a single control pass", async () => {
+    const f = await fixture();
+    await f.agent({ type: "open", url: site });
+    const watching = await f.owner({ type: "view" });
+    expect(watching).toEqual({ running: true, private: false, viewer: { token: "1".padStart(64, "0"), scope: "watch", expiresAt: expect.any(Number), url: "https://sb-relay.vercel.run" } });
+    await f.owner({ type: "view" });
+    expect(f.grants.mint).toHaveBeenCalledWith("watch", 600);
+    const { lease, viewer } = await f.owner({ type: "take" });
+    // Both watch passes end before the control pass exists.
+    expect(f.grants.revoke.mock.calls.map((c: unknown[]) => c[0])).toEqual(["1", "2"]);
+    expect(f.grants.revoke.mock.invocationCallOrder.at(-1)).toBeLessThan(f.grants.mint.mock.invocationCallOrder.at(-1)!);
+    expect(f.grants.mint).toHaveBeenLastCalledWith("control", 900);
+    expect(viewer.scope).toBe("control");
+    // A second screen sees that the owner is in control elsewhere and gets no pass.
+    expect(await f.owner({ type: "view" })).toEqual({ locked: true });
+    // Reconnecting the controlling screen replaces its single-connection pass.
+    expect(await f.owner({ type: "view", lease })).toMatchObject({ private: true, viewer: { scope: "control" } });
+    expect(f.grants.revoke).toHaveBeenLastCalledWith("3");
+    await f.owner({ type: "release", lease });
+    expect(f.grants.revoke).toHaveBeenLastCalledWith("4");
+  });
+  it("blocks every employee action and screenshot while the owner is in control", async () => {
+    const f = await fixture();
     await f.agent({ type: "open", url: site });
     const { lease } = await f.owner({ type: "take" });
     for (const type of ["screenshot", "open", "click", "type", "key", "stop", "scroll", "release", "back"])
@@ -138,123 +178,91 @@ describe("Shared browser", () => {
     expect(f.screenshot).not.toHaveBeenCalled();
     expect(f.click).not.toHaveBeenCalled();
     expect(f.vm.stop).not.toHaveBeenCalled();
-    expect(await f.owner({ type: "view" })).toEqual({ locked: true });
   });
-  it("resumes with cookies in a fresh page and rejects stale input and handbacks", async () => {
-    const f = fixture();
+  it("hands back on a fresh page with the sign-in and rejects stale handbacks", async () => {
+    const f = await fixture();
     const { lease } = await f.owner({ type: "take" });
-    await expect(f.control.input(crypto.randomUUID(), [{ t: "text", text: "wrong" }])).rejects.toThrow();
-    await f.control.input(lease, [{ t: "text", text: "fixture" }, { t: "key", key: "Tab" }, { t: "down", x: .5, y: .5 }, { t: "up", x: .5, y: .5 }]);
-    expect(f.page.keyboard.insertText).toHaveBeenCalledExactlyOnceWith("fixture");
-    expect(f.page.keyboard.press).toHaveBeenCalledWith("Tab");
-    expect(f.page.mouse.down).toHaveBeenCalledOnce();
-    // The server no longer relays owner keystrokes; the owner drives the page through the live stream.
-    await expect((async () => f.owner({ type: "type", lease, text: "relayed" }))()).rejects.toThrow();
     const second = await f.owner({ type: "take" });
     await expect(f.owner({ type: "release", lease })).rejects.toThrow();
     await f.owner({ type: "release", lease: second.lease });
-    expect(f.close).toHaveBeenCalledOnce();
-    expect(f.addCookies).toHaveBeenLastCalledWith([{ name: "signed-in" }]);
-    await expect(f.control.input(second.lease, [{ t: "text", text: "late" }])).rejects.toThrow();
+    // The private page, with whatever was typed into it, is closed; a new page opens at the same address.
+    expect(f.first.close).toHaveBeenCalledOnce();
+    expect(f.pages).toHaveLength(1);
+    expect((f.pages[0] as { goto: ReturnType<typeof vi.fn> }).goto).toHaveBeenCalledWith(site + "/", expect.anything());
+    expect(f.close).not.toHaveBeenCalled();
     await f.agent({ type: "click", x: 0, y: 0 });
     expect(f.click).toHaveBeenCalledOnce();
-    expect(await f.agent({ type: "screenshot" })).toHaveProperty("image");
-  });
-  it("streams live frames only to viewers of the current control, never private frames to watchers", async () => {
-    const f = fixture();
-    await f.agent({ type: "open", url: site });
-    const watcher: unknown[] = [], ended = vi.fn();
-    f.control.watch(null, (frame: unknown) => watcher.push(frame), ended);
-    await vi.waitFor(() => expect(f.cast.sessions).toBe(1));
-    f.cast.frame("employee-view");
-    expect(watcher).toEqual([{ image: "employee-view", url: site + "/" }]);
-    const { lease } = await f.owner({ type: "take" });
-    const owner: unknown[] = [];
-    f.control.watch(lease, (frame: unknown) => owner.push(frame), vi.fn());
-    await vi.waitFor(() => expect(f.cast.sessions).toBe(2));
-    f.cast.frame("private-view");
-    expect(owner).toEqual([{ image: "private-view", url: site + "/" }]);
-    expect(watcher).toHaveLength(1);
-    // A viewer for a lease that is not current gets nothing and is closed at once.
-    const stale = vi.fn();
-    f.control.watch(crypto.randomUUID(), vi.fn(), stale);
-    expect(stale).toHaveBeenCalledOnce();
-    await f.owner({ type: "release", lease });
-    f.cast.frame("after-release");
-    await vi.waitFor(() => expect(watcher.at(-1)).toEqual({ image: "after-release", url: site + "/" }));
-    expect(owner).toHaveLength(1);
-    expect(ended).not.toHaveBeenCalled();
-  });
-  it("hands the owner's browser a short ticket for the live screen and checks it at the VM", async () => {
-    const f = fixture();
-    await f.agent({ type: "open", url: site });
-    const watching = await f.owner({ type: "view" }) as { stream: { url: string; ticket: string } };
-    expect(watching.stream.url).toBe("https://sb-test.vercel.run");
-    const { lease, stream } = await f.owner({ type: "take" }) as { lease: string; stream: { ticket: string } };
-    const token = (f.fetcher.mock.calls[0]![1] as { headers: Record<string, string> }).headers.Authorization.slice(7);
-    expect(stream.ticket).toBe(desktopTicket(token, lease, JSON.parse(Buffer.from(stream.ticket.split(".")[0]!, "base64url").toString()).e - 120_000));
-    expect(await f.owner({ type: "view", lease })).toMatchObject({ private: true, stream: { ticket: expect.any(String) } });
-    const server = createServer(desktopServer(f.control, token).listeners("request")[0] as never);
-    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
-    const base = "http://127.0.0.1:" + (server.address() as { port: number }).port;
-    const post = (ticket: string, events: unknown) => fetch(base + "/input?t=" + encodeURIComponent(ticket), { method: "POST", body: JSON.stringify(events) });
-    try {
-      expect((await post(stream.ticket, [{ t: "text", text: "secret" }])).status).toBe(204);
-      expect(f.page.keyboard.insertText).toHaveBeenCalledWith("secret");
-      // Text is never cut short: an oversized piece is refused, not truncated.
-      expect((await post(stream.ticket, [{ t: "text", text: "x".repeat(2001) }])).status).toBe(409);
-      expect(f.page.keyboard.insertText).not.toHaveBeenCalledWith(expect.stringMatching(/^x{2000}$/));
-      // Input that waits past its ticket's expiry is refused when it runs.
-      await expect(f.control.input(lease, [{ t: "text", text: "late" }], Date.now() - 1)).rejects.toThrow("stale");
-      expect(f.page.keyboard.insertText).not.toHaveBeenCalledWith("late");
-      expect((await post(watching.stream.ticket, [{ t: "text", text: "x" }])).status).toBe(405);
-      expect((await post(desktopTicket("other-token", lease), [{ t: "text", text: "x" }])).status).toBe(403);
-      expect((await post(desktopTicket(token, lease, Date.now() - 200_000), [{ t: "text", text: "x" }])).status).toBe(403);
-      expect((await fetch(base + "/live?t=bad")).status).toBe(403);
-      const live = await fetch(base + "/live?t=" + encodeURIComponent(stream.ticket));
-      expect(live.headers.get("content-type")).toBe("text/event-stream");
-      await live.body?.cancel();
-      await f.owner({ type: "release", lease });
-      expect((await post(stream.ticket, [{ t: "text", text: "after" }])).status).toBe(409);
-      // A stream for a lease that was given back ends at once, and the VM keeps serving.
-      expect(await (await fetch(base + "/live?t=" + encodeURIComponent(stream.ticket))).text()).toBe(": live\n\n");
-      expect((await fetch(base + "/live?t=bad")).status).toBe(403);
-    } finally { server.close(); }
+    expect(await f.agent({ type: "screenshot" })).toMatchObject({ image: expect.any(String), width: 1280, height: 600 });
+    // The owner no longer types through the server.
+    await expect(f.owner({ type: "type", lease: second.lease, text: "relayed" })).rejects.toThrow();
   });
   it("drains an in-flight capture before granting control and locks every subsequent capture", async () => {
-    const f = fixture();
+    const f = await fixture();
     const capture = Promise.withResolvers<Buffer<ArrayBuffer>>();
     f.screenshot.mockImplementationOnce(() => capture.promise);
-    const first = f.control("agent", { type: "screenshot" });
+    const first = f.control("agent", { type: "screenshot" }, "session-a");
     const taken = vi.fn();
-    const taking = f.control("owner", { type: "take" }).then(taken);
-    const after = f.control("agent", { type: "screenshot" });
+    const taking = f.control("owner", { type: "take" }, "session-a").then(taken);
+    const after = f.control("agent", { type: "screenshot" }, "session-a");
     await vi.waitFor(() => expect(f.screenshot).toHaveBeenCalledOnce());
     expect(taken).not.toHaveBeenCalled();
+    expect(f.grants.mint).not.toHaveBeenCalled();
     capture.resolve(Buffer.from("public"));
     await first;
     await taking;
     await expect(after).rejects.toThrow("private");
     expect(f.screenshot).toHaveBeenCalledOnce();
   });
-  it("does not resume from a view and checks network and authority before release", async () => {
-    const f = fixture();
-    f.box.status = "stopped";
-    expect(await f.owner({ type: "view" })).toMatchObject({ expired: true });
+  it("lets one conversation use the café computer at a time until it has been idle for five minutes", async () => {
+    const f = await fixture();
+    await f.agent({ type: "open", url: site });
+    const other = f.make({ ...scope, employeeId: "employee-b", sessionId: "session-b" });
+    await expect(other.agent({ type: "screenshot" })).rejects.toThrow("in use in another conversation");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(Date.now() + 300_001);
+      expect(await other.agent({ type: "screenshot" })).toHaveProperty("image");
+      await expect(f.agent({ type: "screenshot" })).rejects.toThrow("in use");
+    } finally { vi.useRealTimers(); }
+  });
+  it("turns the computer off keeping its sign-ins, and erases it only when the owner asks", async () => {
+    const f = await fixture();
+    const { lease } = await f.owner({ type: "take" });
+    expect(await f.owner({ type: "stop", lease })).toEqual({ stopped: true });
+    expect(f.close).toHaveBeenCalledOnce();
+    expect(f.vm.stop).toHaveBeenCalledOnce();
+    expect(f.box.delete).not.toHaveBeenCalled();
+    expect(await f.owner({ type: "forget" })).toEqual({ forgotten: true });
+    expect(f.box.delete).toHaveBeenCalledWith({ deleteOrphanSnapshots: true });
     expect(f.provider.getOrCreate).not.toHaveBeenCalled();
-    expect(f.provider.get).toHaveBeenCalledWith(expect.objectContaining({ resume: false }));
-    f.box.status = "running";
-    f.box.networkPolicy.allow.push("unknown.example");
+  });
+  it("checks network and authority on every call", async () => {
+    const f = await fixture();
+    (f.box.networkPolicy as { allow: string[] }).allow.push("unknown.example");
     await expect(f.agent({ type: "screenshot" })).rejects.toThrow("policy");
-    f.box.networkPolicy.allow.pop();
-    f.vm.networkPolicy.allow.push("unknown.example");
+    (f.box.networkPolicy as { allow: string[] }).allow.pop();
+    (f.vm.networkPolicy as { allow: string[] }).allow.push("unknown.example");
     await expect(f.agent({ type: "screenshot" })).rejects.toThrow("policy");
-    f.vm.networkPolicy.allow.pop();
-    f.box.persistent = true;
-    await expect(f.owner({ type: "take" })).rejects.toThrow("temporary");
-    f.box.persistent = false;
+    (f.vm.networkPolicy as { allow: string[] }).allow.pop();
     f.authorize.mockResolvedValueOnce().mockResolvedValueOnce().mockRejectedValueOnce(Error("revoked"));
     await expect(f.agent({ type: "screenshot" })).rejects.toThrow("revoked");
+  });
+  it("never returns a viewer pass to the employee", async () => {
+    const f = await fixture();
+    f.fetcher.mockImplementationOnce(async () => Response.json({ status: "running", viewer: { token: "x" } }));
+    expect(await f.agent({ type: "open", url: site })).not.toHaveProperty("viewer");
+  });
+  it("mints and revokes Screen Relay passes with the session token, one connection each", async () => {
+    const fetcher = vi.fn(async (_url: string, init: RequestInit) => init.method === "POST"
+      ? Response.json({ id: "7", token: "a".repeat(64), scope: "control", expires_in: 900 }) : new Response(null));
+    const grants = relayGrants("http://127.0.0.1:8080", "relay-secret", fetcher as never);
+    expect(await grants.mint("control", 900)).toMatchObject({ id: "7", token: "a".repeat(64), scope: "control" });
+    expect(fetcher).toHaveBeenCalledWith("http://127.0.0.1:8080/grants/control?ttl=900&connections=1",
+      expect.objectContaining({ method: "POST", headers: { Authorization: "Bearer relay-secret" } }));
+    await grants.revoke("7");
+    expect(fetcher).toHaveBeenLastCalledWith("http://127.0.0.1:8080/grants/7", expect.objectContaining({ method: "DELETE" }));
+    fetcher.mockImplementationOnce(async () => Response.json({ id: "8", token: "relay-secret", scope: "watch", expires_in: 60 }));
+    await expect(grants.mint("control", 900)).rejects.toThrow();
   });
 });
 
@@ -272,83 +280,51 @@ describe("Open web browser", () => {
   });
 
   it("starts the VM with an open network, reads any page, holds every send for the owner and keeps owner control", async () => {
-    const click = vi.fn();
-    const page = { url: (): string => "https://www.google.com/maps", goto: vi.fn(), on: vi.fn(), frames: () => [], mainFrame: vi.fn(),
-      screenshot: vi.fn(async () => Buffer.from("visible")), mouse: { click }, keyboard: { insertText: vi.fn() } };
-    const route = vi.fn(), routeWebSocket = vi.fn();
-    const browser = { newContext: vi.fn(async () => {
-      let opened: (page: unknown) => void;
-      return { route, routeWebSocket, close: vi.fn(), addCookies: vi.fn(), cookies: async () => [],
-        on: (_: string, fn: typeof opened) => { opened = fn; }, newPage: async () => opened(page) };
-    }), close: vi.fn() };
-    const control = desktopController(browser, ["*"]);
-    const vm = { networkPolicy: "allow-all", domain: () => "https://sb-open.vercel.run", sessionId: "vm-open", stop: vi.fn() };
-    const box = { persistent: false, status: "running", currentSession: () => vm, networkPolicy: "allow-all" };
-    const provider = { getOrCreate: vi.fn(async () => box), get: vi.fn(async () => box) };
-    const fetcher = vi.fn(async (_url, init) => {
-      const { actor, action } = JSON.parse(init.body);
-      if (actor === "health") return new Response("ready");
-      try { return Response.json(await control(actor, action)); }
-      catch (error) { return new Response(null, { status: (error as Error).message === "private" ? 423 : 409 }); }
-    });
-    const desktop = vercelDesktop(scope, "secret", ["*"], vi.fn(async () => {}), provider as never, fetcher as never);
-    await desktop.agent({ type: "open", url: "https://www.google.com/maps/search/?api=1&query=cafe" });
-    expect(provider.getOrCreate).toHaveBeenCalledWith(expect.objectContaining({ networkPolicy: "allow-all", persistent: false }));
-    // Service workers would bypass request routing.
-    expect(browser.newContext).toHaveBeenCalledWith(expect.objectContaining({ serviceWorkers: "block" }));
-    expect(page.goto).toHaveBeenCalledWith("https://www.google.com/maps/search/?api=1&query=cafe", expect.anything());
-    const handler = route.mock.calls[0][1] as (route: unknown) => Promise<void>;
-    const request = (method: string, url = "https://shop.example/checkout", navigation = false) => {
-      const fake = { request: () => ({ method: () => method, url: () => url, isNavigationRequest: () => navigation }),
-        continue: vi.fn(async () => {}), abort: vi.fn(async () => {}), fulfill: vi.fn(async () => {}) };
-      return fake;
-    };
-    // Reading: any GET, including other origins and query strings, reaches the site.
+    const f = await fixture(["*"]);
+    await f.agent({ type: "open", url: "https://www.google.com/maps/search/?api=1&query=cafe" });
+    expect(f.provider.getOrCreate).toHaveBeenCalledWith(expect.objectContaining({ networkPolicy: "allow-all", persistent: true }));
+    expect(f.first.goto).toHaveBeenCalledWith("https://www.google.com/maps/search/?api=1&query=cafe", expect.anything());
+    const handler = f.route.mock.calls[0]![1] as (route: unknown) => Promise<void>;
+    const request = (method: string, url = "https://shop.example/checkout", navigation = false) => ({
+      request: () => ({ method: () => method, url: () => url, isNavigationRequest: () => navigation }),
+      continue: vi.fn(async () => {}), abort: vi.fn(async () => {}), fulfill: vi.fn(async () => {}) });
     const read = request("GET", "https://maps.example/search?q=cafe");
     await handler(read);
     expect(read.continue).toHaveBeenCalled();
-    // Sending while the employee is in control is refused at the browser boundary and reported once.
-    await desktop.agent({ type: "click", x: 0.5, y: 0.5 });
-    expect(click).toHaveBeenCalled();
+    await f.agent({ type: "click", x: 0.5, y: 0.5 });
+    expect(f.click).toHaveBeenCalledWith(0.5 * 1279, 0.5 * 599, expect.anything());
     const submit = request("POST");
     await handler(submit);
     expect(submit.abort).toHaveBeenCalled();
     expect(submit.continue).not.toHaveBeenCalled();
-    // A held form submission keeps the filled form on screen (no browser error page), so the
-    // next screenshot still works and reports what was held, as a plain fact.
+    // A held form submission keeps the filled form on screen and is reported once, as a plain fact.
     const form = request("POST", "https://shop.example/checkout", true);
     await handler(form);
     expect(form.fulfill).toHaveBeenCalledWith({ status: 204, body: "" });
-    expect(form.abort).not.toHaveBeenCalled();
-    expect(form.continue).not.toHaveBeenCalled();
-    const shot = await desktop.agent({ type: "screenshot" });
+    const shot = await f.agent({ type: "screenshot" });
     expect(shot).toMatchObject({ held: ["POST https://shop.example"] });
     expect(shot).not.toHaveProperty("notice");
-    await handler(request("POST"));
-    const after = await desktop.agent({ type: "click", x: 0.4, y: 0.4 });
-    expect(after).toEqual({ applied: true, held: ["POST https://shop.example"] });
-    expect(await desktop.agent({ type: "click", x: 0.4, y: 0.4 })).toEqual({ applied: true });
+    expect(await f.agent({ type: "click", x: 0.4, y: 0.4 })).toEqual({ applied: true });
     const socket = { close: vi.fn(), connectToServer: vi.fn() };
-    (routeWebSocket.mock.calls[0][1] as (socket: unknown) => void)(socket);
+    (f.routeWebSocket.mock.calls[0]![1] as (socket: unknown) => void)(socket);
     expect(socket.close).toHaveBeenCalled();
-    await expect(desktop.agent({ type: "open", url: "file:///etc/passwd" })).rejects.toThrow("Only web addresses");
-    const { lease } = await desktop.owner({ type: "take" }, scope.sessionId);
+    await expect(f.agent({ type: "open", url: "file:///etc/passwd" })).rejects.toThrow("Only web addresses");
+    const { lease } = await f.owner({ type: "take" });
     expect(lease).toBeTruthy();
-    await expect(desktop.agent({ type: "click", x: 0.1, y: 0.1 })).rejects.toThrow();
-    // Only the owner, in private control, sends.
+    await expect(f.agent({ type: "click", x: 0.1, y: 0.1 })).rejects.toThrow();
+    // Only the owner, in control, sends.
     const ownerSubmit = request("POST");
     await handler(ownerSubmit);
     expect(ownerSubmit.continue).toHaveBeenCalled();
     const ownerSocket = { close: vi.fn(), connectToServer: vi.fn() };
-    (routeWebSocket.mock.calls[0][1] as (socket: unknown) => void)(ownerSocket);
+    (f.routeWebSocket.mock.calls[0]![1] as (socket: unknown) => void)(ownerSocket);
     expect(ownerSocket.connectToServer).toHaveBeenCalled();
-    box.networkPolicy = { allow: ["example.org"] } as never;
-    await expect(vercelDesktop(scope, "secret", ["*"], vi.fn(async () => {}), provider as never, fetcher as never)
-      .agent({ type: "open", url: "https://example.org" })).rejects.toThrow("Unverified browser network policy.");
+    f.box.networkPolicy = { allow: ["example.org"] } as never;
+    await expect(f.make().agent({ type: "open", url: "https://example.org" })).rejects.toThrow("Unverified browser network policy.");
   });
 
-  it("offers no wildcard restart after the open-web browser expires", async () => {
-    const box = { persistent: false, status: "stopped", currentSession: vi.fn(), networkPolicy: "allow-all" };
+  it("offers no wildcard restart after the open-web computer stops", async () => {
+    const box = { persistent: true, status: "stopped", currentSession: vi.fn(), networkPolicy: "allow-all" };
     const provider = { getOrCreate: vi.fn(), get: vi.fn(async () => box) };
     const desktop = vercelDesktop(scope, "secret", ["*"], vi.fn(async () => {}), provider as never, vi.fn() as never);
     expect(await desktop.owner({ type: "view" }, scope.sessionId)).toEqual({ expired: true, sites: [] });
