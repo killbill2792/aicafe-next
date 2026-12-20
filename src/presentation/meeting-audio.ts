@@ -165,8 +165,14 @@ export class MeetingAudio {
     while (pending) {
       const { piece } = pending;
       let response: Response;
+      let decoded: AudioBuffer | undefined;
       try {
         response = await pending.response;
+        signal.throwIfAborted();
+        if (response.headers.get("Content-Type") === "audio/wav") {
+          try { decoded = await this.context.decodeAudioData(await response.arrayBuffer()); }
+          catch { throw new VoiceUnavailable(); }
+        }
       } catch (error) {
         if (!(error instanceof VoiceUnavailable)) throw error;
         // Earlier phrases can still be on the audio clock. Don't hide them
@@ -182,14 +188,12 @@ export class MeetingAudio {
         return;
       }
       signal.throwIfAborted();
-      if (response.headers.get("Content-Type") === "audio/wav") {
-        const buffer = await this.context.decodeAudioData(await response.arrayBuffer());
-        signal.throwIfAborted();
+      if (decoded) {
         pending = fetchNext();
         timing?.mark("audio.bytes");
         const token = {};
-        const { source, at } = this.schedule(buffer, signal, cue);
-        const timeline = timedWords(piece, response.headers.get("X-AICafe-Word-Ends"), buffer.duration);
+        const { source, at } = this.schedule(decoded, signal, cue);
+        const timeline = timedWords(piece, response.headers.get("X-AICafe-Word-Ends"), decoded.duration);
         const show = (text: string, time: number) => this.cues.push({ at: at + time,
           show: () => { if (!signal.aborted) cue(text, token, undefined, !!timeline); } });
         show(timeline ? "" : piece, 0);

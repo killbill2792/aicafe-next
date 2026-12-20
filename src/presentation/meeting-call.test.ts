@@ -751,3 +751,19 @@ it("waits through an unfinished phrase and invalidates a late turn decision when
     vi.useRealTimers();
   }
 });
+
+it("keeps authorized text readable when the browser cannot decode Chatterbox audio", async () => {
+  const { MeetingAudio } = await import("./meeting-audio");
+  vi.stubGlobal("window", { setTimeout, clearTimeout });
+  const context = { decodeAudioData: async () => { throw new Error("Undecodable audio"); } };
+  const audio = new MeetingAudio(context as unknown as AudioContext, async () =>
+    new Response(new Uint8Array(50), { headers: { "Content-Type": "audio/wav" } }));
+  const cue = vi.fn(), heard = vi.fn();
+  try {
+    await expect(audio.speak("a", "Hello, team.", new AbortController().signal, cue, heard)).resolves.toBe("Hello, team.");
+    expect(cue).not.toHaveBeenCalled();
+    expect(heard).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

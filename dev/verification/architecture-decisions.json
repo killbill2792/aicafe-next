@@ -24863,12 +24863,12 @@
         {
           "id": "artifact:src/presentation/meeting-audio.ts",
           "before": "82bbc8c4e451d50741af9ec8e70e23fbf67e22f04b3b898da7ad2a2ad87d7c53",
-          "after": "c6d06ff60f05c53e25c0cca39bbff1f2956bbb9af37ca1486da6c789c546fb93"
+          "after": "71cb8048589556bf5c18764e28a4788c8e312a956476bc3bfb41b0475f3fc126"
         },
         {
           "id": "artifact:src/presentation/meeting-call.test.ts",
           "before": "cacf63c9134a8b87722c21407e898e8bca5cf009fa92318e0b9fb7775cfdff91",
-          "after": "6a157d8087a36237024d13c9c9f70b771747627205911d958c11f5d41e132101"
+          "after": "b44325798dd9daf0589675e94ef0d3d25f987cc745f4c82867647576dc068669"
         },
         {
           "id": "artifact:src/presentation/meeting-call.ts",
@@ -24918,7 +24918,7 @@
         {
           "id": "native-capability-candidate:src/presentation/meeting-audio.ts",
           "before": "f100e5156ba3c0240bb76ffb66c491a55480fafdcc0246a23162427f1d8badcc",
-          "after": "2a5515d68ae48aef3fb849e52c939f72dbae36bcc23182379e613d0529627f8b"
+          "after": "c83e96ceb14bfab9f98ef6e517cfaf10cf9b19f8fc5ac14ce12f544789e59468"
         },
         {
           "id": "native-capability-candidate:src/presentation/meeting-call.ts",
