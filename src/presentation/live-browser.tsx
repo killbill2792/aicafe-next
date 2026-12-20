@@ -27,7 +27,8 @@ export function computerSurface(items: readonly Item[], browserTurnId?: string) 
   const steps = items.filter(isComputer).filter(item => !sharedShot(item));
   return { latestTurn: steps.at(-1)?.turn_id, fallback: !!browserTurnId && !steps.length };
 }
-const site = (value: unknown) => { const match = /Chrome shows ([^\s"]+?)\./.exec(typeof value === "string" ? value : JSON.stringify(value ?? "")); return match?.[1]; };
+/** The address in a computer result ("… Chrome shows www.google.com/maps."): periods inside it are kept, only the sentence-ending one is dropped. */
+export const site = (value: unknown) => { const match = /Chrome shows (\S+?)\.(?=\s|\\|"|$)/.exec(typeof value === "string" ? value : JSON.stringify(value ?? "")); return match?.[1]; };
 
 /** The employee's work on the café computer, as one Assistant UI tool part per turn: the last call of a
  * turn shows the computer, live for the conversation's latest turn, with the owner's Take control. */

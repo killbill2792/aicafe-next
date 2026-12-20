@@ -25030,7 +25030,7 @@
         {
           "id": "artifact:src/presentation/live-browser.test.ts",
           "before": null,
-          "after": "2d2952f54cc6c4e39233a3ef9a1869ad16d22d000c1062d856b3a07dc1ad4355",
+          "after": "4fc491743ae0f0d94a6ff37f7adc6f74267943b1a0d34d248a09421be8eb1b90",
           "locations": [
             "src/presentation/live-browser.test.ts"
           ],
@@ -25039,7 +25039,7 @@
         {
           "id": "artifact:src/presentation/live-browser.tsx",
           "before": "833d60ea3008d6a4ff746fbb23ab00497b5d05639962f4e9cf5818723ead5b0a",
-          "after": "3a7eeab0e7960f26821f8791a766f3514baf1639bd5bdb38d6e2fac54dc09454",
+          "after": "0dcb5e3033fcc531d1762acb82c4befa6434bc24587fb3cac1b67d0f6512cf29",
           "locations": [
             "src/presentation/live-browser.tsx"
           ],
