@@ -24784,14 +24784,14 @@
         },
         {
           "path": "docs/cafe-computer-plan.md",
-          "observation": "Proposed next design (not built): the Grok Bot model on the same Vercel computer. Two OS accounts with Screen Relay attached to the employee account's display, freeze of employee processes during take-over, approval before consequential actions, Vercel host firewall for network rules; removes the in-Chrome send hold, launcher lock-down and key filter. For owner and Codex review before implementation."
+          "observation": "Proposed next design (not built): the Grok Bot model on the same Vercel computer. Two OS accounts with Screen Relay attached to the employee account's display; take-over on a clean screen (employee Chrome closed, fresh owner-only X display and Chrome on the same profile, no extensions or developer tools) after Codex showed process freezing cannot make a shared screen private; employee approval plus Chrome's hold on page-initiated sends; Vercel host firewall for network rules. For owner and Codex review before implementation."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:docs/cafe-computer-plan.md",
           "before": null,
-          "after": "9432b5761914f0d4f23c9edc9345da0f917262fdc94214667f017b71183645de",
+          "after": "22f8383ad002e7edaf77f2eee00d577beddcd35da00c1642f3d76517cbd902b3",
           "locations": [
             "docs/cafe-computer-plan.md"
           ],
@@ -24854,7 +24854,7 @@
         {
           "id": "artifact:docs/cafe-computer-plan.md",
           "before": null,
-          "after": "9432b5761914f0d4f23c9edc9345da0f917262fdc94214667f017b71183645de",
+          "after": "22f8383ad002e7edaf77f2eee00d577beddcd35da00c1642f3d76517cbd902b3",
           "locations": [
             "docs/cafe-computer-plan.md"
           ],

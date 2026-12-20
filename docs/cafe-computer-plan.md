@@ -1,6 +1,6 @@
 # Café computer plan: the Grok Bot model (Dec 20, 2026)
 
-Status: proposed, for owner and Codex review before implementation. No code in this document is built yet.
+Status: proposed, for owner and Codex review before implementation. No code in this document is built yet. Revised after Codex's review of `eb6320c`: clean screen for take-over (section 4) and Chrome's send hold kept for page-initiated sends (section 5).
 
 ## Why a new plan
 
@@ -48,21 +48,25 @@ The one `computer` tool (screenshot, open, click, double-click, type, key, scrol
 - Nothing the employee can start runs as `ubuntu`, so no terminal, shortcut, file page or script can read the token or use sudo. This replaces the launcher lock-down, the key filter and the Chrome `file://` policy: those were patches for programs running as the token's owner.
 - The worker's own token comes from the server's HMAC and is never written where `cafe` can read it (as today).
 
-### 4. Hand-off and take-over (exists, tightened)
+### 4. Hand-off and take-over on a clean screen (revised after Codex review of `eb6320c`)
 
-- One card, Take control / Decline, Screen Relay's live viewer through a one-connection control grant, watch grants revoked first. Unchanged.
-- **The employee is paused and sees nothing while the owner is in control.** Today the worker refuses the employee's screenshots and input (the lease). Programs the employee left running on the desktop could still read the screen or keys through X. On Take control the worker (as `ubuntu`) therefore freezes (`SIGSTOP`) every process of the `cafe` account except the ones the owner needs, before the control grant is issued, and resumes them (`SIGCONT`) only after give-back. The owner needs Chrome and its own child processes, and the X server, session manager, window manager and settings daemon the worker started, identified by the process IDs the worker recorded, not by name. Anything else the employee left running (a terminal, a script, a program opened from a menu) is frozen, wherever it was started from: a program cannot make itself a child of Chrome, and a renamed process does not match a recorded ID. In phase 2 the employee's tools run under their own account, which makes this a single freeze of that account.
-- **Give-back** closes the owner's control grant, empties the clipboard with Screen Relay's `setClipboard("")`, then lifts the pause. A failure keeps the employee paused and giving back again retries it (as today).
-- **Sign-in waits up to 20 minutes** (Grok's figure): the control grant and the waiting card last 20 minutes.
-- **Connector offered at sign-in.** When the page needing a sign-in belongs to a service the café can connect (Google Workspace today), the hand-off card also offers that connection; connecting ends the hand-off. Reuses the existing Google connection flow.
+Codex showed that freezing processes cannot make a shared screen private: a script the employee planted in Chrome (DevTools can monitor keyboard events) keeps running in the Chrome the owner types into; an X RECORD client keeps recording inside the X server even while its process is stopped; and highlighting text fills X's PRIMARY selection, which Screen Relay's clipboard call does not clear. One root cause: the owner would type on a screen and in a browser the employee has had full control of. Grok's own answer is not to have the person type where the agent could have tampered (a Secure Form, or a hand-off). This plan gives the owner a clean screen each time:
 
-### 5. Ask before what cannot be undone (reuses the existing approval card)
+1. **Take control** (the owner's choice on the card):
+   - The worker closes the employee's Chrome completely (every Chrome process of the `cafe` account ends), so anything the employee did inside it is gone, and pauses the rest of the employee's processes.
+   - It starts a fresh X display for the owner, owned by `ubuntu`. The `cafe` account gets no access to it (no X authority), so no employee program can record, capture or read selections on it.
+   - It opens a fresh Chrome on that display with the same profile, so the café's existing sign-ins are there. That Chrome runs as `cafe` (the profile stays the employee account's, so the new sign-in is usable later), and only that process is given the owner display's authority; every other `cafe` process stays paused for the whole take-over, and the display and its authority are destroyed at give-back. Chrome policy on the profile, for both screens: no extensions (`ExtensionInstallBlocklist: ["*"]`), no developer tools (`DeveloperToolsAvailability: 2`), service workers blocked as today. Anything the employee could have left in the profile that runs code is therefore not loaded.
+   - Screen Relay is pointed at the owner's display and the owner gets the one-connection control grant (watch grants revoked first, as today).
+2. **The owner signs in on that screen** with their own mouse and keyboard, exactly as a Grok hand-off: the same computer, the same sign-ins, a live desktop. The sign-in waits up to 20 minutes. When the site has a connector the café can use (Google Workspace today), the card also offers it; connecting ends the hand-off.
+3. **Give back**: the owner's Chrome closes (the new sign-in is saved in the profile), the owner's display is destroyed with its clipboard and selections, Screen Relay returns to the employee's display, the employee's Chrome reopens at the address the owner left (origin and path only, as today), and the employee's processes resume. A failure at any step keeps the employee paused and giving back again retries it.
 
-Before sending, posting, buying or deleting, the employee asks the owner through the hand-off card with the exact action ("Submit the order on supplier.example for $212.40?"), Allow / Decline. Allow lets the employee do it; Decline tells it not to.
+The employee therefore never shares a screen, an X server, a clipboard, a selection or a browser process with the owner's typing. Nothing depends on what the employee left behind being found and removed.
 
-The Chrome request routes that hold every send are removed. This is the honest trade-off, the same as Grok, Muse and ChatGPT: a send is stopped by the employee asking, not by a hard block. A hard block needs a gatekeeper that inspects each request; Vercel's firewall sees only which site a connection goes to (see 6), and a guard inside Chrome is reachable by the employee's own input.
+### 5. Sends: the employee asks, and Chrome still holds page-initiated sends (revised after Codex review)
 
-Decision for the owner and Codex: keep the Chrome hold as a best-effort net for the browser path (it catches a form submitted in Chrome, not a send from another program), or remove it as Grok does. This plan removes it, because the net is the in-reach guard that caused the findings above.
+- **The employee asks** before sending, posting, buying or deleting, through the existing card with the exact action ("Submit the order on supplier.example for $212.40?"), Allow / Decline. This is Grok's approval step.
+- **Chrome's send hold stays** for the employee's Chrome (non-GET/HEAD/OPTIONS requests and WebSockets held, as `desktopController` does today). Codex pointed out that a page can send on its own, from a timer, a change handler or a background script, before the employee sees anything to ask about; the hold stops that whoever started it. Allow on the card releases the hold for that one action. Pending owner decision (recommended: keep).
+- **What neither covers**: a program the employee runs outside Chrome (phase 2's terminal) can reach the network directly. That is the same as Grok, and is why phase 2 tools run under their own account with no access to Chrome's sign-ins, and why network rules sit in Vercel's firewall.
 
 ### 6. Network rules outside the computer (Vercel-native)
 
@@ -70,31 +74,32 @@ Vercel Sandbox's firewall runs on the host, "where code inside the sandbox canno
 
 ### 7. What is removed
 
-- Chrome request routes and WebSocket routes that hold sends, `ownerSends`, and the held-send report.
-- The launcher lock-down (`unlockDesktop` / `lockDesktop` / `desktopLaunchers`), the key filter (`allowedKey`), and the middle-click refusal.
-- The unpushed Chrome policy patch (local files, DevTools, file pickers): not needed once nothing the employee runs can read the token.
+- The launcher lock-down (`unlockDesktop` / `lockDesktop` / `desktopLaunchers`), the key filter (`allowedKey`) and the middle-click refusal: the employee may use the whole desktop, and the owner never types on it.
+- The fresh-page give-back inside one Chrome and the per-tab clean-up loop: replaced by the clean screen.
+- The unpushed Chrome policy patch: replaced by the profile policy in section 4.
 
 ## Phases
 
-1. **Computer and take-over** (this PR): two accounts with Screen Relay attached to the `cafe` display; pause-and-resume around take-over; clipboard clearing; 20-minute sign-in; connector offer; approval before consequential actions; removals in 7. Downloads go to `cafe`'s Downloads and uploads pick from there, through Chrome's own dialogs.
+1. **Computer and take-over** (this PR): two accounts with Screen Relay attached to the `cafe` display; the clean screen for take-over; 20-minute sign-in; connector offer; approval before consequential actions with Chrome's send hold kept; removals in 7. Downloads go to `cafe`'s Downloads and uploads pick from there, through Chrome's own dialogs.
 2. **Terminal and files on the same computer** (next PR): the employee's terminal and file work run on the café computer under a third account, `tools` (no sudo, no access to `cafe`'s Chrome profile), sharing a Downloads folder with `cafe`. These are the processes paused during take-over. When it matches what `run_hosted_task` does today (code, file generation, files kept between tasks), `run_hosted_task` is retired so there is one platform.
 
 ## Verification plan
 
 On a real Vercel computer, not only fakes:
 
-- As `cafe`, and as `tools` in phase 2: reading Screen Relay's token file and `sudo -n true` both fail; a terminal opened by the employee runs as `cafe`/`tools`.
-- During take-over, an employee-started process that captures the screen is stopped (no frames written) and resumes after give-back.
-- After give-back the clipboard is empty.
-- A sign-in made by the owner in one conversation is used by another employee's work session without asking.
-- The approval card appears before a submit, Decline leaves the form unsent, Allow sends it.
-- Screen Relay's live viewer, the 20-minute wait and the connector offer in the real app.
+- As `cafe` (and `tools` in phase 2): reading Screen Relay's token file and `sudo -n true` both fail; a terminal the employee opens runs as `cafe`.
+- Codex's three take-over cases, each with the employee's attempt set up before Take control: a page script monitoring keyboard events in the employee's Chrome, an X RECORD client on the employee's display, and text highlighted (PRIMARY) and copied (CLIPBOARD) on the owner's screen. After give-back the employee has none of the owner's keystrokes, selection or clipboard, and the `cafe` account cannot open the owner's display at any point.
+- Extensions and developer tools are refused in both Chromes.
+- A sign-in made by the owner on the clean screen is present in the employee's Chrome after give-back and is used by another employee's work session without asking.
+- A page that sends on its own (timer) is held; the card's Decline leaves it unsent and Allow sends that one action.
+- Screen Relay's live viewer, switching displays, the 20-minute wait and the connector offer in the real app.
 
 ## Open questions
 
 1. Grok sources disagree: one computer per café (this plan, as today) or one per employee. One per café matches "sign in once for all employees".
-2. Keep or remove the Chrome hold as a best-effort net (section 5).
-3. Whether Screen Relay's `setClipboard("")` also clears X's primary selection; if not, the employee's middle-click paste needs the same clearing (verify on a real computer).
+2. Keep Chrome's hold on page-initiated sends alongside the employee asking (section 5; recommended: keep).
+3. Whether Screen Relay can switch the display it serves without a full `down`/`up` (a restart issues a new session token, which the worker reads as today; grants end with it, which the take-over needs anyway).
+4. Chrome's developer-tools policy must not block Playwright's own control pipe; verify on the real computer.
 
 ## Sources
 
