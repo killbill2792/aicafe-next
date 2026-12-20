@@ -178,9 +178,10 @@ export function cafeMachine({ run, start, relay, publicUrl, state, sessionFile, 
   let current;
   // The owner's last page, read before their profile is deleted and kept until a give-back has finished.
   let ownerPage;
-  // The owner's profile is never deleted with sign-ins still in it: whenever it ends (give-back, the computer
-  // turned off, or the next start after the computer stopped on its own) its Chrome is closed, then only its
-  // cookies come back to the employee's profile. A step repeated after this finds no owner profile.
+  // The one place an owner profile ends, so a sign-in made in private control is never lost: its Chrome is closed,
+  // only its cookies come back to the employee's profile, then it is deleted. Every way private control can end
+  // goes through here: give-back, turning the computer off, a new take-over after a give-back that failed part-way,
+  // and the next start after the computer stopped on its own. A step repeated after this finds no owner profile.
   async function bringHome(force) {
     await endOwner(force);
     if (sudo(["sh", "-c", "test -d " + OWNER_PROFILE + " && echo yes || echo no"]).trim() !== "yes") return;
@@ -225,14 +226,16 @@ export function cafeMachine({ run, start, relay, publicUrl, state, sessionFile, 
     },
     // The owner's clean screen (plan section 4).
     async toOwner(url) {
-      ownerPage = undefined;
       await endChrome();
       pause();
+      // An owner profile left by a give-back that failed part-way still holds the owner's sign-in: it comes home
+      // before a new one is made.
+      await bringHome();
+      ownerPage = undefined;
       policy(ownerPolicy);
       await display(OWNER_DISPLAY);
       sudo(["install", "-o", OWNER, "-g", OWNER, "-m", "600", cookie(OWNER_DISPLAY), ownerCookie]);
-      // A new profile with only the café's sign-in cookies.
-      sudo(["rm", "-rf", "--", OWNER_PROFILE]);
+      // A new profile with only the café's sign-in cookies (bringHome above removed any earlier one).
       sudo(["install", "-d", "-o", OWNER, "-g", OWNER, "-m", "700", OWNER_PROFILE, OWNER_PROFILE + "/Default"]);
       carry(PROFILE + "/Default/Cookies", OWNER_PROFILE + "/Default/Cookies", OWNER);
       // Not automated: no control pipe or debugging port, so nothing can attach to the browser the owner types in.

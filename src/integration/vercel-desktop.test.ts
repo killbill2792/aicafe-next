@@ -357,7 +357,7 @@ describe("Café computer tool", () => {
 });
 
 // The machine side, with every command recorded instead of run.
-function machine(options: { policyReadBack?: string; ownerIgnoresTerm?: boolean; lastVisit?: string; carryFails?: boolean } = {}) {
+function machine(options: { policyReadBack?: string; ownerIgnoresTerm?: boolean; lastVisit?: string; carryFails?: boolean; carryBackFails?: boolean } = {}) {
   const calls: string[] = [];
   let policy = "", profile: string = CAFE, display = ":1", ownerProfile = false;
   // Each account's Chrome: its browser process (pid) and the helpers it started.
@@ -386,6 +386,7 @@ function machine(options: { policyReadBack?: string; ownerIgnoresTerm?: boolean;
     if (c === "install" && a.includes(OWNER_PROFILE)) ownerProfile = true;
     if (c === "sh" && a[2]?.includes("test -d " + OWNER_PROFILE)) return ownerProfile ? "yes" : "no";
     if (c === "sh" && a[1] === "-ec" && a[2]?.includes("realpath") && options.carryFails) throw Error("carry");
+    if (c === "sh" && a[1] === "-ec" && a[2]?.includes("realpath") && options.carryBackFails && a.at(-1) === CAFE) throw Error("carry");
     if (c === "-u" && a.includes("python3")) return (ownerProfile ? options.lastVisit ?? "" : "") + "\n";
     return "";
   });
@@ -436,7 +437,8 @@ describe("Café computer accounts", () => {
     expect(owner).toContain("--user-data-dir=" + OWNER_PROFILE + " ");
     expect(owner).not.toContain("--user-data-dir=" + PROFILE + " ");
     expect(f.profile()).toBe(CAFE);
-    expect(index("sudo -n rm -rf -- " + OWNER_PROFILE)).toBeLessThan(index("install -d -o " + OWNER));
+    // Only bringHome deletes an owner profile; there was none to delete before this first take-over.
+    expect(f.calls).not.toContain("sudo -n rm -rf -- " + OWNER_PROFILE);
     const carried = f.calls.findIndex(c => c.includes("realpath") && c.endsWith(PROFILE + "/Default/Cookies " + OWNER_PROFILE + "/Default/Cookies " + OWNER));
     expect(carried).toBeGreaterThan(index("pkill -STOP -u " + CAFE));
     expect(carried).toBeLessThan(index("start sudo -n -u " + OWNER));
@@ -509,6 +511,26 @@ describe("Café computer accounts", () => {
     stuck.calls.length = 0;
     await stuck.m.stop();
     expect(back(stuck.calls)).toBeGreaterThan(stuck.calls.findIndex(c => c.includes("pkill -KILL -u " + OWNER)));
+    // A give-back that failed copying the owner's cookies leaves the owner's profile; taking control again brings
+    // those cookies home before the owner gets a new profile.
+    const failed: { carryBackFails?: boolean } = { carryBackFails: true };
+    const again = machine(failed);
+    await again.m.boot();
+    await again.m.toOwner(site);
+    again.calls.length = 0;
+    await expect(again.m.toEmployee()).rejects.toThrow("carry");
+    expect(again.calls).not.toContain("sudo -n rm -rf -- " + OWNER_PROFILE);
+    again.calls.length = 0;
+    // Still failing: the new take-over fails too and the owner's profile is not deleted.
+    await expect(again.m.toOwner(site)).rejects.toThrow("carry");
+    expect(again.calls.some(c => c === "sudo -n rm -rf -- " + OWNER_PROFILE)).toBe(false);
+    delete failed.carryBackFails;
+    again.calls.length = 0;
+    await again.m.toOwner(site);
+    const home = back(again.calls), fresh = again.calls.findIndex(c => c.includes("realpath") && c.endsWith(" " + OWNER));
+    expect(home).toBeGreaterThan(again.calls.findIndex(c => c.includes("pkill -STOP -u " + CAFE)));
+    expect(home).toBeLessThan(again.calls.indexOf("sudo -n rm -rf -- " + OWNER_PROFILE));
+    expect(home).toBeLessThan(fresh);
     // Stopped on its own (a time-out) in private control: the next start brings the owner's cookies home, after
     // every employee process has ended, before anything else runs.
     const timedOut = machine();
