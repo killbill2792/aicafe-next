@@ -24781,9 +24781,22 @@
         {
           "path": "src/presentation/live-browser.test.ts",
           "observation": "Computer controls stay on the latest turn with a computer step when a later turn only shares a screenshot, and move after the messages only when no such step is loaded."
+        },
+        {
+          "path": "docs/cafe-computer-plan.md",
+          "observation": "Proposed next design (not built): the Grok Bot model on the same Vercel computer. Two OS accounts with Screen Relay attached to the employee account's display, freeze of employee processes during take-over, approval before consequential actions, Vercel host firewall for network rules; removes the in-Chrome send hold, launcher lock-down and key filter. For owner and Codex review before implementation."
         }
       ],
       "changes": [
+        {
+          "id": "architecture-proposal:docs/cafe-computer-plan.md",
+          "before": null,
+          "after": "9432b5761914f0d4f23c9edc9345da0f917262fdc94214667f017b71183645de",
+          "locations": [
+            "docs/cafe-computer-plan.md"
+          ],
+          "nonMaterialEligible": true
+        },
         {
           "id": "architecture-proposal:docs/native-vercel-desktop-pilot.md",
           "before": "fb76fef33229bcd9eb607d988ab185a558c5b8fb524e940f01e187aa2429c73c",
@@ -24835,6 +24848,15 @@
           "after": "c04adfdb16e4e3581ebc4ef494dbe6ec18469bfaf7335d82b8450ac6d0709370",
           "locations": [
             "dev/verification/shared-browser.cjs"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:docs/cafe-computer-plan.md",
+          "before": null,
+          "after": "9432b5761914f0d4f23c9edc9345da0f917262fdc94214667f017b71183645de",
+          "locations": [
+            "docs/cafe-computer-plan.md"
           ],
           "nonMaterialEligible": true
         },
