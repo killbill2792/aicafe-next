@@ -206,7 +206,9 @@ export function cafeMachine({ run, start, relay, publicUrl, state, sessionFile, 
     // The employee's Chrome, driven by Playwright, as `cafe` on the employee's display.
     async employee() {
       await endChrome();
-      quiet(() => sudo(["-u", CAFE, "sh", "-c", "rm -f " + PROFILE + "/Singleton*"]));
+      // Chrome continues where it left off only for the sign-in cookies: its saved tabs are removed, so it opens
+      // one page, which the controller sends where the work continues.
+      quiet(() => sudo(["-u", CAFE, "sh", "-c", "rm -rf " + PROFILE + "/Singleton* " + PROFILE + "/Default/Sessions"]));
       return launch(WRAPPER, PROFILE);
     },
     // The owner's clean screen (plan section 4).

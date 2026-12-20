@@ -409,6 +409,9 @@ describe("Café computer accounts", () => {
     const f = machine();
     await f.m.boot();
     await f.m.employee();
+    // The employee's Chrome reloads its sign-ins but not its old tabs: their saved list is removed before it starts.
+    expect(f.calls).toContain("sudo -n -u " + CAFE + " sh -c rm -rf " + PROFILE + "/Singleton* " + PROFILE + "/Default/Sessions");
+    expect(f.launch).toHaveBeenCalled();
     f.calls.length = 0;
     expect(await f.m.toOwner(site)).toEqual({ base: "http://127.0.0.1:4002", token: "relay-token" });
     const index = (part: string) => f.calls.findIndex(c => c.includes(part));
