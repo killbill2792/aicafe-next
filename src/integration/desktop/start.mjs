@@ -1,16 +1,29 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync, rmSync } from "node:fs";
 import { chromium } from "playwright-core";
-import binary from "@sparticuz/chromium";
-import { desktopController, desktopServer } from "./browser.mjs";
+import { desktopController, desktopServer, relayGrants } from "./browser.mjs";
 
+// The café's computer: Screen Relay's desktop (streamed to the owner on port 8080) with one
+// Chrome window driven for the employee. The relay's session token stays inside this VM.
 const token = process.env.DESKTOP_TOKEN;
 const origins = JSON.parse(process.env.DESKTOP_ORIGINS);
-if (!token || !origins.length) throw Error("Missing browser configuration");
+const relayUrl = process.env.DESKTOP_RELAY_URL;
+if (!token || !origins.length || !/^https:\/\/[a-z0-9-]+\.vercel\.run$/.test(relayUrl ?? "")) throw Error("Missing browser configuration");
 delete process.env.DESKTOP_TOKEN;
-const browser = await chromium.launch({
-  executablePath: await binary.executablePath(),
-  // Only pass what Chromium needs inside this disposable VM.
-  // @sparticuz/chromium adds its bundled NSS and NSPR libraries on Vercel.
-  env: { PATH: process.env.PATH, HOME: "/tmp", TMPDIR: "/tmp",
-    LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH, FONTCONFIG_PATH: process.env.FONTCONFIG_PATH },
+const relay = "node_modules/.bin/screen-relay";
+execFileSync(relay, ["up", "-d", "--bind", "0.0.0.0", "--public", relayUrl, "--audio-output", "off", "--mic", "off", "--json"],
+  { stdio: ["ignore", "ignore", "inherit"] });
+const session = JSON.parse(readFileSync((process.env.HOME ?? "/vercel") + "/.local/state/screen-relay/default/session.json", "utf8"));
+const relayToken = readFileSync(session.tokenFile, "utf8").trim();
+// Sign-ins live in this profile, which the persistent VM restores between uses.
+const profile = (process.env.HOME ?? "/vercel") + "/aicafe/profile";
+for (const lock of ["SingletonLock", "SingletonSocket", "SingletonCookie"]) rmSync(profile + "/" + lock, { force: true });
+const context = await chromium.launchPersistentContext(profile, {
+  channel: "chrome", headless: false, viewport: null, acceptDownloads: false,
+  // Service workers would bypass the request routes, in every mode.
+  serviceWorkers: "block",
+  args: ["--start-maximized", "--no-first-run", "--no-default-browser-check", "--password-store=basic", "--disable-features=Translate"],
+  env: { PATH: process.env.PATH, HOME: process.env.HOME, DISPLAY: session.display, XAUTHORITY: session.xauthority, ...session.environment },
 });
-desktopServer(desktopController(browser, origins, JSON.parse(process.env.DESKTOP_SIGN_IN_URLS ?? "[]")), token).listen(8080, "0.0.0.0");
+desktopServer(await desktopController(context, origins, JSON.parse(process.env.DESKTOP_SIGN_IN_URLS ?? "[]"),
+  relayGrants("http://127.0.0.1:" + session.port, relayToken)), token).listen(8081, "0.0.0.0");

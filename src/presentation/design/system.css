@@ -751,11 +751,9 @@ fieldset.plain:disabled{opacity:.6}
 .browser-heading{display:flex;gap:8px;align-items:center}
 .browser-heading{font-weight:550;font-size:14px}
 .browser-heading svg{flex-shrink:0}
-.browser-screen{display:block;width:100%;padding:0;border:0;user-select:none}
-.browser-screen img{display:block;width:100%;height:auto}
-.browser-screen.stale img{opacity:.55}
-.browser-screen.live{cursor:default;touch-action:none;outline:2px solid var(--accent,#2563eb);outline-offset:-2px}
-.browser-keys{position:absolute;width:1px;height:1px;opacity:0;padding:0;border:0;resize:none;overflow:hidden}
+.desktop-viewer{display:block;width:100%;aspect-ratio:16/10;min-height:320px;border:1px solid var(--line,#ddd);border-radius:8px;background:#111}
+.desktop-viewer.control{outline:2px solid var(--accent,#2563eb);outline-offset:-2px}
+.live-browser.large .desktop-viewer{height:calc(100vh - 180px);aspect-ratio:auto}
 .browser-heading span{flex:1;min-width:0}
 .live-browser.large{position:fixed;inset:12px;z-index:60;margin:0;overflow:auto;background:var(--bg,#fff);box-shadow:0 10px 40px rgba(0,0,0,.25)}
 .live-browser .btn{min-height:44px;scroll-margin-bottom:150px}

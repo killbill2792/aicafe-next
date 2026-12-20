@@ -1,20 +1,41 @@
-import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 
-// One process owns the page inside the conversation's VM. All callers (including
-// different Vercel functions) cross this queue before touching the browser.
-export function desktopController(browser, origins, signInUrls = []) {
-  const viewport = { width: 1280, height: 800 };
-  let context, page, lease, privateContext, lastRelease, documentId;
+// Screen Relay viewer passes for the owner. Only this VM holds the relay's session token;
+// a pass can stream (watch) or stream and drive the desktop (control), never screenshot or
+// read the clipboard, and revoking it closes its connection.
+export function relayGrants(base, relayToken, fetcher = fetch) {
+  const auth = { Authorization: "Bearer " + relayToken };
+  return {
+    async mint(scope, ttl) {
+      const requested = Date.now();
+      const response = await fetcher(base + "/grants/" + scope + "?ttl=" + ttl + "&connections=1",
+        { method: "POST", headers: auth, redirect: "error", signal: AbortSignal.timeout(5000) });
+      if (!response.ok) throw Error("grant");
+      const grant = await response.json();
+      if (grant.scope !== scope || !/^[0-9a-f]{64}$/.test(grant.token ?? "") || !/^[1-9][0-9]{0,19}$/.test(grant.id ?? "")) throw Error("grant");
+      return { id: grant.id, token: grant.token, scope, expiresAt: requested + grant.expires_in * 1000 };
+    },
+    async revoke(id) {
+      await fetcher(base + "/grants/" + id, { method: "DELETE", headers: auth, redirect: "error", signal: AbortSignal.timeout(5000) })
+        .catch(() => {});
+    },
+  };
+}
+
+// One process owns the café computer's browser. All callers (including different Vercel
+// functions and conversations) cross this queue before touching it.
+export async function desktopController(context, origins, signInUrls = [], grants) {
+  let page, lease, lastRelease, documentId;
   let stopped = false;
   // Sends the open-web page attempted while the employee was in control. Reported once, then cleared.
   let held = [];
   let tail = Promise.resolve();
-  // Live screen. Each viewer is bound to a lease (owner private control) or to
-  // null (watching the employee). A frame goes only to viewers of the lease the
-  // stream was started under, so the employee's watchers never see private input.
-  const viewers = new Set();
-  let cast, castLease, castPage, lastFrame;
+  // One conversation uses the computer at a time; another waits until it has been idle for five minutes.
+  let holder;
+  // The owner's open viewer passes. Taking control revokes every one, so no earlier viewer
+  // keeps watching while the owner enters private details.
+  let watchers = [], controlGrant;
   // "*" is the open web: a normal browser the owner watches and can take over, like a hosted
   // computer. Any other list keeps the reviewed read-only sites below.
   const open = origins.length === 1 && origins[0] === "*";
@@ -23,32 +44,27 @@ export function desktopController(browser, origins, signInUrls = []) {
     if (url.username || url.password) return false;
     return open ? url.protocol === "https:" || url.protocol === "http:" : url.protocol === "https:" && origins.includes(url.origin);
   }
-  async function newContext(cookies) {
-    // Service workers would bypass the routes below, in every mode.
-    const next = await browser.newContext({ viewport, acceptDownloads: false, serviceWorkers: "block" });
-    if (open) {
-      // The employee can read any page and fill in forms, but anything that sends data
-      // (a form submission, a purchase, a post, a delete) is refused at this boundary until
-      // the owner takes private control. Only the owner's own action can send it.
-      await next.route("**/*", async route => {
-        const request = route.request(), method = request.method();
-        if (privateContext === next || method === "GET" || method === "HEAD" || method === "OPTIONS")
-          return route.continue().catch(() => {});
-        held.push(method + " " + new URL(request.url()).origin);
-        // A held form submission answers 204: the browser stays on the filled form (no error
-        // page, values kept) so the employee sees the notice and the owner can send it later.
-        if (request.isNavigationRequest()) return route.fulfill({ status: 204, body: "" }).catch(() => {});
-        return route.abort("blockedbyclient").catch(() => {});
-      });
-      await next.routeWebSocket("**/*", socket => privateContext === next ? socket.connectToServer() : socket.close());
-      return ready(next, cookies);
-    }
+  if (open) {
+    // The employee can read any page and fill in forms, but anything that sends data
+    // (a form submission, a purchase, a post, a delete) is refused at this boundary until
+    // the owner takes control. Only the owner's own action can send it.
+    await context.route("**/*", async route => {
+      const request = route.request(), method = request.method();
+      if (lease || method === "GET" || method === "HEAD" || method === "OPTIONS") return route.continue().catch(() => {});
+      held.push(method + " " + new URL(request.url()).origin);
+      // A held form submission answers 204: the browser stays on the filled form (no error
+      // page, values kept) so the employee sees the notice and the owner can send it later.
+      if (request.isNavigationRequest()) return route.fulfill({ status: 204, body: "" }).catch(() => {});
+      return route.abort("blockedbyclient").catch(() => {});
+    });
+    await context.routeWebSocket("**/*", socket => lease ? socket.connectToServer() : socket.close());
+  } else {
     // Only reviewed read-only sites belong in origins. Login never grants
     // the employee a write channel. Keep sends in the existing owner cards.
-    await next.route("**/*", async route => {
+    await context.route("**/*", async route => {
       const request = route.request();
       const method = request.method(), url = request.url();
-      const login = privateContext === next && method === "POST" && signInUrls.includes(url);
+      const login = !!lease && method === "POST" && signInUrls.includes(url);
       if (!allowed(url)) return route.abort();
       if (method !== "GET" && method !== "HEAD" && !login) return route.abort();
       // Chromium can follow an entire redirect chain after one Playwright
@@ -57,7 +73,7 @@ export function desktopController(browser, origins, signInUrls = []) {
       let response;
       try {
         response = await route.fetch({ maxRedirects: 0, timeout: 15000 });
-        if (login && privateContext !== next) return route.abort();
+        if (login && !lease) return route.abort();
         const status = response.status();
         if (status >= 300 && status < 400) {
           if (method === "HEAD" || !request.isNavigationRequest() ||
@@ -75,133 +91,119 @@ export function desktopController(browser, origins, signInUrls = []) {
       } catch { return route.abort(); }
       finally { await response?.dispose?.().catch(() => {}); }
     });
-    await next.routeWebSocket("**/*", socket => socket.close());
-    return ready(next, cookies);
+    await context.routeWebSocket("**/*", socket => socket.close());
   }
-  async function ready(next, cookies) {
-    await next.addCookies(cookies);
-    next.on("page", opened => {
-      const select = () => { page = opened; documentId = randomUUID(); void live(); };
-      select();
-      opened.on("framenavigated", frame => {
-        if (opened === page && frame === opened.mainFrame()) documentId = randomUUID();
-      });
-      opened.on("close", () => {
-        if (opened === page) { page = next.pages().at(-1); documentId = randomUUID(); void live(); }
-      });
-    });
-    context = next;
-    await next.newPage();
-  }
+  const select = opened => {
+    page = opened; documentId = randomUUID();
+    opened.on("framenavigated", frame => { if (opened === page && frame === opened.mainFrame()) documentId = randomUUID(); });
+    opened.on("close", () => { if (opened === page) { page = context.pages().at(-1); documentId = randomUUID(); } });
+  };
+  context.on("page", select);
+  for (const existing of context.pages()) select(existing);
+  if (!page) await context.newPage();
   function report(result) {
     if (!held.length) return result;
     const sends = [...new Set(held)];
     held = [];
     return { ...result, held: sends };
   }
-  // Restart the screencast whenever the page or the lease changes. Events from a
-  // replaced stream are ignored, so a frame is never shown under another lease.
-  async function live() {
-    const previous = cast;
-    cast = undefined; castPage = undefined; lastFrame = undefined;
-    await previous?.detach().catch(() => {});
-    const want = [...viewers].some(v => v.lease === (lease ?? null));
-    if (!want || !page || !context || stopped) return;
-    const target = page;
-    let session;
-    try { session = await context.newCDPSession(target); } catch { return; }
-    if (!session) return;
-    if (cast || target !== page) { await session.detach().catch(() => {}); return; }
-    cast = session; castPage = target; castLease = lease ?? null;
-    session.on("Page.screencastFrame", ({ data, sessionId }) => {
-      session.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
-      if (session !== cast) return;
-      const url = URL.parse(castPage.url());
-      lastFrame = { image: data, url: url && (url.protocol === "https:" || url.protocol === "http:") ? url.origin + url.pathname : "" };
-      for (const viewer of viewers) if (viewer.lease === castLease) viewer.send(lastFrame);
-    });
-    await session.send("Page.startScreencast", { format: "jpeg", quality: 70, maxWidth: viewport.width, maxHeight: viewport.height })
-      .catch(() => {});
+  async function endWatchers() {
+    const ending = watchers;
+    watchers = [];
+    await Promise.all(ending.map(grant => grants.revoke(grant.id)));
   }
-  function watch(viewerLease, send, end) {
-    const viewer = { lease: viewerLease, send, end };
-    if (viewerLease && viewerLease !== lease) { end(); return () => {}; }
-    viewers.add(viewer);
-    if (cast && castLease === viewerLease) { if (lastFrame) send(lastFrame); }
-    else void enqueue(live);
-    return () => { viewers.delete(viewer); };
+  async function endControl() {
+    const ending = controlGrant;
+    controlGrant = undefined;
+    if (ending) await grants.revoke(ending.id);
   }
-  function endViewers(which) {
-    for (const viewer of [...viewers]) if (which(viewer)) { viewers.delete(viewer); viewer.end(); }
+  const pass = grant => ({ token: grant.token, scope: grant.scope, expiresAt: grant.expiresAt });
+  async function watcher() {
+    const grant = await grants.mint("watch", 600);
+    watchers.push(grant);
+    // Owner devices reconnect; keep the newest few passes.
+    while (watchers.length > 6) await grants.revoke(watchers.shift().id);
+    return pass(grant);
+  }
+  async function controller() {
+    await endControl();
+    controlGrant = await grants.mint("control", 900);
+    return pass(controlGrant);
   }
   async function navigate(url) {
     if (!allowed(url)) throw Error("denied");
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 15000 });
   }
+  const size = () => page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
   async function frame() {
     const before = documentId;
     const image = await page.screenshot({ type: "jpeg", quality: 80, timeout: 5000 });
     if (before !== documentId) throw Error("changed");
     const url = page.url();
     if (url !== "about:blank" && !allowed(url)) throw Error("denied");
-    return { image: image.toString("base64"), origin: new URL(url).origin, documentId, ...viewport };
+    return { image: image.toString("base64"), origin: new URL(url).origin, documentId, ...await size() };
   }
-  async function perform(actor, action) {
+  async function perform(actor, action, session) {
     if (stopped) throw Error("stopped");
     const owner = actor === "owner";
     if (lease && !owner) throw Error("private");
-    if (!context) await newContext([]);
+    if (!owner) {
+      if (holder && holder.session !== session && Date.now() - holder.at < 300_000) throw Error("busy");
+      holder = { session, at: Date.now() };
+    }
     if (owner && (action.type === "take" || action.type === "reopen")) {
-      if (action.type === "reopen" && (lease || !(open ? allowed(action.url) : origins.includes(action.url)) || page.url() !== "about:blank"))
+      if (action.type === "reopen" && (lease || !(open ? allowed(action.url) : origins.includes(action.url))))
         throw Error("stale");
+      // Every earlier viewer ends before the owner can type anything.
+      await endWatchers();
       lease = randomUUID();
-      privateContext = context;
       lastRelease = undefined;
-      await live();
-      if (action.type === "reopen") await navigate(action.url);
-      return { lease };
+      if (action.type === "reopen" && page.url() === "about:blank") await navigate(action.url);
+      await page.bringToFront().catch(() => {});
+      return { lease, viewer: await controller() };
     }
     if (owner && action.type === "view") {
       if (lease && lease !== action.lease) return { locked: true };
-      return { running: true, private: !!lease };
+      // Reconnecting during control replaces the single-connection control pass.
+      if (lease) return { running: true, private: true, viewer: await controller() };
+      return { running: true, private: false, viewer: await watcher() };
     }
     if (owner && action.type === "release" && !lease && lastRelease === action.lease && lastRelease)
       return { released: true };
     if (owner && (!lease || action.lease !== lease)) throw Error("stale");
     if (action.type === "stop") {
       stopped = true;
-      endViewers(() => true);
-      await browser.close();
+      await endControl();
+      await endWatchers();
+      await context.close();
       return { stopped: true };
     }
     if (owner && action.type === "release") {
-      // Discard the entire private DOM, JS, history, form values and clipboard.
-      // Only cookies move into a fresh context. Never replay a POST or a URL token.
-      const url = new URL(page.url());
-      const cookies = await context.cookies();
-      // Stop the private stream before anything can be shown to watchers again.
-      const ended = lease;
-      cast?.detach().catch(() => {}); cast = undefined; lastFrame = undefined;
-      endViewers(viewer => viewer.lease === ended);
-      privateContext = undefined;
-      await context.close();
-      await newContext(cookies);
-      if (allowed(url.href)) await navigate(url.origin + url.pathname);
+      // The owner's input ends first. Then the private page is discarded: DOM, form values and
+      // history go; only the profile's cookies and storage (the sign-in) carry over to a fresh
+      // page at the same address. Never replay a POST or a URL token.
+      await endControl();
+      const url = URL.parse(page.url());
+      const previous = context.pages();
+      const fresh = await context.newPage();
+      for (const old of previous) await old.close().catch(() => {});
+      page = fresh;
+      if (url && allowed(url.href)) await navigate(url.origin + url.pathname).catch(() => {});
       lastRelease = lease;
       lease = undefined;
-      await live();
       return { released: true };
     }
     if (!owner && action.type === "open") {
       if (action.url) await navigate(action.url);
-      return { status: "running", origins, ...viewport };
+      return { status: "running", origins, ...await size() };
     }
     if (!owner && action.type === "screenshot") return report(await frame());
     if (!page || !allowed(page.url())) throw Error("denied");
     if (owner) throw Error("denied");
+    const { width, height } = await size();
     switch (action.type) {
       case "click":
-        await page.mouse.click(action.x * (viewport.width - 1), action.y * (viewport.height - 1), { button: action.button });
+        await page.mouse.click(action.x * (width - 1), action.y * (height - 1), { button: action.button });
         break;
       case "type": await page.keyboard.insertText(action.text); break;
       case "key":
@@ -213,51 +215,12 @@ export function desktopController(browser, origins, signInUrls = []) {
     }
     return report({ applied: true });
   }
-  // The owner's own mouse and keyboard during private control. Only the current
-  // lease reaches the page; the employee's actions and screenshots stay refused.
-  async function input(viewerLease, events, expires = Infinity) {
-    if (stopped || !lease || viewerLease !== lease || privateContext !== context || !page || Date.now() > expires) throw Error("stale");
-    const point = e => [Math.min(Math.max(e.x, 0), 1) * (viewport.width - 1), Math.min(Math.max(e.y, 0), 1) * (viewport.height - 1)];
-    for (const e of events) {
-      const button = ["left", "middle", "right"].includes(e.button) ? e.button : "left";
-      if (e.t === "move") await page.mouse.move(...point(e));
-      else if (e.t === "down") { await page.mouse.move(...point(e)); await page.mouse.down({ button }); }
-      else if (e.t === "up") { await page.mouse.move(...point(e)); await page.mouse.up({ button }); }
-      else if (e.t === "wheel") await page.mouse.wheel(Number(e.dx) || 0, Number(e.dy) || 0);
-      else if (e.t === "text" && typeof e.text === "string" && e.text.length <= 2000) await page.keyboard.insertText(e.text);
-      else if (e.t === "key" && typeof e.key === "string" && e.key.length <= 40) await page.keyboard.press(e.key);
-      else throw Error("denied");
-    }
-  }
   function enqueue(work) {
     const result = tail.then(work);
     tail = result.catch(() => {});
     return result;
   }
-  const control = (actor, action) => enqueue(() => perform(actor, action));
-  control.watch = watch;
-  control.input = (viewerLease, events, expires) => enqueue(() => input(viewerLease, events, expires));
-  return control;
-}
-
-// A short-lived ticket lets the owner's own browser stream the screen and send
-// input straight to this VM. The server signs it with this VM's capability after
-// authorizing the owner; the VM never accepts input without the current lease.
-export function desktopTicket(token, lease, now = Date.now(), ttl = 120_000) {
-  const payload = Buffer.from(JSON.stringify({ l: lease ?? null, e: now + ttl })).toString("base64url");
-  return payload + "." + createHmac("sha256", token).update("live:" + payload).digest("base64url");
-}
-function readTicket(token, ticket) {
-  const [payload, signature] = String(ticket ?? "").split(".");
-  if (!payload || !signature) return;
-  const expected = Buffer.from(createHmac("sha256", token).update("live:" + payload).digest("base64url"));
-  const given = Buffer.from(signature);
-  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return;
-  try {
-    const { l, e } = JSON.parse(Buffer.from(payload, "base64url").toString());
-    if (typeof e !== "number" || e < Date.now() || (l !== null && typeof l !== "string")) return;
-    return { lease: l, expires: e };
-  } catch { return; }
+  return (actor, action, session) => enqueue(() => perform(actor, action, session));
 }
 
 export function desktopServer(control, token) {
@@ -265,41 +228,6 @@ export function desktopServer(control, token) {
   return createServer(async (req, res) => {
     const auth = Buffer.from(req.headers.authorization ?? "");
     res.setHeader("Cache-Control", "no-store");
-    const path = new URL(req.url ?? "/", "http://vm");
-    if (path.pathname === "/live" || path.pathname === "/input") {
-      // The owner's browser calls these directly. The ticket is the only credential;
-      // no cookie or ambient authority is involved.
-      res.setHeader("Access-Control-Allow-Origin", "*");
-      const ticket = readTicket(token, path.searchParams.get("t"));
-      if (!ticket) { res.writeHead(403).end(); return; }
-      if (path.pathname === "/live" && req.method === "GET") {
-        res.writeHead(200, { "Content-Type": "text/event-stream", "X-Accel-Buffering": "no" });
-        res.write(": live\n\n");
-        let closed = false, stop = () => {};
-        const end = () => { if (!closed) { closed = true; clearInterval(beat); clearTimeout(expiry); stop(); res.end(); } };
-        const beat = setInterval(() => res.write(": beat\n\n"), 15000);
-        const expiry = setTimeout(end, Math.max(0, ticket.expires - Date.now()));
-        stop = control.watch(ticket.lease, frame => { if (!closed) res.write("data: " + JSON.stringify(frame) + "\n\n"); }, end);
-        if (closed) stop();
-        req.on("close", end);
-        return;
-      }
-      if (path.pathname === "/input" && req.method === "POST" && ticket.lease) {
-        try {
-          let body = "";
-          req.setEncoding("utf8");
-          for await (const chunk of req) { body += chunk; if (body.length > 65536) throw Error("denied"); }
-          const events = JSON.parse(body);
-          if (!Array.isArray(events) || events.length > 200) throw Error("denied");
-          // The ticket's expiry also bounds input that arrives or waits in the queue past it.
-          await control.input(ticket.lease, events, ticket.expires);
-          res.writeHead(204).end();
-        } catch { res.writeHead(409).end(); }
-        return;
-      }
-      res.writeHead(405).end();
-      return;
-    }
     if (req.method !== "POST" || req.url !== "/" || auth.length !== expected.length || !timingSafeEqual(auth, expected)) {
       res.writeHead(403).end();
       return;
@@ -308,13 +236,13 @@ export function desktopServer(control, token) {
       let body = "";
       req.setEncoding("utf8");
       for await (const chunk of req) body += chunk;
-      const { actor, action } = JSON.parse(body);
+      const { actor, action, session } = JSON.parse(body);
       if (actor === "health") return res.end("ready");
-      const data = await control(actor, action);
+      const data = await control(actor, action, session);
       res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(data));
     } catch (error) {
       // Playwright diagnostics can contain typed text, redirects or page content.
-      res.writeHead(error.message === "private" ? 423 : 409).end();
+      res.writeHead(error.message === "private" ? 423 : error.message === "busy" ? 429 : 409).end();
     }
   });
 }

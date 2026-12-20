@@ -3433,7 +3433,7 @@ export class Workforce {
           session.metadata.aicafe_archived === "true" || employee.authorized_by !== owner.userId) throw missing();
       const pending = session.required_actions?.find(a => a.type === "function_call" && a.name === desktopHandoffTool.name);
       if (action.type === "reopen" && !callId) throw missing();
-      if ((callId || pending && ["release", "stop", "decline"].includes(action.type)) &&
+      if ((callId || pending && ["release", "stop", "decline", "forget"].includes(action.type)) &&
           (pending?.type !== "function_call" || pending.call_id !== callId))
         throw new AccessError(409, "This browser request has already changed.");
       let result: Record<string, unknown>;
@@ -3452,7 +3452,7 @@ export class Workforce {
           if (start.success) result = { ...result, sites: [start.data.url] };
         }
       }
-      if (pending?.type === "function_call" && (result.released || result.stopped || result.declined)) {
+      if (pending?.type === "function_call" && (result.released || result.stopped || result.declined || result.forgotten)) {
         await this.submitOwnerInput(owner, employee.id, id, async (current, revalidate) => {
           const fresh = await this.agents.session(id);
           this.verifyNativeSession(owner, current, fresh);
