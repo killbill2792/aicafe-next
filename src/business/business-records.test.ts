@@ -2778,13 +2778,16 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await workforce.completeInstagram(principal)).toMatchObject({state:"connected"});
       expect(igExchanges).toBe(1);
       let original="Is this available?",replies=0,posts=0,ticket="";
+      let unknownReplyAuthorOn:string|undefined;
       const imageId=randomUUID();
       await store.addCafeImage(businessId,{id:imageId,employee_id:id,revises:null,description:"Photo",content_type:"image/jpeg",data:Buffer.from("photo")});
       const execute=vi.spyOn(ig,"execute").mockImplementation(async (_session,name,args)=>{
         if(name==="INSTAGRAM_GET_USER_INFO")return {id:"301",username:"fixture"};
         if(name==="INSTAGRAM_GET_IG_MEDIA")return {id:args.ig_media_id,owner:{id:"301"},like_count:9};
-        if(name==="INSTAGRAM_GET_IG_COMMENT_REPLIES")return {data:args.ig_comment_id==="400"?[
-          {id:"410",text:"Yes",username:"fixture",timestamp:"2026-12-01T12:05:00Z"}]:[]};
+        if(name==="INSTAGRAM_GET_IG_COMMENT_REPLIES")return {data:[
+          ...(args.ig_comment_id==="400"?[{id:"410",text:"Yes",username:"fixture",timestamp:"2026-12-01T12:05:00Z"}]:[]),
+          ...(args.ig_comment_id===unknownReplyAuthorOn?[{id:"411",text:"Hello",timestamp:"2026-12-01T12:02:00Z"}]:[]),
+        ]};
         if(name==="INSTAGRAM_POST_IG_USER_MEDIA"){
           const url=new URL(String(args.image_url));
           expect(url.origin).toBe("https://cafe.test");
@@ -2824,7 +2827,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const later=await workforce.publicationPreview(principal,lost);
       for(const call of ["lost","lost","fresh"])await expect(submit(call,later.binding,lost)).rejects.toMatchObject({status:409});
       expect(replies).toBe(2);
-      const post={...reply,content:{type:"image" as const,imageId,caption:"New photo"}};
+      const planId=randomUUID(), actor={id:principal.userId,kind:"owner" as const};
+      const plan={id:planId,revision:1};
+      await workforce.withOwnerRead(principal,c=>store.rememberCafeKnowledge(businessId,actor,planId,{
+        subject:"Café photo",topic:"Publication",lesson:"Share a café photo",source:"Recorded owner choice",
+        effectiveFrom:"2026-01-01",kind:"decision",status:"confirmed",
+        evidence:{basis:[],choice:{proposal:plan,response:"Share a café photo",accepted:true,receipt:"fixture-photo-choice"}},
+      },c));
+      const post={...reply,decision:plan,content:{type:"image" as const,imageId,caption:"New photo"}};
       const photo=await workforce.publicationPreview(principal,post);
       const publish=()=>workforce.decidePublication(principal,id,first.id,publicationApprovalId("turn","post",post),"approve",
         async()=>[{name:"request_instagram",turn_id:"turn",call_id:"post",arguments:post}] as any,photo.binding);
@@ -2832,7 +2842,41 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(posts).toBe(1);
       expect(String(await workforce.publicationImage(ticket))).toBe("photo");
       await expect(workforce.publicationImage(ticket+"x")).rejects.toMatchObject({status:404});
-      expect(await ig.engagement("trs_runtime",photo.account,"501")).toEqual({likes:9,comments:2,answered:1,averageMinutes:5});
+      const publication=await workforce.withOwnerRead(principal,async c=>{
+        const rows=await store.cafeKnowledge(businessId,{relatedTo:planId,asOf:new Date().toISOString()},c);
+        return (Array.isArray(rows)?rows:rows.knowledge).find(r=>r.evidence?.delivery?.channel==="Instagram");
+      });
+      if(!publication)throw new Error("missing photo publication receipt");
+      const metricsOwnerAccess=vi.spyOn(ownerHttp,"authorized").mockResolvedValue({owner:principal,workforce,business:async()=>null});
+      try {
+        const metrics=async(revision:number)=>{
+          const response=await workforceRequest(new Request("https://fixture.test/api/workforce/publication-metrics",{
+            method:"POST",body:JSON.stringify({id:publication.id,revision}),
+          }),["publication-metrics"]);
+          expect(response.status).toBe(200);
+          return response.json();
+        };
+        expect(await metrics(1)).toMatchObject({revision:2,summary:expect.stringContaining("Mean first response 5 min")});
+        unknownReplyAuthorOn="400";
+        const uncertainTime=await metrics(2);
+        expect(uncertainTime).toMatchObject({revision:3,summary:expect.stringContaining("1 with a reply from this account")});
+        expect(uncertainTime.summary).not.toContain("Mean first response");
+        unknownReplyAuthorOn="402";
+        const uncertainCount=await metrics(3);
+        expect(uncertainCount).toMatchObject({revision:4,summary:expect.stringContaining(
+          "Confirmed account replies on 1 of these comments · 1 more may have replies from this account")});
+        expect(uncertainCount.summary).not.toContain("Mean first response");
+        expect(uncertainCount.summary).toContain("Changes in sales cannot be attributed to this post alone.");
+        const load=async(revision:number)=>(await workforce.withOwnerRead(principal,c=>
+          store.knowledgeVersion(businessId,{id:publication.id,revision},c)))?.evidence?.delivery?.metrics;
+        expect(await load(2)).toMatchObject({likes:9,comments:2,answered:1,averageMinutes:5});
+        expect(await load(4)).toEqual({asOf:expect.any(String),likes:9,comments:2,answered:1,unverifiedAnswers:1});
+      } finally {
+        metricsOwnerAccess.mockRestore();
+        await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=any($2::uuid[])",
+          [businessId,[planId,publication.id]]);
+      }
+      expect(posts).toBe(1);
       execute.mockRestore();
       // Granting access binds only the standing session now; this conversation binds on its next owner turn (below).
       expect(sessions.get(first.id).agent.tools.filter((t:any)=>t.server_label==="composio_instagram")).toHaveLength(0);

@@ -211,16 +211,25 @@ export class ComposioInstagram {
     const comments=await this.comments(session,id);
     const durations:number[]=[];
     let answered=0;
+    let unverifiedAnswers=0;
     for(const comment of comments) {
-      const responses=(await this.comments(session,comment.id,true)).filter(r=>r.username===account.username);
-      if(!responses.length)continue;
+      const replies=await this.comments(session,comment.id,true);
+      const responses=replies.filter(r=>r.username===account.username);
+      const unknownAuthor=replies.some(r=>!r.username?.trim());
+      if(!responses.length) {
+        if(unknownAuthor)unverifiedAnswers++;
+        continue;
+      }
       answered++;
+      // An unattributed reply could have been the account's first response.
+      if(unknownAuthor)continue;
       const start=Date.parse(comment.timestamp??"");
       const first=Math.min(...responses.map(r=>Date.parse(r.timestamp??"")));
       if(Number.isFinite(first) && first>=start)durations.push(first-start);
     }
     return {likes:media.like_count,comments:comments.length,answered,
-      averageMinutes:answered && durations.length===answered?Math.round(durations.reduce((a,b)=>a+b,0)/answered/60000):undefined};
+      ...(unverifiedAnswers?{unverifiedAnswers}:{}),
+      averageMinutes:!unverifiedAnswers && answered && durations.length===answered?Math.round(durations.reduce((a,b)=>a+b,0)/answered/60000):undefined};
   }
 
   async comments(sessionId:string,mediaId:string,replies=false) {

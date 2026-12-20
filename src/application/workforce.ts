@@ -1978,7 +1978,9 @@ export class Workforce {
       const result=await provider.engagement(runtime,account,receipt.native_id);
       const metrics={...result,asOf:new Date().toISOString()};
       const summary=[result.likes===undefined?undefined:result.likes+" likes",
-        result.comments+" visible comments",result.answered+" with a reply from this account",
+        result.comments+" visible comments",
+        result.unverifiedAnswers ? "Confirmed account replies on "+result.answered+" of these comments" : result.answered+" with a reply from this account",
+        result.unverifiedAnswers ? result.unverifiedAnswers+" more may have replies from this account" : undefined,
         result.averageMinutes===undefined?undefined:"Mean first response "+result.averageMinutes+" min",
         "Changes in sales cannot be attributed to this post alone."].filter(Boolean).join(" · ");
       const value:CafeKnowledgeInput={subject:row.subject,topic:row.topic,source:row.source,lesson:"Instagram sent · "+summary,

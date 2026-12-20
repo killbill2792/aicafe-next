@@ -91,7 +91,7 @@ export type KnowledgeEvidence = {
   invocation?: string;
   report?: {assignment?:string;kind:string;source:string;date:string;values:Record<string,string|number>};
   mail?:{asOf:string;replies:number};
-  delivery?: {post?:string;metrics?:{asOf:string;likes?:number;comments:number;answered:number;averageMinutes?:number};purpose?:"order"|"event"|"outreach";terms?:{packs:number;total:number;currency:string};channel?:"Instagram"; decision: KnowledgeVersion; state: "sent" | "discarded" | "unknown"; request: string};
+  delivery?: {post?:string;metrics?:{asOf:string;likes?:number;comments:number;answered:number;unverifiedAnswers?:number;averageMinutes?:number};purpose?:"order"|"event"|"outreach";terms?:{packs:number;total:number;currency:string};channel?:"Instagram"; decision: KnowledgeVersion; state: "sent" | "discarded" | "unknown"; request: string};
   choice?: { proposal: KnowledgeVersion; response: string; accepted: boolean; receipt: string };
   outcome?: { decision: KnowledgeVersion; adoption: "observed" | "unknown" | "unimplemented";
     comparison: string; result: "met" | "missed" | "inconclusive" | "unimplemented" | "unknown";

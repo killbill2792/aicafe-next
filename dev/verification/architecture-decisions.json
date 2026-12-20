@@ -24763,9 +24763,9 @@
           "result": "The scheduled invocation snapshot identifies its automation and receiving session. Completed delivery alone cannot establish execution, adoption or a measured business outcome. Reuse the existing idle webhook and request receipt."
         },
         {
-          "name": "Composio Instagram, MCP client 2.5.0, checked 2026-12-19",
+          "name": "Composio Instagram, MCP client 2.5.0, checked 2026-12-20",
           "reference": "https://docs.composio.dev/toolkits/instagram.md",
-          "result": "Reuse Composio account verification, media creation and publishing, comments and replies through the installed MCP client. Restrict delegated session tools to provider reads. An application approval binds the public effect, timing and displayed account. No additional OAuth grant or custom browser writer."
+          "result": "Reuse Composio account verification, media creation and publishing, comments and replies through the installed MCP client. Restrict delegated session tools to provider reads. An application approval binds the public effect, timing and displayed account. The native comment reply read exposes username and timestamp. A simulated response can omit the username, so Work reports confirmed replies and preserves uncertainty in counts and timing. The disposable owner HTTP replay stores each metrics revision against the same approved publication receipt."
         },
         {
           "name": "Gmail v1 Sent lookup, checked 2026-12-19",
@@ -24964,7 +24964,7 @@
         {
           "id": "architecture-proposal:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "dfb780ff3dc2f265c0c8e7be0bf799fd464d01721a62f02d52d99781cf57972a"
+          "after": "3c39852eb50440947a98ae80d9a93442de93bf6ccec2b26ad39b73ad8d604aa9"
         },
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
@@ -25014,7 +25014,7 @@
         {
           "id": "artifact:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "dfb780ff3dc2f265c0c8e7be0bf799fd464d01721a62f02d52d99781cf57972a"
+          "after": "3c39852eb50440947a98ae80d9a93442de93bf6ccec2b26ad39b73ad8d604aa9"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
@@ -25099,7 +25099,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "4b02e6ab5ba71559d4b43a8c044af0c2285f6f71b69ca5870af61499ab125d0e",
-          "after": "806caa54c3851fcb4af4816d91e9bdb7e975dba54989a25f0f1239e7acfa185c"
+          "after": "710d2c795d3c656520a2f7d428e592c7ac03251ce27926985eb1f05231597dfc"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -25109,12 +25109,12 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "d79a4e667eeb1f15d652fb09850c6fa4824f2cb03475b1d1af2850d5dc61b088",
-          "after": "38f3a8e151dbd4ed305463bd404c899bd96dedb67e1a1ebae6d41ae87674dc72"
+          "after": "32fcf1cbafb9fd0fa48a2390e26c9ceac255c618cdc29496347b05b1fe5beb9f"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "c1ed04f13b96bb44d06f0cfb6bb39c5a1c2821ecbed42c4a6a660d0b74d28ea6",
-          "after": "4b381a366adcbab8237c2f4ae4b07727fe94753b721ba3d5aa03e0f13517a3fc"
+          "after": "9e60d543f56b8980c2306ed7ed3584280c6c82483e520e798ffa4920e237bbc9"
         },
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
@@ -25134,7 +25134,7 @@
         {
           "id": "artifact:src/integration/composio-instagram.ts",
           "before": "41327551cb1e260fc0ceff04a96f3382d5528a8081b5c012b9544facd0ec7a1c",
-          "after": "806b9b910930f41e175c8b103f16af74f78ccbfe2fad64f968448e198d67a9b0"
+          "after": "9b505837c752c2e740cdad22b3e252ef54032eae45d021677ec462811987c989"
         },
         {
           "id": "artifact:src/integration/google-workspace.test.ts",
@@ -25354,7 +25354,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "a46a153b229aa7b5303f36af736b26f6678a179b9a5555f8ed306e75058c00dd",
-          "after": "4f81692ed79316df4bb0edddbe8eff8e7b5b2be4af91ce37d84db9e49812757c"
+          "after": "ed1490bcf792f65a64cbd76efd53c6d0096c606e64a25a5a5ddd515f7f4e20eb"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
@@ -25364,7 +25364,7 @@
         {
           "id": "public-interface:src/integration/composio-instagram.ts",
           "before": "40b4c5eb4859e4e3129fb9700880e47c8f760d67fb7f3278476188604b29c2a8",
-          "after": "9e153059dc2d66b7d1207fe9acb602a30537da853134beac82c0acb42656dc82"
+          "after": "39af7f0be8a285be5992402e9cd718b1979c3a8e03ac073e1d16eed48b3a61f2"
         },
         {
           "id": "public-interface:src/integration/google-workspace.ts",

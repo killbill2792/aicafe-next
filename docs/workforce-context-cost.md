@@ -348,9 +348,15 @@ a citation in the final prose, identifies the reused revision.
 
 The publication, delivery, invoice, customer and staff tests use isolated
 accounts or simulated providers. The engagement check covers authorized
-Instagram media and comments. It does not establish Google Business Profile
-review access. The test did not publish, send mail, contact staff, place an
-order, or measure any real change in customer behavior. A provider-specific
+Instagram media and comments. The existing Composio reply read can omit
+the author. The disposable owner HTTP replay read a confirmed simulated
+publication receipt and recorded three engagement revisions. One retained
+the original five-minute average. The next omitted the average when an
+earlier reply had no author. The last retained one confirmed account reply
+across two visible comments and marked the other comment's account response
+as unverified. The approved photo published once at the simulated provider
+despite retry. Google Business Profile review access and changes in customer
+behavior remain unverified. A provider-specific
 lost response with no matching receipt remains unresolved. Unattended
 weekly content preparation and owner-offline recurring brief delivery still
 need live acceptance evidence.
