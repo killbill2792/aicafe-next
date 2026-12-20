@@ -4,6 +4,7 @@ import {
   applyConversationEvent, conversationEndpoint, matchingNativeInput, quotedInput, readConversationEvents, readServerEvents, submitConversationInput,
 } from "./managed-conversation-adapter";
 import { MeetingAudio, meetingTransport, speechPhrases } from "./meeting-audio";
+import { MeetingTurn, turnWindow } from "./meeting-turn";
 import type { AuthorizedFetch, WorkspaceData } from "./workspace-data";
 
 type Participant = Pick<EmployeeSummary, "id" | "name" | "role">;
@@ -162,12 +163,18 @@ export class MeetingCall {
   private ownerAt?: number;
   private participants: Participant[] = [];
   private continuation?: number;
-  private playingCaption?: { token: object; caption: Caption };
+  private playingCaption?: { token: object; caption: Caption; aligned?: boolean };
   private post;
   private audio;
   private mic?: MediaStream;
   private socket?: WebSocket;
   private detector?: import("@ricky0123/vad-web").MicVAD;
+  private smartTurn?: MeetingTurn;
+  private turnFrames: Float32Array[] = [];
+  private turnSilence = 0;
+  private turnPrediction?: Promise<boolean | undefined>;
+  private turnVersion = 0;
+  private turnPause?: number;
   private speaking = false;
   private commits = 0;
   private mutedCommits = 0;
@@ -193,10 +200,17 @@ export class MeetingCall {
   private expires = 0;
   private expiryReason = "Meeting time expired.";
 
-  private caption(name: string, text: string, token?: object, device?: boolean) {
-    const caption = { name, ...(device && { device }), self: !token, text, at: !token ? this.ownerAt ?? Date.now() : Date.now() };
-    if (token) this.playingCaption = { token, caption };
-    this.captions = [...this.captions, caption];
+  private caption(name: string, text: string, token?: object, device?: boolean, aligned?: boolean) {
+    const previous = this.playingCaption;
+    if (token && previous?.token === token) {
+      const caption = { ...previous.caption, text };
+      this.playingCaption = { ...previous, caption };
+      this.captions = this.captions.map(item => item === previous.caption ? caption : item);
+    } else if (text) {
+      const caption = { name, ...(device && { device }), self: !token, text, at: !token ? this.ownerAt ?? Date.now() : Date.now() };
+      if (token) this.playingCaption = { token, caption, aligned };
+      this.captions = [...this.captions, caption];
+    }
     this.update({ captions: this.captions });
   }
 
@@ -260,6 +274,7 @@ export class MeetingCall {
       const stream = this.mic;
       const { MicVAD } = await import("@ricky0123/vad-web");
       signal.throwIfAborted();
+      try { this.smartTurn = new MeetingTurn(); } catch { /* Silero remains available. */ }
       const assets = new URL("/meeting-vad/", location.origin).href;
       // Silero resamples its own branch to 16 kHz. Only the original
       // continuous 24 kHz branch goes to .wave, including speech onset.
@@ -268,22 +283,33 @@ export class MeetingCall {
         getStream: async () => stream, pauseStream: async () => {}, resumeStream: async () => stream,
         baseAssetPath: assets, onnxWASMBasePath: assets,
         ortConfig: ort => { ort.env.wasm.numThreads = 1; },
-        minSpeechMs: 96, redemptionMs: 448,
+        minSpeechMs: 96, redemptionMs: 448, preSpeechPadMs: 160,
         negativeSpeechThreshold: 0.25,
         onSpeechStart: () => {
-          if (!this.muted && this.live()) this.onset ??= Promise.withResolvers<void>();
+          if (!this.muted && this.live()) {
+            this.cancelTurnPause();
+            this.onset ??= Promise.withResolvers<void>();
+          }
         },
-        onVADMisfire: () => this.resolveOnset(),
+        onVADMisfire: () => {
+          this.resolveOnset();
+          if (this.speaking) this.commit(true);
+        },
         onSpeechRealStart: () => {
           if (this.muted || this.socket?.readyState !== WebSocket.OPEN || !this.live()) return;
           window.clearTimeout(this.continuation);
+          if (this.speaking) {
+            this.resolveOnset();
+            return;
+          }
           this.speaking = true;
           this.interrupt();
           if (!this.ownerAt) this.timing = turnTiming();
           this.ownerAt ??= Date.now();
           this.update({ talking: "owner", ownerAt: this.ownerAt, partial: true, speaker: undefined, error: undefined });
         },
-        onSpeechEnd: () => this.commit(true),
+        onFrameProcessed: (probability, frame) => this.analyzeSpeechFrame(probability.isSpeech, frame),
+        onSpeechEnd: audio => { void this.endOfSpeech(audio); },
       });
       if (signal.aborted) return void this.detector.destroy();
       await this.detector.pause();
@@ -395,10 +421,50 @@ export class MeetingCall {
     };
   }
 
+  private analyzeSpeechFrame(probability: number, frame: Float32Array) {
+    if (!this.smartTurn || this.muted || !this.live()) return;
+    this.turnFrames.push(frame);
+    const limit = this.speaking ? 250 : 5;
+    if (this.turnFrames.length > limit) this.turnFrames.splice(0, this.turnFrames.length - limit);
+    if (!this.speaking) return;
+    if (probability >= 0.25) {
+      this.turnSilence = 0;
+      this.turnPrediction = undefined;
+      return;
+    }
+    this.turnSilence += frame.length;
+    // Start at 160 ms of acoustic silence, during Silero's existing
+    // 448 ms pause. Resumed speech invalidates the result before commit.
+    if (this.turnSilence >= 2560 && !this.turnPrediction)
+      this.turnPrediction = this.smartTurn.predict(turnWindow(this.turnFrames));
+  }
+
+  private cancelTurnPause() {
+    this.turnVersion++;
+    this.turnPrediction = undefined;
+    this.turnSilence = 0;
+    window.clearTimeout(this.turnPause);
+  }
+
+  private async endOfSpeech(audio: Float32Array) {
+    if (!this.speaking || this.muted || !this.live()) return;
+    const version = this.turnVersion;
+    const prediction = this.turnPrediction ?? this.smartTurn?.predict(this.turnFrames.length ? turnWindow(this.turnFrames) : audio);
+    const complete = prediction && await prediction;
+    if (version !== this.turnVersion) return;
+    if (complete !== false) return this.commit(true);
+    this.timing.mark("speech.paused");
+    // Allow a natural mid-thought pause and still submit if the owner goes
+    // quiet. Resumed speech, Finish, mute and End invalidate this deadline.
+    this.turnPause = window.setTimeout(() => this.commit(true), 650);
+  }
+
   commit(automatic = false) {
     // Manual Finish and the VAD boundary can race. Claim the buffer
     // synchronously, even when the recognizer has sent zero deltas.
     if (!this.speaking || this.muted || this.socket?.readyState !== WebSocket.OPEN || !this.live()) return;
+    this.cancelTurnPause();
+    this.turnFrames = [];
     this.automatic = automatic;
     this.timing.mark("speech.end");
     this.speaking = false;
@@ -413,6 +479,8 @@ export class MeetingCall {
   }
 
   private discardSpeech() {
+    this.cancelTurnPause();
+    this.turnFrames = [];
     this.resolveOnset();
     window.clearTimeout(this.continuation);
     this.cancelPreparation();
@@ -593,14 +661,14 @@ export class MeetingCall {
     progress: boolean, heard: (text: string) => void, thread?: string) {
     const speaker = person.id;
     if (!this.playingCaption) this.update({ speaker, status: "Preparing audio…", thread });
-    const unread = await this.audio.speak(speaker, text, signal, (phrase, token, device) => {
+    const unread = await this.audio.speak(speaker, text, signal, (phrase, token, device, aligned) => {
       if (!this.live() || signal.aborted) return;
-      if (!phrase) return this.update({ talking: undefined, status: "Preparing audio…" });
+      if (phrase === undefined) return this.update({ talking: undefined, status: "Preparing audio…" });
       timing.once("playback");
       timing.once(progress ? "progress.playback" : "answer.playback");
       this.previous = speaker;
       this.previousReply = undefined;
-      this.caption(person.name, phrase, token, device);
+      this.caption(person.name, phrase, token, device, aligned);
       this.update({ status: "Speaking", talking: speaker, speaker });
     }, (phrase, token) => {
       if (!this.live() || signal.aborted) return;
@@ -1006,7 +1074,7 @@ export class MeetingCall {
     const current = this.playingCaption;
     if (current) {
       this.playingCaption = undefined;
-      this.captions = this.captions.map(c => c === current.caption ? { ...c, text: "", interrupted: true } : c);
+      this.captions = this.captions.map(c => c === current.caption ? { ...c, text: current.aligned ? c.text : "", interrupted: true } : c);
       this.update({ captions: this.captions });
     }
   }
@@ -1045,6 +1113,8 @@ export class MeetingCall {
     this.release();
     this.interrupt();
     this.socket?.close(1000);
+    this.cancelTurnPause();
+    this.smartTurn?.close();
     void this.detector?.destroy();
     this.mic?.getTracks().forEach(track => track.stop());
     this.audio.close();

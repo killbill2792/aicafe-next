@@ -686,3 +686,68 @@ it.each(["end", "abort", "blocked", "remote"])("uses only an on-device voice dur
     }
   } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
 });
+
+it("reveals only played Chatterbox words and stops timed captions on interruption", async () => {
+  const { MeetingAudio } = await import("./meeting-audio");
+  vi.useFakeTimers();
+  vi.stubGlobal("window", { setTimeout, clearTimeout });
+  const source = Object.assign(new EventTarget(), { connect() {}, start() {}, stop: vi.fn() });
+  const context = {
+    currentTime: 0,
+    decodeAudioData: async () => ({ duration: 0.8 }),
+    createBufferSource: () => source,
+  };
+  const audio = new MeetingAudio(context as unknown as AudioContext, async () =>
+    new Response(new Uint8Array(50), { headers: { "Content-Type": "audio/wav", "X-AICafe-Word-Ends": "[250,600]" } }));
+  const cue = vi.fn(), heard = vi.fn();
+  const controller = new AbortController();
+  try {
+    await audio.speak("a", "Hello, team.", controller.signal, cue, heard);
+    expect(cue).toHaveBeenLastCalledWith("", expect.any(Object), undefined, true);
+    context.currentTime = 0.26;
+    await vi.advanceTimersByTimeAsync(260);
+    expect(cue).toHaveBeenLastCalledWith("Hello,", expect.any(Object), undefined, true);
+    controller.abort();
+    audio.stop();
+    context.currentTime = 1;
+    source.dispatchEvent(new Event("ended"));
+    await vi.runAllTimersAsync();
+    expect(source.stop).toHaveBeenCalled();
+    expect(cue).toHaveBeenCalledTimes(2);
+    expect(heard).not.toHaveBeenCalled();
+  } finally {
+    audio.stop();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});
+
+it("waits through an unfinished phrase and invalidates a late turn decision when speech resumes", async () => {
+  vi.useFakeTimers();
+  try {
+    const { state: call } = fixture();
+    vi.stubGlobal("WebSocket", { OPEN: 1 });
+    const answer = Promise.withResolvers<boolean>();
+    const send = vi.fn();
+    const state = Object.assign(call, {
+      socket: { readyState: 1, send }, speaking: true,
+      smartTurn: { predict: vi.fn().mockResolvedValueOnce(false).mockReturnValueOnce(answer.promise) },
+    }) as unknown as { endOfSpeech: (audio: Float32Array) => Promise<void>; cancelTurnPause: () => void; commit: () => void };
+    await state.endOfSpeech(Float32Array.of(0.2));
+    expect(send).not.toHaveBeenCalled();
+    state.cancelTurnPause();
+    await vi.advanceTimersByTimeAsync(700);
+    expect(send).not.toHaveBeenCalled();
+
+    const thinking = state.endOfSpeech(Float32Array.of(0.4));
+    state.cancelTurnPause();
+    answer.resolve(true);
+    await thinking;
+    expect(send).not.toHaveBeenCalled();
+    state.commit();
+    expect(send).toHaveBeenCalledOnce();
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});

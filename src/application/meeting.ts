@@ -1,5 +1,6 @@
 import { openMeetingSocket, realtimeMeeting } from "../ai/realtime-meeting";
 import { withMeetingTools } from "../integration/business-mcp";
+import { chatterboxSpeech, meetingVoice } from "../integration/meeting-voice";
 import { promptUserTool } from "./generative-ui";
 import { ownerQuestions, readQuote } from "./conversation-contract";
 import type { MeetingEvent } from "./workspace-contract";
@@ -8,18 +9,8 @@ import { z } from "zod";
 import { authorized, failure, json, noCache } from "./http";
 import { AccessError, employeeDisplay, generalManagerId, ready, type EvidenceDelivery } from "./workforce";
 
-// The deployment operator selects the authorized Magpie service. A Vercel
-// target label cannot establish the service subscription or permitted use.
-function speechEndpoint() {
-  try {
-    const endpoint = new URL(process.env.NVIDIA_TTS_ENDPOINT ?? "");
-    if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password) return;
-    return endpoint.href;
-  } catch { return; }
-}
-
 export function meetingAvailable() {
-  return !!(speechEndpoint() && process.env.DOTWAVE_API_KEY && process.env.NVIDIA_API_KEY && process.env.OPENAI_API_KEY);
+  return !!(meetingVoice() && process.env.DOTWAVE_API_KEY && process.env.OPENAI_API_KEY);
 }
 
 export const spokenQuestion = {
@@ -70,16 +61,31 @@ async function listen(signal: AbortSignal, language?: string, explicit = true) {
   return value;
 }
 
-async function speech(text: string, voice: string, signal: AbortSignal, deliver: EvidenceDelivery,
+async function speech(text: string, index: number, signal: AbortSignal, deliver: EvidenceDelivery,
   mark: (phase: string, values?: Record<string, number>) => void) {
+  const voice = meetingVoice();
+  if (!voice) throw new AccessError(503, "Voice playback is unavailable.");
+  if (voice.provider === "deepinfra") {
+    const deadline = AbortSignal.timeout(4000);
+    const result = await chatterboxSpeech(voice, index, text, AbortSignal.any([signal, deadline]), mark)
+      .catch(() => undefined);
+    signal.throwIfAborted();
+    return deliver(() => {
+      if (!result) {
+        mark(deadline.aborted ? "voice.timeout" : "voice.unavailable");
+        return json({ code: "voice_unavailable" }, 503);
+      }
+      mark("voice.first");
+      return new Response(result.audio, { headers: { ...noCache, "Content-Type": "audio/wav",
+        ...(result.ends && { "X-AICafe-Word-Ends": JSON.stringify(result.ends) }) } });
+    });
+  }
   const form = new FormData();
   form.set("text", text);
   form.set("language", "en-US");
-  form.set("voice", "Magpie-Multilingual.EN-US." + voice);
+  form.set("voice", "Magpie-Multilingual.EN-US." + voices[index % voices.length]);
   form.set("encoding", "LINEAR_PCM");
   form.set("sample_rate_hz", "22050");
-  const endpoint = speechEndpoint();
-  if (!endpoint) throw new AccessError(503, "Voice playback is unavailable.");
   // A stalled gateway held every reply for 62s. Bound only startup, never
   // the duration of a healthy stream or the employee's underlying work.
   const startup = new AbortController();
@@ -87,9 +93,9 @@ async function speech(text: string, voice: string, signal: AbortSignal, deliver:
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   let first: Uint8Array | undefined;
   try {
-    const upstream = await fetch(endpoint, {
+    const upstream = await fetch(voice.endpoint, {
       method: "POST", signal: AbortSignal.any([signal, startup.signal]), body: form,
-      headers: { Authorization: "Bearer " + process.env.NVIDIA_API_KEY },
+      headers: { Authorization: "Bearer " + voice.key },
     });
     mark("voice.headers", { status: upstream.status });
     if (upstream.ok && upstream.body) {
@@ -311,7 +317,7 @@ export async function meetingRequest(request: Request) {
     if (index < 0) throw new AccessError(403, "That employee is unavailable.");
     return await workforce.withEmployeeEvidence(owner, data.employee, async (employee, _, deliver) => {
       if (!ready(employee)) throw new AccessError(409, "That employee is unavailable.");
-      return speech(data.text, voices[index % voices.length], signal, async send => {
+      return speech(data.text, index, signal, async send => {
         await check();
         return deliver(send);
       }, mark);

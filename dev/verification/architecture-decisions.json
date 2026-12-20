@@ -24705,9 +24705,9 @@
     },
     {
       "id": "meeting-opening-voice-dec19",
-      "title": "Open the owner meeting with Luna and preserve delivery when speech stalls",
+      "title": "Open the owner meeting, preserve replies and support hosted Chatterbox and local Smart Turn",
       "owner": "application",
-      "necessity": "No event opened the meeting. Four production Magpie timeouts and an isolated 504 held replies for over a minute, leaving the owner without captions or audio.",
+      "necessity": "No event opened the meeting. Four production Magpie timeouts and an isolated 504 held replies for over a minute, leaving the owner without captions or audio. The owner requested lower-cost hosted voices and a model that distinguishes unfinished thoughts from completed turns. Silero VAD alone only supplies acoustic boundaries.",
       "capabilities": [
         "conversation-presentation",
         "identity-and-session-mapping",
@@ -24729,11 +24729,21 @@
           "name": "OpenAI Realtime and Decisions via openai 7.77.0",
           "reference": "https://developers.openai.com/api/docs/guides/realtime-conversations/",
           "result": "Use native system input for a quiet opening and the existing read-only tool boundary. The browser owns join, interruption and reconnect. No synthetic user item or separate employee execution path."
+        },
+        {
+          "name": "DeepInfra Chatterbox Turbo and Multilingual",
+          "reference": "https://deepinfra.com/ResembleAI/chatterbox-turbo/api",
+          "result": "Current native schema accepts audio format and reusable voice IDs and can return word marks. The adapter bounds and reauthorizes complete WAV delivery. Public endpoint calls without authentication returned 401. Local A/B results distinguish CPU generation from provider latency. Vercel remains unmeasured."
+        },
+        {
+          "name": "Pipecat Smart Turn v3.2 CPU",
+          "reference": "https://huggingface.co/pipecat-ai/smart-turn-v3/tree/f766f81d3cfdf7737ac64aad813d91bbfd56bf93",
+          "result": "Pinned BSD checkpoint correctly classified two labeled synthetic English samples in Chromium. Silero supplies frames and interruptions. The Whisper frontend reuses the pure feature extractor in Transformers.js 2.17.2 so the existing ONNX browser runtime handles the checkpoint without an extra WASM CDN request."
         }
       ],
-      "ownership": "Application resolves the existing general manager identity, rechecks the meeting lease and employee grants, and owns the speech connection. Realtime owns the brief using existing MCP reads. Presentation owns the device audio clock and temporary transcript. No additional memory or work authority.",
-      "replacementImpact": "Retire the indefinite wait for Magpie startup and the crossed speaker icon. Keep the meeting route, day balance, on-device VAD, typed chats, knowledge and normal employee tool discovery. No provider migration or new hosted service.",
-      "authorization": "Owner requested investigation of inaudible production meetings and a Luna-led opening with a readiness question and leadership when the owner is quiet. Synthetic Magpie test authorized. No production rollout in this change.",
+      "ownership": "Application resolves the active manager and authorizes the lease and employee. Integration adapts the selected speech service. Presentation owns the local turn model, audio clock, timed captions and playback interruption. The existing Realtime, MCP and managed conversation paths own employee work, memory and effects.",
+      "replacementImpact": "Replace silence-only automatic turn completion with locally classified pauses and a bounded Silero fallback. Select one audio service per deployment behind the existing meeting route. Magpie can still use the existing PCM player. No parallel employee execution, database migration or speech service hosting.",
+      "authorization": "Owner requested investigation of inaudible production meetings and a Luna-led opening with a readiness question and leadership when the owner is quiet. Synthetic Magpie test authorized. No production rollout in this change. The dated follow-up authorizes implementing both hosted Chatterbox options, a Vercel synthetic comparison with the configured key and Pipecat Smart Turn. No production rollout.",
       "evidence": [
         {
           "path": "docs/native-team-meeting-plan.md",
@@ -24754,23 +24764,31 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "A generated microphone, real browser audio clock and simulated providers cover greeting, silent lead, text, playback stop and expiry."
+        },
+        {
+          "path": "src/presentation/meeting-turn-worker.ts",
+          "observation": "The pinned model uses trailing 16 kHz local audio with Whisper normalization and feature extraction. The PCM sent to .wave does not change."
+        },
+        {
+          "path": "src/integration/meeting-voice.ts",
+          "observation": "The server maps hire-order voice IDs to one configured model and returns audio plus matching timing only. Production selection needs explicit configuration."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:ARCHITECTURE.md",
           "before": "22f765a471637216e6487e69b8794bd37ac8da8fc23b58845e0dcf52e9088740",
-          "after": "fadd97f83494e89bfc2b5bffcc458be80b157128402056f061d9b0ea68f3cd00"
+          "after": "3070303fe705d5500a3680f7b02e8ad778b2831b63dea75a0b4f476566d67b04"
         },
         {
           "id": "architecture-proposal:docs/native-team-meeting-plan.md",
           "before": "dac3cd153c10e29a0819eca9eb8479e65147758ab4d79e77600b455fb30002d5",
-          "after": "8c9b2f755ef038e340d608ded22c2caef6cfd4b563c259d56109de929f2d5ff9"
+          "after": "d9bebffaf0b83aefe156df12e58d17df73ae7f43f07a9574cc905ac06449f79c"
         },
         {
           "id": "artifact:ARCHITECTURE.md",
           "before": "22f765a471637216e6487e69b8794bd37ac8da8fc23b58845e0dcf52e9088740",
-          "after": "fadd97f83494e89bfc2b5bffcc458be80b157128402056f061d9b0ea68f3cd00"
+          "after": "3070303fe705d5500a3680f7b02e8ad778b2831b63dea75a0b4f476566d67b04"
         },
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
@@ -24780,22 +24798,42 @@
         {
           "id": "artifact:dev/verification/feature-map.json",
           "before": "1da1733c912ab7968040298bf74fe648075b7ea52168e4b61f55c6df61fa7bb7",
-          "after": "22bc8e27354d80e66c6aa3119ad2480316d959ea805e86f9276b3ae053f48a2d"
+          "after": "8b34f259b266ce534e98fc6835e7c8c90734fe0302ac537975d469f90c996488"
         },
         {
           "id": "artifact:dev/verification/outcome.json",
-          "before": "e886eb4a1d2e14601c72f023f3dc1c1d62be400d72f9f7d554d71987756466ff",
-          "after": "256abd38900c162ddb799ab8f79465f498fa82c8cb06f9ba01f3f14d234b9e29"
+          "before": "1f88bbe83c838a34bbd8a834489839e2711cc2378592c223f42826a0caede35d",
+          "after": "59160ced59fb527d56843af1a94fce827bd132a6a1596e5ea3b6d96fe5ee097c"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
-          "before": "75cb513095e1b55b75418e6d56092e0c10b2c52c7c99286a9c3e19cc6255a71f",
-          "after": "4b87de9570637877d3927812459a07608d601431c80e091cc90676be84fd4a22"
+          "before": "e535e1e38c545a19bd6c107a533cc5a69b21e3723a29d03177e23f30785a5e39",
+          "after": "b8f4a08f13832a65723679aa7b7ccb1fb6af6349fac18226d847e3052eedbd97"
         },
         {
           "id": "artifact:docs/native-team-meeting-plan.md",
           "before": "dac3cd153c10e29a0819eca9eb8479e65147758ab4d79e77600b455fb30002d5",
-          "after": "8c9b2f755ef038e340d608ded22c2caef6cfd4b563c259d56109de929f2d5ff9"
+          "after": "d9bebffaf0b83aefe156df12e58d17df73ae7f43f07a9574cc905ac06449f79c"
+        },
+        {
+          "id": "artifact:package-lock.json",
+          "before": "9b9efcb3581216cade09d4da46e196d595e6a2740012bbf9512725a6bbaa5f63",
+          "after": "7ead0818320064ed826d883042aed3ba262d0f66ff47469764ae1f62b8a2d722"
+        },
+        {
+          "id": "artifact:package.json",
+          "before": "2e59f070ac33fa3eb44b4c79d6911ad6ff50e85254ea86670a0e95185ad49a05",
+          "after": "d2de6055b1b40182b7d637b135db4a91e66f0f32770a8c3b06595966db20ce2e"
+        },
+        {
+          "id": "artifact:public/meeting-turn/LICENSE",
+          "before": null,
+          "after": "285f55b35c7b8d4e66e2471a62020f3524772a567d2139fc9b0792059d81ed04"
+        },
+        {
+          "id": "artifact:public/meeting-turn/smart-turn-v3.2-cpu.onnx",
+          "before": null,
+          "after": "eba6fbe7d64c19215502ca380c54f7c3797c0a8568ed99b7782372b9912f3131"
         },
         {
           "id": "artifact:src/ai/realtime-meeting.test.ts",
@@ -24805,32 +24843,47 @@
         {
           "id": "artifact:src/ai/realtime-meeting.ts",
           "before": "5c939a3a41d7ea4ea11725ab95e679d9118f98dc33efad4c9b9c61978ff264d4",
-          "after": "66c5d87dfdb910849916bab233ace07347e9101ddbb98525f117b84a78924431"
+          "after": "dfac9a1b4bc0bbd859ce919339afbd7d6d9e61c13e2e27cce37e9480ee55f30c"
         },
         {
           "id": "artifact:src/application/meeting.test.ts",
           "before": "e89b642a335e8c61f5478442f3af88a84795d1bb7dac081cc80792861f4f4abe",
-          "after": "104c053682b35891f8a69f8a7abe42e80cddc5c2d06825b633b3742bd263cf6b"
+          "after": "068a67e20ce378f5997582831e24ff42f2695ca2e6bd24aeccfc84756f949ca0"
         },
         {
           "id": "artifact:src/application/meeting.ts",
           "before": "28093e42bf9382445c7011ee9e50847e9dd6b6c99df3e9f9658ffe29a7a285ba",
-          "after": "0f589544643f8f8a13ac34a9beaeb373e08287938e1d967df7c04a31803886f4"
+          "after": "785c86c1ba5f7a00316be9291c529e7a1cc955e5af47a8c188b2a48f2f921816"
+        },
+        {
+          "id": "artifact:src/integration/meeting-voice.ts",
+          "before": null,
+          "after": "132617b4a535c51b2ecf07c2ab26985900175713651821cf090a9975e5f347f7"
         },
         {
           "id": "artifact:src/presentation/meeting-audio.ts",
           "before": "82bbc8c4e451d50741af9ec8e70e23fbf67e22f04b3b898da7ad2a2ad87d7c53",
-          "after": "15bab54f2fa5a5ff79b2875ffafea721291c264ae583939b2bde023262c50ae0"
+          "after": "c6d06ff60f05c53e25c0cca39bbff1f2956bbb9af37ca1486da6c789c546fb93"
         },
         {
           "id": "artifact:src/presentation/meeting-call.test.ts",
           "before": "cacf63c9134a8b87722c21407e898e8bca5cf009fa92318e0b9fb7775cfdff91",
-          "after": "d8cfd0c98758a2b66ca49e32f2d3675599fa9fe03604beddd9894d78a83b86ea"
+          "after": "6a157d8087a36237024d13c9c9f70b771747627205911d958c11f5d41e132101"
         },
         {
           "id": "artifact:src/presentation/meeting-call.ts",
           "before": "3f3be185f4761f3e4016af1cfb2b0c83dafdfcfc0fdfb505f8af85b11eabbc06",
-          "after": "b9a0f12d58d39df52c556db86512a64f9764b43cabb7dc777f8ff06a14ed1915"
+          "after": "13a8a7ac8c4d58473019055fa16f9affcc192d511aadf671aa1c95a5d1d9a374"
+        },
+        {
+          "id": "artifact:src/presentation/meeting-turn-worker.ts",
+          "before": null,
+          "after": "2b8e2e58ca1a3b6c0248b96bff33312ccd45d4c5cecb66a6b2448a1e75e876bd"
+        },
+        {
+          "id": "artifact:src/presentation/meeting-turn.ts",
+          "before": null,
+          "after": "f1b089fc23032248eedac704ee46964aeb8043a56c02fee31041ca481b8cffdc"
         },
         {
           "id": "artifact:src/presentation/meeting.tsx",
@@ -24843,24 +24896,134 @@
           "after": "341d9230c28766d98d59e46965248c9461f8491f6eccedfc886f0cf2adb45c89"
         },
         {
+          "id": "contract:application->src/integration/meeting-voice.ts",
+          "before": null,
+          "after": "d568f63f730a8cf8a4205573eb0a6d3f5134a8bab4a65b704cc9a29e83ad59a2"
+        },
+        {
+          "id": "cross-block-use:application->src/integration/meeting-voice.ts",
+          "before": null,
+          "after": "907c18d4ba558066a09153ba59055f4bf9dbf32bdcb691e099b9d61b6747f6ab"
+        },
+        {
+          "id": "external-interface:presentation:@xenova/transformers",
+          "before": null,
+          "after": "3deb34c627c34ca9c351612d53451c338d4bbb20d47f78aafe5688adc9eb0209"
+        },
+        {
+          "id": "external-interface:presentation:onnxruntime-web/wasm",
+          "before": null,
+          "after": "9e4fa82a78846d7a1003f23859ff7c8f1617332af13223b10507cccf319a8d90"
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/meeting-audio.ts",
+          "before": "f100e5156ba3c0240bb76ffb66c491a55480fafdcc0246a23162427f1d8badcc",
+          "after": "2a5515d68ae48aef3fb849e52c939f72dbae36bcc23182379e613d0529627f8b"
+        },
+        {
           "id": "native-capability-candidate:src/presentation/meeting-call.ts",
           "before": "25287236ee6e4d1690b0181fc642c5254f701725e53839792c2ec8a4a2d9ae51",
-          "after": "87b6415fa86f2e3dc2a0952fc605ee7cae2f263960d6b40c82e8234e11542e66"
+          "after": "e53cfbb0ec8fed7b92629baac56c85f209e6c9d04d3de14bf888ff8d78038364"
+        },
+        {
+          "id": "ownership:presentation.conversation",
+          "before": "1e38696cd5166ca44fbaf450e2533fee2bce0696d0c8ed4dfdf8eb9b617f5b49",
+          "after": "87eedb8cd03006b57a2675869a1801b2cf8794b60d12fb46204d4c9717211ae4"
         },
         {
           "id": "public-interface:src/ai/realtime-meeting.ts",
           "before": "bde44ad945734e0ec9a445f2088cf231fcd7a2329e65bc6ff43ce3f76b0242b5",
-          "after": "26f58c5416b1067155fbfa36a2e7ab3a4bbc4a68f512c4e38a3e2f8e232019c8"
+          "after": "41e44c105b58db934f4ae7272df6ab6b71c3f147d653bc48da694715ab615ffa"
+        },
+        {
+          "id": "public-interface:src/integration/meeting-voice.ts",
+          "before": null,
+          "after": "21dd87f98475c2e9c340c52e5ceed133fcf3f467edd9e3c0d7f03c03db7b60cf"
+        },
+        {
+          "id": "runtime-artifact:public/meeting-turn/smart-turn-v3.2-cpu.onnx",
+          "before": null,
+          "after": "eba6fbe7d64c19215502ca380c54f7c3797c0a8568ed99b7782372b9912f3131"
+        },
+        {
+          "id": "runtime-dependency:package.json:@xenova/transformers",
+          "before": null,
+          "after": "dc6ffd2c4b0353fe33c3be5e2106c48cad39af899e27266cd3cee5d434d65e4f"
+        },
+        {
+          "id": "runtime-env:application:NVIDIA_API_KEY",
+          "before": "73f024dd074bb63d0a63a837e3e49a1447571de4bdbf7bd1b96063b8565629dc",
+          "after": null
+        },
+        {
+          "id": "runtime-env:application:NVIDIA_TTS_ENDPOINT",
+          "before": "3960835f4b592fc9638c28c8f2289cb783b4f3d819d994b47fa236efbe4fae9d",
+          "after": null
+        },
+        {
+          "id": "runtime-env:integration:DEEPINFRA_API_KEY",
+          "before": null,
+          "after": "14c7ae90d62c3597404ab125ab0333d3508cbde1ae4a49b20d26ec354138f55b"
+        },
+        {
+          "id": "runtime-env:integration:MEETING_CHATTERBOX_VOICES",
+          "before": null,
+          "after": "e5ec3801962da7a089ceb69451d92976cabf783fc39b3d509f12fa12964e45b0"
+        },
+        {
+          "id": "runtime-env:integration:MEETING_VOICE_MODEL",
+          "before": null,
+          "after": "88873a6599858603905fd1f78f84ecd7a0bfa58966709551d2c6eb172252420e"
+        },
+        {
+          "id": "runtime-env:integration:NVIDIA_API_KEY",
+          "before": null,
+          "after": "3999e90c8a05b109d9bdcb5f3c64345065fe2bc1f16101a4f8e4cce76f3b8f72"
+        },
+        {
+          "id": "runtime-env:integration:NVIDIA_TTS_ENDPOINT",
+          "before": null,
+          "after": "7bd8ad9d746f34aa3e412d5b4bed53ddfc1cef6e985ab6f4488d5b6bd09113ab"
+        },
+        {
+          "id": "runtime-lock:package-lock.json",
+          "before": "a2ceb5bdcd799f3b713410f6d99ea18013c1af8b6e1fe26186aeaa334d480516",
+          "after": "f7226699d0ea60713602123025f2a263dae39a3f6bdfac315936d8a725e8c8a3"
         },
         {
           "id": "transport:src/ai/realtime-meeting.ts",
           "before": "19c3f621919f6bf13eca081ea63ec7391fabdca762b40dd550547c7cf7101d43",
-          "after": "70b811af0531d9c3dcef4330252bd3ae517646e43fea34fc2877c75c6996d3b6"
+          "after": "8af6fdb365b57d9e2501b2dbb79e25030d74f78477ecf15df4af0edff3abe8f2"
         },
         {
           "id": "transport:src/application/meeting.ts",
           "before": "c8209be418d13bb711db30a0b1153c682ad336cb8b7fe2f98e5934e737e48179",
-          "after": "f75486addd5d142408614b072d5e7366fb1d90cd293a16c040b0ccddd3aea79c"
+          "after": "75d83949605a037f72b34573ec647430dd81d84ba93b0cabd13b3bff463c7cce"
+        },
+        {
+          "id": "transport:src/integration/meeting-voice.ts",
+          "before": null,
+          "after": "e544ae6748fd96309cf1cd4f4a7618a07a7f8476390cc683ebe062573d0c0923"
+        },
+        {
+          "id": "transport:src/presentation/meeting-turn-worker.ts",
+          "before": null,
+          "after": "01140ed481a21adc41f015f8d1bdfa664a406f40e0cc029984a2b275da346522"
+        },
+        {
+          "id": "transport:src/presentation/meeting-turn.ts",
+          "before": null,
+          "after": "7fb36173063a2a045977ade07e8992b517507ea95be01132dcc65e61075d6b01"
+        },
+        {
+          "id": "unclassified-artifact:public/meeting-turn/LICENSE",
+          "before": null,
+          "after": "920b8eb51d72a7a6b4ccd32f7e5afa5b0d3f4bf21bac237765ce6f7cd0c12f7d"
+        },
+        {
+          "id": "wire-format:src/integration/meeting-voice.ts",
+          "before": null,
+          "after": "20fe2f751afba9b7107365790a151ace2183ddb8a964e1453741c55c33e52fd2"
         }
       ]
     }

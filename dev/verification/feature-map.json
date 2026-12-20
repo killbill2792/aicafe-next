@@ -7,10 +7,12 @@
       "block": "presentation",
       "status": "active",
       "paths": [
-        "public/meeting-mic.js"
+        "public/meeting-mic.js",
+        "public/meeting-turn/smart-turn-v3.2-cpu.onnx",
+        "public/meeting-turn/LICENSE"
       ],
       "evidence": "Owner workspace on Assistant UI: shell, conversations with generative UI allowlist, Work, Team, profiles, Connections and Settings. Verified by dev/verification/owner-app.spec.cjs against the real application, disposable PostgreSQL and the Agents API emulator. The workspace groups due reminders and staff can choose which request to answer.",
-      "journey": "Sign-in, home decisions, streamed conversation, rich results, reopen, routines, employee management and settings, team audio with local Silero detection, interruption, read-only preparation on partial speech, simultaneous speaker and reference choice, pending colleague results, Luna’s opening, audio-timed captions, authorized text on voice failure, live transcript and return to chat",
+      "journey": "Sign-in, home decisions, streamed conversation, rich results, reopen, routines, employee management and settings, team audio with local Silero detection and Pipecat end-of-turn classification, interruption, read-only preparation on partial speech, simultaneous speaker and reference choice, pending colleague results, Luna’s opening, audio-timed captions, authorized text on voice failure, live transcript and return to chat",
       "roots": [
         "src/presentation/"
       ]
@@ -80,7 +82,8 @@
     "src/integration/google-workspace.ts",
     "src/integration/composio-instagram.ts",
     "src/integration/pos/security/tokenCrypto.ts",
-    "src/integration/vercel-desktop.ts"
+    "src/integration/vercel-desktop.ts",
+    "src/integration/meeting-voice.ts"
   ],
   "connections": [
     {
@@ -242,6 +245,16 @@
       "identity": "Existing signed MCP receipt and current membership; server-derived named sandbox and Vercel OIDC",
       "errors": "Sanitized provider status; no provider token, URL or secret-bearing command output in model history",
       "replacementImpact": "Integration owns the browser. Existing native hosted tasks and approvals continue independently."
+    },
+    {
+      "from": "application",
+      "to": "src/integration/meeting-voice.ts",
+      "reason": "Adapt the configured speech service to the existing authorized meeting player",
+      "inputs": "Configured hosted voice model, stable hire-order slot, employee reply text and abort signal",
+      "outputs": "Authorized speech with optional matched word ending times",
+      "identity": "Server-only credentials. The meeting route checks owner, employee and call before returning speech.",
+      "errors": "The existing meeting voice-unavailable path shows authorized text or uses a local device voice.",
+      "replacementImpact": "Change voice delivery without changing employees, conversations, tools or memory."
     }
   ],
   "outcomes": [

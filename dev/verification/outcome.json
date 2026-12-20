@@ -1,12 +1,12 @@
 {
-  "goal": "please investigate and also no one greets when i enter meeting, they are all silent until i talk, luna should lead the meeting or atleast greething exchange and ask owner if they are ready for brief and luna should lead if owner isnt taking initiative",
-  "base": "743dfab7fd1c023e6d0b4144e065568f328eb5b1",
+  "goal": "please investigate and also no one greets when i enter meeting, they are all silent until i talk, luna should lead the meeting or atleast greething exchange and ask owner if they are ready for brief and luna should lead if owner isnt taking initiative Compare both Chatterbox models with the existing DeepInfra key in Vercel and improve call turn detection with Pipecat Smart Turn.",
+  "base": "7c3bce72bbc8aabe1985b73b6bb31e251e22ca89",
   "prior": "4b2824118d7b272fd2e8e6c5679b2463acf6d12b",
   "reason": "PR 121 aligned captions to actual PCM playback and waited for an owner utterance so no unconfirmed words could initiate work.",
   "failure": "No one opened the call. Four production synthesis requests timed out after 62 seconds each, leaving completed employee text invisible.",
-  "preserve": "Preserve membership, daily call accounting, conversation receipts, revision checks, ordinary chat and independent work. Only confirmed owner words can authorize a submission.",
-  "retirement": "Replace the indefinite voice startup wait and misleading crossed speaker. Use the existing meeting grant, read-only Mini tools and playback queue for a single manager opening.",
-  "measure": "Inspect voice status and first sample timing. Verify an interruptible invitation, one quiet opening, a short answer, safe text delivery and no work attributed to silence.",
+  "preserve": "Preserve membership, daily call accounting, conversation receipts, revision checks, ordinary chat and independent work. Only confirmed owner words can authorize a submission. All durable business effects use the same employee infrastructure.",
+  "retirement": "Replace the indefinite voice startup wait and misleading crossed speaker. Use the existing meeting grant, read-only Mini tools and playback queue for a single manager opening. Move the speech configuration into one integration adapter, and let Smart Turn assess unfinished pauses locally.",
+  "measure": "Inspect voice status and first sample timing. Verify an interruptible invitation, one quiet opening, a short answer, safe text delivery and no work attributed to silence. Compare hosted WAV latency and cost when authenticated. Verify word timing and resumed speech in browser and route fixtures.",
   "acceptance": "production",
   "journeys": {
     "primary": {
@@ -45,13 +45,9 @@
       "positive": "src/presentation/workspace-data.test.ts::keeps the last confirmed history and routines, and says when they couldn't be read"
     },
     "meetings": {
-      "expected": "The owner can answer Luna directly. Only an authorized voice outage exposes text, with normal clock and access checks.",
-      "negative": "src/application/meeting.test.ts::only offers readable text for a voice failure after rechecking delivery",
-      "positive": "src/application/meeting.test.ts::offers a short answer to Luna as a continuation without making the invitation a team quote",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares the café day across calls, rejects concurrent and stale callers, and bounds abandoned time",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door"
-      ]
+      "expected": "Unfinished speech has time to resume, interrupted playback cannot reveal unheard words, and the same call grant controls either voice.",
+      "negative": "src/presentation/meeting-call.test.ts::waits through an unfinished phrase and invalidates a late turn decision when speech resumes",
+      "positive": "src/presentation/meeting-call.test.ts::reveals only played Chatterbox words and stops timed captions on interruption"
     },
     "verification": {
       "expected": "Witness the route regression through application tests and preserve the evidence gate for unrelated changes.",
