@@ -42,7 +42,7 @@ const formulas={
     buffer:quantity.describe("Extra allowance (%)"),offset:quantity.optional().describe("Available stock"),
     pack:quantity.positive().describe("Stock units per pack"),price:quantity.optional().describe("Price per pack"),
     currency:currency.optional()}).strict().describe("Replenishment estimate"),
-  margin:z.object({adjustments:z.number().describe("Net adjustments including refunds (+ or −)"),
+  margin:z.object({adjustments:z.number().describe("Remaining adjustments (+ or −, including refunds missing from check amounts)"),
     costs:quantity.describe("Recorded costs")}).strict().describe("Period costs"),
   coverage:z.object({required:quantity.positive().describe("Required hours"),assigned:quantity.describe("Assigned hours"),
     accepted:quantity.optional().describe("Hours confirmed"),worked:quantity.optional().describe("Hours covered")}).strict().describe("Shift coverage"),
@@ -71,7 +71,9 @@ export function availableReports(row:CafeKnowledge):FollowUp[]{
     const schema=kind==="measurement"?observation:kind==="inventory"?recipe(row):formulas[kind as keyof typeof formulas];
     return {kind,title:schema.description!,assignment:kind==="coverage",fields:Object.entries(schema.shape).map(([key,field])=>{
       const inner=field instanceof z.ZodOptional ? field.unwrap():field;
-      const label=field.description??inner.description??key[0].toUpperCase()+key.slice(1);
+      const label=kind==="margin" && key==="adjustments" && e.projection?.field==="netSales"
+        ? "Remaining adjustments (+ or −, exclude item refunds already counted)"
+        : field.description??inner.description??key[0].toUpperCase()+key.slice(1);
       const review=schema===observation ? e.review : undefined;
       const initial=review && (key==="metric" || key==="unit" || key==="method") ? review[key]
         : key==="period" && review?.period ? review.period.from+" through "+review.period.through : undefined;
@@ -150,7 +152,9 @@ export function calculateReport(row:CafeKnowledge,input:ReportInput) {
   }
   if(kind==="margin" && m){
     const {adjustments,costs}=formulas.margin.parse(values);
-    return "Recorded margin "+clean(m.amount+adjustments-costs)+" "+m.unit+" after "+adjustments+" adjustments and "+costs+" costs. Profit depends on cost and adjustment completeness.";
+    const salesBasis=row.evidence?.projection?.field==="netSales"?"sales after recorded item refunds":"recorded check amounts";
+    return "Recorded margin "+clean(m.amount+adjustments-costs)+" "+m.unit+" after "+adjustments+" remaining adjustments and "+costs+
+      " costs. Based on "+m.amount+" "+m.unit+" in "+salesBasis+(m.period?" for "+m.period:"")+". Profit depends on cost and adjustment completeness.";
   }
   if(kind==="coverage"){
     const {required,assigned,accepted,worked}=formulas.coverage.parse(values);

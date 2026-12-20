@@ -30,6 +30,20 @@ describe("operating observations",()=>{
     expect(run(plan,"coverage",{required:8,assigned:8,accepted:6})).toContain("Actual coverage unknown");
     expect(run(plan,"coverage",{required:8,assigned:8,accepted:6,worked:5})).toContain("3 hours uncovered");
   });
+  it("identifies refunds already included in a signed net-sales basis",()=>{
+    const day="20261201 through 20261201";
+    const measurements=(field:string,amount:number)=>({
+      ...sold,projection:{field,dimensions:[]},measurement:{...sold.measurement,amount,unit:"USD",period:day},
+    }) as Partial<KnowledgeEvidence>;
+    const gross=measurements("amount",100), net=measurements("netSales",92);
+    const adjustments=(evidence:Partial<KnowledgeEvidence>)=>availableReports({evidence} as CafeKnowledge)
+      .find(report=>report.kind==="margin")?.fields.find(field=>field.key==="adjustments")?.label;
+    expect(adjustments(gross)).toContain("refunds missing from check amounts");
+    expect(adjustments(net)).toContain("exclude item refunds already counted");
+    expect(run(gross,"margin",{adjustments:-9,costs:15})).toContain("Recorded margin 76 USD");
+    expect(run(net,"margin",{adjustments:-1,costs:15})).toContain("Recorded margin 76 USD");
+    expect(run(net,"margin",{adjustments:-1,costs:15})).toContain("92 USD in sales after recorded item refunds for "+day);
+  });
   it("recognizes only actual receipts and keeps response, visits and impact distinct",()=>{
     const receipt=(purpose:string,state="sent")=>({delivery:{purpose,state}} as Partial<KnowledgeEvidence>);
     const values={realized:0,currency:"USD",replies:2};

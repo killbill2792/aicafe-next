@@ -300,6 +300,17 @@ message, recipient list or approval token. The existing café evidence
 migration and the publication request constraint must be applied together
 before release. No production migration was made.
 
+The period-cost form identifies item refunds already included in signed
+net sales. It asks for the remaining adjustments and keeps the source
+amount and period with the margin. In a disposable signed-source and
+owner HTTP replay, $100 in check amounts and $8 in refunds gave $92 in
+net sales. A further $1 adjustment and $15 in recorded costs gave a
+$76 margin. A corrected refund changed the source to $90, marked the
+old margin stale and required the corrected revision for a $74 margin.
+The earlier result remained readable. The synthetic amounts establish
+the calculation and revision history. Profit still depends on complete
+costs and adjustments.
+
 [Isolated verification](https://vercel.com/stylits-projects/aicafe-next/7k2wbsDh5hGd7ABacH3jf1A2MQgb)
 used a disposable database, synthetic receipts and a real native scheduled
 review. The fixture generated 63 sales. The app retained the partial model,

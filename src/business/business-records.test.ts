@@ -1043,6 +1043,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       let correctedStandingDay=false;
       let originalCurrency:string|null|undefined;
       const samosa=randomUUID(), coffee=randomUUID();
+      const financeDay="20261201";
+      let financeRefund=8;
       const orderIds=[randomUUID(),randomUUID()];
       const service = new Workforce(agents, store, secret, async () => ({
         locations: async () => verifiedClock ? {locations:[{
@@ -1050,13 +1052,18 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         read: async (operation, input, onAccess) => {
           bulkReads++;
           onAccess?.(account);
-          const more = String(input.query?.page) === "1";
           const businessDate=String(input.query?.businessDate);
+          const finance=businessDate===financeDay;
+          const more = !finance && String(input.query?.page) === "1";
           const count=businessDate<"20261218" ? 4 : businessDate==="20261224" ? 18 : 13;
           const item=(displayName:string,guid:string,quantity:number,price:number)=>({displayName,item:{guid},quantity,price});
-          const checks=pairedTrial ? more ? [{selections:[item("Samosa",samosa,count,count*5.23),item("Coffee",coffee,3,12)]}] : [
+          const financialChecks=[{amount:100,taxAmount:0,paymentStatus:"CLOSED",closedDate:"2026-12-02T01:00:00Z",
+            selections:[{...item("Coffee",coffee,20,100),refundDetails:{refundAmount:financeRefund}}],
+            payments:[{refundStatus:"PARTIAL",refund:{refundAmount:financeRefund}}]}];
+          const pairedChecks=more ? [{selections:[item("Samosa",samosa,count,count*5.23),item("Coffee",coffee,3,12)]}] : [
             {selections:[item("Samosa",samosa,1,5.23)]},{selections:[item("Coffee",coffee,1,4)]},
-          ] : [{selections:[{displayName:"Tea",item:{guid:tea},quantity:more ? 3 :
+          ];
+          const checks=finance ? financialChecks : pairedTrial ? pairedChecks : [{selections:[{displayName:"Tea",item:{guid:tea},quantity:more ? 3 :
             (changedPriorDay && businessDate==="20261116" || correctedStandingDay && businessDate==="20261127") ? 7 :
             corrected || businessDate!=="20261108" ? 6 : 4,modifiers:[{displayName:more?"Lime":"Orange"}]},
             {displayName:"Tea",quantity:99,voided:true}]}];
@@ -1488,6 +1495,37 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           windows:Array.from({length:7},(_,i)=>({query:{businessDate:String(20261218+i)},complete:true})),
           measurement:{amount:96,coverage:"complete"},eligibleChecks:14,lineSales:{amount:502.08,currency:"USD"},
         }}]);
+
+        const financePeriod=`${financeDay} through ${financeDay}`;
+        await complete([await page(1,financeDay),answer("Recorded check amounts were 100 USD. Net sales after 8 USD in item refunds were 92 USD.")]);
+        const net=(await brief()).observations.find((row:{period:string;amount:number})=>row.period===financePeriod && row.amount===92);
+        expect(net).toMatchObject({unit:"USD",followUps:expect.arrayContaining([expect.objectContaining({kind:"margin",fields:expect.arrayContaining([
+          expect.objectContaining({key:"adjustments",label:expect.stringContaining("exclude item refunds already counted")}),
+        ])})])});
+        const costs=(basis:{id:string;revision:number},revision:number)=>workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge/report",{
+          method:"POST",body:JSON.stringify({basis,revision,kind:"margin",date:"2026-12-02",
+            source:"Owner cost record",values:{adjustments:-1,costs:15}}),
+        }),["cafe-knowledge","report"]);
+        const netVersion={id:net.id,revision:net.revision};
+        const costReport=await costs(netVersion,0);
+        expect(costReport.ok).toBe(true);
+        const recordedMargin=await costReport.json();
+        expect(recordedMargin.summary).toContain("Recorded margin 76 USD");
+        expect(recordedMargin.summary).toContain("92 USD in sales after recorded item refunds for "+financePeriod);
+        expect(await call(1,"cafe_knowledge",{version:{id:recordedMargin.id,revision:1}})).toMatchObject([
+          {lesson:recordedMargin.summary,evidence:{basis:[netVersion]}},
+        ]);
+        financeRefund=10;
+        vi.setSystemTime((reviewDue+60)*1000);
+        await complete([await page(1,financeDay),answer("Recorded check amounts were 100 USD. Net sales were 90 USD after 10 USD in item refunds.")]);
+        const afterRefund=await brief();
+        expect(afterRefund.observations.find((row:{id:string})=>row.id===net.id)).toMatchObject({revision:2,amount:90});
+        expect(afterRefund.reports.find((row:{id:string})=>row.id===recordedMargin.id)).toMatchObject({revision:1,stale:true});
+        expect((await costs(netVersion,1)).status).toBe(409);
+        const revisedNet={id:net.id,revision:2};
+        expect(await (await costs(revisedNet,1)).json()).toMatchObject({id:recordedMargin.id,revision:2,
+          summary:expect.stringContaining("Recorded margin 74 USD")});
+        expect(await call(1,"cafe_knowledge",{version:{id:recordedMargin.id,revision:1}})).toMatchObject([{lesson:recordedMargin.summary}]);
 
         // A later standing run can correct a day first saved during an
         // ordinary conversation. The corrected revision needs its comparison.
