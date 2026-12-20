@@ -291,6 +291,15 @@ describe("Shared browser", () => {
     freshRelay(run(JSON.stringify({ session: { running: false } })), "https://sb-relay.vercel.run");
     expect(calls.map(args => args[0])).toEqual(["status", "up"]);
   });
+  it("hands the computer to the conversation the owner gave it back to", async () => {
+    const f = await fixture();
+    await f.control("agent", { type: "screenshot" }, "session-old");
+    const { lease } = await f.control("owner", { type: "take" }, "session-a") as { lease: string };
+    await f.control("owner", { type: "release", lease }, "session-a");
+    await f.control("agent", { type: "click", x: 0, y: 0 }, "session-a");
+    expect(f.click).toHaveBeenCalledOnce();
+    await expect(f.control("agent", { type: "click", x: 0, y: 0 }, "session-old")).rejects.toThrow("busy");
+  });
   it("drains an in-flight capture before granting control and locks every subsequent capture", async () => {
     const f = await fixture();
     const capture = Promise.withResolvers<Buffer<ArrayBuffer>>();

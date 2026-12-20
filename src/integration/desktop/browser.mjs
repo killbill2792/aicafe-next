@@ -243,6 +243,8 @@ export async function desktopController(context, origins, signInUrls = [], grant
       // The private pages are gone: only now may the employee see or act again.
       lastRelease = lease;
       lease = undefined;
+      // The computer goes to the conversation the owner handed it back to, not whichever used it last.
+      if (session) holder = { session, at: Date.now() };
       const address = handback;
       handback = undefined;
       if (address) await navigate(address).catch(() => {});
