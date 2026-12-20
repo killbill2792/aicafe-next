@@ -12,7 +12,7 @@ import {
 } from "@assistant-ui/react";
 import type { ConversationHistory } from "../application/conversation-contract";
 import { type ConversationSummary, type EmployeeSummary } from "../application/workspace-contract";
-import { LiveBrowser } from "./live-browser";
+import { ComputerOutsideWindow } from "./live-browser";
 import { useConversationRuntime, useManagedConversationView } from "./conversation-runtime";
 import type { ManagedConversation } from "./managed-conversation-adapter";
 import { Icon } from "./icons";
@@ -214,7 +214,7 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed, draft,
             )}
         </> : showingHome ? null : fallback}
         afterMessages={managed && conversation && history ? <>
-        <LiveBrowser key={managed.id} managed={managed} employee={employee} />
+        <ComputerOutsideWindow key={managed.id} managed={managed} employee={employee} />
         <SelectionToolbarPrimitive.Root className="selection-toolbar">
           <SelectionToolbarPrimitive.Quote className="chip-btn"><Icon n="quote" sm />Quote</SelectionToolbarPrimitive.Quote>
         </SelectionToolbarPrimitive.Root>

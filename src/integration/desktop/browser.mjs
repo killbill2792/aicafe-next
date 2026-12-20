@@ -36,10 +36,19 @@ export function relayGrants(base, relayToken, fetcher = fetch) {
   };
 }
 
-// One process owns the café computer's browser. All callers (including different Vercel
-// functions and conversations) cross this queue before touching it.
-export async function desktopController(context, origins, signInUrls = [], grants) {
-  let page, lease, lastRelease, documentId;
+// PNG width and height, from the IHDR chunk Screen Relay's screenshot starts with.
+export function pngSize(bytes) {
+  const data = Buffer.from(bytes);
+  if (data.length < 24 || data.readUInt32BE(12) !== 0x49484452) throw Error("image");
+  return { width: data.readUInt32BE(16), height: data.readUInt32BE(20) };
+}
+
+// One process owns the café computer. All callers (including different Vercel functions and
+// conversations) cross this queue before touching it. The employee sees and drives the same
+// desktop the owner sees, through Screen Relay's screenshot and input; Chrome (launched by
+// Playwright) holds the sign-ins and the hold on sends.
+export async function desktopController(context, grants, screen) {
+  let page, lease, lastRelease;
   // Two separate locks: `lease` keeps the employee out (no screenshots or actions) until the owner's
   // private pages are gone; `ownerSends` lets the page send data only while the owner is driving.
   // Give-back ends sends first and lifts the lease only after cleanup succeeds.
@@ -47,7 +56,7 @@ export async function desktopController(context, origins, signInUrls = [], grant
   // The address to hand back while a give-back is unfinished (null: none worth reopening).
   let handback;
   let stopped = false;
-  // Sends the open-web page attempted while the employee was in control. Reported once, then cleared.
+  // Sends the page attempted while the employee was in control. Reported once, then cleared.
   let held = [];
   let tail = Promise.resolve();
   // One conversation uses the computer at a time; another waits until it has been idle for five minutes.
@@ -55,67 +64,28 @@ export async function desktopController(context, origins, signInUrls = [], grant
   // The owner's open viewer passes. Taking control revokes every one, so no earlier viewer
   // keeps watching while the owner enters private details.
   let watchers = [], controlGrant;
-  // "*" is the open web: a normal browser the owner watches and can take over, like a hosted
-  // computer. Any other list keeps the reviewed read-only sites below.
-  const open = origins.length === 1 && origins[0] === "*";
-  function allowed(value) {
-    const url = new URL(value);
-    if (url.username || url.password) return false;
-    return open ? url.protocol === "https:" || url.protocol === "http:" : url.protocol === "https:" && origins.includes(url.origin);
-  }
-  if (open) {
-    // The employee can read any page and fill in forms, but anything that sends data
-    // (a form submission, a purchase, a post, a delete) is refused at this boundary until
-    // the owner takes control. Only the owner's own action can send it.
-    await context.route("**/*", async route => {
-      const request = route.request(), method = request.method();
-      if (ownerSends || method === "GET" || method === "HEAD" || method === "OPTIONS") return route.continue().catch(() => {});
-      held.push(method + " " + new URL(request.url()).origin);
-      // A held form submission answers 204: the browser stays on the filled form (no error
-      // page, values kept) so the employee sees the notice and the owner can send it later.
-      if (request.isNavigationRequest()) return route.fulfill({ status: 204, body: "" }).catch(() => {});
-      return route.abort("blockedbyclient").catch(() => {});
-    });
-    await context.routeWebSocket("**/*", socket => ownerSends ? socket.connectToServer() : socket.close());
-  } else {
-    // Only reviewed read-only sites belong in origins. Login never grants
-    // the employee a write channel. Keep sends in the existing owner cards.
-    await context.route("**/*", async route => {
-      const request = route.request();
-      const method = request.method(), url = request.url();
-      const login = ownerSends && method === "POST" && signInUrls.includes(url);
-      if (!allowed(url)) return route.abort();
-      if (method !== "GET" && method !== "HEAD" && !login) return route.abort();
-      // Chromium can follow an entire redirect chain after one Playwright
-      // route. Never pass a redirect through. Each new navigation must cross
-      // this same check, including the GET after a private form submission.
-      let response;
-      try {
-        response = await route.fetch({ maxRedirects: 0, timeout: 15000 });
-        if (login && !ownerSends) return route.abort();
-        const status = response.status();
-        if (status >= 300 && status < 400) {
-          if (method === "HEAD" || !request.isNavigationRequest() ||
-              !(login ? status === 303 : [301, 302, 303, 307, 308].includes(status))) return route.abort();
-          const location = response.headers().location;
-          const target = location && URL.parse(location, url);
-          if (!target || !allowed(target.href) || target.origin !== new URL(url).origin ||
-              target.href !== target.origin + target.pathname) return route.abort();
-          // A new document navigation is a GET with no inherited POST body
-          // or referrer. The context already received the response cookies.
-          return await route.fulfill({ status: 200, contentType: "text/html", body: "",
-            headers: { refresh: "0;url=" + target.href, "referrer-policy": "no-referrer", "cache-control": "no-store" } });
-        }
-        return await route.fulfill({ response });
-      } catch { return route.abort(); }
-      finally { await response?.dispose?.().catch(() => {}); }
-    });
-    await context.routeWebSocket("**/*", socket => socket.close());
-  }
+  // The size of the employee's last screenshot: click and scroll positions are its pixels.
+  let shown;
+  const allowed = value => {
+    const url = URL.parse(value);
+    return !!url && !url.username && !url.password && (url.protocol === "https:" || url.protocol === "http:");
+  };
+  // Any site, like any hosted computer. The employee can read pages and fill in forms; anything
+  // that sends data (a form submission, a purchase, a post, a delete) is held at this boundary
+  // until the owner takes control. Only the owner's own action can send it.
+  await context.route("**/*", async route => {
+    const request = route.request(), method = request.method();
+    if (ownerSends || method === "GET" || method === "HEAD" || method === "OPTIONS") return route.continue().catch(() => {});
+    held.push(method + " " + new URL(request.url()).origin);
+    // A held form submission answers 204: the browser stays on the filled form (no error
+    // page, values kept) so the employee sees the notice and the owner can send it later.
+    if (request.isNavigationRequest()) return route.fulfill({ status: 204, body: "" }).catch(() => {});
+    return route.abort("blockedbyclient").catch(() => {});
+  });
+  await context.routeWebSocket("**/*", socket => ownerSends ? socket.connectToServer() : socket.close());
   const select = opened => {
-    page = opened; documentId = randomUUID();
-    opened.on("framenavigated", frame => { if (opened === page && frame === opened.mainFrame()) documentId = randomUUID(); });
-    opened.on("close", () => { if (opened === page) { page = context.pages().at(-1); documentId = randomUUID(); } });
+    page = opened;
+    opened.on("close", () => { if (opened === page) page = context.pages().at(-1); });
   };
   context.on("page", select);
   for (const existing of context.pages()) select(existing);
@@ -163,14 +133,17 @@ export async function desktopController(context, origins, signInUrls = [], grant
     if (!allowed(url)) throw Error("denied");
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 15000 });
   }
-  const size = () => page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  const address = () => { const url = page?.url(); return url && allowed(url) ? url : undefined; };
   async function frame() {
-    const before = documentId;
-    const image = await page.screenshot({ type: "jpeg", quality: 80, timeout: 5000 });
-    if (before !== documentId) throw Error("changed");
-    const url = page.url();
-    if (url !== "about:blank" && !allowed(url)) throw Error("denied");
-    return { image: image.toString("base64"), origin: new URL(url).origin, documentId, ...await size() };
+    const image = Buffer.from(await screen.screenshot());
+    shown = pngSize(image);
+    return { image: image.toString("base64"), ...shown, url: address() };
+  }
+  // A position on the last screenshot, as the fraction of the screen Screen Relay takes.
+  function at(x, y) {
+    if (!shown) throw Error("screenshot");
+    if (!(x >= 0 && x < shown.width && y >= 0 && y < shown.height)) throw Error("outside");
+    return [x / shown.width, y / shown.height];
   }
   async function perform(actor, action, session) {
     if (stopped) throw Error("stopped");
@@ -181,8 +154,7 @@ export async function desktopController(context, origins, signInUrls = [], grant
       holder = { session, at: Date.now() };
     }
     if (owner && (action.type === "take" || action.type === "reopen")) {
-      if (action.type === "reopen" && (lease || !(open ? allowed(action.url) : origins.includes(action.url))))
-        throw Error("stale");
+      if (action.type === "reopen" && (lease || !allowed(action.url))) throw Error("stale");
       // Every earlier viewer ends before the owner can type anything.
       await endWatchers();
       lease = randomUUID();
@@ -224,10 +196,10 @@ export async function desktopController(context, origins, signInUrls = [], grant
       // The owner may have switched tabs in the desktop; hand back the tab on screen. The address is
       // kept across retries so a failed cleanup does not lose the page the owner meant to return.
       if (handback === undefined) {
-        const shown = [];
-        for (const open of context.pages())
-          if (await open.evaluate(() => document.visibilityState === "visible").catch(() => false)) shown.push(open);
-        const url = URL.parse((shown.includes(page) ? page : shown.at(-1) ?? page).url());
+        const visible = [];
+        for (const tab of context.pages())
+          if (await tab.evaluate(() => document.visibilityState === "visible").catch(() => false)) visible.push(tab);
+        const url = URL.parse((visible.includes(page) ? page : visible.at(-1) ?? page).url());
         handback = url && allowed(url.href) ? url.origin + url.pathname : null;
       }
       const fresh = await context.newPage();
@@ -235,7 +207,7 @@ export async function desktopController(context, origins, signInUrls = [], grant
       // Close every other tab, including popups opened while cleanup ran. A tab that refuses to close
       // may still show private content: stay locked so giving back retries.
       for (let round = 0; ; round++) {
-        const others = context.pages().filter(open => open !== fresh);
+        const others = context.pages().filter(tab => tab !== fresh);
         if (!others.length) break;
         if (round === 5) throw Error("cleanup");
         for (const old of others) await old.close().catch(() => {});
@@ -245,32 +217,31 @@ export async function desktopController(context, origins, signInUrls = [], grant
       lease = undefined;
       // The computer goes to the conversation the owner handed it back to, not whichever used it last.
       if (session) holder = { session, at: Date.now() };
-      const address = handback;
+      const target = handback;
       handback = undefined;
-      if (address) await navigate(address).catch(() => {});
+      if (target) await navigate(target).catch(() => {});
       return { released: true };
     }
-    if (!owner && action.type === "open") {
-      if (action.url) await navigate(action.url);
-      return { status: "running", origins, ...await size() };
-    }
-    if (!owner && action.type === "screenshot") return report(await frame());
-    if (!page || !allowed(page.url())) throw Error("denied");
     if (owner) throw Error("denied");
-    const { width, height } = await size();
     switch (action.type) {
-      case "click":
-        await page.mouse.click(action.x * (width - 1), action.y * (height - 1), { button: action.button });
+      case "open":
+        if (action.url) await navigate(action.url);
+        await page.bringToFront().catch(() => {});
+        return report({ url: address() });
+      case "screenshot": return report(await frame());
+      case "click": await screen.click(...at(action.x, action.y), { button: action.button ?? "left" }); break;
+      case "double_click": {
+        const [x, y] = at(action.x, action.y);
+        await screen.click(x, y);
+        await screen.click(x, y);
         break;
-      case "type": await page.keyboard.insertText(action.text); break;
-      case "key":
-        for (const key of action.keys) await page.keyboard.press(key);
-        break;
-      case "scroll": await page.mouse.wheel(action.dx, action.dy); break;
-      case "back": await page.goBack({ waitUntil: "domcontentloaded", timeout: 15000 }); break;
+      }
+      case "type": await screen.type(action.text); break;
+      case "key": await screen.key(...action.keys); break;
+      case "scroll": await screen.scroll(...at(action.x, action.y), { dx: action.dx ?? 0, dy: action.dy ?? 0 }); break;
       default: throw Error("denied");
     }
-    return report({ applied: true });
+    return report({ done: true, url: address() });
   }
   function enqueue(work) {
     const result = tail.then(work);

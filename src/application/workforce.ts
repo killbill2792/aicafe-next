@@ -11,7 +11,7 @@ import { ownerPresentationObjective, presentationInstructions, presentationScope
 import { ManagedAgents, type AgentInput, type HostedInputFile, type AgentSession, type ComputerApprovalResponse, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
 import { Membership, WorkforceStore, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery } from "../business/workforce-store";
 import { connectLiveToast, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools } from "../integration/business-mcp";
-import { desktopSites, desktopHandoffTool, ownerDesktopAction, vercelDesktop, type DesktopTools } from "../integration/vercel-desktop";
+import { desktopAvailable, desktopHandoffTool, ownerDesktopAction, vercelDesktop, type DesktopTools } from "../integration/vercel-desktop";
 import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleTools, googleSessionTool, canSendEmail, sendGoogleEmail, revokeGoogleGrant, GoogleSendFailure, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
 import { ComposioInstagram, InstagramProviderError, instagramLabel, instagramRuntimeEndpoint } from "../integration/composio-instagram";
 import type { ConversationSummary, GoogleConnectionSummary, InstagramConnectionSummary } from "./workspace-contract";
@@ -212,14 +212,14 @@ const messageRequest = (message: ColleagueMessage): WorkRequest => ({ businessId
 const hostedTaskArguments = z.object({ task: z.string().trim().min(1) }).strict();
 export const hostedTaskTool = {
   type: "function" as const, name: "run_hosted_task", defer_loading: true,
-  description: "Use the authorized hosted workspace for necessary code, file generation or file work. It reuses its files between tasks. It has no browser: use open_live_desktop for websites. Ordinary questions, web search, native presentation and service-origin MCP do not need it.",
+  description: "Use the authorized hosted workspace for necessary code, file generation or file work. It reuses its files between tasks. It has no browser. Ordinary questions, web search, native presentation and service-origin MCP do not need it.",
   parameters: z.toJSONSchema(hostedTaskArguments),
 };
 export const desktopHandoffName = desktopHandoffTool.name;
 
 export function desktopEnabled(metadata?: Record<string, string>) {
   return metadata?.kind === "conversation" && !metadata.aicafe_hosted_parent && metadata.aicafe_archived !== "true"
-    && !!desktopSites(metadata.business_id, metadata.requester);
+    && desktopAvailable(metadata.business_id, metadata.requester);
 }
 
 /** The same owner-visible projection is used by the authorized session catalog and stream.
@@ -3445,11 +3445,11 @@ export class Workforce {
         const desktop = (await this.nativeAppTools(session, employee))?.desktop;
         if (!desktop) throw missing();
         result = await desktop.owner(parsed.data, id);
-        // An expired open-web browser restarts at the page the waiting request names.
-        if (result.expired && Array.isArray(result.sites) && !result.sites.length && pending?.type === "function_call") {
+        // A computer that is off restarts at the page the waiting request names.
+        if (result.expired && pending?.type === "function_call") {
           const start = z.object({ url: z.url({ protocol: /^https?$/ }) }).safeParse(typeof pending.arguments === "string"
             ? (() => { try { return JSON.parse(pending.arguments); } catch { return {}; } })() : pending.arguments);
-          if (start.success) result = { ...result, sites: [start.data.url] };
+          if (start.success) result = { ...result, restart: start.data.url };
         }
       }
       if (pending?.type === "function_call" && (result.released || result.stopped || result.declined || result.forgotten)) {
@@ -3839,10 +3839,11 @@ export class Workforce {
     const history = boundSession ? async () => this.agents.items((await boundSession()).id) : undefined;
     // The existing signed presentation receipt binds every desktop operation
     // to the current native conversation. No model-written sandbox ID or URL.
-    const desktopOwner = presentation?.kind === "conversation" && presentation.requesterId === admitted.authorized_by
-      ? { businessId: admitted.business_id, ownerId: presentation.requesterId } : undefined;
-    const sites = desktopOwner && desktopSites(desktopOwner.businessId, desktopOwner.ownerId);
-    const desktop = sites && desktopOwner && boundSession ? async () => {
+    // The café computer belongs to the owner who authorized this employee. Their conversations and
+    // the employee's own work both use it, so a sign-in made once serves every later task.
+    const desktopOwner = presentation && (presentation.kind === "work" || presentation.requesterId === admitted.authorized_by)
+      ? { businessId: admitted.business_id, ownerId: admitted.authorized_by } : undefined;
+    const desktop = desktopOwner && desktopAvailable(desktopOwner.businessId, desktopOwner.ownerId) && boundSession ? async () => {
       const session = await boundSession();
       if (session.metadata.aicafe_archived === "true" || session.metadata.aicafe_hosted_parent)
         throw new ToolFailure("Shared browser unavailable in this conversation.");
@@ -3853,7 +3854,7 @@ export class Workforce {
         });
       };
       return vercelDesktop({ ...desktopOwner, employeeId: admitted.id, sessionId: session.id,
-        authorizationVersion: admitted.authorization_version }, this.grantSecret, sites, authorize);
+        authorizationVersion: admitted.authorization_version }, this.grantSecret, authorize);
     } : undefined;
     const desktopTools: DesktopTools | undefined = desktop ? {
       agent: async action => (await desktop()).agent(action),

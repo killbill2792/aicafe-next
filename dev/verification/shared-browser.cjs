@@ -42,9 +42,19 @@ async function run() {
     },
     async revoke(id) { grantLog.push(["revoke", id]); },
   };
+  // Screen Relay's screenshot and input stand in for the VM's desktop: the same page the owner drives.
+  // Positions arrive as fractions of the screen, as Screen Relay takes them.
+  const screenPage = () => context.pages().at(-1);
+  const screen = {
+    screenshot: async () => await screenPage().screenshot({ type: "png" }),
+    click: async (x, y, options) => await screenPage().mouse.click(x * 1280, y * 800, options),
+    scroll: async (x, y, { dx, dy }) => { await screenPage().mouse.move(x * 1280, y * 800); await screenPage().mouse.wheel(dx * 100, dy * 100); },
+    type: async text => await screenPage().keyboard.insertText(text),
+    key: async (...keys) => { for (const key of keys) await screenPage().keyboard.press(key.replace(/\bctrl\b/i, "Control")); },
+  };
   // The production controller on a real, separate Chromium. Only the dummy shop is
   // fulfilled locally (registered after the controller's own routes, so it wins).
-  const control = await desktopController(context, [site], [], grants);
+  const control = await desktopController(context, grants, screen);
   await context.route(site + "/**", async request => {
     const signed = (await context.cookies()).some(cookie => cookie.name === "signed");
     await request.fulfill({ contentType: "text/html", body:
@@ -56,7 +66,7 @@ async function run() {
   const gateway = createServer((req, res) => worker ? worker.emit("request", req, res) : res.writeHead(503).end());
   const api = createServer((req, res) => {
     const name = new URL(req.url, "http://local").pathname.split("/").at(-1);
-    const networkPolicy = { mode: "custom", allowedDomains: ["archive.ubuntu.com", "dl.google.com", "registry.npmjs.org", "security.ubuntu.com", "shop.example"] };
+    const networkPolicy = { mode: "allow-all" };
     const common = { createdAt: Date.now(), updatedAt: Date.now(), status: "running", networkPolicy };
     const session = { ...common, id: "sbx_fake", memory: 4096, vcpus: 2, timeout: 900000, cwd: "/workspace", requestedAt: Date.now(), region: "iad1" };
     const token = createHmac("sha256", "fixture-grant-secret-0123456789")
@@ -74,7 +84,7 @@ async function run() {
       "LC_ALL", "CI", "FIXTURE_SUPABASE_PORT", "SystemRoot", "WINDIR", "USERPROFILE", "AICAFE_TEST_PGMQ_SQL"]);
     for (const key of Object.keys(process.env)) if (!allowed.has(key)) delete process.env[key];
     Object.assign(process.env, {
-      AICAFE_DESKTOP_ACCOUNT: businessId + ":aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", AICAFE_DESKTOP_ORIGINS: site,
+      AICAFE_DESKTOP_ACCOUNT: businessId + ":aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       VERCEL_SANDBOX_API_URL: await listen(api), VERCEL_TOKEN: "fixture", VERCEL_TEAM_ID: "team_fixture", VERCEL_PROJECT_ID: "prj_fixture",
       AICAFE_FIXTURE_BROWSER: gatewayUrl = await listen(gateway), NODE_OPTIONS: '--require="' + __filename + '"',
     });
@@ -87,6 +97,8 @@ async function run() {
     const headers = { ...mcp.transport.headers, Authorization: "Bearer " + credentials.get(mcp.credential_id).auth.token };
     await client.connect(new StreamableHTTPClientTransport(new URL("/api/employee-mcp", app.url), { requestInit: { headers } }));
 
+    // Work sessions use the same café computer (and its sign-ins) through the business tools; only a
+    // conversation can ask the owner to take over.
     const scheduled = [...sessions.values()].filter(s => s.metadata.kind === "work");
     assert(scheduled.length && scheduled.every(s => !s.tools.some(t => t.name === "request_desktop_handoff")));
     const counts = () => [...sessions.values()].map(s => [s.id, s.items.length, s.turns.length]);
@@ -123,7 +135,7 @@ async function run() {
           assert.equal(input, question);
           session.turns.push(turn);
           for (const m of messages) publish({ ...m, turn_id: turn.id });
-          await call("open_live_desktop", { url: site });
+          await call("computer", { action: "open", url: site });
           // The live provider exposed the required action before publishing its item.
           session.status = "requires_action";
           turn.status = "waiting";
@@ -138,9 +150,11 @@ async function run() {
         assert.deepEqual(JSON.parse(result.output), { status: "control_returned" });
         await shop().getByText("Welcome back").waitFor();
         const button = await shop().locator("button").boundingBox();
-        await call("live_desktop_click", { x: (button.x + 32) / 1279, y: (button.y + 25) / 799 });
+        // The employee looks, then points in pixels of what it saw.
+        await call("computer", { action: "screenshot" });
+        await call("computer", { action: "click", x: Math.round(button.x + 32), y: Math.round(button.y + 25) });
         await shop().getByText("Order checked. Invoice INV-5419. 12 cartons for $48.").waitFor();
-        await call("live_desktop_screenshot", { share: true });
+        await call("computer", { action: "screenshot", share: true });
         turn.status = "completed";
         session.status = "idle";
         send({ type: "agent.session.idle" });
@@ -194,8 +208,8 @@ async function run() {
     assert.equal(await page.locator(".browser-screen, .browser-keys, textarea.browser-keys").count(), 0);
     assert.equal(await page.getByRole("button", { name: "Allow", exact: true }).count(), 0);
     await page.screenshot({ path: shots && shots + "/control.png" });
-    for (const [name, args] of [["live_desktop_screenshot", { share: true }], ["live_desktop_click", { x: .2, y: .3 }]]) {
-      const denied = await client.callTool({ name, arguments: args });
+    for (const args of [{ action: "screenshot", share: true }, { action: "click", x: 20, y: 30 }, { action: "type", text: "x" }]) {
+      const denied = await client.callTool({ name: "computer", arguments: args });
       assert(denied.isError);
       assert.match(denied.content[0].text, /private control/);
     }
@@ -206,7 +220,7 @@ async function run() {
     await page.setViewportSize({ width: 390, height: 844 });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.getByRole("button", { name: "Give control back to Luna" }).click();
-    const result = page.getByAltText("Browser screenshot shared by your employee");
+    const result = page.getByAltText("Screenshot shared by your employee");
     await result.waitFor();
     assert.equal(await finished.promise, undefined);
     assert(!JSON.stringify(session.items).includes("dummy-123"));
@@ -233,11 +247,24 @@ async function run() {
     await page.getByText("You're in control on another screen").waitFor();
     await button("Take control").click();
     await page.getByText(/You're in control ·/).waitFor();
-    assert((await client.callTool({ name: "live_desktop_screenshot" })).isError);
+    assert((await client.callTool({ name: "computer", arguments: { action: "screenshot" } })).isError);
     await button("Give control back to Luna").click();
     await button("Show computer").waitFor();
-    assert(!(await client.callTool({ name: "live_desktop_screenshot" })).isError);
+    assert(!(await client.callTool({ name: "computer", arguments: { action: "screenshot" } })).isError);
     console.log("PASS reclaim and return after a manual takeover outside the recent window.");
+    // The employee's own work session reaches the same café computer (and its sign-ins) through the same tool.
+    const work = scheduled.find(s => s.metadata.employee_id === ids.Luna);
+    const workMcp = work.tools.find(t => t.server_label === "aicafe");
+    const workClient = new Client({ name: "browser-journey-work", version: "1" });
+    await workClient.connect(new StreamableHTTPClientTransport(new URL("/api/employee-mcp", app.url), { requestInit: { headers: {
+      ...workMcp.transport.headers, Authorization: "Bearer " + credentials.get(workMcp.credential_id).auth.token } } }));
+    try {
+      assert((await workClient.listTools()).tools.some(t => t.name === "computer"), "work session lacks the café computer");
+      // The conversation used it moments ago, so the shared computer reports itself busy rather than missing.
+      const busy = await workClient.callTool({ name: "computer", arguments: { action: "screenshot" } });
+      assert(busy.isError && /in use in another conversation/.test(busy.content[0].text), JSON.stringify(busy.content));
+    } finally { await workClient.close(); }
+    console.log("PASS the employee's work session shares the café computer.");
     // Use the existing knowledge tools after verifying the result. Only the
     // redacted supplier fact belongs in another employee's new conversation.
     const fact = { id: randomUUID(), subject: "synthetic:oatcartons", topic: "Supplier case",

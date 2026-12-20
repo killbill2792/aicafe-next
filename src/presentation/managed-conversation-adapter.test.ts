@@ -794,9 +794,9 @@ it("shows only previously settled text after fresh matching workspace and thread
   expect(opening.preview("first", "grant")).toBeUndefined();
 });
 
-it("tracks successful browser opens and stops in the existing snapshot and stream", () => {
-  const open = { ...presentation, name: "open_live_desktop" };
-  const stop = { ...presentation, id: "stop", name: "stop_live_desktop" };
+it("tracks successful computer use and close in the existing snapshot and stream", () => {
+  const open = { ...presentation, name: "computer", arguments: { action: "open", url: "https://shop.example" } };
+  const stop = { ...presentation, id: "stop", name: "computer", arguments: { action: "close" } };
   const saved = applyConversationEvent(initial, { type: "aicafe.session.snapshot", history: { ...initial, browserTurnId: open.turn_id, items: [open, completed] } });
   expect(saved.browserTurnId).toBe(open.turn_id);
   const failed = applyConversationEvent(saved, { type: "agent.session.turn.item.done", item: { ...stop, failed: true } });
@@ -813,7 +813,9 @@ it("shows a pending browser handoff only through its handoff card, never a secon
   const waiting: ConversationHistory = { ...initial, status: "requires_action", items: [reply, call],
     approvals: [{ id: "desktop:call_h", turnId: "t1", tool: "desktop_handoff", server: "aicafe", message: "Sign in to check your order." }] };
   const parts = toAssistantMessages(waiting).flatMap(message => message.content as readonly Record<string, unknown>[]);
-  expect(parts.some(part => part.type === "tool-call")).toBe(false);
+  // One Assistant UI tool part carries the request and its approval; the waiting call is not shown a second time.
+  expect(parts.filter(part => part.type === "tool-call")).toEqual([expect.objectContaining({ toolName: "request_desktop_handoff",
+    args: { reason: "Sign in to check your order." }, approval: { id: "desktop:call_h", prompt: "Sign in to check your order." } })]);
   // Answered, the call is an ordinary finished step.
   const done = toAssistantMessages({ ...initial, items: [reply, { ...call, status: "completed", output: "The owner gave control back." }] })
     .flatMap(message => message.content as readonly Record<string, unknown>[]);

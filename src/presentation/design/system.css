@@ -746,12 +746,12 @@ fieldset.plain:disabled{opacity:.6}
 .computer-tabs button{display:inline-flex;align-items:center;gap:6px}
 .computer-tabs button[data-state="active"]{background:var(--surface);color:var(--fg);box-shadow:var(--elev-1)}
 .computer-tab-content{margin-top:12px;display:flex;flex-direction:column;gap:12px}
-.owner-request.live-browser{max-width:100%;margin-block:12px;scroll-margin-bottom:150px}
+.live-browser{display:grid;gap:8px;max-width:100%;margin-block:12px;scroll-margin-bottom:150px}
 .live-browser [data-slot="computer-use"]{max-width:none}
 .browser-heading{display:flex;gap:8px;align-items:center}
 .browser-heading{font-weight:550;font-size:14px}
 .browser-heading svg{flex-shrink:0}
-.desktop-viewer{display:block;width:100%;aspect-ratio:16/10;min-height:320px;border:1px solid var(--line,#ddd);border-radius:8px;background:#111}
+.desktop-viewer{display:block;width:100%;aspect-ratio:16/10;min-height:320px;border:0;background:#111}
 .desktop-viewer.control{outline:2px solid var(--accent,#2563eb);outline-offset:-2px}
 .live-browser.large .desktop-viewer{height:calc(100vh - 180px);aspect-ratio:auto}
 .browser-heading span{flex:1;min-width:0}

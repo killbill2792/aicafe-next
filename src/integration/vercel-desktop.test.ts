@@ -1,19 +1,28 @@
 import { describe, expect, it, vi } from "vitest";
-import { desktopName, desktopRetention, desktopSites, desktopUrl, vercelDesktop } from "./vercel-desktop";
-import { desktopController, freshRelay, relayGrants } from "./desktop/browser.mjs";
+import { computerAction, desktopAvailable, desktopName, desktopRetention, desktopUrl, vercelDesktop } from "./vercel-desktop";
+import { desktopController, freshRelay, pngSize, relayGrants } from "./desktop/browser.mjs";
 
 const site = "https://shop.example";
 const scope = { businessId: "cafe-a", ownerId: "owner-a", employeeId: "employee-a", sessionId: "session-a", authorizationVersion: "v1" };
-// A persistent Chrome profile on the café computer, and Screen Relay's viewer passes.
+// The first bytes of a PNG: signature, then the IHDR chunk with the width and height.
+function png(width = 1280, height = 800): Buffer<ArrayBuffer> {
+  const bytes = Buffer.alloc(24);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(bytes);
+  bytes.writeUInt32BE(13, 8);
+  bytes.write("IHDR", 12, "latin1");
+  bytes.writeUInt32BE(width, 16);
+  bytes.writeUInt32BE(height, 20);
+  return bytes;
+}
+// A persistent Chrome profile on the café computer, Screen Relay's screen and input, and its viewer passes.
 function browserFixture(url = site) {
-  const click = vi.fn();
-  const screenshot = vi.fn(async () => Buffer.from("visible"));
+  const screen = { screenshot: vi.fn(async () => png()), click: vi.fn(async () => {}), scroll: vi.fn(async () => {}),
+    key: vi.fn(async () => {}), type: vi.fn(async () => {}) };
   const pages: unknown[] = [];
   let opened: (page: unknown) => void = () => {};
   const makePage = () => {
     const page = { url: (): string => url, goto: vi.fn(), on: vi.fn(), close: vi.fn(async () => { pages.splice(pages.indexOf(page), 1); }),
-      bringToFront: vi.fn(async () => {}), evaluate: vi.fn(async () => ({ width: 1280, height: 600 })),
-      screenshot, mouse: { click, wheel: vi.fn() }, keyboard: { insertText: vi.fn(), press: vi.fn() } };
+      bringToFront: vi.fn(async () => {}), evaluate: vi.fn(async () => true) };
     return page;
   };
   const first = makePage();
@@ -25,16 +34,14 @@ function browserFixture(url = site) {
   let next = 0;
   const grants = { mint: vi.fn(async (scope: string) => ({ id: String(++next), token: String(next).padStart(64, "0"), scope, expiresAt: Date.now() + 600_000 })),
     revoke: vi.fn(async () => {}) };
-  return { click, screenshot, pages, first, route, routeWebSocket, close, context, grants };
+  return { screen, click: screen.click, screenshot: screen.screenshot, pages, first, route, routeWebSocket, close, context, grants };
 }
-async function fixture(sites = [site]) {
-  const b = browserFixture(sites[0] === "*" ? "https://www.google.com/maps" : site);
-  const control = await desktopController(b.context, sites, sites[0] === "*" ? [] : [site + "/login"], b.grants);
-  const open = sites[0] === "*";
-  const policy = open ? "allow-all" : { allow: ["archive.ubuntu.com", "dl.google.com", "registry.npmjs.org", "security.ubuntu.com", "shop.example"] };
-  const vm = { networkPolicy: policy, domain: (port: number) => port === 8080 ? "https://sb-relay.vercel.run" : "https://sb-worker.vercel.run",
+async function fixture() {
+  const b = browserFixture();
+  const control = await desktopController(b.context, b.grants, b.screen);
+  const vm = { networkPolicy: "allow-all" as unknown, domain: (port: number) => port === 8080 ? "https://sb-relay.vercel.run" : "https://sb-worker.vercel.run",
     sessionId: "vm-1", stop: vi.fn(), writeFiles: vi.fn(), runCommand: vi.fn() };
-  const box = { persistent: true, status: "running", currentSession: () => vm, networkPolicy: structuredClone(policy), delete: vi.fn() };
+  const box = { persistent: true, status: "running", currentSession: () => vm, networkPolicy: "allow-all" as unknown, delete: vi.fn() };
   const provider = { getOrCreate: vi.fn(async () => box), get: vi.fn(async () => box) };
   const authorize = vi.fn(async () => {});
   const fetcher = vi.fn(async (_url, init) => {
@@ -43,62 +50,46 @@ async function fixture(sites = [site]) {
     try { return Response.json(await control(actor, action, session)); }
     catch (error) { const m = (error as Error).message; return new Response(null, { status: m === "private" ? 423 : m === "busy" ? 429 : 409 }); }
   });
-  const make = (s = scope) => vercelDesktop(s, "secret", sites, authorize, provider as never, fetcher as never);
+  const make = (s = scope) => vercelDesktop(s, "secret", authorize, provider as never, fetcher as never);
   const desktop = make();
   const owner = async (action: { type: string; [key: string]: unknown }) => await desktop.owner(action, scope.sessionId) as Record<string, any>;
-  return { ...b, owner, agent: desktop.agent, make, control, vm, provider, box, authorize, fetcher };
+  // The employee looks before it points: positions are pixels of the last screenshot.
+  const look = () => desktop.agent({ type: "screenshot" });
+  return { ...b, owner, agent: desktop.agent, look, make, control, vm, provider, box, authorize, fetcher };
 }
 
 describe("Shared browser", () => {
-  it("gives each café owner one computer, separate from every other café, owner and site list", () => {
-    const name = desktopName(scope, "secret", [site]);
-    expect(name).toBe(desktopName({ ...scope, employeeId: "employee-b", sessionId: "session-b", authorizationVersion: "v2" } as typeof scope, "secret", [site]));
-    for (const key of ["businessId", "ownerId"]) expect(desktopName({ ...scope, [key]: "other" }, "secret", [site])).not.toBe(name);
-    expect(desktopName(scope, "other-secret", [site])).not.toBe(name);
-    expect(desktopName(scope, "secret", [])).not.toBe(name);
-    const env = { AICAFE_DESKTOP_ACCOUNT: "cafe-a:owner-a", AICAFE_DESKTOP_ORIGINS: site };
-    expect(desktopSites("cafe-a", "owner-a", env)).toEqual([site]);
-    expect(desktopSites("cafe-a", "owner-b", env)).toBeUndefined();
-    for (const value of ["http://shop.example", site + "/login", "https://*.example", "https://a@shop.example", "https://127.0.0.1"])
-      expect(desktopSites("cafe-a", "owner-a", { ...env, AICAFE_DESKTOP_ORIGINS: value })).toBeUndefined();
+  it("gives each café owner one computer, separate from every other café and owner", () => {
+    const name = desktopName(scope, "secret");
+    const other = { ...scope, employeeId: "employee-b", sessionId: "session-b", authorizationVersion: "v2" };
+    expect(name).toBe(desktopName(other, "secret"));
+    for (const key of ["businessId", "ownerId"]) expect(desktopName({ ...scope, [key]: "other" }, "secret")).not.toBe(name);
+    expect(desktopName(scope, "other-secret")).not.toBe(name);
+    expect(desktopAvailable("cafe-a", "owner-a", { AICAFE_DESKTOP_ACCOUNT: "*" })).toBe(true);
+    expect(desktopAvailable("cafe-b", "owner-b", { AICAFE_DESKTOP_ACCOUNT: "*" })).toBe(true);
+    expect(desktopAvailable("cafe-a", "owner-a", { AICAFE_DESKTOP_ACCOUNT: "cafe-a:owner-a" })).toBe(true);
+    expect(desktopAvailable("cafe-a", "owner-b", { AICAFE_DESKTOP_ACCOUNT: "cafe-a:owner-a" })).toBe(false);
+    expect(desktopAvailable("", "owner-a", { AICAFE_DESKTOP_ACCOUNT: "*" })).toBe(false);
+    expect(desktopAvailable("cafe-a", "owner-a", {})).toBe(false);
+    for (const url of ["https://www.google.com/maps/search/?api=1&query=cafe", "http://example.org/form"]) expect(desktopUrl(url)).toBe(true);
+    for (const url of ["file:///etc/passwd", "javascript:alert(1)", "https://user:pass@example.org", "not a url"]) expect(desktopUrl(url)).toBe(false);
   });
   it("starts a persistent computer with Screen Relay's desktop and keeps its storage for 30 days", async () => {
     const f = await fixture();
     f.fetcher.mockImplementationOnce(async () => new Response("starting")).mockImplementationOnce(async () => new Response("ready"));
     await f.agent({ type: "open", url: site });
     expect(f.provider.getOrCreate).toHaveBeenCalledWith(expect.objectContaining({ persistent: true, snapshotExpiration: desktopRetention,
-      ports: [8080, 8081], image: expect.stringContaining("screen-relay/sandbox-desktop") }));
+      ports: [8080, 8081], networkPolicy: "allow-all", image: expect.stringContaining("screen-relay/sandbox-desktop") }));
     expect(desktopRetention).toBe(30 * 24 * 60 * 60 * 1000);
     expect(f.vm.writeFiles).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ path: "aicafe/start.mjs" })]));
     const run = f.vm.runCommand.mock.calls[0]![0];
-    expect(run.env).toMatchObject({ DESKTOP_RELAY_URL: "https://sb-relay.vercel.run", DESKTOP_ORIGINS: JSON.stringify([site]) });
+    // No site list or sign-in list: the computer opens any web address.
+    expect(run.env).toEqual({ VERCEL: "1", DESKTOP_TOKEN: expect.any(String), DESKTOP_RELAY_URL: "https://sb-relay.vercel.run" });
     expect(run.args.join(" ")).toContain("screen-relay install --yes");
     // The employee's controller is reached only on its own port, with the per-incarnation capability.
     expect(f.fetcher.mock.calls.at(-1)![0]).toBe("https://sb-worker.vercel.run");
     f.box.persistent = false;
     await expect(f.agent({ type: "screenshot" })).rejects.toThrow("own storage");
-  });
-  it("checks each redirect before starting a fresh navigation and rejects redirected subresources", async () => {
-    const f = await fixture();
-    const route = f.route.mock.calls[0]![1];
-    async function redirect(method: string, location: string, navigation = true) {
-      const fetch = vi.fn(async () => ({ status: () => method === "POST" ? 303 : 302, headers: () => ({ location }) }));
-      const fulfill = vi.fn(), abort = vi.fn(), proceed = vi.fn();
-      await route({ request: () => ({ url: () => site + "/login", method: () => method,
-        isNavigationRequest: () => navigation }), fetch, fulfill, abort, continue: proceed });
-      expect(proceed).not.toHaveBeenCalled();
-      expect(fetch).toHaveBeenCalledWith(expect.objectContaining({ maxRedirects: 0 }));
-      return fulfill.mock.calls[0]?.[0];
-    }
-    for (const method of ["GET", "HEAD"]) {
-      expect(await redirect(method, "https://registry.npmjs.org/")).toBeUndefined();
-      expect(await redirect(method, "/next", false)).toBeUndefined();
-    }
-    await f.owner({ type: "take" });
-    for (const method of ["GET", "POST"]) {
-      expect(await redirect(method, "/next")).toMatchObject({ status: 200, headers: { refresh: "0;url=" + site + "/next" } });
-      expect(await redirect("GET", "//other.example/")).toBeUndefined();
-    }
   });
   it("checks running status without starting a VM or taking a screenshot", async () => {
     const f = await fixture();
@@ -109,36 +100,12 @@ describe("Shared browser", () => {
     expect(f.provider.getOrCreate).not.toHaveBeenCalled();
     expect(f.screenshot).not.toHaveBeenCalled();
   });
-  it("keeps sign-in separate from purchase, publish and send authorization", async () => {
-    const f = await fixture();
-    const route = f.route.mock.calls[0]![1];
-    const attempt = async (method: string, path: string, status = 200, location?: string) => {
-      const next = vi.fn(), abort = vi.fn();
-      const fetch = vi.fn(async () => ({ status: () => status, headers: () => ({ location }) }));
-      await route({ request: () => ({ url: () => site + path, method: () => method, isNavigationRequest: () => true }), continue: next, abort, fetch, fulfill: next });
-      if (fetch.mock.calls.length) expect(fetch).toHaveBeenCalledWith(expect.objectContaining({ maxRedirects: 0 }));
-      return next.mock.calls.length;
-    };
-    const { lease } = await f.owner({ type: "take" });
-    expect(await attempt("POST", "/login")).toBe(1);
-    expect(await attempt("POST", "/login", 303, "/secure")).toBe(1);
-    for (const location of [undefined, "//other.example", "http://shop.example", "https://a@shop.example", "/secure?token=private", "/#private"])
-      expect(await attempt("POST", "/login", 303, location)).toBe(0);
-    for (const status of [301, 302, 307, 308])
-      expect(await attempt("POST", "/login", status, "/secure")).toBe(0);
-    expect(await attempt("POST", "/purchase")).toBe(0);
-    await f.owner({ type: "release", lease });
-    expect(await attempt("POST", "/login")).toBe(0);
-    for (const method of ["POST", "PATCH", "PUT", "DELETE"])
-      expect(await attempt(method, "/purchase")).toBe(0);
-    expect(await attempt("GET", "/invoice")).toBe(1);
-  });
   it("shows a stopped computer as off, without resuming it, and starts it again in the owner's control", async () => {
     const f = await fixture();
     f.box.status = "stopped";
-    expect(await f.owner({ type: "view" })).toEqual({ expired: true, sites: [site] });
+    expect(await f.owner({ type: "view" })).toEqual({ expired: true });
     expect(f.provider.getOrCreate).not.toHaveBeenCalled();
-    await expect(f.owner({ type: "reopen", url: site + "/action" })).rejects.toThrow();
+    await expect(f.owner({ type: "reopen", url: "file:///etc/passwd" })).rejects.toThrow();
     expect(f.provider.getOrCreate).not.toHaveBeenCalled();
     f.provider.getOrCreate.mockImplementationOnce(async () => { f.box.status = "running"; return f.box; });
     f.first.url = () => "about:blank";
@@ -194,14 +161,16 @@ describe("Shared browser", () => {
     const f = await fixture();
     await f.agent({ type: "open", url: site });
     const { lease } = await f.owner({ type: "take" });
-    for (const type of ["screenshot", "open", "click", "type", "key", "stop", "scroll", "release", "back"])
-      await expect(f.agent({ type, lease })).rejects.toThrow("private control");
-    expect(f.screenshot).not.toHaveBeenCalled();
-    expect(f.click).not.toHaveBeenCalled();
+    for (const action of [{ type: "screenshot" }, { type: "open", url: site }, { type: "click", x: 1, y: 1 }, { type: "double_click", x: 1, y: 1 },
+      { type: "type", text: "x" }, { type: "key", keys: ["Enter"] }, { type: "scroll", x: 1, y: 1, dy: 1 }, { type: "stop" }, { type: "release", lease }])
+      await expect(f.agent(action)).rejects.toThrow("private control");
+    for (const input of Object.values(f.screen)) expect(input).not.toHaveBeenCalled();
     expect(f.vm.stop).not.toHaveBeenCalled();
   });
   it("hands back on a fresh page with the sign-in and rejects stale handbacks", async () => {
     const f = await fixture();
+    await f.look();
+    f.screenshot.mockClear();
     const { lease } = await f.owner({ type: "take" });
     const second = await f.owner({ type: "take" });
     await expect(f.owner({ type: "release", lease })).rejects.toThrow();
@@ -212,8 +181,8 @@ describe("Shared browser", () => {
     expect((f.pages[0] as { goto: ReturnType<typeof vi.fn> }).goto).toHaveBeenCalledWith(site + "/", expect.anything());
     expect(f.close).not.toHaveBeenCalled();
     await f.agent({ type: "click", x: 0, y: 0 });
-    expect(f.click).toHaveBeenCalledOnce();
-    expect(await f.agent({ type: "screenshot" })).toMatchObject({ image: expect.any(String), width: 1280, height: 600 });
+    expect(f.click).toHaveBeenCalledWith(0, 0, { button: "left" });
+    expect(await f.agent({ type: "screenshot" })).toMatchObject({ image: expect.any(String), width: 1280, height: 800 });
     // The owner no longer types through the server.
     await expect(f.owner({ type: "type", lease: second.lease, text: "relayed" })).rejects.toThrow();
   });
@@ -232,6 +201,7 @@ describe("Shared browser", () => {
   });
   it("keeps the employee locked out until the private page is gone, and lets the owner retry a failed handback", async () => {
     const f = await fixture();
+    await f.look();
     const { lease } = await f.owner({ type: "take" });
     f.context.newPage.mockRejectedValueOnce(new Error("page crashed"));
     await expect(f.owner({ type: "release", lease })).rejects.toThrow();
@@ -240,6 +210,7 @@ describe("Shared browser", () => {
     await expect(f.agent({ type: "screenshot" })).rejects.toThrow();
     await expect(f.agent({ type: "click", x: 0, y: 0 })).rejects.toThrow();
     expect(f.click).not.toHaveBeenCalled();
+    expect(f.screenshot).toHaveBeenCalledOnce();
     // Giving back again finishes the cleanup; only then does the employee get the computer back.
     expect(await f.owner({ type: "release", lease })).toEqual({ released: true });
     expect(f.first.close).toHaveBeenCalledOnce();
@@ -248,6 +219,7 @@ describe("Shared browser", () => {
   });
   it("keeps the employee locked out while a private tab refuses to close", async () => {
     const f = await fixture();
+    await f.look();
     const { lease } = await f.owner({ type: "take" });
     // New tabs start blank, as in Chrome.
     const open = f.context.newPage.getMockImplementation()!;
@@ -311,7 +283,7 @@ describe("Shared browser", () => {
     await vi.waitFor(() => expect(f.screenshot).toHaveBeenCalledOnce());
     expect(taken).not.toHaveBeenCalled();
     expect(f.grants.mint).not.toHaveBeenCalled();
-    capture.resolve(Buffer.from("public"));
+    capture.resolve(png());
     await first;
     await taking;
     await expect(after).rejects.toThrow("private");
@@ -342,12 +314,13 @@ describe("Shared browser", () => {
   });
   it("checks network and authority on every call", async () => {
     const f = await fixture();
-    (f.box.networkPolicy as { allow: string[] }).allow.push("unknown.example");
+    // The computer runs only on Vercel's open-web policy, never forwarding or header-injection rules.
+    f.box.networkPolicy = { allow: ["shop.example"] };
     await expect(f.agent({ type: "screenshot" })).rejects.toThrow("policy");
-    (f.box.networkPolicy as { allow: string[] }).allow.pop();
-    (f.vm.networkPolicy as { allow: string[] }).allow.push("unknown.example");
+    f.box.networkPolicy = "allow-all";
+    f.vm.networkPolicy = { allow: ["shop.example"] };
     await expect(f.agent({ type: "screenshot" })).rejects.toThrow("policy");
-    (f.vm.networkPolicy as { allow: string[] }).allow.pop();
+    f.vm.networkPolicy = "allow-all";
     f.authorize.mockResolvedValueOnce().mockResolvedValueOnce().mockRejectedValueOnce(Error("revoked"));
     await expect(f.agent({ type: "screenshot" })).rejects.toThrow("revoked");
   });
@@ -377,24 +350,55 @@ describe("Shared browser", () => {
   });
 });
 
-describe("Open web browser", () => {
-  it("enables every café's owner conversations and any web address when configured with *", () => {
-    const env = { AICAFE_DESKTOP_ACCOUNT: "*", AICAFE_DESKTOP_ORIGINS: "*" };
-    expect(desktopSites("cafe-a", "owner-a", env)).toEqual(["*"]);
-    expect(desktopSites("cafe-b", "owner-b", env)).toEqual(["*"]);
-    expect(desktopSites("", "owner-b", env)).toBeUndefined();
-    expect(desktopSites("cafe-a", "owner-a", { AICAFE_DESKTOP_ORIGINS: "*" })).toBeUndefined();
-    for (const url of ["https://www.google.com/maps/search/?api=1&query=cafe", "http://example.org/form"])
-      expect(desktopUrl(["*"], url)).toBe(true);
-    for (const url of ["file:///etc/passwd", "javascript:alert(1)", "https://user:pass@example.org", "not a url"])
-      expect(desktopUrl(["*"], url)).toBe(false);
+describe("Café computer tool", () => {
+  it("reads a screenshot's size from its PNG header", () => {
+    expect(pngSize(png(1920, 1080))).toEqual({ width: 1920, height: 1080 });
+    expect(() => pngSize(Buffer.from("not an image"))).toThrow();
   });
 
-  it("starts the VM with an open network, reads any page, holds every send for the owner and keeps owner control", async () => {
-    const f = await fixture(["*"]);
-    await f.agent({ type: "open", url: "https://www.google.com/maps/search/?api=1&query=cafe" });
-    expect(f.provider.getOrCreate).toHaveBeenCalledWith(expect.objectContaining({ networkPolicy: "allow-all", persistent: true }));
+  it("accepts the industry's computer actions, in pixels, and nothing else", () => {
+    for (const action of [{ action: "screenshot" }, { action: "screenshot", share: true }, { action: "open", url: site }, { action: "click", x: 10, y: 20 },
+      { action: "click", x: 10, y: 20, button: "right" }, { action: "double_click", x: 1, y: 2 }, { action: "type", text: "hello" },
+      { action: "key", keys: ["ctrl+l", "Enter"] }, { action: "scroll", x: 5, y: 5, dy: 3 }, { action: "close" }])
+      expect(computerAction.safeParse(action).success).toBe(true);
+    for (const action of [{ action: "click", x: 0.5, y: 0.5 }, { action: "click", x: -1, y: 0 }, { action: "type", text: "" }, { action: "key", keys: [] },
+      { action: "open", url: "file:///etc/passwd" }, { action: "drag" }, { action: "screenshot", lease: "x" } as never])
+      expect(computerAction.safeParse(action).success, JSON.stringify(action)).toBe(action.action === "screenshot");
+  });
+
+  it("drives the same desktop the owner sees, through Screen Relay's screenshot and input", async () => {
+    const f = await fixture();
+    // No position means anything before the employee has looked.
+    await expect(f.agent({ type: "click", x: 640, y: 400 })).rejects.toThrow();
+    expect(f.click).not.toHaveBeenCalled();
+    expect(await f.look()).toEqual({ image: png().toString("base64"), width: 1280, height: 800, url: site });
+    expect(await f.agent({ type: "click", x: 640, y: 400 })).toEqual({ done: true, url: site });
+    expect(f.click).toHaveBeenLastCalledWith(0.5, 0.5, { button: "left" });
+    await f.agent({ type: "click", x: 320, y: 200, button: "right" });
+    expect(f.click).toHaveBeenLastCalledWith(0.25, 0.25, { button: "right" });
+    f.click.mockClear();
+    await f.agent({ type: "double_click", x: 0, y: 0 });
+    expect(f.click.mock.calls).toEqual([[0, 0], [0, 0]]);
+    await f.agent({ type: "scroll", x: 640, y: 400, dy: 3 });
+    expect(f.screen.scroll).toHaveBeenCalledWith(0.5, 0.5, { dx: 0, dy: 3 });
+    await f.agent({ type: "type", text: "Seiyun order" });
+    expect(f.screen.type).toHaveBeenCalledWith("Seiyun order");
+    await f.agent({ type: "key", keys: ["ctrl+l", "Enter"] });
+    expect(f.screen.key).toHaveBeenCalledWith("ctrl+l", "Enter");
+    // A position off the last screenshot is refused, not guessed.
+    await expect(f.agent({ type: "click", x: 1280, y: 10 })).rejects.toThrow();
+    // A larger screen changes what a pixel means.
+    f.screenshot.mockImplementationOnce(async () => png(2560, 1600));
+    await f.look();
+    await f.agent({ type: "click", x: 640, y: 400 });
+    expect(f.click).toHaveBeenLastCalledWith(0.25, 0.25, { button: "left" });
+  });
+
+  it("opens any web address, reads every page and holds every send for the owner", async () => {
+    const f = await fixture();
+    expect(await f.agent({ type: "open", url: "https://www.google.com/maps/search/?api=1&query=cafe" })).toEqual({ url: site });
     expect(f.first.goto).toHaveBeenCalledWith("https://www.google.com/maps/search/?api=1&query=cafe", expect.anything());
+    await expect(f.agent({ type: "open", url: "file:///etc/passwd" })).rejects.toThrow("Only web addresses");
     const handler = f.route.mock.calls[0]![1] as (route: unknown) => Promise<void>;
     const request = (method: string, url = "https://shop.example/checkout", navigation = false) => ({
       request: () => ({ method: () => method, url: () => url, isNavigationRequest: () => navigation }),
@@ -402,8 +406,6 @@ describe("Open web browser", () => {
     const read = request("GET", "https://maps.example/search?q=cafe");
     await handler(read);
     expect(read.continue).toHaveBeenCalled();
-    await f.agent({ type: "click", x: 0.5, y: 0.5 });
-    expect(f.click).toHaveBeenCalledWith(0.5 * 1279, 0.5 * 599, expect.anything());
     const submit = request("POST");
     await handler(submit);
     expect(submit.abort).toHaveBeenCalled();
@@ -412,17 +414,13 @@ describe("Open web browser", () => {
     const form = request("POST", "https://shop.example/checkout", true);
     await handler(form);
     expect(form.fulfill).toHaveBeenCalledWith({ status: 204, body: "" });
-    const shot = await f.agent({ type: "screenshot" });
-    expect(shot).toMatchObject({ held: ["POST https://shop.example"] });
-    expect(shot).not.toHaveProperty("notice");
-    expect(await f.agent({ type: "click", x: 0.4, y: 0.4 })).toEqual({ applied: true });
+    expect(await f.look()).toMatchObject({ held: ["POST https://shop.example"] });
+    expect(await f.agent({ type: "click", x: 4, y: 4 })).toEqual({ done: true, url: site });
     const socket = { close: vi.fn(), connectToServer: vi.fn() };
     (f.routeWebSocket.mock.calls[0]![1] as (socket: unknown) => void)(socket);
     expect(socket.close).toHaveBeenCalled();
-    await expect(f.agent({ type: "open", url: "file:///etc/passwd" })).rejects.toThrow("Only web addresses");
     const { lease } = await f.owner({ type: "take" });
     expect(lease).toBeTruthy();
-    await expect(f.agent({ type: "click", x: 0.1, y: 0.1 })).rejects.toThrow();
     // Only the owner, in control, sends.
     const ownerSubmit = request("POST");
     await handler(ownerSubmit);
@@ -430,12 +428,10 @@ describe("Open web browser", () => {
     const ownerSocket = { close: vi.fn(), connectToServer: vi.fn() };
     (f.routeWebSocket.mock.calls[0]![1] as (socket: unknown) => void)(ownerSocket);
     expect(ownerSocket.connectToServer).toHaveBeenCalled();
-    f.box.networkPolicy = { allow: ["example.org"] } as never;
-    await expect(f.make().agent({ type: "open", url: "https://example.org" })).rejects.toThrow("Unverified browser network policy.");
   });
 
   it("ends the owner's send rights before the handed-back page loads", async () => {
-    const f = await fixture(["*"]);
+    const f = await fixture();
     await f.agent({ type: "open", url: "https://shop.example/account" });
     const handler = f.route.mock.calls[0]![1] as (route: unknown) => Promise<void>;
     const sockets = f.routeWebSocket.mock.calls[0]![1] as (socket: unknown) => void;
@@ -458,10 +454,4 @@ describe("Open web browser", () => {
     expect(await f.agent({ type: "screenshot" })).toMatchObject({ held: ["POST https://shop.example"] });
   });
 
-  it("offers no wildcard restart after the open-web computer stops", async () => {
-    const box = { persistent: true, status: "stopped", currentSession: vi.fn(), networkPolicy: "allow-all" };
-    const provider = { getOrCreate: vi.fn(), get: vi.fn(async () => box) };
-    const desktop = vercelDesktop(scope, "secret", ["*"], vi.fn(async () => {}), provider as never, vi.fn() as never);
-    expect(await desktop.owner({ type: "view" }, scope.sessionId)).toEqual({ expired: true, sites: [] });
-  });
 });

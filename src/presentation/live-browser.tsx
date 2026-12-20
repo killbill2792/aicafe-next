@@ -1,19 +1,62 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useAuiState, type ToolCallMessagePartComponent } from "@assistant-ui/react";
 import { LockKeyhole, Maximize2, Minimize2, Monitor } from "lucide-react";
 import type { ManagedConversation } from "./managed-conversation-adapter";
-import type { EmployeeSummary } from "../application/workspace-contract";
+import { useConversationEmployee } from "./conversation-runtime";
+import { ComputerUse } from "./assistant-ui/elements/computer-use";
 
 // A Screen Relay viewer pass for the café computer: watch while the employee works, control while the owner does.
 type Viewer = { url: string; token: string; scope: "watch" | "control"; expiresAt: number };
-type View = { private?: boolean; locked?: boolean; expired?: boolean; sites?: string[]; viewer?: Viewer; lease?: string };
+type View = { private?: boolean; locked?: boolean; expired?: boolean; restart?: string; viewer?: Viewer; lease?: string };
+type Item = ManagedConversation["history"]["items"][number];
+type ComputerCall = Item & { type: "mcp_call"; name: "computer"; turn_id?: string; call_id?: string; arguments?: unknown; output?: unknown };
 
-export function LiveBrowser({ managed, employee }: { managed: ManagedConversation; employee?: EmployeeSummary }) {
+const useManaged = () => useAuiState(s => s.thread.extras) as ManagedConversation | undefined;
+const isComputer = (item: Item): item is ComputerCall =>
+  item.type === "mcp_call" && (item as { server_label?: string }).server_label === "aicafe" && (item as { name?: string }).name === "computer";
+const site = (value: unknown) => { const match = /Chrome shows ([^\s"]+?)\./.exec(typeof value === "string" ? value : JSON.stringify(value ?? "")); return match?.[1]; };
+
+/** The employee's work on the café computer, as one Assistant UI tool part per turn: the last call of a
+ * turn shows the computer, live for the conversation's latest turn, with the owner's Take control. */
+export const ComputerPart: ToolCallMessagePartComponent = ({ toolCallId }) => {
+  const managed = useManaged();
+  const employee = useConversationEmployee();
+  if (!managed || !employee) return null;
+  const calls = managed.history.items.filter(isComputer);
+  const mine = calls.find(item => (item.call_id ?? item.id) === toolCallId);
+  // A screenshot the employee shared is its own image part; the computer shows with the turn's other steps.
+  const shared = (item: ComputerCall) => (item.arguments as { action?: string; share?: boolean } | undefined)?.share === true
+    && (item.arguments as { action?: string }).action === "screenshot";
+  const turn = calls.filter(item => item.turn_id === mine?.turn_id && !shared(item));
+  if (!mine || turn.at(-1) !== mine) return null;
+  const latest = calls.at(-1)?.turn_id === mine.turn_id;
+  const handoff = managed.history.approvals?.some(a => a.id.startsWith("desktop:"));
+  const url = turn.map(item => site(item.output)).filter(Boolean).at(-1);
+  const live = latest && !handoff && managed.connected && employee.state === "active";
+  return live ? <BrowserControl managed={managed} employee={employee.name} openingTurn={mine.turn_id} url={url} />
+    : <ComputerUse className="max-w-none" url={url ?? employee.name + "'s computer"} steps={[]} activeIndex={-1}>
+        <div className="computer-empty">{turn.length === 1 ? "1 step" : turn.length + " steps"} on the café computer</div>
+      </ComputerUse>;
+};
+
+/** A request for the owner's help on the café computer: while it waits, the live computer with Take control. */
+export function DesktopHandoff({ callId, reason, restart }: { callId: string; reason?: string; restart?: string }) {
+  const managed = useManaged();
+  const employee = useConversationEmployee();
+  if (!managed || !employee) return null;
+  if (!managed.connected || employee.state !== "active") return <p role="status">Computer access paused.</p>;
+  return <BrowserControl managed={managed} employee={employee.name} callId={callId} reason={reason} restart={restart} />;
+}
+
+/** The computer for a conversation whose computer turn is not among the loaded messages (older history,
+ * or a truncated transcript), so the owner can always reach it, give control back or turn it off. */
+export function ComputerOutsideWindow({ managed, employee }: { managed: ManagedConversation; employee?: { name: string; state?: string } }) {
   const { history } = managed;
-  const pending = history.approvals?.find(a => a.id.startsWith("desktop:"));
-  // A truncated transcript may omit the open call. Check once on connection
-  // through the same owner endpoint, independently of chat rendering.
+  const pending = history.approvals?.some(a => a.id.startsWith("desktop:"));
+  const shown = !!history.browserTurnId && history.items.some(item => isComputer(item) && item.turn_id === history.browserTurnId);
+  // A truncated transcript may omit the computer call: check once through the owner endpoint, without starting anything.
   const check = history.checkBrowser && !pending && managed.connected && employee?.state === "active";
   const current = useRef(managed);
   current.current = managed;
@@ -24,17 +67,16 @@ export function LiveBrowser({ managed, employee }: { managed: ManagedConversatio
     const { signal } = controller;
     void current.current.desktop({ type: "status" }, undefined, signal).then(
       result => { if (!signal.aborted) setRunning(result.running === true); },
-      () => { if (!signal.aborted) setRunning(false); },
-    );
+      () => { if (!signal.aborted) setRunning(false); });
     return () => controller.abort();
   }, [check, managed.id]);
-  if (!pending && !history.browserTurnId && !(check && running)) return null;
-  if (!managed.connected || employee?.state !== "active") return <p role="status">Browser access paused.</p>;
-  return <BrowserControl managed={managed} employee={employee.name} callId={pending?.id.slice(8)} reason={pending?.message} openingTurn={history.browserTurnId} />;
+  if (pending || shown || !(history.browserTurnId || (check && running))) return null;
+  if (!managed.connected || employee?.state !== "active") return <p role="status">Computer access paused.</p>;
+  return <BrowserControl managed={managed} employee={employee.name} openingTurn={history.browserTurnId} />;
 }
 
-function BrowserControl({ managed, employee, callId, reason, openingTurn }: {
-  managed: ManagedConversation; employee: string; callId?: string; reason?: string; openingTurn?: string;
+function BrowserControl({ managed, employee, callId, reason, openingTurn, url, restart: start }: {
+  managed: ManagedConversation; employee: string; callId?: string; reason?: string; openingTurn?: string; url?: string; restart?: string;
 }) {
   const [lease, setLease] = useState<string>();
   const [view, setView] = useState<View>();
@@ -91,25 +133,26 @@ function BrowserControl({ managed, employee, callId, reason, openingTurn }: {
     } finally { setBusy(false); }
   }
 
-  const restart = callId && view?.expired ? view.sites?.[0] : undefined;
+  const restart = callId && view?.expired ? view.restart ?? start : undefined;
   const src = viewer && "/api/desktop-viewer#" + new URLSearchParams({ token: viewer.token, scope: viewer.scope, relay: viewer.url, transport: "ws" });
 
-  return <section className={"owner-request live-browser aui-kit" + (large ? " large" : "")} aria-label="Café computer">
+  return <div className={"live-browser aui-kit" + (large ? " large" : "")} aria-label="Café computer">
     <div className="browser-heading" role="status">
       {control ? <LockKeyhole size={17}/> : <Monitor size={17}/>}
       <span>{control ? "You're in control · " + employee + " can't see or act until you give it back" :
-        view?.locked ? "You're in control on another screen" : reason ? employee + " needs your help" : employee + "'s computer"}</span>
+        view?.locked ? "You're in control on another screen" : employee + "'s computer"}</span>
       {active && src && <button type="button" className="icon-btn" aria-label={large ? "Smaller" : "Larger"} onClick={() => setLarge(!large)}>
         {large ? <Minimize2 size={16}/> : <Maximize2 size={16}/>}</button>}
     </div>
     {reason && !control && <p>{reason}</p>}
-    {active && src && <iframe key={viewer.token} className={"desktop-viewer" + (control ? " control" : "")} src={src}
-      title={control ? "Café computer, you're in control" : "Café computer, live"} allow="fullscreen; clipboard-read; clipboard-write" />}
-    {active && !src && !error && !view?.expired && !view?.locked && <p role="status">Connecting to the café computer…</p>}
+    <ComputerUse className="max-w-none" url={url ?? (control ? "Private control" : employee + "'s computer")} steps={[]} activeIndex={-1}>
+      {active && src ? <iframe key={viewer.token} className={"desktop-viewer" + (control ? " control" : "")} src={src}
+        title={control ? "Café computer, you're in control" : "Café computer, live"} allow="fullscreen; clipboard-read; clipboard-write" />
+        : <div className="computer-empty" role="status">{error ? "Not connected." : view?.expired ? restart ? "The café computer is off. Taking control starts it again at " + restart.replace(/^https?:\/\//, "") + ", with its sign-ins."
+          : "The café computer is off. Its sign-ins are kept." : view?.locked ? "Take control here to continue on this screen." : active ? "Connecting to the café computer…" : "Hidden."}</div>}
+    </ComputerUse>
     {error && <p role="alert">{error}</p>}
     {control && <p className="foot">Use it as your own computer: click, type and scroll on the screen. Check the site address before entering details. When you give control back, {employee} continues from this page with your sign-in.</p>}
-    {active && view?.expired && <p role="status">{restart ? "The café computer is off. Taking control starts it again at " + restart.replace(/^https?:\/\//, "") + ", with its sign-ins."
-      : "The café computer is off. Its sign-ins are kept."}</p>}
     <div className="btnrow">
       {error && <button className="btn" onClick={() => { setError(""); setVersion(v => v + 1); }}>Reconnect</button>}
       {!lease && !callId && <button className="btn" onClick={() => { setView(undefined); setWatch(!watch); setError(""); }}>{watch ? "Hide computer" : "Show computer"}</button>}
@@ -124,5 +167,5 @@ function BrowserControl({ managed, employee, callId, reason, openingTurn }: {
         if (confirm("Erase the café computer? Its sign-ins and saved files are deleted.")) void act("forget");
       }}>Erase sign-ins</button>}
     </div>
-  </section>;
+  </div>;
 }

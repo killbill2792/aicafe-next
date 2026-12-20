@@ -1,14 +1,14 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, rmSync } from "node:fs";
 import { chromium } from "playwright-core";
+import { createClient } from "screen-relay";
 import { desktopController, desktopServer, freshRelay, relayGrants } from "./browser.mjs";
 
 // The café's computer: Screen Relay's desktop (streamed to the owner on port 8080) with one
 // Chrome window driven for the employee. The relay's session token stays inside this VM.
 const token = process.env.DESKTOP_TOKEN;
-const origins = JSON.parse(process.env.DESKTOP_ORIGINS);
 const relayUrl = process.env.DESKTOP_RELAY_URL;
-if (!token || !origins.length || !/^https:\/\/[a-z0-9-]+\.vercel\.run$/.test(relayUrl ?? "")) throw Error("Missing browser configuration");
+if (!token || !/^https:\/\/[a-z0-9-]+\.vercel\.run$/.test(relayUrl ?? "")) throw Error("Missing browser configuration");
 delete process.env.DESKTOP_TOKEN;
 const relay = "node_modules/.bin/screen-relay";
 freshRelay((args, options) => execFileSync(relay, args, options), relayUrl);
@@ -27,5 +27,7 @@ const context = await chromium.launchPersistentContext(profile, {
     "--hide-crash-restore-bubble"],
   env: { PATH: process.env.PATH, HOME: process.env.HOME, DISPLAY: session.display, XAUTHORITY: session.xauthority, ...session.environment },
 });
-desktopServer(await desktopController(context, origins, JSON.parse(process.env.DESKTOP_SIGN_IN_URLS ?? "[]"),
-  relayGrants("http://127.0.0.1:" + session.port, relayToken)), token).listen(8081, "0.0.0.0");
+// The employee's screenshots and input go through the relay's local session, like the owner's viewer.
+const base = "http://127.0.0.1:" + session.port;
+desktopServer(await desktopController(context, relayGrants(base, relayToken), createClient({ url: base, token: relayToken })), token)
+  .listen(8081, "0.0.0.0");
