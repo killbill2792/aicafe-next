@@ -311,6 +311,15 @@ The earlier result remained readable. The synthetic amounts establish
 the calculation and revision history. Profit still depends on complete
 costs and adjustments.
 
+An inventory report keeps the signed sales period with its modeled usage.
+Once opening stock, receipts, transfers and closing stock are recorded,
+Work shows depletion even if non-sale use is unknown. Work asks for that
+one remaining input before calculating the unexplained difference. A
+disposable owner HTTP replay preserved a 28 oz depletion result, then
+recorded non-sale use and a revised recipe as separate revisions. A peer
+read the earlier result by revision with zero new POS reads. Actual waste
+remains unverified.
+
 [Isolated verification](https://vercel.com/stylits-projects/aicafe-next/7k2wbsDh5hGd7ABacH3jf1A2MQgb)
 used a disposable database, synthetic receipts and a real native scheduled
 review. The fixture generated 63 sales. The app retained the partial model,

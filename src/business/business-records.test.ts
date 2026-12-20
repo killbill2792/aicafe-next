@@ -1262,12 +1262,18 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         const partial=await (await record(usage)).json();
         expect(partial).toMatchObject({revision:1,summary:expect.stringContaining("21–28 oz")});
         expect(await (await record(usage)).json()).toEqual(partial);
-        const counted={...usage,opening:40,received:4,moves:-2,closing:14,other:2};
+        const stockCount={...usage,opening:40,received:4,moves:-2,closing:14};
+        const counted={...stockCount,other:2};
         expect((await record(counted)).status).toBe(409);
-        expect(await (await record(counted,1)).json()).toMatchObject({revision:2,summary:expect.stringContaining("difference -2–5")});
-        expect(await (await record({...counted,low:2},2)).json()).toMatchObject({revision:3,summary:expect.stringContaining("14–28 oz")});
-        expect((await brief()).reports).toMatchObject([{revision:3}]);
+        const depletion=await (await record(stockCount,1)).json();
+        expect(depletion).toMatchObject({id:partial.id,revision:2,summary:expect.stringContaining(
+          "Depletion 28 oz. Unexplained difference and losses unknown. Record known non-sale use in oz.")});
+        expect(await (await record(counted,2)).json()).toMatchObject({revision:3,summary:expect.stringContaining("difference -2–5")});
+        expect(await (await record({...counted,low:2},3)).json()).toMatchObject({revision:4,summary:expect.stringContaining("14–28 oz")});
+        expect((await brief()).reports).toMatchObject([{revision:4}]);
         expect(await call(1,"cafe_knowledge",{version:{id:partial.id,revision:1}})).toMatchObject([{lesson:partial.summary}]);
+        expect(await call(1,"cafe_knowledge",{version:{id:depletion.id,revision:2}})).toMatchObject([{lesson:depletion.summary,
+          evidence:{basis:[plan.basis[0]]}}]);
         expect(bulkReads).toBe(6);
         expect(view.observations.find((r:{id:string})=>r.id===plan.basis[0].id).comparison).toContain("-2 units");
         const due=Math.floor(Date.now()/1000)+14*86400;

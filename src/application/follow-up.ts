@@ -129,15 +129,15 @@ export function calculateReport(row:CafeKnowledge,input:ReportInput) {
       min=sold*low;max=sold*high;
       delete fields.low;delete fields.high;
     }
-    const {unit:u,...counts}=z.object({unit,...stock.partial().shape}).strict().parse(fields);
-    const summary="Modeled use "+clean(min)+"–"+clean(max)+" "+u+" for "+sold+" sold. ";
-    const actual=stock.safeParse(counts);
-    if(!actual.success) {
+    const {unit:u,opening,received,moves,closing,other}=z.object({unit,...stock.partial().shape}).strict().parse(fields);
+    const summary="Modeled use "+clean(min)+"–"+clean(max)+" "+u+" for "+sold+" sold"+(m?.period?" in "+m.period:"")+". ";
+    if(opening===undefined || received===undefined || moves===undefined || closing===undefined) {
       const next=Object.keys(stock.shape).find(k=>values[k]===undefined)! as keyof typeof stock.shape;
       return summary+"Depletion and losses unknown. Record "+stock.shape[next].description!.toLowerCase()+" in "+u+".";
     }
-    const {opening,received,moves,closing,other}=actual.data;
     const depletion=clean(opening+received+moves-closing);
+    if(other===undefined)return summary+"Depletion "+depletion+" "+u+". Unexplained difference and losses unknown. Record "+
+      stock.shape.other.description!.toLowerCase()+" in "+u+".";
     return summary+"Depletion "+depletion+" "+u+", including "+other+" "+u+" non-sale use. Unexplained difference "+
       clean(depletion-other-max)+"–"+clean(depletion-other-min)+" "+u+". Check counts, timing and yields before attributing waste.";
   }

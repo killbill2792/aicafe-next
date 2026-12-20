@@ -24939,7 +24939,7 @@
         },
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "The disposable owner and employee run keeps signed source provenance, reuses one valid dated projection, proves exact-input priority under competing evidence, reserves identical outreach across plans, and reconciles a lost handoff acknowledgement. The same disposable owner endpoint verifies that the period-cost form distinguishes signed net sales from the original check amount. A late refund revises the net sales, stales the original margin, and preserves the exact original result after the updated margin is saved. Existing provider transport, grants, schedules, and receipt stores remain in place."
+          "observation": "The disposable owner and employee run keeps signed source provenance, reuses one valid dated projection, proves exact-input priority under competing evidence, reserves identical outreach across plans, and reconciles a lost handoff acknowledgement. The same disposable owner endpoint verifies that the period-cost form distinguishes signed net sales from the original check amount. A late refund revises the net sales, stales the original margin, and preserves the exact original result after the updated margin is saved. The existing stock report shows measured depletion as soon as all movements and counts are supplied. It requests non-sale use before computing a difference, carries the signed sales period, and keeps the earlier partial and corrected recipe revisions available to a scoped peer without more POS reads. Existing provider transport, grants, schedules, and receipt stores remain in place."
         },
         {
           "path": "src/application/workforce.ts",
@@ -24964,7 +24964,7 @@
         {
           "id": "architecture-proposal:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "897ba68e35d69bac47f27af47401db7c88770f66ef4da75ce4ccd4ecef43a658"
+          "after": "dfb780ff3dc2f265c0c8e7be0bf799fd464d01721a62f02d52d99781cf57972a"
         },
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
@@ -25014,7 +25014,7 @@
         {
           "id": "artifact:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "897ba68e35d69bac47f27af47401db7c88770f66ef4da75ce4ccd4ecef43a658"
+          "after": "dfb780ff3dc2f265c0c8e7be0bf799fd464d01721a62f02d52d99781cf57972a"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
@@ -25049,12 +25049,12 @@
         {
           "id": "artifact:src/application/follow-up.test.ts",
           "before": null,
-          "after": "1527e4a4364509a3760bc2d3df6a7ccb4f22dfdf8984988954cd285fedd88b39"
+          "after": "bbfa5a1e00b329c96ad3ec50aaaf7276867054d95cb9b5b0c026f887a32ca779"
         },
         {
           "id": "artifact:src/application/follow-up.ts",
           "before": null,
-          "after": "e5f6076d3ef42cae4eba7e2f88b3b13694c041ba11fcb514e36769701397b64f"
+          "after": "dcee6a1c7890d802e61faffb1e3127b36688ce563c714b65c3d939bd1451acbf"
         },
         {
           "id": "artifact:src/application/generative-ui.ts",
@@ -25109,7 +25109,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "d79a4e667eeb1f15d652fb09850c6fa4824f2cb03475b1d1af2850d5dc61b088",
-          "after": "4ef98df31d0ba52b8a39c149bafd789ee20314183dbcd0138993a3b281d83102"
+          "after": "38f3a8e151dbd4ed305463bd404c899bd96dedb67e1a1ebae6d41ae87674dc72"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",

@@ -19,6 +19,16 @@ describe("operating observations",()=>{
     expect(availableReports({evidence:sold,basis_changed:true} as CafeKnowledge)).toEqual([]);
     expect(availableReports({evidence:sold,role:"private"} as CafeKnowledge)).toEqual([]);
   });
+  it("reports measured depletion before non-sale use is known",()=>{
+    const evidence={...sold,measurement:{...sold.measurement,period:"20261201 through 20261201"}} as Partial<KnowledgeEvidence>;
+    const recipe={unit:"oz",low0:1,high0:1,low1:3,high1:4};
+    const movements={...recipe,opening:25,received:6,moves:-1};
+    expect(run(evidence,"inventory",movements)).toContain("Record closing count including open stock in oz");
+    const partial=run(evidence,"inventory",{...movements,closing:10});
+    expect(partial).toContain("14–18 oz for 6 sold in 20261201 through 20261201");
+    expect(partial).toContain("Depletion 20 oz. Unexplained difference and losses unknown. Record known non-sale use in oz.");
+    expect(run(evidence,"inventory",{...movements,closing:10,other:0})).toContain("Unexplained difference 2–6 oz");
+  });
   it("holds missing stock and rounds only after a measured offset",()=>{
     const supply={unit:"L",usage:0.3,buffer:25,pack:0.5,currency:"USD",price:3};
     expect(run(sold,"supply",supply)).toContain("Count available stock");
