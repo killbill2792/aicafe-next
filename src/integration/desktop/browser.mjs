@@ -18,6 +18,9 @@ import { setTimeout as delay } from "node:timers/promises";
 export const CAFE = "cafe", OWNER = "cafeowner";
 // Outside both homes, so whichever account holds it can reach it; the parent only lets accounts pass through.
 export const PROFILE = "/srv/aicafe/profile";
+// The owner's Chrome profile, new for each take-over: only the sign-in cookies cross between it and the
+// employee's profile, so nothing the employee left in its own profile runs in the browser the owner types in.
+export const OWNER_PROFILE = "/srv/aicafe/owner";
 export const EMPLOYEE_DISPLAY = ":1", OWNER_DISPLAY = ":2";
 export const SCREEN = { width: 1280, height: 720 };
 const CHROME = "/usr/bin/google-chrome";
@@ -139,9 +142,26 @@ export function cafeMachine({ run, start, relay, publicUrl, state, sessionFile, 
       if (round === 4) throw Error("pause");
     }
   }
-  const profileOwner = () => { const user = sudo(["stat", "-c", "%U", PROFILE]).trim(); if (user !== CAFE && user !== OWNER) throw Error("profile"); return user; };
-  // Never follow a link the profile's owner may have planted: ownership changes apply to links themselves.
+  // Never follow a link the employee may have planted: ownership changes apply to links themselves.
   const own = user => sudo(["chown", "-R", "-P", "-h", user + ":" + user, PROFILE]);
+  // Copies one file between the two profiles as root while the employee is paused. Only a plain file at exactly
+  // that path is read, and the destination folder is a real folder, so a link the employee planted in its
+  // profile cannot point root at another file. (`PROFILE` itself sits in a root-owned folder.)
+  function carry(from, to, user) {
+    sudo(["sh", "-ec", 'd=$(dirname -- "$2"); [ -L "$d" ] && rm -f -- "$d"; install -d -o "$3" -g "$3" -m 700 -- "$d"; ' +
+      'rm -f -- "$2" "$2-journal"; ' +
+      'if [ "$(realpath -m -- "$1")" = "$1" ] && [ -f "$1" ] && [ ! -L "$1" ]; then install -o "$3" -g "$3" -m 600 -- "$1" "$2"; fi',
+      "sh", from, to, user]);
+  }
+  // The last page the owner's Chrome visited, from its own history (written when it closed).
+  function lastVisit() {
+    try {
+      return sudo(["-u", OWNER, "python3", "-c", "import sqlite3,sys\n" +
+        "c=sqlite3.connect('file:'+sys.argv[1]+'?mode=ro',uri=True)\n" +
+        "r=c.execute('select u.url from visits v join urls u on u.id=v.url order by v.visit_time desc limit 1').fetchone()\n" +
+        "print(r[0] if r else '')", OWNER_PROFILE + "/Default/History"]).trim() || undefined;
+    } catch { return undefined; }
+  }
   function relayDown() {
     let running = false;
     try { running = JSON.parse(run(relay, ["status", "--json"])).session?.running === true; } catch {}
@@ -192,10 +212,13 @@ export function cafeMachine({ run, start, relay, publicUrl, state, sessionFile, 
       policy(ownerPolicy);
       await display(OWNER_DISPLAY);
       sudo(["install", "-o", OWNER, "-g", OWNER, "-m", "600", cookie(OWNER_DISPLAY), ownerCookie]);
-      own(OWNER);
+      // A new profile with only the café's sign-in cookies.
+      sudo(["rm", "-rf", "--", OWNER_PROFILE]);
+      sudo(["install", "-d", "-o", OWNER, "-g", OWNER, "-m", "700", OWNER_PROFILE, OWNER_PROFILE + "/Default"]);
+      carry(PROFILE + "/Default/Cookies", OWNER_PROFILE + "/Default/Cookies", OWNER);
       // Not automated: no control pipe or debugging port, so nothing can attach to the browser the owner types in.
       start("sudo", ["-n", "-u", OWNER, "-H", "--", "env", "DISPLAY=" + OWNER_DISPLAY, "XAUTHORITY=" + ownerCookie, CHROME,
-        "--user-data-dir=" + PROFILE, "--no-first-run", "--no-default-browser-check", "--password-store=basic", "--hide-crash-restore-bubble",
+        "--user-data-dir=" + OWNER_PROFILE, "--no-first-run", "--no-default-browser-check", "--password-store=basic", "--hide-crash-restore-bubble",
         "--window-position=0,0", "--window-size=" + SCREEN.width + "," + SCREEN.height, url ?? "about:blank"]);
       await waitFor(() => alive("/opt/google/chrome/", OWNER), "chrome");
       return relayOn(OWNER_DISPLAY);
@@ -207,16 +230,17 @@ export function cafeMachine({ run, start, relay, publicUrl, state, sessionFile, 
       quiet(() => run("pkill", ["-f", "^Xvfb " + OWNER_DISPLAY + " "]));
       await waitFor(() => !alive("^Xvfb " + OWNER_DISPLAY + " "), "display");
       sudo(["rm", "-f", ownerCookie, cookie(OWNER_DISPLAY)]);
-      // Sign-ins (cookies, site storage) stay; code a site can leave that runs without an open page does not.
-      // Removed as the profile's owner of the moment, never as root.
-      const holder = profileOwner();
-      sudo(["-u", holder, "rm", "-rf", PROFILE + "/Default/Service Worker"]);
-      if (sudo(["-u", holder, "sh", "-c", "test -e '" + PROFILE + "/Default/Service Worker' && echo present || echo gone"]).trim() !== "gone") throw Error("wipe");
-      own(CAFE);
+      // Only the owner's sign-in cookies come back; the rest of the owner's profile is deleted. A give-back
+      // repeated after this step finds no owner profile and keeps the employee's cookies.
+      const url = lastVisit();
+      if (sudo(["sh", "-c", "test -d " + OWNER_PROFILE + " && echo yes || echo no"]).trim() === "yes") {
+        carry(OWNER_PROFILE + "/Default/Cookies", PROFILE + "/Default/Cookies", CAFE);
+        sudo(["rm", "-rf", "--", OWNER_PROFILE]);
+      }
       policy(employeePolicy);
       const relayed = relayOn(EMPLOYEE_DISPLAY);
       quiet(() => sudo(["pkill", "-CONT", "-u", CAFE]));
-      return relayed;
+      return { ...relayed, url };
     },
     async stop() { relayDown(); },
   };
@@ -392,7 +416,11 @@ export async function desktopController(machine, connect) {
       // resume. Until every step has succeeded the employee stays locked out; giving back again retries.
       phase = "broken";
       await endControl().catch(() => {});
-      relay = connect(await machine.toEmployee());
+      const back = await machine.toEmployee();
+      relay = connect(back);
+      // The owner's last page, if their browser recorded one; otherwise the page the owner took control at.
+      const last = back.url && URL.parse(back.url);
+      if (last && allowed(last.href)) handback = last.origin + last.pathname;
       watchers = [];
       controlGrant = undefined;
       // Given back means the employee's Chrome is running again with the profile; opening the page is best effort.

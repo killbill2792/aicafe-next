@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { computerAction, desktopAvailable, desktopName, desktopRetention, desktopUrl, signInWait, vercelDesktop } from "./vercel-desktop";
-import { CAFE, OWNER, PROFILE, cafeMachine, desktopController, employeePolicy, ownerPolicy, pngSize, relayGrants, setupScript } from "./desktop/browser.mjs";
+import { CAFE, OWNER, OWNER_PROFILE, PROFILE, cafeMachine, desktopController, employeePolicy, ownerPolicy, pngSize, relayGrants, setupScript } from "./desktop/browser.mjs";
 
 const site = "https://shop.example";
 const scope = { businessId: "cafe-a", ownerId: "owner-a", employeeId: "employee-a", sessionId: "session-a", authorizationVersion: "v1" };
@@ -249,6 +249,17 @@ describe("Clean-screen take-over", () => {
     expect(f.machine.toEmployee).toHaveBeenCalledOnce();
     expect(await f.agent({ type: "screenshot" })).toHaveProperty("image");
   });
+  it("hands back at the owner's last page, kept across a retried give-back", async () => {
+    const f = await fixture();
+    await f.agent({ type: "open", url: site + "/login" });
+    const { lease } = await f.owner({ type: "take" });
+    f.machine.toEmployee.mockResolvedValueOnce({ base: "http://127.0.0.1:1", token: "employee-relay-2", url: site + "/orders/123?tab=2" } as never);
+    f.machine.employee.mockRejectedValueOnce(Error("chrome"));
+    await expect(f.owner({ type: "release", lease })).rejects.toThrow();
+    // The retry finds the owner's profile already gone (no address), and still opens the owner's last page.
+    expect(await f.owner({ type: "release", lease })).toEqual({ released: true });
+    expect(f.latest().pages[0].goto).toHaveBeenCalledWith(site + "/orders/123", expect.anything());
+  });
   it("keeps the employee locked out when a switch fails part-way, and lets the owner retry it", async () => {
     const f = await fixture();
     await f.agent({ type: "open", url: site });
@@ -338,9 +349,9 @@ describe("Café computer tool", () => {
 });
 
 // The machine side, with every command recorded instead of run.
-function machine(options: { policyReadBack?: string; wipe?: "gone" | "present"; ownerIgnoresTerm?: boolean } = {}) {
+function machine(options: { policyReadBack?: string; ownerIgnoresTerm?: boolean; lastVisit?: string; carryFails?: boolean } = {}) {
   const calls: string[] = [];
-  let policy = "", profile: string = CAFE, display = ":1";
+  let policy = "", profile: string = CAFE, display = ":1", ownerProfile = false;
   // Each account's Chrome: its browser process (pid) and the helpers it started.
   const chromes: Record<string, { pid: string; browser: boolean; helpers: boolean }> = {
     [CAFE]: { pid: "800", browser: false, helpers: false }, [OWNER]: { pid: "900", browser: false, helpers: false } };
@@ -363,7 +374,11 @@ function machine(options: { policyReadBack?: string; wipe?: "gone" | "present"; 
     if (c === "pgrep") { const p = chromes[a[a.indexOf("-u") + 1]!]; if (p && (p.browser || p.helpers)) return "1"; throw Error("none"); }
     if (cmd === "relay" && args[0] === "status") return JSON.stringify({ session: { running: false } });
     if (cmd === "relay" && args[0] === "up") display = args[3]!;
-    if (c === "-u" && line.includes("test -e")) return options.wipe ?? "gone";
+    if (c === "rm" && a.includes(OWNER_PROFILE)) ownerProfile = false;
+    if (c === "install" && a.includes(OWNER_PROFILE)) ownerProfile = true;
+    if (c === "sh" && a[2]?.includes("test -d " + OWNER_PROFILE)) return ownerProfile ? "yes" : "no";
+    if (c === "sh" && a[1] === "-ec" && a[2]?.includes("realpath") && options.carryFails) throw Error("carry");
+    if (c === "-u" && a.includes("python3")) return (ownerProfile ? options.lastVisit ?? "" : "") + "\n";
     return "";
   });
   const start = vi.fn((cmd: string, args: string[]) => {
@@ -406,9 +421,14 @@ describe("Café computer accounts", () => {
     expect(owner).toContain("DISPLAY=:2");
     expect(owner).not.toMatch(/remote-debugging/);
     expect(owner.endsWith(" " + site)).toBe(true);
-    expect(f.profile()).toBe(OWNER);
-    expect(f.calls).toContain("sudo -n chown -R -P -h " + OWNER + ":" + OWNER + " " + PROFILE);
-    expect(index("chown")).toBeLessThan(index("start sudo -n -u " + OWNER));
+    // A new owner profile holding only the employee profile's cookies; the employee's profile is never the owner's.
+    expect(owner).toContain("--user-data-dir=" + OWNER_PROFILE + " ");
+    expect(owner).not.toContain("--user-data-dir=" + PROFILE + " ");
+    expect(f.profile()).toBe(CAFE);
+    expect(index("sudo -n rm -rf -- " + OWNER_PROFILE)).toBeLessThan(index("install -d -o " + OWNER));
+    const carried = f.calls.findIndex(c => c.includes("realpath") && c.endsWith(PROFILE + "/Default/Cookies " + OWNER_PROFILE + "/Default/Cookies " + OWNER));
+    expect(carried).toBeGreaterThan(index("pkill -STOP -u " + CAFE));
+    expect(carried).toBeLessThan(index("start sudo -n -u " + OWNER));
     expect(f.calls.find(c => c.startsWith("relay up"))).toContain("--display :2");
   });
   it("starts no Chrome unless the policy it wrote reads back", async () => {
@@ -419,26 +439,29 @@ describe("Café computer accounts", () => {
     expect(JSON.parse(f.run.mock.calls.find(c => c[1]?.[1] === "tee")![2]!.input!)).toEqual(employeePolicy);
     expect(ownerPolicy).toEqual({ ...employeePolicy, DeveloperToolsAvailability: 2 });
   });
-  it("wipes site code as the profile's owner before the employee resumes, and stays paused if it remains", async () => {
-    const f = machine();
+  it("brings back only the owner's cookies and last page, deletes the owner's profile, and stays paused if that fails", async () => {
+    const f = machine({ lastVisit: site + "/orders/123?tab=2" });
     await f.m.boot();
     await f.m.toOwner(site);
     f.calls.length = 0;
-    await f.m.toEmployee();
-    expect(f.calls).toContain("sudo -n -u " + OWNER + " rm -rf " + PROFILE + "/Default/Service Worker");
-    expect(f.calls.some(c => c.startsWith("sudo -n rm -rf"))).toBe(false);
+    expect(await f.m.toEmployee()).toMatchObject({ base: "http://127.0.0.1:4001", url: site + "/orders/123?tab=2" });
     const index = (part: string) => f.calls.findIndex(c => c.includes(part));
-    expect(index("rm -rf")).toBeLessThan(index("chown -R -P -h " + CAFE));
+    const back = f.calls.findIndex(c => c.includes("realpath") && c.endsWith(OWNER_PROFILE + "/Default/Cookies " + PROFILE + "/Default/Cookies " + CAFE));
+    expect(back).toBeGreaterThan(index("pkill -KILL -u " + OWNER));
+    expect(back).toBeLessThan(index("sudo -n rm -rf -- " + OWNER_PROFILE));
+    expect(index("sudo -n rm -rf -- " + OWNER_PROFILE)).toBeLessThan(index("pkill -CONT -u " + CAFE));
     expect(index("relay up")).toBeLessThan(index("pkill -CONT -u " + CAFE));
-    expect(f.profile()).toBe(CAFE);
+    // No step touches site code in the employee's profile or hands it to another account.
+    expect(f.calls.some(c => c.includes("Service Worker") || c.includes("chown"))).toBe(false);
+    // Repeating the give-back after the owner's profile is gone keeps the employee's cookies.
+    f.calls.length = 0;
+    expect((await f.m.toEmployee()).url).toBeUndefined();
+    expect(f.calls.some(c => c.includes("realpath"))).toBe(false);
 
-    const stuck = machine({ wipe: "present" });
+    const stuck = machine({ carryFails: true });
     await stuck.m.boot();
-    await stuck.m.toOwner(site);
-    stuck.calls.length = 0;
-    await expect(stuck.m.toEmployee()).rejects.toThrow("wipe");
-    expect(stuck.calls.some(c => c.includes("pkill -CONT"))).toBe(false);
-    expect(stuck.profile()).toBe(OWNER);
+    await expect(stuck.m.toOwner(site)).rejects.toThrow("carry");
+    expect(stuck.calls.some(c => c.startsWith("start sudo -n -u " + OWNER))).toBe(false);
   });
   it("closes the owner's Chrome the way Chrome closes, so a sign-in made just before give-back is written, and never forces it", async () => {
     const f = machine();
@@ -449,7 +472,7 @@ describe("Café computer accounts", () => {
     const index = (part: string) => f.calls.findIndex(c => c.includes(part));
     expect(index("kill -TERM 900")).toBeGreaterThan(-1);
     expect(index("kill -TERM 900")).toBeLessThan(index("pkill -KILL -u " + OWNER));
-    expect(index("pkill -KILL -u " + OWNER)).toBeLessThan(index("chown -R -P -h " + CAFE));
+    expect(index("pkill -KILL -u " + OWNER)).toBeLessThan(index("realpath"));
 
     // A Chrome that does not close fails the give-back: nothing kills it, the profile stays the owner's and the
     // employee stays paused; giving back again asks it again.
@@ -460,6 +483,6 @@ describe("Café computer accounts", () => {
     await expect(stuck.m.toEmployee()).rejects.toThrow("chrome");
     expect(stuck.calls.some(c => c.includes("pkill -KILL -u " + OWNER))).toBe(false);
     expect(stuck.calls.some(c => c.includes("pkill -CONT"))).toBe(false);
-    expect(stuck.profile()).toBe(OWNER);
+    expect(stuck.calls.some(c => c.includes("realpath") || c.includes("rm -rf -- " + OWNER_PROFILE))).toBe(false);
   });
 });
