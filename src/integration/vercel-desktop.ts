@@ -34,7 +34,7 @@ const pixel = z.number().int().min(0);
 export const computerAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("screenshot"), share: z.boolean().optional() }),
   z.object({ action: z.literal("open"), url: z.url({ protocol: /^https?$/ }).optional() }),
-  z.object({ action: z.literal("click"), x: pixel, y: pixel, button: z.enum(["left", "middle", "right"]).optional() }),
+  z.object({ action: z.literal("click"), x: pixel, y: pixel, button: z.enum(["left", "right"]).optional() }),
   z.object({ action: z.literal("double_click"), x: pixel, y: pixel }),
   z.object({ action: z.literal("type"), text: z.string().min(1) }),
   z.object({ action: z.literal("key"), keys: z.array(z.string().min(1)).min(1) }),

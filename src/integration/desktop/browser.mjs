@@ -120,6 +120,11 @@ export async function desktopController(context, grants, screen) {
   context.on("page", select);
   for (const existing of context.pages()) select(existing);
   if (!page) await context.newPage();
+  // The employee may close Chrome's last tab (Ctrl+W); the next action opens a new one instead of failing.
+  async function current() {
+    if (!page || page.isClosed()) page = context.pages().at(-1) ?? await context.newPage();
+    return page;
+  }
   function report(result) {
     if (!held.length) return result;
     const sends = [...new Set(held)];
@@ -161,7 +166,7 @@ export async function desktopController(context, grants, screen) {
   }
   async function navigate(url) {
     if (!allowed(url)) throw Error("denied");
-    await page.goto(url, { waitUntil: "domcontentloaded", timeout: 15000 });
+    await (await current()).goto(url, { waitUntil: "domcontentloaded", timeout: 15000 });
   }
   const address = () => { const url = page?.url(); return url && allowed(url) ? url : undefined; };
   async function frame() {
@@ -191,8 +196,8 @@ export async function desktopController(context, grants, screen) {
       ownerSends = true;
       handback = undefined;
       lastRelease = undefined;
-      if (action.type === "reopen" && page.url() === "about:blank") await navigate(action.url);
-      await page.bringToFront().catch(() => {});
+      if (action.type === "reopen" && (await current()).url() === "about:blank") await navigate(action.url);
+      await (await current()).bringToFront().catch(() => {});
       return { lease, viewer: await controller() };
     }
     if (owner && action.type === "view") {
@@ -229,7 +234,7 @@ export async function desktopController(context, grants, screen) {
         const visible = [];
         for (const tab of context.pages())
           if (await tab.evaluate(() => document.visibilityState === "visible").catch(() => false)) visible.push(tab);
-        const url = URL.parse((visible.includes(page) ? page : visible.at(-1) ?? page).url());
+        const url = URL.parse((visible.includes(page) ? page : visible.at(-1) ?? page)?.url() ?? "");
         handback = url && allowed(url.href) ? url.origin + url.pathname : null;
       }
       const fresh = await context.newPage();
@@ -242,6 +247,9 @@ export async function desktopController(context, grants, screen) {
         if (round === 5) throw Error("cleanup");
         for (const old of others) await old.close().catch(() => {});
       }
+      // Anything the owner copied stays private: the desktop clipboard is emptied through Screen Relay
+      // before the employee, who can paste, gets the computer back. A failure keeps it locked for a retry.
+      await screen.setClipboard("");
       // The private pages are gone: only now may the employee see or act again.
       lastRelease = lease;
       lease = undefined;
@@ -256,7 +264,7 @@ export async function desktopController(context, grants, screen) {
     switch (action.type) {
       case "open":
         if (action.url) await navigate(action.url);
-        await page.bringToFront().catch(() => {});
+        await (await current()).bringToFront().catch(() => {});
         return report({ url: address() });
       case "screenshot": return report(await frame());
       case "click": await screen.click(...at(action.x, action.y), { button: action.button ?? "left" }); break;

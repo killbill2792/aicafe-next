@@ -47,6 +47,7 @@ async function run() {
   const screenPage = () => context.pages().at(-1);
   const screen = {
     screenshot: async () => await screenPage().screenshot({ type: "png" }),
+    setClipboard: async () => {},
     click: async (x, y, options) => await screenPage().mouse.click(x * 1280, y * 800, options),
     scroll: async (x, y, { dx, dy }) => { await screenPage().mouse.move(x * 1280, y * 800); await screenPage().mouse.wheel(dx * 100, dy * 100); },
     type: async text => await screenPage().keyboard.insertText(text),

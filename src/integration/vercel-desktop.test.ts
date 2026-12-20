@@ -17,12 +17,12 @@ function png(width = 1280, height = 800): Buffer<ArrayBuffer> {
 // A persistent Chrome profile on the café computer, Screen Relay's screen and input, and its viewer passes.
 function browserFixture(url = site) {
   const screen = { screenshot: vi.fn(async () => png()), click: vi.fn(async () => {}), scroll: vi.fn(async () => {}),
-    key: vi.fn(async () => {}), type: vi.fn(async () => {}) };
+    key: vi.fn(async () => {}), type: vi.fn(async () => {}), setClipboard: vi.fn(async (_text: string) => {}) };
   const pages: unknown[] = [];
   let opened: (page: unknown) => void = () => {};
   const makePage = () => {
     const page = { url: (): string => url, goto: vi.fn(), on: vi.fn(), close: vi.fn(async () => { pages.splice(pages.indexOf(page), 1); }),
-      bringToFront: vi.fn(async () => {}), evaluate: vi.fn(async () => true) };
+      bringToFront: vi.fn(async () => {}), evaluate: vi.fn(async () => true), isClosed: () => !pages.includes(page) };
     return page;
   };
   const first = makePage();
@@ -216,6 +216,31 @@ describe("Shared browser", () => {
     expect(f.first.close).toHaveBeenCalledOnce();
     await f.agent({ type: "click", x: 0, y: 0 });
     expect(f.click).toHaveBeenCalledOnce();
+  });
+  it("empties the desktop clipboard before the employee gets the computer back, and stays locked if that fails", async () => {
+    const f = await fixture();
+    const { lease } = await f.owner({ type: "take" });
+    f.screen.setClipboard.mockRejectedValueOnce(new Error("clipboard_unavailable"));
+    await expect(f.owner({ type: "release", lease })).rejects.toThrow();
+    await expect(f.look()).rejects.toThrow(/private control/);
+    await expect(f.owner({ type: "release", lease })).resolves.toEqual({ released: true });
+    expect(f.screen.setClipboard).toHaveBeenLastCalledWith("");
+    await expect(f.look()).resolves.toBeTruthy();
+  });
+  it("opens a new tab when the employee closed Chrome's last one", async () => {
+    const f = await fixture();
+    await f.agent({ type: "open", url: "https://shop.example" });
+    for (const tab of [...f.pages]) await (tab as { close: () => Promise<void> }).close();
+    expect(f.pages).toHaveLength(0);
+    await expect(f.agent({ type: "open", url: "https://shop.example/account" })).resolves.toMatchObject({ url: site });
+    expect(f.pages).toHaveLength(1);
+    for (const tab of [...f.pages]) await (tab as { close: () => Promise<void> }).close();
+    await expect(f.agent({ type: "open" })).resolves.toBeTruthy();
+    expect(f.pages).toHaveLength(1);
+  });
+  it("never lets the employee middle-click, which pastes the desktop's selection", () => {
+    expect(computerAction.safeParse({ action: "click", x: 1, y: 1, button: "middle" }).success).toBe(false);
+    expect(computerAction.safeParse({ action: "click", x: 1, y: 1, button: "right" }).success).toBe(true);
   });
   it("keeps the employee locked out while a private tab refuses to close", async () => {
     const f = await fixture();

@@ -31,6 +31,8 @@ const context = await chromium.launchPersistentContext(profile, {
     "--hide-crash-restore-bubble"],
   env: { PATH: process.env.PATH, HOME: process.env.HOME, DISPLAY: session.display, XAUTHORITY: session.xauthority, ...session.environment },
 });
+// If Chrome itself quits, the worker ends with it, so its health check fails and the next open restarts both.
+context.on("close", () => process.exit(1));
 // The employee's screenshots and input go through the relay's local session, like the owner's viewer.
 const base = "http://127.0.0.1:" + session.port;
 desktopServer(await desktopController(context, relayGrants(base, relayToken), createClient({ url: base, token: relayToken })), token)
