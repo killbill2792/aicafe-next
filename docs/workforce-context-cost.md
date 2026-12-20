@@ -320,6 +320,15 @@ recorded non-sale use and a revised recipe as separate revisions. A peer
 read the earlier result by revision with zero new POS reads. Actual waste
 remains unverified.
 
+The shift coverage report accepts worked hours above the staffing
+requirement. In a disposable Work replay, an owner corrected a timesheet
+from eight to ten hours against nine required. The app saved the full
+ten hours, showed one hour above the requirement, and updated the one
+daily brief. A repeated submission returned the saved revision. A second
+scoped employee could still read the eight-hour finding by exact revision
+and open the corrected finding. The totals came from an owner report.
+Individual attendance and coverage across specific times remain unverified.
+
 [Isolated verification](https://vercel.com/stylits-projects/aicafe-next/7k2wbsDh5hGd7ABacH3jf1A2MQgb)
 used a disposable database, synthetic receipts and a real native scheduled
 review. The fixture generated 63 sales. The app retained the partial model,

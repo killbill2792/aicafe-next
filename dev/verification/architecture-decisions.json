@@ -24824,7 +24824,7 @@
         },
         {
           "path": "src/application/follow-up.test.ts",
-          "observation": "Check different yields, uncertain stock, rounded pack sizes, missing costs, response vs attribution, assignment vs actual hours and order terms."
+          "observation": "Check different yields, uncertain stock, rounded pack sizes, missing costs, response vs attribution, assignment vs actual hours and order terms. The disposable Work HTTP replay corrects eight worked hours to ten against a nine-hour requirement. The existing owner report, finding and brief preserve both observations and expose only aggregate hours to a scoped peer."
         },
         {
           "path": "src/application/staff-http.ts",
@@ -24969,7 +24969,7 @@
         {
           "id": "architecture-proposal:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "5bcf33130549c13e1d7f5d06439ff83e54ed5790057edeec6fc9232084db4a43"
+          "after": "6a48139dc708719eb7236afcb9dcaa97dccb52b84fcab48a4745ea702cb65007"
         },
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
@@ -25019,7 +25019,7 @@
         {
           "id": "artifact:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "5bcf33130549c13e1d7f5d06439ff83e54ed5790057edeec6fc9232084db4a43"
+          "after": "6a48139dc708719eb7236afcb9dcaa97dccb52b84fcab48a4745ea702cb65007"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
@@ -25059,7 +25059,7 @@
         {
           "id": "artifact:src/application/follow-up.ts",
           "before": null,
-          "after": "dcee6a1c7890d802e61faffb1e3127b36688ce563c714b65c3d939bd1451acbf"
+          "after": "89f17a4e99575698a2949c661256c788057df797be24f37238f90dc776061d03"
         },
         {
           "id": "artifact:src/application/generative-ui.ts",
@@ -25114,7 +25114,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "d79a4e667eeb1f15d652fb09850c6fa4824f2cb03475b1d1af2850d5dc61b088",
-          "after": "32fcf1cbafb9fd0fa48a2390e26c9ceac255c618cdc29496347b05b1fe5beb9f"
+          "after": "cfc9ba9dc771bd14ad0c409fd79cbbbd112fe56a11122b56fb1e37f9d7383f17"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",

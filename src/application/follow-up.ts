@@ -158,9 +158,13 @@ export function calculateReport(row:CafeKnowledge,input:ReportInput) {
   }
   if(kind==="coverage"){
     const {required,assigned,accepted,worked}=formulas.coverage.parse(values);
-    if((accepted??0)>assigned || (worked??0)>required)return;
-    return required+" hours required, "+assigned+" assigned, "+(accepted??"unknown")+" confirmed. "+
-      (worked===undefined?"Check time records. Actual coverage unknown.":worked+" hours worked. "+clean(required-worked)+(clean(required-worked)===1?" hour":" hours")+" uncovered.");
+    if((accepted??0)>assigned)return;
+    const plan=required+" hours required, "+assigned+" assigned, "+(accepted??"unknown")+" confirmed. ";
+    if(worked===undefined)return plan+"Check time records. Actual coverage unknown.";
+    const difference=clean(required-worked);
+    const hours=Math.abs(difference);
+    return plan+worked+" hours worked. "+hours+(hours===1?" hour":" hours")+
+      (difference<0?" above the requirement.":" uncovered.");
   }
   if(kind==="invoice"){
     const terms=row.evidence?.delivery?.terms;

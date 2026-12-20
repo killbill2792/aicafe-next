@@ -1356,6 +1356,23 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         const finding=await peerFinding();
         expect(finding).toMatchObject({revision:3,lesson:expect.stringContaining("1 hour uncovered")});
         expect(finding.basis_changed).toBeUndefined();
+        const correctHours=()=>workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge/report",{
+          method:"POST",body:JSON.stringify({basis:{id:plan.id,revision:2},revision:2,kind:"coverage",
+            source:"Time sheet",date:"2026-11-09",values:{required:9,assigned:9,accepted:8,worked:10}}),
+        }),["cafe-knowledge","report"]);
+        const correctedHours=await correctHours();
+        expect(correctedHours.status).toBe(200);
+        const coverage=await correctedHours.json();
+        expect(coverage).toMatchObject({revision:3,summary:expect.stringContaining("10 hours worked. 1 hour above the requirement.")});
+        expect(await (await correctHours()).json()).toEqual(coverage);
+        const afterHours=await brief();
+        expect(afterHours.entries).toMatchObject([{id:plan.id,comparison:expect.stringContaining("1 hour above the requirement")}]);
+        expect(afterHours.daily.filter((d:{summary:string})=>d.summary.includes("against a target"))).toMatchObject([
+          {stale:false,summary:expect.stringContaining("10 hours worked")}]);
+        expect(await call(1,"cafe_knowledge",{version:{id:finding.id,revision:3}})).toMatchObject([
+          {lesson:expect.stringContaining("1 hour uncovered")}]);
+        expect(await call(1,"cafe_knowledge",{version:{id:finding.id,revision:4}})).toMatchObject([
+          {lesson:expect.stringContaining("1 hour above the requirement")}]);
         await admin.query("update aicafe_workforce.cafe_knowledge set effective_until=null where business_id=$1 and id=$2 and revision=2",[businessId,plan.id]);
         expect(await call(1,"cafe_knowledge",{relatedTo:ref.id,asOf:new Date().toISOString()})).toEqual(expect.arrayContaining([
           expect.objectContaining({evidence:expect.objectContaining({outcome:expect.objectContaining({result:"met"})})})]));
