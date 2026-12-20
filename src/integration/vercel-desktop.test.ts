@@ -169,6 +169,27 @@ describe("Shared browser", () => {
     await f.owner({ type: "release", lease });
     expect(f.grants.revoke).toHaveBeenLastCalledWith("4");
   });
+  it("never grants control or resumes the employee while a viewer pass may still work", async () => {
+    const f = await fixture();
+    await f.agent({ type: "open", url: site });
+    await f.owner({ type: "view" });
+    await f.owner({ type: "view" });
+    // The relay fails to confirm one watch pass is gone: no control pass is minted.
+    f.grants.revoke.mockRejectedValueOnce(new Error("revoke"));
+    await expect(f.owner({ type: "take" })).rejects.toThrow();
+    expect(f.grants.mint).not.toHaveBeenCalledWith("control", 900);
+    expect(await f.agent({ type: "screenshot" })).toMatchObject({ image: expect.any(String) });
+    // The unconfirmed pass is retried, not forgotten.
+    const { lease } = await f.owner({ type: "take" });
+    expect(f.grants.revoke.mock.calls.map((c: unknown[]) => c[0])).toEqual(["1", "2", "1"]);
+    // Give-back waits for the control pass to be revoked; until then the employee stays locked out.
+    f.grants.revoke.mockRejectedValueOnce(new Error("revoke"));
+    await expect(f.owner({ type: "release", lease })).rejects.toThrow();
+    await expect(f.agent({ type: "screenshot" })).rejects.toThrow("private control");
+    expect(await f.owner({ type: "release", lease })).toEqual({ released: true });
+    expect(f.grants.revoke).toHaveBeenLastCalledWith("3");
+    expect(await f.agent({ type: "screenshot" })).toMatchObject({ image: expect.any(String) });
+  });
   it("blocks every employee action and screenshot while the owner is in control", async () => {
     const f = await fixture();
     await f.agent({ type: "open", url: site });
@@ -261,6 +282,13 @@ describe("Shared browser", () => {
       expect.objectContaining({ method: "POST", headers: { Authorization: "Bearer relay-secret" } }));
     await grants.revoke("7");
     expect(fetcher).toHaveBeenLastCalledWith("http://127.0.0.1:8080/grants/7", expect.objectContaining({ method: "DELETE" }));
+    // Revoking resolves only when the relay confirms; an already expired pass (404) counts as gone.
+    fetcher.mockImplementationOnce(async () => new Response(null, { status: 500 }));
+    await expect(grants.revoke("7")).rejects.toThrow();
+    fetcher.mockImplementationOnce(async () => { throw new TypeError("fetch failed"); });
+    await expect(grants.revoke("7")).rejects.toThrow();
+    fetcher.mockImplementationOnce(async () => new Response(null, { status: 404 }));
+    await grants.revoke("7");
     fetcher.mockImplementationOnce(async () => Response.json({ id: "8", token: "relay-secret", scope: "watch", expires_in: 60 }));
     await expect(grants.mint("control", 900)).rejects.toThrow();
   });
@@ -321,6 +349,30 @@ describe("Open web browser", () => {
     expect(ownerSocket.connectToServer).toHaveBeenCalled();
     f.box.networkPolicy = { allow: ["example.org"] } as never;
     await expect(f.make().agent({ type: "open", url: "https://example.org" })).rejects.toThrow("Unverified browser network policy.");
+  });
+
+  it("ends the owner's send rights before the handed-back page loads", async () => {
+    const f = await fixture(["*"]);
+    await f.agent({ type: "open", url: "https://shop.example/account" });
+    const handler = f.route.mock.calls[0]![1] as (route: unknown) => Promise<void>;
+    const sockets = f.routeWebSocket.mock.calls[0]![1] as (socket: unknown) => void;
+    const { lease } = await f.owner({ type: "take" });
+    // A script on the page sends data and opens a socket while the fresh page loads.
+    const send = { request: () => ({ method: () => "POST", url: () => "https://shop.example/track", isNavigationRequest: () => false }),
+      continue: vi.fn(async () => {}), abort: vi.fn(async () => {}), fulfill: vi.fn(async () => {}) };
+    const socket = { close: vi.fn(), connectToServer: vi.fn() };
+    const open = f.context.newPage.getMockImplementation()!;
+    f.context.newPage.mockImplementationOnce(async () => {
+      const page = await open() as { goto: unknown };
+      page.goto = vi.fn(async () => { await handler(send); sockets(socket); });
+      return page as never;
+    });
+    expect(await f.owner({ type: "release", lease })).toEqual({ released: true });
+    expect(send.abort).toHaveBeenCalled();
+    expect(send.continue).not.toHaveBeenCalled();
+    expect(socket.close).toHaveBeenCalled();
+    expect(socket.connectToServer).not.toHaveBeenCalled();
+    expect(await f.agent({ type: "screenshot" })).toMatchObject({ held: ["POST https://shop.example"] });
   });
 
   it("offers no wildcard restart after the open-web computer stops", async () => {

@@ -16,9 +16,11 @@ export function relayGrants(base, relayToken, fetcher = fetch) {
       if (grant.scope !== scope || !/^[0-9a-f]{64}$/.test(grant.token ?? "") || !/^[1-9][0-9]{0,19}$/.test(grant.id ?? "")) throw Error("grant");
       return { id: grant.id, token: grant.token, scope, expiresAt: requested + grant.expires_in * 1000 };
     },
+    // Resolves only once the relay confirms the pass is gone (404: already expired or revoked).
+    // A pass that may still work is never forgotten.
     async revoke(id) {
-      await fetcher(base + "/grants/" + id, { method: "DELETE", headers: auth, redirect: "error", signal: AbortSignal.timeout(5000) })
-        .catch(() => {});
+      const response = await fetcher(base + "/grants/" + id, { method: "DELETE", headers: auth, redirect: "error", signal: AbortSignal.timeout(5000) });
+      if (!response.ok && response.status !== 404) throw Error("revoke");
     },
   };
 }
@@ -107,22 +109,28 @@ export async function desktopController(context, origins, signInUrls = [], grant
     held = [];
     return { ...result, held: sends };
   }
+  // A pass is dropped only after the relay confirms its revocation. Otherwise it stays listed
+  // and the transition fails, so control is never granted while an earlier viewer may watch,
+  // and the employee never resumes while the owner's pass may still drive the desktop.
   async function endWatchers() {
-    const ending = watchers;
-    watchers = [];
-    await Promise.all(ending.map(grant => grants.revoke(grant.id)));
+    const results = await Promise.allSettled(watchers.map(grant => grants.revoke(grant.id)));
+    watchers = watchers.filter((_, i) => results[i].status === "rejected");
+    if (watchers.length) throw Error("revoke");
   }
   async function endControl() {
-    const ending = controlGrant;
+    if (!controlGrant) return;
+    await grants.revoke(controlGrant.id);
     controlGrant = undefined;
-    if (ending) await grants.revoke(ending.id);
   }
   const pass = grant => ({ token: grant.token, scope: grant.scope, expiresAt: grant.expiresAt });
   async function watcher() {
     const grant = await grants.mint("watch", 600);
     watchers.push(grant);
     // Owner devices reconnect; keep the newest few passes.
-    while (watchers.length > 6) await grants.revoke(watchers.shift().id);
+    while (watchers.length > 6) {
+      try { await grants.revoke(watchers[0].id); } catch { break; }
+      watchers.shift();
+    }
     return pass(grant);
   }
   async function controller() {
@@ -172,9 +180,11 @@ export async function desktopController(context, origins, signInUrls = [], grant
       return { released: true };
     if (owner && (!lease || action.lease !== lease)) throw Error("stale");
     if (action.type === "stop") {
+      // Turning off ends every pass with the computer itself; a pass the relay could not revoke
+      // here stops working when the server stops the VM.
       stopped = true;
-      await endControl();
-      await endWatchers();
+      await endControl().catch(() => {});
+      await endWatchers().catch(() => {});
       await context.close();
       return { stopped: true };
     }
@@ -183,14 +193,17 @@ export async function desktopController(context, origins, signInUrls = [], grant
       // history go; only the profile's cookies and storage (the sign-in) carry over to a fresh
       // page at the same address. Never replay a POST or a URL token.
       await endControl();
+      // Owner network authority ends before any page loads again: the fresh page and anything
+      // still running on the private one are back under the employee's send rules. The queue
+      // keeps every employee action waiting until this handback finishes.
+      lastRelease = lease;
+      lease = undefined;
       const url = URL.parse(page.url());
       const previous = context.pages();
       const fresh = await context.newPage();
       for (const old of previous) await old.close().catch(() => {});
       page = fresh;
       if (url && allowed(url.href)) await navigate(url.origin + url.pathname).catch(() => {});
-      lastRelease = lease;
-      lease = undefined;
       return { released: true };
     }
     if (!owner && action.type === "open") {
