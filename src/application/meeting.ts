@@ -37,6 +37,7 @@ const input = z.discriminatedUnion("operation", [
     draft: z.boolean(), thread: z.string().min(1).optional() }).strict(),
   z.object({ operation: z.literal("floor"), call: z.uuid(), text: z.string().trim().min(1), previous: z.string().optional(),
     previousRequest: z.string().optional(), previousReply: z.string().optional(), contributions: z.array(z.object({ speaker: z.uuid(), text: z.string() })).optional() }),
+  z.object({ operation: z.literal("checkDelivery"), call: z.uuid(), employee: z.uuid() }).strict(),
   z.object({ operation: z.literal("speak"), call: z.uuid(), employee: z.uuid(), text: z.string().min(1) }),
 ]);
 
@@ -309,6 +310,13 @@ export async function meetingRequest(request: Request) {
     if (data.operation === "prepare") {
       await workforce.prepareConversation(owner, data.employee, signal);
       return new Response(null, { status: 204, headers: noCache });
+    }
+    if (data.operation === "checkDelivery") {
+      return await workforce.withEmployeeEvidence(owner, data.employee, async (employee, _, deliver) => {
+        if (!ready(employee)) throw new AccessError(409, "That employee is unavailable.");
+        await check();
+        return deliver(() => new Response(null, { status: 204, headers: noCache }));
+      });
     }
     // Paused and removed employees keep their place in hire order. Only
     // the active employee checked above and at delivery can use a voice.

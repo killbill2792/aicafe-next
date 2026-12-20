@@ -143,6 +143,15 @@ type Preparation = {
   read?: { thread: Promise<string>; connection: Promise<Connection | undefined> };
 };
 
+type MeetingDraft = {
+  text: string;
+  input: string;
+  employee: string;
+  thread?: Promise<string>;
+  controller: AbortController;
+  response: Promise<Response | undefined>;
+};
+
 // .wave clocks the stream from its first frame. Holding frames until
 // Silero detects onset puts transcription behind the commit boundary.
 export function appendMeetingFrame(socket: Pick<WebSocket, "send">, data: ArrayBuffer, muted: boolean) {
@@ -155,6 +164,8 @@ export class MeetingCall {
   private choosing?: AbortController;
   private onset?: ReturnType<typeof Promise.withResolvers<void>>;
   private preparation?: Preparation;
+  private readAhead?: MeetingDraft;
+  private readAheadTimer?: number;
   private timing = turnTiming();
   private requests = new Map<string, AbortController>();
   private working = new Set<string>();
@@ -399,8 +410,10 @@ export class MeetingCall {
       // Start read-only employee work on a word boundary, including first chats.
       if (event.type === "conversation.item.input_audio_transcription.delta") {
         if (this.speaking) this.prepare();
-        else if (this.preparation && this.preparation.text !== [this.pending, text].filter(Boolean).join(" ").trim()) {
-          this.preparation.prediction.abort();
+        else {
+          const partial = [this.pending, text].filter(Boolean).join(" ").trim();
+          if (this.preparation && this.preparation.text !== partial) this.preparation.prediction.abort();
+          if (this.readAhead && this.readAhead.text !== partial) this.cancelReadAhead();
         }
       }
       this.update({ owner: [this.pending, text].filter(Boolean).join(" ") });
@@ -464,6 +477,7 @@ export class MeetingCall {
     // synchronously, even when the recognizer has sent zero deltas.
     if (!this.speaking || this.muted || this.socket?.readyState !== WebSocket.OPEN || !this.live()) return;
     this.cancelTurnPause();
+    window.clearTimeout(this.readAheadTimer);
     this.turnFrames = [];
     this.automatic = automatic;
     this.timing.mark("speech.end");
@@ -548,12 +562,45 @@ export class MeetingCall {
     });
   }
 
+  private cancelReadAhead() {
+    window.clearTimeout(this.readAheadTimer);
+    this.readAhead?.controller.abort();
+    this.readAhead = undefined;
+  }
+
+  private startDraft(text: string, employee: string, input: string, timing: ReturnType<typeof turnTiming>): MeetingDraft {
+    const controller = new AbortController();
+    timing.mark("draft.start");
+    return { text, input, employee, thread: this.threads.get(employee), controller,
+      response: this.mini(employee, input, true, controller.signal, timing).catch(() => undefined) };
+  }
+
+  private stageReadAhead(text: string) {
+    if (this.readAhead?.text === text) return;
+    this.cancelReadAhead();
+    // Wait for a stable partial rather than dispatching on every ASR delta.
+    // An explicit address fixes the provisional employee independently of
+    // any later floor decision. The browser keeps the entire draft quiet.
+    const names = this.addressed(text);
+    if (names.length !== 1 || this.addressed(text, true).length) return;
+    const employee = names[0].id;
+    this.readAheadTimer = window.setTimeout(() => {
+      if (!this.speaking || this.commits || this.muted || !this.live()) return;
+      this.timing.mark("draft.partial");
+      this.readAhead = this.startDraft(text, employee, this.spokenInput(text, employee, this.participants, null), this.timing);
+    }, 240);
+  }
+
   private prepare() {
     const prior = this.preparation;
     if (this.commits || this.muted || !this.live()) return;
     const partial = [this.pending, ...this.segments.values()].filter(Boolean).join(" ");
     const text = partial.trim();
-    if (!text || text === this.pending || !hasWordBoundary(partial)) return;
+    if (!text || text === this.pending || !hasWordBoundary(partial)) {
+      this.cancelReadAhead();
+      return;
+    }
+    this.stageReadAhead(text);
     if (prior) {
       if (prior.text !== text) prior.prediction.abort();
       return;
@@ -616,6 +663,7 @@ export class MeetingCall {
   }
 
   private cancelPreparation() {
+    this.cancelReadAhead();
     this.preparation?.controller.abort();
     this.preparation = undefined;
   }
@@ -751,29 +799,28 @@ export class MeetingCall {
     this.preparation = undefined;
     if (prepared && prepared.text !== text) prepared.prediction.abort();
     const reader = new AbortController();
-    let draftController: AbortController | undefined;
+    window.clearTimeout(this.readAheadTimer);
+    let draft = this.readAhead;
+    this.readAhead = undefined;
     const rejectDraft = () => {
-      if (!draftController) return;
-      draftController.abort();
-      draftController = undefined;
+      if (!draft) return;
+      draft.controller.abort();
+      draft = undefined;
       timing.mark("draft.discard");
     };
     const discard = () => { rejectDraft(); prepared?.controller.abort(); };
     signal.addEventListener("abort", discard, { once: true });
     try {
       if (this.addressed(text, true).length) return this.hold();
-      // ASR completion fixes the words of this segment. The owner may
-      // still resume, or Decisions may pick a different speaker or quote.
-      // Overlap only an effect-free read with that existing wait.
-      const names = automatic ? this.addressed(text) : [];
+      // Reuse the in-flight read only when final words, employee, context
+      // and chat all match. Otherwise a fresh draft can overlap the remaining
+      // selection wait, using the finalized ASR segment.
+      const names = this.addressed(text);
       const candidate = names.length === 1 ? names[0].id : undefined;
       const messageForDraft = candidate && this.spokenInput(text, candidate, this.participants, null);
-      let prediction: Promise<Response | undefined> | undefined;
-      if (candidate && messageForDraft) {
-        timing.mark("draft.start");
-        draftController = new AbortController();
-        prediction = this.mini(candidate, messageForDraft, true, draftController.signal, timing).catch(() => undefined);
-      }
+      if (draft && (draft.text !== text || draft.employee !== candidate || draft.input !== messageForDraft ||
+        draft.thread !== this.threads.get(draft.employee))) rejectDraft();
+      if (automatic && !draft && candidate && messageForDraft) draft = this.startDraft(text, candidate, messageForDraft, timing);
       // Never wait for a stale prediction. A changed final gets its
       // own decision and can reuse only a read of the exact same thread.
       const early = prepared?.text === text && !prepared.prediction.signal.aborted ? await prepared.result : undefined;
@@ -879,9 +926,8 @@ export class MeetingCall {
       };
       this.working.add(floor);
       this.update({ status: "Working…", working: [...this.working] });
-      if (messageForDraft !== spokenInput) rejectDraft();
-      const draft = draftController && prediction;
-      const speculative = draft ? await draft : undefined;
+      if (draft && (draft.input !== spokenInput || draft.thread !== this.threads.get(floor))) rejectDraft();
+      const speculative = await draft?.response;
       signal.throwIfAborted();
       const receiveMini = async (response: Response, predicted: boolean) => {
         const parts = new Map<string, string>();
@@ -920,7 +966,7 @@ export class MeetingCall {
         throw new Error("Meeting answer interrupted.");
       };
       const first = speculative && await receiveMini(speculative, true);
-      if (first === "done") draftController = undefined;
+      if (first === "done") draft = undefined;
       else rejectDraft();
       const result = !first || first === "confirm"
         ? await receiveMini(await this.mini(floor, spokenInput, false, signal, timing), false) : first;

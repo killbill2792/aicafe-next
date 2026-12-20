@@ -180,10 +180,19 @@ export class MeetingAudio {
         await this.drain(signal);
         signal.throwIfAborted();
         const remaining = [piece, ...phrases];
+        const check = () => this.post({ operation: "checkDelivery", employee }, signal, timing?.trace);
         for (const [index, text] of remaining.entries()) {
+          await check();
+          signal.throwIfAborted();
           const complete = await this.deviceSpeech(employee, text, signal, cue, heard);
           signal.throwIfAborted();
-          if (!complete) return remaining.slice(index).join(" ");
+          if (!complete) {
+            // The device can fail after playback started. Text needs current
+            // authority at release, even when an earlier check succeeded.
+            await check();
+            signal.throwIfAborted();
+            return remaining.slice(index).join(" ");
+          }
         }
         return;
       }

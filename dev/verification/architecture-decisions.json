@@ -24705,9 +24705,9 @@
     },
     {
       "id": "meeting-opening-voice-dec19",
-      "title": "Open the owner meeting, preserve replies and support hosted Chatterbox and local Smart Turn",
+      "title": "Open the owner meeting, safely prepare reads during speech and revalidate voice fallback",
       "owner": "application",
-      "necessity": "No event opened the meeting. Four production Magpie timeouts and an isolated 504 held replies for over a minute, leaving the owner without captions or audio. The owner requested lower-cost hosted voices and a model that distinguishes unfinished thoughts from completed turns. Silero VAD alone only supplies acoustic boundaries.",
+      "necessity": "No event opened the meeting. Four production Magpie timeouts and an isolated 504 held replies for over a minute, leaving the owner without captions or audio. The owner requested lower-cost hosted voices and a model that distinguishes unfinished thoughts from completed turns. Silero VAD alone only supplies acoustic boundaries. Previously, a hosted outage could authorize later fallback sentences without a grant check, and partial owner speech could warm context but could not begin an effect-free lookup.",
       "capabilities": [
         "conversation-presentation",
         "identity-and-session-mapping",
@@ -24739,11 +24739,21 @@
           "name": "Pipecat Smart Turn v3.2 CPU",
           "reference": "https://huggingface.co/pipecat-ai/smart-turn-v3/tree/f766f81d3cfdf7737ac64aad813d91bbfd56bf93",
           "result": "Pinned BSD checkpoint correctly classified two labeled synthetic English samples in Chromium. Silero supplies frames and interruptions. The Whisper frontend reuses the pure feature extractor in Transformers.js 2.17.2 so the existing ONNX browser runtime handles the checkpoint without an extra WASM CDN request."
+        },
+        {
+          "name": "NVIDIA Bluebird Café talker instructions",
+          "reference": "https://github.com/NVIDIA-AI-Blueprints/nemotron-voice-agent/blob/541130eefcac5a4163c65442c20a1e493e3dad07/src/nemotron_voice_agent/pipecat/examples/frontend_backend_live/prompts.yaml",
+          "result": "Checked December 20, 2026. Reuse the conversational direction to greet warmly, acknowledge problems briefly, and give the owner room to answer. AI Cafe uses each existing employee context and sends text to its configured voice."
+        },
+        {
+          "name": "NVIDIA speculative speech and .wave realtime transcription",
+          "reference": "https://github.com/NVIDIA/voice-agent-examples/blob/e72a8b68670ae94748609a62b3b2a0fd1760bade/docs/SPECULATIVE_SPEECH_PROCESSING.md",
+          "result": "Checked December 20, 2026. The NVIDIA example can consume native stability scores. The configured .wave stream supplies deltas and finals without that stability field. A short debounce on a named interim request starts an ordinary draft using authorized tools. Changes cancel it; exact final input and thread identity control reuse. Draft effect checks remain server-side."
         }
       ],
       "ownership": "Application resolves the active manager and authorizes the lease and employee. Integration adapts the selected speech service. Presentation owns the local turn model, audio clock, timed captions and playback interruption. The existing Realtime, MCP and managed conversation paths own employee work, memory and effects.",
-      "replacementImpact": "Replace silence-only automatic turn completion with locally classified pauses and a bounded Silero fallback. Select one audio service per deployment behind the existing meeting route. Magpie can still use the existing PCM player. No parallel employee execution, database migration or speech service hosting.",
-      "authorization": "Owner requested investigation of inaudible production meetings and a Luna-led opening with a readiness question and leadership when the owner is quiet. Synthetic Magpie test authorized. No production rollout in this change. The dated follow-up authorizes implementing both hosted Chatterbox options, a Vercel synthetic comparison with the configured key and Pipecat Smart Turn. No production rollout.",
+      "replacementImpact": "Replace silence-only automatic turn completion with locally classified pauses and a bounded Silero fallback. Select one audio service per deployment behind the existing meeting route. Magpie can still use the existing PCM player. No parallel employee execution, database migration or speech service hosting. Use the existing call and employee receipt checks at each fallback delivery, replacing the assumption that an earlier provider response authorizes queued local speech. Reuse the existing cancellable Mini draft path on a stable partial and retain exact final matching.",
+      "authorization": "Owner requested investigation of inaudible production meetings and a Luna-led opening with a readiness question and leadership when the owner is quiet. Synthetic Magpie test authorized. No production rollout in this change. The dated follow-up authorizes implementing both hosted Chatterbox options, a Vercel synthetic comparison with the configured key and Pipecat Smart Turn. No production rollout. The owner requested the pending fixes in PR 155, Bluebird-style delivery, safe lookups during owner speech and a live two-model Vercel preview. Writes stay behind confirmation.",
       "evidence": [
         {
           "path": "docs/native-team-meeting-plan.md",
@@ -24772,6 +24782,14 @@
         {
           "path": "src/integration/meeting-voice.ts",
           "observation": "The server maps hire-order voice IDs to one configured model and returns audio plus matching timing only. Production selection needs explicit configuration."
+        },
+        {
+          "path": "src/presentation/meeting-call.test.ts",
+          "observation": "Regression tests reproduce unauthorized queued fallback and missing partial reads on the prior head. Corrected speech cancels the read in progress, and a proposed write is submitted only after final confirmation."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "The desktop owner journey uses a real browser audio clock for an aligned WAV greeting, plus provider failures, call interruption, device fallback and End, against simulated voice and transcription services."
         }
       ],
       "changes": [
@@ -24783,7 +24801,7 @@
         {
           "id": "architecture-proposal:docs/native-team-meeting-plan.md",
           "before": "dac3cd153c10e29a0819eca9eb8479e65147758ab4d79e77600b455fb30002d5",
-          "after": "d9bebffaf0b83aefe156df12e58d17df73ae7f43f07a9574cc905ac06449f79c"
+          "after": "3dd28693f814370f57421526563813f85bc53e28bb7a5ece020d25a5c9636695"
         },
         {
           "id": "artifact:ARCHITECTURE.md",
@@ -24793,27 +24811,27 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "577159e4fe2666858002435a57d195cb4571810236c501c0a19aa6acf9d3a50b",
-          "after": "1af3c5838ea2c7bd0e87aa35bbc57e7ad73fea7e9bb307b3c77c2afb6b1d0a3c"
+          "after": "ff207a7d06edcc11af77fe457f6339adb9ff669b49bdfd1952aa024b1a8346a0"
         },
         {
           "id": "artifact:dev/verification/feature-map.json",
           "before": "1da1733c912ab7968040298bf74fe648075b7ea52168e4b61f55c6df61fa7bb7",
-          "after": "8b34f259b266ce534e98fc6835e7c8c90734fe0302ac537975d469f90c996488"
+          "after": "66ce470557d55bc606ccc36b0f797e9e1ab3576902f31f61330aedd90e82b285"
         },
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "1f88bbe83c838a34bbd8a834489839e2711cc2378592c223f42826a0caede35d",
-          "after": "59160ced59fb527d56843af1a94fce827bd132a6a1596e5ea3b6d96fe5ee097c"
+          "after": "5c310b7316240f5cfa486e5250053d3cd440ee59e29f0cabbb41c34644fa09f1"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "e535e1e38c545a19bd6c107a533cc5a69b21e3723a29d03177e23f30785a5e39",
-          "after": "b8f4a08f13832a65723679aa7b7ccb1fb6af6349fac18226d847e3052eedbd97"
+          "after": "53614de6e466d2f637161c421553670609e2fb587995180ad3adb9788636fb0d"
         },
         {
           "id": "artifact:docs/native-team-meeting-plan.md",
           "before": "dac3cd153c10e29a0819eca9eb8479e65147758ab4d79e77600b455fb30002d5",
-          "after": "d9bebffaf0b83aefe156df12e58d17df73ae7f43f07a9574cc905ac06449f79c"
+          "after": "3dd28693f814370f57421526563813f85bc53e28bb7a5ece020d25a5c9636695"
         },
         {
           "id": "artifact:package-lock.json",
@@ -24843,17 +24861,17 @@
         {
           "id": "artifact:src/ai/realtime-meeting.ts",
           "before": "5c939a3a41d7ea4ea11725ab95e679d9118f98dc33efad4c9b9c61978ff264d4",
-          "after": "dfac9a1b4bc0bbd859ce919339afbd7d6d9e61c13e2e27cce37e9480ee55f30c"
+          "after": "8ef7366c601e37eb418b4abf44e1b6a46bd394377422738be7e7d42e362da116"
         },
         {
           "id": "artifact:src/application/meeting.test.ts",
           "before": "e89b642a335e8c61f5478442f3af88a84795d1bb7dac081cc80792861f4f4abe",
-          "after": "068a67e20ce378f5997582831e24ff42f2695ca2e6bd24aeccfc84756f949ca0"
+          "after": "68c0325cbcac2d296224c6122dec09a667889fb3147ca0b70cd29351565470eb"
         },
         {
           "id": "artifact:src/application/meeting.ts",
           "before": "28093e42bf9382445c7011ee9e50847e9dd6b6c99df3e9f9658ffe29a7a285ba",
-          "after": "785c86c1ba5f7a00316be9291c529e7a1cc955e5af47a8c188b2a48f2f921816"
+          "after": "ec874dccf3e80676fc94cbc2e5ecda8c3dc65b248e33b4dab4e5c9536561645e"
         },
         {
           "id": "artifact:src/integration/meeting-voice.ts",
@@ -24863,17 +24881,17 @@
         {
           "id": "artifact:src/presentation/meeting-audio.ts",
           "before": "82bbc8c4e451d50741af9ec8e70e23fbf67e22f04b3b898da7ad2a2ad87d7c53",
-          "after": "71cb8048589556bf5c18764e28a4788c8e312a956476bc3bfb41b0475f3fc126"
+          "after": "5850b12d14decdb7fed6adcfe6dc0685b6015b23f728f3516dae70a916bea7c1"
         },
         {
           "id": "artifact:src/presentation/meeting-call.test.ts",
           "before": "cacf63c9134a8b87722c21407e898e8bca5cf009fa92318e0b9fb7775cfdff91",
-          "after": "b44325798dd9daf0589675e94ef0d3d25f987cc745f4c82867647576dc068669"
+          "after": "30452f80c13730710ff1cd8a87a6ed83dc6a602e7d0ed27eaa69c7a8d29a85ae"
         },
         {
           "id": "artifact:src/presentation/meeting-call.ts",
           "before": "3f3be185f4761f3e4016af1cfb2b0c83dafdfcfc0fdfb505f8af85b11eabbc06",
-          "after": "13a8a7ac8c4d58473019055fa16f9affcc192d511aadf671aa1c95a5d1d9a374"
+          "after": "c47ddfd2cb3691b0235dd41a836c2b374061b6a9f11a97bd86a65e88280a868f"
         },
         {
           "id": "artifact:src/presentation/meeting-turn-worker.ts",
@@ -24933,7 +24951,7 @@
         {
           "id": "public-interface:src/ai/realtime-meeting.ts",
           "before": "bde44ad945734e0ec9a445f2088cf231fcd7a2329e65bc6ff43ce3f76b0242b5",
-          "after": "41e44c105b58db934f4ae7272df6ab6b71c3f147d653bc48da694715ab615ffa"
+          "after": "eab08b140803fd504c184e925339877447e6400b6bee492fcb83383dc0e47bdb"
         },
         {
           "id": "public-interface:src/integration/meeting-voice.ts",
@@ -24993,7 +25011,7 @@
         {
           "id": "transport:src/ai/realtime-meeting.ts",
           "before": "19c3f621919f6bf13eca081ea63ec7391fabdca762b40dd550547c7cf7101d43",
-          "after": "8af6fdb365b57d9e2501b2dbb79e25030d74f78477ecf15df4af0edff3abe8f2"
+          "after": "fd7d07517c9ec848dbe3d2bc237225c1781c7453a68c5c639ad1e6c66696c25d"
         },
         {
           "id": "transport:src/application/meeting.ts",

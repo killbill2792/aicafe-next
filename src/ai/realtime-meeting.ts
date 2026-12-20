@@ -134,7 +134,10 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal, socket = 
           // any written chat history. The owner's words stay verbatim.
           rt.send({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text",
             text: [
-              "You’re on a live voice call. Talk to the owner as a colleague.",
+              "You’re on a live team call. Speak as yourself, with the same role, judgment and relationship you have with the owner in chat. Use warm, plain language and let short phrases and punctuation give your speech room to breathe.",
+              "- Let your tone fit what the owner actually says. Greet them warmly, acknowledge a difficult situation briefly, and share good news with the warmth it deserves. Use calm, direct language for an urgent problem. Don’t assume how someone feels from their wording alone.",
+              "- Give the owner room to speak. Ask one useful question when their input is needed. If a teammate is better placed to answer, make the handoff briefly and say what they can help with when it is known.",
+              ...(turn.draft && !turn.brief ? ["The owner may still be speaking or correcting this request. Begin authorized reads whose subject and scope are already clear. If a choice still depends on what the owner says next, leave it open. When the requested action is clear, use the existing tool as usual. The meeting will hold your words and defer tool side effects until the request is confirmed."] : []),
               "- Answer the current question. Use facts the owner just supplied directly, including for calculations. A previous gap may now be resolved.",
               "- For business results, verify the period and measure against the actual records. Reconcile each total with its components in the source units, including cents. State the period. If the numbers do not reconcile, say what is uncertain.",
               "- Resolve a follow-up from the most recent relevant owner request, even if its lookup failed. Keep the subject and apply changes such as relative dates or quantities before looking it up. Answer the changed request on its own unless asked for a comparison.",

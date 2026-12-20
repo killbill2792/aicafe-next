@@ -2969,13 +2969,29 @@ test("team meeting uses ordinary employee chats and stops interrupted speech", a
         { type: "done" },
       ].map(e => "data: " + JSON.stringify(e) + "\n\n").join("") });
     }
+    if (input.operation === "checkDelivery") return route.continue();
     if (opening && input.operation === "speak") {
       expect(input.employee).toBe(team[0].id);
       if (shortCall || input.text.includes("delivery")) return route.fulfill({ status: 503, json: { code: "voice_unavailable" } });
       // A real waveform through the browser audio clock. The microphone is isolated.
       const pcm = Buffer.alloc(44100 * 2);
       for (let i = 0; i < pcm.length / 2; i++) pcm.writeInt16LE(Math.round(5000 * Math.sin(2 * Math.PI * i * 440 / 22050)), 2 * i);
-      return route.fulfill({ body: pcm, contentType: "application/octet-stream" });
+      const header = Buffer.alloc(44);
+      header.write("RIFF", 0);
+      header.writeUInt32LE(36 + pcm.length, 4);
+      header.write("WAVEfmt ", 8);
+      header.writeUInt32LE(16, 16);
+      header.writeUInt16LE(1, 20);
+      header.writeUInt16LE(1, 22);
+      header.writeUInt32LE(22050, 24);
+      header.writeUInt32LE(44100, 28);
+      header.writeUInt16LE(2, 32);
+      header.writeUInt16LE(16, 34);
+      header.write("data", 36);
+      header.writeUInt32LE(pcm.length, 40);
+      const ends = input.text.trim().split(/\s+/).map((_, i) => (i + 1) * 90);
+      return route.fulfill({ body: Buffer.concat([header, pcm]), contentType: "audio/wav",
+        headers: { "X-AICafe-Word-Ends": JSON.stringify(ends) } });
     }
     if (input.operation === "turn") {
       const events = input.text === "Any spare boards?" ? [

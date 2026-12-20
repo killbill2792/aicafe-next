@@ -435,3 +435,14 @@ it("discards Chatterbox bytes when the owner ends the meeting during synthesis",
   });
   expect((await request({ operation: "speak", employee: active.id, text: "Hello." })).status).toBe(410);
 });
+
+it("revalidates the speaker and call before local fallback without invoking speech", async () => {
+  const body = { operation: "checkDelivery", employee: active.id };
+  expect((await request(body)).status).toBe(204);
+  expect(deliver).toHaveBeenCalledOnce();
+  expect((await request({ ...body, employee: paused.id })).status).toBe(403);
+  workforce.store.meetingClock.mockResolvedValueOnce({ lease_ms: 30000, remaining_ms: 1800000, busy: true })
+    .mockResolvedValueOnce({ lease_ms: 0, remaining_ms: 0, busy: false });
+  expect((await request(body)).status).toBe(410);
+  expect(provider).not.toHaveBeenCalled();
+});

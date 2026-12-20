@@ -569,12 +569,15 @@ it("does not turn a colleague name into a quote when the source decision is empt
 it("shows only an authorized voice failure as text and never marks it as played", async () => {
   const { MeetingAudio, meetingTransport } = await import("./meeting-audio");
   const revoked = vi.fn();
-  const fetch = vi.fn(async () => Response.json({ code: "voice_unavailable" }, { status: 503 }));
+  const fetch = vi.fn(async (_url: string, init?: RequestInit) =>
+    JSON.parse(String(init?.body)).operation === "checkDelivery" ? new Response(null, { status: 204 }) :
+      Response.json({ code: "voice_unavailable" }, { status: 503 }));
   const audio = new MeetingAudio({} as AudioContext, meetingTransport(fetch, revoked));
   const cue = vi.fn(), heard = vi.fn();
   const read = () => audio.speak("lead", "The total is $73. Next day, $126.", new AbortController().signal, cue, heard);
   expect(await read()).toBe("The total is $73. Next day, $126.");
-  expect(fetch).toHaveBeenCalledOnce();
+  expect(fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).operation))
+    .toEqual(["speak", "checkDelivery", "checkDelivery"]);
   fetch.mockResolvedValueOnce(Response.json({ error: "No access." }, { status: 403 }));
   await expect(read()).rejects.toThrow();
   expect(revoked).toHaveBeenCalledOnce();
@@ -648,7 +651,9 @@ it.each(["end", "abort", "blocked", "remote"])("uses only an on-device voice dur
   vi.stubGlobal("window", { speechSynthesis: synth, setTimeout, clearTimeout });
   vi.stubGlobal("SpeechSynthesisUtterance", class { constructor(public text: string) {} });
   try {
-    const fallback = vi.fn(async () => Response.json({ code: "voice_unavailable" }, { status: 503 }));
+    const fallback = vi.fn(async (_url: string, init?: RequestInit) =>
+      JSON.parse(String(init?.body)).operation === "checkDelivery" ? new Response(null, { status: 204 }) :
+        Response.json({ code: "voice_unavailable" }, { status: 503 }));
     const audio = new MeetingAudio({} as AudioContext, meetingTransport(fallback, vi.fn()));
     const controller = new AbortController();
     const cue = vi.fn(), heard = vi.fn();
@@ -756,8 +761,9 @@ it("keeps authorized text readable when the browser cannot decode Chatterbox aud
   const { MeetingAudio } = await import("./meeting-audio");
   vi.stubGlobal("window", { setTimeout, clearTimeout });
   const context = { decodeAudioData: async () => { throw new Error("Undecodable audio"); } };
-  const audio = new MeetingAudio(context as unknown as AudioContext, async () =>
-    new Response(new Uint8Array(50), { headers: { "Content-Type": "audio/wav" } }));
+  const audio = new MeetingAudio(context as unknown as AudioContext, async body =>
+    body.operation === "checkDelivery" ? new Response(null, { status: 204 }) :
+      new Response(new Uint8Array(50), { headers: { "Content-Type": "audio/wav" } }));
   const cue = vi.fn(), heard = vi.fn();
   try {
     await expect(audio.speak("a", "Hello, team.", new AbortController().signal, cue, heard)).resolves.toBe("Hello, team.");
@@ -766,4 +772,98 @@ it("keeps authorized text readable when the browser cannot decode Chatterbox aud
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it("stops the device fallback before the next phrase when employee access is revoked", async () => {
+  const { MeetingAudio, meetingTransport } = await import("./meeting-audio");
+  type Utterance = { text: string; onstart(): void; onend(): void };
+  const spoken = vi.fn<(line: Utterance) => void>();
+  const synth = { speak: spoken, cancel: vi.fn(), getVoices: () => [{ lang: "en-US", localService: true }] };
+  vi.stubGlobal("window", { speechSynthesis: synth, setTimeout, clearTimeout });
+  vi.stubGlobal("SpeechSynthesisUtterance", class { constructor(public text: string) {} });
+  let allowed = true;
+  const revoked = vi.fn();
+  const fetch = vi.fn(async (_url: string, init?: RequestInit) => {
+    const { operation } = JSON.parse(String(init?.body));
+    if (operation === "speak") return Response.json({ code: "voice_unavailable" }, { status: 503 });
+    return new Response(null, { status: allowed ? 204 : 403 });
+  });
+  const cue = vi.fn(), heard = vi.fn();
+  const audio = new MeetingAudio({} as AudioContext, meetingTransport(fetch, revoked));
+  try {
+    const result = audio.speak("lead", "First phrase. Second phrase.", new AbortController().signal, cue, heard);
+    const failed = expect(result).rejects.toThrow("Meeting service unavailable");
+    await vi.waitFor(() => expect(spoken).toHaveBeenCalledOnce());
+    const [line] = spoken.mock.calls[0];
+    line.onstart();
+    allowed = false;
+    line.onend();
+    await failed;
+    expect(spoken.mock.calls.map(([utterance]) => utterance.text)).toEqual(["First phrase."]);
+    expect(heard).toHaveBeenCalledOnce();
+    expect(revoked).toHaveBeenCalledOnce();
+    expect(JSON.stringify(cue.mock.calls)).not.toContain("Second phrase");
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it("reads during speech, cancels on a correction and only plays the matching final draft", async () => {
+  vi.useFakeTimers();
+  const { state, start } = fixture();
+  const speak = vi.fn(async () => undefined);
+  const post = vi.fn(async (body: { operation: string; draft?: boolean; text?: string }, _signal: AbortSignal) => {
+    if (body.operation === "prepare") return new Response(null, { status: 204 });
+    const reply = body.text?.includes("yesterday") ? "Yesterday was $126." : "Today was $73.";
+    return new Response('data: ' + JSON.stringify({ type: "speech", id: "draft", text: reply, complete: true }) +
+      '\n\ndata: {"type":"done"}\n\n');
+  });
+  Object.assign(state, { speaking: true, post, audio: { speak, drain: async () => {} } });
+  const first = "Río, check today’s sales";
+  const final = "Río, check today’s sales, actually yesterday’s";
+  try {
+    state.segments.set("partial", first);
+    state.prepare();
+    await vi.advanceTimersByTimeAsync(240);
+    const call = post.mock.calls.find(([b]) => b.operation === "turn")!;
+    expect(call?.[0]).toMatchObject({ draft: true, text: first });
+    expect(speak).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
+
+    state.segments.set("partial", final);
+    state.prepare();
+    expect(call[1].aborted).toBe(true);
+    await vi.advanceTimersByTimeAsync(240);
+    expect(post.mock.calls.filter(([b]) => b.operation === "turn").map(([b]) => b.text)).toEqual([first, final]);
+    expect(speak).not.toHaveBeenCalled();
+    Object.assign(state, { speaking: false });
+    const settled = state.respond(final, true);
+    await vi.advanceTimersByTimeAsync(320);
+    await settled;
+    expect(speak).toHaveBeenCalledOnce();
+    expect(speak).toHaveBeenCalledWith("a", "Yesterday was $126.", expect.anything(), expect.anything(), expect.anything(), expect.anything());
+    expect(post.mock.calls.filter(([b]) => b.operation === "turn")).toHaveLength(2);
+    expect(start).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
+});
+
+it("does not submit a proposed write from partial speech until the owner confirms the turn", async () => {
+  vi.useFakeTimers();
+  const { state, start } = fixture();
+  const post = vi.fn(async (body: { operation: string; draft?: boolean }) => {
+    if (body.operation === "prepare") return new Response(null, { status: 204 });
+    return new Response('data: ' + JSON.stringify({ type: body.draft ? "confirm" : "done" }) + '\n\n');
+  });
+  Object.assign(state, { speaking: true, post });
+  const request = "Río, remember the delivery code is 42";
+  try {
+    state.segments.set("partial", request);
+    state.prepare();
+    await vi.advanceTimersByTimeAsync(240);
+    expect(post.mock.calls.filter(([b]) => b.operation === "turn").map(([b]) => b.draft)).toEqual([true]);
+    expect(start).not.toHaveBeenCalled();
+    Object.assign(state, { speaking: false });
+    const confirmed = state.respond(request, true);
+    await vi.advanceTimersByTimeAsync(320);
+    await confirmed;
+    expect(post.mock.calls.filter(([b]) => b.operation === "turn").map(([b]) => b.draft)).toEqual([true, false]);
+  } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
 });

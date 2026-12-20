@@ -1,12 +1,12 @@
 {
-  "goal": "please investigate and also no one greets when i enter meeting, they are all silent until i talk, luna should lead the meeting or atleast greething exchange and ask owner if they are ready for brief and luna should lead if owner isnt taking initiative Compare both Chatterbox models with the existing DeepInfra key in Vercel and improve call turn detection with Pipecat Smart Turn.",
+  "goal": "go ahead and implement the pending fixes in PR 155, including Bluebird-style personality and safe lookups while the owner is still talking. keep writes behind confirmation, fix the fallback and test both voices and captions live in Vercel.",
   "base": "7c3bce72bbc8aabe1985b73b6bb31e251e22ca89",
   "prior": "4b2824118d7b272fd2e8e6c5679b2463acf6d12b",
   "reason": "PR 121 aligned captions to actual PCM playback and waited for an owner utterance so no unconfirmed words could initiate work.",
-  "failure": "No one opened the call. Four production synthesis requests timed out after 62 seconds each, leaving completed employee text invisible.",
+  "failure": "No one opened the call. Four production synthesis requests timed out after 62 seconds each, leaving completed employee text invisible. A failed hosted phrase could cause subsequent device or text phrases to bypass a fresh grant check. Early work warmed context but could not execute a read during an uncommitted utterance.",
   "preserve": "Preserve membership, daily call accounting, conversation receipts, revision checks, ordinary chat and independent work. Only confirmed owner words can authorize a submission. All durable business effects use the same employee infrastructure.",
   "retirement": "Replace the indefinite voice startup wait and misleading crossed speaker. Use the existing meeting grant, read-only Mini tools and playback queue for a single manager opening. Move the speech configuration into one integration adapter, and let Smart Turn assess unfinished pauses locally.",
-  "measure": "Inspect voice status and first sample timing. Verify an interruptible invitation, one quiet opening, a short answer, safe text delivery and no work attributed to silence. Compare hosted WAV latency and cost when authenticated. Verify word timing and resumed speech in browser and route fixtures.",
+  "measure": "Inspect voice status and first sample timing. Verify an interruptible invitation, one quiet opening, a short answer, safe text delivery and no work attributed to silence. Compare hosted WAV latency and cost when authenticated. Verify word timing and resumed speech in browser and route fixtures. Revoke a grant halfway through device playback, correct an in-flight lookup and verify the final read alone can be heard. Verify personality and both voices with fictional preview utterances.",
   "acceptance": "production",
   "journeys": {
     "primary": {
@@ -46,8 +46,8 @@
     },
     "meetings": {
       "expected": "Unfinished speech has time to resume, interrupted playback cannot reveal unheard words, and the same call grant controls either voice.",
-      "negative": "src/presentation/meeting-call.test.ts::waits through an unfinished phrase and invalidates a late turn decision when speech resumes",
-      "positive": "src/presentation/meeting-call.test.ts::reveals only played Chatterbox words and stops timed captions on interruption"
+      "negative": "src/presentation/meeting-call.test.ts::stops the device fallback before the next phrase when employee access is revoked",
+      "positive": "src/presentation/meeting-call.test.ts::reads during speech, cancels on a correction and only plays the matching final draft"
     },
     "verification": {
       "expected": "Witness the route regression through application tests and preserve the evidence gate for unrelated changes.",

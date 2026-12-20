@@ -12,7 +12,7 @@
         "public/meeting-turn/LICENSE"
       ],
       "evidence": "Owner workspace on Assistant UI: shell, conversations with generative UI allowlist, Work, Team, profiles, Connections and Settings. Verified by dev/verification/owner-app.spec.cjs against the real application, disposable PostgreSQL and the Agents API emulator. The workspace groups due reminders and staff can choose which request to answer.",
-      "journey": "Sign-in, home decisions, streamed conversation, rich results, reopen, routines, employee management and settings, team audio with local Silero detection and Pipecat end-of-turn classification, interruption, read-only preparation on partial speech, simultaneous speaker and reference choice, pending colleague results, Luna’s opening, audio-timed captions, authorized text on voice failure, live transcript and return to chat",
+      "journey": "Sign-in, home decisions, streamed conversation, rich results, reopen, routines, employee management and settings, team audio with local Silero detection and Pipecat end-of-turn classification, interruption, matched provisional read-only lookups during partial speech, simultaneous speaker and reference choice, pending colleague results, Luna’s opening, audio-timed captions, authorized caption and device fallback with current delivery checks, live transcript and return to chat",
       "roots": [
         "src/presentation/"
       ]
