@@ -24757,6 +24757,10 @@
         {
           "path": "docs/native-vercel-desktop-pilot.md",
           "observation": "Real Vercel VM probe: Screen Relay desktop with Chrome, watch and control passes, employee refused (423) during control, a grant cannot fetch /screenshot.png (401), revoked pass cannot reconnect, and a cookie survived stop and resume from a 910 MB snapshot."
+        },
+        {
+          "path": "src/integration/desktop-viewer.test.ts",
+          "observation": "The served viewer is Screen Relay's packaged viewer with only its socket origin replaced by the validated relay address from the fragment; the route sends no-store, no-referrer and a policy whose connect-src is only wss://*.vercel.run plus loopback test relays, framed only by the app."
         }
       ],
       "changes": [
@@ -24790,7 +24794,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "1f88bbe83c838a34bbd8a834489839e2711cc2378592c223f42826a0caede35d",
-          "after": "1a3ceb9c36f3f78f20c258e1db3014bbc772ce63ca0ac19dfba87a906e42a326",
+          "after": "adcbdb34675f6b3050893d6e3e6d5cfce9e9a2199327c884d6945b0463e4b200",
           "locations": [
             "dev/verification/outcome.json"
           ],
@@ -24874,6 +24878,15 @@
           "after": "15fd7452b7d068d3069535d03663bef5fdd017286760767b99d385eb902a9073",
           "locations": [
             "src/integration/business-mcp.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/desktop-viewer.test.ts",
+          "before": null,
+          "after": "e1ef56dae659d487832a98a17432ba79b52d4ff067fc81ad68c399484c5fad08",
+          "locations": [
+            "src/integration/desktop-viewer.test.ts"
           ],
           "nonMaterialEligible": true
         },
@@ -24995,6 +25008,15 @@
           "nonMaterialEligible": false
         },
         {
+          "id": "cross-block-use:integration->app/api/desktop-viewer/route.ts",
+          "before": null,
+          "after": "66deeeb3c270f0898e5d646324e21830537dc704ca2dc187c4cb6050ab3d0f75",
+          "locations": [
+            "src/integration/desktop-viewer.test.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
           "id": "endpoint:app/api/desktop-viewer/route.ts",
           "before": null,
           "after": "3fe9f3e5463537f1318ef3c2a4da1c2d496349f8f9c88cc7327e52045ea5938a",
@@ -25033,10 +25055,34 @@
         {
           "id": "external-interface:integration:node:fs/promises",
           "before": "732ac6a210e41338a968b93df8bee0a6115651b913fbb86873908eac0d26a968",
-          "after": "e82f9eee1bbfbeb1e2cdbe24ca1630fc56c434c6a4828d206667a17a2adfeb8f",
+          "after": "85a2d640f2ee0e7dd6598c52770e37b68d44a3ee2c5630cd9b36803b9960c6f4",
           "locations": [
+            "src/integration/desktop-viewer.test.ts",
             "src/integration/desktop-viewer.ts",
             "src/integration/vercel-desktop.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "external-interface:integration:vitest",
+          "before": "dbf64cd592a462fcc5ce3fb44b4f8ad9088f731f8f55da0f9b0620aef8fda768",
+          "after": "e0dd22e1a55cf9b2ef8c4ae00ae465a2af9c1c9680a463afbe422feda94d6393",
+          "locations": [
+            "src/integration/composio-instagram.test.ts",
+            "src/integration/desktop-viewer.test.ts",
+            "src/integration/google-workspace.test.ts",
+            "src/integration/pos/externalData/archive.test.ts",
+            "src/integration/pos/externalData/retainPayload.test.ts",
+            "src/integration/pos/security/tokenCrypto.test.ts",
+            "src/integration/pos/toast/adapter.test.ts",
+            "src/integration/pos/toast/client.test.ts",
+            "src/integration/pos/toast/credentialHandoff.test.ts",
+            "src/integration/pos/toast/live-read.test.ts",
+            "src/integration/pos/toast/orderArchive.test.ts",
+            "src/integration/pos/toast/readAllPages.test.ts",
+            "src/integration/pos/toast/sourceSync.test.ts",
+            "src/integration/pos/toast/stableOrder.test.ts",
+            "src/integration/pos/toast/webhookSignature.test.ts"
           ],
           "nonMaterialEligible": false
         },

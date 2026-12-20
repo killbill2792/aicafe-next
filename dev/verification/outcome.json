@@ -56,6 +56,11 @@
     },
     "connector": {
       "unaffected": "Google, Instagram and point-of-sale connectors are unchanged; the browser does not replace them."
+    },
+    "unmapped": {
+      "expected": "The screen-relay dependency and the build's file tracing deliver Screen Relay's packaged viewer: the app serves it with the socket aimed at the café computer's relay, under a policy that reaches only a Vercel Sandbox relay and is framed only by the app.",
+      "negative": "src/integration/desktop-viewer.test.ts::Café computer viewer serves Screen Relay's packaged viewer with its socket aimed at the café computer's relay",
+      "positive": "src/integration/desktop-viewer.test.ts::Café computer viewer accepts only a Vercel Sandbox relay or a local test relay as the viewer's address"
     }
   }
 }
