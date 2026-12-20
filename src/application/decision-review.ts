@@ -93,7 +93,7 @@ export function reviewFinding(decision:CafeKnowledge, related:CafeKnowledge[], i
   const review = decision.evidence!.review!;
   const basis = [version(decision)];
   const implementation = related.find(r=>r.author === "owner" && r.author_id === decision.author_id &&
-    !r.role && !r.retired && r.status !== "contradicted" && r.evidence?.implementation &&
+    !r.role && !r.retired && !r.basis_changed && r.status !== "contradicted" && r.evidence?.implementation &&
     same(r.evidence.implementation.decision,decision));
   const adoption:Adoption = implementation?.evidence?.implementation?.adoption ?? "unknown";
   if (implementation) basis.push(version(implementation));
@@ -121,12 +121,15 @@ export function reviewFinding(decision:CafeKnowledge, related:CafeKnowledge[], i
   const assessed=prior ? results[0] : ownerMeasures.length===1 ? ownerMeasures[0] : undefined;
   let result:NonNullable<KnowledgeEvidence["outcome"]>["result"] = "inconclusive";
   let comparison = "No single comparable measurement was available.";
+  let basisChangedAtReview:true|undefined;
   if (adoption === "unimplemented") {
     result = "unimplemented";
     comparison = "The owner reported that the plan was not applied.";
   } else if (deliveryFailed) comparison = "The scheduled review could not be delivered. No measurement was made.";
-  else if (decision.basis_changed) comparison = "The original evidence changed or expired.";
-  else if (!implementation) {
+  else if (decision.basis_changed) {
+    comparison = "The original evidence changed or expired.";
+    if (invocation) basisChangedAtReview=true;
+  } else if (!implementation) {
     result = "unknown";
     comparison = "Implementation has not been verified.";
   } else if (unavailable && !assessed?.evidence?.report) comparison="Could not verify the original source or collect the review period.";
@@ -157,7 +160,7 @@ export function reviewFinding(decision:CafeKnowledge, related:CafeKnowledge[], i
     basis.push(version(row));
     comparison+=" "+row.evidence!.report!.date+" · "+row.lesson;
   }
-  evidence.outcome = {decision:version(decision),adoption,result,comparison};
+  evidence.outcome = {decision:version(decision),adoption,result,comparison,...(basisChangedAtReview ? {basisChangedAtReview} : {})};
   return {subject:decision.subject,topic:"Review · "+review.metric,source:"Scheduled review",
     lesson:decision.lesson+" · "+result+" · "+comparison,effectiveFrom:new Date().toISOString(),status:"proposed",evidence};
 }

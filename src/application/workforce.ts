@@ -1263,8 +1263,7 @@ export class Workforce {
     if (upgrade && employee.work_session_id !== sessionId) return true;
     if (failed) {
       this.checkedStanding.delete(employee_id);
-      if(employee.work_session_id===sessionId && await this.settleReviews(owner,employee.id,sessionId,undefined,true))
-        await this.publishBrief(owner,employee.id,sessionId);
+      if(employee.work_session_id===sessionId)await this.settleReviews(owner,employee.id,sessionId,undefined,true);
     }
     let ran = false;
     if (!failed) {
@@ -3968,7 +3967,7 @@ export class Workforce {
       }
       return due;
     });
-    let delivered=false;
+    let reviewed=false;
     for (const {row,request,nativeId,digest,effects} of pending) {
       let invocation=standing?.id;
       let deliveryFailed=false;
@@ -3987,7 +3986,6 @@ export class Workforce {
         invocation=delivery.id;
       }
       if(!invocation)continue;
-      delivered=true;
       for(const effect of deliveryFailed ? [] : effects){
         const ref={id:effect.id,revision:effect.revision};
         const sent=effect.evidence!.delivery!;
@@ -4001,7 +3999,7 @@ export class Workforce {
         unavailable=true;
         return undefined;
       });
-      await this.withEmployeeRead(owner,employeeId,async (employee,c)=>{
+      const recorded=await this.withEmployeeRead(owner,employeeId,async (employee,c)=>{
         if (!ready(employee) || !employee.autonomous || employee.work_session_id !== sessionId ||
             employee.authorized_by !== owner.userId) return;
         const ref = {id:row.id,revision:row.revision};
@@ -4025,10 +4023,15 @@ export class Workforce {
         const value = reviewFinding(decision,related,invocation,unavailable,deliveryFailed);
         const saved = await this.store.rememberCafeKnowledge(owner.businessId,{kind:"employee",id:employee.id},
           uuidv5("review-"+row.revision,row.id),value,c);
-        if (saved) await this.store.signalActivity(c,owner);
+        if (!saved) return;
+        // A replay skips completed findings. Commit their brief in the same
+        // transaction so an interrupted brief write leaves the review retryable.
+        if(!await this.writeBrief(owner,c,{employee}))await this.store.signalActivity(c,owner);
+        return true;
       });
+      if(recorded)reviewed=true;
     }
-    return delivered;
+    return reviewed;
   }
 
   // An existing standing run or confirmed review delivers a single Work
@@ -4080,6 +4083,7 @@ export class Workforce {
       : await this.store.rememberCafeKnowledge(owner.businessId,actor,id,value,c);
     if(!saved)throw conflict();
     await this.store.signalActivity(c,owner);
+    return true;
   }
 
   // The owner shares a fact and explicitly resumes the interrupted
@@ -4958,7 +4962,7 @@ export class Workforce {
       if (result && idleWork) {
         const standing=await this.compareStanding(owner,employee_id,session.id,fresh);
         const reviewed=await this.settleReviews(owner,employee_id,session.id,standing);
-        if(reviewed || standing)await this.publishBrief(owner,employee_id,session.id);
+        if(standing && !reviewed)await this.publishBrief(owner,employee_id,session.id);
       }
       return result ?? false;
     } catch (error) {

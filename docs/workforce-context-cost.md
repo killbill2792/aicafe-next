@@ -517,6 +517,23 @@ does not create a finding. The disposable replay
 asserts that a failed delivery reads no provider pages and creates one
 brief entry across repeated settlement.
 
+A disposable supplier quote replay now connects the exact owner approval,
+one simulated Gmail send with a lost acknowledgement, a later source
+correction, and the recorded native automation invocation while the owner
+is offline. The app matches the original Sent header, saves the delivery
+receipt, and reports the changed basis without publishing a measurement.
+The original approval remains pinned to its revision. Previously measured
+findings still become stale when their inputs change.
+
+The replay also interrupts the brief write. PostgreSQL rolls back the
+finding with the brief, so retry can save both. The confirmed delivery
+receipt survives and Gmail is never called to send again. The owner HTTP
+endpoint returns one current brief after retry and redelivery. A second
+employee reads the exact finding through signed MCP. OpenAI SDK 7.77.0
+supplies the recorded automation state. It has no transaction for the
+app's findings and owner briefs. This replay uses disposable PostgreSQL and
+simulated providers, including recorded Managed Agents SDK responses.
+
 Repeated reviews can share one lesson across employees when an approved
 decision has a scoped `repeats` relationship to a previous approved
 decision and pins that decision's revision as an input. The measured scope

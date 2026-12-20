@@ -24943,7 +24943,7 @@
         },
         {
           "path": "src/application/workforce.ts",
-          "observation": "An exact native failed automation receipt records an inconclusive review and a single nightly brief entry without a fresh provider pull. The recorded PostgreSQL test replays that failure alongside a successful review. The owner HTTP regression reproduced an early approval when the trial and baseline use different metrics. A verified POS clock now refuses 03:59 and permits 04:00. A trial can also pin an app-projected signed measurement source separately from the historical comparison. The exact version and current source grant bound the collection. The owner HTTP and signed MCP replay measured seven closed days after expiry, with one result and one brief. No new provider, schedule, prompt or store. A revised closed observation now enters the same comparison path as a new observation on an authenticated standing occurrence. The recorded PostgreSQL and MCP replay preserves the earlier revision, reads only the missing comparison day and does not repeat those reads on redelivery."
+          "observation": "An exact native failed automation receipt records an inconclusive review and a single nightly brief entry without a fresh provider pull. The recorded PostgreSQL test replays that failure alongside a successful review. The owner HTTP regression reproduced an early approval when the trial and baseline use different metrics. A verified POS clock now refuses 03:59 and permits 04:00. A trial can also pin an app-projected signed measurement source separately from the historical comparison. The exact version and current source grant bound the collection. The owner HTTP and signed MCP replay measured seven closed days after expiry, with one result and one brief. No new provider, schedule, prompt or store. A revised closed observation now enters the same comparison path as a new observation on an authenticated standing occurrence. The recorded PostgreSQL and MCP replay preserves the earlier revision, reads only the missing comparison day and does not repeat those reads on redelivery. The supplier fixture loses a simulated Gmail acknowledgement, reconciles the exact Sent header and delivers a changed-basis finding in the offline scheduled review. The app retains the exact decision link and only this non-measurement warning avoids inherited staleness from that link. A failed brief write rolls back the finding so the same native occurrence can retry. The existing application transaction owns both writes; the installed OpenAI SDK exposes occurrence state without a cross-store transaction."
         },
         {
           "path": "src/application/decision-review.test.ts",
@@ -24964,7 +24964,7 @@
         {
           "id": "architecture-proposal:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "faa51fe203c64917943069c2667c3c0d5365027d0b61b04fa32623da8a0a577c"
+          "after": "cc8555c94f4f775612f58bd5b8e9a7e3f3c1b3b818dbe6ec2e11aa402b226bc5"
         },
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
@@ -25014,7 +25014,7 @@
         {
           "id": "artifact:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "faa51fe203c64917943069c2667c3c0d5365027d0b61b04fa32623da8a0a577c"
+          "after": "cc8555c94f4f775612f58bd5b8e9a7e3f3c1b3b818dbe6ec2e11aa402b226bc5"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
@@ -25039,7 +25039,7 @@
         {
           "id": "artifact:src/application/decision-review.ts",
           "before": null,
-          "after": "e7fc09fe5b74df67b2a4a33bc3ba6639862a58e2c61beacb67ba3fbea1201120"
+          "after": "9a781dda8eec1b3c73ebab0dbef1ecdcdd21e1a7891ad5a1b656b4dfcc83322b"
         },
         {
           "id": "artifact:src/application/email.ts",
@@ -25099,7 +25099,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "4b02e6ab5ba71559d4b43a8c044af0c2285f6f71b69ca5870af61499ab125d0e",
-          "after": "e5bef49161f6130aa48529d7bd0524a73cf6118f93332c75e642377462926af0"
+          "after": "154ffaeff2e643c73f34fd317cac0b94e3c22d237ab4eccecfd1a89bbcfaac58"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -25109,12 +25109,12 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "d79a4e667eeb1f15d652fb09850c6fa4824f2cb03475b1d1af2850d5dc61b088",
-          "after": "a374125f8171c556cb9318d15e72ede921a9a1a3fe46bc479aa876fbfc7094c0"
+          "after": "d7867a69e53219d126567cd410a289f2e77dcc1d4973cc48f9adff4c884f4ff1"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "c1ed04f13b96bb44d06f0cfb6bb39c5a1c2821ecbed42c4a6a660d0b74d28ea6",
-          "after": "489e3e9336ea98de1881c9d23ab7d4a5d50d1d22356d6458f9022daa1e5c30a2"
+          "after": "4b381a366adcbab8237c2f4ae4b07727fe94753b721ba3d5aa03e0f13517a3fc"
         },
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
@@ -25354,7 +25354,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "a46a153b229aa7b5303f36af736b26f6678a179b9a5555f8ed306e75058c00dd",
-          "after": "3d427e54766f1a26baa0ee1231a8aea6d76697c25b94ada64c3527b811282f0a"
+          "after": "4f81692ed79316df4bb0edddbe8eff8e7b5b2be4af91ce37d84db9e49812757c"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
@@ -25394,7 +25394,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "ac36ac9c567f20731992c5dd06e2b0561a55c989c9205d8a5488f0a44716ba4a",
-          "after": "3a9bad74706e1be46f4fcc8ab07dbdfa14cf45bab0705238f85933ed49b7b2a8"
+          "after": "6b7cdaeadc58ab5daa7d858b026093adfe16f2afce894c5ebc86f93b425812ac"
         },
         {
           "id": "transport:src/integration/composio-instagram.ts",

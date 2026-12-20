@@ -94,7 +94,9 @@ export type KnowledgeEvidence = {
   delivery?: {post?:string;metrics?:{asOf:string;likes?:number;comments:number;answered:number;averageMinutes?:number};purpose?:"order"|"event"|"outreach";terms?:{packs:number;total:number;currency:string};channel?:"Instagram"; decision: KnowledgeVersion; state: "sent" | "discarded" | "unknown"; request: string};
   choice?: { proposal: KnowledgeVersion; response: string; accepted: boolean; receipt: string };
   outcome?: { decision: KnowledgeVersion; adoption: "observed" | "unknown" | "unimplemented";
-    comparison: string; result: "met" | "missed" | "inconclusive" | "unimplemented" | "unknown" };
+    comparison: string; result: "met" | "missed" | "inconclusive" | "unimplemented" | "unknown";
+    /** A scheduled finding that records the changed basis, without a measurement. */
+    basisChangedAtReview?: true };
 };
 export type CafeKnowledgeInput = Learning & {
   subject: string;
@@ -1250,7 +1252,15 @@ export class WorkforceStore {
         select * from traceable where in_period
       ), dependencies as (
         select a.id, b.id as input, b.revision,
-          a.evidence ?| array['outcome','projection','implementation','delivery','report'] as historical
+          a.evidence ?| array['outcome','projection','implementation','delivery','report'] as historical,
+          -- A scheduled warning is evidence that the review found a changed
+          -- basis. Preserve the exact decision revision without inheriting its
+          -- staleness. Measured findings and other inputs still inherit it.
+          coalesce(a.evidence->>'invocation' is not null
+            and a.evidence->'outcome'->>'basisChangedAtReview'='true'
+            and a.evidence->'outcome'->>'result'='inconclusive'
+            and not (a.evidence ? 'measurement')
+            and a.evidence->'outcome'->'decision' @> jsonb_build_object('id',b.id,'revision',b.revision),false) as reviewed_change
         from traceable a
         cross join lateral jsonb_to_recordset(a.evidence->'basis') as b(id uuid,revision integer)
       ), changed(id) as (
@@ -1263,7 +1273,7 @@ export class WorkforceStore {
           select from traceable a where (a.in_period or d.historical) and a.id=d.input and a.revision=d.revision and not a.retired
           and a.status <> 'contradicted' and a.effective_from <= coalesce($2::timestamptz,transaction_timestamp()))
         union
-        select d.id from dependencies d join changed c on c.id=d.input
+        select d.id from dependencies d join changed c on c.id=d.input where not d.reviewed_change
       ), candidates as (
         select subject,topic,
           -- A reporting day named in prose cannot outweigh a verified

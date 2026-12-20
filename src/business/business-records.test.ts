@@ -2441,6 +2441,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const id = "12345678-1234-4234-8234-123456789af2";
     const googleLearningStores = new Map<string, { id: string; metadata: Record<string, string> }>();
     const googleRoutines = new Map<string, Record<string, unknown>>();
+    let completedReview:{id:string;at:number;session:string}|undefined;
     const request = "12345678-1234-4234-8234-123456789af3";
     const lostRequest = "12345678-1234-4234-8234-123456789af4";
     const emptyRequest = "12345678-1234-4234-8234-123456789af5";
@@ -2458,6 +2459,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     let checkingCredentials = 0, peakCredentials = 0;
     const gmail: string[] = [], emailResults: any[] = [];
     let gmailStatus = 200, found=false, marker="";
+    let recoverableMessage:string|undefined;
     vi.stubEnv("TOKEN_ENCRYPTION_KEY", Buffer.alloc(32, 7).toString("base64"));
     const headers=new Map<string,string>();
     vi.stubGlobal("fetch", async (input: RequestInfo | URL,init?:RequestInit) => {
@@ -2467,7 +2469,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         const query=new URL(url).searchParams;
         expect(query.get("labelIds")).toBe("SENT");
         marker=query.get("q")!.replace("rfc822msgid:","");
-        return Response.json({messages:found?[{id:"recovered"}]:[]});
+        const matching=recoverableMessage && headers.get(recoverableMessage)===`<${marker}>` ? recoverableMessage : undefined;
+        return Response.json({messages:matching?[{id:matching}]:found?[{id:"recovered"}]:[]});
       }
       if(url.includes("/users/me/messages/recovered?"))return Response.json({id:"recovered",labelIds:["SENT"],
         payload:{headers:[{name:"Message-ID",value:"<"+marker+">"}]}});
@@ -2533,8 +2536,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           if (method === "POST") { vault.metadata = body.metadata; return Response.json(vault); }
           return Response.json(vault);
         }
-        const automation = /^\/v1\/agents\/automations(?:\/([^/]+))?/.exec(path);
+        const automation = /^\/v1\/agents\/automations(?:\/([^/]+)(\/invocations)?)?$/.exec(path);
         if (automation) {
+          if (automation[2]) {
+            const run=completedReview?.id===automation[1]?completedReview:undefined;
+            return Response.json({data:run?[{id:"quote-offline-review",automation_id:run.id,session_id:run.session,
+              status:"completed",scheduled_at:run.at,source:{type:"automation",automation:googleRoutines.get(run.id)}}]:[],has_more:false});
+          }
           if (method === "POST" && !automation[1]) {
             const created = { ...body, id: "google-routine-" + googleRoutines.size, object: "agent.automation", status: "active", metadata: body.metadata ?? {} };
             googleRoutines.set(created.id, created);
@@ -2900,7 +2908,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await admin.query("update aicafe_workforce.employees set grant_digest=$1 where id=$2",
         [createHash("sha256").update(syntheticBearer).digest("hex"),id]);
       const knowledge = (await workforce.tools(syntheticBearer))!.knowledge!;
-      const sourceId = randomUUID(), proposalId = randomUUID(), resultId = randomUUID();
+      const sourceId = randomUUID(), proposalId = randomUUID();
       const startDate = "2026-01-01";
       const source = {subject:"Quote",topic:"Price",lesson:"40 per case",source:"Signed quote",effectiveFrom:startDate};
       const basis = [{id:sourceId,revision:1}];
@@ -2918,17 +2926,21 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           description:review.method,proposal:{id:proposalId,revision:1}}]}]}},{answers:{terms:{optionIds:["quote"]}}});
       expect(googleRoutines.size).toBe(beforeSchedules+1);
       expect(gmail).toHaveLength(beforeSend);
+      const quoteRoutine=[...googleRoutines.keys()].at(-1)!;
       const linked = {to:["supplier@example.test"],subject:"Quote",body:"Please quote one case.",decision:{id:proposalId,revision:2}};
       const sendQuote = (callId:string) => workforce.decideEmailRequest(principal,id,first.id,
         emailApprovalId("turn",callId,linked),"approve",async()=>[{
           type:"function_call",id:callId,name:"send_email",turn_id:"turn",call_id:callId,status:"completed",arguments:linked,
         }] as any, displayedGrant);
-      await Promise.all([sendQuote("approved-quote"),sendQuote("approved-quote")]);
+      gmailStatus=502;
+      await expect(sendQuote("approved-quote")).rejects.toMatchObject({status:502});
+      gmailStatus=200;
+      await expect(sendQuote("approved-quote")).rejects.toMatchObject({status:409});
       expect(gmail).toHaveLength(beforeSend+1);
-      expect(emailResults.at(-1)).toMatchObject({status:"sent",receipt:"gmail-"+(beforeSend+1),decision:linked.decision});
       const receipts = await knowledge.discover({relatedTo:proposalId});
-      expect(Array.isArray(receipts) && receipts.filter(r=>r.evidence?.delivery)).toMatchObject([
-        {evidence:{delivery:{decision:linked.decision,state:"sent"}}}]);
+      const quoteDelivery=Array.isArray(receipts) && receipts.find(r=>r.evidence?.delivery?.decision.id===proposalId);
+      if(!quoteDelivery)throw new Error("missing quote delivery");
+      expect(quoteDelivery).toMatchObject({revision:1,evidence:{delivery:{decision:linked.decision,state:"unknown"}}});
       expect(JSON.stringify(receipts)).not.toContain(linked.to[0]);
       const purchase={...linked,body:"Please deliver this order.",subject:"Order",purpose:{type:"order",packs:4,price:2.46,
         packSize:"750 mL",currency:"USD",item:"Milk",expiresAt:new Date(Date.now()+60000).toISOString()}};
@@ -2968,20 +2980,63 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         {revision:1,evidence:{basis:[{id:order.id,revision:1}],mail:{replies:1}}}]);
       expect(Array.isArray(mailRecords) && mailRecords.find(r=>r.id===received.id)?.basis_changed).toBeFalsy();
       expect(gmail).toHaveLength(beforeSend+3);
+      await workforce.planAction(principal,linked.decision,"observed","The quote request was attempted.");
       await workforce.withOwnerRead(principal,c => store.reviseCafeKnowledge(businessId,
         {id:principal.userId,kind:"owner"},sourceId,1,{...source,lesson:"42 per case"},c));
       await expect(sendQuote("changed-quote")).rejects.toMatchObject({status:409});
       expect(gmail).toHaveLength(beforeSend+3);
       const clock = vi.spyOn(Date,"now").mockReturnValue(due*1000);
+      const ownerAccess=vi.spyOn(ownerHttp,"authorized").mockResolvedValue({owner:principal,workforce,business:async()=>null});
+      const finding={id:uuidv5("review-2",proposalId),revision:1};
       try {
-        await knowledge.remember(resultId,{subject:"Quote review",topic:"Result",effectiveFrom:startDate,
-          lesson:"Original quote was corrected. Savings unknown.",source:"Amended quote",
-          outcome:{decision:linked.decision,adoption:"observed",comparison:"Original baseline corrected",result:"inconclusive"}});
-        expect(await knowledge.discover({version:{id:resultId,revision:1}})).toMatchObject([{evidence:{outcome:{result:"inconclusive"}}}]);
+        recoverableMessage="gmail-"+(beforeSend+1);
+        completedReview={id:quoteRoutine,at:due,session:standing.id};
+        const remember=store.rememberCafeKnowledge.bind(store);
+        const interrupted=vi.spyOn(store,"rememberCafeKnowledge").mockImplementation(async (...args)=>{
+          if(args[3].evidence?.daily)throw new Error("Brief write interrupted");
+          return remember(...args);
+        });
+        try {
+          await expect(workforce.recordOwnerQuestions(standing.id,true)).rejects.toThrow("Brief write interrupted");
+        } finally {interrupted.mockRestore();}
+        expect(await knowledge.discover({version:finding})).toEqual([]);
+        expect(await workforce.recordOwnerQuestions(standing.id,true)).toBe(true);
+        expect(await workforce.recordOwnerQuestions(standing.id,true)).toBe(true);
+        expect(gmail).toHaveLength(beforeSend+3);
+        expect(await knowledge.discover({version:{id:quoteDelivery.id,revision:2}})).toMatchObject([
+          {evidence:{delivery:{decision:linked.decision,state:"sent"}}}]);
+        const brief=async()=> (await workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge?brief=1"),["cafe-knowledge"])).json();
+        const delivered=await brief();
+        expect(delivered.entries.filter((r:{id:string})=>r.id===proposalId)).toMatchObject([
+          {comparison:"The original evidence changed or expired.",deliveries:expect.arrayContaining([
+            expect.objectContaining({id:quoteDelivery.id,revision:2,state:"sent",receipt:recoverableMessage}),
+          ])}]);
+        expect(delivered.daily.filter((r:{summary:string})=>r.summary.includes("The original evidence changed or expired."))).toMatchObject([
+          {stale:false}]);
+        expect((await brief()).daily).toEqual(delivered.daily);
+
+        const peer=randomUUID(), peerToken=peer+".disposable";
+        await store.lock(peer,async connection=>{
+          let employee=await store.reserve(connection,principal,peer,{name:"Supplier review reader",role:"Finance",
+            objectives:"Review the café findings",autonomous:false},createHash("sha256").update(peerToken).digest("hex"));
+          employee=await store.providerReference(connection,employee,"agent_id","recorded-quote-reader");
+          await store.setState(connection,employee,"active");
+        });
+        try {
+          const response=await serveBusinessMcp(new Request("https://fixture.test/mcp",{
+            method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json, text/event-stream"},
+            body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"cafe_knowledge",arguments:{version:finding}}}),
+          }), (await workforce.tools(peerToken))!);
+          const {result}=await response.json();
+          expect(result.isError).toBeFalsy();
+          expect(JSON.parse(result.content[0].text)).toMatchObject([{...finding,evidence:{invocation:"quote-offline-review",
+            outcome:{decision:linked.decision,basisChangedAtReview:true,result:"inconclusive"}}}]);
+        } finally {await admin.query("delete from aicafe_workforce.employees where id=$1",[peer]);}
       } finally {
+        ownerAccess.mockRestore();
         clock.mockRestore();
         await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=any($2::uuid[])",
-          [businessId,[sourceId,proposalId,resultId,secondPlan]]);
+          [businessId,[sourceId,proposalId,secondPlan,quoteDelivery.id,finding.id]]);
       }
       await admin.query("update public.memberships set can_see_profit=false where business_id=$1 and user_id=$2", [businessId, principal.userId]);
       try {
