@@ -157,6 +157,35 @@ describe("Toast token cache and read-only client",()=>{
     });
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+  it("retains the final vendor cooldown when every allowed read attempt is rate limited",async()=>{
+    vi.useFakeTimers();
+    try {
+      const {db,credentials}=fakeDB(read=>read===1?{
+        bearer_token_enc:encryptToken("synthetic-original-bearer"),
+        bearer_expires_at:new Date(Date.now()+3600_000).toISOString(),
+      }:undefined);
+      let reads=0;
+      let finalRetryAt:string|undefined;
+      vi.mocked(fetch).mockImplementation(async()=>{
+        const last=++reads===5;
+        if(last)finalRetryAt=new Date(Date.now()+9_000).toISOString();
+        return new Response(null,{status:429,headers:{"Retry-After":last?"9":"1"}});
+      });
+      const client=createToastClient(db,"00000000-0000-4000-8000-000000000042");
+      const onResponse=vi.fn();
+      const result=client.request(path,restaurant,schema,{pinCredential:true,onResponse}).catch(error=>error);
+      await vi.runAllTimersAsync();
+      expect(reads).toBe(5);
+      expect(await result).toMatchObject({category:"rate_limited",status:429,retryAt:finalRetryAt});
+      expect(credentials.retry_after).toBe(finalRetryAt);
+      expect(Date.parse(finalRetryAt!)).toBeGreaterThan(Date.now());
+      await expect(client.request(path,restaurant,schema,{pinCredential:true})).rejects.toMatchObject({
+        category:"rate_limited",status:429,retryAt:finalRetryAt,
+      });
+      expect(reads).toBe(5);
+      expect(onResponse).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
   it("surfaces Toast's 409 page-token invalidation without silently mixing pages",async()=>{
     const {db}=fakeDB();
     let pageCalls=0;

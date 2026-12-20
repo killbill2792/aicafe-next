@@ -24778,6 +24778,11 @@
           "result": "Keep the generated ISO-8601 query and secured client. Normalize timestamp instants for shifts on the wire per the Dec 18 provider trace. No additional call or model instruction."
         },
         {
+          "name": "Toast API rate-limit headers, checked 2026-12-20",
+          "reference": "https://doc.toasttab.com/doc/devguide/apiRateLimiting.html",
+          "result": "Toast supplies HTTP 429 and Retry-After. The generated request mapper has no retry outcome contract. The existing authorized client uses the same provider response and stored cooldown. Simulated retries show that the final HTTP status and retry time survive exhaustion without another wait or request."
+        },
+        {
           "name": "Gmail thread metadata, checked 2026-12-20",
           "reference": "https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.threads/get",
           "result": "The existing Gmail read grant supports metadataHeaders. Look up an exact Sent identity and count incoming In-Reply-To matches with no mailbox export. Only the approved Send path can post."
@@ -24839,7 +24844,7 @@
         },
         {
           "path": "src/integration/pos/toast/client.ts",
-          "observation": "Report an HTTP 400 resource response as an invalid request without leaking a provider payload."
+          "observation": "Report an HTTP 400 resource response as an invalid request without leaking a provider payload. When every authorized read attempt gets HTTP 429, return the final provider retry time. The client fixture verifies the existing cooldown and confirms no page or additional provider call is released."
         },
         {
           "path": "src/integration/pos/toast/live-read.server.ts",
@@ -24964,7 +24969,7 @@
         {
           "id": "architecture-proposal:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "3c39852eb50440947a98ae80d9a93442de93bf6ccec2b26ad39b73ad8d604aa9"
+          "after": "5bcf33130549c13e1d7f5d06439ff83e54ed5790057edeec6fc9232084db4a43"
         },
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
@@ -25014,7 +25019,7 @@
         {
           "id": "artifact:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "3c39852eb50440947a98ae80d9a93442de93bf6ccec2b26ad39b73ad8d604aa9"
+          "after": "5bcf33130549c13e1d7f5d06439ff83e54ed5790057edeec6fc9232084db4a43"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
@@ -25159,12 +25164,12 @@
         {
           "id": "artifact:src/integration/pos/toast/client.test.ts",
           "before": "f07f0424ce3a3d8e11254fd603513e3fab663bd356b360976d4c516bbaa19d67",
-          "after": "e4d61a58e02d264d4c77981e257ce8f53fdf2564cc3de7902d15d57dff765ea4"
+          "after": "568b508468f5f6e0db540721d6ea8a3333b081f5f282b9e7684d835d4589612a"
         },
         {
           "id": "artifact:src/integration/pos/toast/client.ts",
           "before": "f4404801c2fb27febdd4cb6ae1f941936f0f5029428bb31ccc7e7b7229f39861",
-          "after": "ec26515a7de4ee14b3e53719006012092a6dcda8b5359723d3bc5ceae1ef0c5d"
+          "after": "adc96c99cd4f2adfe8106a8f5c7a28cd95e8600fa6a67f3dc449a0e1040bc933"
         },
         {
           "id": "artifact:src/integration/pos/toast/live-read.server.ts",
@@ -25404,7 +25409,7 @@
         {
           "id": "transport:src/integration/pos/toast/client.test.ts",
           "before": "9ece83cfe4ea731002833100004fc0ba7e58192126edef42b28b4f988068c1ac",
-          "after": "39f23adb23146b19821ed15bae2408dbf0488e70922a008f2e8a2feaaae5bb36"
+          "after": "14e204098b047a7dbcc678f9e12948ed5e7085fa94273ff8f0e800e68985d712"
         },
         {
           "id": "transport:src/integration/pos/toast/live-read.test.ts",

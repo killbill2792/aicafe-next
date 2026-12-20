@@ -315,7 +315,7 @@ export function createToastClient(db:SupabaseClient,businessId:string) {
         const retryAt=toastRetryAt(res);
         await saveRetryAfter(retryAt, pinned);
         const ms=Date.parse(retryAt)-Date.now();
-        if(ms<=60000&&(!opts.deadlineAt||Date.now()+ms<opts.deadlineAt)){
+        if(attempt<4&&ms<=60000&&(!opts.deadlineAt||Date.now()+ms<opts.deadlineAt)){
           await wait(Math.max(0,ms));continue;
         }
         throw new ToastApiError("rate_limited",429,retryAt);

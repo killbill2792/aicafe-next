@@ -573,6 +573,17 @@ The worker leaves each interrupted write pending, acknowledges the
 successful retry once, and ignores a duplicate webhook. Work and the
 second employee's signed reader still return the exact recovered finding.
 
+### PR #150 E7 · Toast retry status
+
+The existing Toast client honors the provider's `Retry-After` response.
+When all five allowed attempts returned 429 in the fixture, the client
+used to wait after the final attempt and report a generic outage. It now
+returns the final 429 and retry time through the existing MCP failure path.
+The final cooldown stays with the same connection, a request during that
+cooldown makes no provider call, and no page is emitted from the failed
+reads. The reproduction uses simulated HTTP responses and an isolated clock.
+The provider contract is documented in [Toast API rate limiting](https://doc.toasttab.com/doc/devguide/apiRateLimiting.html).
+
 Repeated reviews can share one lesson across employees when an approved
 decision has a scoped `repeats` relationship to a previous approved
 decision and pins that decision's revision as an input. The measured scope
