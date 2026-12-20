@@ -87,11 +87,17 @@ it("follows a direct café citation with competing claims but never a second hop
     relation:"costed using",to:{system:"pos",scope:"site",kind:"item",id:"tray"}}]};
   const withdrawn = {...recipe,id:randomUUID(),retired:true};
   const neighbors = evidenceNeighbors([fact,alternative,recipe,other,decision,withdrawn],businessId);
-  expect(neighbors(recipe.id)).toEqual([fact,alternative,decision]);
+  expect(neighbors(recipe.id)).toEqual([fact,decision,alternative]);
   expect(neighbors(fact.id)).toEqual([recipe,other]);
   expect(neighbors(decision.id)).toEqual([recipe]);
   expect(neighbors(withdrawn.id)).toEqual([]);
   expect(evidenceNeighbors([decision,recipe],otherBusiness)(decision.id)).toEqual([]);
+  const trial={...decision,id:randomUUID(),evidence:{basis:[{id:fact.id,revision:1},{id:alternative.id,revision:1}]}};
+  const revised={...recipe,evidence:{basis:[{id:alternative.id,revision:1}]}};
+  const linked=evidenceNeighbors([fact,alternative,revised,trial],businessId);
+  const visited=new Set<string>();
+  expect(linked(trial.id,visited).slice(0,2)).toEqual([fact,alternative]);
+  expect(linked(revised.id,visited)[0]).toBe(alternative);
 });
 
 describe("shared Supabase owner identity", () => {
@@ -1032,7 +1038,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       // supplies a finished answer alongside the signed MCP results.
       const agents = new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp");
       const tea = randomUUID();
-      let bulkReads = 0, corrected=false, verifiedClock=false;
+      let bulkReads = 0, corrected=false, verifiedClock=false, unrelatedChange=false, changedPriorDay=false;
       const orderIds=[randomUUID(),randomUUID()];
       const service = new Workforce(agents, store, secret, async () => ({
         locations: async () => verifiedClock ? {locations:[{
@@ -1045,15 +1051,17 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           return {source:"Live Toast API",operation,restaurantId:restaurant,status:200,
             paginationMode:"fixed-page-link",retrievedAt:new Date().toISOString(),
             nextPageToken:null,nextPageQuery:more?{businessDate,page:"2"}:null,hasMore:more,
-            payload:[{guid:orderIds[more?0:1],businessDate:Number(businessDate),guest:"private customer",checks:[{selections:[
-              {displayName:"Tea",item:{guid:tea},quantity:more ? 3 : corrected || businessDate!=="20261108" ? 6 : 4,modifiers:[{displayName:more?"Lime":"Orange"}]},
+            payload:[{guid:uuidv5(businessDate,orderIds[more?0:1]),businessDate:Number(businessDate),guest:"private customer",
+              unrelatedProviderNote:unrelatedChange ? "another register note" : undefined,checks:[{selections:[
+              {displayName:"Tea",item:{guid:tea},quantity:more ? 3 : changedPriorDay && businessDate==="20261116" ? 7 :
+                corrected || businessDate!=="20261108" ? 6 : 4,modifiers:[{displayName:more?"Lime":"Orange"}]},
               {displayName:"Tea",quantity:99,voided:true},
             ]}]}]};
         },
       }));
       const name = "toast_orders_v2_ordersbulk";
-      const page = async (index:number) => {
-        const args = {"Toast-Restaurant-External-ID":restaurant,businessDate:"20261108",page:index};
+      const page = async (index:number,businessDate="20261108") => {
+        const args = {"Toast-Restaurant-External-ID":restaurant,businessDate,page:index};
         const response = await serveBusinessMcp(new Request("https://fixture.test/mcp", {
           method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json, text/event-stream"},
           body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args}}),
@@ -1089,11 +1097,22 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         subject:"Morning check",topic:"Hours",source:"Signed log",lesson:"Two hours",status:"confirmed",effectiveFrom:"2026-01-01"},c));
       const resume=vi.spyOn(service,"submitConversation").mockResolvedValue(undefined as never);
       try{
-        await service.resumeSource(first,ref,answer);
-        await expect(service.resumeSource(first,ref,answer)).rejects.toThrow();
+        resume.mockImplementationOnce(async (_owner,_employee,_session,input)=>{
+          history=[{id:randomUUID(),type:"message",role:"user",status:"completed",content:input}];
+          vi.mocked(agents.session).mockImplementation(id=>Promise.resolve(
+            id===interrupted ? {...session(id),status:"in_progress"} : session(id)) as never);
+          throw new Error("Lost acknowledgement");
+        });
+        await expect(service.resumeSource(first,ref,answer)).rejects.toThrow("Lost acknowledgement");
+        const sent=await service.resumeSource(first,ref,answer);
+        expect(await service.resumeSource(first,ref,answer)).toEqual(sent);
+        await expect(service.resumeSource(first,ref,{...answer,revision:2})).rejects.toThrow();
         expect(resume).toHaveBeenCalledTimes(1);
         expect(await pending()).toMatchObject([{revision:1},{revision:2,evidence:{handoff:{answer}}}]);
-      }finally{resume.mockRestore();}
+      }finally{
+        resume.mockRestore();
+        vi.mocked(agents.session).mockImplementation(id=>Promise.resolve(session(id)) as never);
+      }
       const tampered = structuredClone(b);
       tampered.output.content[0].text = tampered.output.content[0].text.replace("Orange","Apple");
       await complete([a,final]);
@@ -1242,6 +1261,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           method:"POST",body:JSON.stringify(body),
         }),["cafe-knowledge","decision"]);
         expect((await decide({...ref,action:"accept",goal:{...goal,period:{...period,from:"2026-11-16"}}})).status).toBe(400);
+        unrelatedChange=true;
         const approval=await decide({...ref,action:"accept",goal});
         expect(approval.status).toBe(200);
         expect(await approval.json()).toEqual({...ref,revision:2});
@@ -1303,6 +1323,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect(shifted).toHaveLength(1);
         expect(shifted[0].comparison).toContain("1 hour uncovered");
         expect(shifted[0].comparison).not.toContain("2 hours uncovered");
+        const revisedBrief=(await brief()).daily.filter((d:{summary:string})=>d.summary.includes("against a target"));
+        expect(revisedBrief).toMatchObject([{stale:false,summary:expect.stringContaining("1 hour uncovered")}]);
+        expect(revisedBrief[0].summary).not.toContain("2 hours uncovered");
         expect(shifted[0].linkable).toBe(false);
         // A completed finding remains useful after expiry. Corrections
         // must still flow through the historical choice to its result.
@@ -1320,6 +1343,30 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect(await service.comparePeriod(first,plan.basis[0])).toEqual(prior);
         expect(bulkReads).toBe(12);
         expect((await brief()).observations.find((r:{id:string})=>r.id===plan.basis[0].id).comparison).toContain("-2 units");
+        // One of the comparison days is already durably available.
+        await complete([await page(1,"20261123"),await page(2,"20261123"),await page(1,"20261124"),await page(2,"20261124"),
+          {...final,content:[{type:"output_text",text:"18 teas."}]}]);
+        await complete([await page(1,"20261116"),await page(2,"20261116"),
+          {...final,content:[{type:"output_text",text:"9 teas."}]}]);
+        const measured=(await brief()).observations;
+        const previousDay=measured.find((r:{period:string})=>r.period==="20261116 through 20261116");
+        const currentPeriod=measured.find((r:{period:string})=>r.period==="20261123 through 20261124");
+        const currentRef={id:currentPeriod.id,revision:currentPeriod.revision};
+        const beforeMissing=bulkReads;
+        const filled=await service.comparePeriod(first,currentRef);
+        expect(await service.comparePeriod(first,currentRef)).toEqual(filled);
+        expect(bulkReads-beforeMissing).toBe(2);
+        expect(await call(1,"cafe_knowledge",{version:filled})).toMatchObject([{evidence:{
+          basis:[{id:previousDay.id,revision:previousDay.revision}],measurement:{amount:18,period:"20261116 through 20261117"},
+        }}]);
+        changedPriorDay=true;
+        await complete([await page(1,"20261116"),await page(2,"20261116"),
+          {...final,content:[{type:"output_text",text:"10 teas."}]}]);
+        const revisedComparison=await service.comparePeriod(first,currentRef);
+        expect(revisedComparison).toEqual({id:filled.id,revision:filled.revision+1});
+        expect(await call(1,"cafe_knowledge",{version:revisedComparison})).toMatchObject([{evidence:{
+          basis:[{id:previousDay.id,revision:previousDay.revision+1}],measurement:{amount:19,period:"20261116 through 20261117"},
+        }}]);
         corrected=true;
         await expect(service.planAction(first,{id:other.id,revision:1},"accept",undefined,goal)).rejects.toThrow(/source changed/);
         expect(schedule).toHaveBeenCalledTimes(1);
@@ -1955,7 +2002,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       .toMatchObject({rows:[{n:0}]});
     await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=any($2::uuid[])",[businessId,fixtureIds]);
     expect(nativeRequests).toBe(0);
-  });
+  }, 15000);
 
   it("keeps native receipts and employee profiles isolated during history, revocation and cancellation", async () => {
     const ids = ["c0010000-0000-4000-8000-000000000001", "c0010000-0000-4000-8000-000000000002"];
@@ -2752,6 +2799,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await expect(commit("guest",false,customer)).rejects.toMatchObject({status:409});
       await commit("guest",true,customer);
       await expect(commit("duplicate",true,customer)).rejects.toMatchObject({status:409});
+      const secondPlan=randomUUID();
+      await knowledge.remember(secondPlan,{...proposal,lesson:"Contact the same supplier under a second plan"});
+      await workforce.planAction(principal,{id:secondPlan,revision:1},"accept");
+      const otherPlan={id:secondPlan,revision:2};
+      await expect(commit("cross-plan",true,{...customer,decision:otherPlan}))
+        .rejects.toMatchObject({status:409,message:expect.stringContaining("already pending or confirmed")});
       const delivery=await knowledge.discover({relatedTo:proposalId});
       expect(JSON.stringify(delivery)).not.toContain("Private opt-in");
       const order=Array.isArray(delivery) && delivery.find(r=>r.evidence?.delivery?.purpose==="order");
@@ -2782,7 +2835,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       } finally {
         clock.mockRestore();
         await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=any($2::uuid[])",
-          [businessId,[sourceId,proposalId,resultId]]);
+          [businessId,[sourceId,proposalId,resultId,secondPlan]]);
       }
       await admin.query("update public.memberships set can_see_profit=false where business_id=$1 and user_id=$2", [businessId, principal.userId]);
       try {
@@ -2810,7 +2863,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect(igRuntime).toBe(true); // Retained until native detachment settles.
       } finally { await admin.query("select pg_advisory_unlock(hashtextextended($1, 0))", [held]); }
     } finally { vi.unstubAllGlobals(); }
-  });
+  }, 15000);
 
   it("keeps owner-private session history and peer results within the authorizing workforce", async () => {
     const requester = "88888888-1111-4888-8888-888888888881";

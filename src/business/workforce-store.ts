@@ -62,6 +62,7 @@ export type ReviewPeriod = { from: string; through: string };
 export type SourceWindow = {
   operation: string; restaurantId: string; query: Record<string,string>; observedAt: string;
   pages: number; fingerprint: string; complete: boolean; account: string;
+  projectionFingerprint?: string;
 };
 export type KnowledgeEvidence = {
   basis: KnowledgeVersion[];
@@ -182,21 +183,27 @@ export function evidenceNeighbors<K extends CafeKnowledge>(records: K[], busines
   // Expand each key and claim once even when many lexical hits share it.
   return (id: string, visited = new Set<string>()) => {
     const neighbors = new Set<K>();
-    const addClaim = (record: K) => {
-      if (record.id === id) return;
+    const add = (record:K) => { if (record.id!==id) neighbors.add(record); };
+    for (const record of pinned.get(id) ?? []) add(record);
+    for (const record of citations.get(id) ?? []) add(record);
+    const addCompeting = (record:K) => {
       const group = claim(record);
       if (visited.has(group)) return;
       visited.add(group);
-      neighbors.add(record);
-      for (const other of competing.get(group)!) if (other.id !== id) neighbors.add(other);
+      for (const other of competing.get(group)!) add(other);
     };
-    for (const record of pinned.get(id) ?? []) addClaim(record);
-    for (const record of citations.get(id) ?? []) addClaim(record);
+    // Keep every actual citation ahead of competing claims. A shared
+    // subject must not hide a precise input to another lexical hit.
+    const direct=[...neighbors];
+    const discovery=new Set<K>();
     for (const key of keys.get(id) ?? []) {
       if (visited.has(key)) continue;
       visited.add(key);
-      for (const record of byKey.get(key)!) addClaim(record);
+      for (const record of byKey.get(key)!) discovery.add(record);
     }
+    for (const record of direct) addCompeting(record);
+    for (const record of discovery) add(record);
+    for (const record of discovery) if (record.id!==id) addCompeting(record);
     return [...neighbors];
   };
 }

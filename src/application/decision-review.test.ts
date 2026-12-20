@@ -1,6 +1,6 @@
 import { describe,expect,it } from "vitest";
 import type { CafeKnowledge, KnowledgeEvidence } from "../business/workforce-store";
-import { reviewWindows,project,projectedValue } from "./observed-results";
+import { reviewWindows,project,projectedValue,projectionSources } from "./observed-results";
 import { briefObservations,reviewFinding,repeatedReviews } from "./decision-review";
 
 const decision = {id:"plan",revision:2};
@@ -177,6 +177,31 @@ describe("scheduled evidence collection",()=>{
     const amount={field:"amount",dimensions:[],eligible:[key("a")]};
     expect(project(set,amount)).toBeUndefined();
     expect(project(set,amount,"USD")).toMatchObject({total:0.3,unit:"USD",denominator:2,inputs:[{quantity:0.1},{quantity:0.2}]});
+  });
+  it("checks the measured fields independently of page layout and unrelated changes",()=>{
+    const key=(name:string)=>JSON.stringify({item:{name},modifiers:[]});
+    const tea=key("Tea"), cake=key("Cake"), snack=key("Toast");
+    const window=e.windows![0];
+    const first={id:"first",fields:{amount:10},selections:[
+      {dimension:tea,quantity:1,price:5},{dimension:cake,quantity:1,price:3},{dimension:snack,quantity:1,price:2},
+    ]};
+    const second={id:"second",fields:{amount:2},selections:[{dimension:cake,quantity:1,price:2}]};
+    const spec={field:"quantity",dimensions:[cake],eligible:[tea]};
+    const sources=(checks:typeof first[], pages=1)=>projectionSources({
+      checks,windowChecks:[checks],content:"transport",receipts:[],orders:checks.length,selectionGroups:[],
+      windows:[{...window,pages,fingerprint:"raw page "+pages}],
+    },spec);
+    const before=sources([first,second]);
+    const changedOther={...first,fields:{amount:12},selections:[
+      ...first.selections.slice(0,2),{dimension:snack,quantity:2,price:4},
+    ]};
+    const repaginated=sources([second,changedOther],2);
+    expect(repaginated.contentDigest).toBe(before.contentDigest);
+    expect(repaginated.windows[0].fingerprint).not.toBe(before.windows[0].fingerprint);
+    const repriced={...first,selections:first.selections.map(line=>line.dimension===cake?{...line,price:4}:line)};
+    expect(sources([repriced,second]).contentDigest).not.toBe(before.contentDigest);
+    const unpaired={...first,selections:first.selections.filter(line=>line.dimension!==tea)};
+    expect(sources([unpaired,second]).contentDigest).not.toBe(before.contentDigest);
   });
 });
 

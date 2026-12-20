@@ -88,7 +88,7 @@
       "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
     },
     "recovery": {
-      "expected": "An exact correction retry returns the same revision. An accepted choice reconciles its original schedule.",
+      "expected": "An exact correction retry returns the same revision. An accepted choice reconciles its original schedule. A prior-period fill reuses a valid saved date, outbound outreach is reserved across plans, and a lost source handoff acknowledgement is recovered without submitting twice.",
       "negative": "src/business/business-records.test.ts::keeps a precise invoice ahead of restaurant, endpoint and classification noise",
       "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
       "postgres": [

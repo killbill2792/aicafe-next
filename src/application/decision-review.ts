@@ -199,7 +199,7 @@ export function briefObservations(records:CafeKnowledge[],date:Intl.DateTimeForm
         entry.comparison=(delta>0?"+":"")+delta+" "+m.unit+" vs "+base.amount+" "+m.unit+" ("+base.period+"). Holidays and other changes may affect this comparison.";
       } else {
         entry.comparison="No comparable closed period saved for the preceding weekdays.";
-        if(requested && !prior && row.author==="employee")entry.canCompare=true;
+        if(requested && (!prior || prior.basis_changed) && row.author==="employee")entry.canCompare=true;
       }
     }
     if (row.evidence!.calculation?.digits!==undefined)

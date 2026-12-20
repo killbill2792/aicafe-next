@@ -24936,6 +24936,10 @@
         {
           "path": "src/application/decision-review.test.ts",
           "observation": "The original samosa regression returned no window at the December 25 closeout. The independent seven-day trial now evaluates against its absolute target, preserves the fourteen-day baseline and qualifies missing historical comparison and owner-reported evidence."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "The disposable owner and employee run keeps signed source provenance, reuses one valid dated projection, proves exact-input priority under competing evidence, reserves identical outreach across plans, and reconciles a lost handoff acknowledgement. Existing provider transport, grants, schedules, and receipt stores remain in place."
         }
       ],
       "changes": [
@@ -24952,12 +24956,12 @@
         {
           "id": "architecture-proposal:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "ecb346e6983604d78bacbb40aa470411696cddd4a5b60f93d1fb66e6d40e5261"
+          "after": "6b16f890af0d8b059b005e3fdd572f1b7a460f1d7f205e78e7f76f134c928b65"
         },
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "577159e4fe2666858002435a57d195cb4571810236c501c0a19aa6acf9d3a50b",
-          "after": "00111b424897e6d8b7c89f03eda5ab7681aa5308ece2e9fb3288c647367fc4c4"
+          "after": "08281b61b8153f940a67fe3cdb16e4a6c958852c329c30edb1bdac99d1f00e50"
         },
         {
           "id": "artifact:dev/verification/app-fixture-script.cjs",
@@ -24977,7 +24981,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "1f88bbe83c838a34bbd8a834489839e2711cc2378592c223f42826a0caede35d",
-          "after": "3411cafee2bf5c6f4d62beea0c04789a415175a4b563c1dfe5c4e01fe26d08f7"
+          "after": "ab6e80c5ac96c93aa123c5b9bd637eec5de337a14f74bca498dcc2f5d279a038"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
@@ -25002,7 +25006,7 @@
         {
           "id": "artifact:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "ecb346e6983604d78bacbb40aa470411696cddd4a5b60f93d1fb66e6d40e5261"
+          "after": "6b16f890af0d8b059b005e3fdd572f1b7a460f1d7f205e78e7f76f134c928b65"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
@@ -25022,12 +25026,12 @@
         {
           "id": "artifact:src/application/decision-review.test.ts",
           "before": null,
-          "after": "dc12f47ddc66a1ec734cf46152b34bc8efa2fa003f886051a25f55c94ee024b6"
+          "after": "07d79ea3c07a35ed7d7bf99aa5de24f9ef7a8e0cd3ee7a95414ee64be9cc3d09"
         },
         {
           "id": "artifact:src/application/decision-review.ts",
           "before": null,
-          "after": "4f4ec7c4f2510a6e7246c0270240faf75900784485d23e32577f2c6a9b0df697"
+          "after": "28fc94076f3f2c80de9c6d0cb33034f10809670a796c48060681dba1c40fc260"
         },
         {
           "id": "artifact:src/application/email.ts",
@@ -25057,7 +25061,7 @@
         {
           "id": "artifact:src/application/observed-results.ts",
           "before": null,
-          "after": "5c8c623acc1b5593437114f4c25d1092c3b0e5f6047d31c0b044a52e262e140d"
+          "after": "0565d3a5d074587caeb9448af5447a1837995d64705526b86c21ad5107cd15e0"
         },
         {
           "id": "artifact:src/application/publication.ts",
@@ -25087,7 +25091,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "4b02e6ab5ba71559d4b43a8c044af0c2285f6f71b69ca5870af61499ab125d0e",
-          "after": "18fcace3d36db8db7e465b4524d9e5cdb64505d046a74a358af48e15ed5cad0b"
+          "after": "57d42fc2cb1636f5a5784609dbd58b6a93db00c1129e997e10c26609460d7ddd"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -25097,12 +25101,12 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "d79a4e667eeb1f15d652fb09850c6fa4824f2cb03475b1d1af2850d5dc61b088",
-          "after": "22a3668e37843927991becdad78b3869fec605234fc9131312dcdb78f2c6166d"
+          "after": "9013433cd16a2148f96aa45cc36a4cd8f3a0bd1a94de201cacf5857822de5565"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "c1ed04f13b96bb44d06f0cfb6bb39c5a1c2821ecbed42c4a6a660d0b74d28ea6",
-          "after": "f4ce44e2fb831656d5610619351ed71cba4a24b2aa68a9dc7bd7dd4f1c6e83cd"
+          "after": "cf332c6659c41700e8749d74001667f412a99333cefa92a2a2be6b4f5befe0dd"
         },
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
@@ -25307,12 +25311,12 @@
         {
           "id": "native-capability-candidate:src/application/observed-results.ts",
           "before": null,
-          "after": "4c0d06f777edc4495d7dedcf21048ae86b65f26a1d0006e004907a6a1994ac8f"
+          "after": "899e08e68d389b3c11d0375c35e023fbb45784016266be245c287c7fad60b429"
         },
         {
           "id": "native-capability-candidate:src/application/workforce.ts",
           "before": "ca238d3d49c25f17940c36057cd7b1f37f94aaf4170007fc7a3ab4de4367214b",
-          "after": "2468b4822f06796324fd88a39ffe00dd9b79910cf9ebdea84607bf0e8275b96e"
+          "after": "d9194621837b5aadbfdc5df643a51060e74f1712bb8974ad1c00f061f01d8d1a"
         },
         {
           "id": "native-capability-candidate:src/presentation/managed-conversation-adapter.ts",
@@ -25342,7 +25346,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "a46a153b229aa7b5303f36af736b26f6678a179b9a5555f8ed306e75058c00dd",
-          "after": "7a776001c72308b88bcf4eb70b37a9327cabf3f8e6f86218d0e0d05ce206f51d"
+          "after": "7538f59584352ca83c2d96397bdaf6cb62e3847c24a16f8168cbdfffe634ef37"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",

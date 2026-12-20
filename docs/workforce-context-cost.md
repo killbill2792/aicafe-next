@@ -464,3 +464,24 @@ provide scheduling and occurrence state. The automation contract has no
 café closeout, approved trial period or measurement comparison. These
 remain in the existing application review and evidence records. This
 regression uses controlled providers and does not verify a café’s sales.
+
+### PR #150 · Exact inputs, missing days and retry evidence
+
+Pinned versions now precede competing claims in the authorized reader and
+working context. The application retains signed page provenance and records
+separate fingerprints of the measured fields. An explicit check still
+reads the authorized source. A changed page layout or unused field does
+not by itself invalidate a new projected observation. Old observations
+without these fingerprints keep their previous verification behavior.
+
+A prior-period fill can reuse an unambiguous saved daily projection and
+pull only the remaining dates. Disposable PostgreSQL verifies that filling
+two dates with one saved date reads just the two pages for the missing date.
+The result retains the exact saved input revision and replay reads no more.
+
+The existing Gmail receipt also reserves identical outreach across plans
+for the same sender scope, recipient, purpose date and approved content.
+The application can reconcile a lost source-resume acknowledgement from
+the matching native owner input. A retry of the same answer returns the
+stored receipt. A different answer still needs its own handoff. The
+regressions use disposable PostgreSQL and controlled provider effects.

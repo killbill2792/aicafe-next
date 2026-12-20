@@ -2,7 +2,7 @@ import {approvedText,orderTerms} from "./conversation-contract";
 import {isDeepStrictEqual} from "node:util";
 import {calculateReport,type ReportInput,availableReports,ownerMeasurement} from "./follow-up";
 import { repeatedReviews,dailySummary,briefObservations,priorPeriod,reviewFinding } from "./decision-review";
-import { observationIdentity, reviewDayCount, reviewWindows, locationClock, projectedValue, reportedAggregate, ObservedResults, observationSets, selectObservations, observedContribution, type SignedPage, type ObservationSet } from "./observed-results";
+import { combineDailyObservations, dailyObservationMatches, observationIdentity, reviewDayCount, reviewWindows, locationClock, project, projectedValue, projectionSources, reportedAggregate, ObservedResults, observationSets, selectObservations, observedContribution, type SignedPage, type ObservationSet } from "./observed-results";
 import { createHash, createHmac, randomBytes, timingSafeEqual, randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -709,7 +709,17 @@ export class Workforce {
       for (const hit of hits) {
         relevant.push(hit);
         if (hit.retired || current.get(hit.id)?.revision !== hit.revision) continue;
-        const [first, ...others] = neighbors(hit.id, visited);
+        const inputs = new Set((hit.evidence?.basis??[]).flatMap(ref=>{
+          const row=current.get(ref.id);
+          return row?.revision===ref.revision && !row.retired ? [row] : [];
+        }));
+        const adjacent=neighbors(hit.id,visited);
+        if(inputs.size){
+          relevant.push(...inputs);
+          for(const other of adjacent)if(!inputs.has(other))remaining.push(other);
+          continue;
+        }
+        const [first, ...others] = adjacent;
         if (first) relevant.push(first);
         for (const other of others) remaining.push(other);
       }
@@ -3472,9 +3482,18 @@ export class Workforce {
       if (!config || !vault) throw new AccessError(409, "Connect Google in Connections to send email from your Gmail.");
       const effect=purpose && ref ? {...request,id:starterId(owner,JSON.stringify([
         "mail",purpose.type,ref.id,parsed.data.to[0].toLowerCase()]))} : undefined;
+      // A second plan or employee can prepare the same outreach. Keep the
+      // recipient and approved text out of shared records and reserve the
+      // exact effect independently of its proposal and native call.
+      const outreach=purpose && purpose.type!=="order" ? {...request,id:starterId(owner,
+        "outreach:"+createHmac("sha256",this.grantSecret).update(JSON.stringify([
+          purpose.type,purpose.asOf,parsed.data.to[0].toLowerCase(),parsed.data.subject.trim(),body.replace(/\r\n/g,"\n"),
+        ])).digest("hex"))} : undefined;
       await this.store.transaction(connection,async()=>{
         if(effect && !await this.store.reserveRequest(connection,effect,employeeId,digest))
           throw new AccessError(409,"This action is already pending or confirmed for the recipient.");
+        if(outreach && !await this.store.reserveRequest(connection,outreach,employeeId,digest))
+          throw new AccessError(409,"This outreach is already pending or confirmed for the recipient.");
         if (!await this.store.reserveRequest(connection, request, employeeId, digest)) throw conflict();
       });
       // The send runs inside a current owner-authority transaction, which holds the owner's membership row,
@@ -3505,6 +3524,7 @@ export class Workforce {
         if (failure ? !failure.uncertain : !attempted) await this.store.transaction(connection,async()=>{
           await this.store.releaseRequest(connection,request);
           if(effect)await this.store.releaseRequest(connection,effect);
+          if(outreach)await this.store.releaseRequest(connection,outreach);
         });
         else await recordDelivery("unknown");
         if (!failure) throw error;
@@ -3644,22 +3664,43 @@ export class Workforce {
     return {value:collected.value,version:grant.authorization_version};
   }
 
-  private async collectPeriod(grant:GrantedEmployee,baseline:KnowledgeEvidence,windows:SourceWindow[],current:()=>Promise<Employee>) {
+  private async collectPeriod(grant:GrantedEmployee,baseline:KnowledgeEvidence,windows:SourceWindow[],current:()=>Promise<Employee>,
+    cached?:ReadonlyMap<string,CafeKnowledge>) {
     if(!this.liveToast)return;
     await current();
-    const clock=locationClock(await (await this.liveToast(grant.business_id)).locations(),windows[0].restaurantId);
+    const provider=await this.liveToast(grant.business_id);
+    const clock=locationClock(await provider.locations(),windows[0].restaurantId);
     if (!clock || clock.zone!==baseline.measurement!.timezone || clock.hour!==baseline.measurement!.closeoutHour) return;
-    const capture = new ObservedResults(()=>undefined);
-    for (const window of windows) await this.readWindow(grant,window,current,capture);
-    const sets = [...capture.turns.values()].flatMap(observationSets);
-    if (sets.length!==1) return;
-    const verified=await this.sourceWindows(grant,sets[0].receipts);
-    if (verified.length!==windows.length || verified.some((w,i)=>w.account!==windows[i].account ||
-        w.restaurantId!==windows[i].restaurantId || !w.complete || w.query.businessDate!==windows[i].query.businessDate)) return;
-    const value=projectedValue({...sets[0],windows:verified},baseline.projection!,clock,
-      (await this.store.cafeProfile(grant.business_id))?.currency);
-    if (!value?.evidence || value.evidence.measurement?.coverage!=="complete") return;
-    return {value,set:{...sets[0],windows:verified}};
+    const currency=(await this.store.cafeProfile(grant.business_id))?.currency;
+    const collect=async (requested:SourceWindow[])=>{
+      const capture = new ObservedResults(()=>undefined);
+      for (const window of requested) await this.readWindow(grant,window,current,capture);
+      const sets = [...capture.turns.values()].flatMap(observationSets);
+      if (sets.length!==1) return;
+      const verified=await this.sourceWindows(grant,sets[0].receipts);
+      if (verified.length!==requested.length || verified.some((w,i)=>w.account!==requested[i].account ||
+          w.restaurantId!==requested[i].restaurantId || !w.complete || w.query.businessDate!==requested[i].query.businessDate)) return;
+      const value=projectedValue({...sets[0],windows:verified},baseline.projection!,clock,currency);
+      if (value?.evidence?.measurement?.coverage==="complete") return value;
+    };
+    if (!cached?.size) {
+      const value=await collect(windows);
+      if(value) return {value,set:{windows:value.evidence!.windows!}};
+      return;
+    }
+    const first=windows[0];
+    if (!provider.sourceAccess || this.digest(await provider.sourceAccess(first.operation,first.restaurantId))!==first.account) return;
+    const parts:KnowledgeEvidence[]=[];
+    const basis:KnowledgeVersion[]=[];
+    for(const window of windows){
+      const known=cached.get(window.query.businessDate);
+      const evidence=known?.evidence ?? (await collect([window]))?.evidence;
+      if (!evidence || !dailyObservationMatches(evidence,baseline,window)) return;
+      if (known) basis.push({id:known.id,revision:known.revision});
+      parts.push(evidence);
+    }
+    const value=combineDailyObservations(baseline,parts,basis);
+    if(value) return {value,set:{windows:value.evidence!.windows!}};
   }
 
   // Explicit fill from a saved measure. Opening Work or checking a calculation
@@ -3678,16 +3719,30 @@ export class Workforce {
         if(!windows)throw conflict();
         const grant=await this.store.grant(row.contributor_id,this.digest(this.token(row.contributor_id)),c);
         if(!ready(grant) || grant.authorized_by!==owner.userId)throw conflict();
-        return {grant,windows,baseline:row.evidence!};
+        const baseline=row.evidence!;
+        const cached=new Map<string,CafeKnowledge>();
+        const ambiguous=new Set<string>();
+        const requested=new Map(windows.map(w=>[w.query.businessDate,w]));
+        for(const candidate of rows){
+          const evidence=candidate.evidence;
+          const date=evidence?.windows?.[0]?.query.businessDate;
+          const window=date && requested.get(date);
+          if(!date || !window || !evidence || candidate.role || candidate.retired || candidate.basis_changed ||
+            candidate.author!=="employee" || candidate.status==="contradicted" ||
+            !dailyObservationMatches(evidence,baseline,window))continue;
+          if(cached.has(date)){ambiguous.add(date);cached.delete(date);}
+          else if(!ambiguous.has(date))cached.set(date,candidate);
+        }
+        return {grant,windows,baseline,cached};
       });
       if(snapshot.existing)return snapshot.existing;
-      const {grant,baseline,windows}=snapshot;
+      const {grant,baseline,windows,cached}=snapshot;
       const current=async()=>{
         const active=await this.store.grant(grant.id,this.digest(this.token(grant.id)),c);
         if(!ready(active) || active.authorization_version!==grant.authorization_version)throw conflict();
         return active;
       };
-      const comparison=await this.collectPeriod(grant,baseline,windows,current);
+      const comparison=await this.collectPeriod(grant,baseline,windows,current,cached);
       if(!comparison || comparison.value.evidence?.measurement?.unit!==baseline.measurement?.unit)
         throw new AccessError(409,"The previous period could not be verified.");
       return this.withOwnerAuthority(c,owner,async()=>{
@@ -3696,7 +3751,13 @@ export class Workforce {
         if(!source || source.revision!==ref.revision || source.basis_changed)throw conflict();
         const {value,set}=comparison;
         const id=uuidv5(JSON.stringify(["observed",grant.business_id,observationIdentity(set,baseline.projection!)]),grant.id);
-        const saved=await this.store.rememberCafeKnowledge(owner.businessId,{kind:"employee",id:grant.id},id,value,c);
+        await this.validateBasis(employee,id,value,c);
+        const actor={kind:"employee" as const,id:grant.id};
+        const prior=(await this.currentEvidence(employee,c,[id])).get(id);
+        if(prior && (!prior.basis_changed || !prior.evidence?.contentDigest || prior.contributor_id!==grant.id ||
+          prior.author!=="employee" || prior.author_id!==grant.id || prior.status!=="proposed" || prior.role || prior.retired))throw conflict();
+        const saved=prior ? await this.store.reviseCafeKnowledge(owner.businessId,actor,id,prior.revision,value,c)
+          : await this.store.rememberCafeKnowledge(owner.businessId,actor,id,value,c);
         if(!saved)throw conflict();
         await this.store.signalActivity(c,owner);
         return {id,revision:saved.revision};
@@ -3957,41 +4018,47 @@ export class Workforce {
     await this.withEmployeeRead(owner,employeeId,async(employee,c)=>{
       if(!ready(employee) || !employee.autonomous || employee.work_session_id!==sessionId ||
         employee.authorized_by!==owner.userId)return;
-      const now=new Date();
-      const profile=await this.store.cafeProfile(owner.businessId,c);
-      const date=new Intl.DateTimeFormat("sv-SE",{timeZone:profile?.timezone??"UTC",year:"numeric",month:"2-digit",day:"2-digit"});
-      const day=date.format(now);
-      const id=starterId(owner,"brief:"+day);
-      await this.store.lockOutcome(owner.businessId,{id,revision:1},c);
-      const snapshot=await this.store.cafeKnowledge(owner.businessId,
-        {brief:true,reviewHistory:true,suggestionOwner:owner.userId,asOf:now.toISOString()},c);
-      const rows=Array.isArray(snapshot)?snapshot:snapshot.knowledge;
-      const current=rows.find(r=>r.id===id);
-      if(current && current.evidence?.daily?.owner!==owner.userId)return;
-      for(const pattern of repeatedReviews(rows,employeeId,owner.userId)){
-        const key=uuidv5("measured:"+pattern.key,employeeId);
-        const existing=(await this.currentEvidence(employee,c,[key])).get(key);
-        if(existing && (existing.author!=="employee" || existing.author_id!==employeeId ||
-            existing.kind!=="playbook" || existing.status==="contradicted" ||
-            isDeepStrictEqual(existing.evidence?.basis,pattern.basis)))continue;
-        const value:CafeKnowledgeInput={kind:"playbook",subject:pattern.subject,topic:"Measured outcomes",
-          source:"Scheduled reviews",status:"proposed",lesson:pattern.lesson,effectiveFrom:now.toISOString(),
-          evidence:{basis:pattern.basis}};
-        const writer={kind:"employee" as const,id:employeeId};
-        if(existing)await this.store.reviseCafeKnowledge(owner.businessId,writer,key,existing.revision,value,c);
-        else await this.store.rememberCafeKnowledge(owner.businessId,writer,key,value,c);
-      }
-      const summary=dailySummary(rows,day,date,owner.userId);
-      if(current && current.lesson===summary.lesson && isDeepStrictEqual(current.evidence?.basis,summary.basis))return;
-      const value:CafeKnowledgeInput={subject:day,topic:"Daily brief",lesson:summary.lesson,
-        source:"Scheduled work",status:"proposed",effectiveFrom:now.toISOString(),
-        evidence:{daily:{day,owner:owner.userId},basis:summary.basis}};
-      const actor={kind:"owner" as const,id:owner.userId};
-      const saved=current ? await this.store.reviseCafeKnowledge(owner.businessId,actor,id,current.revision,value,c)
-        : await this.store.rememberCafeKnowledge(owner.businessId,actor,id,value,c);
-      if(!saved)throw conflict();
-      await this.store.signalActivity(c,owner);
+      await this.writeBrief(owner,c,{employee});
     });
+  }
+
+  private async writeBrief(owner:Owner,c:WorkforceConnection,options:{employee?:Employee;correctedAt?:string}) {
+    const {employee,correctedAt}=options;
+    const now=new Date();
+    const profile=await this.store.cafeProfile(owner.businessId,c);
+    const date=new Intl.DateTimeFormat("sv-SE",{timeZone:profile?.timezone??"UTC",year:"numeric",month:"2-digit",day:"2-digit"});
+    const day=date.format(correctedAt ? new Date(correctedAt) : now);
+    const id=starterId(owner,"brief:"+day);
+    await this.store.lockOutcome(owner.businessId,{id,revision:1},c);
+    const snapshot=await this.store.cafeKnowledge(owner.businessId,
+      {brief:true,reviewHistory:true,suggestionOwner:owner.userId,asOf:now.toISOString()},c);
+    const rows=Array.isArray(snapshot)?snapshot:snapshot.knowledge;
+    const current=rows.find(r=>r.id===id);
+    if(current && current.evidence?.daily?.owner!==owner.userId)return;
+    if(correctedAt && !current)return;
+    if(employee)for(const pattern of repeatedReviews(rows,employee.id,owner.userId)){
+      const key=uuidv5("measured:"+pattern.key,employee.id);
+      const existing=(await this.currentEvidence(employee,c,[key])).get(key);
+      if(existing && (existing.author!=="employee" || existing.author_id!==employee.id ||
+          existing.kind!=="playbook" || existing.status==="contradicted" ||
+          isDeepStrictEqual(existing.evidence?.basis,pattern.basis)))continue;
+      const value:CafeKnowledgeInput={kind:"playbook",subject:pattern.subject,topic:"Measured outcomes",
+        source:"Scheduled reviews",status:"proposed",lesson:pattern.lesson,effectiveFrom:now.toISOString(),
+        evidence:{basis:pattern.basis}};
+      const writer={kind:"employee" as const,id:employee.id};
+      if(existing)await this.store.reviseCafeKnowledge(owner.businessId,writer,key,existing.revision,value,c);
+      else await this.store.rememberCafeKnowledge(owner.businessId,writer,key,value,c);
+    }
+    const summary=dailySummary(rows,day,date,owner.userId);
+    if(current && current.lesson===summary.lesson && isDeepStrictEqual(current.evidence?.basis,summary.basis))return;
+    const value:CafeKnowledgeInput={subject:day,topic:"Daily brief",lesson:summary.lesson,
+      source:"Scheduled work",status:"proposed",effectiveFrom:now.toISOString(),
+      evidence:{daily:{day,owner:owner.userId},basis:summary.basis}};
+    const actor={kind:"owner" as const,id:owner.userId};
+    const saved=current ? await this.store.reviseCafeKnowledge(owner.businessId,actor,id,current.revision,value,c)
+      : await this.store.rememberCafeKnowledge(owner.businessId,actor,id,value,c);
+    if(!saved)throw conflict();
+    await this.store.signalActivity(c,owner);
   }
 
   // The owner shares a fact and explicitly resumes the interrupted
@@ -4001,25 +4068,47 @@ export class Workforce {
       const data=await this.store.cafeKnowledge(owner.businessId,{ids:[ref.id],brief:true,suggestionOwner:owner.userId},c);
       const row=(Array.isArray(data)?data:data.knowledge)[0];
       const handoff=row?.evidence?.handoff;
-      if(!handoff || handoff.owner!==owner.userId || row.revision!==ref.revision || handoff.answer)throw conflict();
+      if(!handoff || handoff.owner!==owner.userId)throw conflict();
+      if(row.revision===ref.revision+1 && isDeepStrictEqual(handoff.answer,answer))
+        return {existing:{id:row.id,revision:row.revision}};
+      if(row.revision!==ref.revision || handoff.answer)throw conflict();
       const employee=await this.dispatchEmployee(c,owner,handoff.employee);
       const fact=(await this.currentEvidence(employee,c,[answer.id])).get(answer.id);
       if(!fact || fact.revision!==answer.revision || fact.author!=="owner" || fact.author_id!==owner.userId ||
          fact.retired || fact.role || fact.basis_changed || fact.status!=="confirmed")throw conflict();
-      return {row,fact,handoff};
+      return {row,fact,handoff,employee};
     });
-    const {row,fact,handoff}=snapshot;
+    if(snapshot.existing)return snapshot.existing;
+    const {row,fact,handoff,employee}=snapshot;
     const key=this.digest(JSON.stringify(["source",owner,ref]));
     const session=await this.agents.session(handoff.session);
+    this.verifyNativeSession(owner,employee,session);
     if(session.metadata.requester!==owner.userId || session.metadata.employee_id!==handoff.employee ||
-      session.metadata.aicafe_archived==="true" || session.status!=="idle" || session.required_actions?.length)throw conflict();
-    const data=JSON.stringify({subject:fact.subject,observation:fact.lesson,source:fact.source,evidence:answer});
-    await this.submitConversation(owner,handoff.employee,handoff.session,[{type:"input_text",text:data}],key);
+      session.metadata.business_id!==owner.businessId || session.metadata.aicafe_archived==="true")throw conflict();
+    const data=JSON.stringify({subject:fact.subject,observation:fact.lesson,source:fact.source,evidence:answer,handoff:ref});
+    if(session.status==="idle" && !session.required_actions?.length){
+      await this.submitConversation(owner,handoff.employee,handoff.session,[{type:"input_text",text:data}],key);
+    } else {
+      // A lost acknowledgement may leave the same native work in progress.
+      // Reconcile the exact owner input, without steering unrelated work.
+      let delivered=false;
+      for await(const item of this.agents.items(session.id,undefined,"desc",undefined,10)){
+        if(item.type!=="message" || item.role!=="user")continue;
+        delivered=item.content.some(part=>part.type==="input_text" && part.text===data);
+        break;
+      }
+      if(!delivered)throw conflict();
+    }
     return this.withOwnerRead(owner,async c=>{
       const saved=await this.store.reviseCafeKnowledge(owner.businessId,{kind:"owner",id:owner.userId},ref.id,ref.revision,{
         subject:row.subject,topic:row.topic,source:row.source,lesson:"Owner evidence delivered",
         status:"proposed",effectiveFrom:new Date().toISOString(),evidence:{basis:[answer],handoff:{...handoff,answer}}},c);
-      if(!saved)throw conflict();
+      if(!saved){
+        const current=await this.store.knowledgeVersion(owner.businessId,{id:ref.id,revision:ref.revision+1},c,undefined,owner.userId);
+        if(current?.evidence?.handoff?.owner===owner.userId && isDeepStrictEqual(current.evidence.handoff.answer,answer))
+          return {id:current.id,revision:current.revision};
+        throw conflict();
+      }
       await this.store.signalActivity(c,owner);
       return {id:saved.id,revision:saved.revision};
     });
@@ -4086,9 +4175,11 @@ export class Workforce {
             const exact=(await this.currentEvidence(employee,c,[decision.id],true)).get(decision.id);
             if(previous && exact?.revision===decision.revision && !exact.basis_changed && !exact.role){
               const value=reviewFinding(exact,rows.filter(r=>!r.evidence?.outcome),previous.evidence!.invocation);
+              value.effectiveFrom=previous.effective_from;
               const revised=await this.store.reviseCafeKnowledge(owner.businessId,{kind:"employee",id:employee.id},
                 previous.id,previous.revision,value,c);
               if(!revised)throw conflict();
+              await this.writeBrief(owner,c,{correctedAt:previous.effective_from});
             }
           }
         }
@@ -4148,9 +4239,11 @@ export class Workforce {
         const found=await this.store.cafeKnowledge(owner.businessId,{reviewHistory:true,relatedTo:ref.id,asOf:new Date().toISOString()},c,employee);
         const related=(Array.isArray(found)?found:found.knowledge).filter(r=>!r.evidence?.outcome && r.id!==saved.id);
         const value = reviewFinding(decision,[saved,...related],result.evidence.invocation);
+        value.effectiveFrom=result.effective_from;
         const revised = await this.store.reviseCafeKnowledge(owner.businessId,{kind:"employee",id:employee.id},
           result.id,result.revision,value,c);
         if (!revised) throw conflict();
+        await this.writeBrief(owner,c,{correctedAt:result.effective_from});
       }
       await this.store.signalActivity(c,owner);
       return saved;
@@ -4963,9 +5056,12 @@ export class Workforce {
         if (records.some(record => record.id === id)) continue;
         const value = await this.publication(grant, result.contribution);
         if (value.evidence?.windows) {
-          value.evidence.contentDigest = set.content;
           value.evidence.calculation = result.calculation;
-          value.evidence.projection = {dimensions:result.dimensions};
+          const projection={dimensions:result.dimensions};
+          value.evidence.projection = projection;
+          const amount=project(set,projection)?.total;
+          Object.assign(value.evidence, amount!==undefined && amount===value.evidence.measurement?.amount
+            ? projectionSources(set,projection) : {contentDigest:set.content});
           value.links = result.references.map(to=>({
             from:{system:"cafe-knowledge",scope:grant.business_id,kind:"measurement",id},
             relation:"measures",to,
@@ -5247,11 +5343,19 @@ export class Workforce {
     for (const window of row.evidence?.windows ?? []) {
       const {operation,restaurantId,query} = window;
       try {
-        const pages = await this.readWindow(employee,window,current);
+        const projection=window.projectionFingerprint && row.evidence?.projection;
+        const capture=projection ? new ObservedResults(()=>undefined) : undefined;
+        const pages = await this.readWindow(employee,window,current,capture);
         const [now] = await this.sourceWindows(employee,pages);
         if (!now.complete || !window.complete || now.account !== window.account)
           throw new ToolFailure("Source coverage or account changed.");
-        const same = now.fingerprint === window.fingerprint && now.pages === window.pages;
+        let same=now.fingerprint===window.fingerprint && now.pages===window.pages;
+        if (projection && capture && !same) {
+          const sets=[...capture.turns.values()].flatMap(observationSets);
+          if (sets.length!==1 || sets[0].receipts.length!==pages.length)
+            throw new ToolFailure("Could not verify the measured source fields.");
+          same=projectionSources({...sets[0],windows:[now]},projection).windows[0].projectionFingerprint===window.projectionFingerprint;
+        }
         checks.push({operation,restaurantId,query,status:same ? "unchanged" : "changed",observedAt:now.observedAt});
       } catch {
         checks.push({operation,restaurantId,query,status:"unavailable"});

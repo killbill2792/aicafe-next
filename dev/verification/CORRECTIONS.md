@@ -211,3 +211,7 @@ A second utterance can be in the microphone buffer while earlier commits are sti
 ### PR #150 E6 · Preserve the approved trial dates
 
 The original review shifted all baseline dates together and required equal-length periods. The Dec 18–24 samosa trial produced no review window at the Dec 25 closeout, even with complete synthetic paired sales. Save the trial dates on the approved decision and the actual adoption date on its separate implementation record. Evaluate the absolute target from the closed trial dates. Normalize historical figures only when complete weekdays are comparable. Label owner reports and observed line sales separately from incremental impact. Keep the historical matching-weekday behavior for existing plans without explicit dates.
+
+### PR #150 · Reuse comparable evidence and reconcile interrupted delivery
+
+The earlier reader interleaved competing claims with exact inputs and compared whole page fingerprints even when the measured fields were unchanged. Rank pinned revisions first. Retain page provenance and compare the relevant projection on a recheck. Use the existing saved days when filling a matching closed period. Reserve identical outreach across plans before Gmail dispatch. Recover a source follow-up from the exact native owner input if the dispatch acknowledgement was lost, and fence a different answer.

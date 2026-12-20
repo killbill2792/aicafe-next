@@ -150,7 +150,8 @@ export function observationSets(turn:Turn) {
       return {id,item,modifiers,labels:[item.name,...modifiers.map(m=>m.name)],quantity,dimension:key};
     });
     const content = createHash("sha256").update(pages.flatMap(p=>p.hashes).sort().join("")).digest("hex");
-    return [{checks,content,receipts:pages.map(p=>p.receipt), orders:orders.size, selectionGroups}];
+    const windowChecks=dates.map(date=>windows.get(date)!.flatMap(page=>page.checks));
+    return [{checks,windowChecks,content,receipts:pages.map(p=>p.receipt), orders:orders.size, selectionGroups}];
   });
 }
 
@@ -169,7 +170,8 @@ const quantityMethod = "Sum of parent selection quantities grouped by item and m
 type SelectionCalculation = {reportedComponents:{reportedQuantity:number;selectionGroupIds:number[]}[]};
 type Aggregate = {field:NonNullable<Projection["field"]>;selectedGroupIds:number[];onChecksContainingAnyGroupIds:number[];reportedAmount:number};
 
-export type ObservationSet = ReturnType<typeof observationSets>[number] & {windows: SourceWindow[]};
+type ObservedSet = ReturnType<typeof observationSets>[number];
+export type ObservationSet = Omit<ObservedSet,"windowChecks"> & Partial<Pick<ObservedSet,"windowChecks">> & {windows: SourceWindow[]};
 
 // Only connector dimensions and verified quantities become shared knowledge.
 // The matcher cannot supply a label, decide visibility or declare a day closed.
@@ -280,10 +282,35 @@ export function project(set:ObservationSet, spec:Projection, currency?:string|nu
   return {total,unit,denominator:checks.length,inputs,digits};
 }
 
-export function observationIdentity(set:ObservationSet,projection:Projection) {
+export function observationIdentity(set:Pick<ObservationSet,"windows">,projection:Projection) {
   const scope=set.windows.map(({operation,restaurantId,account,query})=>
     [operation,restaurantId,account,query.businessDate,query.startDate,query.endDate]);
   return [scope,projection.field??"quantity",[...projection.dimensions].sort(),[...(projection.eligible??[])].sort()];
+}
+
+function projectionFingerprint(checks:ObservationSet["checks"], spec:Projection) {
+  const {field="quantity",dimensions,eligible=[]}=spec;
+  const selected=new Set(dimensions), cohort=new Set(eligible);
+  const values=checks.flatMap(check=>{
+    if (cohort.size && !check.selections.some(line=>cohort.has(line.dimension))) return [];
+    const lines=check.selections.filter(line=>selected.has(line.dimension)).map(line=>JSON.stringify([
+      line.dimension,field==="price"?line.price:line.quantity,
+      field==="quantity" && cohort.size ? line.price : undefined,
+    ])).sort();
+    return [JSON.stringify([check.id,field==="checks"?1:check.fields[field],lines])];
+  }).sort();
+  return createHash("sha256").update(JSON.stringify(values)).digest("hex");
+}
+
+// The page receipt preserves source provenance. The independent projection
+// fingerprint treats pagination and fields unused by this measurement alike.
+export function projectionSources(set:ObservationSet, spec:Projection) {
+  const {windowChecks,windows}=set;
+  if (!windowChecks || windowChecks.length!==windows.length)
+    return {windows,contentDigest:set.content};
+  const scoped=windows.map((window,i)=>({...window,projectionFingerprint:projectionFingerprint(windowChecks[i],spec)}));
+  const contentDigest=createHash("sha256").update(JSON.stringify(scoped.map(w=>w.projectionFingerprint))).digest("hex");
+  return {windows:scoped,contentDigest};
 }
 
 export function reportedAggregate(set:ObservationSet, spec:Aggregate, results:unknown[], currency?:string|null) {
@@ -329,7 +356,7 @@ export function projectedValue(set:ObservationSet, projection:Projection, clock:
     lesson:[total+" "+unit,variant,period,denominator+" eligible checks",
       lineSales && lineSales.amount+" "+lineSales.currency+" in recorded line sales",
       "At observation time. Later adjustments and incremental impact unverified."].filter(Boolean).join(" · "),
-    evidence:{basis:[],contentDigest:set.content,projection,variants,lineSales,windows:set.windows,eligibleChecks:denominator,calculation:{operation:"sum",inputs:sum.inputs,digits:sum.digits},
+    evidence:{basis:[],...projectionSources(set,projection),projection,variants,lineSales,eligibleChecks:denominator,calculation:{operation:"sum",inputs:sum.inputs,digits:sum.digits},
       measurement:{metric,amount:total,unit,grain,method,period,variant,coverage,timezone:clock?.zone,closeoutHour:clock?.hour,
         ...(coverage==="partial"?{limitations:"Business day closeout unverified."}:{})}}};
 }
@@ -349,6 +376,46 @@ export function completeReviewPeriod(windows:SourceWindow[], period:ReviewPeriod
   return count>0 && windows.length===count && closedPeriod(windows,zone,hour) &&
     windows.every((w,i)=>windowScope(w)===windowScope(windows[0]) &&
       w.query.businessDate===addCalendarDays(period.from,i).replaceAll("-",""));
+}
+
+export function dailyObservationMatches(candidate:KnowledgeEvidence, baseline:KnowledgeEvidence, window:SourceWindow) {
+  const {measurement:m, windows:dates, calculation, projection}=candidate;
+  const base=baseline.measurement;
+  const shape=(value:KnowledgeEvidence["projection"])=>value &&
+    [value.field??"quantity",[...value.dimensions].sort(),[...(value.eligible??[])].sort()];
+  return !!m && !!base && m.coverage==="complete" && !m.assumptions && !m.limitations &&
+    m.metric===base.metric && m.unit===base.unit && m.method===base.method && m.grain===base.grain &&
+    m.variant===base.variant && m.timezone===base.timezone && m.closeoutHour===base.closeoutHour &&
+    !!calculation && calculation.operation==="sum" && !projection?.eligible?.length &&
+    JSON.stringify(shape(projection))===JSON.stringify(shape(baseline.projection)) &&
+    dates?.length===1 && !!dates[0].projectionFingerprint && dates[0].query.businessDate===window.query.businessDate &&
+    windowScope(dates[0])===windowScope(window) && closedPeriod(dates,m.timezone,m.closeoutHour);
+}
+
+export function combineDailyObservations(baseline:KnowledgeEvidence, parts:KnowledgeEvidence[], basis:KnowledgeVersion[]):CafeKnowledgeInput|undefined {
+  const first=parts[0], last=parts.at(-1);
+  if (!first?.measurement || !last?.measurement || !baseline.projection) return;
+  const windows=parts.flatMap(p=>p.windows??[]);
+  const inputs=parts.flatMap(p=>p.calculation?.inputs??[]);
+  const digits=first.calculation?.digits;
+  if (!inputs.length || windows.length!==parts.length || parts.some(p=>p.calculation?.digits!==digits)) return;
+  const raw=inputs.reduce((sum,i)=>sum+i.quantity,0);
+  const amount=digits===undefined ? raw : Number(raw.toFixed(digits));
+  if (!Number.isFinite(amount)) return;
+  const period=windows[0].query.businessDate+" through "+windows.at(-1)!.query.businessDate;
+  const effectiveFrom=windows.reduce((latest,w)=>Date.parse(w.observedAt)>Date.parse(latest)?w.observedAt:latest,windows[0].observedAt);
+  const measurement={...first.measurement,amount,period};
+  const variants=first.variants && parts.every(p=>p.variants?.length===first.variants!.length &&
+    p.variants.every((item,i)=>item.label===first.variants![i].label))
+    ? first.variants.map(({label},i)=>({label,amount:parts.reduce((sum,p)=>sum+p.variants![i].amount,0)})) : undefined;
+  const eligibleChecks=parts.every(p=>p.eligibleChecks!==undefined)
+    ? parts.reduce((sum,p)=>sum+p.eligibleChecks!,0) : undefined;
+  const contentDigest=createHash("sha256").update(JSON.stringify(windows.map(w=>w.projectionFingerprint))).digest("hex");
+  return {subject:measurement.variant||measurement.metric,topic:measurement.metric+" · "+period,
+    lesson:amount+" "+measurement.unit+" · "+period+" · Closed daily observations. Later adjustments unverified.",
+    source:windows[0].operation+" · "+windows.length+" closed days",effectiveFrom,status:"proposed",
+    evidence:{basis,windows,projection:baseline.projection,measurement,variants,eligibleChecks,contentDigest,
+      calculation:{operation:"sum",inputs,digits}}};
 }
 
 // An explicit trial uses its approved business dates. Older plans retain
