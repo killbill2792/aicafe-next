@@ -246,6 +246,21 @@ describe("Shared browser", () => {
     await f.agent({ type: "click", x: 0, y: 0 });
     expect(f.click).toHaveBeenCalledOnce();
   });
+  it("keeps the employee locked out while a private tab refuses to close", async () => {
+    const f = await fixture();
+    const { lease } = await f.owner({ type: "take" });
+    f.first.close.mockRejectedValueOnce(new Error("tab hung"));
+    await expect(f.owner({ type: "release", lease })).rejects.toThrow();
+    expect(f.pages).toContain(f.first);
+    await expect(f.agent({ type: "screenshot" })).rejects.toThrow();
+    await expect(f.agent({ type: "click", x: 0, y: 0 })).rejects.toThrow();
+    expect(f.click).not.toHaveBeenCalled();
+    expect(await f.owner({ type: "release", lease })).toEqual({ released: true });
+    expect(f.pages).not.toContain(f.first);
+    expect(f.pages).toHaveLength(1);
+    await f.agent({ type: "click", x: 0, y: 0 });
+    expect(f.click).toHaveBeenCalledOnce();
+  });
   it("drains an in-flight capture before granting control and locks every subsequent capture", async () => {
     const f = await fixture();
     const capture = Promise.withResolvers<Buffer<ArrayBuffer>>();

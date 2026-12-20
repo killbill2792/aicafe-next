@@ -216,6 +216,9 @@ export async function desktopController(context, origins, signInUrls = [], grant
       const fresh = await context.newPage();
       for (const old of previous) await old.close().catch(() => {});
       page = fresh;
+      // A tab that refused to close may still show private content: stay locked so giving back retries.
+      const open = new Set(context.pages());
+      if (previous.some(old => open.has(old))) throw Error("cleanup");
       // The private pages are gone: only now may the employee see or act again.
       lastRelease = lease;
       lease = undefined;
