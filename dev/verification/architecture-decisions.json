@@ -24943,7 +24943,7 @@
         },
         {
           "path": "src/application/workforce.ts",
-          "observation": "An exact native failed automation receipt records an inconclusive review and a single nightly brief entry without a fresh provider pull. The recorded PostgreSQL test replays that failure alongside a successful review. The owner HTTP regression reproduced an early approval when the trial and baseline use different metrics. A verified POS clock now refuses 03:59 and permits 04:00. A trial can also pin an app-projected signed measurement source separately from the historical comparison. The exact version and current source grant bound the collection. The owner HTTP and signed MCP replay measured seven closed days after expiry, with one result and one brief. No new provider, schedule, prompt or store. A revised closed observation now enters the same comparison path as a new observation on an authenticated standing occurrence. The recorded PostgreSQL and MCP replay preserves the earlier revision, reads only the missing comparison day and does not repeat those reads on redelivery. The supplier fixture loses a simulated Gmail acknowledgement, reconciles the exact Sent header and delivers a changed-basis finding in the offline scheduled review. The app retains the exact decision link and only this non-measurement warning avoids inherited staleness from that link. A failed brief write rolls back the finding so the same native occurrence can retry. The existing application transaction owns both writes; the installed OpenAI SDK exposes occurrence state without a cross-store transaction."
+          "observation": "An exact native failed automation receipt records an inconclusive review and a single nightly brief entry without a fresh provider pull. The recorded PostgreSQL test replays that failure alongside a successful review. The owner HTTP regression reproduced an early approval when the trial and baseline use different metrics. A verified POS clock now refuses 03:59 and permits 04:00. A trial can also pin an app-projected signed measurement source separately from the historical comparison. The exact version and current source grant bound the collection. The owner HTTP and signed MCP replay measured seven closed days after expiry, with one result and one brief. No new provider, schedule, prompt or store. A revised closed observation now enters the same comparison path as a new observation on an authenticated standing occurrence. The recorded PostgreSQL and MCP replay preserves the earlier revision, reads only the missing comparison day and does not repeat those reads on redelivery. The supplier fixture loses a simulated Gmail acknowledgement, reconciles the exact Sent header and delivers a changed-basis finding in the offline scheduled review. The app retains the exact decision link and only this non-measurement warning avoids inherited staleness from that link. A failed brief write rolls back the finding so the same native occurrence can retry. The existing application transaction owns both writes; the installed OpenAI SDK exposes occurrence state without a cross-store transaction. The same replay forces both finding and brief write conflicts. The existing idle worker leaves the delivery pending, then saves one finding and one brief on retry while keeping the verified original receipt."
         },
         {
           "path": "src/application/decision-review.test.ts",
@@ -24964,7 +24964,7 @@
         {
           "id": "architecture-proposal:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "cc8555c94f4f775612f58bd5b8e9a7e3f3c1b3b818dbe6ec2e11aa402b226bc5"
+          "after": "e629c265e2c697b3a4a3992bc1518692a947cda86d10bbb7684a88d39409f6c8"
         },
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
@@ -25014,7 +25014,7 @@
         {
           "id": "artifact:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "cc8555c94f4f775612f58bd5b8e9a7e3f3c1b3b818dbe6ec2e11aa402b226bc5"
+          "after": "e629c265e2c697b3a4a3992bc1518692a947cda86d10bbb7684a88d39409f6c8"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
@@ -25099,7 +25099,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "4b02e6ab5ba71559d4b43a8c044af0c2285f6f71b69ca5870af61499ab125d0e",
-          "after": "154ffaeff2e643c73f34fd317cac0b94e3c22d237ab4eccecfd1a89bbcfaac58"
+          "after": "806caa54c3851fcb4af4816d91e9bdb7e975dba54989a25f0f1239e7acfa185c"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -25109,7 +25109,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "d79a4e667eeb1f15d652fb09850c6fa4824f2cb03475b1d1af2850d5dc61b088",
-          "after": "d7867a69e53219d126567cd410a289f2e77dcc1d4973cc48f9adff4c884f4ff1"
+          "after": "92cbd815f87c20b9a60953f8ade21ec0ab9f54589f13a68760fa78e7c620385b"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",

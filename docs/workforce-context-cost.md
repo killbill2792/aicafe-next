@@ -534,6 +534,12 @@ supplies the recorded automation state. It has no transaction for the
 app's findings and owner briefs. This replay uses disposable PostgreSQL and
 simulated providers, including recorded Managed Agents SDK responses.
 
+If a finding or brief write loses a revision conflict, the existing idle
+handler leaves the delivery pending for its normal retry. The same fixture
+forces both conflicts, checks that neither publishes a finding, then
+recovers one brief and the original receipt. Missing or revoked authority
+still settles the notification without recording work.
+
 Repeated reviews can share one lesson across employees when an approved
 decision has a scoped `repeats` relationship to a previous approved
 decision and pins that decision's revision as an input. The measured scope

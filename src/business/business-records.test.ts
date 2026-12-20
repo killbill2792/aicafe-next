@@ -3000,6 +3000,16 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           await expect(workforce.recordOwnerQuestions(standing.id,true)).rejects.toThrow("Brief write interrupted");
         } finally {interrupted.mockRestore();}
         expect(await knowledge.discover({version:finding})).toEqual([]);
+        for(const conflictingWrite of ["daily","outcome"] as const){
+          const conflict=vi.spyOn(store,"rememberCafeKnowledge").mockImplementation(async (...args)=>{
+            if(args[3].evidence?.[conflictingWrite])return;
+            return remember(...args);
+          });
+          try {
+            expect(await workforce.recordOwnerQuestions(standing.id,true)).toBe(false);
+          } finally {conflict.mockRestore();}
+          expect(await knowledge.discover({version:finding})).toEqual([]);
+        }
         expect(await workforce.recordOwnerQuestions(standing.id,true)).toBe(true);
         expect(await workforce.recordOwnerQuestions(standing.id,true)).toBe(true);
         expect(gmail).toHaveLength(beforeSend+3);

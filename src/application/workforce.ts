@@ -4023,7 +4023,7 @@ export class Workforce {
         const value = reviewFinding(decision,related,invocation,unavailable,deliveryFailed);
         const saved = await this.store.rememberCafeKnowledge(owner.businessId,{kind:"employee",id:employee.id},
           uuidv5("review-"+row.revision,row.id),value,c);
-        if (!saved) return;
+        if (!saved) throw conflict();
         // A replay skips completed findings. Commit their brief in the same
         // transaction so an interrupted brief write leaves the review retryable.
         if(!await this.writeBrief(owner,c,{employee}))await this.store.signalActivity(c,owner);
@@ -4967,7 +4967,10 @@ export class Workforce {
       return result ?? false;
     } catch (error) {
       // An employee no longer authorized has nothing to record; its questions are closed elsewhere.
-      if (error instanceof AccessError) return true;
+      if (error instanceof AccessError) {
+        if(error.status===403 || error.status===404)return true;
+        if(error.status===409)return false;
+      }
       throw error;
     }
   }
