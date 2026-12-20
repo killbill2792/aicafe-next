@@ -4,6 +4,17 @@ import { createServer } from "node:http";
 // Screen Relay viewer passes for the owner. Only this VM holds the relay's session token;
 // a pass can stream (watch) or stream and drive the desktop (control), never screenshot or
 // read the clipboard, and revoking it closes its connection.
+// Viewer passes live inside the running relay, and Screen Relay cannot list them. A controller that
+// starts while a relay is still up (it crashed or restarted) never learned those passes, so it could
+// not revoke them before the owner takes control. Stop that relay first: every pass ends with it.
+export function freshRelay(run, publicUrl) {
+  let running = false;
+  try { running = JSON.parse(run(["status", "--json"], { encoding: "utf8" })).session?.running === true; } catch {}
+  if (running) run(["down"], { stdio: ["ignore", "ignore", "inherit"] });
+  run(["up", "-d", "--bind", "0.0.0.0", "--public", publicUrl, "--audio-output", "off", "--mic", "off", "--json"],
+    { stdio: ["ignore", "ignore", "inherit"] });
+}
+
 export function relayGrants(base, relayToken, fetcher = fetch) {
   const auth = { Authorization: "Bearer " + relayToken };
   return {

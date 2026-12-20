@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { desktopName, desktopRetention, desktopSites, desktopUrl, vercelDesktop } from "./vercel-desktop";
-import { desktopController, relayGrants } from "./desktop/browser.mjs";
+import { desktopController, freshRelay, relayGrants } from "./desktop/browser.mjs";
 
 const site = "https://shop.example";
 const scope = { businessId: "cafe-a", ownerId: "owner-a", employeeId: "employee-a", sessionId: "session-a", authorizationVersion: "v1" };
@@ -280,6 +280,16 @@ describe("Shared browser", () => {
     expect(popup!.close).toHaveBeenCalled();
     expect(f.pages).toHaveLength(1);
     expect(f.pages).not.toContain(popup);
+  });
+  it("stops a relay left running by an earlier controller, so none of its viewer passes outlive the restart", () => {
+    const calls: string[][] = [];
+    const run = (status: string) => (args: string[]) => { calls.push(args); return args[0] === "status" ? status : ""; };
+    freshRelay(run(JSON.stringify({ session: { running: true } })), "https://sb-relay.vercel.run");
+    expect(calls.map(args => args[0])).toEqual(["status", "down", "up"]);
+    expect(calls[2]).toContain("https://sb-relay.vercel.run");
+    calls.length = 0;
+    freshRelay(run(JSON.stringify({ session: { running: false } })), "https://sb-relay.vercel.run");
+    expect(calls.map(args => args[0])).toEqual(["status", "up"]);
   });
   it("drains an in-flight capture before granting control and locks every subsequent capture", async () => {
     const f = await fixture();
