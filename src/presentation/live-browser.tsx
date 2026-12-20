@@ -9,7 +9,7 @@ import { ComputerUse } from "./assistant-ui/elements/computer-use";
 
 // A Screen Relay viewer pass for the café computer: watch while the employee works, control while the owner does.
 type Viewer = { url: string; token: string; scope: "watch" | "control"; expiresAt: number };
-type View = { private?: boolean; locked?: boolean; expired?: boolean; restart?: string; viewer?: Viewer; lease?: string };
+type View = { private?: boolean; locked?: boolean; expired?: boolean; restart?: string; viewer?: Viewer; lease?: string; held?: string[] };
 type Item = ManagedConversation["history"]["items"][number];
 type ComputerCall = Item & { type: "mcp_call"; name: "computer"; turn_id?: string; call_id?: string; arguments?: unknown; output?: unknown };
 
@@ -131,7 +131,7 @@ function BrowserControl({ managed, employee, callId, reason, openingTurn, url, r
     try {
       const result = await current.current.desktop({ type, lease, ...data }, callId);
       if (type === "take" || type === "reopen") setLease(result.lease);
-      if (result.released || result.stopped || result.declined || result.forgotten) {
+      if (result.allowed || result.released || result.stopped || result.declined || result.forgotten) {
         setView(undefined);
         setLease(undefined);
         setLarge(false);
@@ -142,6 +142,9 @@ function BrowserControl({ managed, employee, callId, reason, openingTurn, url, r
     } finally { setBusy(false); }
   }
 
+  // A Google sign-in can use the café's existing Google connection instead of the computer.
+  const google = callId && !lease && /(^|\.)google\.com$/.test(URL.parse(start ?? "")?.hostname ?? "");
+  const held = callId && !lease && view?.held?.length ? view.held.map(h => h.replace(/^https?:\/\//, "")).join(", ") : "";
   const restart = callId && view?.expired ? view.restart ?? start : undefined;
   const src = viewer && "/api/desktop-viewer#" + new URLSearchParams({ token: viewer.token, scope: viewer.scope, relay: viewer.url, transport: "ws" });
 
@@ -160,6 +163,8 @@ function BrowserControl({ managed, employee, callId, reason, openingTurn, url, r
         : <div className="computer-empty" role="status">{error ? "Not connected." : view?.expired ? restart ? "The café computer is off. Taking control starts it again at " + restart.replace(/^https?:\/\//, "") + ", with its sign-ins."
           : "The café computer is off. Its sign-ins are kept." : view?.locked ? "Take control here to continue on this screen." : active ? "Connecting to the café computer…" : "Hidden."}</div>}
     </ComputerUse>
+    {google && <p>This is a Google sign-in. Connecting Google in Connections gives the café's employees Gmail, Calendar and Drive without using the computer. <a href="/#connections">Connect Google instead</a></p>}
+    {held && <p>The page tried to send data to {held}. It was held until you allow it or send it yourself.</p>}
     {error && <p role="alert">{error}</p>}
     {control && <p className="foot">Use it as your own computer: click, type and scroll on the screen. Check the site address before entering details. When you give control back, {employee} continues from this page with your sign-in.</p>}
     <div className="btnrow">
@@ -171,6 +176,7 @@ function BrowserControl({ managed, employee, callId, reason, openingTurn, url, r
         <button className="btn primary" disabled={busy} onClick={() => void act("release")}>Give control back to {employee}</button>
         <button className="btn" disabled={busy} onClick={() => void act("stop")}>Turn off computer</button>
       </>}
+      {held && <button className="btn primary" disabled={busy} onClick={() => void act("allow")}>Allow sending</button>}
       {callId && !lease && <button className="btn" disabled={busy} onClick={() => void act("decline")}>Decline</button>}
       {lease && <button className="btn" disabled={busy} onClick={() => {
         if (confirm("Erase the café computer? Its sign-ins and saved files are deleted.")) void act("forget");

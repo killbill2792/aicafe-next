@@ -4,15 +4,15 @@
   "prior": "7edc41a440a2e62661576763880cbe95bee99c0c",
   "reason": "PR #151 removed the agreed Screen Relay desktop for a privacy gap and shipped refreshed screenshots with a text box; the first PR #158 draft replaced that with a custom Chrome screencast of one page. Both ran a new nonpersistent sandbox per conversation that forgot every sign-in, instead of one computer per café.",
   "failure": "Owner review on PR #158 (Dec 19): the take-over must be the real Vercel computer with Screen Relay's desktop and viewer, not a screenshot simulation or a custom stream, one per café, started only when needed, keeping sign-ins, with the employee unable to see or act while the owner is in control.",
-  "preserve": "Preserve private control and the kept fixes: the employee cannot capture or act while the owner holds control, captures in flight finish first, no earlier viewer keeps watching, a stale lease gets nothing, sends stay held while the employee is in control, one prompt per request, plain-sentence results, and screenshots shared before this change still show.",
-  "retirement": "The custom Chrome DevTools screencast, the /live stream, the /input endpoint and custom input protocol, the HMAC owner tickets, screenshot polling, the screenshot and text-box fallbacks, the per-conversation nonpersistent sandbox and the serverless Chromium package are removed. The eight separate desktop tools, the exact-origin mode with its sign-in URL list, redirect checks and AICAFE_DESKTOP_ORIGINS, the thread-level LiveBrowser and the instruction text in desktop tool descriptions are removed.",
+  "preserve": "Preserve private control and the kept fixes: the employee cannot capture or act while the owner holds control, no earlier viewer keeps watching, a stale lease gets nothing, sends a page starts on its own stay held until the owner allows them, one prompt per request, plain-sentence results, and screenshots shared before this change still show.",
+  "retirement": "The custom Chrome DevTools screencast, the /live stream, the /input endpoint and custom input protocol, the HMAC owner tickets, screenshot polling, the screenshot and text-box fallbacks, the per-conversation nonpersistent sandbox and the serverless Chromium package are removed. The eight separate desktop tools, the exact-origin mode with its sign-in URL list, redirect checks and AICAFE_DESKTOP_ORIGINS, the thread-level LiveBrowser and the instruction text in desktop tool descriptions are removed. The launcher lock-down, the desktop key filter, the middle-click refusal, clipboard clearing at give-back and the in-Chrome fresh-page give-back are removed; the account split and the clean owner screen replace them.",
   "measure": "In production on a phone and a computer: an employee requests help on a test site, the owner sees one card with the live desktop, takes control, signs in with a dummy login, gives control back and the employee continues; employee screenshots fail during control; after the computer stops and starts again the sign-in is still there.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "Owner views get Screen Relay watch passes; taking control revokes every watch pass before a single-connection control pass; the employee's screenshots and actions are refused during control; give-back revokes the control pass and keeps the sign-in; the computer is one persistent sandbox per café.",
-      "negative": "src/integration/vercel-desktop.test.ts::Shared browser gives the owner a watch pass, then on taking control revokes every viewer before a single control pass",
-      "positive": "src/integration/vercel-desktop.test.ts::Shared browser gives each café owner one computer, separate from every other café and owner"
+      "expected": "Take control closes the employee's Chrome, pauses every employee process and opens a clean owner screen with an unautomated Chrome on the same profile under its own account; the employee's screenshots and actions are refused during control; give-back destroys the owner's screen, wipes site code, returns the profile and keeps the sign-in; a failed switch keeps the employee paused; the computer is one persistent sandbox per café.",
+      "negative": "src/integration/vercel-desktop.test.ts::Clean-screen take-over keeps the employee locked out when a switch fails part-way, and lets the owner retry it",
+      "positive": "src/integration/vercel-desktop.test.ts::Clean-screen take-over closes the employee's Chrome and opens the owner's screen at the page the employee was on"
     },
     "conversation": {
       "expected": "A pending browser handoff appears only as its handoff card, with no second Allow or Deny, and desktop tool results read as plain sentences.",
@@ -63,9 +63,9 @@
       "positive": "src/integration/desktop-viewer.test.ts::Café computer viewer accepts only a Vercel Sandbox relay or a local test relay as the viewer's address"
     },
     "computer": {
-      "expected": "The employee has one computer tool; screenshots and input go through Screen Relay on the same desktop the owner sees, positions are pixels of the last screenshot, any web address opens, every send is held for the owner, and the tool description states facts only. Chrome is the only program the employee can reach on the desktop, so no other program can send outside the hold.",
-      "negative": "src/integration/vercel-desktop.test.ts::Café computer tool drives the same desktop the owner sees, through Screen Relay's screenshot and input",
-      "positive": "src/integration/business-mcp.test.ts::publishes one computer tool with plain-sentence results and no owner controls over MCP"
+      "expected": "The employee has one computer tool; screenshots and input go through Screen Relay on the whole desktop, positions are pixels of the last screenshot, any web address opens, Chrome holds what a page tries to send until the owner allows it on the card, and the tool description states facts only. Everything the employee runs is under an account that cannot read Screen Relay's token or use sudo.",
+      "negative": "src/integration/vercel-desktop.test.ts::Sends holds what a page tries to send, tells the employee once, and shows the owner until they allow it",
+      "positive": "src/integration/vercel-desktop.test.ts::Café computer tool drives the whole desktop through Screen Relay, in pixels of the last screenshot"
     }
   }
 }

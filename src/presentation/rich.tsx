@@ -295,6 +295,7 @@ const DesktopHandoffRequest: import("@assistant-ui/react").ToolCallMessagePartCo
   const restart = typeof (args as { url?: unknown })?.url === "string" ? (args as { url: string }).url : undefined;
   const output = typeof result === "string" ? (() => { try { return JSON.parse(result) as { status?: string }; } catch { return undefined; } })() : result as { status?: string } | undefined;
   const settled: Settled | undefined = waiting ? undefined : output?.status === "control_returned" ? { outcome: "done", line: "You gave the computer back" }
+    : output?.status === "allowed" ? { outcome: "done", line: "You allowed the send" }
     : { outcome: "closed", line: "Computer request closed" };
   return <OwnerCard ask="needs your help on the computer" settled={settled}>
     {waiting && approval ? <DesktopHandoff callId={approval.id.slice("desktop:".length)} reason={reason} restart={restart} /> : reason ? <p>{reason}</p> : null}

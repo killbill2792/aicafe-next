@@ -34,7 +34,7 @@ const pixel = z.number().int().min(0);
 export const computerAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("screenshot"), share: z.boolean().optional() }),
   z.object({ action: z.literal("open"), url: z.url({ protocol: /^https?$/ }).optional() }),
-  z.object({ action: z.literal("click"), x: pixel, y: pixel, button: z.enum(["left", "right"]).optional() }),
+  z.object({ action: z.literal("click"), x: pixel, y: pixel, button: z.enum(["left", "middle", "right"]).optional() }),
   z.object({ action: z.literal("double_click"), x: pixel, y: pixel }),
   z.object({ action: z.literal("type"), text: z.string().min(1) }),
   z.object({ action: z.literal("key"), keys: z.array(z.string().min(1)).min(1) }),
@@ -49,6 +49,7 @@ export const ownerDesktopAction = z.discriminatedUnion("type", [
   z.object({ type: z.literal("status") }),
   z.object({ type: z.literal("take") }),
   z.object({ type: z.literal("reopen"), url: z.url({ protocol: /^https?$/ }) }),
+  z.object({ type: z.literal("allow") }),
   z.object({ type: z.literal("release"), lease: z.uuid() }),
   z.object({ type: z.literal("stop"), lease: z.uuid() }),
   z.object({ type: z.literal("forget") }),
@@ -69,6 +70,9 @@ export function desktopError(error: unknown) {
 // per-incarnation capability; neither it nor the relay's token reaches the UI or the model.
 // Files and sign-ins are restored between uses and forgotten 30 days after the last one.
 export const desktopRetention = 30 * 24 * 60 * 60 * 1000;
+// How long a take-over can wait for a sign-in. The running VM ends at its native timeout, so a
+// take-over first makes sure at least this much of the session is left.
+export const signInWait = 20 * 60 * 1000;
 export function vercelDesktop(scope: DesktopScope, secret: string, authorize: () => Promise<void>,
   provider: Pick<typeof Sandbox, "get" | "getOrCreate"> = Sandbox, fetcher = fetch): DesktopTools {
   const name = desktopName(scope, secret);
@@ -112,6 +116,11 @@ export function vercelDesktop(scope: DesktopScope, secret: string, authorize: ()
     const vm = box.currentSession();
     // Open web, like any hosted computer; never header injection or forwarding rules.
     if (box.networkPolicy !== "allow-all" || vm.networkPolicy !== "allow-all") throw new DesktopFailure("Unverified browser network policy.");
+    if (actor === "owner" && (action.type === "take" || action.type === "reopen")) {
+      const started = (vm.startedAt ?? vm.createdAt).getTime();
+      const left = started + vm.timeout - Date.now();
+      if (left < signInWait + 60_000) await vm.extendTimeout(signInWait + 60_000 - Math.max(left, 0));
+    }
     const url = vm.domain(8081), relay = vm.domain(8080);
     if (![url, relay].every(u => /^https:\/\/[a-z0-9-]+\.vercel\.run$/.test(u))) throw new DesktopFailure("Unverified browser endpoint.");
     const token = createHmac("sha256", secret).update(JSON.stringify(["browser-worker", name, vm.sessionId])).digest("hex");

@@ -611,3 +611,27 @@ it("returns only the matching native handoff result and rejects other owners", a
     output: JSON.stringify({ status: "control_returned" }) }, expect.any(String));
   expect(JSON.stringify(submitToolResult.mock.calls)).not.toContain("private");
 });
+
+it("answers the waiting request with the owner's Allow, so the employee repeats the held send", async () => {
+  const workforce = Object.create(Workforce.prototype) as Workforce;
+  const employee = { id: "employee", authorized_by: "one" };
+  const session = { id: "session", metadata: { kind: "conversation", requester: "one" },
+    required_actions: [{ type: "function_call", name: "request_desktop_handoff", turn_id: "turn", call_id: "call" }] };
+  const submitToolResult = vi.fn();
+  const control = vi.fn(async () => ({ allowed: true }));
+  Object.assign(workforce, {
+    readConversation: async (_owner: unknown, _id: string, fn: Function) => fn(session, employee),
+    nativeAppTools: async () => ({ desktop: { owner: control } }),
+    submitOwnerInput: async (_owner: unknown, _employee: string, _id: string, fn: Function) => fn(employee, vi.fn()),
+    verifyNativeSession: vi.fn(), agents: { session: async () => session, submitToolResult },
+  });
+  const owner = { businessId: "cafe", userId: "one" };
+  // Allow answers only the request it was shown on.
+  await expect(workforce.desktopRequest(owner, "session", { action: { type: "allow" } })).rejects.toThrow();
+  await expect(workforce.desktopRequest(owner, "session", { callId: "old", action: { type: "allow" } })).rejects.toThrow();
+  expect(control).not.toHaveBeenCalled();
+  expect(await workforce.desktopRequest(owner, "session", { callId: "call", action: { type: "allow" } })).toEqual({ allowed: true });
+  expect(control).toHaveBeenCalledWith({ type: "allow" }, "session");
+  expect(submitToolResult).toHaveBeenCalledWith("session", { turnId: "turn", callId: "call",
+    output: JSON.stringify({ status: "allowed" }) }, expect.any(String));
+});

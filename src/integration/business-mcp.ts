@@ -229,7 +229,7 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
         + "open loads a web address in Chrome; click and double_click take x and y in pixels of the last screenshot; "
         + "type enters text into the focused field; key presses key combinations in order, such as ctrl+l, Enter or alt+Left; "
         + "scroll takes x, y and dx, dy steps; close turns the computer off. "
-        + "Data a page tries to send (form submissions, posts, purchases, deletes) is held and reported; it is sent only by the owner during private control.",
+        + "Data a page tries to send (form submissions, posts, purchases, deletes) is held and reported. The owner can allow it from a request_desktop_handoff card, after which the same send goes through for two minutes, or send it during private control.",
       inputSchema: computerAction,
     }, async (args) => {
       const action = computerAction.parse(args);
