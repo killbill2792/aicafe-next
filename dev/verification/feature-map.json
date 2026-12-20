@@ -80,7 +80,8 @@
     "src/integration/google-workspace.ts",
     "src/integration/composio-instagram.ts",
     "src/integration/pos/security/tokenCrypto.ts",
-    "src/integration/vercel-desktop.ts"
+    "src/integration/vercel-desktop.ts",
+    "src/integration/desktop-viewer.ts"
   ],
   "connections": [
     {
@@ -242,6 +243,16 @@
       "identity": "Existing signed MCP receipt and current membership; server-derived named sandbox and Vercel OIDC",
       "errors": "Sanitized provider status; no provider token, URL or secret-bearing command output in model history",
       "replacementImpact": "Integration owns the browser. Existing native hosted tasks and approvals continue independently."
+    },
+    {
+      "to": "src/integration/desktop-viewer.ts",
+      "from": "application",
+      "reason": "Serve Screen Relay's packaged viewer so the owner's chat can frame the café computer's live desktop.",
+      "inputs": "None from the request; the viewer pass and relay address stay in the URL fragment in the owner's browser",
+      "outputs": "The packaged viewer HTML with its socket aimed at the fragment's validated *.vercel.run relay, under a strict content policy",
+      "identity": "No identity; the relay accepts only a Screen Relay grant minted for the authorized owner",
+      "errors": "Throws if the packaged viewer changed shape, so the route fails instead of serving a modified viewer",
+      "replacementImpact": "Replace with the relay's own viewer page if Screen Relay allows framing"
     }
   ],
   "outcomes": [

@@ -24776,7 +24776,7 @@
         {
           "id": "artifact:app/api/desktop-viewer/route.ts",
           "before": null,
-          "after": "12ed540b1b6891c6b35a4437b98a981b7a82f94fab8cd5f5d13b6f496f32a2d3",
+          "after": "34e4de424fa7928979500e05cbab87e7fad6ee33983209f21cd3f0f8d29104d4",
           "locations": [
             "app/api/desktop-viewer/route.ts"
           ],
@@ -24788,6 +24788,15 @@
           "after": "f0c0bf6a691ffea887f84934124f6846c54885763f8b5fa3f509f8fd10ee905d",
           "locations": [
             "dev/verification/architecture-authorities.json"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:dev/verification/feature-map.json",
+          "before": "1da1733c912ab7968040298bf74fe648075b7ea52168e4b61f55c6df61fa7bb7",
+          "after": "c7e39bd3eb175789474af83d5f82d7adc58569b663ee2967402353d261766ec5",
+          "locations": [
+            "dev/verification/feature-map.json"
           ],
           "nonMaterialEligible": true
         },
@@ -24884,7 +24893,7 @@
         {
           "id": "artifact:src/integration/desktop-viewer.test.ts",
           "before": null,
-          "after": "e1ef56dae659d487832a98a17432ba79b52d4ff067fc81ad68c399484c5fad08",
+          "after": "8d16e7532ba47f114fcc54ad5da90b9a54be418cf46c7e5dfa736213960ff173",
           "locations": [
             "src/integration/desktop-viewer.test.ts"
           ],
@@ -24893,7 +24902,7 @@
         {
           "id": "artifact:src/integration/desktop-viewer.ts",
           "before": null,
-          "after": "fdf332f78af863db10220dd5f87830418dfc4544fba40c3b13c8b1b2059ca47d",
+          "after": "0a4b3280c6cf96fbdde60096bf84890b583d4593e5cde433b3eb30d23bb8d4b2",
           "locations": [
             "src/integration/desktop-viewer.ts"
           ],
@@ -24999,27 +25008,27 @@
           "nonMaterialEligible": false
         },
         {
+          "id": "contract:application->src/integration/desktop-viewer.ts",
+          "before": null,
+          "after": "b1acb98b9a4801bdec126660a2fa6d83b1a8669ecf825faf8b299092204e5e67",
+          "locations": [
+            "dev/verification/feature-map.json"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
           "id": "cross-block-use:application->src/integration/desktop-viewer.ts",
           "before": null,
-          "after": "431adda09139dce1771ba02ffccb5bd6a8381bfb2c0374f9b76b3970d376e55f",
+          "after": "6a864873d7304642d07863ef7ba5e862206012efd542f256f0d142a5f0908a5e",
           "locations": [
             "app/api/desktop-viewer/route.ts"
           ],
           "nonMaterialEligible": false
         },
         {
-          "id": "cross-block-use:integration->app/api/desktop-viewer/route.ts",
-          "before": null,
-          "after": "66deeeb3c270f0898e5d646324e21830537dc704ca2dc187c4cb6050ab3d0f75",
-          "locations": [
-            "src/integration/desktop-viewer.test.ts"
-          ],
-          "nonMaterialEligible": false
-        },
-        {
           "id": "endpoint:app/api/desktop-viewer/route.ts",
           "before": null,
-          "after": "3fe9f3e5463537f1318ef3c2a4da1c2d496349f8f9c88cc7327e52045ea5938a",
+          "after": "7752880247ad623cfae4082719214b44b2e9d26e0874c5f6d7e9c9ac6edf1bea",
           "locations": [
             "app/api/desktop-viewer/route.ts"
           ],
@@ -25119,6 +25128,15 @@
           "after": "5c85f84faa6872d00ce31f3fa4fdf23a606f63b1c32b7e08e9ba15bcef3ef3e0",
           "locations": [
             "src/integration/business-mcp.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "public-interface:src/integration/desktop-viewer.ts",
+          "before": null,
+          "after": "9e7fdf7b51c0d4761c4f23042cad36bf5dc275a3aee99fc01c5adfdb649ca574",
+          "locations": [
+            "src/integration/desktop-viewer.ts"
           ],
           "nonMaterialEligible": false
         },
@@ -25258,11 +25276,11 @@
           "nonMaterialEligible": true
         },
         {
-          "id": "wire-format:app/api/desktop-viewer/route.ts",
+          "id": "wire-format:src/integration/desktop-viewer.ts",
           "before": null,
-          "after": "5caa158c49afd1c47948b4990f3b4f99727af9efd39ed51a26628f61bedcc12c",
+          "after": "25ebdf0ba440ea94f733d8f454beb16b39a1fc0143b9e44430a791b253954ec9",
           "locations": [
-            "app/api/desktop-viewer/route.ts"
+            "src/integration/desktop-viewer.ts"
           ],
           "nonMaterialEligible": false
         }

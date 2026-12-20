@@ -1,7 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
-import { GET } from "../../app/api/desktop-viewer/route";
-import { desktopViewer, relayAddress } from "./desktop-viewer";
+import { desktopViewer, desktopViewerRequest, relayAddress } from "./desktop-viewer";
 
 describe("Café computer viewer", () => {
   it("serves Screen Relay's packaged viewer with its socket aimed at the café computer's relay", async () => {
@@ -14,7 +13,7 @@ describe("Café computer viewer", () => {
     expect(html).toContain("new URL(relayOrigin)");
     expect(html.indexOf("const relayOrigin")).toBeLessThan(html.indexOf("new URL(relayOrigin)"));
     expect(html.match(/<\/script/g)).toHaveLength(1);
-    const response = await GET();
+    const response = await desktopViewerRequest();
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(response.headers.get("referrer-policy")).toBe("no-referrer");
