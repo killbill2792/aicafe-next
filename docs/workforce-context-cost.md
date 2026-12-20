@@ -465,6 +465,11 @@ café closeout, approved trial period or measurement comparison. These
 remain in the existing application review and evidence records. This
 regression uses controlled providers and does not verify a café’s sales.
 
+A separate owner HTTP regression uses a closed POS observation whose metric
+differs from the trial target. Work previously accepted and scheduled the
+review at 03:59 when it fell back to the profile calendar. It now uses the
+verified POS closeout, refuses 03:59 and accepts 04:00 once.
+
 ### PR #150 · Exact inputs, missing days and retry evidence
 
 Pinned versions now precede competing claims in the authorized reader and

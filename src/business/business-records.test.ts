@@ -1382,6 +1382,26 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect(await call(1,"cafe_knowledge",{search:finding.id,asOf:new Date(due*1000).toISOString()}))
           .toMatchObject([{basis_changed:true}]);
 
+        // A trial can target a different metric while relying on the same
+        // verified café location and business-day cutoff as its baseline.
+        const closeout=new Date();
+        closeout.setUTCDate(closeout.getUTCDate()+2);
+        closeout.setUTCHours(4,0,0,0);
+        const lastDay=new Date(closeout.getTime()-86_400_000).toISOString().slice(0,10);
+        const cutoff=closeout.getTime()/1000;
+        const proposeTrial=async(reviewDue:number)=>{
+          const ref={id:randomUUID(),revision:1};
+          expect(await call(0,"remember_cafe_knowledge",{id:ref.id,kind:"decision",subject:"Tea pairing",
+            topic:"Trial",lesson:"Offer a paired item",source:"Closed sales",effectiveFrom:"2026-11-25",basis:[currentRef],
+            review:{metric:"Paired units",unit:"units",target:3,method:"Measure paired sales",due:reviewDue,
+              employeeId:ids[0],direction:"at_least",period:{from:lastDay,through:lastDay}}})).toMatchObject(ref);
+          return ref;
+        };
+        expect((await decide({...await proposeTrial(cutoff-60),action:"accept"})).status).toBe(400);
+        expect(schedule).toHaveBeenCalledTimes(1);
+        expect((await decide({...await proposeTrial(cutoff),action:"accept"})).status).toBe(200);
+        expect(schedule).toHaveBeenLastCalledWith(work,expect.objectContaining({type:"once",run_at:cutoff}),expect.any(String),undefined);
+
         const failedRef={id:randomUUID(),revision:1};
         const failureDue=Math.floor(Date.now()/1000)+3600;
         expect(await call(0,"remember_cafe_knowledge",{id:failedRef.id,kind:"decision",subject:"Tea counter",

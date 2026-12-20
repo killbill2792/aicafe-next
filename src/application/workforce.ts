@@ -3809,12 +3809,21 @@ export class Workforce {
         return current?.revision !== input.revision || current.role || current.basis_changed || current.status === "contradicted";
       })) throw new AccessError(409,"The original evidence is no longer available.");
       const review=evidence.review;
-      if (accept && review?.period) {
-        const measurement=[...inputs.values()].map(r=>r.evidence?.measurement)
-          .find(m=>m?.metric===review.metric && m.unit===review.unit);
-        const profile=await this.store.cafeProfile(owner.businessId,connection);
-        if (!reviewDayCount(review.period) || review.period.through>=sourceBusinessDay(new Date(review.due*1000),
-              measurement?.timezone??profile?.timezone??"UTC",measurement?.closeoutHour??0))
+      const period=review?.period;
+      if (accept && review && period) {
+        const observations=[...inputs.values()].flatMap(row=>row.evidence ? [row.evidence] : []);
+        // A dated, verified POS observation establishes closeout even when
+        // its metric differs from the approved trial target.
+        const clocks=observations.flatMap(({windows,projection,measurement:m})=>
+          projection && windows?.length && m?.coverage==="complete" && m.timezone && m.closeoutHour!==undefined
+            ? [{zone:m.timezone,hour:m.closeoutHour}] : []);
+        if (!clocks.length) {
+          const measure=observations.map(r=>r.measurement).find(m=>m?.metric===review.metric && m.unit===review.unit);
+          const profile=await this.store.cafeProfile(owner.businessId,connection);
+          clocks.push({zone:measure?.timezone??profile?.timezone??"UTC",hour:measure?.closeoutHour??0});
+        }
+        const due=new Date(review.due*1000);
+        if (!reviewDayCount(period) || clocks.some(({zone,hour})=>period.through>=sourceBusinessDay(due,zone,hour)))
           throw new AccessError(400,"Choose a review time after the trial’s last business day closes.");
       }
       const record = await this.store.reviseCafeKnowledge(owner.businessId,{id:owner.userId,kind:"owner"},
