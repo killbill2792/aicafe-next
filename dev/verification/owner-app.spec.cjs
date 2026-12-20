@@ -2792,7 +2792,12 @@ test("reopens a long supplier history on its recent page and loads older evidenc
   // itself. Locate this thread before timing the history request.
   for (let pages = 0; pages < 8 && !(await row.count()); pages++) {
     await expect(row.or(moreThreads).first()).toBeVisible();
-    if (!(await row.count())) await moreThreads.click();
+    // A page may already be loading: its button is disabled and disappears
+    // when the last page arrives. Retry until the row shows or a click lands.
+    await expect(async () => {
+      if (await row.count()) return;
+      await moreThreads.click({ timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
   }
   await expect(row).toBeVisible();
   const countBefore = (await reads()).length;

@@ -44,8 +44,9 @@ it("preserves explicitly configured native memory and history stores across fres
   ]);
   for (const call of calls.slice(2)) {
     expect(call.body).toMatchObject({ agent: { model: "gpt-6-luna", tools: [
-      ...nativeTools, { type: "computer_use", include_screenshots: true },
+      ...nativeTools,
     ] }, metadata: input.metadata });
+    expect(JSON.stringify(call.body)).not.toContain("computer_use");
   }
   expect(nativeTools.filter(t => t.type === "memory")).toHaveLength(1);
   expect(nativeTools.filter(t => t.type === "history")).toHaveLength(1);

@@ -7,14 +7,27 @@ import { z } from "zod";
 export const desktopOpenTool = "open_live_desktop";
 export const desktopHandoffTool = {
   type: "function" as const, name: "request_desktop_handoff", defer_loading: true,
-  description: "Pause this turn for the owner to sign in privately or operate the open live desktop. Only the handback or cancellation reaches this conversation.",
-  parameters: z.toJSONSchema(z.object({ reason: z.string().min(1) }).strict()),
+  description: "Pause this turn for the owner to sign in privately, review and send what you prepared, or operate the open live desktop. Give the page's web address as url so the owner can start there if the browser has to be restarted. Only the handback or cancellation reaches this conversation.",
+  parameters: z.toJSONSchema(z.object({ reason: z.string().min(1), url: z.url({ protocol: /^https?$/ }).optional() }).strict()),
 };
 export type DesktopScope = {
   businessId: string; ownerId: string; employeeId: string; sessionId: string; authorizationVersion: string;
 };
+// "*" in AICAFE_DESKTOP_ORIGINS opens the whole web, like a hosted computer: any site, forms and
+// sign-ins, with the owner watching and able to take control. "*" in AICAFE_DESKTOP_ACCOUNT
+// enables the browser for every café owner's conversations.
+export const openWeb = "*";
+export const isOpenWeb = (sites: readonly string[]) => sites.length === 1 && sites[0] === openWeb;
+export function desktopUrl(sites: readonly string[], value: string) {
+  const url = URL.parse(value);
+  if (!url || url.username || url.password) return false;
+  return isOpenWeb(sites) ? url.protocol === "https:" || url.protocol === "http:" : sites.includes(url.origin);
+}
 export function desktopSites(businessId: string, ownerId: string, env: Record<string, string | undefined> = process.env) {
-  if (!businessId || !ownerId || env.AICAFE_DESKTOP_ACCOUNT !== businessId + ":" + ownerId) return;
+  if (!businessId || !ownerId) return;
+  const account = env.AICAFE_DESKTOP_ACCOUNT?.trim();
+  if (account !== openWeb && account !== businessId + ":" + ownerId) return;
+  if (env.AICAFE_DESKTOP_ORIGINS?.trim() === openWeb) return [openWeb];
   const origins = env.AICAFE_DESKTOP_ORIGINS?.split(",").map(site => site.trim());
   if (!origins?.length || !origins.every(site => {
     const url = URL.parse(site);
@@ -61,16 +74,17 @@ export function vercelDesktop(scope: DesktopScope, secret: string, sites: string
   provider: Pick<typeof Sandbox, "get" | "getOrCreate"> = Sandbox, fetcher = fetch): DesktopTools {
   const signInUrls = (process.env.AICAFE_DESKTOP_SIGN_IN_URLS ?? "").split(",").map(s => s.trim()).filter(s => {
     const url = URL.parse(s);
-    return url && sites.includes(url.origin) && s === url.origin + url.pathname;
+    return url && desktopUrl(sites, s) && s === url.origin + url.pathname;
   }).sort();
   const name = desktopName(scope, secret, sites, signInUrls);
-  const allow = [...new Set(["registry.npmjs.org", ...sites.map(site => new URL(site).hostname)])].sort();
+  const open = isOpenWeb(sites);
+  const allow = open ? [] : [...new Set(["registry.npmjs.org", ...sites.map(site => new URL(site).hostname)])].sort();
   async function send(actor: "owner" | "agent", action: DesktopAction) {
     const reopen = actor === "owner" && action.type === "reopen";
-    if (reopen && !sites.includes(String(action.url))) throw new DesktopFailure("Unapproved restart.");
-    const open = reopen || actor === "agent" && action.type === "open";
-    if (open && action.url && !sites.includes(new URL(String(action.url)).origin))
-      throw new DesktopFailure("Site outside the authorized browser origins: " + sites.join(", "));
+    if (reopen && !(open ? desktopUrl(sites, String(action.url)) : sites.includes(String(action.url)))) throw new DesktopFailure("Unapproved restart.");
+    const opening = reopen || actor === "agent" && action.type === "open";
+    if (opening && action.url && !desktopUrl(sites, String(action.url)))
+      throw new DesktopFailure(open ? "Only web addresses (http or https) can be opened." : "Site outside the authorized browser origins: " + sites.join(", "));
     await authorize();
     const lookup = async () => {
       try { return await provider.get({ name, resume: false }); }
@@ -78,7 +92,7 @@ export function vercelDesktop(scope: DesktopScope, secret: string, sites: string
         if ((error as { json?: { error?: { code?: string } } })?.json?.error?.code !== "not_found") throw error;
       }
     };
-    const existing = !open || reopen ? await lookup() : undefined;
+    const existing = !opening || reopen ? await lookup() : undefined;
     // Discovery uses the scoped sandbox name only. Never resume, launch
     // Chromium or request a frame when reopening an older conversation.
     if (actor === "owner" && action.type === "status") {
@@ -88,19 +102,20 @@ export function vercelDesktop(scope: DesktopScope, secret: string, sites: string
     if (reopen && existing?.status === "running") throw new DesktopFailure("Already running.");
     if (actor === "owner" && action.type === "view" && (!existing || existing.status === "stopped")) {
       await authorize();
-      return { expired: true, sites };
+      // The open web has no fixed site to restart at; the waiting request supplies its page.
+      return { expired: true, sites: open ? [] : sites };
     }
-    const box = open ? await provider.getOrCreate({
+    const box = opening ? await provider.getOrCreate({
       name, image: "vercel-labs/screen-relay/sandbox-desktop@sha256:4607f6e871c45b1394d5c4d3d8944e541423ff5b8b8c6bad019fe6434fd77454",
       ports: [8080], resources: { vcpus: 2 }, timeout: 900_000, persistent: false,
-      networkPolicy: { allow }, resume: true,
+      networkPolicy: open ? "allow-all" : { allow }, resume: true,
     }) : existing;
     if (box?.status !== "running") throw new DesktopFailure("The browser has stopped.");
     if (box.persistent) throw new DesktopFailure("Browser storage must be temporary.");
     const vm = box.currentSession();
     for (const policy of [box.networkPolicy, vm.networkPolicy]) {
       // The SDK represents header injection and forwarding as a rules object.
-      if (!policy || typeof policy !== "object" || !Array.isArray(policy.allow) || policy.subnets?.allow?.length ||
+      if (open ? policy !== "allow-all" : !policy || typeof policy !== "object" || !Array.isArray(policy.allow) || policy.subnets?.allow?.length ||
           JSON.stringify([...policy.allow].sort()) !== JSON.stringify(allow))
         throw new DesktopFailure("Unverified browser network policy.");
     }
@@ -116,7 +131,7 @@ export function vercelDesktop(scope: DesktopScope, secret: string, sites: string
       const response = await request({ actor: "health" }).catch(() => undefined);
       return response?.ok && await response.text() === "ready";
     };
-    if (open && !await ready()) {
+    if (opening && !await ready()) {
       await authorize();
       const files = await Promise.all(["browser.mjs", "start.mjs", "package.json", "package-lock.json"].map(async file => ({
         path: file, content: await readFile(process.cwd() + "/src/integration/desktop/" + file),

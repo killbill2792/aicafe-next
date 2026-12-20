@@ -24496,6 +24496,214 @@
       ]
     },
     {
+      "id": "single-live-desktop-20261219",
+      "title": "One live desktop for every café, and one standing thread per café day",
+      "owner": "integration",
+      "necessity": "Employees saw two computers: the provider's hosted computer_use (delegated through run_hosted_task) and the shared Vercel browser. Live tests on Dec 19 showed employees choosing the shared browser, being refused outside its single practice origin, and not falling back. The owner needs the live view and private take-control that only the shared browser has, for every café and any website. Separately, a fresh standing session per finished run filled the owner's sidebar with many 'Ongoing work' and 'Request from' threads a day.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI hosted computer_use",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/computer-use",
+          "result": "Checked Dec 19 2026. Secure sign-in and origin approvals, no documented live owner takeover. Removed from new sessions so one computer remains; hosted code and file work is kept through the existing delegate."
+        },
+        {
+          "name": "Vercel Sandbox SDK 5.4.0 network policy",
+          "reference": "https://vercel.com/docs/sandbox/concepts/firewall",
+          "result": "NetworkPolicy accepts allow-all. Open-web mode uses it and verifies the active policy reads back as allow-all."
+        },
+        {
+          "name": "OpenAI automations existing_session target",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/automations",
+          "result": "Routines keep targeting the existing standing session; the app moves them at the café-day rollover with the existing automations.update path."
+        }
+      ],
+      "ownership": "Integration owns the shared browser and its network policy. Application owns standing session renewal and the café day. OpenAI owns sessions, automations, compaction and tool execution. Assistant UI keeps rendering legacy computer events for sessions created earlier.",
+      "capabilities": [
+        "shared-browser",
+        "managed-execution",
+        "business-mcp",
+        "conversation-presentation"
+      ],
+      "replacementImpact": "New sessions receive no computer_use tool. Environment-free chats keep the deferred run_hosted_task delegate for code and file work only, in a hosted workspace without a browser; legacy reconcile code stays for in-flight delegates. With AICAFE_DESKTOP_ACCOUNT and AICAFE_DESKTOP_ORIGINS set to '*', any authorized owner conversation can read any http or https site with an allow-all sandbox policy, while the worker refuses every non-GET/HEAD/OPTIONS request and WebSocket until the owner holds private control, reports held sends to the employee, and blocks service workers. An expired open-web browser restarts at the url the waiting handoff names. Explicit origins keep the previous exact-origin mode. Standing work keeps one session per café day: same-day runs share it, and the first check on a later day closes it as 'Ongoing work · <date>' and hands routines to a fresh idle session. Same-day runs re-read that day's earlier context.",
+      "authorization": "Owner requested on Dec 19 2026: make the new desktop the only one, remove run_hosted_task as a computer, allow all websites for all cafés including the Vercel settings, and keep one chat per employee per day. No production rollout before a clean independent review.",
+      "evidence": [
+        {
+          "path": "src/integration/vercel-desktop.test.ts",
+          "observation": "Open-web enablement for any café, allow-all policy verification, no route interception, query-string navigation, file URL refusal and owner take-control blocking agent input."
+        },
+        {
+          "path": "src/application/workforce-reliability.test.ts",
+          "observation": "Same café day keeps one standing session; the first check on a later day renews it."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Disposable PostgreSQL lifecycle: no renewal on the same day, renewal and dated title on a later day, routines moved."
+        },
+        {
+          "path": "src/ai/managed-agents.test.ts",
+          "observation": "Created sessions and hosted environments carry no computer_use tool or provider desktop."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/native-vercel-desktop-pilot.md",
+          "before": "98deede96b4e6df8f9ebbc390e5831819a6d85a95bf1b2aaa4a050c9b94760f6",
+          "after": "fb76fef33229bcd9eb607d988ab185a558c5b8fb524e940f01e187aa2429c73c"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "93deebc54d24324dc7ee1213e4b8f5e96f2f033a3f7cf0279393ea266ce1426a",
+          "after": "6e6fff4b0bcb64c2b8a05867d301f00dc93de37bd773b2a799613d1cc2ac3a6b"
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "e886eb4a1d2e14601c72f023f3dc1c1d62be400d72f9f7d554d71987756466ff",
+          "after": "1ed4266231a28d73d56bd9deee451db94019e6f2b74d252ea77495c6a02fd79b"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "75cb513095e1b55b75418e6d56092e0c10b2c52c7c99286a9c3e19cc6255a71f",
+          "after": "e535e1e38c545a19bd6c107a533cc5a69b21e3723a29d03177e23f30785a5e39"
+        },
+        {
+          "id": "artifact:docs/native-vercel-desktop-pilot.md",
+          "before": "98deede96b4e6df8f9ebbc390e5831819a6d85a95bf1b2aaa4a050c9b94760f6",
+          "after": "fb76fef33229bcd9eb607d988ab185a558c5b8fb524e940f01e187aa2429c73c"
+        },
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "98c4ca6bcfdd2f834949a9b4e9dbd7bff76da90008240796bf51b0e3188d01c8",
+          "after": "c3765c0e21109b72d69c34046ecfe4f3c576f18159fe8fbc18e99f857080d9ce"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.test.ts",
+          "before": "c801d88d9c55b34c07c20a46405f9d17c60755bf54518b0c2b7677271c47aed6",
+          "after": "02440d39142564caa755b1afb558e9fe59d709e692e022e3a466cf6a6943c6ab"
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "d701af1c23c4d7b48479eee2486df6606f23c26a859fd5d75c97c2a46c7c3253",
+          "after": "1994773fe526c6a4531703894a8aac8ff3b224b183048e364487c0e8937e4e66"
+        },
+        {
+          "id": "artifact:src/application/workforce-reliability.test.ts",
+          "before": "034fa0a006967200e9969fb6fa97a342761a22daf8865cf87f2b1fa3a20be665",
+          "after": "59c6cf1e8088fc36bd531878af06f05897e6d3c135650295aa23531475cc6e68"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "1f8218d691455d46fdfbadce3df208458162c45da97eb6642de46e0d676d343a",
+          "after": "4b02e6ab5ba71559d4b43a8c044af0c2285f6f71b69ca5870af61499ab125d0e"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "d6efb786418679deb5849c7e7abce2bd1eaf5505f2f3c995d35c370c3dbfdc94",
+          "after": "d79a4e667eeb1f15d652fb09850c6fa4824f2cb03475b1d1af2850d5dc61b088"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "dcf0a0bda971bb61fb66cb6d28e3ade67c2ce1e9867755a18cbfad2a5e2e1890",
+          "after": "f591c8075ff55a9ccaad5f504c1e4fc2101403a6d0f116569b9d0a380933c1be"
+        },
+        {
+          "id": "artifact:src/integration/desktop/browser.mjs",
+          "before": "d1ff3a0967087689826a738abe964a20b086149dbb0f0d6c6a47b01fad8fe713",
+          "after": "e1e3f8e05bcb189b0ed4a06ff9e7879bfeb7599fe88047dcd26117f99edc3a4a"
+        },
+        {
+          "id": "artifact:src/integration/vercel-desktop.test.ts",
+          "before": "bf20a06f570179c340f81904e4478b579d8fdd17df0dcb314287d25ea47768b4",
+          "after": "7f2528615ec522ad5291004fc9122927daf9b563d17d09d318948787482e667f"
+        },
+        {
+          "id": "artifact:src/integration/vercel-desktop.ts",
+          "before": "0f89961a39a52d892890bf7fedfee3c887a906c0408cea2436c2c980e141bffe",
+          "after": "c07d8616a949742e0a4db91f9e1521a4b5e7402cf781c529071288acc93ffd3e"
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "0e86cc0a246086db8503f5e69ffc89461f7b4365e2462d8e86cbdc4bf8176518",
+          "after": "9b06cb008103b2a6a8ebd45ae37718b185325aad057979c505bbeeab2f41de35"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "676bd1f503d29507ef4ef47939258e049ac0fa293cfbe3773b8e59a2d2e09f71",
+          "after": "bcdfed932e3c2e58a37887b1f7a478e37454b3bfd850ac02d22b09481cd5e584"
+        },
+        {
+          "id": "public-interface:src/integration/vercel-desktop.ts",
+          "before": "fb6afb19a03eebfbb571e489a2bcd62060ab50565c97b6dc9f38f306f130b38e",
+          "after": "ffcc4e9c19d5ab85a0373d7d481c1553196095607c998a04e2e20c806bf5ae4b"
+        },
+        {
+          "id": "transport:src/application/workforce.ts",
+          "before": "588e957beb983820d7cc1201b149c2ac4a998e43178aaef08a0bafe02ecaab45",
+          "after": "8ba2c7c372a4447ee58853f6d49de9c02767148f5a0eb142eee67685b21e1df9"
+        },
+        {
+          "id": "transport:src/integration/business-mcp.ts",
+          "before": "dd63b418506ff6dc5f88f14b26ae8b8e71c26b7d38652b8d4d9cb1fa596e6102",
+          "after": "d5d8feaabbc305522fed7bb3ddb5407b2146bb50b090c07ea32ece91b7c6f59f"
+        },
+        {
+          "id": "transport:src/integration/desktop/browser.mjs",
+          "before": "38c3e144f918b0aaa92dedcc39a498b9a157912239854706a0629c715902d963",
+          "after": "342e9fef9538bfd605b8922c172a17129c8d44de5d2067c7008f2d26550999a3"
+        },
+        {
+          "id": "transport:src/integration/vercel-desktop.ts",
+          "before": "fe481fba7eb79f6c464317c33433e2c3e26d736127df083e08ed34f3e8fe1dc3",
+          "after": "ec06f5095fa1e10dfbf93b45862b9259999f4d3f93a2b4e475d7b4e78eaebf0f"
+        }
+      ]
+    },
+    {
+      "id": "desktop-held-send-20261219",
+      "title": "Keep the filled form on screen when the live desktop holds a send",
+      "owner": "integration",
+      "disposition": "non-material",
+      "rationale": "Corrects the PR #156 boundary without changing what may be sent: a held form navigation answers an empty 204 instead of an abort, so Chromium stays on the filled form rather than its error page, the next screenshot passes the origin check, and the employee receives the held notice. Background requests and WebSockets are still refused, owner private control still sends, and exact-origin mode is unchanged. No new path, permission, schema or provider call.",
+      "evidence": [
+        {
+          "path": "src/integration/vercel-desktop.test.ts",
+          "observation": "A held navigation POST is fulfilled with 204 (not continued, not aborted) and the next agent screenshot carries held and notice; a non-navigation POST is still aborted and owner private control still continues."
+        },
+        {
+          "path": "src/integration/desktop/browser.mjs",
+          "observation": "Live Dec 19 production test: Alex pressed Submit on httpbin.org/forms/post, nothing was sent, and two live_desktop_screenshot calls failed with 'The browser changed or the action was refused' because the aborted navigation left a chrome-error page. A local Chromium check with a 204 answer kept the URL and the typed value with zero navigations."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "1ed4266231a28d73d56bd9deee451db94019e6f2b74d252ea77495c6a02fd79b",
+          "after": "1f88bbe83c838a34bbd8a834489839e2711cc2378592c223f42826a0caede35d",
+          "locations": [
+            "dev/verification/outcome.json"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/desktop/browser.mjs",
+          "before": "e1e3f8e05bcb189b0ed4a06ff9e7879bfeb7599fe88047dcd26117f99edc3a4a",
+          "after": "56b50d0210c5ffb9512ce3f691b30ea9c399a44590daf7adb2b825469508fddc",
+          "locations": [
+            "src/integration/desktop/browser.mjs"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/vercel-desktop.test.ts",
+          "before": "7f2528615ec522ad5291004fc9122927daf9b563d17d09d318948787482e667f",
+          "after": "a3c5afdfc5052c65220163ccc44401525c322dee41cd6d361a30b8239c71fb26",
+          "locations": [
+            "src/integration/vercel-desktop.test.ts"
+          ],
+          "nonMaterialEligible": true
+        }
+      ]
+    },
+    {
       "id": "meeting-opening-voice-dec19",
       "title": "Open the owner meeting with Luna and preserve delivery when speech stalls",
       "owner": "application",
