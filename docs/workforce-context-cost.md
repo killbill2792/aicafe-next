@@ -470,6 +470,19 @@ differs from the trial target. Work previously accepted and scheduled the
 review at 03:59 when it fell back to the profile calendar. It now uses the
 verified POS closeout, refuses 03:59 and accepts 04:00 once.
 
+The approved trial can pin a signed observation as its measurement source.
+That exact revision supplies the location and paired-item calculation. Its
+sample is distinct from the historical comparison. A disposable owner HTTP
+replay accepted the Dec 18–24 trial using a Dec 3–16 check-count baseline
+and a separately verified Dec 17 paired sale. After the plan expired, the
+recorded native occurrence produced 96 paired samosas across seven closed
+days, 14 eligible checks, and USD 502.08 in recorded line sales. The target
+of 94 was met. The brief still reported no historical paired comparison
+and no verified incremental revenue or profit. Reload and repeated
+settlement preserved one result revision and one brief entry. A second
+employee's signed MCP reader opened the exact saved result. This uses
+controlled orders and recorded native delivery.
+
 ### PR #150 · Exact inputs, missing days and retry evidence
 
 Pinned versions now precede competing claims in the authorized reader and

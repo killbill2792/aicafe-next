@@ -1,7 +1,7 @@
 import {approvedText,orderTerms} from "./conversation-contract";
 import {isDeepStrictEqual} from "node:util";
 import {calculateReport,type ReportInput,availableReports,ownerMeasurement} from "./follow-up";
-import { repeatedReviews,dailySummary,briefObservations,priorPeriod,reviewFinding } from "./decision-review";
+import { repeatedReviews,dailySummary,briefObservations,priorPeriod,reviewFinding,reviewMeasurementSource } from "./decision-review";
 import { combineDailyObservations, dailyObservationMatches, observationIdentity, reviewDayCount, reviewWindows, locationClock, project, projectedValue, projectionSources, reportedAggregate, ObservedResults, observationSets, selectObservations, observedContribution, type SignedPage, type ObservationSet } from "./observed-results";
 import { createHash, createHmac, randomBytes, timingSafeEqual, randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -3657,12 +3657,13 @@ export class Workforce {
       r.status==="confirmed" && r.evidence?.implementation?.adoption==="observed" && linked(r.evidence.implementation.decision));
     const bases=sources.filter(r=>decision.evidence!.basis.some(b=>b.id===r.id) &&
       r.evidence?.measurement?.metric===review.metric && r.evidence.measurement.unit===review.unit);
-    if (!applied || bases.length!==1 || !review.direction || related.some(r=>!r.evidence?.report && !r.evidence?.outcome && r.evidence?.measurement?.metric===review.metric &&
+    const scope=review.measurementSource ? reviewMeasurementSource(review,decision.evidence!.basis,sources) : bases.length===1 ? bases[0] : undefined;
+    if (!applied || !scope || !review.direction || related.some(r=>!r.evidence?.report && !r.evidence?.outcome && r.evidence?.measurement?.metric===review.metric &&
         r.evidence.basis.some(linked))) return;
-    const baseline=bases[0].evidence!;
-    const windows=reviewWindows(baseline,applied.recorded_at,review.due,review.period,applied.evidence?.implementation?.day);
+    const template=scope.evidence!;
+    const windows=reviewWindows(template,applied.recorded_at,review.due,review.period,applied.evidence?.implementation?.day);
     if (!windows) return;
-    const collected=await this.collectPeriod(grant,baseline,windows,current);
+    const collected=await this.collectPeriod(grant,template,windows,current);
     if(!collected)return;
     collected.value.evidence!.basis=[{id:decision.id,revision:decision.revision}];
     return {value:collected.value,version:grant.authorization_version};
@@ -3810,6 +3811,8 @@ export class Workforce {
       })) throw new AccessError(409,"The original evidence is no longer available.");
       const review=evidence.review;
       const period=review?.period;
+      if (accept && review?.measurementSource && !reviewMeasurementSource(review,evidence.basis,[...inputs.values()]))
+        throw new AccessError(409,"The trial’s measurement source is unavailable or has changed.");
       if (accept && review && period) {
         const observations=[...inputs.values()].flatMap(row=>row.evidence ? [row.evidence] : []);
         // A dated, verified POS observation establishes closeout even when
@@ -5433,6 +5436,9 @@ export class Workforce {
     if (collect) throw new ToolFailure("A collection request cannot be a measurement.");
     if (review && (value.kind !== "decision" || !basis.length || outcome || value.role || review.employeeId !== employee.id))
       throw new ToolFailure("A review needs a decision and its exact baseline.");
+    const source=review?.measurementSource;
+    if (source && (!review?.period || !basis.some(ref=>ref.id===source.id && ref.revision===source.revision)))
+      throw new ToolFailure("A trial measurement source must be one of its exact inputs.");
     const evidence: KnowledgeEvidence = {basis:[...basis]};
     if (review) evidence.review = review;
     if (outcome) {

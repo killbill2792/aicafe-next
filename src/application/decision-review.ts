@@ -14,6 +14,13 @@ function measured(row:CafeKnowledge, review:Review) {
     m?.metric === review.metric && m.unit === review.unit;
 }
 
+export function reviewMeasurementSource(review:Review,basis:KnowledgeVersion[],related:CafeKnowledge[]) {
+  const source=review.measurementSource;
+  if (!review.period || !source || !basis.some(ref=>ref.id===source.id && ref.revision===source.revision)) return;
+  return related.find(row=>same(source,row) && measured(row,review) && row.evidence?.projection &&
+    row.evidence.windows?.length && row.evidence.measurement?.coverage==="complete");
+}
+
 // A signed page proves provenance only. Keep the result a reported
 // comparison. Never infer a direction, a date range or causal impact.
 function comparable(before:CafeKnowledge, after:CafeKnowledge, applied:CafeKnowledge) {
@@ -50,7 +57,7 @@ function comparable(before:CafeKnowledge, after:CafeKnowledge, applied:CafeKnowl
   });
 }
 
-function explicitResult(review:Review, applied:CafeKnowledge, actual:CafeKnowledge, baseline?:CafeKnowledge) {
+function explicitResult(review:Review, applied:CafeKnowledge, actual:CafeKnowledge, baseline?:CafeKnowledge, source?:CafeKnowledge) {
   const {period}=review;
   const {measurement:m,windows,projection}=actual.evidence!;
   if (!period || !m?.timezone || m.closeoutHour===undefined || !windows?.length || !projection ||
@@ -59,23 +66,26 @@ function explicitResult(review:Review, applied:CafeKnowledge, actual:CafeKnowled
   const adoptionDay=applied.evidence?.implementation?.day;
   const adopted=adoptionDay ?? localClock(new Date(applied.recorded_at),m.timezone).today;
   if (adoptionDay ? adopted>period.from : adopted>=period.from) return;
+  const matches=(prior:KnowledgeEvidence)=>{
+    const expected=reviewWindows(prior,applied.recorded_at,review.due,period,adoptionDay);
+    return expected && windowScope(expected[0])===windowScope(windows[0]) && prior.measurement &&
+      prior.measurement.variant===m.variant && prior.measurement.method===m.method &&
+      prior.measurement.grain===m.grain && prior.measurement.timezone===m.timezone &&
+      prior.measurement.closeoutHour===m.closeoutHour && JSON.stringify(prior.projection)===JSON.stringify(projection);
+  };
+  if (review.measurementSource && (!source?.evidence || !matches(source.evidence))) return;
   const prior=baseline?.evidence;
-  if (!prior) {
+  if (!prior?.measurement || !prior.windows || !matches(prior)) {
+    if (prior && !source) return;
     const closed=period.through<sourceBusinessDay(new Date(review.due*1000),m.timezone,m.closeoutHour);
-    return closed ? "Historical comparison unavailable." : undefined;
+    return closed ? {comparison:"Historical comparison unavailable."} : undefined;
   }
-  const expected=reviewWindows(prior,applied.recorded_at,review.due,period,adoptionDay);
-  if (!expected || windowScope(expected[0])!==windowScope(windows[0]) || !prior.measurement ||
-      prior.measurement.variant!==m.variant || prior.measurement.method!==m.method ||
-      prior.measurement.grain!==m.grain || prior.measurement.timezone!==m.timezone ||
-      prior.measurement.closeoutHour!==m.closeoutHour ||
-      JSON.stringify(prior.projection)!==JSON.stringify(projection)) return;
   const count=reviewDayCount(period);
-  const days=prior.windows!.length;
-  if (days%7 || count%7) return "Historical comparison unavailable for equivalent weekdays.";
+  const days=prior.windows.length;
+  if (days%7 || count%7) return {comparison:"Historical comparison unavailable for equivalent weekdays."};
   const normalized=Number((prior.measurement.amount*count/days).toPrecision(12));
-  return "Previous period was "+normalized+" "+m.unit+" per "+count+" days ("+prior.measurement.amount+
-    " across "+days+" days). Cause unverified.";
+  return {comparison:"Previous period was "+normalized+" "+m.unit+" per "+count+" days ("+prior.measurement.amount+
+    " across "+days+" days). Cause unverified.",historical:baseline};
 }
 
 export function reviewFinding(decision:CafeKnowledge, related:CafeKnowledge[], invocation?:string,unavailable=false,
@@ -88,15 +98,19 @@ export function reviewFinding(decision:CafeKnowledge, related:CafeKnowledge[], i
   const adoption:Adoption = implementation?.evidence?.implementation?.adoption ?? "unknown";
   if (implementation) basis.push(version(implementation));
   const evidence:KnowledgeEvidence = {basis,invocation};
-  const baseline = related.filter(r=>measured(r,review) && decision.evidence!.basis.some(ref=>same(ref,r)));
+  const source=reviewMeasurementSource(review,decision.evidence!.basis,related);
+  const baseline = related.filter(r=>measured(r,review) && (!review.measurementSource || !same(review.measurementSource,r)) &&
+    decision.evidence!.basis.some(ref=>same(ref,r)));
   const results = related.filter(r=>!r.evidence?.report && !r.evidence?.outcome && measured(r,review) && r.evidence?.basis.some(ref=>same(ref,decision)));
   const reports=related.filter(row=>row.evidence?.report && row.author==="owner" && row.author_id===decision.author_id &&
     !row.role && !row.retired && !row.basis_changed && row.status!=="contradicted" && row.evidence.basis.some(b=>same(b,decision)));
   const observed=implementation && adoption==="observed" && results.length===1;
   const prior=observed && (review.period
-    ? baseline.length<=1 && explicitResult(review,implementation,results[0],baseline[0])
-    : baseline.length===1 && comparable(baseline[0],results[0],implementation) &&
-      "Previous period was "+baseline[0].evidence!.measurement!.amount+" "+review.unit+". Cause unverified.");
+    ? (source || baseline.length<=1) && explicitResult(review,implementation,results[0],baseline.length===1?baseline[0]:undefined,source)
+    : baseline.length===1 && comparable(baseline[0],results[0],implementation) && {
+      comparison:"Previous period was "+baseline[0].evidence!.measurement!.amount+" "+review.unit+". Cause unverified.",
+      historical:baseline[0],
+    });
   const period=review.period;
   const adopted=implementation?.evidence?.implementation?.day;
   const ownerMeasures=period && adopted && adopted<=period.from && !results.length
@@ -124,7 +138,7 @@ export function reviewFinding(decision:CafeKnowledge, related:CafeKnowledge[], i
     result = met ? "met" : "missed";
     comparison = (prior ? "Reported " : "Owner reported ")+actual.amount+" "+actual.unit+" against a target of "+
       (review.direction === "at_least" ? "at least " : "at most ")+review.target+
-      " "+review.unit+". "+(prior || "Source coverage, historical comparison and incremental impact unverified.");
+      " "+review.unit+". "+(prior ? prior.comparison : "Source coverage, historical comparison and incremental impact unverified.");
   }
   if(evidence.measurement && prior && assessed?.evidence?.projection?.eligible?.length){
     const describe=(row:CafeKnowledge)=>{
@@ -133,7 +147,7 @@ export function reviewFinding(decision:CafeKnowledge, related:CafeKnowledge[], i
         lineSales ? lineSales.amount+" "+lineSales.currency+" in recorded line sales" : "line sales unknown"].join(", ");
     };
     comparison+=" Review period "+describe(assessed)+"."+
-      (baseline[0] ? " Baseline "+describe(baseline[0])+"." : "")+" Incremental revenue and profit are unverified.";
+      (prior.historical ? " Baseline "+describe(prior.historical)+"." : "")+" Incremental revenue and profit are unverified.";
   }
   // The owner can document an effect independently of the target.
   // A supplier shortage, response count or actual hours is evidence, never

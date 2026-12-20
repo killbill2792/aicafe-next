@@ -78,7 +78,7 @@ export type KnowledgeEvidence = {
     assumptions?: string; limitations?: string; coverage: "complete" | "partial"; variant?: string;
     timezone?: string; closeoutHour?: number;
   };
-  review?: { direction?: "at_least" | "at_most"; employeeId: string; due: number; method: string; target: number; unit: string; metric: string; period?: ReviewPeriod };
+  review?: { direction?: "at_least" | "at_most"; employeeId: string; due: number; method: string; target: number; unit: string; metric: string; period?: ReviewPeriod; measurementSource?: KnowledgeVersion };
   /** App-only repeatable observation and private proposal metadata. */
   projection?: {dimensions:string[]; field?:string; eligible?:string[]};
   handoff?:{owner:string;employee:string;session:string;source:string;answer?:KnowledgeVersion};

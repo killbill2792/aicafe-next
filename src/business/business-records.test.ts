@@ -1039,24 +1039,30 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const agents = new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp");
       const tea = randomUUID();
       let bulkReads = 0, corrected=false, verifiedClock=false, unrelatedChange=false, changedPriorDay=false;
+      let pairedTrial=false;
+      let originalCurrency:string|null|undefined;
+      const samosa=randomUUID(), coffee=randomUUID();
       const orderIds=[randomUUID(),randomUUID()];
       const service = new Workforce(agents, store, secret, async () => ({
         locations: async () => verifiedClock ? {locations:[{
-          restaurant_guid:restaurant,toast_time_zone:"UTC",closeout_hour:4}]} : [], sourceAccess: async () => account,
+          restaurant_guid:restaurant,toast_time_zone:pairedTrial?"America/Los_Angeles":"UTC",closeout_hour:4}]} : [], sourceAccess: async () => account,
         read: async (operation, input, onAccess) => {
           bulkReads++;
           onAccess?.(account);
           const more = String(input.query?.page) === "1";
           const businessDate=String(input.query?.businessDate);
+          const count=businessDate<"20261218" ? 4 : businessDate==="20261224" ? 18 : 13;
+          const item=(displayName:string,guid:string,quantity:number,price:number)=>({displayName,item:{guid},quantity,price});
+          const checks=pairedTrial ? more ? [{selections:[item("Samosa",samosa,count,count*5.23),item("Coffee",coffee,3,12)]}] : [
+            {selections:[item("Samosa",samosa,1,5.23)]},{selections:[item("Coffee",coffee,1,4)]},
+          ] : [{selections:[{displayName:"Tea",item:{guid:tea},quantity:more ? 3 : changedPriorDay && businessDate==="20261116" ? 7 :
+            corrected || businessDate!=="20261108" ? 6 : 4,modifiers:[{displayName:more?"Lime":"Orange"}]},
+            {displayName:"Tea",quantity:99,voided:true}]}];
           return {source:"Live Toast API",operation,restaurantId:restaurant,status:200,
             paginationMode:"fixed-page-link",retrievedAt:new Date().toISOString(),
             nextPageToken:null,nextPageQuery:more?{businessDate,page:"2"}:null,hasMore:more,
             payload:[{guid:uuidv5(businessDate,orderIds[more?0:1]),businessDate:Number(businessDate),guest:"private customer",
-              unrelatedProviderNote:unrelatedChange ? "another register note" : undefined,checks:[{selections:[
-              {displayName:"Tea",item:{guid:tea},quantity:more ? 3 : changedPriorDay && businessDate==="20261116" ? 7 :
-                corrected || businessDate!=="20261108" ? 6 : 4,modifiers:[{displayName:more?"Lime":"Orange"}]},
-              {displayName:"Tea",quantity:99,voided:true},
-            ]}]}]};
+              unrelatedProviderNote:unrelatedChange ? "another register note" : undefined,checks}]};
         },
       }));
       const name = "toast_orders_v2_ordersbulk";
@@ -1423,9 +1429,67 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           comparison:"The scheduled review could not be delivered. No measurement was made.",adoption:"unknown",
         }]);
         expect(failedBrief.daily.filter((entry:{summary:string})=>entry.summary.includes("No measurement was made"))).toHaveLength(1);
+
+        // The baseline has check counts only. A single independently
+        // verified sale defines the paired metric without supplying uplift.
+        pairedTrial=true;
+        originalCurrency=(await store.cafeProfile(businessId))?.currency;
+        await admin.query("update public.businesses set currency='USD' where id=$1",[businessId]);
+        vi.setSystemTime(new Date("2026-12-18T08:00:00-08:00"));
+        const salePages=async(dates:string[])=>Promise.all(dates.flatMap(date=>[page(1,date),page(2,date)]));
+        const answer=(text:string)=>({...final,content:[{type:"output_text",text}]});
+        await complete([...await salePages(Array.from({length:14},(_,i)=>String(20261203+i))),answer("42 closed checks.")]);
+        await complete([...await salePages(["20261217"]),answer("We sold 4 Samosa on 2 eligible checks with Coffee.")]);
+        const observations=(await brief()).observations as {id:string;revision:number;label:string;period:string;amount:number}[];
+        const refFor=(item:typeof observations[number])=>({id:item.id,revision:item.revision});
+        const baseline=refFor(observations.find(row=>row.label==="Check count" && row.amount===42)!);
+        const sample=refFor(observations.find(row=>row.label.includes("Samosa on checks containing Coffee") && row.amount===4)!);
+        const trial={id:randomUUID(),revision:1};
+        const reviewDue=Date.parse("2026-12-25T09:00:00-08:00")/1000;
+        const trialProposal={kind:"decision",subject:"Samosa pairing",topic:"Week-long trial",lesson:"Offer a samosa with drinks.",
+          source:"Closed checks and a verified sale",effectiveFrom:"2026-12-18T08:00:00-08:00",basis:[baseline,sample],review:{
+            metric:"Selection quantity",unit:"units",employeeId:ids[0],method:"Measure samosas on checks with Coffee.",
+            period:{from:"2026-12-18",through:"2026-12-24"},target:94,direction:"at_least",due:reviewDue,measurementSource:sample,
+          }};
+        expect(await call(0,"remember_cafe_knowledge",{id:randomUUID(),...trialProposal,basis:[baseline]})).toHaveProperty("error");
+        expect(await call(0,"remember_cafe_knowledge",{id:trial.id,...trialProposal})).toMatchObject({
+          ...trial,evidence:{review:{measurementSource:sample}},
+        });
+        const countAtApproval=schedule.mock.calls.length;
+        expect((await decide({...trial,action:"accept"})).status).toBe(200);
+        expect((await decide({...trial,action:"accept"})).status).toBe(200);
+        expect(schedule).toHaveBeenCalledTimes(countAtApproval+1);
+        const scheduleTrial=await schedule.mock.results.at(-1)!.value;
+        await admin.query("update aicafe_workforce.cafe_knowledge set effective_until=to_timestamp($3) where business_id=$1 and id=$2 and revision=2",
+          [businessId,trial.id,reviewDue-3*3600]);
+        vi.setSystemTime(reviewDue*1000);
+        expect((await decide({...trial,revision:2,action:"observed",note:"The café tried the offer.",adoptionDay:"2026-12-18"})).status).toBe(200);
+        latest.mockResolvedValue({id:"samosa-closed",automation_id:scheduleTrial.id,scheduled_at:reviewDue,session_id:work,
+          status:"completed",source:{type:"automation",automation:scheduleTrial}} as never);
+        await complete([],work);
+        const readsAfterTrial=bulkReads;
+        await complete([],work);
+        expect(bulkReads).toBe(readsAfterTrial);
+        const trialBrief=await brief();
+        const result=trialBrief.entries.filter((row:{id:string})=>row.id===trial.id);
+        expect(result).toMatchObject([{comparison:expect.stringContaining("Reported 96 units against a target of at least 94 units. Historical comparison unavailable.")}]);
+        expect(result[0].comparison).toContain("14 eligible checks, 502.08 USD in recorded line sales");
+        expect(result[0].comparison).not.toContain("Baseline");
+        const trialEntries=(snapshot:typeof trialBrief)=>snapshot.daily.filter((row:{summary:string})=>row.summary.includes("Reported 96 units"));
+        expect(trialEntries(trialBrief)).toHaveLength(1);
+        expect(trialEntries(await brief())).toEqual(trialEntries(trialBrief));
+        const outcomes=(await call(1,"cafe_knowledge",{relatedTo:trial.id})) as CafeKnowledge[];
+        const outcome=outcomes.find(row=>row.evidence?.invocation==="samosa-closed");
+        expect(outcome).toMatchObject({revision:1,evidence:{outcome:{result:"met"}}});
+        const actual=outcome!.evidence!.basis.at(-1);
+        expect(await call(1,"cafe_knowledge",{version:actual})).toMatchObject([{evidence:{
+          windows:Array.from({length:7},(_,i)=>({query:{businessDate:String(20261218+i)},complete:true})),
+          measurement:{amount:96,coverage:"complete"},eligibleChecks:14,lineSales:{amount:502.08,currency:"USD"},
+        }}]);
       } finally {
         vi.useRealTimers();
         api.mockRestore();
+        if(originalCurrency!==undefined)await admin.query("update public.businesses set currency=$1 where id=$2",[originalCurrency,businessId]);
         await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1",[businessId]);
         await admin.query("update aicafe_workforce.employees set autonomous=false,work_session_id=null where id=$1",[ids[0]]);
       }
