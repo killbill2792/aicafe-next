@@ -1296,6 +1296,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect(shifted[0].comparison).toContain("1 hour uncovered");
         expect(shifted[0].comparison).not.toContain("2 hours uncovered");
         expect(shifted[0].linkable).toBe(false);
+        // A completed finding remains useful after expiry. Corrections
+        // must still flow through the historical choice to its result.
+        const peerFinding=async()=> (await call(1,"cafe_knowledge",{search:"Time sheet or uncovered",asOf:new Date().toISOString()}))
+          .find((r:{evidence?:{outcome?:unknown}})=>r.evidence?.outcome);
+        const finding=await peerFinding();
+        expect(finding).toMatchObject({revision:3,lesson:expect.stringContaining("1 hour uncovered")});
+        expect(finding.basis_changed).toBeUndefined();
         await admin.query("update aicafe_workforce.cafe_knowledge set effective_until=null where business_id=$1 and id=$2 and revision=2",[businessId,plan.id]);
         expect(await call(1,"cafe_knowledge",{relatedTo:ref.id,asOf:new Date().toISOString()})).toEqual(expect.arrayContaining([
           expect.objectContaining({evidence:expect.objectContaining({outcome:expect.objectContaining({result:"met"})})})]));
@@ -1314,6 +1321,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect(await call(1,"cafe_knowledge",{search:original.id})).toMatchObject([{revision:2,evidence:{measurement:{amount:9}}}]);
         expect(await call(1,"cafe_knowledge",{version:original})).toMatchObject([{revision:1,evidence:{measurement:{amount:7}}}]);
         expect(await call(1,"cafe_knowledge",{search:ref.id})).toMatchObject([{basis_changed:true}]);
+        await admin.query("update aicafe_workforce.cafe_knowledge set effective_until=to_timestamp($3) where business_id=$1 and id=$2 and revision=2",
+          [businessId,plan.id,due-5*3600]);
+        expect(await call(1,"cafe_knowledge",{search:finding.id,asOf:new Date(due*1000).toISOString()}))
+          .toMatchObject([{basis_changed:true}]);
       } finally {
         vi.useRealTimers();
         api.mockRestore();

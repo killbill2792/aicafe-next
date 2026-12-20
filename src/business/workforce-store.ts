@@ -1212,8 +1212,10 @@ export class WorkforceStore {
         select distinct on (id) * from aicafe_workforce.cafe_knowledge
         where business_id=$1 and ($2::timestamptz is null or effective_from <= $2::timestamptz)
         order by id,(effective_from <= coalesce($2::timestamptz,transaction_timestamp())) desc,revision desc
-      ), active as (
-        select *,subject || ' ' || topic || ' ' || lesson || ' ' || source || ' ' || array_to_string(concept_ids,' ') ||
+      ), traceable as (
+        select *, (effective_until is null or effective_until >
+          coalesce($2::timestamptz,transaction_timestamp()) or $17::boolean) as in_period,
+          subject || ' ' || topic || ' ' || lesson || ' ' || source || ' ' || array_to_string(concept_ids,' ') ||
           ' ' || jsonb_path_query_array(links, '$[*].relation')::text || ' ' ||
           jsonb_path_query_array(links, '$[*].from.id')::text || ' ' ||
           jsonb_path_query_array(links, '$[*].to.id')::text ||
@@ -1230,20 +1232,26 @@ export class WorkforceStore {
             ($10::text is null and $15::boolean and evidence->'handoff'->>'owner'=$16::text)) and
           (not coalesce(evidence ? 'daily',false) or
             ($10::text is null and $15::boolean and evidence->'daily'->>'owner'=$16::text)) and
-          -- Internal review snapshots keep the latest applicable revision
-          -- through expiry. Revocation, retirement and replacement still win.
-          (effective_until is null or effective_until > coalesce($2::timestamptz,transaction_timestamp()) or $17::boolean)
+          -- Retain the accepted choice in the dependency graph. A
+          -- completed review remains historical evidence after expiry.
+          -- Only active records participate in search and authorization.
+          (effective_until is null or effective_until > coalesce($2::timestamptz,transaction_timestamp()) or $17::boolean
+            or (kind='decision' and author='owner' and status='confirmed' and evidence->'choice'->>'accepted'='true'))
+      ), active as (
+        select * from traceable where in_period
       ), dependencies as (
-        select a.id, b.id as input, b.revision from active a
+        select a.id, b.id as input, b.revision,
+          a.evidence ?| array['outcome','projection','implementation','delivery','report'] as historical
+        from traceable a
         cross join lateral jsonb_to_recordset(a.evidence->'basis') as b(id uuid,revision integer)
       ), changed(id) as (
-        select a.id from active flag join active a
+        select a.id from active flag join traceable a
           on a.id=(flag.evidence->'changedSource'->>'id')::uuid
           and a.revision=(flag.evidence->'changedSource'->>'revision')::integer
         where not flag.retired and flag.evidence ? 'changedSource'
         union
         select d.id from dependencies d where not exists (
-          select from active a where a.id=d.input and a.revision=d.revision and not a.retired
+          select from traceable a where (a.in_period or d.historical) and a.id=d.input and a.revision=d.revision and not a.retired
           and a.status <> 'contradicted' and a.effective_from <= coalesce($2::timestamptz,transaction_timestamp()))
         union
         select d.id from dependencies d join changed c on c.id=d.input

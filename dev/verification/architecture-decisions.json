@@ -24878,7 +24878,7 @@
         },
         {
           "path": "src/business/workforce-store.ts",
-          "observation": "RLS-scoped knowledge keeps private handoff and delivery records out of employee readers. Internal review snapshots preserve the latest expired revision. Date parsing excludes UUIDs."
+          "observation": "RLS-scoped knowledge keeps private handoff and delivery records out of employee readers. Only historical dependencies may follow an expired accepted plan. Operational search excludes it. Later corrections propagate. Date parsing excludes UUIDs."
         },
         {
           "path": "src/business/business-records.test.ts",
@@ -24943,7 +24943,7 @@
         {
           "id": "architecture-proposal:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "d3ece4be3cfa9c6d618f9106ca54bca9f265a7d4e93d13342cf7c01748d131a8"
+          "after": "e54a98e3581020a0cc836ff4a6766c3c20ec631ce2237a64cd6b1e09e5dcc8a3"
         },
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
@@ -24993,7 +24993,7 @@
         {
           "id": "artifact:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "d3ece4be3cfa9c6d618f9106ca54bca9f265a7d4e93d13342cf7c01748d131a8"
+          "after": "e54a98e3581020a0cc836ff4a6766c3c20ec631ce2237a64cd6b1e09e5dcc8a3"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
@@ -25088,12 +25088,12 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "d79a4e667eeb1f15d652fb09850c6fa4824f2cb03475b1d1af2850d5dc61b088",
-          "after": "4f8c34786f799e9499c6029534cf746f79e10ab72c4ec18d5e9fc5a76dbd2e61"
+          "after": "d97224d0c8394ec784b6c87d1084057cb163d1428699655aeb26099ecdb85051"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "c1ed04f13b96bb44d06f0cfb6bb39c5a1c2821ecbed42c4a6a660d0b74d28ea6",
-          "after": "d04bbc39a24434829c0c4c1990cb0acaf417d6d949719ab1dfb41f0ce090206c"
+          "after": "4b263783d2fe2ef754b8377084e307c55619be6c574a7032aa53da3e07f1532f"
         },
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
@@ -25333,7 +25333,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "a46a153b229aa7b5303f36af736b26f6678a179b9a5555f8ed306e75058c00dd",
-          "after": "dbe41c880a8e7731c679767f0b2ddae2ec529e5b78d199bdf83847d4770b607e"
+          "after": "a64c50f1605e1f4d5d20feb9b2eaa3b826ff9653dcf0e90b1b026b5312ce0f05"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
@@ -25373,7 +25373,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "ac36ac9c567f20731992c5dd06e2b0561a55c989c9205d8a5488f0a44716ba4a",
-          "after": "62b5ff9add7d9c8e2ad1afdc2fc90ca56abab340e05493ed1202ea3e0cfc264f"
+          "after": "3a9bad74706e1be46f4fcc8ab07dbdfa14cf45bab0705238f85933ed49b7b2a8"
         },
         {
           "id": "transport:src/integration/composio-instagram.ts",

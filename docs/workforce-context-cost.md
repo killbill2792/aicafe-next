@@ -425,3 +425,21 @@ disposable PostgreSQL. Voluntary save tools were absent. After Maya read
 Direct order calls, verification page reads and total provider page reads
 were all zero for Leo. The trace identifies the revision. The final prose
 did not name it. Idle replay retained two records. Both sessions were removed.
+
+[Ordinary tools enabled](https://vercel.com/stylits-projects/aicafe-next/8F5R1n24jbRHJ1L6aGie4gWfLfwQ)
+also passed. Maya made 95 page reads. One write failed validation and one
+note persisted before settlement. The note contained no measurement. The
+app saved 892 over 14 dates at revision 1 (trace digest `98baf08e7f5b`).
+Leo recovered from a rejected combined version and recheck request, then
+verified that exact calculation. He returned 892 with zero provider reads.
+Replay kept five records. The test used the same isolated source boundary.
+
+[After a late correction](https://vercel.com/stylits-projects/aicafe-next/DRN8beurFFSN7PUrStFxz3wBSaLx),
+the review advanced to revision 2. One uncovered hour remained. A fresh
+managed employee received the finding on open and refresh and reported
+the 63 baseline, 62 target and 60 result with zero order reads. A separate
+database regression showed that normal search incorrectly marked the
+finding stale when the original plan expired. The dependency check now
+retains the approved historical choice for result lineage. The expired
+choice stays out of normal search. Changing the original source still
+flags the result for recheck.
