@@ -540,6 +540,13 @@ forces both conflicts, checks that neither publishes a finding, then
 recovers one brief and the original receipt. Missing or revoked authority
 still settles the notification without recording work.
 
+The fixture sends a signed idle webhook through the app's existing HTTP
+handler and lets the PostgreSQL queue hold the delivery. It advances only
+the disposable queue's retry visibility to exercise retries immediately.
+The worker leaves each interrupted write pending, acknowledges the
+successful retry once, and ignores a duplicate webhook. Work and the
+second employee's signed reader still return the exact recovered finding.
+
 Repeated reviews can share one lesson across employees when an approved
 decision has a scoped `repeats` relationship to a previous approved
 decision and pins that decision's revision as an input. The measured scope

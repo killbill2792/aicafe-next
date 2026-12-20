@@ -5,7 +5,7 @@ import { ManagedAgents } from "../ai/managed-agents";
 import { Workforce, cafeDay } from "../application/workforce";
 import { emailApprovalId, publicationApprovalId } from "../application/conversation-contract";
 import * as workforceRuntime from "../application/workforce";
-import { managedLifecycleRequest } from "../application/managed-lifecycle";
+import { drainSessionEvents, managedLifecycleRequest } from "../application/managed-lifecycle";
 import { managedConversationRequest } from "../application/conversations";
 import * as ownerHttp from "../application/http";
 import { workforceRequest } from "../application/workforce-http";
@@ -2587,11 +2587,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           expect(body.input).toBeUndefined();
           return Response.json(session);
         }
-        const sessionPath = path.match(/^\/v1\/agents\/sessions\/([^/]+)(?:\/(items|events))?$/);
+        const sessionPath = path.match(/^\/v1\/agents\/sessions\/([^/]+)(?:\/(items|events|turns))?$/);
         if (sessionPath) {
           const session = sessions.get(sessionPath[1]);
           if (!session) return Response.json({ error: { message: "Not found" } }, { status: 404 });
           if (sessionPath[2] === "items") return Response.json({ data: messages.get(session.id), has_more: false });
+          if (sessionPath[2] === "turns") return Response.json({ data: [], has_more: false });
           if (sessionPath[2] === "events") {
             const key = new Headers(init?.headers).get("idempotency-key")!;
             if (!inputKeys.has(key)) {
@@ -2987,31 +2988,56 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(gmail).toHaveLength(beforeSend+3);
       const clock = vi.spyOn(Date,"now").mockReturnValue(due*1000);
       const ownerAccess=vi.spyOn(ownerHttp,"authorized").mockResolvedValue({owner:principal,workforce,business:async()=>null});
+      const runtime=vi.spyOn(workforceRuntime,"configuredWorkforce").mockReturnValue({workforce,membership:{} as Membership});
+      const previousSecret=process.env.OPENAI_WEBHOOK_SECRET;
+      const signingKey=Buffer.from("disposable-quote-webhook-key");
+      process.env.OPENAI_WEBHOOK_SECRET="whsec_"+signingKey.toString("base64");
+      const event={id:"msg_"+randomUUID(),type:"agent.session.idle",data:{id:standing.id}};
+      const body=JSON.stringify(event), timestamp=String(due);
+      const signature=createHmac("sha256",signingKey).update(`${event.id}.${timestamp}.${body}`).digest("base64");
+      const scheduledTasks:Array<()=>Promise<void>>=[];
+      const deliver=()=>managedLifecycleRequest(new Request("https://fixture.test/lifecycle/openai",{
+        method:"POST",body,headers:{"webhook-id":event.id,"webhook-timestamp":timestamp,"webhook-signature":`v1,${signature}`},
+      }),"openai",task=>scheduledTasks.push(task));
+      const deliveryState=async()=>(await admin.query("select finished_at from aicafe_workforce.session_deliveries where delivery=$1",[event.id])).rows;
+      const releaseRetry=()=>admin.query("select pgmq.set_vt('aicafe_session_events',msg_id,0) from pgmq.q_aicafe_session_events where message->>'delivery'=$1",[event.id]);
       const finding={id:uuidv5("review-2",proposalId),revision:1};
       try {
         recoverableMessage="gmail-"+(beforeSend+1);
         completedReview={id:quoteRoutine,at:due,session:standing.id};
+        expect((await deliver()).status).toBe(204);
+        expect(scheduledTasks).toHaveLength(1);
+        expect(await deliveryState()).toEqual([{finished_at:null}]);
         const remember=store.rememberCafeKnowledge.bind(store);
         const interrupted=vi.spyOn(store,"rememberCafeKnowledge").mockImplementation(async (...args)=>{
           if(args[3].evidence?.daily)throw new Error("Brief write interrupted");
           return remember(...args);
         });
         try {
-          await expect(workforce.recordOwnerQuestions(standing.id,true)).rejects.toThrow("Brief write interrupted");
+          await scheduledTasks[0]();
+          expect(interrupted.mock.calls.some(([, , , value])=>value.evidence?.daily)).toBe(true);
         } finally {interrupted.mockRestore();}
+        expect(await deliveryState()).toEqual([{finished_at:null}]);
         expect(await knowledge.discover({version:finding})).toEqual([]);
         for(const conflictingWrite of ["daily","outcome"] as const){
+          await releaseRetry();
           const conflict=vi.spyOn(store,"rememberCafeKnowledge").mockImplementation(async (...args)=>{
             if(args[3].evidence?.[conflictingWrite])return;
             return remember(...args);
           });
           try {
-            expect(await workforce.recordOwnerQuestions(standing.id,true)).toBe(false);
+            expect(await drainSessionEvents(workforce,event.id)).toBe(false);
+            expect(conflict.mock.calls.some(([, , , value])=>value.evidence?.[conflictingWrite])).toBe(true);
           } finally {conflict.mockRestore();}
+          expect(await deliveryState()).toEqual([{finished_at:null}]);
           expect(await knowledge.discover({version:finding})).toEqual([]);
         }
-        expect(await workforce.recordOwnerQuestions(standing.id,true)).toBe(true);
-        expect(await workforce.recordOwnerQuestions(standing.id,true)).toBe(true);
+        await releaseRetry();
+        expect(await drainSessionEvents(workforce,event.id)).toBe(true);
+        expect(await deliveryState()).toEqual([{finished_at:expect.any(Date)}]);
+        expect((await deliver()).status).toBe(204);
+        expect(scheduledTasks).toHaveLength(1);
+        expect(await store.claimSessionEvents(event.id)).toEqual([]);
         expect(gmail).toHaveLength(beforeSend+3);
         expect(await knowledge.discover({version:{id:quoteDelivery.id,revision:2}})).toMatchObject([
           {evidence:{delivery:{decision:linked.decision,state:"sent"}}}]);
@@ -3043,6 +3069,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
             outcome:{decision:linked.decision,basisChangedAtReview:true,result:"inconclusive"}}}]);
         } finally {await admin.query("delete from aicafe_workforce.employees where id=$1",[peer]);}
       } finally {
+        runtime.mockRestore();
+        if(previousSecret===undefined)delete process.env.OPENAI_WEBHOOK_SECRET;
+        else process.env.OPENAI_WEBHOOK_SECRET=previousSecret;
         ownerAccess.mockRestore();
         clock.mockRestore();
         await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=any($2::uuid[])",
