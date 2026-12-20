@@ -29,7 +29,9 @@ const POLICY = "/etc/opt/chrome/policies/managed/aicafe.json";
 const SUDOERS = "/etc/sudoers.d/aicafe";
 // Chrome machine policy. Extensions are refused in both Chromes. Developer tools are refused only in the owner's
 // Chrome, because that policy also refuses the DevTools Protocol that Playwright drives the employee's Chrome with.
-export const employeePolicy = { ExtensionInstallBlocklist: ["*"] };
+// Both Chromes continue where they left off (RestoreOnStartup 1): Chrome then saves sign-in cookies that have no
+// expiry and reloads them at the next start, so those sign-ins survive the switch between the two Chromes.
+export const employeePolicy = { ExtensionInstallBlocklist: ["*"], RestoreOnStartup: 1 };
 export const ownerPolicy = { ...employeePolicy, DeveloperToolsAvailability: 2 };
 
 // Screen Relay viewer passes for the owner. Only this account holds the relay's session token; a pass can

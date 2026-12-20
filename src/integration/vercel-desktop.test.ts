@@ -438,6 +438,8 @@ describe("Café computer accounts", () => {
     expect(f.calls.some(c => c.startsWith("start sudo -n -u " + OWNER))).toBe(false);
     expect(JSON.parse(f.run.mock.calls.find(c => c[1]?.[1] === "tee")![2]!.input!)).toEqual(employeePolicy);
     expect(ownerPolicy).toEqual({ ...employeePolicy, DeveloperToolsAvailability: 2 });
+    // Both Chromes continue where they left off, so sign-in cookies without an expiry are saved and reloaded.
+    expect(employeePolicy).toMatchObject({ RestoreOnStartup: 1 });
   });
   it("brings back only the owner's cookies and last page, deletes the owner's profile, and stays paused if that fails", async () => {
     const f = machine({ lastVisit: site + "/orders/123?tab=2" });
