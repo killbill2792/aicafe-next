@@ -19,10 +19,13 @@ const relayToken = readFileSync(session.tokenFile, "utf8").trim();
 const profile = (process.env.HOME ?? "/vercel") + "/aicafe/profile";
 for (const lock of ["SingletonLock", "SingletonSocket", "SingletonCookie"]) rmSync(profile + "/" + lock, { force: true });
 const context = await chromium.launchPersistentContext(profile, {
-  channel: "chrome", headless: false, viewport: null, acceptDownloads: false,
+  // Chrome's own process sandbox stays on; the VM is a second boundary.
+  channel: "chrome", headless: false, viewport: null, acceptDownloads: false, chromiumSandbox: true,
   // Service workers would bypass the request routes, in every mode.
   serviceWorkers: "block",
-  args: ["--start-maximized", "--no-first-run", "--no-default-browser-check", "--password-store=basic", "--disable-features=Translate"],
+  args: ["--start-maximized", "--no-first-run", "--no-default-browser-check", "--password-store=basic", "--disable-features=Translate",
+    // The VM stops without closing Chrome; reopen quietly instead of offering to restore pages.
+    "--hide-crash-restore-bubble"],
   env: { PATH: process.env.PATH, HOME: process.env.HOME, DISPLAY: session.display, XAUTHORITY: session.xauthority, ...session.environment },
 });
 desktopServer(await desktopController(context, origins, JSON.parse(process.env.DESKTOP_SIGN_IN_URLS ?? "[]"),
