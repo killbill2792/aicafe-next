@@ -4043,16 +4043,18 @@ export class Workforce {
     const current=rows.find(r=>r.id===id);
     if(current && current.evidence?.daily?.owner!==owner.userId)return;
     if(correctedAt && !current)return;
-    if(employee)for(const pattern of repeatedReviews(rows,employee.id,owner.userId)){
-      const key=uuidv5("measured:"+pattern.key,employee.id);
+    if(employee)for(const pattern of repeatedReviews(rows,employee.id,owner.userId,owner.businessId)){
+      const key=pattern.family ? starterId(owner,"measured-family:"+pattern.key) : uuidv5("measured:"+pattern.key,employee.id);
       const existing=(await this.currentEvidence(employee,c,[key])).get(key);
-      if(existing && (existing.author!=="employee" || existing.author_id!==employee.id ||
+      const writer=pattern.family ? {kind:"owner" as const,id:owner.userId} : {kind:"employee" as const,id:employee.id};
+      const learnedReview=pattern.family && {owner:owner.userId,family:pattern.family};
+      if(existing && (existing.author!==writer.kind || existing.author_id!==writer.id ||
+          !isDeepStrictEqual(existing.evidence?.learnedReview,learnedReview) ||
           existing.kind!=="playbook" || existing.status==="contradicted" ||
           isDeepStrictEqual(existing.evidence?.basis,pattern.basis)))continue;
       const value:CafeKnowledgeInput={kind:"playbook",subject:pattern.subject,topic:"Measured outcomes",
         source:"Scheduled reviews",status:"proposed",lesson:pattern.lesson,effectiveFrom:now.toISOString(),
-        evidence:{basis:pattern.basis}};
-      const writer={kind:"employee" as const,id:employee.id};
+        evidence:{basis:pattern.basis,learnedReview}};
       if(existing)await this.store.reviseCafeKnowledge(owner.businessId,writer,key,existing.revision,value,c);
       else await this.store.rememberCafeKnowledge(owner.businessId,writer,key,value,c);
     }

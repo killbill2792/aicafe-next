@@ -493,3 +493,11 @@ if the invocation has no session ID. A skipped or unrelated occurrence
 does not create a finding. The disposable replay
 asserts that a failed delivery reads no provider pages and creates one
 brief entry across repeated settlement.
+
+Repeated reviews can share one lesson across employees when an approved
+decision has a scoped `repeats` relationship to a previous approved
+decision and pins that decision's revision as an input. The measured scope
+and target must still match. Separate reports for the same source dates
+count as one period. Contradictory results within that period stay visible
+as disputed, with both revisions retained. The unit regression covers two
+employees, reworded proposals, a different café, and a disputed period.

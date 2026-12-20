@@ -35,7 +35,7 @@ describe("decision review",()=>{
   it("learns only from independent periods of the same accepted action and keeps contrary outcomes",()=>{
     function sample(period:string,result:"met"|"missed",restaurantId="shop"){
       const decision={id:"trial-"+period,revision:2};
-      const trial={...plan,...decision,evidence:{...plan.evidence!,choice:{
+      const trial={...plan,...decision,author:"owner" as const,evidence:{...plan.evidence!,choice:{
         proposal:{id:decision.id,revision:1},response:"yes",accepted:true,receipt:period}}};
       const raw=observation(false,result==="met"?4:6).evidence!;
       const measurement={...raw.measurement!,period};
@@ -52,6 +52,32 @@ describe("decision review",()=>{
     expect(learn([...first,...second])).toMatchObject([{lesson:expect.stringContaining("1 of 2"),
       basis:[{id:"review-20260109",revision:1},{id:"review-20260116",revision:1}]}]);
     expect(learn([...first,...second,{...second[1],revision:2}])).toEqual([]);
+    const [root]=first;
+    const repeated=structuredClone(second);
+    const scope="cafe";
+    repeated[0].lesson="Put the spare shelf back by the till";
+    repeated[0].evidence!.review!.employeeId="peer";
+    repeated[2].author_id="peer";
+    repeated[0].evidence!.basis.push({id:root.id,revision:root.revision});
+    repeated[0].links=[{from:{system:"cafe-knowledge",scope,kind:"decision",id:repeated[0].id},
+      relation:"repeats",to:{system:"cafe-knowledge",scope,kind:"decision",id:root.id}}];
+    expect(learn([...first,...repeated])).toEqual([]);
+    expect(repeatedReviews([...first,...repeated],"employee","owner",scope)).toMatchObject([{
+      family:{id:root.id,revision:root.revision},lesson:expect.stringContaining("1 of 2"),
+    }]);
+    expect(repeatedReviews([...first,...repeated],"peer","owner","another café")).toEqual([]);
+    const [conflictingPlan,conflictingActual,conflict]=structuredClone(repeated);
+    const conflictPlanRef={id:"separate-approved-repeat",revision:2};
+    Object.assign(conflictingPlan,conflictPlanRef);
+    conflictingPlan.links[0].from.id=conflictPlanRef.id;
+    conflictingActual.id="conflicting-actual";
+    conflict.id="conflicting-outcome";
+    conflict.evidence!.basis=[conflictPlanRef,{id:conflictingActual.id,revision:conflictingActual.revision}];
+    conflict.evidence!.outcome={...conflict.evidence!.outcome!,decision:conflictPlanRef,result:"met"};
+    expect(repeatedReviews([...first,...repeated,conflictingPlan,conflictingActual,conflict],"peer","owner",scope))
+      .toMatchObject([{lesson:expect.stringContaining("1 of 2 measured periods. Latest result disputed"),basis:expect.arrayContaining([
+        {id:repeated[2].id,revision:1},{id:conflict.id,revision:1},
+      ])}]);
   });
   it("does not treat delivery or approval as implementation",()=>{
     const receipt = record("email",{basis:[decision],delivery:{decision,state:"sent",request:"request"}});

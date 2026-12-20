@@ -24944,6 +24944,10 @@
         {
           "path": "src/application/workforce.ts",
           "observation": "An exact native failed automation receipt records an inconclusive review and a single nightly brief entry without a fresh provider pull. The recorded PostgreSQL test replays that failure alongside a successful review."
+        },
+        {
+          "path": "src/application/decision-review.test.ts",
+          "observation": "An approved repeat is linked to an exact original decision revision. Different employees can contribute to a single lesson for that action. Matching dates count once, contrary evidence remains pinned, and another café cannot establish the relationship. Native employee context and approval behavior stay unchanged."
         }
       ],
       "changes": [
@@ -24960,7 +24964,7 @@
         {
           "id": "architecture-proposal:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "266cdcdf4f803a8e61411aa2d69343dec938dbfb57c0dc190b9940cf572734e4"
+          "after": "219125444a684ccf697ed2b168d52896bf83f16763b21eb43cc0ac467bdc6045"
         },
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
@@ -25010,7 +25014,7 @@
         {
           "id": "artifact:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "266cdcdf4f803a8e61411aa2d69343dec938dbfb57c0dc190b9940cf572734e4"
+          "after": "219125444a684ccf697ed2b168d52896bf83f16763b21eb43cc0ac467bdc6045"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
@@ -25030,12 +25034,12 @@
         {
           "id": "artifact:src/application/decision-review.test.ts",
           "before": null,
-          "after": "07d79ea3c07a35ed7d7bf99aa5de24f9ef7a8e0cd3ee7a95414ee64be9cc3d09"
+          "after": "36c1e695120a0df255e635ed4fd2059d5534a0b88882dec6ac4bc38b52df72a4"
         },
         {
           "id": "artifact:src/application/decision-review.ts",
           "before": null,
-          "after": "f6676c6e2d4b39fe9b820dbe90ec8aa0b5d6d6506c23e8ae945b052419a87714"
+          "after": "12ac025b615c570e9d10b0a041a2659f97e0793fecb6ef33fe19181c7a2c83b5"
         },
         {
           "id": "artifact:src/application/email.ts",
@@ -25095,7 +25099,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "4b02e6ab5ba71559d4b43a8c044af0c2285f6f71b69ca5870af61499ab125d0e",
-          "after": "d75c93d71125517d320acb42d49ce3a023a540e8b627c75c388663057e037db1"
+          "after": "e0a35184ba1f39389f5419dcc26f2ce2a7880ca81fec538e09196ac4feec7490"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -25110,7 +25114,7 @@
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "c1ed04f13b96bb44d06f0cfb6bb39c5a1c2821ecbed42c4a6a660d0b74d28ea6",
-          "after": "cf332c6659c41700e8749d74001667f412a99333cefa92a2a2be6b4f5befe0dd"
+          "after": "cdf10fb92bdb0dad90829828a6ce8ca6fd121b9710c55a174480721dd0d338b6"
         },
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
@@ -25350,7 +25354,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "a46a153b229aa7b5303f36af736b26f6678a179b9a5555f8ed306e75058c00dd",
-          "after": "7538f59584352ca83c2d96397bdaf6cb62e3847c24a16f8168cbdfffe634ef37"
+          "after": "7f934a02c3e6c79d83b5ecf4f7258691592f4cb37df4d6962148c2d98b1fb6e5"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",

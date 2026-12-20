@@ -251,37 +251,70 @@ export function dailySummary(rows:CafeKnowledge[],day:string,date:Intl.DateTimeF
 // A pattern requires independent, comparable observations of the same
 // accepted action. Similar prose, a new location or another measured cohort
 // alone cannot carry a rule forward.
-export function repeatedReviews(rows:CafeKnowledge[],employee:string,owner:string){
+export function repeatedReviews(rows:CafeKnowledge[],employee:string,owner:string,business?:string){
   const records=new Map(rows.filter(r=>!r.retired && !r.role && !r.basis_changed &&
     r.status!=="contradicted").map(r=>[r.id,r]));
-  const groups=new Map<string,Map<string,CafeKnowledge>>();
+  const families=new Map<string,CafeKnowledge>();
+  if(business)for(const decision of records.values()){
+    if(!decision.evidence?.choice?.accepted || decision.author!=="owner" || decision.author_id!==owner)continue;
+    const links=decision.links.filter(link=>link.relation==="repeats" && link.from.system==="cafe-knowledge" &&
+      link.from.scope===business && link.from.id===decision.id && link.to.system==="cafe-knowledge" && link.to.scope===business);
+    if(links.length!==1)continue;
+    const root=records.get(links[0].to.id);
+    if(root && root.id!==decision.id && root.author==="owner" && root.author_id===owner && root.evidence?.choice?.accepted &&
+       decision.evidence.basis.some(ref=>same(ref,root)))families.set(decision.id,root);
+  }
+  const roots=new Map<string,CafeKnowledge>();
+  for(const [id,parent] of families){
+    const visited=new Set([id]);
+    let root:CafeKnowledge|undefined=parent;
+    while(root && families.has(root.id)){
+      if(visited.has(root.id)){root=undefined;break;}
+      visited.add(root.id);
+      root=families.get(root.id);
+    }
+    if(root)roots.set(id,root);
+  }
+  const familyRoots=new Set([...roots.values()].map(root=>root.id));
+  const groups=new Map<string,{family?:KnowledgeVersion;periods:Map<string,Set<CafeKnowledge>>}>();
   for(const row of records.values()){
     const e=row.evidence;
     const outcome=e?.outcome;
     if(!e?.invocation || !outcome || outcome.adoption!=="observed" ||
         !["met","missed"].includes(outcome.result) || e.measurement?.coverage!=="complete" ||
-        row.author!=="employee" || row.author_id!==employee)continue;
+        row.author!=="employee")continue;
     const decision=records.get(outcome.decision.id);
     const review=decision?.evidence?.review;
     if(!decision || !review || !same(outcome.decision,decision) || decision.author_id!==owner ||
-      !decision.evidence?.choice?.accepted || review.employeeId!==employee)continue;
+      !decision.evidence?.choice?.accepted || review.employeeId!==row.author_id)continue;
+    const family=roots.get(decision.id) ?? (familyRoots.has(decision.id)?decision:undefined);
+    if(!family && row.author_id!==employee)continue;
     const actual=e.basis.map(v=>records.get(v.id)).find(r=>r?.evidence?.windows?.length &&
       r.evidence.measurement?.period===e.measurement!.period && e.basis.some(b=>same(b,r)));
     if(!actual?.evidence?.projection)continue;
-    const key=JSON.stringify([decision.subject,decision.lesson,scope(actual),review.method,review.target,review.direction]);
-    const periods=groups.get(key)??new Map();
-    periods.set(e.measurement.period,row);
-    groups.set(key,periods);
+    const key=JSON.stringify([family?version(family):[decision.subject,decision.lesson],scope(actual),
+      family?e.measurement.method:review.method,review.target,review.direction]);
+    const group=groups.get(key)??{family:family&&version(family),periods:new Map<string,Set<CafeKnowledge>>()};
+    const dates=JSON.stringify(actual.evidence.windows!.map(w=>w.query.businessDate??[w.query.startDate,w.query.endDate]));
+    const period=group.periods.get(dates)??new Set<CafeKnowledge>();
+    period.add(row);
+    group.periods.set(dates,period);
+    groups.set(key,group);
   }
-  return [...groups].flatMap(([key,periods])=>{
+  return [...groups].flatMap(([key,{family,periods}])=>{
     if(periods.size<2)return [];
-    const history=[...periods.values()].sort((a,b)=>a.evidence!.measurement!.period.localeCompare(b.evidence!.measurement!.period));
+    const ordered=[...periods.entries()].sort(([a],[b])=>a.localeCompare(b));
+    const history=ordered.flatMap(([,entries])=>[...entries].sort((a,b)=>a.id.localeCompare(b.id)));
     const latest=history.at(-1)!;
     const plan=records.get(latest.evidence!.outcome!.decision.id)!;
-    const met=history.filter(r=>r.evidence!.outcome!.result==="met").length;
-    const lesson=plan.lesson+" · Target met in "+met+" of "+history.length+" measured periods. Latest result "+
-      latest.evidence!.outcome!.result+". "+(met===history.length?"Repeated association.":"Results do not support consistent success.")+
+    const verdicts=ordered.map(([,entries])=>{
+      const outcomes=new Set([...entries].map(r=>r.evidence!.outcome!.result));
+      return outcomes.size===1 ? [...outcomes][0] : "disputed";
+    });
+    const met=verdicts.filter(value=>value==="met").length;
+    const lesson=plan.lesson+" · Target met in "+met+" of "+periods.size+" measured periods. Latest result "+
+      verdicts.at(-1)+". "+(met===periods.size?"Repeated association.":"Results do not support consistent success.")+
       " Causation unverified.";
-    return [{key,subject:plan.subject,lesson,basis:history.map(version)}];
+    return [{key,subject:plan.subject,lesson,basis:history.map(version),family}];
   });
 }

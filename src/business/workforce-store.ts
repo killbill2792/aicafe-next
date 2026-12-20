@@ -83,6 +83,7 @@ export type KnowledgeEvidence = {
   projection?: {dimensions:string[]; field?:string; eligible?:string[]};
   handoff?:{owner:string;employee:string;session:string;source:string;answer?:KnowledgeVersion};
   daily?:{owner:string;day:string};
+  learnedReview?:{owner:string;family:KnowledgeVersion};
   suggestion?: {owner:string; employeeId:string; metric:string; unit:string; method:string};
   /** Owner confirmation of implementation, independent of a plan or a provider send. */
   implementation?: {decision: KnowledgeVersion; adoption: "observed" | "unimplemented"; day?: string};
