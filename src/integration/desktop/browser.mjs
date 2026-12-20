@@ -33,6 +33,13 @@ const SUDOERS = "/etc/sudoers.d/aicafe";
 // expiry and reloads them at the next start, so those sign-ins survive the switch between the two Chromes.
 export const employeePolicy = { ExtensionInstallBlocklist: ["*"], RestoreOnStartup: 1 };
 export const ownerPolicy = { ...employeePolicy, DeveloperToolsAvailability: 2 };
+// Copies one sign-in file ($1) over another ($2) for account $3. The destination is replaced only by a valid source,
+// in one rename, so a missing or half-made source never costs the sign-ins already there. Only a plain file at
+// exactly that path is read, and the destination folder is a real folder, so a link the employee planted in its
+// profile cannot point root at another file. (`PROFILE` itself sits in a root-owned folder.)
+export const CARRY_SCRIPT = 'd=$(dirname -- "$2"); [ -L "$d" ] && rm -f -- "$d"; install -d -o "$3" -g "$3" -m 700 -- "$d"; ' +
+  'if [ "$(realpath -m -- "$1")" = "$1" ] && [ -f "$1" ] && [ ! -L "$1" ]; then ' +
+  'rm -f -- "$2.new"; install -o "$3" -g "$3" -m 600 -- "$1" "$2.new"; mv -f -- "$2.new" "$2"; rm -f -- "$2-journal"; fi';
 // How long Chrome is given to close as it does from its own menu before a switch fails (or, turning off, ends it).
 export const CHROME_CLOSE_WAIT = 30_000;
 
@@ -148,14 +155,9 @@ export function cafeMachine({ run, start, relay, publicUrl, state, sessionFile, 
   }
   // Never follow a link the employee may have planted: ownership changes apply to links themselves.
   const own = user => sudo(["chown", "-R", "-P", "-h", user + ":" + user, PROFILE]);
-  // Copies one file between the two profiles as root while the employee is paused. Only a plain file at exactly
-  // that path is read, and the destination folder is a real folder, so a link the employee planted in its
-  // profile cannot point root at another file. (`PROFILE` itself sits in a root-owned folder.)
+  // Copies one file between the two profiles as root while the employee is paused (CARRY_SCRIPT).
   function carry(from, to, user) {
-    sudo(["sh", "-ec", 'd=$(dirname -- "$2"); [ -L "$d" ] && rm -f -- "$d"; install -d -o "$3" -g "$3" -m 700 -- "$d"; ' +
-      'rm -f -- "$2" "$2-journal"; ' +
-      'if [ "$(realpath -m -- "$1")" = "$1" ] && [ -f "$1" ] && [ ! -L "$1" ]; then install -o "$3" -g "$3" -m 600 -- "$1" "$2"; fi',
-      "sh", from, to, user]);
+    sudo(["sh", "-ec", CARRY_SCRIPT, "sh", from, to, user]);
   }
   // The last page the owner's Chrome visited, from its own history (written when it closed).
   function lastVisit() {

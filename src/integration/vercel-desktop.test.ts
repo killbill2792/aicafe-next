@@ -1,6 +1,10 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, symlinkSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { tmpdir, userInfo } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { computerAction, desktopAvailable, desktopDeadline, desktopName, desktopRetention, desktopUrl, signInWait, vercelDesktop } from "./vercel-desktop";
-import { CAFE, CHROME_CLOSE_WAIT, OWNER, OWNER_PROFILE, PROFILE, cafeMachine, desktopController, employeePolicy, ownerPolicy, pngSize, relayGrants, setupScript } from "./desktop/browser.mjs";
+import { CAFE, CARRY_SCRIPT, CHROME_CLOSE_WAIT, OWNER, OWNER_PROFILE, PROFILE, cafeMachine, desktopController, employeePolicy, ownerPolicy, pngSize, relayGrants, setupScript } from "./desktop/browser.mjs";
 
 const site = "https://shop.example";
 const scope = { businessId: "cafe-a", ownerId: "owner-a", employeeId: "employee-a", sessionId: "session-a", authorizationVersion: "v1" };
@@ -413,6 +417,30 @@ describe("Café computer accounts", () => {
     expect(script).not.toMatch(/NOPASSWD|ALL=/);
     expect(() => setupScript(CAFE)).toThrow();
     expect(() => setupScript("x; rm -rf /")).toThrow();
+  });
+  it("copies sign-ins only from a real file, so a missing or half-made source never deletes the ones already there", () => {
+    const dir = mkdtempSync(join(tmpdir(), "carry-"));
+    const carry = (from: string, to: string) => execFileSync("sh", ["-ec", CARRY_SCRIPT, "sh", from, to, userInfo().username]);
+    mkdirSync(join(dir, "employee"));
+    const cookies = join(dir, "employee", "Cookies");
+    writeFileSync(cookies, "employee sign-ins");
+    // No source (an owner profile that was never seeded): the employee's sign-ins stay.
+    carry(join(dir, "owner", "Cookies"), cookies);
+    expect(readFileSync(cookies, "utf8")).toBe("employee sign-ins");
+    // A link in place of the source is not followed.
+    mkdirSync(join(dir, "owner"));
+    symlinkSync(cookies, join(dir, "owner", "Cookies"));
+    carry(join(dir, "owner", "Cookies"), join(dir, "other", "Cookies"));
+    expect(existsSync(join(dir, "other", "Cookies"))).toBe(false);
+    // A real source replaces the destination and its stale journal.
+    const owner = join(dir, "owner2", "Cookies");
+    mkdirSync(join(dir, "owner2"));
+    writeFileSync(owner, "owner sign-in");
+    writeFileSync(cookies + "-journal", "stale");
+    carry(owner, cookies);
+    expect(readFileSync(cookies, "utf8")).toBe("owner sign-in");
+    expect(existsSync(cookies + "-journal")).toBe(false);
+    expect(existsSync(cookies + ".new")).toBe(false);
   });
   it("opens the owner's clean screen only after the employee's Chrome is gone and its programs are paused", async () => {
     const f = machine();

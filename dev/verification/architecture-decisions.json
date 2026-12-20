@@ -24791,7 +24791,7 @@
         {
           "id": "architecture-proposal:docs/cafe-computer-plan.md",
           "before": null,
-          "after": "f6faebb01f3277dfd428ff3b0a01d832c74b1d092d5534abb3122e1658193dde",
+          "after": "45f54393985e52aca9a30f843f8c634fbe948d268d8144c93c89e3ce002410aa",
           "locations": [
             "docs/cafe-computer-plan.md"
           ],
@@ -24854,7 +24854,7 @@
         {
           "id": "artifact:docs/cafe-computer-plan.md",
           "before": null,
-          "after": "f6faebb01f3277dfd428ff3b0a01d832c74b1d092d5534abb3122e1658193dde",
+          "after": "45f54393985e52aca9a30f843f8c634fbe948d268d8144c93c89e3ce002410aa",
           "locations": [
             "docs/cafe-computer-plan.md"
           ],
@@ -24989,7 +24989,7 @@
         {
           "id": "artifact:src/integration/desktop/browser.mjs",
           "before": "56b50d0210c5ffb9512ce3f691b30ea9c399a44590daf7adb2b825469508fddc",
-          "after": "a307663132661176cbadc260793473f08dc28bf61093243f9877a226e8713bf9",
+          "after": "58aaaf9058f722b5b87a81441286e309a3e3c83ce29cf2f8790c12ce57f05cea",
           "locations": [
             "src/integration/desktop/browser.mjs"
           ],
@@ -25025,7 +25025,7 @@
         {
           "id": "artifact:src/integration/vercel-desktop.test.ts",
           "before": "a3c5afdfc5052c65220163ccc44401525c322dee41cd6d361a30b8239c71fb26",
-          "after": "9c1141f2ad6f6841de35cc193d50b25c89f0bb58e14d204526aab082a1ff606f",
+          "after": "54c48e2f207ea6599d589fba2c285dd795e7625be4fce1d484c91693d392b67b",
           "locations": [
             "src/integration/vercel-desktop.test.ts"
           ],
