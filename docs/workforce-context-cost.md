@@ -485,3 +485,11 @@ The application can reconcile a lost source-resume acknowledgement from
 the matching native owner input. A retry of the same answer returns the
 stored receipt. A different answer still needs its own handoff. The
 regressions use disposable PostgreSQL and controlled provider effects.
+
+When OpenAI records a failed delivery for the exact scheduled review,
+the app records one inconclusive Work finding and includes it in the
+owner brief. It can attribute the failure to the saved routine target even
+if the invocation has no session ID. A skipped or unrelated occurrence
+does not create a finding. The disposable replay
+asserts that a failed delivery reads no provider pages and creates one
+brief entry across repeated settlement.

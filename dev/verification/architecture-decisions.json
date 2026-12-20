@@ -24940,6 +24940,10 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "The disposable owner and employee run keeps signed source provenance, reuses one valid dated projection, proves exact-input priority under competing evidence, reserves identical outreach across plans, and reconciles a lost handoff acknowledgement. Existing provider transport, grants, schedules, and receipt stores remain in place."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "An exact native failed automation receipt records an inconclusive review and a single nightly brief entry without a fresh provider pull. The recorded PostgreSQL test replays that failure alongside a successful review."
         }
       ],
       "changes": [
@@ -24956,7 +24960,7 @@
         {
           "id": "architecture-proposal:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "6b16f890af0d8b059b005e3fdd572f1b7a460f1d7f205e78e7f76f134c928b65"
+          "after": "266cdcdf4f803a8e61411aa2d69343dec938dbfb57c0dc190b9940cf572734e4"
         },
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
@@ -25006,7 +25010,7 @@
         {
           "id": "artifact:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "6b16f890af0d8b059b005e3fdd572f1b7a460f1d7f205e78e7f76f134c928b65"
+          "after": "266cdcdf4f803a8e61411aa2d69343dec938dbfb57c0dc190b9940cf572734e4"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
@@ -25031,7 +25035,7 @@
         {
           "id": "artifact:src/application/decision-review.ts",
           "before": null,
-          "after": "28fc94076f3f2c80de9c6d0cb33034f10809670a796c48060681dba1c40fc260"
+          "after": "f6676c6e2d4b39fe9b820dbe90ec8aa0b5d6d6506c23e8ae945b052419a87714"
         },
         {
           "id": "artifact:src/application/email.ts",
@@ -25091,7 +25095,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "4b02e6ab5ba71559d4b43a8c044af0c2285f6f71b69ca5870af61499ab125d0e",
-          "after": "57d42fc2cb1636f5a5784609dbd58b6a93db00c1129e997e10c26609460d7ddd"
+          "after": "d75c93d71125517d320acb42d49ce3a023a540e8b627c75c388663057e037db1"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -25101,7 +25105,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "d79a4e667eeb1f15d652fb09850c6fa4824f2cb03475b1d1af2850d5dc61b088",
-          "after": "9013433cd16a2148f96aa45cc36a4cd8f3a0bd1a94de201cacf5857822de5565"
+          "after": "30317760996221ec63d78144cb2c54cdc9815d187ca9ea173012e8b5a61a8c38"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",

@@ -78,7 +78,8 @@ function explicitResult(review:Review, applied:CafeKnowledge, actual:CafeKnowled
     " across "+days+" days). Cause unverified.";
 }
 
-export function reviewFinding(decision:CafeKnowledge, related:CafeKnowledge[], invocation?:string,unavailable=false): CafeKnowledgeInput {
+export function reviewFinding(decision:CafeKnowledge, related:CafeKnowledge[], invocation?:string,unavailable=false,
+  deliveryFailed=false): CafeKnowledgeInput {
   const review = decision.evidence!.review!;
   const basis = [version(decision)];
   const implementation = related.find(r=>r.author === "owner" && r.author_id === decision.author_id &&
@@ -109,7 +110,8 @@ export function reviewFinding(decision:CafeKnowledge, related:CafeKnowledge[], i
   if (adoption === "unimplemented") {
     result = "unimplemented";
     comparison = "The owner reported that the plan was not applied.";
-  } else if (decision.basis_changed) comparison = "The original evidence changed or expired.";
+  } else if (deliveryFailed) comparison = "The scheduled review could not be delivered. No measurement was made.";
+  else if (decision.basis_changed) comparison = "The original evidence changed or expired.";
   else if (!implementation) {
     result = "unknown";
     comparison = "Implementation has not been verified.";

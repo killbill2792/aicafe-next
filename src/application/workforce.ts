@@ -1261,7 +1261,11 @@ export class Workforce {
     if (!employee || !ready(employee) || employee.state !== "active" || !employee.autonomous) return true;
     this.verifyNativeSession(owner, employee, session);
     if (upgrade && employee.work_session_id !== sessionId) return true;
-    if (failed) this.checkedStanding.delete(employee_id);
+    if (failed) {
+      this.checkedStanding.delete(employee_id);
+      if(employee.work_session_id===sessionId && await this.settleReviews(owner,employee.id,sessionId,undefined,true))
+        await this.publishBrief(owner,employee.id,sessionId);
+    }
     let ran = false;
     if (!failed) {
       for await (const turn of this.agents.turns(session.id)) {
@@ -3919,7 +3923,7 @@ export class Workforce {
   // Native delivery alone does not establish work completion. Check the
   // occurrence snapshot outside the transaction, then recheck authority,
   // original decision, receipt and outcome under the same review lock.
-  private async settleReviews(owner:Owner, employeeId:string, sessionId:string,standing?:{id:string;at:number}) {
+  private async settleReviews(owner:Owner, employeeId:string, sessionId:string,standing?:{id:string;at:number}, onlyFailed=false) {
     const pending = await this.withEmployeeRead(owner,employeeId,async (employee,c)=>{
       if (!ready(employee) || !employee.autonomous || employee.work_session_id !== sessionId ||
           employee.authorized_by !== owner.userId) return [];
@@ -3955,11 +3959,14 @@ export class Workforce {
     let delivered=false;
     for (const {row,request,nativeId,digest,effects} of pending) {
       let invocation=standing?.id;
+      let deliveryFailed=false;
       if(nativeId){
         const delivery = await this.agents.latestRoutineDelivery(nativeId);
         const due = row.evidence!.review!.due;
-        if (delivery?.status !== "completed" || delivery.source.type !== "automation" ||
-            delivery.automation_id !== nativeId || delivery.session_id !== sessionId || delivery.scheduled_at !== due) continue;
+        deliveryFailed=delivery?.status==="failed";
+        if (!delivery || (!deliveryFailed && (onlyFailed || delivery.status!=="completed")) || delivery.source.type !== "automation" ||
+            delivery.automation_id !== nativeId || (delivery.session_id!==sessionId && !(deliveryFailed && delivery.session_id===null)) ||
+            delivery.scheduled_at !== due) continue;
         const routine = delivery.source.automation;
         if (routine.id !== nativeId || routine.type !== "once" || routine.run_at !== due ||
             routine.metadata?.aicafe_request_id !== request.id || routine.metadata.aicafe_request_digest !== digest ||
@@ -3969,7 +3976,7 @@ export class Workforce {
       }
       if(!invocation)continue;
       delivered=true;
-      for(const effect of effects){
+      for(const effect of deliveryFailed ? [] : effects){
         const ref={id:effect.id,revision:effect.revision};
         const sent=effect.evidence!.delivery!;
         try{
@@ -3978,7 +3985,7 @@ export class Workforce {
         }catch{console.warn("aicafe.delivery.unverified");}
       }
       let unavailable=false;
-      const observation=await this.checkDecision(owner,employeeId,row,"review").catch(()=>{
+      const observation=deliveryFailed ? undefined : await this.checkDecision(owner,employeeId,row,"review").catch(()=>{
         unavailable=true;
         return undefined;
       });
@@ -4003,7 +4010,7 @@ export class Workforce {
           if (!actual) throw conflict();
           related.push(actual);
         }
-        const value = reviewFinding(decision,related,invocation,unavailable);
+        const value = reviewFinding(decision,related,invocation,unavailable,deliveryFailed);
         const saved = await this.store.rememberCafeKnowledge(owner.businessId,{kind:"employee",id:employee.id},
           uuidv5("review-"+row.revision,row.id),value,c);
         if (saved) await this.store.signalActivity(c,owner);

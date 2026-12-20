@@ -1197,7 +1197,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const api=vi.spyOn(ownerHttp,"authorized").mockResolvedValue({owner:first,workforce:service,business:async()=>null});
       const brief=async()=> (await workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge?brief=1"),["cafe-knowledge"])).json();
       const schedule=vi.spyOn(agents,"schedule").mockImplementation(async (session,params,instructions)=>({
-        ...params,id:"captured-once",status:"active",target:{type:"existing_session",session_id:session,instructions},
+        ...params,id:"captured-"+(params.type==="once"?params.run_at:params.name),status:"active",
+        target:{type:"existing_session",session_id:session,instructions},
       }) as never);
       const latest=vi.spyOn(agents,"latestRoutineDelivery");
       vi.spyOn(agents,"routine").mockImplementation(()=>schedule.mock.results[0].value);
@@ -1380,6 +1381,28 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           [businessId,plan.id,due-5*3600]);
         expect(await call(1,"cafe_knowledge",{search:finding.id,asOf:new Date(due*1000).toISOString()}))
           .toMatchObject([{basis_changed:true}]);
+
+        const failedRef={id:randomUUID(),revision:1};
+        const failureDue=Math.floor(Date.now()/1000)+3600;
+        expect(await call(0,"remember_cafe_knowledge",{id:failedRef.id,kind:"decision",subject:"Tea counter",
+          topic:"Sales following a change",lesson:"Try a different display",source:"Closed two-day sales",effectiveFrom:"2026-11-25",
+          basis:[currentRef],review:{metric:"Selection quantity",unit:"units",target:20,method:"Count sold tea",due:failureDue,
+            employeeId:ids[0],direction:"at_least"}})).toMatchObject(failedRef);
+        await service.planAction(first,failedRef,"accept");
+        const failedSchedule=await schedule.mock.results.at(-1)!.value;
+        latest.mockResolvedValue({id:"undelivered-review",status:"failed",automation_id:failedSchedule.id,scheduled_at:failureDue,
+          session_id:null,source:{type:"automation",automation:failedSchedule}} as never);
+        vi.useFakeTimers({toFake:["Date"]});
+        vi.setSystemTime(failureDue*1000);
+        const readsBeforeFailure=bulkReads;
+        await complete([],work);
+        await complete([],work);
+        expect(bulkReads).toBe(readsBeforeFailure);
+        const failedBrief=await brief();
+        expect(failedBrief.entries.filter((entry:{id:string})=>entry.id===failedRef.id)).toMatchObject([{
+          comparison:"The scheduled review could not be delivered. No measurement was made.",adoption:"unknown",
+        }]);
+        expect(failedBrief.daily.filter((entry:{summary:string})=>entry.summary.includes("No measurement was made"))).toHaveLength(1);
       } finally {
         vi.useRealTimers();
         api.mockRestore();
