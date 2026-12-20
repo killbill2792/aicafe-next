@@ -108,7 +108,9 @@ On a real Vercel computer, not only fakes:
 - `cafe` cannot read Screen Relay's session file and `sudo -n true` fails as `cafe`.
 - Take control: the employee's Chrome closed; every `cafe` process was stopped; the computer tool answered 423 to the employee; `cafe` could not read the owner's X cookie or the profile and could not open display `:2`.
 - The owner's Chrome ran as `cafeowner` with no debugging port, under `DeveloperToolsAvailability: 2` and the extension block.
-- A real service worker (squoosh.app: Service Worker, CacheStorage, script cache) registered during owner control was gone after give-back; cookies and saved logins stayed, owned by `cafe`.
+- (Earlier design, Dec 20 morning) a service worker registered during owner control did not survive give-back.
+- **New owner profile per take-over** (`26d6833`, Dec 20): the employee planted a real service worker (squoosh.app) in its own profile with a separate Chrome outside the worker; after Take control the owner's Chrome ran on `/srv/aicafe/owner`, which held the employee's sign-in cookie and no trace of that worker (no file in the owner profile mentions it); `cafe` could not list the owner profile and the employee profile stayed `cafe`'s. The owner set a new cookie and moved to another page; an immediate give-back (2.2 s) deleted the owner profile, left the employee profile with both the employee's and the owner's cookies, and reopened the employee's Chrome at the owner's last page (`/anything/orders/777`, query dropped).
+- Closing Chrome: a persistent cookie set 1.5–3 s before closing survived 7 of 7 SIGTERM closes and was lost in 2 of 7 SIGKILLs (Chrome 159).
 - Give-back returned the profile to `cafe`, resumed its processes, left no `cafeowner` process and only display `:1`, and restored the employee policy; `cafeowner` could no longer read the profile.
 - A POST on a test form (httpbin.org) was held and reported to the employee and on the owner's card; Allow sent the same submission.
 
