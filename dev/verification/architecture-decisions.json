@@ -24733,7 +24733,7 @@
         {
           "name": "DeepInfra Chatterbox Turbo and Multilingual",
           "reference": "https://deepinfra.com/ResembleAI/chatterbox-turbo/api",
-          "result": "Current native schema accepts audio format and reusable voice IDs and can return word marks. The adapter bounds and reauthorizes complete WAV delivery. Public endpoint calls without authentication returned 401. Local A/B results distinguish CPU generation from provider latency. Vercel remains unmeasured."
+          "result": "Current native schema accepts audio format and reusable voice IDs and can return word marks. The adapter bounds and reauthorizes complete WAV delivery. Public endpoint calls without authentication returned 401. Local A/B results distinguish CPU generation from provider latency. A Vercel iad1 preview with the configured key returned HTTP 402 on both models. A narrow confirmation identified insufficient credits or balance. There was no audio or word timing, so hosted speech latency remains unmeasured."
         },
         {
           "name": "Pipecat Smart Turn v3.2 CPU",
@@ -24801,7 +24801,7 @@
         {
           "id": "architecture-proposal:docs/native-team-meeting-plan.md",
           "before": "dac3cd153c10e29a0819eca9eb8479e65147758ab4d79e77600b455fb30002d5",
-          "after": "3dd28693f814370f57421526563813f85bc53e28bb7a5ece020d25a5c9636695"
+          "after": "f27c965fb89b600f35346826c2d42356f64c99c00246b42972ab3bc413ce45fc"
         },
         {
           "id": "artifact:ARCHITECTURE.md",
@@ -24816,7 +24816,7 @@
         {
           "id": "artifact:dev/verification/feature-map.json",
           "before": "1da1733c912ab7968040298bf74fe648075b7ea52168e4b61f55c6df61fa7bb7",
-          "after": "66ce470557d55bc606ccc36b0f797e9e1ab3576902f31f61330aedd90e82b285"
+          "after": "48a9cc335c111c2e641d80429c533bb86a9507028ddf5a5c92ffa811df00a9a6"
         },
         {
           "id": "artifact:dev/verification/outcome.json",
@@ -24831,7 +24831,7 @@
         {
           "id": "artifact:docs/native-team-meeting-plan.md",
           "before": "dac3cd153c10e29a0819eca9eb8479e65147758ab4d79e77600b455fb30002d5",
-          "after": "3dd28693f814370f57421526563813f85bc53e28bb7a5ece020d25a5c9636695"
+          "after": "f27c965fb89b600f35346826c2d42356f64c99c00246b42972ab3bc413ce45fc"
         },
         {
           "id": "artifact:package-lock.json",
@@ -24944,11 +24944,6 @@
           "after": "e53cfbb0ec8fed7b92629baac56c85f209e6c9d04d3de14bf888ff8d78038364"
         },
         {
-          "id": "ownership:presentation.conversation",
-          "before": "1e38696cd5166ca44fbaf450e2533fee2bce0696d0c8ed4dfdf8eb9b617f5b49",
-          "after": "87eedb8cd03006b57a2675869a1801b2cf8794b60d12fb46204d4c9717211ae4"
-        },
-        {
           "id": "public-interface:src/ai/realtime-meeting.ts",
           "before": "bde44ad945734e0ec9a445f2088cf231fcd7a2329e65bc6ff43ce3f76b0242b5",
           "after": "eab08b140803fd504c184e925339877447e6400b6bee492fcb83383dc0e47bdb"
@@ -25036,7 +25031,7 @@
         {
           "id": "unclassified-artifact:public/meeting-turn/LICENSE",
           "before": null,
-          "after": "920b8eb51d72a7a6b4ccd32f7e5afa5b0d3f4bf21bac237765ce6f7cd0c12f7d"
+          "after": "e667dfafef0f69aaab9d0a41a25c051a3de8e65d5132a486f4fd4f2d07d1486f"
         },
         {
           "id": "wire-format:src/integration/meeting-voice.ts",
