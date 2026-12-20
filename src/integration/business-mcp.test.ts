@@ -591,4 +591,11 @@ it("returns only the matching native handoff result and rejects other owners", a
   expect(submitToolResult).toHaveBeenCalledWith("session", { turnId: "turn", callId: "call",
     output: JSON.stringify({ status: "control_returned" }) }, expect.any(String));
   expect(JSON.stringify(submitToolResult.mock.calls)).not.toContain("private");
+  const start={action:{type:"start",url:"https://fixture.test",text:"private"}};
+  await expect(workforce.desktopRequest(owner,"session",start)).rejects.toThrow();
+  Object.assign(session,{required_actions:[],status:"idle"});
+  await expect(workforce.desktopRequest({...owner,userId:"two"},"session",start)).rejects.toThrow();
+  await workforce.desktopRequest(owner,"session",start);
+  expect(control).toHaveBeenLastCalledWith({type:"reopen",url:"https://fixture.test"},"session");
+  expect(submitToolResult).toHaveBeenCalledTimes(1);
 });

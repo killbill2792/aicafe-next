@@ -3458,3 +3458,64 @@ test("Work collects measured stock against the displayed revision",async({page},
   await expect(page.getByText("Stock and recipe · Revision 1")).toBeVisible();
   expect(saved).toMatchObject({basis,kind:"inventory",values:{unit:"oz",low:2,high:3}});
 });
+
+test("A failed source offers one private handoff and an owner can share only a verified fact",async({page},testInfo)=>{
+  // Keep the mocked SSE response open like the native stream. Private
+  // browser control is gated on a connected conversation.
+  await page.addInitScript(()=>{
+    const original=window.fetch.bind(window);
+    window.fetch=async(input,options)=>{
+      const response=await original(input,options);
+      if(!response.headers.get("content-type")?.includes("text/event-stream") ||
+        !response.url.endsWith("/events"))return response;
+      const body=new Uint8Array(await response.arrayBuffer());
+      return new Response(new ReadableStream({start(controller){
+        controller.enqueue(body);
+        options?.signal?.addEventListener("abort",()=>controller.close(),{once:true});
+      }}),{headers:{"Content-Type":"text/event-stream"}});
+    };
+  });
+  await signIn(page);
+  await page.route("**/api/managed-conversations/*/events",async route=>{
+    const response=await route.fetch({url:route.request().url().replace(/\/events$/,"")});
+    const history=await response.json();
+    if(!history.items)return route.fulfill({response});
+    history.ownerBrowser=true;
+    history.kind="conversation";
+    history.status="idle";
+    const turn_id=history.latestTurn?.id??"missing";
+    for(const id of ["first","retry"])history.items.push({id,turn_id,type:"mcp_call",status:"completed",
+      name:"unavailable_resource",server_label:"fixture",failed:true});
+    await route.fulfill({contentType:"text/event-stream",body:"data: "+JSON.stringify({type:"aicafe.session.snapshot",history})+"\n\n"});
+  });
+  const actions=[];
+  await page.route("**/api/managed-conversations/*/desktop",async route=>{
+    const {action}=route.request().postDataJSON();
+    actions.push(action.type);
+    return route.fulfill({json:action.type==="start"?{lease:crypto.randomUUID()}:action.type==="stop"?{stopped:true}:
+      action.lease?{private:true,origin:"https://fixture.test",documentId:crypto.randomUUID()}:{expired:true,sites:["https://fixture.test"]}});
+  });
+  if(!desktop(testInfo))await page.getByRole("button",{name:/Open menu/}).click();
+  await page.locator(".conv-item",{hasText:"Ready for Saturday's rush?"}).click();
+  const help=page.locator(".source-help");
+  await expect(help).toContainText("A tool failed");
+  expect(actions).not.toContain("start");
+  await help.getByRole("button",{name:/Check a source/}).click();
+  await page.getByRole("button",{name:/Start privately at/}).click();
+  await expect(page.getByText(/Private control · Employee/)).toBeVisible();
+  await noHorizontalScroll(page);
+  await page.getByRole("button",{name:"End browser session"}).click();
+  await help.getByText("Share a verified fact with the team").click();
+  await help.getByLabel("Subject").fill("Fixture delivery record");
+  await help.getByLabel("Verified fact").fill("Received two crates");
+  await help.getByLabel("Source reference").fill("Receipt 24");
+  await help.getByLabel("Effective date").fill("2026-01-12");
+  await noHorizontalScroll(page);
+  const write=page.waitForResponse(r=>r.url().endsWith("/api/workforce/cafe-knowledge") && r.request().method()==="POST");
+  await help.getByRole("button",{name:"Share with team"}).click();
+  const saved=await write;
+  expect(saved.status()).toBe(201);
+  expect(JSON.stringify(saved.request().postDataJSON())).not.toContain("fixture.test");
+  await expect(help).toContainText("Shared with your team · Revision 1");
+  expect(actions.filter(a=>a==="start")).toHaveLength(1);
+});

@@ -310,3 +310,29 @@ the retry required idle. Check the dispatched receipt, requester, employee, sess
 before binding a running or action-required successor. The original routine action then receives one
 result. A separate regression retained 25 cards after a matching answer when only 24 should remain.
 Discovery bounds matching settlements even if the native date is missing. It never starts a reminder clock.
+
+### Missing or interrupted sources
+
+The owner can check a source directly from an authorized employee conversation.
+The same private browser works when a connector is missing, a tool fails or
+the café has no stored sales history. One control covers repeated failures in
+a turn. A successful retry clears the warning for that tool. A pending question
+continues to use the original request. No scheduled work acquires browser
+access. Checking status or viewing the conversation starts no sandbox.
+
+A private start uses the existing site and account grant. A waiting handoff
+still requires its own call ID. A manual start cannot answer a waiting tool.
+When a browser is unavailable, the owner can still choose a short fact, source
+reference and effective date for the shared café record. The form starts empty.
+It never copies a private page, screenshot or URL. The owner sees the revision
+after the existing writer acknowledges it. Private details should stay in chat
+or the original system. A public reply, purchase or submission remains with
+the owner in private control on sites without an authorized write connection.
+Returning control says nothing about whether the action succeeded.
+
+At an authenticated due review the application checks linked Gmail and post
+receipts using the current grant. Only a unique Sent header match confirms
+previously uncertain mail. A direct incoming In-Reply-To match contributes to
+the reply count. A reply may be automated and cannot prove a sale, booking or
+agreement. The observation references the delivery revision, so it cannot
+change ordered quantities or invalidate an invoice solely because mail arrived.

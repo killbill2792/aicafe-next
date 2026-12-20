@@ -4,12 +4,62 @@ import { useEffect, useRef, useState } from "react";
 import { LockKeyhole, Monitor } from "lucide-react";
 import type { ManagedConversation } from "./managed-conversation-adapter";
 import type { EmployeeSummary } from "../application/workspace-contract";
+import { openOwnerRequests, sourceInterrupted } from "../application/conversation-contract";
+import { useNav } from "./ui";
+import { useWorkspace } from "./workspace-data";
+import { workspaceEndpoints } from "../application/workspace-contract";
 import { ComputerUse } from "./assistant-ui/elements/computer-use";
 
 type Frame = { image: string; origin: string; documentId: string; private: boolean; locked?: boolean; expired?: boolean; sites?: string[] };
 
+// The owner chooses exactly what becomes team knowledge. Do not prefill
+// the address, clipboard, browser text, a screen capture or an agent claim.
+function ShareSource() {
+  const {request}=useWorkspace();
+  const [busy,setBusy]=useState(false);
+  const [saved,setSaved]=useState<number>();
+  const [error,setError]=useState(false);
+  const attempt=useRef<{id:string;body:string} | undefined>(undefined);
+  if(saved)return <p role="status">Shared with your team · Revision {saved}</p>;
+  return <details className="work-report">
+    <summary>Share a verified fact with the team</summary>
+    <form onSubmit={async event=>{
+      event.preventDefault();
+      if(busy)return;
+      const form=event.currentTarget;
+      const fields=new FormData(form);
+      const subject=String(fields.get("subject")).trim(),lesson=String(fields.get("lesson")).trim();
+      const source=String(fields.get("source")).trim(),effectiveFrom=String(fields.get("date"));
+      if(!subject || !lesson || !source || !effectiveFrom){setError(true);return;}
+      const value={subject,topic:subject,lesson,source,effectiveFrom};
+      const body=JSON.stringify(value);
+      if(attempt.current?.body!==body)attempt.current={id:crypto.randomUUID(),body};
+      const id=attempt.current.id;
+      setBusy(true);
+      setError(false);
+      try{
+        const result=await request<{id:string;revision:number}>(workspaceEndpoints.knowledge,{method:"POST",json:{id,...value}});
+        if(result.id!==id || !result.revision)throw Error();
+        form.reset();
+        setSaved(result.revision);
+      }catch{setError(true);}
+      finally{setBusy(false);}
+    }}>
+      <p>Everyone at this café can use this fact. Leave out names, private messages and sign-in details.</p>
+      <label>Subject<input name="subject" required disabled={busy}/></label>
+      <label>Verified fact<input name="lesson" required disabled={busy}/></label>
+      <label>Source reference<input name="source" required disabled={busy}/></label>
+      <label>Effective date<input name="date" type="date" required disabled={busy}/></label>
+      <button className="btn primary" disabled={busy}>Share with team</button>
+      {error && <p role="alert">Saving wasn’t confirmed. Check the fields and retry.</p>}
+    </form>
+  </details>;
+}
+
 export function LiveBrowser({ managed, employee }: { managed: ManagedConversation; employee?: EmployeeSummary }) {
   const { history } = managed;
+  const nav=useNav();
+  const [opened,setOpened]=useState(false);
   const pending = history.approvals?.find(a => a.id.startsWith("desktop:"));
   // A truncated transcript may omit the open call. Check once on connection
   // through the same owner endpoint, independently of chat rendering.
@@ -27,12 +77,25 @@ export function LiveBrowser({ managed, employee }: { managed: ManagedConversatio
     );
     return () => controller.abort();
   }, [check, managed.id]);
-  if (!pending && !history.browserTurnId && !(check && running)) return null;
+  if (!pending && !history.browserTurnId && !(check && running) && !opened) {
+    if(history.status!=="idle" || !managed.connected || employee?.state!=="active") return null;
+    const failed=sourceInterrupted(history) && !openOwnerRequests(history).length;
+    if(!history.ownerBrowser && !failed && history.kind!=="conversation")return null;
+    return <div className="source-help">
+      {failed && <span>A tool failed. Check any pending action before trying again. You can share a source or a verified figure here.</span>}
+      {history.kind==="conversation" && <ShareSource/>}
+      {history.ownerBrowser ? <button type="button" className="chip-btn" onClick={()=>setOpened(true)}>
+        <Monitor size={16}/>Check a source in the shared browser</button>
+        : history.kind==="work" && <button type="button" className="chip-btn"
+          onClick={()=>nav.go({name:"home",employee:employee.id})}>Check with {employee.name} in chat</button>}
+    </div>;
+  }
   if (!managed.connected || employee?.state !== "active") return <p role="status">Browser access paused.</p>;
-  return <BrowserControl managed={managed} employee={employee.name} callId={pending?.id.slice(8)} reason={pending?.message} openingTurn={history.browserTurnId} />;
+  return <BrowserControl opened={opened} close={()=>setOpened(false)} managed={managed} employee={employee.name} callId={pending?.id.slice(8)} reason={pending?.message} openingTurn={history.browserTurnId} />;
 }
 
-function BrowserControl({ managed, employee, callId, reason, openingTurn }: {
+function BrowserControl({ managed, employee, callId, reason, openingTurn, opened, close }: {
+  opened:boolean; close:()=>void;
   managed: ManagedConversation; employee: string; callId?: string; reason?: string; openingTurn?: string;
 }) {
   const [lease, setLease] = useState<string>();
@@ -47,8 +110,8 @@ function BrowserControl({ managed, employee, callId, reason, openingTurn }: {
   const active = !!lease || !!callId || watch;
 
   useEffect(() => {
-    setWatch(watchingTurn);
-  }, [watchingTurn, openingTurn]);
+    setWatch(watchingTurn || opened);
+  }, [watchingTurn, openingTurn, opened]);
   useEffect(() => {
     if (!active || busy) return;
     const controller = new AbortController();
@@ -81,7 +144,7 @@ function BrowserControl({ managed, employee, callId, reason, openingTurn }: {
     setError("");
     try {
       const result = await current.current.desktop({ type, lease, origin: frame?.origin, documentId: frame?.documentId, ...data }, callId);
-      if (type === "take" || type === "reopen") {
+      if (type === "take" || type === "reopen" || type==="start") {
         setFrame(undefined);
         setLease(result.lease);
       }
@@ -89,6 +152,7 @@ function BrowserControl({ managed, employee, callId, reason, openingTurn }: {
         setFrame(undefined);
         setLease(undefined);
         setWatch(!!result.released && watchingTurn);
+        if(result.stopped || result.declined)close();
       }
     } catch {
       setFrame(undefined);
@@ -104,6 +168,7 @@ function BrowserControl({ managed, employee, callId, reason, openingTurn }: {
         frame?.locked ? "Private control on another screen" : reason ? employee + " needs your help" : "Shared browser"}
     </div>
     {reason && <p>{reason}</p>}
+    {!lease && !callId && managed.history.status==="idle" && <ShareSource/>}
     {active && frame?.image && <ComputerUse url={frame.origin === "null" ? "Blank page" : frame.origin} steps={[]} activeIndex={-1}>
       <button type="button" className="browser-screen" disabled={!control || busy} aria-label="Interact with browser page"
         onClick={event => {
@@ -138,9 +203,25 @@ function BrowserControl({ managed, employee, callId, reason, openingTurn }: {
     </>}
     <div className="btnrow">
       {error && <button className="btn" onClick={() => { setError(""); setVersion(v => v + 1); }}>Reconnect</button>}
-      {!lease && !callId && <button className="btn" onClick={() => { setFrame(undefined); setWatch(!watch); setError(""); }}>{watch ? "Hide screen" : "View screen"}</button>}
+      {opened && !lease && !callId && <button type="button" className="btn" disabled={busy} onClick={close}>Close</button>}
+      {!lease && !callId && !frame?.expired && <button className="btn" onClick={() => { setFrame(undefined); setWatch(!watch); setError(""); }}>{watch ? "Hide screen" : "View screen"}</button>}
       {active && frame?.expired && <>
-        <p role="status">The previous browser closed. Its sign-in and unsaved changes are gone.</p>
+        <p role="status">{opened ? "Start in private control. Only return control when the site is ready to share." :
+          "The previous browser closed. Its sign-in and unsaved changes are gone."}</p>
+        {!callId && managed.history.ownerBrowser && managed.history.status==="idle" && <>
+          {frame.sites?.map(url=><button type="button" className="btn" key={url} disabled={busy}
+            onClick={()=>void act("start",{url})}>Start privately at {url}</button>)}
+          {frame.sites?.length===0 && <form className="browser-entry" onSubmit={event=>{
+            event.preventDefault();
+            const field=event.currentTarget.elements.namedItem("site") as HTMLInputElement;
+            const url=field.value;
+            field.value="";
+            void act("start",{url});
+          }}>
+            <input type="url" name="site" aria-label="Website address" autoComplete="off" required placeholder="https://" disabled={busy}/>
+            <button className="btn primary" disabled={busy}>Start privately</button>
+          </form>}
+        </>}
         {callId && frame.sites?.map(url => <button key={url} className="btn" disabled={busy}
           onClick={() => void act("reopen", { url })}>Start privately at {url}</button>)}
       </>}

@@ -1,6 +1,6 @@
 import { describe,expect,it } from "vitest";
 import type { CafeKnowledge, KnowledgeEvidence } from "../business/workforce-store";
-import { reviewWindows,project } from "./observed-results";
+import { reviewWindows,project,projectedValue } from "./observed-results";
 import { briefObservations,reviewFinding } from "./decision-review";
 
 const decision = {id:"plan",revision:2};
@@ -102,7 +102,14 @@ describe("scheduled evidence collection",()=>{
     const paired={field:"quantity",dimensions:["b"],eligible:["a"]};
     expect(project(set,paired)).toMatchObject({total:5,unit:"units",denominator:2});
     expect(project(set,{...paired,field:"price"},"USD")).toBeUndefined();
-    const amount={field:"amount",dimensions:[],eligible:["a"]};
+    const key=(name:string)=>JSON.stringify({item:{name},modifiers:[]});
+    for(const check of set.checks)for(const selection of check.selections)selection.dimension=key(selection.dimension);
+    const spec={...paired,dimensions:[key("b")],eligible:[key("a")]};
+    const read=()=>projectedValue(set,spec,undefined,"USD")?.evidence;
+    expect(read()?.lineSales).toBeUndefined();
+    set.checks[1].selections[1].price=2;
+    expect(read()).toMatchObject({lineSales:{amount:3,currency:"USD"},eligibleChecks:2,measurement:{amount:5}});
+    const amount={field:"amount",dimensions:[],eligible:[key("a")]};
     expect(project(set,amount)).toBeUndefined();
     expect(project(set,amount,"USD")).toMatchObject({total:0.3,unit:"USD",denominator:2,inputs:[{quantity:0.1},{quantity:0.2}]});
   });

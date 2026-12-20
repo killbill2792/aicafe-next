@@ -571,6 +571,7 @@ export async function conversationHistory(
   const visibleTurns = page?.hasEarlier ? new Set([...items.map(item => item.turn_id), latestTurn?.id]) : undefined;
   const visibleFiles = visibleTurns ? files.filter(file => visibleTurns.has(file.turnId)) : files;
   return { status, activeTurnId, latestTurn, ...browser, ...(kind ? { kind } : {}), ...(Object.keys(subagentTurns).length ? { subagentTurns } : {}), ...(mcpApps&&Object.keys(mcpApps).length?{mcpApps}:{}),
+    ...(desktopEnabled(session.metadata) ? {ownerBrowser:true} : {}),
     ...(!browser && page?.hasEarlier && desktopEnabled(session.metadata) ? { checkBrowser: true } : {}),
     ...(session.environment.type === "openai_hosted" ? { environment: { type: "openai_hosted" as const, desktop: session.environment.desktop?.enabled === true } } : {}), ...(executionError ? { executionError } : {}),
     ...(page ? { page: { ...page, ...(unpaired?.size ? { unpairedResultTurns: [...new Set([...unpaired.values()].map(result => result.turn))] } : {}) } } : {}),

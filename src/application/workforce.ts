@@ -15,10 +15,10 @@ import { emailApprovalId, emailFunctions, emailRequestToolName, parseEmailReques
 import { parseRoutineAction, parseRoutineRequest, routineApprovalId, routineFunctions, routineRequestToolName, routineToolName } from "./routines";
 import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
 import { ManagedAgents, type AgentInput, type HostedInputFile, type AgentSession, type ComputerApprovalResponse, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
-import { evidenceNeighbors, Membership, WorkforceStore, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery, type KnowledgeEvidence, type SourceWindow, type CafeKnowledgeInput, type KnowledgeVersion, type GrantedEmployee } from "../business/workforce-store";
+import { evidenceNeighbors, knowledgeReferences, Membership, WorkforceStore, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery, type KnowledgeEvidence, type SourceWindow, type CafeKnowledgeInput, type KnowledgeVersion, type GrantedEmployee } from "../business/workforce-store";
 import { connectLiveToast, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools, type ToastLiveInput, type Contribution } from "../integration/business-mcp";
 import { desktopSites, desktopHandoffTool, ownerDesktopAction, vercelDesktop, type DesktopTools } from "../integration/vercel-desktop";
-import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleTools, googleSessionTool, canSendEmail, reconcileGoogleEmail, sendGoogleEmail, revokeGoogleGrant, GoogleSendFailure, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
+import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleTools, googleSessionTool, canSendEmail, inspectGoogleEmail, reconcileGoogleEmail, sendGoogleEmail, revokeGoogleGrant, GoogleSendFailure, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
 import { ComposioInstagram, InstagramProviderError, instagramLabel, instagramRuntimeEndpoint } from "../integration/composio-instagram";
 import type { ReviewGoal, PlanAction, ConversationSummary, GoogleConnectionSummary, InstagramConnectionSummary } from "./workspace-contract";
 import { publication, publicationFunctions, assertWindow, type Publication } from "./publication";
@@ -3002,8 +3002,58 @@ export class Workforce {
     return this.resolveRoutineAction(owner, employee_id, sessionId);
   }
 
+  // Read only references that this employee can already see. The calling
+  // employee never receives another session, native ID or instructions.
+  private async teamReviews(owner:Owner,employee:Employee,c:WorkforceConnection) {
+    const data=await this.store.cafeKnowledge(owner.businessId,{brief:true,asOf:new Date().toISOString()},c,employee);
+    const rows=Array.isArray(data)?data:data.knowledge;
+    const finished=new Set(rows.flatMap(r=>{
+      const ref=r.evidence?.outcome?.decision;
+      return ref ? [ref.id+"/"+ref.revision] : [];
+    }));
+    return rows.flatMap(row=>{
+      const review=row.evidence?.review;
+      if(!review || !row.evidence?.choice?.accepted || row.author_id!==owner.userId || row.role ||
+        row.retired || row.basis_changed || finished.has(row.id+"/"+row.revision))return [];
+      return [{decision:{id:row.id,revision:row.revision},due:review.due,employeeId:review.employeeId,
+        lesson:row.lesson,method:review.method}];
+    });
+  }
+
+  private async peerReview(owner:Owner,employee:Employee,c:WorkforceConnection,ids:string[],due:number) {
+    // Older decisions predate structured reviews. Only a common, visible
+    // decision ID plus the same instant can establish an overlap.
+    const visible=await this.currentEvidence(employee,c,ids);
+    const shared=ids.filter(id=>{
+      const row=visible.get(id);
+      return row?.kind==="decision" && !row.role && !row.retired && !row.basis_changed &&
+        row.status!=="contradicted" && !row.evidence?.suggestion;
+    });
+    if(!shared.length)return;
+    for(const peer of await this.store.employees(owner,c)){
+      if(peer.id===employee.id || !ready(peer) || !peer.autonomous || !peer.work_session_id ||
+         peer.authorized_by!==owner.userId)continue;
+      for await(const routine of this.agents.routines(peer.work_session_id)){
+        const metadata=routine.metadata;
+        if(routine.type!=="once" || routine.status!=="active" || routine.run_at!==due ||
+           metadata?.aicafe_managed_routine!=="true" || !z.uuid().safeParse(metadata.aicafe_request_id).success ||
+           routine.target.type!=="existing_session" || routine.target.session_id!==peer.work_session_id)continue;
+        const refs=knowledgeReferences(routine.name+" "+routine.target.instructions);
+        const overlap=shared.find(id=>refs.includes(id));
+        if(!overlap)continue;
+        const receipt=await this.store.workRequest(c,{businessId:owner.businessId,kind:"routine",
+          requesterId:owner.userId,id:metadata.aicafe_request_id});
+        if(receipt?.native_id===routine.id && receipt.recipient_id===peer.id &&
+          receipt.input_digest===metadata.aicafe_request_digest)return overlap;
+      }
+    }
+  }
+
   private async resolveRoutineAction(owner: Owner, employeeId: string, sessionId: string) {
-    const result = await this.store.lock(this.externalConfigured ? [employeeId, this.externalUse(owner)] : employeeId, async connection => {
+    // Serialize concurrent employee creates for this owner. A busy lock
+    // returns false to the native webhook for redelivery.
+    const keys=[employeeId,starterId(owner,"team-reviews")];
+    const result = await this.store.lock(this.externalConfigured ? [...keys, this.externalUse(owner)] : keys, async connection => {
       const employee = await this.withOwnerAuthority(connection, owner, () => this.dispatchEmployee(connection, owner, employeeId));
       const session = await this.agents.session(sessionId);
       if (session.agent.id !== employee.agent_id || session.metadata.business_id !== owner.businessId
@@ -3038,13 +3088,18 @@ export class Workforce {
           continue;
         }
         if (action.operation === "create") {
-          const { purpose, instructions, decision, ...schedule } = action.schedule;
+          const { purpose, instructions, decision: explicit, ...schedule } = action.schedule;
           if (purpose === "reply_check") {
             // Native owner tool results and inbound messages already resume the
             // employee. An automation would start a turn even without a reply.
             await send({ status:"not_scheduled", reason:"In-app answers arrive as events. No reply check was scheduled." });
             continue;
           }
+          const ids=knowledgeReferences(schedule.name+" "+instructions);
+          const reviews=explicit ? [] : await this.withOwnerAuthority(connection,owner,()=>this.teamReviews(owner,employee,connection));
+          const matching=reviews.filter(r=>r.due===schedule.run_at && (ids.includes(r.decision.id) ||
+            (!ids.length && r.lesson===schedule.name && r.method===instructions)));
+          const decision=explicit ?? (matching.length===1 && ids.length<=1 ? matching[0].decision : undefined);
           if (decision) {
             const row = await this.withOwnerAuthority(connection,owner,async () =>
               (await this.currentEvidence(employee,connection,[decision.id])).get(decision.id));
@@ -3071,6 +3126,13 @@ export class Workforce {
           // ambiguous create of this very call must follow receipt recovery.
           const request: WorkRequest = {businessId:owner.businessId,kind:"routine",requesterId:owner.userId,id:requestId};
           const receipt = await this.store.workRequest(connection, request);
+          if(!receipt && ids.length===1){
+            const covered=await this.withOwnerAuthority(connection,owner,()=>this.peerReview(owner,employee,connection,ids,schedule.run_at));
+            if(covered){
+              await send({status:"already_scheduled",decisionId:covered,run_at:schedule.run_at});
+              continue;
+            }
+          }
           if (!purpose && !receipt && await this.withOwnerAuthority(connection, owner,
             () => this.sharedWait(connection, owner, [employeeId]))) {
             await send({ status: "not_scheduled", reason: "A reply is pending. For an independent deadline specify purpose scheduled_work." });
@@ -3169,7 +3231,8 @@ export class Workforce {
           for await (const routine of this.agents.routines(standing)) {
             if (routine.target.type === "existing_session" && routine.target.session_id === standing) routines.push(routine);
           }
-          await send({ routines });
+          const reviews=await this.withOwnerAuthority(connection,owner,()=>this.teamReviews(owner,employee,connection));
+          await send({routines,teamReviews:reviews.map(({decision,due,employeeId})=>({decision,due,employeeId}))});
           continue;
         }
         let routine: Automation;
@@ -3301,7 +3364,8 @@ export class Workforce {
               !row.evidence?.choice?.accepted) return;
           const id = uuidv5("delivery",request.id);
           const original=await this.store.knowledgeVersion(owner.businessId,{id,revision:1},connection);
-          if (original && (original.evidence?.delivery?.state!=="unknown" || state!=="sent")) return;
+          if (original && (original.evidence?.delivery?.state!=="unknown" || state!=="sent" ||
+              (await this.store.knowledgeVersion(owner.businessId,{id,revision:2},connection))?.evidence?.delivery?.state==="sent")) return;
           const value:CafeKnowledgeInput={
             subject:row.subject,topic:"Email delivery",source:"Gmail",
             lesson:state === "unknown" ? "Email delivery unconfirmed" : "Email "+state,
@@ -3660,6 +3724,89 @@ export class Workforce {
       this.reviewObjective(decision));
   }
 
+  // This path can only read Gmail. Rebuild the outbound correlation from
+  // the current grant and the existing request, never from an agent claim.
+  private async checkMailReceipt(owner:Owner,employeeId:string,ref:KnowledgeVersion) {
+    const config=this.googleConfig;
+    if(!config)return;
+    await this.store.lock([employeeId,this.externalUse(owner)],c=>this.withOwnerAuthority(c,owner,async()=>{
+      await this.dispatchEmployee(c,owner,employeeId);
+      await this.store.lockOutcome(owner.businessId,ref,c);
+      const rows=await this.store.cafeKnowledge(owner.businessId,{ids:[ref.id],asOf:new Date().toISOString()},c);
+      const row=(Array.isArray(rows)?rows:rows.knowledge).find(r=>r.id===ref.id && r.revision===ref.revision);
+      const delivery=row?.evidence?.delivery;
+      if(!row || row.role || row.retired || row.author!=="owner" || row.author_id!==owner.userId ||
+        !delivery || delivery.channel || delivery.state==="discarded" || row.id!==uuidv5("delivery",delivery.request))return;
+      const request:WorkRequest={businessId:owner.businessId,kind:"email",requesterId:owner.userId,id:delivery.request};
+      const receipt=await this.store.workRequest(c,request);
+      if(!receipt || receipt.recipient_id!==employeeId)return;
+      const version=await this.ownerVersion(c,owner);
+      const reference=await this.googleVaultReference(owner,c);
+      if(!reference?.native_id)return;
+      const vault=await this.currentGoogleVault(owner,version,reference.native_id);
+      if(!vault)return;
+      const grant=await this.googleGrantForVault(owner,vault,c);
+      if(!grant)return;
+      const binding=this.sendBinding(vault.id,version,grant);
+      const correlation=createHmac("sha256",this.grantSecret).update(JSON.stringify([request,receipt.input_digest,binding])).digest("hex");
+      const found=await inspectGoogleEmail(config,(await tokenCrypto()).decryptToken(grant.refresh_token_enc),
+        correlation,receipt.native_id??undefined);
+      if(!found || (receipt.native_id && receipt.native_id!==found.id))return;
+      if(!receipt.native_id)await this.store.recordRequest(c,request,found.id);
+      const now=new Date().toISOString();
+      const actor={kind:"owner" as const,id:owner.userId};
+      let revision=row.revision;
+      if(delivery.state!=="sent"){
+        const value:CafeKnowledgeInput={subject:row.subject,topic:row.topic,source:"Gmail",effectiveFrom:now,
+          lesson:"Email sent",evidence:{...row.evidence!,delivery:{...delivery,state:"sent"}}};
+        const saved=await this.store.reviseCafeKnowledge(owner.businessId,actor,row.id,row.revision,value,c);
+        if(!saved)throw conflict();
+        revision=saved.revision;
+      }
+      // A reply does not change the terms of an order or invalidate a
+      // delivery report already pinned to the original receipt.
+      if(found.replies!==undefined){
+        const id=uuidv5("replies",row.id);
+        const known=await this.store.cafeKnowledge(owner.businessId,{ids:[id],asOf:now},c);
+        const prior=(Array.isArray(known)?known:known.knowledge).find(r=>r.id===id);
+        if(prior && (prior.author_id!==owner.userId || !prior.evidence?.mail || prior.retired ||
+            prior.evidence.mail.replies===found.replies))return;
+        const observation:CafeKnowledgeInput={subject:row.subject,topic:"Email replies",source:"Gmail",effectiveFrom:now,
+          lesson:found.replies+" direct incoming replies. Business impact unverified.",
+          evidence:{basis:[{id:row.id,revision}],mail:{asOf:now,replies:found.replies}}};
+        const saved=prior ? await this.store.reviseCafeKnowledge(owner.businessId,actor,id,prior.revision,observation,c)
+          : await this.store.rememberCafeKnowledge(owner.businessId,actor,id,observation,c);
+        if(!saved)throw conflict();
+      }else if(delivery.state==="sent")return;
+      await this.store.signalActivity(c,owner);
+    }));
+  }
+
+  // Compare only observations newly captured during this employee's
+  // confirmed standing run. Ordinary chats and lookups do no extra reads.
+  private async compareStanding(owner:Owner,employeeId:string,sessionId:string,fresh:CafeKnowledge[]) {
+    if(!this.liveToast || !fresh.length)return;
+    const id=starterId(owner,"standing-routine:"+sessionId);
+    const receipt=await this.withEmployeeRead(owner,employeeId,async(employee,c)=>{
+      if(!ready(employee) || !employee.autonomous || employee.work_session_id!==sessionId ||
+         employee.authorized_by!==owner.userId)return;
+      return this.store.workRequest(c,{businessId:owner.businessId,kind:"routine",requesterId:owner.userId,id});
+    });
+    if(!receipt?.native_id || !receipt.dispatched || receipt.recipient_id!==employeeId)return;
+    const delivery=await this.agents.latestRoutineDelivery(receipt.native_id);
+    if(delivery?.status!=="completed" || delivery.source.type!=="automation" ||
+      delivery.automation_id!==receipt.native_id || delivery.session_id!==sessionId || !delivery.scheduled_at)return;
+    const routine=delivery.source.automation;
+    if(routine.id!==receipt.native_id || routine.type!=="periodic" || routine.metadata?.aicafe_request_id!==id ||
+       routine.metadata.aicafe_request_digest!==receipt.input_digest || routine.target.type!=="existing_session" ||
+       routine.target.session_id!==sessionId)return;
+    for(const row of fresh){
+      const windows=row.evidence?.windows;
+      if(!windows?.length || !windows.every(w=>Date.parse(w.observedAt)>=delivery.scheduled_at!*1000))continue;
+      await this.comparePeriod(owner,{id:row.id,revision:row.revision}).catch(()=>console.warn("aicafe.comparison.unavailable"));
+    }
+  }
+
   // Native delivery alone does not establish work completion. Check the
   // occurrence snapshot outside the transaction, then recheck authority,
   // original decision, receipt and outcome under the same review lock.
@@ -3682,11 +3829,16 @@ export class Workforce {
         const request = this.reviewRequest(owner,row);
         const receipt = await this.store.workRequest(c,request);
         if (receipt?.native_id && receipt.recipient_id === employee.id)
-          due.push({row,request,nativeId:receipt.native_id,digest:receipt.input_digest});
+          due.push({row,request,nativeId:receipt.native_id,digest:receipt.input_digest,
+            effects:records.filter(r=>{
+              const effect=r.evidence?.delivery;
+              return effect && effect.decision.id===row.id && effect.decision.revision===row.revision &&
+                effect.state!=="discarded" && r.author==="owner" && r.author_id===owner.userId && !r.role;
+            })});
       }
       return due;
     });
-    for (const {row,request,nativeId,digest} of pending) {
+    for (const {row,request,nativeId,digest,effects} of pending) {
       const delivery = await this.agents.latestRoutineDelivery(nativeId);
       const due = row.evidence!.review!.due;
       if (delivery?.status !== "completed" || delivery.source.type !== "automation" ||
@@ -3696,6 +3848,14 @@ export class Workforce {
           routine.metadata?.aicafe_request_id !== request.id || routine.metadata.aicafe_request_digest !== digest ||
           routine.target.type !== "existing_session" || routine.target.session_id !== sessionId ||
           routine.target.instructions !== this.reviewObjective(row)) continue;
+      for(const effect of effects){
+        const ref={id:effect.id,revision:effect.revision};
+        const sent=effect.evidence!.delivery!;
+        try{
+          if(!sent.channel)await this.checkMailReceipt(owner,employeeId,ref);
+          else if(sent.post && sent.state==="sent")await this.publicationMetrics(owner,ref);
+        }catch{console.warn("aicafe.delivery.unverified");}
+      }
       let unavailable=false;
       const observation=await this.checkDecision(owner,employeeId,row,"review").catch(()=>{
         unavailable=true;
@@ -4177,6 +4337,11 @@ export class Workforce {
       if (session.metadata.requester !== owner.userId || session.metadata.kind !== "conversation" ||
           session.metadata.aicafe_archived === "true" || employee.authorized_by !== owner.userId) throw missing();
       const pending = session.required_actions?.find(a => a.type === "function_call" && a.name === desktopHandoffTool.name);
+      // The owner can start private control even when there was no working
+      // connector or agent handoff. Never resume a tool call on this path.
+      const starting=action.type==="start";
+      if(starting && (session.status!=="idle" || callId || session.required_actions?.length ||
+          session.metadata.aicafe_hosted_parent))throw conflict();
       if (action.type === "reopen" && !callId) throw missing();
       if ((callId || pending && ["release", "stop", "decline"].includes(action.type)) &&
           (pending?.type !== "function_call" || pending.call_id !== callId))
@@ -4185,7 +4350,7 @@ export class Workforce {
       if (action.type === "decline" && callId) {
         result = { declined: true };
       } else {
-        const parsed = ownerDesktopAction.safeParse(action);
+        const parsed = ownerDesktopAction.safeParse(starting ? {type:"reopen",url:action.url} : action);
         if (!parsed.success) throw new AccessError(400, "Invalid browser control.");
         const desktop = (await this.nativeAppTools(session, employee))?.desktop;
         if (!desktop) throw missing();
@@ -4387,6 +4552,7 @@ export class Workforce {
       // Archive/delete use the same employee lock. Re-read the native session after history collection, before
       // recording, so a delayed webhook cannot reopen a closed or deleted thread.
       let idleWork = false;
+      const fresh:CafeKnowledge[]=[];
       const result = await this.store.lock(employee_id, async connection => {
         const current = await this.sessionIfPresent(session.id);
         if (!current || current.metadata.aicafe_archived === "true") return true;
@@ -4451,7 +4617,10 @@ export class Workforce {
                   throw error;
                 }
                 const saved = await this.store.rememberCafeKnowledge(owner.businessId,actor,id,value,connection);
-                if (saved) committed.set(id,saved);
+                if (saved) {
+                  committed.set(id,saved);
+                  if(idleWork && saved.contributor_id===employee.id && priorPeriod(saved))fresh.push(saved);
+                }
                 else console.warn("aicafe.observation.conflict");
               }
             }
@@ -4477,7 +4646,10 @@ export class Workforce {
           return true;
         });
       });
-      if (result && idleWork) await this.settleReviews(owner,employee_id,session.id);
+      if (result && idleWork) {
+        await this.settleReviews(owner,employee_id,session.id);
+        await this.compareStanding(owner,employee_id,session.id,fresh);
+      }
       return result ?? false;
     } catch (error) {
       // An employee no longer authorized has nothing to record; its questions are closed elsewhere.

@@ -4,6 +4,7 @@
  * new internal tool never leaks its name to the screen.
  */
 const labels: Record<string, string> = {
+  presentation_error: "Couldn’t update the card",
   employee_profile: "Reading their own role",
   query_business: "Looking at the business records",
   employee_lessons: "Recalling what they've learned",

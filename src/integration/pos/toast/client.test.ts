@@ -194,6 +194,17 @@ describe("Toast token cache and read-only client",()=>{
     expect(counts()).toEqual({logins:1,responses:2});
   });
 
+  it("distinguishes a rejected query from a Toast outage",async()=>{
+    const {db}=fakeDB();
+    vi.stubGlobal("fetch",vi.fn(async(url:string)=>
+      url.includes("/authentication/")
+        ?new Response(JSON.stringify({token:{accessToken:"access",expiresIn:3600}}),{status:200})
+        :new Response(null,{status:400})));
+    const client=createToastClient(db,"00000000-0000-4000-8000-000000000001");
+    await expect(client.request("/labor/v1/shifts",
+      "00000000-0000-4000-8000-000000000002",z.array(z.unknown()),{allowUnverified:true}))
+      .rejects.toMatchObject({category:"invalid_request",status:400});
+  });
   it("does not turn an empty 204 stock response into a zero-inventory fact",async()=>{
     const {db}=fakeDB();
     vi.stubGlobal("fetch",vi.fn(async(url:string)=>

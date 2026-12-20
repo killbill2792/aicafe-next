@@ -1,3 +1,4 @@
+import {v5 as uuidv5} from "uuid";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import OpenAI from "openai";
 import { ManagedAgents } from "../ai/managed-agents";
@@ -1175,11 +1176,23 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         {...session(id),metadata:{...session(id).metadata,kind:"work"}}) as never);
       const proposal="Move the display nearer the register.";
       const alternative="Try a different position.";
+      const dailyId=uuidv5("aicafe:starter:"+first.userId.toLowerCase()+":standing-routine:"+work,
+        Buffer.from(businessId.replaceAll("-",""),"hex"));
+      const daily={id:dailyId,kind:"routine" as const,businessId,requesterId:first.userId};
+      await store.lock(ids[0],async c=>{
+        await store.reserveRequest(c,daily,ids[0],"daily-digest");
+        await store.dispatchRequest(c,daily);
+        await store.recordRequest(c,daily,"daily-native");
+      });
+      latest.mockResolvedValue({id:"daily-first",status:"completed",scheduled_at:Math.floor(Date.now()/1000)-1,
+        automation_id:"daily-native",session_id:work,source:{type:"automation",automation:{
+          id:"daily-native",type:"periodic",metadata:{aicafe_request_id:dailyId,aicafe_request_digest:"daily-digest"},
+          target:{type:"existing_session",session_id:work}}}} as never);
       try {
         match.mockResolvedValueOnce({observedCalculations:[{windowSet:0,reportedComponents:components}],
           reportedAggregates:[],answerExcerptAssessments:[1,2,3].map(
             excerptIndex=>({excerptIndex,isBusinessRecommendation:true,observedBaselineAmount:7}))});
-        await complete([await page(1),await page(2),{...final,content:[{type:"output_text",text:"7 teas. "+proposal+" "+alternative}]}]);
+        await complete([await page(1),await page(2),{...final,content:[{type:"output_text",text:"7 teas. "+proposal+" "+alternative}]}],work);
         const view=await brief();
         expect(view.plans).toHaveLength(2);
         const plan=view.plans.find((v:{proposal:string})=>v.proposal===proposal);
@@ -1188,8 +1201,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect(plan.suggested).toEqual({baseline:7,unit:"units"});
         expect(await call(1,"cafe_knowledge",{version:ref})).toEqual([]);
         expect(await call(1,"cafe_knowledge",{search:"display"})).toEqual([]);
-        expect(await call(1,"cafe_knowledge",{search:"Orange"})).toMatchObject([{
-          evidence:{measurement:{amount:7,coverage:"complete"}}}]);
+        expect(await call(1,"cafe_knowledge",{search:"Orange"})).toEqual(expect.arrayContaining([
+          expect.objectContaining({id:plan.basis[0].id})]));
         // A prior estimate can mention the requested cutoff and have an
         // explicit date in its subject without actually covering the day.
         await service.withOwnerRead(first,c=>store.rememberCafeKnowledge(businessId,{kind:"owner",id:first.userId},
@@ -1198,7 +1211,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         const opening=await service.withOwnerRead(first,c=>store.cafeKnowledge(businessId,
           {search:"How many teas did we sell through November 8, 2026?"},c,{role:"Finance"},true));
         expect((Array.isArray(opening)?opening:opening.knowledge)[0]?.id).toBe(plan.basis[0].id);
-        expect(bulkReads).toBe(4);
+        expect(bulkReads).toBe(6);
+        expect(view.observations.find((r:{id:string})=>r.id===plan.basis[0].id).comparison).toContain("-2 units");
         const record=(values:Record<string,number|string>,revision=0)=>workforceRequest(new Request(
           "https://fixture.test/api/workforce/cafe-knowledge/report",{method:"POST",body:JSON.stringify({
             basis:plan.basis[0],revision,kind:"inventory",source:"Physical count",date:"2026-11-08",values})}),["cafe-knowledge","report"]);
@@ -1212,14 +1226,43 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect(await (await record({...counted,low:2},2)).json()).toMatchObject({revision:3,summary:expect.stringContaining("14–28 oz")});
         expect((await brief()).reports).toMatchObject([{revision:3}]);
         expect(await call(1,"cafe_knowledge",{version:{id:partial.id,revision:1}})).toMatchObject([{lesson:partial.summary}]);
-        expect(bulkReads).toBe(4);
+        expect(bulkReads).toBe(6);
+        expect(view.observations.find((r:{id:string})=>r.id===plan.basis[0].id).comparison).toContain("-2 units");
         const due=Math.floor(Date.now()/1000)+14*86400;
         const goal={target:8,direction:"at_least" as const,due};
         await service.planAction(first,ref,"accept",undefined,goal);
         await service.planAction(first,ref,"accept",undefined,goal);
         expect(schedule).toHaveBeenCalledTimes(1);
-        expect(bulkReads).toBe(6);
+        expect(bulkReads).toBe(8);
         expect(await call(1,"cafe_knowledge",{search:ref.id})).toMatchObject([{revision:2,lesson:proposal}]);
+        // A second employee with no structured decision argument sees
+        // only the approved reference and reuses the assigned review.
+        const peerWork="peer-ongoing";
+        await admin.query("update aicafe_workforce.employees set autonomous=true,work_session_id=$2 where id=$1",[ids[1],peerWork]);
+        const originalSession=vi.mocked(agents.session).getMockImplementation()!;
+        const submit=vi.spyOn(agents,"submitToolResult").mockResolvedValue(undefined as never);
+        const routines=vi.spyOn(agents,"routines").mockImplementation(async function*(){} as never);
+        const peerCall=async(action:unknown)=>{
+          vi.mocked(agents.session).mockImplementation(native=>native!==peerWork ? originalSession(native) :
+            Promise.resolve({id:peerWork,status:"requires_action",agent:{id:"knowledge-fixture-"+ids[1]},
+              metadata:{kind:"work",business_id:businessId,employee_id:ids[1],requester:first.userId},
+              required_actions:[{type:"function_call",name:"manage_routine",turn_id:"peer-turn",call_id:randomUUID(),
+                arguments:JSON.stringify({action})}]}) as never);
+          await service.reconcileRoutineAction(peerWork);
+          return JSON.parse(String(submit.mock.calls.at(-1)![1].output));
+        };
+        try {
+          const team=await peerCall({operation:"list"});
+          expect(team.teamReviews).toEqual([{decision:{id:plan.id,revision:2},due,employeeId:ids[0]}]);
+          const reply=await peerCall({operation:"create",schedule:{type:"once",name:"Separate wording",run_at:due,
+            instructions:"Measure decision "+plan.id,purpose:"scheduled_work"}});
+          expect(reply).toEqual({status:"review_reserved",decision:{id:plan.id,revision:2}});
+          expect(schedule).toHaveBeenCalledTimes(1);
+        } finally {
+          vi.mocked(agents.session).mockImplementation(originalSession);
+          submit.mockRestore();routines.mockRestore();
+          await admin.query("update aicafe_workforce.employees set autonomous=false,work_session_id=null where id=$1",[ids[1]]);
+        }
         await service.planAction(first,{...ref,revision:2},"observed","Display moved.");
         const scheduled=await schedule.mock.results[0].value;
         latest.mockResolvedValue({id:"capture-event",automation_id:scheduled.id,scheduled_at:due,session_id:work,
@@ -1231,7 +1274,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect((await brief()).entries).toMatchObject([{id:plan.id,actual:expect.stringContaining("9")}]);
         expect(await call(1,"cafe_knowledge",{relatedTo:ref.id,asOf:new Date().toISOString()})).toEqual(expect.arrayContaining([
           expect.objectContaining({evidence:expect.objectContaining({outcome:expect.objectContaining({result:"met"})})})]));
-        expect(bulkReads).toBe(10);
+        expect(bulkReads).toBe(12);
         vi.useRealTimers();
         const prior=await service.comparePeriod(first,plan.basis[0]);
         expect(await service.comparePeriod(first,plan.basis[0])).toEqual(prior);
@@ -2181,7 +2224,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const gmail: string[] = [], emailResults: any[] = [];
     let gmailStatus = 200, found=false, marker="";
     vi.stubEnv("TOKEN_ENCRYPTION_KEY", Buffer.alloc(32, 7).toString("base64"));
-    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+    const headers=new Map<string,string>();
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL,init?:RequestInit) => {
       const url = String(input);
       if (url === "https://oauth2.googleapis.com/revoke") { revoked++; return new Response(null, { status: 200 }); }
       if (url.includes("/users/me/messages?")) {
@@ -2192,8 +2236,17 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       }
       if(url.includes("/users/me/messages/recovered?"))return Response.json({id:"recovered",labelIds:["SENT"],
         payload:{headers:[{name:"Message-ID",value:"<"+marker+">"}]}});
+      const readId=url.match(/\/users\/me\/messages\/(gmail-\d+)\?/)?.[1];
+      if(readId)return Response.json({id:readId,threadId:readId,labelIds:["SENT"],
+        payload:{headers:[{name:"Message-ID",value:headers.get(readId)}]}});
+      const thread=url.match(/\/users\/me\/threads\/(gmail-\d+)\?/)?.[1];
+      if(thread)return Response.json({id:thread,messages:[
+        {id:thread,threadId:thread,labelIds:["SENT"],payload:{}},
+        {id:"inbound",threadId:thread,labelIds:["INBOX"],payload:{headers:[{name:"In-Reply-To",value:headers.get(thread)}]}}]});
       if (url.endsWith("/users/me/messages/send")) {
         gmail.push(url);
+        const raw=Buffer.from(JSON.parse(String(init?.body)).raw,"base64url").toString();
+        headers.set("gmail-"+gmail.length,raw.match(/Message-ID: ([^\r\n]+)/)?.[1]??"");
         return gmailStatus === 200 ? Response.json({ id: "gmail-" + gmail.length }) : new Response(null, { status: gmailStatus });
       }
       if (url.includes("/.well-known/")) return Response.json({
@@ -2665,6 +2718,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const received=await workforce.saveReport(principal,{kind:"invoice",revision:0,basis:{id:order.id,revision:1},
         date:"2026-01-01",source:"Delivery record",values:{delivered:3,invoice:10}});
       expect(received.lesson).toContain("-1 packs vs order. Invoice difference 0.16 USD");
+      for(let retry=0;retry<2;retry++)await workforce["checkMailReceipt"](principal,id,{id:order.id,revision:1});
+      const mailRecords=await knowledge.discover({relatedTo:order.id});
+      expect(Array.isArray(mailRecords) && mailRecords.filter(r=>r.evidence?.mail)).toMatchObject([
+        {revision:1,evidence:{basis:[{id:order.id,revision:1}],mail:{replies:1}}}]);
+      expect(Array.isArray(mailRecords) && mailRecords.find(r=>r.id===received.id)?.basis_changed).toBeFalsy();
       expect(gmail).toHaveLength(beforeSend+3);
       await workforce.withOwnerRead(principal,c => store.reviseCafeKnowledge(businessId,
         {id:principal.userId,kind:"owner"},sourceId,1,{...source,lesson:"42 per case"},c));

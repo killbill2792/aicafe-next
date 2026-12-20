@@ -79,6 +79,15 @@ export function reviewFinding(decision:CafeKnowledge, related:CafeKnowledge[], i
       (review.direction === "at_least" ? "at least " : "at most ")+review.target+
       " "+review.unit+". Previous period was "+baseline[0].evidence!.measurement!.amount+" "+actual.unit+". Cause unverified.";
   }
+  if(evidence.measurement && results[0].evidence?.projection?.eligible?.length){
+    const describe=(row:CafeKnowledge)=>{
+      const {eligibleChecks,lineSales}=row.evidence!;
+      return [eligibleChecks===undefined ? "Eligible checks unknown" : eligibleChecks+" eligible checks",
+        lineSales ? lineSales.amount+" "+lineSales.currency+" in recorded line sales" : "line sales unknown"].join(", ");
+    };
+    comparison+=" Review period "+describe(results[0])+". Baseline "+describe(baseline[0])+
+      ". Incremental revenue and profit are unverified.";
+  }
   evidence.outcome = {decision:version(decision),adoption,result,comparison};
   return {subject:decision.subject,topic:"Review · "+review.metric,source:"Scheduled review",
     lesson:decision.lesson+" · "+result+" · "+comparison,effectiveFrom:new Date().toISOString(),status:"proposed",evidence};
@@ -116,13 +125,14 @@ export function briefObservations(records:CafeKnowledge[],date:Intl.DateTimeForm
   }
   const result:BriefObservation[]=[];
   for (const row of latest.values()) {
-    const {measurement,windows,eligibleChecks}=row.evidence!;
+    const {measurement,windows,eligibleChecks,lineSales}=row.evidence!;
     const m=measurement!;
     const status=row.basis_changed ? "Needs recheck" : m.coverage==="complete" ? "Closed" : "Partial";
     const entry:BriefObservation={...version(row),employeeId:row.contributor_id,
       day:date.format(new Date(row.recorded_at)),label:[m.metric,m.variant].filter(Boolean).join(" · "),
       period:m.period,amount:m.amount,unit:m.unit,status,detail:[m.method,m.limitations,
-        eligibleChecks===undefined ? undefined : eligibleChecks+" eligible checks",row.source].filter(Boolean).join(" · ")};
+        lineSales && lineSales.amount+" "+lineSales.currency+" in line sales",
+        eligibleChecks===undefined || row.source.includes(eligibleChecks+" eligible checks") ? undefined : eligibleChecks+" eligible checks",row.source].filter(Boolean).join(" · ")};
     if (status==="Closed") {
       const requested=priorPeriod(row);
       const previous=requested?.map(w=>w.query.businessDate)??[];

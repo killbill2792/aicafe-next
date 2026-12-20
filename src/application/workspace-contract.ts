@@ -32,6 +32,7 @@ export type BriefObservation = {
   amount:number; unit:string; status:string; detail:string; comparison?:string; previous?:{id:string;revision:number};
 };
 export type ReviewEntry = {
+  needsSource?:boolean;
   suggested?: {unit:string; baseline:number};
   followUps?:FollowUp[]; revision: number; actions: PlanAction[]; direction?: "at_least" | "at_most";
   deliveries: {post?:boolean;metrics?:string;followUps?:FollowUp[];revision?:number;channel?:"Instagram";state: "sent" | "discarded" | "unknown"; id: string; receipt?: string}[];
@@ -138,6 +139,7 @@ export const workspaceEndpoints = {
   google: "/api/workspace/google",
   instagram: "/api/workspace/instagram",
   employees: "/api/workforce",
+  knowledge:"/api/workforce/cafe-knowledge",
   compare:"/api/workforce/cafe-knowledge/compare",
   report:"/api/workforce/cafe-knowledge/report",
   plan: "/api/workforce/cafe-knowledge/decision",

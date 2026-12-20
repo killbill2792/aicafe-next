@@ -69,6 +69,15 @@ function ReviewBasis({input}:{input:ReviewEntry["basis"][number]}) {
 
 type Brief = {reports?:Report[];observations?:BriefObservation[]; entries:ReviewEntry[]; plans:ReviewEntry[]; timeZone:string};
 
+function CheckSource({employeeId}:{employeeId:string}){
+  const nav=useNav();
+  const {employees}=useWorkspace();
+  const employee=employees.find(e=>e.id===employeeId && e.state==="active");
+  if(!employee)return null;
+  return <button className="btn sm" onClick={()=>nav.go(employee.conversationId ?
+    {name:"thread",id:employee.conversationId} : {name:"home",employee:employee.id})}>Check a source with {employee.name}</button>;
+}
+
 function ComparePeriod({item,refresh}:{item:BriefObservation;refresh:()=>void}){
   const {request}=useWorkspace();
   const [busy,setBusy]=useState(false);
@@ -83,7 +92,7 @@ function ComparePeriod({item,refresh}:{item:BriefObservation;refresh:()=>void}){
       }catch{setError(true);}
       finally{setBusy(false);}
     }}>{busy?"Checking…":"Check previous weekdays in Toast"}</button>
-    {error && <p role="alert">Couldn’t verify the comparison. Check source access and retry.</p>}
+    {error && <><p role="alert">Couldn’t verify the comparison. You can check the original source in chat.</p><CheckSource employeeId={item.employeeId}/></>}
   </>;
 }
 
@@ -287,6 +296,20 @@ function PlanReview({entry, timeZone, refresh, pending = false}: {
   </div>;
 }
 
+function DailySummary({measures,reviews}:{measures:BriefObservation[];reviews:ReviewEntry[]}){
+  const comparable=measures.filter(m=>m.previous);
+  const lead=comparable[0];
+  const attention=reviews.filter(r=>r.actions.length || r.needsSource || r.deliveries.some(d=>d.state==="unknown"));
+  const results=reviews.filter(r=>r.comparison);
+  const parts=[
+    lead && lead.label+" · "+lead.comparison,
+    results.length===1 && results[0].comparison,
+    results.length>1 && results.length+" reviews reported.",
+    attention.length>0 && attention.length+" awaiting a decision or verification.",
+  ].filter(Boolean);
+  return parts.length ? <p className="brief-summary">{parts.join(" ")}</p> : null;
+}
+
 export function Work() {
   const data = useWorkspace();
   const nav = useNav();
@@ -347,6 +370,7 @@ export function Work() {
       {brief && days.map(day => (
         <section key={day} aria-label={"Daily brief "+day} style={{overflowWrap:"anywhere",paddingInline:8}}>
           <h2 className="group-h">Daily brief · {day}</h2>
+          <DailySummary measures={measures.get(day)??[]} reviews={byDay.get(day)??[]}/>
           <ul className="row-list review-list">
             {measures.get(day)?.map(item=><li key={item.id}>
               <details>
@@ -356,6 +380,7 @@ export function Work() {
                 {item.comparison && <p>{item.comparison}</p>}
                 {item.canCompare && <ComparePeriod item={item} refresh={refresh}/>}
                 <p>{item.detail}</p>
+                {item.status!=="Closed" && <CheckSource employeeId={item.employeeId}/>}
                 <ReviewBasis input={item}/>
                 <RecordResult item={item} brief={brief} refresh={refresh}/>
                 {item.previous && <ReviewBasis input={item.previous}/>}
@@ -372,12 +397,13 @@ export function Work() {
                 {entry.state !== "Declined" && <p>{entry.comparison ? "Scheduled for " : "Review due "}
                   {new Date(entry.due).toLocaleString(undefined,{timeZone:brief.timeZone,timeZoneName:"short"})}</p>}
                 {entry.implementation && <p>Owner report · {entry.adoption === "observed" ? "Applied" : "Not applied"} · {entry.implementation}</p>}
-                {entry.deliveries.map(receipt=><div key={receipt.id}><p>{receipt.channel??"Gmail"} · {receipt.state === "unknown" ? "Delivery unconfirmed" : receipt.state}{receipt.receipt && " · Receipt "+receipt.receipt}</p>{receipt.post && <PostMetrics receipt={receipt} refresh={refresh}/>}<RecordResult item={receipt} brief={brief} refresh={refresh}/></div>)}
+                {entry.deliveries.map(receipt=><div key={receipt.id}><p>{receipt.channel??"Gmail"} · {receipt.state === "unknown" ? "Delivery unconfirmed" : receipt.state}{receipt.receipt && " · Receipt "+receipt.receipt}</p>{!receipt.post && receipt.metrics && <p>{receipt.metrics}</p>}{receipt.post && <PostMetrics receipt={receipt} refresh={refresh}/>}<RecordResult item={receipt} brief={brief} refresh={refresh}/></div>)}
                 <RecordResult item={entry} brief={brief} refresh={refresh}/>
                 {entry.actions.length > 0 && <PlanReview entry={entry} timeZone={brief.timeZone} refresh={refresh}/>}
                 {entry.comparison && entry.finding && !entry.finding.includes(entry.comparison) && <p>{entry.comparison}</p>}
                 {entry.limitations && <p>{entry.limitations}</p>}
                 <p>Source · {entry.source}</p>
+                {entry.needsSource && <CheckSource employeeId={entry.employeeId}/>}
                 {entry.basis.map(input => <ReviewBasis key={input.id} input={input} />)}
               </details>
             </li>

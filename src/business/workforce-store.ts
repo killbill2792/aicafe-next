@@ -68,6 +68,7 @@ export type KnowledgeEvidence = {
   /** Application-generated at capture. Never accepted from an employee or owner write. */
   contentDigest?: string;
   eligibleChecks?: number;
+  lineSales?: {amount:number;currency:string};
   variants?:{label:string;amount:number}[];
   calculation?: { operation: "sum"; digits?:number; inputs: { labels: string[]; quantity: number }[] };
   measurement?: {
@@ -84,6 +85,7 @@ export type KnowledgeEvidence = {
   changedSource?: KnowledgeVersion;
   invocation?: string;
   report?: {assignment?:string;kind:string;source:string;date:string;values:Record<string,string|number>};
+  mail?:{asOf:string;replies:number};
   delivery?: {post?:string;metrics?:{asOf:string;likes?:number;comments:number;answered:number;averageMinutes?:number};purpose?:"order"|"event"|"outreach";terms?:{packs:number;total:number;currency:string};channel?:"Instagram"; decision: KnowledgeVersion; state: "sent" | "discarded" | "unknown"; request: string};
   choice?: { proposal: KnowledgeVersion; response: string; accepted: boolean; receipt: string };
   outcome?: { decision: KnowledgeVersion; adoption: "observed" | "unknown" | "unimplemented";
@@ -113,6 +115,9 @@ export type CafeKnowledge = {
   kind: KnowledgeKind; status: KnowledgeStatus; role: string | null;
 };
 const knowledgeIdPattern = /\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b/gi;
+export function knowledgeReferences(text:string) {
+  return [...new Set(text.toLowerCase().match(knowledgeIdPattern)??[])];
+}
 
 /** One hop over a single, already authorized café snapshot. A citation is a
  * discovery key, never an assertion about what a source proves. Do not join
@@ -1273,7 +1278,7 @@ export class WorkforceStore {
         coalesce(bool_or(author='owner') filter (where not retired) over (partition by subject,topic),false) as owner_evidence
       from active join relevant using(subject,topic)
       where ($14::uuid[] is null or id=any($14))
-        and (not $15::boolean or evidence ?| array['report','review','choice','outcome','implementation','delivery','suggestion','projection'])
+        and (not $15::boolean or evidence ?| array['mail','report','review','choice','outcome','implementation','delivery','suggestion','projection'])
       order by observed_day desc nulls last,dated desc,relevance desc,retired,subject,topic,(author='owner') desc,id
       limit $5::bigint offset $6::bigint`,
       [businessId, query.asOf ?? null, query.subject ?? null, terms ?? null,

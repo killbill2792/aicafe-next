@@ -334,3 +334,56 @@ order, or measure any real change in customer behavior. A provider-specific
 lost response with no matching receipt remains unresolved. Unattended
 weekly content preparation and owner-offline recurring brief delivery still
 need live acceptance evidence.
+
+### Application recovery and owner handoff · December 20
+
+[The repeated Maya and Leo check](https://vercel.com/stylits-projects/aicafe-next/2WtmMdSGeS8YnNfuDjTaG2S9iDod)
+started with no shared measurements. Real OpenAI sessions used the disposable
+MCP adapter and PostgreSQL with 2,362 controlled orders. Maya requested
+75 pages. One attempted write failed validation and another saved a waste
+note. Neither saved the quantity. The application saved revision 1 of the
+892-unit calculation over fourteen business dates, marked partial. The
+reference in Leo's saved-arithmetic check matched that revision. He used
+zero bulk calls and zero new provider reads. The final answer included the
+quantity. The reference was visible in the tool trace. The two sessions were
+deleted. This measures reuse with simulated sales, not production revenue.
+
+[The isolated one-time review](https://vercel.com/stylits-projects/aicafe-next/6VSa53zfBKZUimbVs51SwzUFWHBE)
+checked the original 63-unit observation, recorded reported implementation
+and compared 60 with a minimum of 62 on the matching closed weekday.
+Two idle settlements retained a single missed finding with no second read.
+The same run timed out waiting for a separate periodic occurrence. Its
+temporary session and employee were removed.
+
+The repeatable application tests cover a standing delivery linked to a
+receipt and signed closed measurement, a prior-period comparison with no
+owner request, and retrieval from Work. Two different employee requests for
+a review with the same visible decision and instant reuse the existing
+assignment. The app does not guess a match from a restaurant, an instant or
+similar words. A superseded or private reference is ineligible. The change
+does not cancel previously created production routines.
+
+The shift transport reproduces the provider trace with an explicit offset
+and a missing fractional part. Both map to the original instants in UTC
+milliseconds. Ambiguous timestamps fail validation. A resource HTTP 400 is
+classified as a rejected request. No live staff records were accessed.
+When a paired measurement has line prices and a known currency, the review
+can show eligible checks and source line sales. Missing prices stay unknown.
+These amounts alone establish neither incremental revenue nor profit.
+
+[The periodic retry](https://vercel.com/stylits-projects/aicafe-next/HSgMbwtg6qhFWpkit1m2Snuau8TK)
+waited for a completed native OpenAI automation invocation before settling
+controlled, signed MCP history in its work session. The app compared the
+77-unit result with 60 from the previous matching weekday. It fetched two
+pages for the missing comparison. A repeated settlement stayed at two.
+This exercised a real timer and app persistence with a controlled source
+and injected history. It did not test autonomous selection of the source,
+a production POS, a weekly social post or public delivery. The temporary
+routine, employee and session were removed.
+
+The shared-browser journey exercised the app and real Chromium with a local
+shop and simulated sandbox provider. An owner used private control, returned
+the page and shared a separate verified fact. In a fresh employee session
+the fact and reference were present, while the password, sign-in cookie,
+site and screenshot were absent. Desktop and mobile also covered a failed
+source, one private-start control and a confirmed team revision.

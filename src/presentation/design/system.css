@@ -746,6 +746,12 @@ fieldset.plain:disabled{opacity:.6}
 .computer-tabs button{display:inline-flex;align-items:center;gap:6px}
 .computer-tabs button[data-state="active"]{background:var(--surface);color:var(--fg);box-shadow:var(--elev-1)}
 .computer-tab-content{margin-top:12px;display:flex;flex-direction:column;gap:12px}
+.brief-summary{line-height:1.55;margin:8px 0 12px}
+.source-help .work-report[open]{width:100%;min-width:0}
+.source-help{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-block:12px;color:var(--fg-2);font-size:14px;line-height:1.5}
+.source-help .chip-btn,.live-browser .btn{white-space:normal;overflow-wrap:anywhere;max-width:100%;height:auto;min-height:44px}
+.live-browser .browser-entry{flex-wrap:wrap;width:100%}
+.live-browser .browser-entry input{flex:1 1 12rem}
 .owner-request.live-browser{max-width:100%;margin-block:12px;scroll-margin-bottom:150px}
 .live-browser [data-slot="computer-use"]{max-width:none}
 .browser-heading,.browser-entry{display:flex;gap:8px;align-items:center}

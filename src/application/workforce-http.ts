@@ -200,6 +200,11 @@ export async function workforceRequest(request: Request, path: string[]) {
             const ref = row.evidence?.implementation?.decision;
             return ref && row.author === "owner" ? [[ref.id+"/"+ref.revision,row] as const] : [];
           }));
+          const replies=new Map(records.flatMap(r=>{
+            const ref=r.evidence?.basis[0];
+            return ref && r.evidence?.mail && r.author_id===owner.userId && !r.retired && !r.role ?
+              [[ref.id+"/"+ref.revision,r.lesson+" · "+r.evidence.mail.asOf] as const] : [];
+          }));
           const emails = Map.groupBy(records.filter(r=>r.evidence?.delivery),r=>{
             const ref = r.evidence!.delivery!.decision;
             return ref.id+"/"+ref.revision;
@@ -269,10 +274,11 @@ export async function workforceRequest(request: Request, path: string[]) {
                 ? await workforce.store.workRequest(connection,{kind:delivery.channel==="Instagram"?"publication":"email",businessId:owner.businessId,
                     requesterId:owner.userId,id:delivery.request}) : undefined;
               deliveries.push({revision:row.revision,post:!!delivery.post && !!receipt?.native_id,
-                metrics:delivery.metrics?row.lesson+" · "+delivery.metrics.asOf:undefined,followUps:row.author_id===owner.userId?availableReports(row):[],channel:delivery.channel,state:delivery.state,id:row.id,receipt:receipt?.native_id ?? undefined});
+                metrics:delivery.metrics ? row.lesson+" · "+delivery.metrics.asOf : replies.get(row.id+"/"+row.revision),followUps:row.author_id===owner.userId?availableReports(row):[],channel:delivery.channel,state:delivery.state,id:row.id,receipt:receipt?.native_id ?? undefined});
             }
             (pending ? plans : entries).push({
               id:decision.id, revision:decision.revision, employeeId:review.employeeId, day:date.format(new Date(recorded)),
+              needsSource:!!changed || evidence?.result==="inconclusive" || evidence?.result==="unknown",
               proposal:decision.lesson, due:new Date(review.due*1000).toISOString(), actions, deliveries,
               followUps:decision.author_id===owner.userId?availableReports(decision):[],direction:review.direction, implementation:implementation?.lesson,
               target:review.target+" "+review.unit, metric:review.metric, method:review.method, state,

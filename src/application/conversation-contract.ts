@@ -215,7 +215,22 @@ export function browserState(item: ConversationItem) {
   if (item.name === "stop_live_desktop") return { browserTurnId: undefined, checkBrowser: undefined };
 }
 
+// Keep failed reads local to this turn. A successful retry clears the
+// failure for that tool. Never echo its input, error text or result.
+export function sourceInterrupted(history:ConversationHistory) {
+  const turn=history.latestTurn?.id ?? history.items.at(-1)?.turn_id;
+  const failed=new Set<string>();
+  for(const item of history.items) {
+    if(item.turn_id!==turn || item.type!=="mcp_call" || !item.name)continue;
+    const key=JSON.stringify([item.server_label,item.name]);
+    if(item.failed || item.status==="incomplete")failed.add(key);
+    else if(item.status==="completed")failed.delete(key);
+  }
+  return failed.size>0;
+}
+
 export type ConversationHistory = {
+  ownerBrowser?: boolean;
   browserTurnId?: string;
   checkBrowser?: boolean;
   status: "idle" | "in_progress" | "requires_action" | "failed" | "budget_reached";

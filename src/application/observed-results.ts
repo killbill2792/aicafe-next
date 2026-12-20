@@ -319,6 +319,10 @@ export function projectedValue(set:ObservationSet, projection:Projection, clock:
   const variant = projection.dimensions.map(label).join("; ") +
     (projection.eligible?.length ? " on checks containing "+projection.eligible.map(label).join(" or ") : "");
   const field = projection.field ?? "quantity";
+  // Selection price is the provider line amount. Sum it once across the
+  // same matched checks, never multiply by the reported unit count.
+  const prices=field==="quantity" && projection.eligible?.length ? project(set,{...projection,field:"price"},currency) : undefined;
+  const lineSales=prices ? {amount:prices.total,currency:prices.unit} : undefined;
   const variants=field==="quantity" && !projection.eligible?.length
     ? projection.dimensions.map(d=>({label:label(d),amount:set.selectionGroups.find(g=>g.dimension===d)?.quantity??0})) : undefined;
   const grain = projection.dimensions.length ? "item and modifier combination" : "check";
@@ -328,8 +332,9 @@ export function projectedValue(set:ObservationSet, projection:Projection, clock:
   return {subject:variant || metric,topic:metric+" · "+period,status:"proposed",effectiveFrom:last.observedAt,
     source:[first.operation,denominator+" eligible checks",last.observedAt].join(" · "),
     lesson:[total+" "+unit,variant,period,denominator+" eligible checks",
+      lineSales && lineSales.amount+" "+lineSales.currency+" in recorded line sales",
       "At observation time. Later adjustments and incremental impact unverified."].filter(Boolean).join(" · "),
-    evidence:{basis:[],contentDigest:set.content,projection,variants,windows:set.windows,eligibleChecks:denominator,calculation:{operation:"sum",inputs:sum.inputs,digits:sum.digits},
+    evidence:{basis:[],contentDigest:set.content,projection,variants,lineSales,windows:set.windows,eligibleChecks:denominator,calculation:{operation:"sum",inputs:sum.inputs,digits:sum.digits},
       measurement:{metric,amount:total,unit,grain,method,period,variant,coverage,timezone:clock?.zone,closeoutHour:clock?.hour,
         ...(coverage==="partial"?{limitations:"Business day closeout unverified."}:{})}}};
 }
