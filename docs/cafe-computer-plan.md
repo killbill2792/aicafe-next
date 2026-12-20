@@ -1,6 +1,6 @@
 # Café computer plan: the Grok Bot model (Dec 20, 2026)
 
-Status: proposed, for owner and Codex review before implementation. No code in this document is built yet. Revised after Codex's review of `eb6320c`: clean screen for take-over (section 4) and Chrome's send hold kept for page-initiated sends (section 5).
+Status: approved by the owner on Dec 20, 2026; implementation started in PR #158. Revised after Codex's reviews of `eb6320c` (clean screen for take-over), `84ad60c` (DevTools policy only on the owner's unautomated Chrome) and `363378f` (the Chrome send hold is a safety net, not the guarantee; code a site leaves behind is wiped at give-back).
 
 ## Why a new plan
 
@@ -61,15 +61,15 @@ Codex showed that freezing processes cannot make a shared screen private: a scri
      - Chrome reads machine policy when it starts, and only one Chrome runs at a time during the switch: the worker writes the owner policy after the employee's Chrome has closed and before the owner's starts, and restores the employee policy after the owner's Chrome has closed and before the employee's restarts. A Chrome that starts under the wrong policy is a failed switch: the worker checks the effective policy (Chrome's `chrome://policy` values are not used; it checks that a DevTools target cannot be opened in the owner's Chrome and that Playwright can attach to the employee's) and stays in the paused state if either check fails.
    - Screen Relay is pointed at the owner's display and the owner gets the one-connection control grant (watch grants revoked first, as today).
 2. **The owner signs in on that screen** with their own mouse and keyboard, exactly as a Grok hand-off: the same computer, the same sign-ins, a live desktop. The sign-in waits up to 20 minutes. When the site has a connector the café can use (Google Workspace today), the card also offers it; connecting ends the hand-off.
-3. **Give back**: the owner's Chrome closes (the new sign-in is saved in the profile), the owner's display is destroyed with its clipboard and selections, Screen Relay returns to the employee's display, the employee's Chrome reopens at the address the owner left (origin and path only, as today), and the employee's processes resume. A failure at any step keeps the employee paused and giving back again retries it.
+3. **Give back**: the owner's Chrome closes (the new sign-in is saved in the profile), the owner's display is destroyed with its clipboard and selections, the profile keeps only sign-in data (cookies and site storage) and loses every piece of code a site can leave that runs without an open page (service workers, and with them push and background sync; extensions are already refused by policy), so nothing installed during the owner's session runs in the employee's Chrome, Screen Relay returns to the employee's display, the employee's Chrome reopens at the address the owner left (origin and path only, as today), and the employee's processes resume. A failure at any step keeps the employee paused and giving back again retries it.
 
 The employee therefore never shares a screen, an X server, a clipboard, a selection or a browser process with the owner's typing. Nothing depends on what the employee left behind being found and removed.
 
-### 5. Sends: the employee asks, and Chrome still holds page-initiated sends (revised after Codex review)
+### 5. Sends: the employee asks; Chrome's hold is a safety net (revised after Codex reviews; owner decision Dec 20)
 
-- **The employee asks** before sending, posting, buying or deleting, through the existing card with the exact action ("Submit the order on supplier.example for $212.40?"), Allow / Decline. This is Grok's approval step.
-- **Chrome's send hold stays** for the employee's Chrome (non-GET/HEAD/OPTIONS requests and WebSockets held, as `desktopController` does today). Codex pointed out that a page can send on its own, from a timer, a change handler or a background script, before the employee sees anything to ask about; the hold stops that whoever started it. Allow on the card releases the hold for that one action. Pending owner decision (recommended: keep).
-- **What neither covers**: a program the employee runs outside Chrome (phase 2's terminal) can reach the network directly. That is the same as Grok, and is why phase 2 tools run under their own account with no access to Chrome's sign-ins, and why network rules sit in Vercel's firewall.
+- **The guarantee is the employee asking**, as in Grok, Muse and ChatGPT agent: before sending, posting, buying or deleting, the employee asks through the existing card with the exact action ("Submit the order on supplier.example for $212.40?"), Allow / Decline. Network rules that must hold whatever the employee does sit outside the computer, in Vercel's firewall (section 6).
+- **Chrome's send hold stays as a safety net** in the employee's Chrome (non-GET/HEAD/OPTIONS requests and WebSockets held, as `desktopController` does today), for pages that send on their own from a timer or change handler before the employee sees anything to ask about. Allow on the card releases it for that one action. It is not a boundary: a hold inside one program cannot cover every path out of a computer the employee uses (Codex's findings on `7336225` and `363378f` were such paths), so nothing in this plan depends on it being complete.
+- **What it does not cover**: a program outside Chrome (phase 2's terminal) and code that runs below Chrome's request layer. That is the same as Grok, and is why phase 2 tools run under their own account with no access to Chrome's sign-ins.
 
 ### 6. Network rules outside the computer (Vercel-native)
 
@@ -95,12 +95,13 @@ On a real Vercel computer, not only fakes:
 - Extensions are refused in both Chromes; developer tools are refused in the owner's Chrome (no DevTools window, no CDP attach) and Playwright interception (held POST, held WebSocket, blocked service worker) works in the employee's Chrome after a full take-over and give-back cycle.
 - A sign-in made by the owner on the clean screen is present in the employee's Chrome after give-back and is used by another employee's work session without asking.
 - A page that sends on its own (timer) is held; the card's Decline leaves it unsent and Allow sends that one action.
+- A service worker a site installs while the owner is in control is gone from the profile after give-back, and the owner's sign-in from that session is still present.
 - Screen Relay's live viewer, switching displays, the 20-minute wait and the connector offer in the real app.
 
 ## Open questions
 
 1. Grok sources disagree: one computer per café (this plan, as today) or one per employee. One per café matches "sign in once for all employees".
-2. Keep Chrome's hold on page-initiated sends alongside the employee asking (section 5; recommended: keep).
+2. Resolved Dec 20: Chrome's hold stays as a safety net; the guarantee is the employee asking plus the firewall (section 5).
 3. Whether Screen Relay can switch the display it serves without a full `down`/`up` (a restart issues a new session token, which the worker reads as today; grants end with it, which the take-over needs anyway).
 4. Resolved after Codex review of `84ad60c`: the developer-tools policy does block Playwright's control pipe, so only the owner's (unautomated) Chrome runs under it; verify the switch on the real computer.
 
