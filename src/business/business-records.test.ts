@@ -1040,6 +1040,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const tea = randomUUID();
       let bulkReads = 0, corrected=false, verifiedClock=false, unrelatedChange=false, changedPriorDay=false;
       let pairedTrial=false;
+      let correctedStandingDay=false;
       let originalCurrency:string|null|undefined;
       const samosa=randomUUID(), coffee=randomUUID();
       const orderIds=[randomUUID(),randomUUID()];
@@ -1055,7 +1056,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           const item=(displayName:string,guid:string,quantity:number,price:number)=>({displayName,item:{guid},quantity,price});
           const checks=pairedTrial ? more ? [{selections:[item("Samosa",samosa,count,count*5.23),item("Coffee",coffee,3,12)]}] : [
             {selections:[item("Samosa",samosa,1,5.23)]},{selections:[item("Coffee",coffee,1,4)]},
-          ] : [{selections:[{displayName:"Tea",item:{guid:tea},quantity:more ? 3 : changedPriorDay && businessDate==="20261116" ? 7 :
+          ] : [{selections:[{displayName:"Tea",item:{guid:tea},quantity:more ? 3 :
+            (changedPriorDay && businessDate==="20261116" || correctedStandingDay && businessDate==="20261127") ? 7 :
             corrected || businessDate!=="20261108" ? 6 : 4,modifiers:[{displayName:more?"Lime":"Orange"}]},
             {displayName:"Tea",quantity:99,voided:true}]}];
           return {source:"Live Toast API",operation,restaurantId:restaurant,status:200,
@@ -1486,6 +1488,43 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           windows:Array.from({length:7},(_,i)=>({query:{businessDate:String(20261218+i)},complete:true})),
           measurement:{amount:96,coverage:"complete"},eligibleChecks:14,lineSales:{amount:502.08,currency:"USD"},
         }}]);
+
+        // A later standing run can correct a day first saved during an
+        // ordinary conversation. The corrected revision needs its comparison.
+        pairedTrial=false;
+        const observationDay="20261127";
+        const workObservation=async(total:number)=>[...await salePages([observationDay]),{...answer(`${total} teas.`),id:randomUUID()}];
+        await complete(await workObservation(9));
+        const entry=async()=>(await brief()).observations.find((row:{period:string})=>row.period===`${observationDay} through ${observationDay}`);
+        const uncorrected=await entry();
+        expect(uncorrected).toMatchObject({revision:1,amount:9,canCompare:true});
+        correctedStandingDay=true;
+        const correctionAt=reviewDue+3600;
+        vi.setSystemTime(correctionAt*1000);
+        latest.mockResolvedValue({id:"corrected-standing-day",status:"completed",
+          scheduled_at:correctionAt,automation_id:"daily-native",session_id:work,source:{type:"automation",automation:{
+            id:"daily-native",type:"periodic",metadata:{aicafe_request_id:dailyId,aicafe_request_digest:"daily-digest"},
+            target:{type:"existing_session",session_id:work}}}} as never);
+        vi.mocked(agents.items).mockImplementation((_id,_signal,_order,after)=>(async function*(){
+          const cursor=history.findIndex(item=>typeof item==="object" && item && "id" in item && item.id===after);
+          yield* history.slice(cursor+1);
+        })() as never);
+        const readsBeforeCorrection=bulkReads;
+        const correctedHistory=await workObservation(10);
+        await complete(correctedHistory,work);
+        expect(await entry()).toMatchObject({id:uncorrected.id,revision:2,amount:10});
+        expect(bulkReads-readsBeforeCorrection).toBe(4);
+        const correctedDay=await entry();
+        expect(correctedDay).toMatchObject({comparison:expect.stringContaining("+1 units")});
+        expect(await call(1,"cafe_knowledge",{version:{id:uncorrected.id,revision:1}})).toMatchObject([
+          {evidence:{measurement:{amount:9}}},
+        ]);
+        expect(await call(1,"cafe_knowledge",{version:correctedDay.previous})).toMatchObject([
+          {evidence:{measurement:{amount:9,period:"20261120 through 20261120"}}},
+        ]);
+        await complete(correctedHistory,work);
+        expect(bulkReads-readsBeforeCorrection).toBe(4);
+        expect(await entry()).toEqual(correctedDay);
       } finally {
         vi.useRealTimers();
         api.mockRestore();

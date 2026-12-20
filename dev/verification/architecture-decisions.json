@@ -24943,7 +24943,7 @@
         },
         {
           "path": "src/application/workforce.ts",
-          "observation": "An exact native failed automation receipt records an inconclusive review and a single nightly brief entry without a fresh provider pull. The recorded PostgreSQL test replays that failure alongside a successful review. The owner HTTP regression reproduced an early approval when the trial and baseline use different metrics. A verified POS clock now refuses 03:59 and permits 04:00. A trial can also pin an app-projected signed measurement source separately from the historical comparison. The exact version and current source grant bound the collection. The owner HTTP and signed MCP replay measured seven closed days after expiry, with one result and one brief. No new provider, schedule, prompt or store."
+          "observation": "An exact native failed automation receipt records an inconclusive review and a single nightly brief entry without a fresh provider pull. The recorded PostgreSQL test replays that failure alongside a successful review. The owner HTTP regression reproduced an early approval when the trial and baseline use different metrics. A verified POS clock now refuses 03:59 and permits 04:00. A trial can also pin an app-projected signed measurement source separately from the historical comparison. The exact version and current source grant bound the collection. The owner HTTP and signed MCP replay measured seven closed days after expiry, with one result and one brief. No new provider, schedule, prompt or store. A revised closed observation now enters the same comparison path as a new observation on an authenticated standing occurrence. The recorded PostgreSQL and MCP replay preserves the earlier revision, reads only the missing comparison day and does not repeat those reads on redelivery."
         },
         {
           "path": "src/application/decision-review.test.ts",
@@ -24964,7 +24964,7 @@
         {
           "id": "architecture-proposal:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "320eb3924924d0b7fdde1fc0dd7334446f2b93696e79dbb0ca5f00277abb41e4"
+          "after": "faa51fe203c64917943069c2667c3c0d5365027d0b61b04fa32623da8a0a577c"
         },
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
@@ -25014,7 +25014,7 @@
         {
           "id": "artifact:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "320eb3924924d0b7fdde1fc0dd7334446f2b93696e79dbb0ca5f00277abb41e4"
+          "after": "faa51fe203c64917943069c2667c3c0d5365027d0b61b04fa32623da8a0a577c"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
@@ -25099,7 +25099,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "4b02e6ab5ba71559d4b43a8c044af0c2285f6f71b69ca5870af61499ab125d0e",
-          "after": "d59967dc17b39a0e74b174a1cd7f97e28432fd52a6f4ea353c64ad9278140797"
+          "after": "e5bef49161f6130aa48529d7bd0524a73cf6118f93332c75e642377462926af0"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -25109,7 +25109,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "d79a4e667eeb1f15d652fb09850c6fa4824f2cb03475b1d1af2850d5dc61b088",
-          "after": "1d438422c56afded50863e489b0ff2242f337a586a53a6bb3422148e2b86e24c"
+          "after": "a374125f8171c556cb9318d15e72ede921a9a1a3fe46bc479aa876fbfc7094c0"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",

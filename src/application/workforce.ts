@@ -4876,6 +4876,10 @@ export class Workforce {
             const grant = await this.store.grant(employee_id,this.digest(this.token(employee_id)),connection);
             if (grant?.authorization_version === read.grant.authorization_version && ready(grant)) {
               const committed = new Map<string,CafeKnowledge>();
+              const trackSavedObservation = (row:CafeKnowledge) => {
+                committed.set(row.id,row);
+                if(idleWork && row.contributor_id===employee.id && priorPeriod(row))fresh.push(row);
+              };
               for (const record of observations) {
                 const {value} = record;
                 let id = record.id;
@@ -4912,7 +4916,7 @@ export class Workforce {
                       continue;
                     }
                     const revised=await this.store.reviseCafeKnowledge(owner.businessId,actor,id,prior.revision,value,connection);
-                    if (revised) committed.set(id,revised);
+                    if (revised) trackSavedObservation(revised);
                     else console.warn("aicafe.observation.conflict");
                     continue;
                   }
@@ -4925,10 +4929,7 @@ export class Workforce {
                   throw error;
                 }
                 const saved = await this.store.rememberCafeKnowledge(owner.businessId,actor,id,value,connection);
-                if (saved) {
-                  committed.set(id,saved);
-                  if(idleWork && saved.contributor_id===employee.id && priorPeriod(saved))fresh.push(saved);
-                }
+                if (saved) trackSavedObservation(saved);
                 else console.warn("aicafe.observation.conflict");
               }
             }

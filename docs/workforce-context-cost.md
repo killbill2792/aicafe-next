@@ -496,6 +496,11 @@ A prior-period fill can reuse an unambiguous saved daily projection and
 pull only the remaining dates. Disposable PostgreSQL verifies that filling
 two dates with one saved date reads just the two pages for the missing date.
 The result retains the exact saved input revision and replay reads no more.
+When a recorded standing occurrence corrects a closed observation, its new
+revision also receives the prior-period comparison. The disposable replay
+keeps the earlier observation readable, fills only the missing comparison
+day, and reads no more on repeated delivery. Before the change, the same
+occurrence saved the correction but left the comparison missing.
 
 The existing Gmail receipt also reserves identical outreach across plans
 for the same sender scope, recipient, purpose date and approved content.
