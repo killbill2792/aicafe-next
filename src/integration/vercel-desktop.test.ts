@@ -418,7 +418,8 @@ describe("Café computer accounts", () => {
     expect(() => setupScript(CAFE)).toThrow();
     expect(() => setupScript("x; rm -rf /")).toThrow();
   });
-  it("copies sign-ins only from a real file, so a missing or half-made source never deletes the ones already there", () => {
+  // The script runs on the café computer (Linux, GNU tools), so it is run as it is only on Linux.
+  it.runIf(process.platform === "linux")("copies sign-ins only from a real file, so a missing or half-made source never deletes the ones already there", () => {
     const dir = mkdtempSync(join(tmpdir(), "carry-"));
     const carry = (from: string, to: string) => execFileSync("sh", ["-ec", CARRY_SCRIPT, "sh", from, to, userInfo().username]);
     mkdirSync(join(dir, "employee"));
