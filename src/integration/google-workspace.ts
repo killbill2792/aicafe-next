@@ -238,9 +238,9 @@ export async function inspectGoogleEmail(config:GoogleOAuthConfig,refreshToken:s
   }
   if(typeof id!=="string" || !/^[a-zA-Z0-9_-]+$/.test(id))return;
   const metadata=z.object({id:z.string(),threadId:z.string().optional(),labelIds:z.array(z.string()),
-    payload:z.object({headers:z.array(z.object({name:z.string(),value:z.string()})).optional()})});
+    payload:z.object({headers:z.array(z.object({name:z.string(),value:z.string()})).optional()}).optional()});
   const exact=(m:z.infer<typeof metadata>,name:string)=>{
-    const values=m.payload.headers?.filter(h=>h.name.toLowerCase()===name);
+    const values=m.payload?.headers?.filter(h=>h.name.toLowerCase()===name);
     return values?.length===1 && values[0].value.trim()==="<"+marker+">";
   };
   const message=metadata.safeParse(await read("messages/"+id+"?format=metadata&metadataHeaders=Message-ID"));

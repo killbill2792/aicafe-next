@@ -593,6 +593,15 @@ cooldown makes no provider call, and no page is emitted from the failed
 reads. The reproduction uses simulated HTTP responses and an isolated clock.
 The provider contract is documented in [Toast API rate limiting](https://doc.toasttab.com/doc/devguide/apiRateLimiting.html).
 
+### PR #150 E5 · Gmail replies from filtered metadata
+
+Gmail's existing thread lookup requests only `In-Reply-To` headers. In the
+disposable receipt replay, the original Sent message appeared in the
+thread with no matching header or payload. The app now still counts the
+one direct incoming reply and preserves that count across repeated checks.
+An outbound receipt lookup still requires the exact `Message-ID` header
+on a Sent message. The existing endpoint reads metadata only. [Gmail thread get](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.threads/get)
+
 Repeated reviews can share one lesson across employees when an approved
 decision has a scoped `repeats` relationship to a previous approved
 decision and pins that decision's revision as an input. The measured scope

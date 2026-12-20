@@ -2540,7 +2540,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         payload:{headers:[{name:"Message-ID",value:headers.get(readId)}]}});
       const thread=url.match(/\/users\/me\/threads\/(gmail-\d+)\?/)?.[1];
       if(thread)return Response.json({id:thread,messages:[
-        {id:thread,threadId:thread,labelIds:["SENT"],payload:{}},
+        {id:thread,threadId:thread,labelIds:["SENT"]},
         {id:"inbound",threadId:thread,labelIds:["INBOX"],payload:{headers:[{name:"In-Reply-To",value:headers.get(thread)}]}}]});
       if (url.endsWith("/users/me/messages/send")) {
         gmail.push(url);

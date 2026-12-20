@@ -24785,7 +24785,7 @@
         {
           "name": "Gmail thread metadata, checked 2026-12-20",
           "reference": "https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.threads/get",
-          "result": "The existing Gmail read grant supports metadataHeaders. Look up an exact Sent identity and count incoming In-Reply-To matches with no mailbox export. Only the approved Send path can post."
+          "result": "Gmail v1 supports metadataHeaders on the existing read grant and its discovery schema permits an omitted message payload. Match the exact Sent identity, then count incoming In-Reply-To matches even when the thread entry for the original Sent message has no selected header. Preserve the existing metadata-only read and the separate owner-approved Send path."
         },
         {
           "name": "Generative Frame spec replay, checked 2026-12-20",
@@ -24836,7 +24836,7 @@
         },
         {
           "path": "src/integration/google-workspace.ts",
-          "observation": "Reuse the authenticated Gmail read grant and Sent marker. Verify only exact incoming reply metadata with the original thread and sender binding."
+          "observation": "Reuse the authenticated Gmail read grant and the exact Sent marker. The disposable receipt replay counts one matching direct reply after repeated checks on a thread whose original message has no payload. A Sent candidate without the original Message-ID still cannot confirm delivery."
         },
         {
           "path": "supabase/migrations/20261225000000_owner_effects.sql",
@@ -24969,7 +24969,7 @@
         {
           "id": "architecture-proposal:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "6a48139dc708719eb7236afcb9dcaa97dccb52b84fcab48a4745ea702cb65007"
+          "after": "0fa208616a65cd7035912fcd24dcaa66b319c4f5b45e4777e2899fc4ebb81d6e"
         },
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
@@ -25019,7 +25019,7 @@
         {
           "id": "artifact:docs/workforce-context-cost.md",
           "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
-          "after": "6a48139dc708719eb7236afcb9dcaa97dccb52b84fcab48a4745ea702cb65007"
+          "after": "0fa208616a65cd7035912fcd24dcaa66b319c4f5b45e4777e2899fc4ebb81d6e"
         },
         {
           "id": "artifact:src/application/conversation-contract.ts",
@@ -25114,7 +25114,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "d79a4e667eeb1f15d652fb09850c6fa4824f2cb03475b1d1af2850d5dc61b088",
-          "after": "cfc9ba9dc771bd14ad0c409fd79cbbbd112fe56a11122b56fb1e37f9d7383f17"
+          "after": "a366103f0f05948b81fa8c4706e5ab4392a8723240c91d81e3e6264c5f50282c"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
@@ -25144,12 +25144,12 @@
         {
           "id": "artifact:src/integration/google-workspace.test.ts",
           "before": "f78da46ad025d7a00b1c1fcf5107b86627af7c6f6330f7ce90d3a31f4609963d",
-          "after": "ba99b83f576a56be3c2fa4732d66cb452b9ad527851d2f54a0f1b4510a064994"
+          "after": "3a6846dd6344fa69c746855acd5654720af5ddc7d6109b6372d4aec0b37fbee6"
         },
         {
           "id": "artifact:src/integration/google-workspace.ts",
           "before": "8f711bcd6b6f3cf016c82c4fb4bc2e772623aa3fcbf3edcff39d80bfa8c06aa9",
-          "after": "85f09ce4ce2bd7b75681fd8d4099a5012060abe19741d7a7ae9083e7a6234312"
+          "after": "2de55c97460c728a0ba7262ce2b86564d19468ddf9c1a9594fbfb3a3233931ed"
         },
         {
           "id": "artifact:src/integration/pos/toast/adapter.test.ts",
@@ -25374,7 +25374,7 @@
         {
           "id": "public-interface:src/integration/google-workspace.ts",
           "before": "019e1e8f70dd17920b432648a4ff03635a674c352a0194ba57c0f5e5cde23239",
-          "after": "a9078d73d3dea53deacab47d709c3c5a34ec6223b2465561cadcbb9d84a3f190"
+          "after": "933b59832ebf5dc59ee966f64ca0cb151d6bee256e1dd6a877b4c6c383a96758"
         },
         {
           "id": "service-or-data-config:supabase/migrations/20261224000000_knowledge_evidence.sql",
