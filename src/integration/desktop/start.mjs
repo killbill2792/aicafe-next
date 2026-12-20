@@ -11,7 +11,9 @@ const relayUrl = process.env.DESKTOP_RELAY_URL;
 if (!token || !origins.length || !/^https:\/\/[a-z0-9-]+\.vercel\.run$/.test(relayUrl ?? "")) throw Error("Missing browser configuration");
 delete process.env.DESKTOP_TOKEN;
 const relay = "node_modules/.bin/screen-relay";
-execFileSync(relay, ["up", "-d", "--bind", "0.0.0.0", "--public", relayUrl, "--audio-output", "off", "--mic", "off", "--json"],
+// A controller that restarts while the desktop keeps running reuses that desktop.
+const running = () => { try { return JSON.parse(execFileSync(relay, ["status", "--json"], { encoding: "utf8" })).session?.running === true; } catch { return false; } };
+if (!running()) execFileSync(relay, ["up", "-d", "--bind", "0.0.0.0", "--public", relayUrl, "--audio-output", "off", "--mic", "off", "--json"],
   { stdio: ["ignore", "ignore", "inherit"] });
 const session = JSON.parse(readFileSync((process.env.HOME ?? "/vercel") + "/.local/state/screen-relay/default/session.json", "utf8"));
 const relayToken = readFileSync(session.tokenFile, "utf8").trim();
