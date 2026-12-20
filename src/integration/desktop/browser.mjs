@@ -172,6 +172,8 @@ export function cafeMachine({ run, start, relay, publicUrl, state, sessionFile, 
     if (still) throw Error("relay");
   }
   let current;
+  // The owner's last page, read before their profile is deleted and kept until a give-back has finished.
+  let ownerPage;
   function relayOn(name) {
     relayDown();
     run(relay, ["up", "-d", "--display", name, "--bind", "0.0.0.0", "--public", publicUrl, "--audio-output", "off", "--mic", "off", "--json"],
@@ -207,6 +209,7 @@ export function cafeMachine({ run, start, relay, publicUrl, state, sessionFile, 
     },
     // The owner's clean screen (plan section 4).
     async toOwner(url) {
+      ownerPage = undefined;
       await endChrome();
       pause();
       policy(ownerPolicy);
@@ -232,14 +235,16 @@ export function cafeMachine({ run, start, relay, publicUrl, state, sessionFile, 
       sudo(["rm", "-f", ownerCookie, cookie(OWNER_DISPLAY)]);
       // Only the owner's sign-in cookies come back; the rest of the owner's profile is deleted. A give-back
       // repeated after this step finds no owner profile and keeps the employee's cookies.
-      const url = lastVisit();
       if (sudo(["sh", "-c", "test -d " + OWNER_PROFILE + " && echo yes || echo no"]).trim() === "yes") {
+        ownerPage = lastVisit() ?? ownerPage;
         carry(OWNER_PROFILE + "/Default/Cookies", PROFILE + "/Default/Cookies", CAFE);
         sudo(["rm", "-rf", "--", OWNER_PROFILE]);
       }
       policy(employeePolicy);
       const relayed = relayOn(EMPLOYEE_DISPLAY);
       quiet(() => sudo(["pkill", "-CONT", "-u", CAFE]));
+      const url = ownerPage;
+      ownerPage = undefined;
       return { ...relayed, url };
     },
     async stop() { relayDown(); },

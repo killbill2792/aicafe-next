@@ -458,6 +458,17 @@ describe("Café computer accounts", () => {
     expect((await f.m.toEmployee()).url).toBeUndefined();
     expect(f.calls.some(c => c.includes("realpath"))).toBe(false);
 
+    // A give-back that fails after the owner's profile is deleted still returns the owner's page on the retry.
+    const options: { lastVisit: string; policyReadBack?: string } = { lastVisit: site + "/orders/9" };
+    const retry = machine(options);
+    await retry.m.boot();
+    await retry.m.toOwner(site);
+    options.policyReadBack = "{}";
+    await expect(retry.m.toEmployee()).rejects.toThrow("policy");
+    expect(retry.calls.some(c => c.includes("rm -rf -- " + OWNER_PROFILE))).toBe(true);
+    delete options.policyReadBack;
+    expect((await retry.m.toEmployee()).url).toBe(site + "/orders/9");
+
     const stuck = machine({ carryFails: true });
     await stuck.m.boot();
     await expect(stuck.m.toOwner(site)).rejects.toThrow("carry");
