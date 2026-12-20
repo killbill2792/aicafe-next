@@ -19,7 +19,7 @@ function browserFixture(url = site) {
   const first = makePage();
   pages.push(first);
   const route = vi.fn(), routeWebSocket = vi.fn(), close = vi.fn();
-  const context = { route, routeWebSocket, close, pages: () => pages,
+  const context = { route, routeWebSocket, close, pages: () => [...pages],
     on: (_: string, fn: typeof opened) => { opened = fn; },
     newPage: vi.fn(async () => { const page = makePage(); pages.push(page); opened(page); return page; }) };
   let next = 0;
@@ -154,12 +154,12 @@ describe("Shared browser", () => {
     const watching = await f.owner({ type: "view" });
     expect(watching).toEqual({ running: true, private: false, viewer: { token: "1".padStart(64, "0"), scope: "watch", expiresAt: expect.any(Number), url: "https://sb-relay.vercel.run" } });
     await f.owner({ type: "view" });
-    expect(f.grants.mint).toHaveBeenCalledWith("watch", 600);
+    expect(f.grants.mint).toHaveBeenCalledWith("watch", 120);
     const { lease, viewer } = await f.owner({ type: "take" });
     // Both watch passes end before the control pass exists.
     expect(f.grants.revoke.mock.calls.map((c: unknown[]) => c[0])).toEqual(["1", "2"]);
     expect(f.grants.revoke.mock.invocationCallOrder.at(-1)).toBeLessThan(f.grants.mint.mock.invocationCallOrder.at(-1)!);
-    expect(f.grants.mint).toHaveBeenLastCalledWith("control", 900);
+    expect(f.grants.mint).toHaveBeenLastCalledWith("control", 300);
     expect(viewer.scope).toBe("control");
     // A second screen sees that the owner is in control elsewhere and gets no pass.
     expect(await f.owner({ type: "view" })).toEqual({ locked: true });
@@ -177,7 +177,7 @@ describe("Shared browser", () => {
     // The relay fails to confirm one watch pass is gone: no control pass is minted.
     f.grants.revoke.mockRejectedValueOnce(new Error("revoke"));
     await expect(f.owner({ type: "take" })).rejects.toThrow();
-    expect(f.grants.mint).not.toHaveBeenCalledWith("control", 900);
+    expect(f.grants.mint).not.toHaveBeenCalledWith("control", 300);
     expect(await f.agent({ type: "screenshot" })).toMatchObject({ image: expect.any(String) });
     // The unconfirmed pass is retried, not forgotten.
     const { lease } = await f.owner({ type: "take" });
@@ -216,6 +216,19 @@ describe("Shared browser", () => {
     expect(await f.agent({ type: "screenshot" })).toMatchObject({ image: expect.any(String), width: 1280, height: 600 });
     // The owner no longer types through the server.
     await expect(f.owner({ type: "type", lease: second.lease, text: "relayed" })).rejects.toThrow();
+  });
+  it("hands back the tab the owner left on screen, not the last one opened", async () => {
+    const f = await fixture();
+    const { lease } = await f.owner({ type: "take" });
+    // The owner opens a help tab in the desktop, then switches back to checkout.
+    const help = await f.context.newPage() as unknown as { url: () => string; evaluate: unknown };
+    help.url = () => site + "/help";
+    help.evaluate = vi.fn(async () => false);
+    (f.first as { url: () => string }).url = () => site + "/checkout";
+    (f.first as { evaluate: unknown }).evaluate = vi.fn(async () => true);
+    expect(await f.owner({ type: "release", lease })).toEqual({ released: true });
+    expect(f.pages).toHaveLength(1);
+    expect((f.pages[0] as { goto: ReturnType<typeof vi.fn> }).goto).toHaveBeenCalledWith(site + "/checkout", expect.anything());
   });
   it("drains an in-flight capture before granting control and locks every subsequent capture", async () => {
     const f = await fixture();

@@ -123,8 +123,12 @@ export async function desktopController(context, origins, signInUrls = [], grant
     controlGrant = undefined;
   }
   const pass = grant => ({ token: grant.token, scope: grant.scope, expiresAt: grant.expiresAt });
+  // Passes are short and the chat renews them through the app's authorization, so revoking the
+  // owner's membership or the employee's grant ends the stream within these lifetimes: the
+  // relay closes a pass's connection when it ends, and a revoked owner's renewal is refused.
+  const watchSeconds = 120, controlSeconds = 300;
   async function watcher() {
-    const grant = await grants.mint("watch", 600);
+    const grant = await grants.mint("watch", watchSeconds);
     watchers.push(grant);
     // Owner devices reconnect; keep the newest few passes.
     while (watchers.length > 6) {
@@ -135,7 +139,7 @@ export async function desktopController(context, origins, signInUrls = [], grant
   }
   async function controller() {
     await endControl();
-    controlGrant = await grants.mint("control", 900);
+    controlGrant = await grants.mint("control", controlSeconds);
     return pass(controlGrant);
   }
   async function navigate(url) {
@@ -198,7 +202,11 @@ export async function desktopController(context, origins, signInUrls = [], grant
       // keeps every employee action waiting until this handback finishes.
       lastRelease = lease;
       lease = undefined;
-      const url = URL.parse(page.url());
+      // The owner may have switched tabs in the desktop; hand back the tab on screen.
+      const shown = [];
+      for (const open of context.pages())
+        if (await open.evaluate(() => document.visibilityState === "visible").catch(() => false)) shown.push(open);
+      const url = URL.parse((shown.includes(page) ? page : shown.at(-1) ?? page).url());
       const previous = context.pages();
       const fresh = await context.newPage();
       for (const old of previous) await old.close().catch(() => {});
