@@ -24947,7 +24947,7 @@
         {
           "id": "artifact:src/integration/vercel-desktop.test.ts",
           "before": "a3c5afdfc5052c65220163ccc44401525c322dee41cd6d361a30b8239c71fb26",
-          "after": "98ee91ea9159561b843b4424febc37ee089906e7785b9895762ef575d765693e",
+          "after": "fb4e61be568f556eb8b22345d1332a8f895d18e5b7f5c4ce64fb4b863a81092e",
           "locations": [
             "src/integration/vercel-desktop.test.ts"
           ],

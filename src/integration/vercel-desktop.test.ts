@@ -294,7 +294,7 @@ describe("Shared browser", () => {
   it("hands the computer to the conversation the owner gave it back to", async () => {
     const f = await fixture();
     await f.control("agent", { type: "screenshot" }, "session-old");
-    const { lease } = await f.control("owner", { type: "take" }, "session-a") as { lease: string };
+    const { lease } = await f.control("owner", { type: "take" }, "session-a") as unknown as { lease: string };
     await f.control("owner", { type: "release", lease }, "session-a");
     await f.control("agent", { type: "click", x: 0, y: 0 }, "session-a");
     expect(f.click).toHaveBeenCalledOnce();
