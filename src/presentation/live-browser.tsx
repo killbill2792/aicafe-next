@@ -9,7 +9,7 @@ import { ComputerUse } from "./assistant-ui/elements/computer-use";
 
 // A Screen Relay viewer pass for the café computer: watch while the employee works, control while the owner does.
 type Viewer = { url: string; token: string; scope: "watch" | "control"; expiresAt: number };
-type View = { private?: boolean; locked?: boolean; expired?: boolean; restart?: string; viewer?: Viewer; lease?: string; held?: string[] };
+export type View = { private?: boolean; locked?: boolean; expired?: boolean; restart?: string; viewer?: Viewer; lease?: string; held?: string[] };
 type Item = ManagedConversation["history"]["items"][number];
 type ComputerCall = Item & { type: "mcp_call"; name: "computer"; turn_id?: string; call_id?: string; arguments?: unknown; output?: unknown };
 
@@ -29,6 +29,18 @@ export function computerSurface(items: readonly Item[], browserTurnId?: string) 
 }
 /** The address in a computer result ("… Chrome shows www.google.com/maps."): periods inside it are kept, only the sentence-ending one is dropped. */
 export const site = (value: unknown) => { const match = /Chrome shows (\S+?)\.(?=\s|\\|"|$)/.exec(typeof value === "string" ? value : JSON.stringify(value ?? "")); return match?.[1]; };
+
+/** How often the screen holding private control checks in. The café computer gives control back to the employee when
+ * that screen has not checked in for 30 seconds (OWNER_CHECK_IN in src/integration/desktop/browser.mjs): a closed tab. */
+export const checkInEvery = 10_000;
+/** When to check the café computer again. The screen holding control checks in, and a screen that sees control on another
+ * screen keeps checking, so it shows the computer again once control comes back. Otherwise a viewer pass is renewed
+ * shortly before it runs out. Nothing more for a computer that is off. */
+export function nextCheck(view: View, holding: boolean, now = Date.now()) {
+  if (view.expired) return undefined;
+  const renew = view.viewer ? Math.max(5_000, view.viewer.expiresAt - now - 30_000) : undefined;
+  return holding || view.locked ? Math.min(checkInEvery, renew ?? checkInEvery) : renew;
+}
 
 /** The employee's work on the café computer, as one Assistant UI tool part per turn: the last call of a
  * turn shows the computer, live for the conversation's latest turn, with the owner's Take control. */
@@ -114,10 +126,16 @@ function BrowserControl({ managed, employee, callId, reason, openingTurn, url, r
         if (controller.signal.aborted) return;
         setError("");
         setView(next);
-        if (next.locked || next.expired) { setLease(undefined); return; }
-        if (next.viewer) timer = setTimeout(connect, Math.max(5_000, next.viewer.expiresAt - Date.now() - 30_000));
+        // Control ended for this screen: another screen took it, it came back to the employee, or the computer is off.
+        const holding = !!lease && next.private === true;
+        if (lease && !holding) setLease(undefined);
+        const wait = nextCheck(next, holding);
+        if (wait !== undefined) timer = setTimeout(connect, wait);
       } catch {
-        if (!controller.signal.aborted) setError("The connection to the café computer was lost.");
+        if (controller.signal.aborted) return;
+        setError("The connection to the café computer was lost.");
+        // A screen holding control keeps checking in through a short outage, so it keeps control.
+        if (lease) timer = setTimeout(connect, checkInEvery);
       }
     };
     void connect();
@@ -166,7 +184,7 @@ function BrowserControl({ managed, employee, callId, reason, openingTurn, url, r
     {google && <p>This is a Google sign-in. Connecting Google in Connections gives the café's employees Gmail, Calendar and Drive without using the computer. <a href="/#connections">Connect Google instead</a></p>}
     {held && <p>The page tried to send data to {held}. It was held until you allow it or send it yourself.</p>}
     {error && <p role="alert">{error}</p>}
-    {control && <p className="foot">Use it as your own computer: click, type and scroll on the screen. Check the site address before entering details. When you give control back, {employee} continues from this page with your sign-in.</p>}
+    {control && <p className="foot">Use it as your own computer: click, type and scroll on the screen. Check the site address before entering details. When you give control back, {employee} continues from this page with your sign-in. Only sign-ins carry over, so submit anything you typed first.</p>}
     <div className="btnrow">
       {error && <button className="btn" onClick={() => { setError(""); setVersion(v => v + 1); }}>Reconnect</button>}
       {!lease && !callId && <button className="btn" onClick={() => { setView(undefined); setWatch(!watch); setError(""); }}>{watch ? "Hide computer" : "Show computer"}</button>}

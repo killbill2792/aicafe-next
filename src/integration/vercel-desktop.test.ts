@@ -68,9 +68,9 @@ function machineFixture() {
   const connect = vi.fn((_relay: { base: string; token: string }) => ({ grants, screen }));
   return { machine, connect, screen, grants, chromes, latest: () => chromes.at(-1)! };
 }
-async function fixture() {
+async function fixture(options?: { checkInWait?: number }) {
   const m = machineFixture();
-  const control = await desktopController(m.machine, m.connect);
+  const control = await desktopController(m.machine, m.connect, options);
   const vm = { networkPolicy: "allow-all" as unknown, domain: (port: number) => port === 8080 ? "https://sb-relay.vercel.run" : "https://sb-worker.vercel.run",
     sessionId: "vm-1", stop: vi.fn(), writeFiles: vi.fn(), runCommand: vi.fn(),
     startedAt: new Date(), createdAt: new Date(), timeout: 900_000, extendTimeout: vi.fn(async (_ms: number) => {}) };
@@ -297,6 +297,71 @@ describe("Clean-screen take-over", () => {
     await f.owner({ type: "release", lease });
     expect(await f.agent({ type: "screenshot" })).toHaveProperty("image");
     await expect(other.agent({ type: "screenshot" })).rejects.toThrow("in use");
+  });
+});
+
+describe("Owner's tab closed during private control", () => {
+  it("gives control back once the owner's tab stops checking in, as a give-back does", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = await fixture();
+      await f.agent({ type: "open", url: site + "/login?step=2" });
+      const { lease, viewer } = await f.owner({ type: "take" });
+      // While the tab is open it checks in, and control stays with the owner past the check-in wait.
+      for (let i = 0; i < 5; i++) {
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(await f.owner({ type: "view", lease })).toMatchObject({ private: true, viewer: { token: viewer.token } });
+      }
+      await expect(f.agent({ type: "screenshot" })).rejects.toThrow("private control");
+      // The tab closes: no check-in for 30 seconds.
+      await vi.advanceTimersByTimeAsync(25_000);
+      expect(f.machine.toEmployee).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(f.machine.toEmployee).toHaveBeenCalledOnce();
+      expect(f.grants.revoke).toHaveBeenCalled();
+      // The employee's Chrome is back on the profile (with the owner's sign-in) at the same site and path.
+      expect(f.latest().pages[0].goto).toHaveBeenCalledWith(site + "/login", expect.anything());
+      expect(await f.agent({ type: "screenshot" })).toHaveProperty("image");
+      // A screen that comes back sees the computer again; its late give-back is answered as given back, so a
+      // waiting request still resolves, and nothing runs twice.
+      expect(await f.owner({ type: "view", lease })).toMatchObject({ private: false, viewer: { scope: "watch" } });
+      expect(await f.owner({ type: "release", lease })).toEqual({ released: true });
+      expect(f.machine.toEmployee).toHaveBeenCalledOnce();
+    } finally { vi.useRealTimers(); }
+  });
+  it("keeps the owner's screen connected while it checks in, and renews its pass before it runs out", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = await fixture();
+      const { lease, viewer } = await f.owner({ type: "take" });
+      const tokens: string[] = [];
+      for (let i = 0; i < 8; i++) {
+        await vi.advanceTimersByTimeAsync(10_000);
+        tokens.push((await f.owner({ type: "view", lease })).viewer.token);
+      }
+      // The fixture's passes last two minutes; one is kept while more than a minute is left.
+      expect(tokens.slice(0, 5)).toEqual(Array(5).fill(viewer.token));
+      expect(tokens[5]).not.toBe(viewer.token);
+      expect(tokens.slice(5)).toEqual(Array(3).fill(tokens[5]));
+      expect(f.machine.toEmployee).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+  it("ends a take-over that failed part-way and was left, retrying a give-back that fails", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = await fixture();
+      await f.agent({ type: "open", url: site });
+      f.machine.toOwner.mockRejectedValueOnce(Error("display"));
+      await expect(f.owner({ type: "take" })).rejects.toThrow();
+      await expect(f.agent({ type: "screenshot" })).rejects.toThrow("private control");
+      f.machine.toEmployee.mockRejectedValueOnce(Error("wipe"));
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(f.machine.toEmployee).toHaveBeenCalledOnce();
+      await expect(f.agent({ type: "screenshot" })).rejects.toThrow("private control");
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(f.machine.toEmployee).toHaveBeenCalledTimes(2);
+      expect(await f.agent({ type: "screenshot" })).toHaveProperty("image");
+    } finally { vi.useRealTimers(); }
   });
 });
 
