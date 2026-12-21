@@ -1,26 +1,26 @@
 {
-  "goal": "Give each café one persistent Vercel computer with Screen Relay's real desktop, shown live in the chat, that employees operate the industry's way (screenshot, then click, type, key and scroll on the same desktop) on any website, and that the owner watches, takes over with their own mouse and keyboard, signs in on once and gives back, so every employee reuses that sign-in, while the employee can neither see nor act during owner control.",
-  "base": "7c3bce72bbc8aabe1985b73b6bb31e251e22ca89",
-  "prior": "7edc41a440a2e62661576763880cbe95bee99c0c",
-  "reason": "PR #151 removed the agreed Screen Relay desktop for a privacy gap and shipped refreshed screenshots with a text box; the first PR #158 draft replaced that with a custom Chrome screencast of one page. Both ran a new nonpersistent sandbox per conversation that forgot every sign-in, instead of one computer per café.",
-  "failure": "Owner review on PR #158 (Dec 19): the take-over must be the real Vercel computer with Screen Relay's desktop and viewer, not a screenshot simulation or a custom stream, one per café, started only when needed, keeping sign-ins, with the employee unable to see or act while the owner is in control.",
-  "preserve": "Preserve private control and the kept fixes: the employee cannot capture or act while the owner holds control, no earlier viewer keeps watching, a stale lease gets nothing, sends a page starts on its own stay held until the owner allows them, one prompt per request, plain-sentence results, and screenshots shared before this change still show.",
-  "retirement": "The custom Chrome DevTools screencast, the /live stream, the /input endpoint and custom input protocol, the HMAC owner tickets, screenshot polling, the screenshot and text-box fallbacks, the per-conversation nonpersistent sandbox and the serverless Chromium package are removed. The eight separate desktop tools, the exact-origin mode with its sign-in URL list, redirect checks and AICAFE_DESKTOP_ORIGINS, the thread-level LiveBrowser and the instruction text in desktop tool descriptions are removed. The launcher lock-down, the desktop key filter, the middle-click refusal, clipboard clearing at give-back and the in-Chrome fresh-page give-back are removed; the account split and the clean owner screen replace them.",
-  "measure": "In production on a phone and a computer: an employee requests help on a test site, the owner sees one card with the live desktop, takes control, signs in with a dummy login, gives control back and the employee continues; employee screenshots fail during control; after the computer stops and starts again the sign-in is still there.",
+  "goal": "When the owner closes the tab while holding private control of the café computer, control comes back to the employee about 30 seconds after the owner's tab stops checking in, using the existing lease, view and give-back, keeping the hand-back button and the 20-minute sign-in window as the maximum; if the employee is still stuck it asks the owner again through the existing take-over flow.",
+  "base": "c2fc21b42eee5b1e7067980ec14925d6d6dc1b8b",
+  "prior": "7c3bce72bbc8aabe1985b73b6bb31e251e22ca89",
+  "reason": "PR #158 ended private control only through the owner's give-back, Turn off computer or the sandbox's own time-out. The owner's tab renewed its control pass about every four and a half minutes, and nothing on the café computer noticed a tab that stopped asking.",
+  "failure": "Production test on Dec 21: sign-in, take control and give-back worked, but an owner who closed the tab while in control left the lease held, so every screen showed 'You're in control on another screen' and the employee was locked out until the computer timed out, at least the 20-minute sign-in window.",
+  "preserve": "Preserve the give-back button and its idempotent retry, private control (the employee cannot capture or act while the owner holds control, a stale lease gets nothing, no earlier viewer keeps watching), the reclaim from a reloaded page, the sign-in kept through every way control ends, the 20-minute sign-in window, held sends and one prompt per request.",
+  "retirement": "No path is retired: the lapse uses the existing give-back step, and the owner's tab checks in with the existing view action. A check-in no longer mints a new control pass each time; it keeps the current one while more than a minute is left.",
+  "measure": "In production: the owner takes control from a handoff card, closes the tab, and within about 40 seconds the employee's computer tool works again and another open screen shows the computer instead of 'You're in control on another screen'; with the tab left open the owner keeps control for the whole sign-in window.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "Take control closes the employee's Chrome, pauses every employee process and opens a clean owner screen with an unautomated Chrome on the same profile under its own account; the employee's screenshots and actions are refused during control; give-back destroys the owner's screen, wipes site code, returns the profile and keeps the sign-in; a failed switch keeps the employee paused; the computer is one persistent sandbox per café.",
-      "negative": "src/integration/vercel-desktop.test.ts::Clean-screen take-over keeps the employee locked out when a switch fails part-way, and lets the owner retry it",
-      "positive": "src/integration/vercel-desktop.test.ts::Clean-screen take-over closes the employee's Chrome and opens the owner's screen at the page the employee was on"
+      "expected": "With the owner's tab open and checking in, private control stays with the owner and the control pass is kept; when the tab stops checking in for 30 seconds, the café computer gives control back through the same give-back (sign-in kept, employee's Chrome back at the same site and path), a give-back that fails is retried, and a late give-back from the tab is answered as given back.",
+      "negative": "src/integration/vercel-desktop.test.ts::Owner's tab closed during private control gives control back once the owner's tab stops checking in, as a give-back does",
+      "positive": "src/integration/vercel-desktop.test.ts::Owner's tab closed during private control keeps the owner's screen connected while it checks in, and renews its pass before it runs out"
     },
     "conversation": {
-      "expected": "A pending browser handoff appears only as its handoff card, with no second Allow or Deny, and desktop tool results read as plain sentences.",
-      "negative": "src/presentation/managed-conversation-adapter.test.ts::shows a pending browser handoff only through its handoff card, never a second Allow or Deny",
-      "positive": "src/presentation/managed-conversation-adapter.test.ts::connects native tool activity received on the stream to Assistant UI parts"
+      "expected": "The screen holding control checks in every 10 seconds, also through a short outage; a screen that shows control on another screen keeps checking and shows the computer again once control comes back; other screens renew their pass shortly before it ends, and a computer that is off is not checked again.",
+      "negative": "src/presentation/live-browser.test.ts::café computer controls in the chat check in every 10 seconds while this screen holds control, keep checking while another screen holds it, and otherwise renew the pass before it ends",
+      "positive": "src/presentation/live-browser.test.ts::café computer controls in the chat show the controls on the newest computer turn, once"
     },
     "routines": {
-      "unaffected": "Routines and standing work keep their schedule and sessions; their employee can now use the café computer and its sign-ins through the same computer tool, and still cannot ask the owner for a handoff. The one-thread-per-day test expects the date in the fixture café's own time zone, as the code already uses."
+      "unaffected": "Routines and standing work use the café computer through the same computer tool; a closed owner tab no longer keeps them locked out, and they still cannot ask the owner for a handoff."
     },
     "verification": {
       "expected": "Witness the route regression through application tests and preserve the evidence gate for unrelated changes.",
@@ -37,7 +37,7 @@
       "unaffected": "Colleague messages still land on the employee's current standing session through the same request path."
     },
     "existing-records": {
-      "unaffected": "No schema or stored record changes; screenshots shared before the single computer tool still render, and older desktop tool results show only their text."
+      "unaffected": "No schema or stored record changes."
     },
     "meetings": {
       "unaffected": "Meeting turns, tools and accounting do not use the hosted computer or standing renewal."
@@ -58,14 +58,12 @@
       "unaffected": "Google, Instagram and point-of-sale connectors are unchanged; the browser does not replace them."
     },
     "unmapped": {
-      "expected": "The screen-relay dependency and the build's file tracing deliver Screen Relay's packaged viewer: the app serves it with the socket aimed at the café computer's relay, under a policy that reaches only a Vercel Sandbox relay and is framed only by the app.",
-      "negative": "src/integration/desktop-viewer.test.ts::Café computer viewer serves Screen Relay's packaged viewer with its socket aimed at the café computer's relay",
-      "positive": "src/integration/desktop-viewer.test.ts::Café computer viewer accepts only a Vercel Sandbox relay or a local test relay as the viewer's address"
+      "expected": "The café computer plan records the closed-tab give-back, its 30-second check-in, what the timer does not answer and the phone limit.",
+      "negative": "src/integration/vercel-desktop.test.ts::Owner's tab closed during private control ends a take-over that failed part-way and was left, retrying a give-back that fails",
+      "positive": "src/integration/vercel-desktop.test.ts::Owner's tab closed during private control gives control back once the owner's tab stops checking in, as a give-back does"
     },
     "computer": {
-      "expected": "The employee has one computer tool; screenshots and input go through Screen Relay on the whole desktop, positions are pixels of the last screenshot, any web address opens, Chrome holds what a page tries to send until the owner allows it on the card, and the tool description states facts only. Everything the employee runs is under an account that cannot read Screen Relay's token or use sudo.",
-      "negative": "src/integration/vercel-desktop.test.ts::Sends holds what a page tries to send, tells the employee once, and shows the owner until they allow it",
-      "positive": "src/integration/vercel-desktop.test.ts::Café computer tool drives the whole desktop through Screen Relay, in pixels of the last screenshot"
+      "unaffected": "The employee's one computer tool, its actions, Screen Relay input and the send hold are unchanged; the employee's actions are refused during control exactly as before and work again after any give-back."
     }
   }
 }
