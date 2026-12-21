@@ -32,7 +32,7 @@
     "leaflet": "1.9.4",
     "lucide-react": "1.84.0",
     "mcp-from-openapi": "2.11.0",
-    "next": "16.4.6",
+    "next": "16.5.3",
     "onnxruntime-web": "1.31.1",
     "openai": "7.77.0",
     "pg": "8.23.1",
@@ -52,7 +52,7 @@
     "@types/leaflet": "1.9.23",
     "@types/node": "24.19.4",
     "@types/pg": "8.23.1",
-    "@types/react": "19.3.3",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "typescript": "5.9.3",
     "vitest": "5.1.2"
