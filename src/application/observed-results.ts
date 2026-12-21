@@ -91,19 +91,25 @@ export class ObservedResults {
 // One complete chain per provider scope. Repeated reads never multiply
 // quantity. Do not stitch a range query onto a set of business dates.
 export function observationSets(turn:Turn) {
-  const chains = new Map<string,ObservedPage[]>();
-  for (const page of turn.pages.values()) {
-    const {page: _index,...range} = page.query;
-    const key = JSON.stringify([page.operation,page.account,page.restaurantId,range]);
-    const chain = chains.get(key) ?? [];
-    chain.push(page);
-    chains.set(key,chain);
-  }
+  const scopeKey = (page:ObservedPage, queryDigest:string) =>
+    JSON.stringify([page.operation,page.account,page.restaurantId,queryDigest]);
+  const byQuery = new Map([...turn.pages.values()].map(page => [
+    scopeKey(page,createHash("sha256").update(JSON.stringify(page.query)).digest("hex")),page,
+  ]));
   const byScope = new Map<string,Map<string,ObservedPage[]>>();
-  for (const chain of chains.values()) {
-    chain.sort((a,b)=>Number(a.query.page)-Number(b.query.page));
-    const first = chain[0];
-    if (chain.some((p,i)=>Number(p.query.page)!==i+1 || p.terminal !== (i===chain.length-1))) {
+  // Follow the verified Link receipt. The provider can add its effective
+  // page size to the continuation without changing the measured scope.
+  for (const first of byQuery.values()) {
+    if (first.query.page !== "1") continue;
+    const chain = [first];
+    let tail = first;
+    while (!tail.terminal && tail.next) {
+      const next = byQuery.get(scopeKey(tail,tail.next));
+      if (!next || Number(next.query.page) !== chain.length + 1) break;
+      chain.push(next);
+      tail = next;
+    }
+    if (!tail.terminal || tail.next) {
       console.info("aicafe.observation.incomplete");
       continue;
     }

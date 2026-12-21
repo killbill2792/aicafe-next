@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import { describe,expect,it } from "vitest";
 import type { CafeKnowledge, KnowledgeEvidence } from "../business/workforce-store";
-import { reviewWindows,project,projectedValue,projectionSources,selectObservations } from "./observed-results";
+import { reviewWindows,project,projectedValue,projectionSources,selectObservations,ObservedResults,observationSets,type SignedPage } from "./observed-results";
 import { briefObservations,reviewFinding,repeatedReviews } from "./decision-review";
 
 const decision = {id:"plan",revision:2};
@@ -240,6 +241,23 @@ it("retains a named subgroup alongside a reported overall total without an infer
   expect(result.observedCalculations.map(c=>c.reportedComponents.reduce((n,g)=>n+g.reportedQuantity,0))).toEqual([64,22]);
   expect(selectObservations([set],["Unavailable."]).observedCalculations).toEqual([]);
   expect(selectObservations([set],["Blue consumption is provisional"]).sourceGroups).toEqual([{windowSet:0,dimensions:["Blue","Splash Blue"]}]);
+});
+
+it("follows the signed pagination continuation when the provider adds its page size",()=>{
+  const usingSize={businessDate:"20261201",page:"2",pageSize:"100"};
+  const next=createHash("sha256").update(JSON.stringify(usingSize)).digest("hex");
+  const first:SignedPage={operation:"orders/v2/ordersBulk",account:"fixture-provider",restaurantId:"fixture-shop",
+    query:{businessDate:"20261201",page:"1"},observedAt:"2026-12-02T04:00:00.000Z",hash:"first",next,terminal:false};
+  const second:SignedPage={...first,query:usingSize,hash:"second",next:null,terminal:true};
+  const recorded=new ObservedResults(()=>undefined);
+
+  recorded.capture("turn","page one",first,[]);
+  recorded.capture("turn","different-size page",{...second,query:{...usingSize,pageSize:"50"}},[]);
+  expect(observationSets(recorded.turns.get("turn")!)).toEqual([]);
+  recorded.capture("turn","different-account page",{...second,account:"another-provider"},[]);
+  expect(observationSets(recorded.turns.get("turn")!)).toEqual([]);
+  recorded.capture("turn","verified page two",second,[]);
+  expect(observationSets(recorded.turns.get("turn")!)).toMatchObject([{receipts:["page one","verified page two"]}]);
 });
 
 it("keeps an explicitly reported zero from an empty closed source window",()=>{

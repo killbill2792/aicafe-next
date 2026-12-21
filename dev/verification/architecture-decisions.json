@@ -25983,6 +25983,10 @@
         {
           "path": "src/application/decision-review.test.ts",
           "observation": "A signed closed window can record an explicitly reported zero and remains unreported when the answer gives no amount."
+        },
+        {
+          "path": "src/application/decision-review.test.ts",
+          "observation": "A complete chain follows the signed continuation across Toast's effective page-size parameter while the regression rejects a different query or account."
         }
       ],
       "changes": [
@@ -26069,7 +26073,7 @@
         {
           "id": "artifact:src/application/decision-review.test.ts",
           "before": null,
-          "after": "4ca3c890741064c687211dcf562120cbb4d3052b806ee9d02046977c74476729"
+          "after": "a92b6708e5ebb6f5e3472a57ab3e5aa4c8dcba425bc030c3bd160aa2d219578a"
         },
         {
           "id": "artifact:src/application/decision-review.ts",
@@ -26104,7 +26108,7 @@
         {
           "id": "artifact:src/application/observed-results.ts",
           "before": null,
-          "after": "592f9b7804ede11f348d6619174ad03eb93cd70b79c6c9f54f3ee703067bf90b"
+          "after": "8cdbedb8ab7d29d2d2200e9bd65954e83266f826b46fae05676659ffeb7269fd"
         },
         {
           "id": "artifact:src/application/publication.ts",
@@ -26144,7 +26148,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "87423c1ac926c24b60993735be6ac11661a085a40c77fe2d380ebede8d220c51",
-          "after": "f2012dbf69ffccbd9f0926237bac62f3ac9bc18b449ba0e7bb0655c21e232701"
+          "after": "791a5e6cb0b3807564b66a8053c7d33b800cdd50fe52a1591fea8c92baffdc3f"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
@@ -26314,7 +26318,7 @@
         {
           "id": "external-interface:application:node:crypto",
           "before": "7f6c82301466f19efbd4e4ecf9f4f56857aa023590e046e15f7a97a8e74f39a3",
-          "after": "e3bec1d5fc32e64957545190244e5d51453beecf7f2510d98d9239e0f7827b8b"
+          "after": "442fcdb191adacce7bf59d5730f65727e2b52b6506c243e0bc76f1ca9d25c757"
         },
         {
           "id": "external-interface:application:node:util",
@@ -26357,9 +26361,14 @@
           "after": "81c66f20c49dbec84d4eced07ad8ac3d0473c645235b1a6b2f3eef0d32901c56"
         },
         {
+          "id": "native-capability-candidate:src/application/decision-review.test.ts",
+          "before": null,
+          "after": "55e59f773ddf13e076c978cca3c36275e0c7545e3c9a23003329116e1034ce85"
+        },
+        {
           "id": "native-capability-candidate:src/application/observed-results.ts",
           "before": null,
-          "after": "899e08e68d389b3c11d0375c35e023fbb45784016266be245c287c7fad60b429"
+          "after": "df5479c745dd044fc5addfd61f090d2fcfb5ca2f5dda25c86aa11ad300db271b"
         },
         {
           "id": "native-capability-candidate:src/application/workforce.ts",

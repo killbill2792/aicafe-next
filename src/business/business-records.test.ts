@@ -1070,14 +1070,15 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
             {displayName:"Tea",quantity:99,voided:true}]}];
           return {source:"Live Toast API",operation,restaurantId:restaurant,status:200,
             paginationMode:"fixed-page-link",retrievedAt:new Date().toISOString(),
-            nextPageToken:null,nextPageQuery:more?{businessDate,page:"2"}:null,hasMore:more,
+            nextPageToken:null,nextPageQuery:more?{businessDate,page:"2",...(businessDate==="20261108" ? {pageSize:"100"} : {})}:null,hasMore:more,
             payload:businessDate===emptyDay ? [] : [{guid:uuidv5(businessDate,orderIds[more?0:1]),businessDate:Number(businessDate),guest:"private customer",
               unrelatedProviderNote:unrelatedChange ? "another register note" : undefined,checks}]};
         },
       }));
       const name = "toast_orders_v2_ordersbulk";
       const page = async (index:number,businessDate="20261108") => {
-        const args = {"Toast-Restaurant-External-ID":restaurant,businessDate,page:index};
+        const args = {"Toast-Restaurant-External-ID":restaurant,businessDate,page:index,
+          ...(businessDate==="20261108" && index>1 ? {pageSize:100} : {})};
         const response = await serveBusinessMcp(new Request("https://fixture.test/mcp", {
           method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json, text/event-stream"},
           body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args}}),
