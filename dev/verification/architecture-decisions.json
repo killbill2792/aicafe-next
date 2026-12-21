@@ -25697,6 +25697,15 @@
             "src/presentation/live-browser.tsx"
           ],
           "nonMaterialEligible": true
+        },
+        {
+          "id": "native-capability-candidate:src/integration/desktop/browser.mjs",
+          "before": "ff07e20f5e77b43f4fe7477ee41e37f14cd4c46ee7600c742ccab9fbda61a600",
+          "after": "ac83a59b6cc38356f6d2c8f4bde13a542f595cc90ce6e129ff168e07354c4394",
+          "locations": [
+            "src/integration/desktop/browser.mjs"
+          ],
+          "nonMaterialEligible": false
         }
       ]
     }
