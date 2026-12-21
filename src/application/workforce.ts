@@ -4101,7 +4101,7 @@ export class Workforce {
       if(!handoff || handoff.owner!==owner.userId)throw conflict();
       if(row.revision===ref.revision+1 && isDeepStrictEqual(handoff.answer,answer))
         return {existing:{id:row.id,revision:row.revision}};
-      if(row.revision!==ref.revision || handoff.answer)throw conflict();
+      if(row.revision!==ref.revision || handoff.answer || handoff.recovered)throw conflict();
       const employee=await this.dispatchEmployee(c,owner,handoff.employee);
       const fact=(await this.currentEvidence(employee,c,[answer.id])).get(answer.id);
       if(!fact || fact.revision!==answer.revision || fact.author!=="owner" || fact.author_id!==owner.userId ||
@@ -4849,7 +4849,7 @@ export class Workforce {
       // Archive/delete use the same employee lock. Re-read the native session after history collection, before
       // recording, so a delayed webhook cannot reopen a closed or deleted thread.
       let idleWork = false;
-      const fresh:CafeKnowledge[]=[];
+      const fresh=new Map<string,CafeKnowledge>();
       const result = await this.store.lock(employee_id, async connection => {
         const current = await this.sessionIfPresent(session.id);
         if (!current || current.metadata.aicafe_archived === "true") return true;
@@ -4863,18 +4863,32 @@ export class Workforce {
           idleWork = settled && kind === "work" && current.status === "idle" && !current.required_actions?.length;
           // A native owner question takes precedence. Never replay the
           // failed operation or store arguments, errors or browser content.
-          if(read?.observed?.failures.size && !read.asked.length && current.status==="idle" &&
+          const observed=read?.observed;
+          if(observed && (observed.failures.size || observed.completedCalls.size) &&
+              !read.asked.length && current.status==="idle" &&
               !current.required_actions?.length && ready(employee) && read.grant &&
               (await this.store.grant(employee_id,this.digest(this.token(employee_id)),connection))?.authorization_version===read.grant.authorization_version){
             const id=starterId(owner,"source:"+session.id);
             const snapshot=await this.store.cafeKnowledge(owner.businessId,{brief:true,ids:[id],suggestionOwner:owner.userId},connection);
             const prior=(Array.isArray(snapshot)?snapshot:snapshot.knowledge)[0];
-            if(!prior || prior.evidence?.handoff?.answer){
-              const source=[...read.observed.failures.values()].join(", ");
+            const handoff=prior?.evidence?.handoff;
+            const pending=handoff && !handoff.answer && !handoff.recovered ? handoff : undefined;
+            const previousCalls=pending?.calls;
+            const calls=new Map(previousCalls);
+            for(const key of observed.completedCalls)calls.delete(key);
+            for(const [key,name] of observed.failures)calls.set(key,name);
+            // Older handoffs carry display names only. They stay open for
+            // the owner because those names cannot identify the connector.
+            const changed=previousCalls ? !isDeepStrictEqual([...calls],previousCalls) : !pending && calls.size>0;
+            if(changed){
+              const recovered=calls.size===0;
+              const source=calls.size ? [...new Set(calls.values())].join(", ") : prior?.source ?? "Source check";
               const value:CafeKnowledgeInput={subject:"Source check",topic:"Owner handoff",
-                lesson:"Check the interrupted work before continuing.",source,status:"proposed",
+                lesson:recovered ? "The employee's source check succeeded." : "Check the interrupted work before continuing.",
+                source,status:"proposed",
                 effectiveFrom:new Date().toISOString(),evidence:{basis:[],handoff:{
-                  owner:owner.userId,employee:employee.id,session:session.id,source}}};
+                  owner:owner.userId,employee:employee.id,session:session.id,source,calls:[...calls],
+                  ...(recovered ? {recovered:true} : {})}}};
               const actor={kind:"owner" as const,id:owner.userId};
               const saved=prior ? await this.store.reviseCafeKnowledge(owner.businessId,actor,id,prior.revision,value,connection)
                 : await this.store.rememberCafeKnowledge(owner.businessId,actor,id,value,connection);
@@ -4887,7 +4901,7 @@ export class Workforce {
               const committed = new Map<string,CafeKnowledge>();
               const trackSavedObservation = (row:CafeKnowledge) => {
                 committed.set(row.id,row);
-                if(idleWork && row.contributor_id===employee.id && priorPeriod(row))fresh.push(row);
+                if(idleWork && row.contributor_id===employee.id && priorPeriod(row))fresh.set(row.id,row);
               };
               for (const record of observations) {
                 const {value} = record;
@@ -4965,7 +4979,7 @@ export class Workforce {
         });
       });
       if (result && idleWork) {
-        const standing=await this.compareStanding(owner,employee_id,session.id,fresh);
+        const standing=await this.compareStanding(owner,employee_id,session.id,[...fresh.values()]);
         const reviewed=await this.settleReviews(owner,employee_id,session.id,standing);
         if(standing && !reviewed)await this.publishBrief(owner,employee_id,session.id);
       }
@@ -5087,7 +5101,7 @@ export class Workforce {
         // Turn IDs identify inference attempts. The same dated source and
         // menu dimensions have one durable identity across employee turns.
         const id = uuidv5(JSON.stringify(["observed",grant.business_id,observationIdentity(set,{dimensions:result.dimensions})]), grant.id);
-        if (records.some(record => record.id === id)) continue;
+        if (records.slice(start).some(record => record.id === id)) continue;
         const value = await this.publication(grant, result.contribution);
         if (value.evidence?.windows) {
           value.evidence.calculation = result.calculation;
@@ -5109,7 +5123,7 @@ export class Workforce {
         const projection = reportedAggregate(set,spec,data.results,profile?.currency);
         if (!projection) continue;
         const id = uuidv5(JSON.stringify(["observed",grant.business_id,observationIdentity(set,projection)]),grant.id);
-        if (records.some(r=>r.id===id)) continue;
+        if (records.slice(start).some(r=>r.id===id)) continue;
         const value = projectedValue(set,projection,locationClock(locations,set.windows[0].restaurantId),profile?.currency);
         if (value) records.push({id,value});
       }
@@ -5117,7 +5131,7 @@ export class Workforce {
         const set=candidates[windowSet];
         const projection={dimensions};
         const id=uuidv5(JSON.stringify(["observed",grant.business_id,observationIdentity(set,projection)]),grant.id);
-        if(records.some(r=>r.id===id))continue;
+        if(records.slice(start).some(r=>r.id===id))continue;
         const value=projectedValue(set,projection,locationClock(locations,set.windows[0].restaurantId),profile?.currency);
         if(value)records.push({id,value});
       }

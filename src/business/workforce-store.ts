@@ -81,7 +81,7 @@ export type KnowledgeEvidence = {
   review?: { direction?: "at_least" | "at_most"; employeeId: string; due: number; method: string; target: number; unit: string; metric: string; period?: ReviewPeriod; measurementSource?: KnowledgeVersion };
   /** App-only repeatable observation and private proposal metadata. */
   projection?: {dimensions:string[]; field?:string; eligible?:string[]};
-  handoff?:{owner:string;employee:string;session:string;source:string;answer?:KnowledgeVersion};
+  handoff?:{owner:string;employee:string;session:string;source:string;calls?:[string,string][];answer?:KnowledgeVersion;recovered?:true};
   daily?:{owner:string;day:string};
   learnedReview?:{owner:string;family:KnowledgeVersion};
   suggestion?: {owner:string; employeeId:string; metric:string; unit:string; method:string};

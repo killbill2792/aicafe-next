@@ -25987,6 +25987,10 @@
         {
           "path": "src/application/decision-review.test.ts",
           "observation": "A complete chain follows the signed continuation across Toast's effective page-size parameter while the regression rejects a different query or account."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "A delayed native history read retains both signed revisions. The owner HTTP brief clears a private handoff only after a successful call from the same connector and tool, and the peer reads the current observation without replaying history."
         }
       ],
       "changes": [
@@ -26108,7 +26112,7 @@
         {
           "id": "artifact:src/application/observed-results.ts",
           "before": null,
-          "after": "8cdbedb8ab7d29d2d2200e9bd65954e83266f826b46fae05676659ffeb7269fd"
+          "after": "5c8122fbffbe18e994af529c8f75a087d34f29a52de27a1015f1ae232658be21"
         },
         {
           "id": "artifact:src/application/publication.ts",
@@ -26128,7 +26132,7 @@
         {
           "id": "artifact:src/application/workforce-http.ts",
           "before": "2d3cbc060a8791b510ab5a0c9b008a970bec20a3ef4d1a56919321a4b378f55e",
-          "after": "01f832201c2ae7c2322deec7ff4e79557f3f4703e81905d7e9728b0c3ab537b2"
+          "after": "0aee91ef88d76871c53f943f6bcd22eacd0f47f87317ca237f88164926c333b4"
         },
         {
           "id": "artifact:src/application/workforce-reliability.test.ts",
@@ -26138,7 +26142,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "25d12aabc661928c85a703056f5f5fc1f4564a4f395b1f49bed4f9b630c3d2ce",
-          "after": "3409a83dd5860c4e2a56c2215c695a88dcc548bf0e1fdb6c07e5b3cf56c5d4ff"
+          "after": "3ecfd68b37de2d54292dee8303723b22f7143e7ca1e8562a7f252d7cc765548d"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -26148,12 +26152,12 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "87423c1ac926c24b60993735be6ac11661a085a40c77fe2d380ebede8d220c51",
-          "after": "791a5e6cb0b3807564b66a8053c7d33b800cdd50fe52a1591fea8c92baffdc3f"
+          "after": "77ec3abd9f20e701b2f379e74466167603be71b76af2424375aaaa81413ad43b"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "c1ed04f13b96bb44d06f0cfb6bb39c5a1c2821ecbed42c4a6a660d0b74d28ea6",
-          "after": "9e60d543f56b8980c2306ed7ed3584280c6c82483e520e798ffa4920e237bbc9"
+          "after": "07b29698dcebc8f729108078bc2c06d9dd18089f8c26c7c96275943894c7b7ee"
         },
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
@@ -26368,12 +26372,12 @@
         {
           "id": "native-capability-candidate:src/application/observed-results.ts",
           "before": null,
-          "after": "df5479c745dd044fc5addfd61f090d2fcfb5ca2f5dda25c86aa11ad300db271b"
+          "after": "20162ef2d9aa34711df3bfe49ae40a513374cc49dc873c6208e28f812da4f020"
         },
         {
           "id": "native-capability-candidate:src/application/workforce.ts",
           "before": "ca238d3d49c25f17940c36057cd7b1f37f94aaf4170007fc7a3ab4de4367214b",
-          "after": "d9194621837b5aadbfdc5df643a51060e74f1712bb8974ad1c00f061f01d8d1a"
+          "after": "0abf99a6ba9d468015697b02b7d6e3b275f6d5a2c6275b7da5595c01caa8c0cb"
         },
         {
           "id": "native-capability-candidate:src/presentation/managed-conversation-adapter.ts",
@@ -26403,7 +26407,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "a46a153b229aa7b5303f36af736b26f6678a179b9a5555f8ed306e75058c00dd",
-          "after": "ed1490bcf792f65a64cbd76efd53c6d0096c606e64a25a5a5ddd515f7f4e20eb"
+          "after": "c7f9d7ffaac91df9a516563d0e296a04d4c91bf3a70f90a4b97abb5461603285"
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",

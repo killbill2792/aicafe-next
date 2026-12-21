@@ -309,7 +309,7 @@ export async function workforceRequest(request: Request, path: string[]) {
             [{day:row.evidence.daily.day,summary:row.lesson,stale:!!row.basis_changed,basis:row.evidence.basis}]:[]);
           const handoffs=records.flatMap(row=>{
             const h=row.evidence?.handoff;
-            if(!h || h.owner!==owner.userId || h.answer || !employees.some(e=>e.id===h.employee && e.state==="active" && e.authorized_by===owner.userId))return [];
+            if(!h || h.owner!==owner.userId || h.answer || h.recovered || !employees.some(e=>e.id===h.employee && e.state==="active" && e.authorized_by===owner.userId))return [];
             return [{id:row.id,revision:row.revision,employee:h.employee,session:h.session,source:h.source}];
           });
           return json({handoffs,daily,plans,reports,observations,entries:entries.sort((a,b)=>b.day.localeCompare(a.day)),timeZone});

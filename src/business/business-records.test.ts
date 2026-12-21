@@ -1041,10 +1041,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       let bulkReads = 0, corrected=false, verifiedClock=false, unrelatedChange=false, changedPriorDay=false;
       let pairedTrial=false;
       let correctedStandingDay=false;
+      let batchedUnits=4;
       let originalCurrency:string|null|undefined;
       const samosa=randomUUID(), coffee=randomUUID();
       const financeDay="20261201";
       const emptyDay="20261129";
+      const batchedDay="20261128";
       let financeRefund=8;
       const orderIds=[randomUUID(),randomUUID()];
       const service = new Workforce(agents, store, secret, async () => ({
@@ -1065,6 +1067,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
             {selections:[item("Samosa",samosa,1,5.23)]},{selections:[item("Coffee",coffee,1,4)]},
           ];
           const checks=finance ? financialChecks : pairedTrial ? pairedChecks : [{selections:[{displayName:"Tea",item:{guid:tea},quantity:more ? 3 :
+            businessDate===batchedDay ? batchedUnits :
             (changedPriorDay && businessDate==="20261116" || correctedStandingDay && businessDate==="20261127") ? 7 :
             corrected || businessDate!=="20261108" ? 6 : 4,modifiers:[{displayName:more?"Lime":"Orange"}]},
             {displayName:"Tea",quantity:99,voided:true}]}];
@@ -1108,9 +1111,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const [handoff]=await pending();
       expect(await pending()).toMatchObject([{revision:1,evidence:{handoff:{session:interrupted,source:"read_source"}}}]);
       expect(JSON.stringify(handoff)).not.toContain("private");
-      const ref={id:handoff.id,revision:1},answer={id:randomUUID(),revision:1};
-      await expect(service.resumeSource(first,ref,answer)).rejects.toThrow();
-      await service.withOwnerRead(first,c=>store.rememberCafeKnowledge(businessId,{kind:"owner",id:first.userId},answer.id,{
+      const ref={id:handoff.id,revision:1},ownerEvidence={id:randomUUID(),revision:1};
+      await expect(service.resumeSource(first,ref,ownerEvidence)).rejects.toThrow();
+      await service.withOwnerRead(first,c=>store.rememberCafeKnowledge(businessId,{kind:"owner",id:first.userId},ownerEvidence.id,{
         subject:"Morning check",topic:"Hours",source:"Signed log",lesson:"Two hours",status:"confirmed",effectiveFrom:"2026-01-01"},c));
       const resume=vi.spyOn(service,"submitConversation").mockResolvedValue(undefined as never);
       try{
@@ -1120,12 +1123,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
             id===interrupted ? {...session(id),status:"in_progress"} : session(id)) as never);
           throw new Error("Lost acknowledgement");
         });
-        await expect(service.resumeSource(first,ref,answer)).rejects.toThrow("Lost acknowledgement");
-        const sent=await service.resumeSource(first,ref,answer);
-        expect(await service.resumeSource(first,ref,answer)).toEqual(sent);
-        await expect(service.resumeSource(first,ref,{...answer,revision:2})).rejects.toThrow();
+        await expect(service.resumeSource(first,ref,ownerEvidence)).rejects.toThrow("Lost acknowledgement");
+        const sent=await service.resumeSource(first,ref,ownerEvidence);
+        expect(await service.resumeSource(first,ref,ownerEvidence)).toEqual(sent);
+        await expect(service.resumeSource(first,ref,{...ownerEvidence,revision:2})).rejects.toThrow();
         expect(resume).toHaveBeenCalledTimes(1);
-        expect(await pending()).toMatchObject([{revision:1},{revision:2,evidence:{handoff:{answer}}}]);
+        expect(await pending()).toMatchObject([{revision:1},{revision:2,evidence:{handoff:{answer:ownerEvidence}}}]);
       }finally{
         resume.mockRestore();
         vi.mocked(agents.session).mockImplementation(id=>Promise.resolve(session(id)) as never);
@@ -1601,6 +1604,45 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           {evidence:{measurement:{amount:0,unit:"checks",coverage:"complete"}}},
         ]);
         expect(bulkReads).toBe(readsBeforeReuse);
+
+        // A delayed webhook can deliver both finished turns in one read.
+        const capturedTurn=async(turn_id:string,total:number)=>[
+          ...await salePages([batchedDay]),answer(`${total} teas.`),
+        ].map(item=>({...item,id:randomUUID(),turn_id}));
+        const beforeEdit=await capturedTurn("before-edit",7);
+        batchedUnits=3;
+        vi.setSystemTime(Date.now()+60_000);
+        const afterEdit=await capturedTurn("after-edit",6);
+        const batchId=randomUUID();
+        await complete([...beforeEdit,...afterEdit],batchId);
+        const revised=(await brief()).observations.find((row:{period:string})=>row.period===batchedDay+" through "+batchedDay);
+        expect(revised).toMatchObject({revision:2,amount:6});
+        expect(await call(1,"cafe_knowledge",{version:{id:revised.id,revision:1}})).toMatchObject([
+          {evidence:{measurement:{amount:7}}},
+        ]);
+        await complete([...beforeEdit,...afterEdit],batchId);
+        expect(await call(1,"cafe_knowledge",{version:{id:revised.id,revision:2}})).toMatchObject([
+          {evidence:{measurement:{amount:6}}},
+        ]);
+
+        // A successful call with the same name on another connector
+        // leaves the private handoff alone. The original call can recover.
+        const recoveryId=randomUUID();
+        const sourceFailure={...failed,id:randomUUID()};
+        const otherServer={...sourceFailure,id:randomUUID(),server_label:"other",status:"completed",error:null};
+        const recoveredCall={...otherServer,id:randomUUID(),server_label:sourceFailure.server_label};
+        const recoveryHandoff=async()=> (await brief()).handoffs.find((row:{session:string})=>row.session===recoveryId);
+        await complete([sourceFailure],recoveryId);
+        const openHandoff=await recoveryHandoff();
+        expect(openHandoff).toMatchObject({revision:1,source:"read_source"});
+        await complete([sourceFailure,otherServer],recoveryId);
+        expect(await recoveryHandoff()).toEqual(openHandoff);
+        await complete([sourceFailure,otherServer,recoveredCall],recoveryId);
+        expect(await recoveryHandoff()).toBeUndefined();
+        expect((await pending()).find(row=>row.id===openHandoff.id && row.revision===2)).toMatchObject({
+          evidence:{basis:[],handoff:{recovered:true,calls:[]}},
+        });
+        await expect(service.resumeSource(first,{id:openHandoff.id,revision:2},ownerEvidence)).rejects.toThrow();
       } finally {
         vi.useRealTimers();
         api.mockRestore();
@@ -2224,7 +2266,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       .toMatchObject({rows:[{n:0}]});
     await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=any($2::uuid[])",[businessId,fixtureIds]);
     expect(nativeRequests).toBe(0);
-  }, 30_000);
+  }, 120_000);
 
   it("keeps native receipts and employee profiles isolated during history, revocation and cancellation", async () => {
     const ids = ["c0010000-0000-4000-8000-000000000001", "c0010000-0000-4000-8000-000000000002"];

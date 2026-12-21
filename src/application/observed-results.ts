@@ -19,6 +19,7 @@ function decoded(value:unknown) {
 // grant. Discard raw page rows immediately after verification and projection.
 export class ObservedResults {
   readonly failures=new Map<string,string>();
+  readonly completedCalls=new Set<string>();
   readonly turns = new Map<string,Turn>();
   constructor(private readonly verify:(receipt:string,payload:unknown)=>SignedPage | undefined) {}
 
@@ -41,9 +42,13 @@ export class ObservedResults {
     if(item.type==="mcp_call" && item.turn_id && item.name){
       const key=JSON.stringify([item.server_label,item.name]);
       const result=item.server_label==="aicafe"?nativeToolResult(decoded(item.output)):undefined;
-      if(item.error!=null || item.status==="failed" || (result?.success && result.data.isError))
+      if(item.error!=null || item.status==="failed" || (result?.success && result.data.isError)){
         this.failures.set(key,item.name);
-      else if(item.status==="completed")this.failures.delete(key);
+        this.completedCalls.delete(key);
+      }else if(item.status==="completed" && (item.server_label!=="aicafe" || result?.success)){
+        this.failures.delete(key);
+        this.completedCalls.add(key);
+      }
     }
     if (item.type !== "mcp_call" || item.server_label !== "aicafe" || item.status !== "completed" ||
         item.error != null || !item.turn_id) return;
