@@ -563,6 +563,9 @@ it("publishes one computer tool with plain-sentence results and no owner control
     const described = (await client.listTools()).tools.find(t => t.name === "computer")!;
     // Facts, not instructions to the model.
     expect(described.description).not.toMatch(/\b(must|should|always|never|ask the owner|only when)\b/i);
+    expect(described.description).not.toContain("request_desktop_handoff");
+    tools.desktop!.ownerHandoff = true;
+    expect((await client.listTools()).tools.find(t => t.name === "computer")?.description).toContain("request_desktop_handoff");
     const clicked = await client.callTool({ name: "computer", arguments: { action: "click", x: 300, y: 400 } });
     expect(agent).toHaveBeenCalledWith({ type: "click", x: 300, y: 400 });
     // Employees repeat what tools say, so results are plain sentences rather than raw fields.
@@ -617,6 +620,11 @@ it("returns only the matching native handoff result and rejects other owners", a
   await workforce.desktopRequest(owner,"session",start);
   expect(control).toHaveBeenLastCalledWith({type:"reopen",url:"https://fixture.test"},"session");
   expect(submitToolResult).toHaveBeenCalledTimes(1);
+  control.mockClear();
+  session.metadata.kind = "work";
+  await expect(workforce.desktopRequest(owner, "session", { action: { type: "view" } })).rejects.toThrow();
+  await expect(workforce.desktopRequest(owner, "session", start)).rejects.toThrow();
+  expect(control).not.toHaveBeenCalled();
 });
 
 it("answers the waiting request with the owner's Allow, so the employee repeats the held send", async () => {

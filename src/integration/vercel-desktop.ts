@@ -61,6 +61,7 @@ export const ownerDesktopAction = z.discriminatedUnion("type", [
 ]);
 export type DesktopAction = { type: string; [key: string]: unknown };
 export type DesktopTools = {
+  ownerHandoff?: boolean;
   agent(action: DesktopAction): Promise<Record<string, unknown>>;
   owner(action: DesktopAction, sessionId: string): Promise<Record<string, unknown>>;
 };

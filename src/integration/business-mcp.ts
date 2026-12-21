@@ -256,13 +256,16 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
       ? " The page tried to send data to " + [...new Set(held.map(h => String(h).split(" ").at(-1)?.replace(/^https?:\/\//, "")))].join(", ") + ". It was not sent."
       : "";
     server.registerTool(computerTool, {
-      description: "The café's computer: a Linux desktop with Google Chrome, shared by the café's employees and watched live by the owner. "
+      description: "The café's computer: a Linux desktop with Google Chrome, shared by the café's employees. "
         + "Sign-ins made on it stay between uses and conversations. "
         + "Actions: screenshot returns the screen and its size in pixels (share: true also shows it to the owner in chat); "
         + "open loads a web address in Chrome; click and double_click take x and y in pixels of the last screenshot; "
         + "type enters text into the focused field; key presses key combinations in order, such as ctrl+l, Enter or alt+Left; "
         + "scroll takes x, y and dx, dy steps; close turns the computer off. "
-        + "Data a page tries to send (form submissions, posts, purchases, deletes) is held and reported. The owner can allow it from a request_desktop_handoff card, after which the same send goes through for two minutes, or send it during private control.",
+        + "Data a page tries to send (form submissions, posts, purchases, deletes) is held and reported. "
+        + (desktop.ownerHandoff
+          ? "The owner can watch live and allow a send from a request_desktop_handoff card for two minutes, or send it during private control."
+          : "The owner views and controls the shared computer in an authorized conversation."),
       inputSchema: computerAction,
     }, async (args) => {
       const action = computerAction.parse(args);

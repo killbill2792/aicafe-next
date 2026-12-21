@@ -100,7 +100,8 @@ export const ComputerPart: ToolCallMessagePartComponent = ({ toolCallId }) => {
   const latest = computerSurface(managed.history.items).latestTurn === mine.turn_id;
   const handoff = managed.history.approvals?.some(a => a.id.startsWith("desktop:"));
   const url = turn.map(item => site(item.output)).filter(Boolean).at(-1);
-  const live = latest && !handoff && managed.connected && employee.state === "active";
+  const live = latest && !handoff && managed.history.ownerBrowser && managed.history.kind === "conversation"
+    && managed.connected && employee.state === "active";
   return live ? <BrowserControl managed={managed} employee={employee.name} openingTurn={mine.turn_id} url={url} />
     : <ComputerUse className="max-w-none" url={url ?? employee.name + "'s computer"} steps={[]} activeIndex={-1}>
         <div className="computer-empty">{turn.length === 1 ? "1 step" : turn.length + " steps"} on the café computer</div>
@@ -124,8 +125,9 @@ export function ComputerOutsideWindow({ managed, employee }: { managed: ManagedC
   const [opened, setOpened] = useState(false);
   const pending = history.approvals?.some(a => a.id.startsWith("desktop:"));
   const { latestTurn, fallback } = computerSurface(history.items, history.browserTurnId);
+  const ownerBrowser = history.ownerBrowser && history.kind === "conversation";
   // A truncated transcript may omit the computer call: check once through the owner endpoint, without starting anything.
-  const check = history.checkBrowser && !pending && managed.connected && employee?.state === "active";
+  const check = ownerBrowser && history.checkBrowser && !pending && managed.connected && employee?.state === "active";
   const current = useRef(managed);
   current.current = managed;
   const [running, setRunning] = useState(false);
@@ -138,15 +140,15 @@ export function ComputerOutsideWindow({ managed, employee }: { managed: ManagedC
       () => { if (!signal.aborted) setRunning(false); });
     return () => controller.abort();
   }, [check, managed.id]);
-  if (pending || latestTurn) return null;
-  if (!(fallback || (check && running) || opened)) {
+  if (pending || (ownerBrowser && latestTurn)) return null;
+  if (!ownerBrowser || !(fallback || (check && running) || opened)) {
     if (history.status !== "idle" || !managed.connected || employee?.state !== "active") return null;
     const failed = sourceInterrupted(history) && !openOwnerRequests(history).length;
-    if (!history.ownerBrowser && !failed && history.kind !== "conversation") return null;
+    if (!ownerBrowser && !failed && !latestTurn && !fallback && history.kind !== "conversation") return null;
     return <div className="source-help">
       {failed && <span>A tool failed. Check any pending action before trying again. You can share a source or a verified figure here.</span>}
       {history.kind === "conversation" && <ShareSource />}
-      {history.ownerBrowser ? <button type="button" className="chip-btn" onClick={() => setOpened(true)}>
+      {ownerBrowser ? <button type="button" className="chip-btn" onClick={() => setOpened(true)}>
         <Monitor size={16} />Check a source in the shared browser</button>
         : history.kind === "work" && <button type="button" className="chip-btn"
           onClick={() => nav.go({ name: "home", employee: employee.id })}>Check with {employee.name} in chat</button>}
@@ -209,7 +211,7 @@ function BrowserControl({ managed, employee, callId, reason, openingTurn, url, r
         setLease(result.lease);
       }
       if (result.allowed || result.released || result.stopped || result.declined || result.forgotten) {
-        setView(undefined);
+        setView(result.stopped ? { expired: true } : undefined);
         setLease(undefined);
         setLarge(false);
         setWatch(!!result.released && watchingTurn);
@@ -250,7 +252,7 @@ function BrowserControl({ managed, employee, callId, reason, openingTurn, url, r
       {error && <button className="btn" onClick={() => { setError(""); setVersion(v => v + 1); }}>Reconnect</button>}
       {close && !lease && <button type="button" className="btn" disabled={busy} onClick={close}>Close</button>}
       {!close && !lease && !callId && <button className="btn" onClick={() => { setView(undefined); setWatch(!watch); setError(""); }}>{watch ? "Hide computer" : "Show computer"}</button>}
-      {close && !lease && view?.expired && managed.history.ownerBrowser && managed.history.status === "idle" && <form className="browser-entry" onSubmit={event => {
+      {!callId && !lease && view?.expired && managed.history.ownerBrowser && managed.history.status === "idle" && <form className="browser-entry" onSubmit={event => {
         event.preventDefault();
         const address = new FormData(event.currentTarget).get("site");
         if (typeof address === "string") void act("start", { url: address });

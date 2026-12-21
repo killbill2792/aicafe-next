@@ -5543,6 +5543,7 @@ export class Workforce {
         authorizationVersion: admitted.authorization_version }, this.grantSecret, authorize);
     } : undefined;
     const desktopTools: DesktopTools | undefined = desktop ? {
+      ownerHandoff: presentation?.kind === "conversation",
       agent: async action => (await desktop()).agent(action),
       owner: async (action, id) => (await desktop()).owner(action, id),
     } : undefined;

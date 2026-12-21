@@ -25687,7 +25687,7 @@
         }
       ],
       "ownership": "Business owns grant-filtered immutable revisions. Integration owns signed page projections. Application owns arithmetic, correction, review and the existing settled history checkpoint. Managed Sessions owns employee execution and scheduling. Work renders the owner projection.",
-      "replacementImpact": "Retires broad endpoint expansion, serial reference lookup and the secondary matching session. Native scheduling, email receipts and private memory remain authoritative. Apply the additive RLS evidence migration before release. No backfill. Integration with current main keeps its persistent café computer and Screen Relay viewer. The owner source handoff uses the current authorized desktop adapter and existing café knowledge command.",
+      "replacementImpact": "Retires broad endpoint expansion, serial reference lookup and the secondary matching session. Native scheduling, email receipts and private memory remain authoritative. Apply the additive RLS evidence migration before release. No backfill. Integration with current main keeps its persistent café computer and Screen Relay viewer. The owner source handoff uses the current authorized desktop adapter and existing café knowledge command. Authorized chats retain private restart after an earlier computer turn. The Work surface preserves recorded computer steps and links to the owner chat without offering controls unsupported by the scoped route.",
       "authorization": "The owner requested #150 and #152 with unchanged employee prompts, approved verification with synthetic data, then requested merge and production testing. Production validation is read-only. Outbound business actions remain simulated in disposable tests.",
       "evidence": [
         {
@@ -25845,13 +25845,17 @@
         {
           "path": "docs/native-vercel-desktop-pilot.md",
           "observation": "The owner-initiated source handoff keeps the current Screen Relay desktop and records only the owner’s explicit verified fact. The private handoff is issued through the existing owner route."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "The official tool-list transport describes the handoff only for owner conversations. Work cannot invoke the owner desktop route."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:docs/native-vercel-desktop-pilot.md",
           "before": "87adddbe7bb82fb4011445179a92b506a6a9ba935b17b358a317c536063ee4f2",
-          "after": "66c500d20e566cbcdaffe8fdb60b543d7a01d5ebef7367d163cef5918dfd1895"
+          "after": "a0d02e1a178f3e870d8f7999937c1c7e96c117caa37a73ccf0cd2b7df693a540"
         },
         {
           "id": "architecture-proposal:docs/owner-requests.md",
@@ -25891,7 +25895,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "e535e1e38c545a19bd6c107a533cc5a69b21e3723a29d03177e23f30785a5e39",
-          "after": "e98fb3681f7527e34d9631cea86556b8003727b031ba1da324472604a9142f4e"
+          "after": "38020a3bedacf714b9dfa41002eb97eed3f81d8b6b80ffcdc046ad602198134a"
         },
         {
           "id": "artifact:dev/verification/shared-browser.cjs",
@@ -25901,7 +25905,7 @@
         {
           "id": "artifact:docs/native-vercel-desktop-pilot.md",
           "before": "87adddbe7bb82fb4011445179a92b506a6a9ba935b17b358a317c536063ee4f2",
-          "after": "66c500d20e566cbcdaffe8fdb60b543d7a01d5ebef7367d163cef5918dfd1895"
+          "after": "a0d02e1a178f3e870d8f7999937c1c7e96c117caa37a73ccf0cd2b7df693a540"
         },
         {
           "id": "artifact:docs/owner-requests.md",
@@ -25996,7 +26000,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "25d12aabc661928c85a703056f5f5fc1f4564a4f395b1f49bed4f9b630c3d2ce",
-          "after": "8c94d6d609483078c4e6a35c540f3b7b9c51009b50700796a3b1d95faa0e50e8"
+          "after": "d6a372aef323d59fa6361ea91ec75a013662ccc218b442db8ea4a7740c5ede9f"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -26016,12 +26020,12 @@
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
           "before": "b9dcfebaec712269eaeb946033fc02a0db7bd4ba1971ae650ea1d7adcfb46da0",
-          "after": "dc7447e4d5c68b07e41faea44abddd27a63c4220bdbc7f5412effbf097786e4a"
+          "after": "58aff30445016618d09cadbb3f2b71466ab1ffe42352fcb60ce6dd10d965e01c"
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "94509b215dc51a4e5a0563f7402fb64e29e6533fa6dadced973d23f69e98a679",
-          "after": "8b2b2abc81e0e6e8f0c8ea6b0ca0364d046b9f3dfa0d0043798fee87494de32d"
+          "after": "d5a3398a0e9489c104722861f357819975e0bdfed316ee6395aaa0a8377c7d94"
         },
         {
           "id": "artifact:src/integration/composio-instagram.test.ts",
@@ -26079,6 +26083,11 @@
           "after": "d26ee6f97673bc663c97b77ed6cda5b38ef3969e5d77362ea88c348583d7b880"
         },
         {
+          "id": "artifact:src/integration/vercel-desktop.ts",
+          "before": "adf2827a3af48485123f180c248a8aee602bc73e94f32831f97a92f2675aabeb",
+          "after": "3e47962ff391ea5fe67611d279d756af3b891c4c6ba3d28368d112dcd7db4b5e"
+        },
+        {
           "id": "artifact:src/presentation/design/index.css",
           "before": "dd8dd2f7333d3e8415017d95fc63a4309412665e72aff20cfe315f83c2a38c54",
           "after": "54eebc7d2953ab4281417a508dd8fb113bd18b1e642088e694e45435984562df"
@@ -26091,7 +26100,7 @@
         {
           "id": "artifact:src/presentation/live-browser.tsx",
           "before": "88d36e77e9aa322ad708b546abc4c988db43bd1bab294c1cab67c7453b1c6eef",
-          "after": "9bb25422c1d9f960cfad5a4c5f71b5be0a056055bd7ad7436f654f95cbd55e51"
+          "after": "220c9eb13e9ce56d30c92e4da9cc2e4e772071ba9b76e11eea9a7c921c729afe"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
@@ -26256,7 +26265,7 @@
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "24f0d2f3ff49c9b4a79f2a6efd29599fe1eff131be3146f94d875c1fd8d80e85",
-          "after": "56912c5eb0922e4b1bbc0eeeff5f900dcba838dc9dd6bf70a0932970a8ebd2b3"
+          "after": "17e55893b6d4cf287cfa73a77c2519939a3bc33db0b58a69c9d85870972a4c14"
         },
         {
           "id": "public-interface:src/integration/composio-instagram.ts",
@@ -26267,6 +26276,11 @@
           "id": "public-interface:src/integration/google-workspace.ts",
           "before": "019e1e8f70dd17920b432648a4ff03635a674c352a0194ba57c0f5e5cde23239",
           "after": "933b59832ebf5dc59ee966f64ca0cb151d6bee256e1dd6a877b4c6c383a96758"
+        },
+        {
+          "id": "public-interface:src/integration/vercel-desktop.ts",
+          "before": "64d2b321f08397a22976da5da39d255b95e8401f351077415d4024da03346afd",
+          "after": "ced0565925b1947c74cf97084bc047b175579adb4126ba7eb02470b238636157"
         },
         {
           "id": "service-or-data-config:supabase/migrations/20261224000000_knowledge_evidence.sql",

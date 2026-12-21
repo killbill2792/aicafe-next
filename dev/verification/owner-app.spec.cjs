@@ -3488,6 +3488,7 @@ test("A failed source offers one private handoff and an owner can share only a v
     };
   });
   await signIn(page);
+  let finishedComputerTurn = false;
   await page.route("**/api/managed-conversations/*/events",async route=>{
     const response=await route.fetch({url:route.request().url().replace(/\/events$/,"")});
     const history=await response.json();
@@ -3498,6 +3499,11 @@ test("A failed source offers one private handoff and an owner can share only a v
     const turn_id=history.latestTurn?.id??"missing";
     for(const id of ["first","retry"])history.items.push({id,turn_id,type:"mcp_call",status:"completed",
       name:"unavailable_resource",server_label:"fixture",failed:true});
+    if (finishedComputerTurn) {
+      history.browserTurnId=turn_id;
+      history.items.push({id:"older-computer-step",turn_id,type:"mcp_call",status:"completed",name:"computer",server_label:"aicafe",
+        arguments:{action:"open",url:"https://fixture.test"},output:{content:[{type:"text",text:"Done. Chrome shows fixture.test."}]}});
+    }
     await route.fulfill({contentType:"text/event-stream",body:"data: "+JSON.stringify({type:"aicafe.session.snapshot",history})+"\n\n"});
   });
   const actions=[];
@@ -3531,6 +3537,18 @@ test("A failed source offers one private handoff and an owner can share only a v
   expect(JSON.stringify(saved.request().postDataJSON())).not.toContain("fixture.test");
   await expect(help).toContainText("Shared with your team · Revision 1");
   expect(actions.filter(a=>a==="start")).toHaveLength(1);
+
+  finishedComputerTurn = true;
+  await page.reload();
+  const computer = page.getByLabel("Café computer", { exact: true });
+  await expect(computer).toHaveCount(1);
+  const show = computer.getByRole("button", {name:"Show computer"});
+  if (await show.isVisible()) await show.click();
+  await computer.getByRole("textbox",{name:"Website address"}).fill("https://fixture.test");
+  await computer.getByRole("button",{name:"Start privately"}).click();
+  await expect(computer.getByText(/You're in control/)).toBeVisible();
+  expect(actions.filter(a=>a==="start")).toHaveLength(2);
+  await computer.getByRole("button",{name:"Turn off computer"}).click();
 });
 
 test("A saved daily brief and one interrupted source survive reload",async({page})=>{
