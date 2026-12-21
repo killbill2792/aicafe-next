@@ -18,10 +18,11 @@ function decoded(value:unknown) {
 // Consume only completed first-party calls. Provider history is never a
 // grant. Discard raw page rows immediately after verification and projection.
 export class ObservedResults {
-  readonly failures=new Map<string,string>();
+  readonly failures=new Map<string,{name:string;turnId:string}>();
   readonly completedCalls=new Set<string>();
   readonly turns = new Map<string,Turn>();
-  constructor(private readonly verify:(receipt:string,payload:unknown)=>SignedPage | undefined) {}
+  constructor(private readonly verify:(receipt:string,payload:unknown)=>SignedPage | undefined,
+    private readonly signOperation?:(identity:string)=>string) {}
 
   private turn(id:string) {
     const found = this.turns.get(id);
@@ -39,15 +40,24 @@ export class ObservedResults {
       turn?.answers.push(...parts);
       return;
     }
-    if(item.type==="mcp_call" && item.turn_id && item.name){
-      const key=JSON.stringify([item.server_label,item.name]);
+    if(this.signOperation && item.type==="mcp_call" && item.turn_id && item.name){
+      const args=decoded(item.arguments);
+      // The SDK delivers arguments as unknown. Compare complete JSON objects
+      // regardless of encoding or property order. Missing arguments cannot
+      // identify a recovery, but the native item still identifies a failure.
+      const operation=args && typeof args==="object" && !Array.isArray(args) && item.server_label
+        ? this.signOperation(JSON.stringify([item.server_label,item.name,args],(_key,value)=>
+          value && typeof value==="object" && !Array.isArray(value)
+            ? Object.fromEntries(Object.keys(value).sort().map(key=>[key,value[key]])) : value))
+        : undefined;
       const result=item.server_label==="aicafe"?nativeToolResult(decoded(item.output)):undefined;
       if(item.error!=null || item.status==="failed" || (result?.success && result.data.isError)){
-        this.failures.set(key,item.name);
+        const key=operation ?? this.signOperation(JSON.stringify(["unidentified",item.id]));
+        this.failures.set(key,{name:item.name,turnId:item.turn_id});
         this.completedCalls.delete(key);
-      }else if(item.status==="completed" && (item.server_label!=="aicafe" || result?.success)){
-        this.failures.delete(key);
-        this.completedCalls.add(key);
+      }else if(operation && item.status==="completed" && (item.server_label!=="aicafe" || result?.success)){
+        this.failures.delete(operation);
+        this.completedCalls.add(operation);
       }
     }
     if (item.type !== "mcp_call" || item.server_label !== "aicafe" || item.status !== "completed" ||

@@ -215,3 +215,7 @@ The original review shifted all baseline dates together and required equal-lengt
 ### PR #150 · Reuse comparable evidence and reconcile interrupted delivery
 
 The earlier reader interleaved competing claims with exact inputs and compared whole page fingerprints even when the measured fields were unchanged. Rank pinned revisions first. Retain page provenance and compare the relevant projection on a recheck. Use the existing saved days when filling a matching closed period. Reserve identical outreach across plans before Gmail dispatch. Recover a source follow-up from the exact native owner input if the dispatch acknowledgement was lost, and fence a different answer.
+
+### PR #152 · Settle source handoffs before advancing native history
+
+A successful read for another date cleared a pending failure because the reducer matched retries by server and tool name. A delayed idle callback also checkpointed a failure without saving it when the next turn was already active. Match completed native calls by a grant- and session-bound signature of the connector, tool and canonical arguments. Save the private handoff in the same transaction as the native item cursor even during a later turn. Prefer a pending native owner question from the failed turn. Leave legacy or unidentified failures available for manual recovery. The owner HTTP and disposable PostgreSQL regression covers unrelated reads, a reordered exact retry, a write conflict and delayed settlement.

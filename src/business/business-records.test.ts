@@ -1625,24 +1625,48 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           {evidence:{measurement:{amount:6}}},
         ]);
 
-        // A successful call with the same name on another connector
-        // leaves the private handoff alone. The original call can recover.
+        // Recovery requires the exact failed operation. Neither the tool name
+        // nor the server alone identifies which location and day succeeded.
         const recoveryId=randomUUID();
-        const sourceFailure={...failed,id:randomUUID()};
+        const sourceFailure={...failed,id:randomUUID(),arguments:{
+          location:"owner-private-location",query:{day:"2026-11-28",page:2},
+        }};
         const otherServer={...sourceFailure,id:randomUUID(),server_label:"other",status:"completed",error:null};
-        const recoveredCall={...otherServer,id:randomUUID(),server_label:sourceFailure.server_label};
+        const otherDay={...otherServer,id:randomUUID(),server_label:sourceFailure.server_label,
+          arguments:{...sourceFailure.arguments,query:{day:"2026-11-29",page:2}}};
+        const recoveredCall={...otherServer,id:randomUUID(),server_label:sourceFailure.server_label,
+          arguments:JSON.stringify({query:{page:2,day:"2026-11-28"},location:"owner-private-location"})};
         const recoveryHandoff=async()=> (await brief()).handoffs.find((row:{session:string})=>row.session===recoveryId);
         await complete([sourceFailure],recoveryId);
         const openHandoff=await recoveryHandoff();
         expect(openHandoff).toMatchObject({revision:1,source:"read_source"});
-        await complete([sourceFailure,otherServer],recoveryId);
-        expect(await recoveryHandoff()).toEqual(openHandoff);
-        await complete([sourceFailure,otherServer,recoveredCall],recoveryId);
+        expect(JSON.stringify(await pending())).not.toContain("owner-private-location");
+        await complete([sourceFailure,otherServer,otherDay],recoveryId);
+        expect.soft(await recoveryHandoff()).toEqual(openHandoff);
+        await complete([sourceFailure,otherServer,otherDay,recoveredCall],recoveryId);
         expect(await recoveryHandoff()).toBeUndefined();
         expect((await pending()).find(row=>row.id===openHandoff.id && row.revision===2)).toMatchObject({
           evidence:{basis:[],handoff:{recovered:true,calls:[]}},
         });
         await expect(service.resumeSource(first,{id:openHandoff.id,revision:2},ownerEvidence)).rejects.toThrow();
+
+        // A delayed idle delivery can read the previous failure while the
+        // following turn is still running. The checkpoint must preserve it.
+        const overlappingId=randomUUID();
+        const previousFailure={...failed,id:randomUUID(),turn_id:"previous-turn"};
+        const nextTurn={...final,id:randomUUID(),turn_id:"next-turn",status:"in_progress"};
+        vi.mocked(agents.session).mockImplementation(id=>Promise.resolve({
+          ...session(id),status:"in_progress",
+        }) as never);
+        const write=vi.spyOn(store,"rememberCafeKnowledge").mockResolvedValueOnce(undefined);
+        expect(await complete([previousFailure,nextTurn],overlappingId)).toBe(false);
+        write.mockRestore();
+        expect(await complete([previousFailure,nextTurn],overlappingId)).toBe(true);
+        const overlappingHandoff=async()=> (await brief()).handoffs.find((row:{session:string})=>row.session===overlappingId);
+        expect.soft(await overlappingHandoff()).toMatchObject({revision:1,source:"read_source"});
+        vi.mocked(agents.session).mockImplementation(id=>Promise.resolve(session(id)) as never);
+        expect(await complete([previousFailure,{...nextTurn,status:"completed"}],overlappingId)).toBe(true);
+        expect.soft(await overlappingHandoff()).toMatchObject({revision:1,source:"read_source"});
       } finally {
         vi.useRealTimers();
         api.mockRestore();

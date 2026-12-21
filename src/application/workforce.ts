@@ -4861,12 +4861,16 @@ export class Workforce {
           // starting cursor with the committed cursor before making any writes; a stale reader retries the webhook.
           if (read && await this.store.questionHistoryCursor(owner, employee_id, session.id, connection) !== read.after) return false;
           idleWork = settled && kind === "work" && current.status === "idle" && !current.required_actions?.length;
-          // A native owner question takes precedence. Never replay the
-          // failed operation or store arguments, errors or browser content.
+          const calls = [...(read?.asked ?? []), ...(current.required_actions ?? []).flatMap(action =>
+            action.type === "function_call" && action.name === promptUserTool.name ? [action] : [])];
+          const answered = new Set(read?.answered ?? []);
+          const questionTurns = new Set(calls.filter(call=>!answered.has(call.call_id)).map(call=>call.turn_id));
+          // Reconcile settled operations in the same transaction as the
+          // cursor, even if a newer native turn is already running. A native
+          // question from the failed turn takes precedence over the fallback.
           const observed=read?.observed;
           if(observed && (observed.failures.size || observed.completedCalls.size) &&
-              !read.asked.length && current.status==="idle" &&
-              !current.required_actions?.length && ready(employee) && read.grant &&
+              ready(employee) && read.grant &&
               (await this.store.grant(employee_id,this.digest(this.token(employee_id)),connection))?.authorization_version===read.grant.authorization_version){
             const id=starterId(owner,"source:"+session.id);
             const snapshot=await this.store.cafeKnowledge(owner.businessId,{brief:true,ids:[id],suggestionOwner:owner.userId},connection);
@@ -4874,25 +4878,27 @@ export class Workforce {
             const handoff=prior?.evidence?.handoff;
             const pending=handoff && !handoff.answer && !handoff.recovered ? handoff : undefined;
             const previousCalls=pending?.calls;
-            const calls=new Map(previousCalls);
-            for(const key of observed.completedCalls)calls.delete(key);
-            for(const [key,name] of observed.failures)calls.set(key,name);
-            // Older handoffs carry display names only. They stay open for
-            // the owner because those names cannot identify the connector.
-            const changed=previousCalls ? !isDeepStrictEqual([...calls],previousCalls) : !pending && calls.size>0;
+            const pendingOperations=new Map(previousCalls);
+            for(const key of observed.completedCalls)pendingOperations.delete(key);
+            for(const [key,{name,turnId}] of observed.failures)
+              if (!questionTurns.has(turnId)) pendingOperations.set(key,name);
+            // A legacy handoff without an exact operation identity stays
+            // available for owner recovery.
+            const changed=previousCalls ? !isDeepStrictEqual([...pendingOperations],previousCalls) : !pending && pendingOperations.size>0;
             if(changed){
-              const recovered=calls.size===0;
-              const source=calls.size ? [...new Set(calls.values())].join(", ") : prior?.source ?? "Source check";
+              const recovered=pendingOperations.size===0;
+              const source=recovered ? prior?.source ?? "Source check" : [...new Set(pendingOperations.values())].join(", ");
               const value:CafeKnowledgeInput={subject:"Source check",topic:"Owner handoff",
                 lesson:recovered ? "The employee's source check succeeded." : "Check the interrupted work before continuing.",
                 source,status:"proposed",
                 effectiveFrom:new Date().toISOString(),evidence:{basis:[],handoff:{
-                  owner:owner.userId,employee:employee.id,session:session.id,source,calls:[...calls],
+                  owner:owner.userId,employee:employee.id,session:session.id,source,calls:[...pendingOperations],
                   ...(recovered ? {recovered:true} : {})}}};
               const actor={kind:"owner" as const,id:owner.userId};
               const saved=prior ? await this.store.reviseCafeKnowledge(owner.businessId,actor,id,prior.revision,value,connection)
                 : await this.store.rememberCafeKnowledge(owner.businessId,actor,id,value,connection);
-              if(saved)await this.store.signalActivity(connection,owner);
+              if(!saved)throw conflict();
+              await this.store.signalActivity(connection,owner);
             }
           }
           if (observations?.length && read?.grant) {
@@ -4957,9 +4963,6 @@ export class Workforce {
               }
             }
           }
-          const calls = [...(read?.asked ?? []), ...(current.required_actions ?? []).flatMap(action =>
-            action.type === "function_call" && action.name === promptUserTool.name ? [action] : [])];
-          const answered = new Set(read?.answered ?? []);
           const seen = new Set<string>();
           const asked: AskedOwnerQuestion[] = calls.flatMap(call => {
             if (seen.has(call.call_id) || answered.has(call.call_id)) return [];
@@ -5010,7 +5013,9 @@ export class Workforce {
           if (!(error instanceof ToolFailure)) throw error;
           return undefined;
         }
-      }) : undefined;
+      }, identity => "operation-v1:"+createHmac("sha256",this.grantSecret).update(JSON.stringify([
+        "source-operation-v1",owner.businessId,employeeId,sessionId,grant.authorization_version,identity,
+      ])).digest("hex")) : undefined;
     let asked: { call_id: string; turn_id: string; arguments: unknown }[] = [];
     const answered: string[] = [];
     let last: string | undefined;

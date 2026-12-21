@@ -25806,6 +25806,11 @@
           "name": "OpenAI Agents Automations, installed SDK 7.77.0 and current API reference checked 2026-12-20",
           "reference": "https://developers.openai.com/api/reference/resources/beta/subresources/agents/subresources/automations/",
           "result": "The native automation exposes scheduling and delivery state, and cannot represent the approved café trial dates, local closeout, comparison or adoption. The existing managed timer stays authoritative. The application stores the trial period and adoption date on their existing revisions."
+        },
+        {
+          "name": "OpenAI Managed Agents MCP history, installed openai 7.77.0",
+          "reference": "https://github.com/openai/openai-node/blob/v7.77.0/src/resources/beta/agents/agents.ts",
+          "result": "The installed AgentMcpCallItem exposes server label, name, arguments, item/turn IDs and terminal state. It has no failure-to-retry reference across items. The integration regression reproduces both erroneous recovery and lost checkpointed failures; reuse native history, the existing handoff record and its cursor, replacing the previous server-and-name key. Persist only a session- and grant-scoped operation signature."
         }
       ],
       "ownership": "Business owns grant-filtered immutable revisions. Integration owns signed page projections. Application owns arithmetic, correction, review and the existing settled history checkpoint. Managed Sessions owns employee execution and scheduling. Work renders the owner projection.",
@@ -25990,7 +25995,7 @@
         },
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "A delayed native history read retains both signed revisions. The owner HTTP brief clears a private handoff only after a successful call from the same connector and tool, and the peer reads the current observation without replaying history."
+          "observation": "Delayed native history retains both signed revisions. The owner HTTP and PostgreSQL regression keeps the handoff open after an unrelated date succeeds, clears it on an exact retry despite argument encoding/order, and retains the failure if another turn starts or the save conflicts."
         }
       ],
       "changes": [
@@ -26012,7 +26017,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "577159e4fe2666858002435a57d195cb4571810236c501c0a19aa6acf9d3a50b",
-          "after": "08281b61b8153f940a67fe3cdb16e4a6c958852c329c30edb1bdac99d1f00e50"
+          "after": "54bbf15d5965f44a5544134dc4ca0c7e71a454e1fe37bb49c3a79d0bab9e7995"
         },
         {
           "id": "artifact:dev/verification/app-fixture-script.cjs",
@@ -26027,7 +26032,7 @@
         {
           "id": "artifact:dev/verification/feature-map.json",
           "before": "c7e39bd3eb175789474af83d5f82d7adc58569b663ee2967402353d261766ec5",
-          "after": "72a2c30ad784f326a2ca495a65ab2c2579e66bc0dd6d53496adb911709741396"
+          "after": "e42efd1eef1f8319e4bc44e728921ee9aed744415d3ffffac14966e557003842"
         },
         {
           "id": "artifact:dev/verification/outcome.json",
@@ -26112,7 +26117,7 @@
         {
           "id": "artifact:src/application/observed-results.ts",
           "before": null,
-          "after": "5c8122fbffbe18e994af529c8f75a087d34f29a52de27a1015f1ae232658be21"
+          "after": "9ba2d3025d9158c809c611b6d8897c40a71d071bc948ff1a421135272ee2c805"
         },
         {
           "id": "artifact:src/application/publication.ts",
@@ -26142,7 +26147,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "25d12aabc661928c85a703056f5f5fc1f4564a4f395b1f49bed4f9b630c3d2ce",
-          "after": "3ecfd68b37de2d54292dee8303723b22f7143e7ca1e8562a7f252d7cc765548d"
+          "after": "e39070625a2aba82dcd92b627a8710b2832920ef75881e100df854f3fcc7bba4"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -26152,7 +26157,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "87423c1ac926c24b60993735be6ac11661a085a40c77fe2d380ebede8d220c51",
-          "after": "77ec3abd9f20e701b2f379e74466167603be71b76af2424375aaaa81413ad43b"
+          "after": "100fe0c950dfe46e31896b45a4263e0946e29246d069e0abb6dbd4ce43252968"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
@@ -26372,12 +26377,12 @@
         {
           "id": "native-capability-candidate:src/application/observed-results.ts",
           "before": null,
-          "after": "20162ef2d9aa34711df3bfe49ae40a513374cc49dc873c6208e28f812da4f020"
+          "after": "c52fb7f29e0ab65dc0e1234391a711ad6f23d394060dbad363d1b9f9e432a561"
         },
         {
           "id": "native-capability-candidate:src/application/workforce.ts",
           "before": "ca238d3d49c25f17940c36057cd7b1f37f94aaf4170007fc7a3ab4de4367214b",
-          "after": "0abf99a6ba9d468015697b02b7d6e3b275f6d5a2c6275b7da5595c01caa8c0cb"
+          "after": "1a20ab339b3766073fba53911341b243a03ad5dc85dc325064228e169055c287"
         },
         {
           "id": "native-capability-candidate:src/presentation/managed-conversation-adapter.ts",
