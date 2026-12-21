@@ -1,26 +1,26 @@
 {
-  "goal": "When the live desktop holds an employee's form submission for the owner, keep the filled form on screen and tell the employee it was held, so the owner can review and send it.",
-  "base": "7edc41a440a2e62661576763880cbe95bee99c0c",
-  "prior": "743dfab7fd1c023e6d0b4144e065568f328eb5b1",
-  "reason": "PR #156 aborts a held form submission. The browser then shows its own error page, the next screenshot is refused as an unknown origin, and the employee never receives the held notice.",
-  "failure": "Live Dec 19 test after the PR #156 deploy: Alex filled httpbin.org/forms/post and pressed Submit; nothing was sent, but two live_desktop_screenshot calls failed with 'The browser changed or the action was refused' and Alex reported the outcome as unconfirmed.",
-  "preserve": "Preserve that nothing is sent while the employee is in control: background requests and WebSockets stay refused, every held send is reported once, owner private control still sends, and exact-origin mode is unchanged.",
-  "retirement": "The abort for held form navigations is replaced by an empty 204 answer; nothing else is retired.",
-  "measure": "In production: an employee presses Submit on a public test form, the page stays on the filled form, and the employee reports that the send was held for the owner.",
+  "goal": "Give each café one persistent Vercel computer with Screen Relay's real desktop, shown live in the chat, that employees operate the industry's way (screenshot, then click, type, key and scroll on the same desktop) on any website, and that the owner watches, takes over with their own mouse and keyboard, signs in on once and gives back, so every employee reuses that sign-in, while the employee can neither see nor act during owner control.",
+  "base": "7c3bce72bbc8aabe1985b73b6bb31e251e22ca89",
+  "prior": "7edc41a440a2e62661576763880cbe95bee99c0c",
+  "reason": "PR #151 removed the agreed Screen Relay desktop for a privacy gap and shipped refreshed screenshots with a text box; the first PR #158 draft replaced that with a custom Chrome screencast of one page. Both ran a new nonpersistent sandbox per conversation that forgot every sign-in, instead of one computer per café.",
+  "failure": "Owner review on PR #158 (Dec 19): the take-over must be the real Vercel computer with Screen Relay's desktop and viewer, not a screenshot simulation or a custom stream, one per café, started only when needed, keeping sign-ins, with the employee unable to see or act while the owner is in control.",
+  "preserve": "Preserve private control and the kept fixes: the employee cannot capture or act while the owner holds control, no earlier viewer keeps watching, a stale lease gets nothing, sends a page starts on its own stay held until the owner allows them, one prompt per request, plain-sentence results, and screenshots shared before this change still show.",
+  "retirement": "The custom Chrome DevTools screencast, the /live stream, the /input endpoint and custom input protocol, the HMAC owner tickets, screenshot polling, the screenshot and text-box fallbacks, the per-conversation nonpersistent sandbox and the serverless Chromium package are removed. The eight separate desktop tools, the exact-origin mode with its sign-in URL list, redirect checks and AICAFE_DESKTOP_ORIGINS, the thread-level LiveBrowser and the instruction text in desktop tool descriptions are removed. The launcher lock-down, the desktop key filter, the middle-click refusal, clipboard clearing at give-back and the in-Chrome fresh-page give-back are removed; the account split and the clean owner screen replace them.",
+  "measure": "In production on a phone and a computer: an employee requests help on a test site, the owner sees one card with the live desktop, takes control, signs in with a dummy login, gives control back and the employee continues; employee screenshots fail during control; after the computer stops and starts again the sign-in is still there.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "A held form submission answers 204 so the filled form stays on screen, the next screenshot works and carries the held notice; other sends are still refused.",
-      "negative": "src/integration/vercel-desktop.test.ts::Open web browser starts the VM with an open network, reads any page, holds every send for the owner and keeps owner control",
-      "positive": "src/integration/vercel-desktop.test.ts::Shared browser isolates every tenant, owner, employee, receipt, grant version and site list"
+      "expected": "Take control closes the employee's Chrome, pauses every employee process and opens a clean owner screen with an unautomated Chrome on the same profile under its own account; the employee's screenshots and actions are refused during control; give-back destroys the owner's screen, wipes site code, returns the profile and keeps the sign-in; a failed switch keeps the employee paused; the computer is one persistent sandbox per café.",
+      "negative": "src/integration/vercel-desktop.test.ts::Clean-screen take-over keeps the employee locked out when a switch fails part-way, and lets the owner retry it",
+      "positive": "src/integration/vercel-desktop.test.ts::Clean-screen take-over closes the employee's Chrome and opens the owner's screen at the page the employee was on"
     },
     "conversation": {
-      "expected": "A held form submission answers 204 so the filled form stays on screen, the next screenshot works and carries the held notice; other sends are still refused.",
-      "negative": "src/integration/vercel-desktop.test.ts::Open web browser starts the VM with an open network, reads any page, holds every send for the owner and keeps owner control",
-      "positive": "src/integration/vercel-desktop.test.ts::Shared browser isolates every tenant, owner, employee, receipt, grant version and site list"
+      "expected": "A pending browser handoff appears only as its handoff card, with no second Allow or Deny, and desktop tool results read as plain sentences.",
+      "negative": "src/presentation/managed-conversation-adapter.test.ts::shows a pending browser handoff only through its handoff card, never a second Allow or Deny",
+      "positive": "src/presentation/managed-conversation-adapter.test.ts::connects native tool activity received on the stream to Assistant UI parts"
     },
     "routines": {
-      "unaffected": "Standing work sessions and routines are not touched; only the live desktop's handling of a held form submission changes."
+      "unaffected": "Routines and standing work keep their schedule and sessions; their employee can now use the café computer and its sign-ins through the same computer tool, and still cannot ask the owner for a handoff. The one-thread-per-day test expects the date in the fixture café's own time zone, as the code already uses."
     },
     "verification": {
       "expected": "Witness the route regression through application tests and preserve the evidence gate for unrelated changes.",
@@ -37,7 +37,7 @@
       "unaffected": "Colleague messages still land on the employee's current standing session through the same request path."
     },
     "existing-records": {
-      "unaffected": "No schema or stored record changes; earlier sessions keep their saved tools until replaced."
+      "unaffected": "No schema or stored record changes; screenshots shared before the single computer tool still render, and older desktop tool results show only their text."
     },
     "meetings": {
       "unaffected": "Meeting turns, tools and accounting do not use the hosted computer or standing renewal."
@@ -46,7 +46,7 @@
       "unaffected": "Native deadlines and one-time follow-ups keep their existing targets and handling."
     },
     "knowledge": {
-      "unaffected": "Café knowledge and memory tools are unchanged; only the employee_profile description guides when to read it."
+      "unaffected": "Café knowledge and memory tools and their descriptions are unchanged."
     },
     "staff": {
       "unaffected": "Staff messaging, holds and replies are unchanged."
@@ -56,6 +56,16 @@
     },
     "connector": {
       "unaffected": "Google, Instagram and point-of-sale connectors are unchanged; the browser does not replace them."
+    },
+    "unmapped": {
+      "expected": "The screen-relay dependency and the build's file tracing deliver Screen Relay's packaged viewer: the app serves it with the socket aimed at the café computer's relay, under a policy that reaches only a Vercel Sandbox relay and is framed only by the app.",
+      "negative": "src/integration/desktop-viewer.test.ts::Café computer viewer serves Screen Relay's packaged viewer with its socket aimed at the café computer's relay",
+      "positive": "src/integration/desktop-viewer.test.ts::Café computer viewer accepts only a Vercel Sandbox relay or a local test relay as the viewer's address"
+    },
+    "computer": {
+      "expected": "The employee has one computer tool; screenshots and input go through Screen Relay on the whole desktop, positions are pixels of the last screenshot, any web address opens, Chrome holds what a page tries to send until the owner allows it on the card, and the tool description states facts only. Everything the employee runs is under an account that cannot read Screen Relay's token or use sudo.",
+      "negative": "src/integration/vercel-desktop.test.ts::Sends holds what a page tries to send, tells the employee once, and shows the owner until they allow it",
+      "positive": "src/integration/vercel-desktop.test.ts::Café computer tool drives the whole desktop through Screen Relay, in pixels of the last screenshot"
     }
   }
 }

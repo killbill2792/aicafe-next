@@ -1,18 +1,71 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { LockKeyhole, Monitor } from "lucide-react";
+import { useAuiState, type ToolCallMessagePartComponent } from "@assistant-ui/react";
+import { LockKeyhole, Maximize2, Minimize2, Monitor } from "lucide-react";
 import type { ManagedConversation } from "./managed-conversation-adapter";
-import type { EmployeeSummary } from "../application/workspace-contract";
+import { useConversationEmployee } from "./conversation-runtime";
 import { ComputerUse } from "./assistant-ui/elements/computer-use";
 
-type Frame = { image: string; origin: string; documentId: string; private: boolean; locked?: boolean; expired?: boolean; sites?: string[] };
+// A Screen Relay viewer pass for the café computer: watch while the employee works, control while the owner does.
+type Viewer = { url: string; token: string; scope: "watch" | "control"; expiresAt: number };
+type View = { private?: boolean; locked?: boolean; expired?: boolean; restart?: string; viewer?: Viewer; lease?: string; held?: string[] };
+type Item = ManagedConversation["history"]["items"][number];
+type ComputerCall = Item & { type: "mcp_call"; name: "computer"; turn_id?: string; call_id?: string; arguments?: unknown; output?: unknown };
 
-export function LiveBrowser({ managed, employee }: { managed: ManagedConversation; employee?: EmployeeSummary }) {
+const useManaged = () => useAuiState(s => s.thread.extras) as ManagedConversation | undefined;
+const isComputer = (item: Item): item is ComputerCall =>
+  item.type === "mcp_call" && (item as { server_label?: string }).server_label === "aicafe" && (item as { name?: string }).name === "computer";
+// A screenshot the employee shared is its own image part; it shows no computer controls.
+const sharedShot = (item: ComputerCall) => {
+  const args = item.arguments as { action?: string; share?: boolean } | undefined;
+  return args?.action === "screenshot" && args.share === true;
+};
+/** Where the owner's computer controls go: on the latest turn with a computer step that renders them, or,
+ * when no such step is among the loaded messages, after the messages (an older turn, or only shared screenshots). */
+export function computerSurface(items: readonly Item[], browserTurnId?: string) {
+  const steps = items.filter(isComputer).filter(item => !sharedShot(item));
+  return { latestTurn: steps.at(-1)?.turn_id, fallback: !!browserTurnId && !steps.length };
+}
+/** The address in a computer result ("… Chrome shows www.google.com/maps."): periods inside it are kept, only the sentence-ending one is dropped. */
+export const site = (value: unknown) => { const match = /Chrome shows (\S+?)\.(?=\s|\\|"|$)/.exec(typeof value === "string" ? value : JSON.stringify(value ?? "")); return match?.[1]; };
+
+/** The employee's work on the café computer, as one Assistant UI tool part per turn: the last call of a
+ * turn shows the computer, live for the conversation's latest turn, with the owner's Take control. */
+export const ComputerPart: ToolCallMessagePartComponent = ({ toolCallId }) => {
+  const managed = useManaged();
+  const employee = useConversationEmployee();
+  if (!managed || !employee) return null;
+  const calls = managed.history.items.filter(isComputer);
+  const mine = calls.find(item => (item.call_id ?? item.id) === toolCallId);
+  const turn = calls.filter(item => item.turn_id === mine?.turn_id && !sharedShot(item));
+  if (!mine || turn.at(-1) !== mine) return null;
+  const latest = computerSurface(managed.history.items).latestTurn === mine.turn_id;
+  const handoff = managed.history.approvals?.some(a => a.id.startsWith("desktop:"));
+  const url = turn.map(item => site(item.output)).filter(Boolean).at(-1);
+  const live = latest && !handoff && managed.connected && employee.state === "active";
+  return live ? <BrowserControl managed={managed} employee={employee.name} openingTurn={mine.turn_id} url={url} />
+    : <ComputerUse className="max-w-none" url={url ?? employee.name + "'s computer"} steps={[]} activeIndex={-1}>
+        <div className="computer-empty">{turn.length === 1 ? "1 step" : turn.length + " steps"} on the café computer</div>
+      </ComputerUse>;
+};
+
+/** A request for the owner's help on the café computer: while it waits, the live computer with Take control. */
+export function DesktopHandoff({ callId, reason, restart }: { callId: string; reason?: string; restart?: string }) {
+  const managed = useManaged();
+  const employee = useConversationEmployee();
+  if (!managed || !employee) return null;
+  if (!managed.connected || employee.state !== "active") return <p role="status">Computer access paused.</p>;
+  return <BrowserControl managed={managed} employee={employee.name} callId={callId} reason={reason} restart={restart} />;
+}
+
+/** The computer for a conversation whose computer turn is not among the loaded messages (older history,
+ * or a truncated transcript), so the owner can always reach it, give control back or turn it off. */
+export function ComputerOutsideWindow({ managed, employee }: { managed: ManagedConversation; employee?: { name: string; state?: string } }) {
   const { history } = managed;
-  const pending = history.approvals?.find(a => a.id.startsWith("desktop:"));
-  // A truncated transcript may omit the open call. Check once on connection
-  // through the same owner endpoint, independently of chat rendering.
+  const pending = history.approvals?.some(a => a.id.startsWith("desktop:"));
+  const { latestTurn, fallback } = computerSurface(history.items, history.browserTurnId);
+  // A truncated transcript may omit the computer call: check once through the owner endpoint, without starting anything.
   const check = history.checkBrowser && !pending && managed.connected && employee?.state === "active";
   const current = useRef(managed);
   current.current = managed;
@@ -23,55 +76,51 @@ export function LiveBrowser({ managed, employee }: { managed: ManagedConversatio
     const { signal } = controller;
     void current.current.desktop({ type: "status" }, undefined, signal).then(
       result => { if (!signal.aborted) setRunning(result.running === true); },
-      () => { if (!signal.aborted) setRunning(false); },
-    );
+      () => { if (!signal.aborted) setRunning(false); });
     return () => controller.abort();
   }, [check, managed.id]);
-  if (!pending && !history.browserTurnId && !(check && running)) return null;
-  if (!managed.connected || employee?.state !== "active") return <p role="status">Browser access paused.</p>;
-  return <BrowserControl managed={managed} employee={employee.name} callId={pending?.id.slice(8)} reason={pending?.message} openingTurn={history.browserTurnId} />;
+  if (pending || latestTurn || !(fallback || (check && running))) return null;
+  if (!managed.connected || employee?.state !== "active") return <p role="status">Computer access paused.</p>;
+  return <BrowserControl managed={managed} employee={employee.name} openingTurn={history.browserTurnId} />;
 }
 
-function BrowserControl({ managed, employee, callId, reason, openingTurn }: {
-  managed: ManagedConversation; employee: string; callId?: string; reason?: string; openingTurn?: string;
+function BrowserControl({ managed, employee, callId, reason, openingTurn, url, restart: start }: {
+  managed: ManagedConversation; employee: string; callId?: string; reason?: string; openingTurn?: string; url?: string; restart?: string;
 }) {
   const [lease, setLease] = useState<string>();
-  const [frame, setFrame] = useState<Frame>();
+  const [view, setView] = useState<View>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);
   const [watch, setWatch] = useState(false);
+  const [large, setLarge] = useState(false);
   const watchingTurn = !!openingTurn && openingTurn === managed.history.activeTurnId;
   const current = useRef(managed);
   current.current = managed;
   const active = !!lease || !!callId || watch;
+  const control = !!lease && view?.private === true;
+  const viewer = view?.viewer;
 
-  useEffect(() => {
-    setWatch(watchingTurn);
-  }, [watchingTurn, openingTurn]);
+  useEffect(() => { setWatch(watchingTurn); }, [watchingTurn, openingTurn]);
+
+  // Authorize through the app for a short viewer pass, and renew it before it runs out.
   useEffect(() => {
     if (!active || busy) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
-    const refresh = async () => {
-      if (!document.hidden) {
-        try {
-          const next = await current.current.desktop({ type: "view", lease }, callId, controller.signal);
-          if (controller.signal.aborted) return;
-          setError("");
-          setFrame(next);
-          if (next.locked || next.expired) setLease(undefined);
-          if (next.expired) return;
-        } catch {
-          if (controller.signal.aborted) return;
-          setFrame(undefined);
-          setError("The browser connection was lost. Check the screen before continuing.");
-          return;
-        }
+    const connect = async () => {
+      try {
+        const next: View = await current.current.desktop({ type: "view", lease }, callId, controller.signal);
+        if (controller.signal.aborted) return;
+        setError("");
+        setView(next);
+        if (next.locked || next.expired) { setLease(undefined); return; }
+        if (next.viewer) timer = setTimeout(connect, Math.max(5_000, next.viewer.expiresAt - Date.now() - 30_000));
+      } catch {
+        if (!controller.signal.aborted) setError("The connection to the café computer was lost.");
       }
-      timer = setTimeout(refresh, lease ? 500 : 1800);
     };
-    void refresh();
+    void connect();
     return () => { controller.abort(); clearTimeout(timer); };
   }, [active, busy, lease, callId, version]);
 
@@ -80,76 +129,58 @@ function BrowserControl({ managed, employee, callId, reason, openingTurn }: {
     setBusy(true);
     setError("");
     try {
-      const result = await current.current.desktop({ type, lease, origin: frame?.origin, documentId: frame?.documentId, ...data }, callId);
-      if (type === "take" || type === "reopen") {
-        setFrame(undefined);
-        setLease(result.lease);
-      }
-      if (result.released || result.stopped || result.declined) {
-        setFrame(undefined);
+      const result = await current.current.desktop({ type, lease, ...data }, callId);
+      if (type === "take" || type === "reopen") setLease(result.lease);
+      if (result.allowed || result.released || result.stopped || result.declined || result.forgotten) {
+        setView(undefined);
         setLease(undefined);
+        setLarge(false);
         setWatch(!!result.released && watchingTurn);
       }
     } catch {
-      setFrame(undefined);
-      setError("That action could not be confirmed. Check the browser before trying again.");
+      setError("That action could not be confirmed. Check the screen before trying again.");
     } finally { setBusy(false); }
   }
 
-  const control = !!lease && frame?.private === true;
-  return <section className="owner-request live-browser aui-kit" aria-label="Shared browser">
+  // A Google sign-in can use the café's existing Google connection instead of the computer.
+  const google = callId && !lease && /(^|\.)google\.com$/.test(URL.parse(start ?? "")?.hostname ?? "");
+  const held = callId && !lease && view?.held?.length ? view.held.map(h => h.replace(/^https?:\/\//, "")).join(", ") : "";
+  const restart = callId && view?.expired ? view.restart ?? start : undefined;
+  const src = viewer && "/api/desktop-viewer#" + new URLSearchParams({ token: viewer.token, scope: viewer.scope, relay: viewer.url, transport: "ws" });
+
+  return <div className={"live-browser aui-kit" + (large ? " large" : "")} aria-label="Café computer">
     <div className="browser-heading" role="status">
       {control ? <LockKeyhole size={17}/> : <Monitor size={17}/>}
-      {control ? "Private control · Employee input and screenshots paused" :
-        frame?.locked ? "Private control on another screen" : reason ? employee + " needs your help" : "Shared browser"}
+      <span>{control ? "You're in control · " + employee + " can't see or act until you give it back" :
+        view?.locked ? "You're in control on another screen" : employee + "'s computer"}</span>
+      {active && src && <button type="button" className="icon-btn" aria-label={large ? "Smaller" : "Larger"} onClick={() => setLarge(!large)}>
+        {large ? <Minimize2 size={16}/> : <Maximize2 size={16}/>}</button>}
     </div>
-    {reason && <p>{reason}</p>}
-    {active && frame?.image && <ComputerUse url={frame.origin === "null" ? "Blank page" : frame.origin} steps={[]} activeIndex={-1}>
-      <button type="button" className="browser-screen" disabled={!control || busy} aria-label="Interact with browser page"
-        onClick={event => {
-          if (!event.detail) return;
-          const box = event.currentTarget.getBoundingClientRect();
-          void act("click", { x: (event.clientX - box.left) / box.width, y: (event.clientY - box.top) / box.height });
-        }}>
-        <img draggable={false} className="computer-frame" alt="Current browser screen" src={"data:image/jpeg;base64," + frame.image} />
-      </button>
-    </ComputerUse>}
-    {active && !frame && !error && <p role="status">Connecting to browser…</p>}
+    {reason && !control && <p>{reason}</p>}
+    <ComputerUse className="max-w-none" url={url ?? (control ? "Private control" : employee + "'s computer")} steps={[]} activeIndex={-1}>
+      {active && src ? <iframe key={viewer.token} className={"desktop-viewer" + (control ? " control" : "")} src={src}
+        title={control ? "Café computer, you're in control" : "Café computer, live"} allow="fullscreen; clipboard-read; clipboard-write" />
+        : <div className="computer-empty" role="status">{error ? "Not connected." : view?.expired ? restart ? "The café computer is off. Taking control starts it again at " + restart.replace(/^https?:\/\//, "") + ", with its sign-ins."
+          : "The café computer is off. Its sign-ins are kept." : view?.locked ? "Take control here to continue on this screen." : active ? "Connecting to the café computer…" : "Hidden."}</div>}
+    </ComputerUse>
+    {google && <p>This is a Google sign-in. Connecting Google in Connections gives the café's employees Gmail, Calendar and Drive without using the computer. <a href="/#connections">Connect Google instead</a></p>}
+    {held && <p>The page tried to send data to {held}. It was held until you allow it or send it yourself.</p>}
     {error && <p role="alert">{error}</p>}
-    {control && <>
-      <form className="browser-entry" onSubmit={event => {
-        event.preventDefault();
-        const field = event.currentTarget.elements.namedItem("entry") as HTMLInputElement;
-        const text = field.value;
-        field.value = "";
-        void act("type", { text });
-      }}>
-        <input key={frame.documentId} type="password" autoComplete="off" aria-label="Private text" name="entry"
-          placeholder="Text for the selected field" disabled={busy} required />
-        <button className="btn" disabled={busy}>Type</button>
-      </form>
-      <div className="btnrow">
-        {["Tab", "Enter", "Backspace"].map(key => <button key={key} className="btn" disabled={busy}
-          onClick={() => void act("key", { keys: [key] })}>{key}</button>)}
-        <button className="btn" disabled={busy} onClick={() => void act("scroll", { dx: 0, dy: -580 })}>Scroll up</button>
-        <button className="btn" disabled={busy} onClick={() => void act("scroll", { dx: 0, dy: 580 })}>Scroll down</button>
-      </div>
-      <p className="foot">Check the site before typing. When you return control, {employee} sees the reopened page with its sign-in cookies. Unsaved changes may be lost.</p>
-    </>}
+    {control && <p className="foot">Use it as your own computer: click, type and scroll on the screen. Check the site address before entering details. When you give control back, {employee} continues from this page with your sign-in.</p>}
     <div className="btnrow">
       {error && <button className="btn" onClick={() => { setError(""); setVersion(v => v + 1); }}>Reconnect</button>}
-      {!lease && !callId && <button className="btn" onClick={() => { setFrame(undefined); setWatch(!watch); setError(""); }}>{watch ? "Hide screen" : "View screen"}</button>}
-      {active && frame?.expired && <>
-        <p role="status">The previous browser closed. Its sign-in and unsaved changes are gone.</p>
-        {callId && frame.sites?.map(url => <button key={url} className="btn" disabled={busy}
-          onClick={() => void act("reopen", { url })}>Start privately at {url}</button>)}
-      </>}
-      {active && !lease && frame && !frame.expired && <button className="btn primary" disabled={busy} onClick={() => void act("take")}>Take private control</button>}
+      {!lease && !callId && <button className="btn" onClick={() => { setView(undefined); setWatch(!watch); setError(""); }}>{watch ? "Hide computer" : "Show computer"}</button>}
+      {!lease && restart && <button className="btn primary" disabled={busy} onClick={() => void act("reopen", { url: restart })}>Take control</button>}
+      {active && !lease && (viewer || view?.locked) && !view?.expired && <button className="btn primary" disabled={busy} onClick={() => void act("take")}>Take control</button>}
       {lease && <>
-        <button className="btn primary" disabled={busy} onClick={() => void act("release")}>Return control to {employee}</button>
-        <button className="btn" disabled={busy} onClick={() => void act("stop")}>End browser session</button>
+        <button className="btn primary" disabled={busy} onClick={() => void act("release")}>Give control back to {employee}</button>
+        <button className="btn" disabled={busy} onClick={() => void act("stop")}>Turn off computer</button>
       </>}
+      {callId && !lease && <button className="btn primary" disabled={busy} onClick={() => void act("allow")}>{held ? "Allow sending" : "Allow"}</button>}
       {callId && !lease && <button className="btn" disabled={busy} onClick={() => void act("decline")}>Decline</button>}
+      {lease && <button className="btn" disabled={busy} onClick={() => {
+        if (confirm("Erase the café computer? Its sign-ins and saved files are deleted.")) void act("forget");
+      }}>Erase sign-ins</button>}
     </div>
-  </section>;
+  </div>;
 }

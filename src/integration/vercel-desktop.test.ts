@@ -1,280 +1,601 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, symlinkSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { tmpdir, userInfo } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { desktopName, desktopSites, desktopUrl, vercelDesktop } from "./vercel-desktop";
-import { desktopController } from "./desktop/browser.mjs";
+import { computerAction, desktopAvailable, desktopDeadline, desktopName, desktopRetention, desktopUrl, signInWait, vercelDesktop } from "./vercel-desktop";
+import { CAFE, CARRY_SCRIPT, CHROME_CLOSE_WAIT, OWNER, OWNER_PROFILE, PROFILE, cafeMachine, desktopController, employeePolicy, ownerPolicy, pngSize, relayGrants, setupScript } from "./desktop/browser.mjs";
 
 const site = "https://shop.example";
 const scope = { businessId: "cafe-a", ownerId: "owner-a", employeeId: "employee-a", sessionId: "session-a", authorizationVersion: "v1" };
-function fixture() {
-  const click = vi.fn();
-  const screenshot = vi.fn(async () => Buffer.from("visible"));
-  const page = { url: (): string => site, goto: vi.fn(), on: vi.fn(), frames: () => [], mainFrame: vi.fn(),
-    screenshot, mouse: { click }, keyboard: { insertText: vi.fn() } };
-  const close = vi.fn();
-  const addCookies = vi.fn();
-  const route = vi.fn();
-  const browser = { newContext: vi.fn(async () => {
-    let opened: (page: unknown) => void;
-    return { route, routeWebSocket: vi.fn(), close, addCookies, cookies: async () => [{ name: "signed-in" }],
-      on: (_: string, fn: typeof opened) => { opened = fn; }, newPage: async () => opened(page) };
-  }), close: vi.fn() };
-  const control = desktopController(browser, [site], [site + "/login"]);
-  const vm = { networkPolicy: { allow: ["registry.npmjs.org", "shop.example"] }, domain: () => "https://sb-test.vercel.run", sessionId: "vm-1", stop: vi.fn() };
-  const box = { persistent: false, status: "running", currentSession: () => vm, networkPolicy: { allow: ["registry.npmjs.org", "shop.example"] } };
+// The first bytes of a PNG: signature, then the IHDR chunk with the width and height.
+function png(width = 1280, height = 720): Buffer<ArrayBuffer> {
+  const bytes = Buffer.alloc(24);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(bytes);
+  bytes.writeUInt32BE(13, 8);
+  bytes.write("IHDR", 12, "latin1");
+  bytes.writeUInt32BE(width, 16);
+  bytes.writeUInt32BE(height, 20);
+  return bytes;
+}
+type Route = { request: () => { method: () => string; url: () => string; isNavigationRequest: () => boolean };
+  continue: ReturnType<typeof vi.fn>; fulfill: ReturnType<typeof vi.fn>; abort: ReturnType<typeof vi.fn> };
+// The employee's Chrome (a Playwright persistent context on the café profile).
+function chrome(url = site) {
+  const pages: any[] = [];
+  const listeners: Record<string, ((value?: unknown) => void)[]> = {};
+  let handler: (route: Route) => Promise<void> = async () => {};
+  let socket: (ws: { connectToServer: () => void; close: () => void }) => void = () => {};
+  const makePage = () => {
+    const page: any = { address: url, url: () => page.address, goto: vi.fn(async (to: string) => { page.address = to; }), on: vi.fn(),
+      close: vi.fn(async () => { pages.splice(pages.indexOf(page), 1); }), bringToFront: vi.fn(async () => {}), isClosed: () => !pages.includes(page) };
+    return page;
+  };
+  pages.push(makePage());
+  const context = {
+    pages: () => [...pages],
+    route: vi.fn(async (_: string, fn: typeof handler) => { handler = fn; }),
+    routeWebSocket: vi.fn(async (_: string, fn: typeof socket) => { socket = fn; }),
+    on: (event: string, fn: (value?: unknown) => void) => { (listeners[event] ??= []).push(fn); },
+    close: vi.fn(async () => { for (const fn of listeners.close ?? []) fn(); }),
+    newPage: vi.fn(async () => { const page = makePage(); pages.push(page); for (const fn of listeners.page ?? []) fn(page); return page; }),
+  };
+  // A request the page makes; returns what Chrome did with it.
+  const request = async (method: string, to = site + "/order", navigation = true) => {
+    const route: Route = { request: () => ({ method: () => method, url: () => to, isNavigationRequest: () => navigation }),
+      continue: vi.fn(async () => {}), fulfill: vi.fn(async () => {}), abort: vi.fn(async () => {}) };
+    await handler(route);
+    return route.continue.mock.calls.length ? "sent" : route.fulfill.mock.calls.length ? "held-on-page" : "aborted";
+  };
+  const websocket = () => { const ws = { connectToServer: vi.fn(), close: vi.fn() }; socket(ws); return ws; };
+  return { context, pages, request, websocket };
+}
+// The café computer as the controller sees it: switching screens restarts the relay, which ends every pass.
+function machineFixture() {
+  const chromes: ReturnType<typeof chrome>[] = [];
+  const screen = { screenshot: vi.fn(async () => png()), click: vi.fn(async () => {}), scroll: vi.fn(async () => {}),
+    key: vi.fn(async () => {}), type: vi.fn(async () => {}) };
+  let next = 0;
+  const grants = { mint: vi.fn(async (scope: string) => ({ id: String(++next), token: String(next).padStart(64, "0"), scope, expiresAt: Date.now() + 120_000 })),
+    revoke: vi.fn(async () => {}) };
+  const machine = {
+    relay: { base: "http://127.0.0.1:1", token: "employee-relay" },
+    employee: vi.fn(async () => { const c = chrome(); chromes.push(c); return c.context; }),
+    toOwner: vi.fn(async (_url?: string) => ({ base: "http://127.0.0.1:2", token: "owner-relay" })),
+    toEmployee: vi.fn(async () => ({ base: "http://127.0.0.1:1", token: "employee-relay-2" })),
+    stop: vi.fn(async () => {}),
+  };
+  const connect = vi.fn((_relay: { base: string; token: string }) => ({ grants, screen }));
+  return { machine, connect, screen, grants, chromes, latest: () => chromes.at(-1)! };
+}
+async function fixture() {
+  const m = machineFixture();
+  const control = await desktopController(m.machine, m.connect);
+  const vm = { networkPolicy: "allow-all" as unknown, domain: (port: number) => port === 8080 ? "https://sb-relay.vercel.run" : "https://sb-worker.vercel.run",
+    sessionId: "vm-1", stop: vi.fn(), writeFiles: vi.fn(), runCommand: vi.fn(),
+    startedAt: new Date(), createdAt: new Date(), timeout: 900_000, extendTimeout: vi.fn(async (_ms: number) => {}) };
+  const box = { persistent: true, status: "running", currentSession: () => vm, networkPolicy: "allow-all" as unknown, delete: vi.fn() };
   const provider = { getOrCreate: vi.fn(async () => box), get: vi.fn(async () => box) };
   const authorize = vi.fn(async () => {});
   const fetcher = vi.fn(async (_url, init) => {
-    const { actor, action } = JSON.parse(init.body);
+    const { actor, action, session } = JSON.parse(init.body);
     if (actor === "health") return new Response("ready");
-    try { return Response.json(await control(actor, action)); }
-    catch (error) { return new Response(null, { status: (error as Error).message === "private" ? 423 : 409 }); }
+    try { return Response.json(await control(actor, action, session)); }
+    catch (error) { const e = (error as Error).message; return new Response(null, { status: e === "private" ? 423 : e === "busy" ? 429 : 409 }); }
   });
-  const desktop = vercelDesktop(scope, "secret", [site], authorize, provider as never, fetcher as never);
-  const owner = (action: { type: string; [key: string]: unknown }) => desktop.owner(action, scope.sessionId);
-  return { route, owner, agent: desktop.agent, control, vm, provider, box, authorize, screenshot, click, browser, page, close, addCookies };
+  const make = (s = scope) => vercelDesktop(s, "secret", authorize, provider as never, fetcher as never);
+  const desktop = make();
+  const owner = async (action: { type: string; [key: string]: unknown }) => await desktop.owner(action, scope.sessionId) as Record<string, any>;
+  const agent = async (action: { type: string; [key: string]: unknown }) => await desktop.agent(action) as Record<string, any>;
+  return { ...m, owner, agent, make, control, vm, provider, box, authorize, fetcher };
 }
 
-describe("Shared browser", () => {
-  it("isolates every tenant, owner, employee, receipt, grant version and site list", () => {
-    const name = desktopName(scope, "secret", [site]);
-    expect(name).toBe(desktopName(scope, "secret", [site]));
-    for (const key of Object.keys(scope)) expect(desktopName({ ...scope, [key]: "other" }, "secret", [site])).not.toBe(name);
-    expect(desktopName(scope, "secret", [])).not.toBe(name);
-    const env = { AICAFE_DESKTOP_ACCOUNT: "cafe-a:owner-a", AICAFE_DESKTOP_ORIGINS: site };
-    expect(desktopSites("cafe-a", "owner-a", env)).toEqual([site]);
-    expect(desktopSites("cafe-a", "owner-b", env)).toBeUndefined();
-    for (const value of ["http://shop.example", site + "/login", "https://*.example", "https://a@shop.example", "https://127.0.0.1"])
-      expect(desktopSites("cafe-a", "owner-a", { ...env, AICAFE_DESKTOP_ORIGINS: value })).toBeUndefined();
+describe("Café computer", () => {
+  it("gives each café owner one computer, separate from every other café and owner", () => {
+    const name = desktopName(scope, "secret");
+    const other = { ...scope, employeeId: "employee-b", sessionId: "session-b", authorizationVersion: "v2" };
+    expect(name).toBe(desktopName(other, "secret"));
+    for (const key of ["businessId", "ownerId"]) expect(desktopName({ ...scope, [key]: "other" }, "secret")).not.toBe(name);
+    expect(desktopName(scope, "other-secret")).not.toBe(name);
+    expect(desktopAvailable("cafe-a", "owner-a", { AICAFE_DESKTOP_ACCOUNT: "*" })).toBe(true);
+    expect(desktopAvailable("cafe-a", "owner-a", { AICAFE_DESKTOP_ACCOUNT: "cafe-a:owner-a" })).toBe(true);
+    expect(desktopAvailable("cafe-a", "owner-b", { AICAFE_DESKTOP_ACCOUNT: "cafe-a:owner-a" })).toBe(false);
+    expect(desktopAvailable("", "owner-a", { AICAFE_DESKTOP_ACCOUNT: "*" })).toBe(false);
+    expect(desktopAvailable("cafe-a", "owner-a", {})).toBe(false);
+    for (const url of ["https://www.google.com/maps/search/?api=1&query=cafe", "http://example.org/form"]) expect(desktopUrl(url)).toBe(true);
+    for (const url of ["file:///etc/passwd", "javascript:alert(1)", "https://user:pass@example.org", "not a url"]) expect(desktopUrl(url)).toBe(false);
   });
-  it("checks each redirect before starting a fresh navigation and rejects redirected subresources", async () => {
-    const f = fixture();
+  it("starts a persistent computer with Screen Relay and keeps its storage for 30 days", async () => {
+    const f = await fixture();
+    f.fetcher.mockImplementationOnce(async () => new Response("starting")).mockImplementationOnce(async () => new Response("ready"));
     await f.agent({ type: "open", url: site });
-    const route = f.route.mock.calls[0]![1];
-    async function redirect(method: string, location: string, navigation = true) {
-      const fetch = vi.fn(async () => ({ status: () => method === "POST" ? 303 : 302, headers: () => ({ location }) }));
-      const fulfill = vi.fn(), abort = vi.fn(), proceed = vi.fn();
-      await route({ request: () => ({ url: () => site + "/login", method: () => method,
-        isNavigationRequest: () => navigation }), fetch, fulfill, abort, continue: proceed });
-      expect(proceed).not.toHaveBeenCalled();
-      expect(fetch).toHaveBeenCalledWith(expect.objectContaining({ maxRedirects: 0 }));
-      return fulfill.mock.calls[0]?.[0];
-    }
-    for (const method of ["GET", "HEAD"]) {
-      expect(await redirect(method, "https://registry.npmjs.org/")).toBeUndefined();
-      expect(await redirect(method, "/next", false)).toBeUndefined();
-    }
-    await f.owner({ type: "take" });
-    for (const method of ["GET", "POST"]) {
-      expect(await redirect(method, "/next")).toMatchObject({ status: 200, headers: { refresh: "0;url=" + site + "/next" } });
-      expect(await redirect("GET", "//other.example/")).toBeUndefined();
-    }
+    expect(f.provider.getOrCreate).toHaveBeenCalledWith(expect.objectContaining({ persistent: true, snapshotExpiration: desktopRetention,
+      ports: [8080, 8081], networkPolicy: "allow-all", image: expect.stringContaining("screen-relay/sandbox-desktop") }));
+    expect(f.vm.writeFiles).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ path: "aicafe/start.mjs" })]));
+    const run = f.vm.runCommand.mock.calls[0]![0];
+    expect(run.env).toEqual({ VERCEL: "1", DESKTOP_TOKEN: expect.any(String), DESKTOP_RELAY_URL: "https://sb-relay.vercel.run" });
+    expect(run.args.join(" ")).toContain("screen-relay install --yes");
+    expect(f.fetcher.mock.calls.at(-1)![0]).toBe("https://sb-worker.vercel.run");
+    f.box.persistent = false;
+    await expect(f.agent({ type: "screenshot" })).rejects.toThrow("own storage");
   });
-
   it("checks running status without starting a VM or taking a screenshot", async () => {
-    const f = fixture();
+    const f = await fixture();
     expect(await f.owner({ type: "status" })).toEqual({ running: true });
     f.box.status = "stopped";
     expect(await f.owner({ type: "status" })).toEqual({ running: false });
     expect(f.provider.get).toHaveBeenCalledWith(expect.objectContaining({ resume: false }));
     expect(f.provider.getOrCreate).not.toHaveBeenCalled();
-    expect(f.screenshot).not.toHaveBeenCalled();
-    expect(f.browser.newContext).not.toHaveBeenCalled();
+    expect(f.screen.screenshot).not.toHaveBeenCalled();
   });
-
-  it("keeps sign-in separate from purchase, publish and send authorization", async () => {
-    const f = fixture();
-    await f.agent({ type: "open", url: site });
-    const route = f.route.mock.calls[0]![1];
-    const attempt = async (method: string, path: string, status = 200, location?: string) => {
-      const next = vi.fn(), abort = vi.fn();
-      const fetch = vi.fn(async () => ({ status: () => status, headers: () => ({ location }) }));
-      await route({ request: () => ({ url: () => site + path, method: () => method, isNavigationRequest: () => true }), continue: next, abort, fetch, fulfill: next });
-      if (fetch.mock.calls.length) expect(fetch).toHaveBeenCalledWith(expect.objectContaining({ maxRedirects: 0 }));
-      return next.mock.calls.length;
-    };
-    const { lease } = await f.owner({ type: "take" });
-    expect(await attempt("POST", "/login")).toBe(1);
-    expect(await attempt("POST", "/login", 303, "/secure")).toBe(1);
-    expect(await attempt("POST", "/login", 303, site + "/secure")).toBe(1);
-    for (const location of [undefined, "//other.example", "http://shop.example", "https://a@shop.example", "/secure?token=private", "/#private"])
-      expect(await attempt("POST", "/login", 303, location)).toBe(0);
-    for (const status of [301, 302, 307, 308])
-      expect(await attempt("POST", "/login", status, "/secure")).toBe(0);
-    expect(await attempt("POST", "/purchase")).toBe(0);
-    await f.owner({ type: "release", lease });
-    expect(await attempt("POST", "/login")).toBe(0);
-    for (const method of ["POST", "PATCH", "PUT", "DELETE"])
-      expect(await attempt(method, "/purchase")).toBe(0);
-    expect(await attempt("GET", "/invoice")).toBe(1);
-  });
-  it("requires an explicit reopen after expiry and starts again in private control", async () => {
-    const f = fixture();
+  it("shows a stopped computer as off, and starts it again on the owner's clean screen at the waiting page", async () => {
+    const f = await fixture();
     f.box.status = "stopped";
-    expect(await f.owner({ type: "view" })).toEqual({ expired: true, sites: [site] });
-    expect(f.provider.getOrCreate).not.toHaveBeenCalled();
-    await expect(f.owner({ type: "reopen", url: site + "/action" })).rejects.toThrow();
+    expect(await f.owner({ type: "view" })).toEqual({ expired: true });
+    await expect(f.owner({ type: "reopen", url: "file:///etc/passwd" })).rejects.toThrow();
     expect(f.provider.getOrCreate).not.toHaveBeenCalled();
     f.provider.getOrCreate.mockImplementationOnce(async () => { f.box.status = "running"; return f.box; });
-    f.page.url = () => "about:blank";
-    const { lease } = await f.owner({ type: "reopen", url: site });
+    const { lease, viewer } = await f.owner({ type: "reopen", url: site + "/login" });
     expect(lease).toBeTruthy();
-    expect(f.page.goto).toHaveBeenCalledWith(site, expect.anything());
+    expect(viewer).toMatchObject({ scope: "control", url: "https://sb-relay.vercel.run" });
+    expect(f.machine.toOwner).toHaveBeenCalledWith(site + "/login");
     await expect(f.agent({ type: "screenshot" })).rejects.toThrow("private control");
   });
-  it("blocks screenshots after the owner takes control", async () => {
-    const f = fixture();
+  it("keeps the VM running for a full sign-in wait when the owner takes control", async () => {
+    const f = await fixture();
+    // Started 10 minutes ago with a 15-minute timeout: 5 minutes left, less than the sign-in wait.
+    f.vm.startedAt = new Date(Date.now() - 600_000);
+    const { lease } = await f.owner({ type: "take" });
+    const extended = f.vm.extendTimeout.mock.calls[0]![0] as number;
+    expect(extended).toBeGreaterThanOrEqual(signInWait + 60_000 - 300_000 - 1000);
+    expect(extended).toBeLessThanOrEqual(signInWait + 60_000 - 300_000 + 1000);
+    await f.owner({ type: "release", lease });
+    // A computer with plenty of time left is not extended; the employee's actions never extend it.
+    f.vm.extendTimeout.mockClear();
+    f.vm.startedAt = new Date();
+    f.vm.timeout = 3_600_000;
+    await f.owner({ type: "take" });
+    expect(f.vm.extendTimeout).not.toHaveBeenCalled();
+    expect(signInWait).toBe(20 * 60 * 1000);
+  });
+  it("turns the computer off keeping its sign-ins, and erases it only when the owner asks", async () => {
+    const f = await fixture();
     await f.agent({ type: "open", url: site });
     const { lease } = await f.owner({ type: "take" });
-    for (const type of ["screenshot", "open", "click", "type", "key", "stop", "scroll", "release", "back"])
-      await expect(f.agent({ type, lease })).rejects.toThrow("private control");
-    expect(f.screenshot).not.toHaveBeenCalled();
-    expect(f.click).not.toHaveBeenCalled();
-    expect(f.vm.stop).not.toHaveBeenCalled();
-    expect(await f.owner({ type: "view" })).toEqual({ locked: true });
+    expect(await f.owner({ type: "stop", lease })).toEqual({ stopped: true });
+    expect(f.machine.stop).toHaveBeenCalledOnce();
+    expect(f.vm.stop).toHaveBeenCalledOnce();
+    // Asked again (its answer lost to a time-out), turning off is answered the same way and the VM is stopped.
+    expect(await f.owner({ type: "stop", lease })).toEqual({ stopped: true });
+    expect(f.machine.stop).toHaveBeenCalledOnce();
+    expect(f.vm.stop).toHaveBeenCalledTimes(2);
+    await expect(f.agent({ type: "screenshot" })).rejects.toThrow();
+    // Steps that wait for a Chrome to close get longer than Chrome's close wait; other steps do not.
+    for (const type of ["take", "reopen", "release", "stop"]) expect(desktopDeadline(type)).toBeGreaterThanOrEqual(CHROME_CLOSE_WAIT + 20_000);
+    expect(desktopDeadline("screenshot")).toBe(20_000);
+    expect(f.box.delete).not.toHaveBeenCalled();
+    expect(await f.owner({ type: "forget" })).toEqual({ forgotten: true });
+    expect(f.box.delete).toHaveBeenCalledWith({ deleteOrphanSnapshots: true });
   });
-  it("resumes with cookies in a fresh page and rejects stale input and handbacks", async () => {
-    const f = fixture();
-    const { lease } = await f.owner({ type: "take" });
-    const { documentId, origin } = await f.owner({ type: "view", lease });
-    await expect(f.owner({ type: "type", lease, documentId: crypto.randomUUID(), origin, text: "wrong" })).rejects.toThrow();
-    await f.owner({ type: "type", lease, documentId, origin, text: "fixture" });
-    expect(f.page.keyboard.insertText).toHaveBeenCalledExactlyOnceWith("fixture");
-    const second = await f.owner({ type: "take" });
-    await expect(f.owner({ type: "release", lease })).rejects.toThrow();
-    await f.owner({ type: "release", lease: second.lease });
-    expect(f.close).toHaveBeenCalledOnce();
-    expect(f.addCookies).toHaveBeenLastCalledWith([{ name: "signed-in" }]);
-    await f.agent({ type: "click", x: 0, y: 0 });
-    expect(f.click).toHaveBeenCalledOnce();
-    expect(await f.agent({ type: "screenshot" })).toHaveProperty("image");
-  });
-  it("drains an in-flight capture before granting control and locks every subsequent capture", async () => {
-    const f = fixture();
-    const capture = Promise.withResolvers<Buffer<ArrayBuffer>>();
-    f.screenshot.mockImplementationOnce(() => capture.promise);
-    const first = f.control("agent", { type: "screenshot" });
-    const taken = vi.fn();
-    const taking = f.control("owner", { type: "take" }).then(taken);
-    const after = f.control("agent", { type: "screenshot" });
-    await vi.waitFor(() => expect(f.screenshot).toHaveBeenCalledOnce());
-    expect(taken).not.toHaveBeenCalled();
-    capture.resolve(Buffer.from("public"));
-    await first;
-    await taking;
-    await expect(after).rejects.toThrow("private");
-    expect(f.screenshot).toHaveBeenCalledOnce();
-  });
-  it("does not resume from a view and checks network and authority before release", async () => {
-    const f = fixture();
-    f.box.status = "stopped";
-    expect(await f.owner({ type: "view" })).toMatchObject({ expired: true });
-    expect(f.provider.getOrCreate).not.toHaveBeenCalled();
-    expect(f.provider.get).toHaveBeenCalledWith(expect.objectContaining({ resume: false }));
-    f.box.status = "running";
-    f.box.networkPolicy.allow.push("unknown.example");
+  it("checks network and authority on every call", async () => {
+    const f = await fixture();
+    f.box.networkPolicy = { allow: ["shop.example"] };
     await expect(f.agent({ type: "screenshot" })).rejects.toThrow("policy");
-    f.box.networkPolicy.allow.pop();
-    f.vm.networkPolicy.allow.push("unknown.example");
+    f.box.networkPolicy = "allow-all";
+    f.vm.networkPolicy = { allow: ["shop.example"] };
     await expect(f.agent({ type: "screenshot" })).rejects.toThrow("policy");
-    f.vm.networkPolicy.allow.pop();
-    f.box.persistent = true;
-    await expect(f.owner({ type: "take" })).rejects.toThrow("temporary");
-    f.box.persistent = false;
+    f.vm.networkPolicy = "allow-all";
     f.authorize.mockResolvedValueOnce().mockResolvedValueOnce().mockRejectedValueOnce(Error("revoked"));
     await expect(f.agent({ type: "screenshot" })).rejects.toThrow("revoked");
   });
+  it("never returns a viewer pass to the employee", async () => {
+    const f = await fixture();
+    f.fetcher.mockImplementationOnce(async () => Response.json({ status: "running", viewer: { token: "x" } }));
+    expect(await f.agent({ type: "open", url: site })).not.toHaveProperty("viewer");
+  });
+  it("lets one conversation use the café computer at a time until it has been idle for five minutes", async () => {
+    const f = await fixture();
+    await f.agent({ type: "open", url: site });
+    const other = f.make({ ...scope, employeeId: "employee-b", sessionId: "session-b" });
+    await expect(other.agent({ type: "screenshot" })).rejects.toThrow("in use in another conversation");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(Date.now() + 300_001);
+      expect(await other.agent({ type: "screenshot" })).toHaveProperty("image");
+      await expect(f.agent({ type: "screenshot" })).rejects.toThrow("in use");
+    } finally { vi.useRealTimers(); }
+  });
+  it("mints and revokes Screen Relay passes with the session token, one connection each", async () => {
+    const fetcher = vi.fn(async (_url: string, init: RequestInit) => init.method === "POST"
+      ? Response.json({ id: "7", token: "a".repeat(64), scope: "control", expires_in: 900 }) : new Response(null));
+    const grants = relayGrants("http://127.0.0.1:8080", "relay-secret", fetcher as never);
+    expect(await grants.mint("control", 900)).toMatchObject({ id: "7", token: "a".repeat(64), scope: "control" });
+    expect(fetcher).toHaveBeenCalledWith("http://127.0.0.1:8080/grants/control?ttl=900&connections=1",
+      expect.objectContaining({ method: "POST", headers: { Authorization: "Bearer relay-secret" } }));
+    await grants.revoke("7");
+    expect(fetcher).toHaveBeenLastCalledWith("http://127.0.0.1:8080/grants/7", expect.objectContaining({ method: "DELETE" }));
+    fetcher.mockImplementationOnce(async () => new Response(null, { status: 500 }));
+    await expect(grants.revoke("7")).rejects.toThrow();
+    fetcher.mockImplementationOnce(async () => new Response(null, { status: 404 }));
+    await grants.revoke("7");
+    fetcher.mockImplementationOnce(async () => Response.json({ id: "8", token: "relay-secret", scope: "watch", expires_in: 60 }));
+    await expect(grants.mint("control", 900)).rejects.toThrow();
+  });
 });
 
-describe("Open web browser", () => {
-  it("enables every café's owner conversations and any web address when configured with *", () => {
-    const env = { AICAFE_DESKTOP_ACCOUNT: "*", AICAFE_DESKTOP_ORIGINS: "*" };
-    expect(desktopSites("cafe-a", "owner-a", env)).toEqual(["*"]);
-    expect(desktopSites("cafe-b", "owner-b", env)).toEqual(["*"]);
-    expect(desktopSites("", "owner-b", env)).toBeUndefined();
-    expect(desktopSites("cafe-a", "owner-a", { AICAFE_DESKTOP_ORIGINS: "*" })).toBeUndefined();
-    for (const url of ["https://www.google.com/maps/search/?api=1&query=cafe", "http://example.org/form"])
-      expect(desktopUrl(["*"], url)).toBe(true);
-    for (const url of ["file:///etc/passwd", "javascript:alert(1)", "https://user:pass@example.org", "not a url"])
-      expect(desktopUrl(["*"], url)).toBe(false);
+describe("Clean-screen take-over", () => {
+  it("closes the employee's Chrome and opens the owner's screen at the page the employee was on", async () => {
+    const f = await fixture();
+    await f.agent({ type: "open", url: site + "/login?next=%2Faccount" });
+    const employeeChrome = f.latest();
+    const { lease, viewer } = await f.owner({ type: "take" });
+    expect(employeeChrome.context.close).toHaveBeenCalled();
+    expect(f.machine.toOwner).toHaveBeenCalledWith(site + "/login?next=%2Faccount");
+    // The control pass comes from the relay serving the owner's screen.
+    expect(f.connect).toHaveBeenLastCalledWith({ base: "http://127.0.0.1:2", token: "owner-relay" });
+    expect(viewer).toMatchObject({ scope: "control" });
+    for (const action of [{ type: "screenshot" }, { type: "click", x: 1, y: 1 }, { type: "type", text: "x" }, { type: "open", url: site }])
+      await expect(f.agent(action)).rejects.toThrow("private control");
+    expect(await f.owner({ type: "view", lease })).toMatchObject({ private: true, viewer: { scope: "control" } });
+    expect(await f.owner({ type: "view", lease: crypto.randomUUID() })).toEqual({ locked: true });
+    // Reclaiming from another tab keeps the same screen, revokes the earlier pass and makes the old lease stale.
+    const again = await f.owner({ type: "take" });
+    expect(f.machine.toOwner).toHaveBeenCalledOnce();
+    expect(f.grants.revoke).toHaveBeenCalled();
+    await expect(f.owner({ type: "release", lease })).rejects.toThrow();
+    expect(await f.owner({ type: "view", lease: again.lease })).toMatchObject({ private: true });
+    // The owner allows sends by sending them; Allow is for the employee's Chrome only.
+    await expect(f.owner({ type: "allow" })).rejects.toThrow();
   });
-
-  it("starts the VM with an open network, reads any page, holds every send for the owner and keeps owner control", async () => {
-    const click = vi.fn();
-    const page = { url: (): string => "https://www.google.com/maps", goto: vi.fn(), on: vi.fn(), frames: () => [], mainFrame: vi.fn(),
-      screenshot: vi.fn(async () => Buffer.from("visible")), mouse: { click }, keyboard: { insertText: vi.fn() } };
-    const route = vi.fn(), routeWebSocket = vi.fn();
-    const browser = { newContext: vi.fn(async () => {
-      let opened: (page: unknown) => void;
-      return { route, routeWebSocket, close: vi.fn(), addCookies: vi.fn(), cookies: async () => [],
-        on: (_: string, fn: typeof opened) => { opened = fn; }, newPage: async () => opened(page) };
-    }), close: vi.fn() };
-    const control = desktopController(browser, ["*"]);
-    const vm = { networkPolicy: "allow-all", domain: () => "https://sb-open.vercel.run", sessionId: "vm-open", stop: vi.fn() };
-    const box = { persistent: false, status: "running", currentSession: () => vm, networkPolicy: "allow-all" };
-    const provider = { getOrCreate: vi.fn(async () => box), get: vi.fn(async () => box) };
-    const fetcher = vi.fn(async (_url, init) => {
-      const { actor, action } = JSON.parse(init.body);
-      if (actor === "health") return new Response("ready");
-      try { return Response.json(await control(actor, action)); }
-      catch (error) { return new Response(null, { status: (error as Error).message === "private" ? 423 : 409 }); }
-    });
-    const desktop = vercelDesktop(scope, "secret", ["*"], vi.fn(async () => {}), provider as never, fetcher as never);
-    await desktop.agent({ type: "open", url: "https://www.google.com/maps/search/?api=1&query=cafe" });
-    expect(provider.getOrCreate).toHaveBeenCalledWith(expect.objectContaining({ networkPolicy: "allow-all", persistent: false }));
-    // Service workers would bypass request routing.
-    expect(browser.newContext).toHaveBeenCalledWith(expect.objectContaining({ serviceWorkers: "block" }));
-    expect(page.goto).toHaveBeenCalledWith("https://www.google.com/maps/search/?api=1&query=cafe", expect.anything());
-    const handler = route.mock.calls[0][1] as (route: unknown) => Promise<void>;
-    const request = (method: string, url = "https://shop.example/checkout", navigation = false) => {
-      const fake = { request: () => ({ method: () => method, url: () => url, isNavigationRequest: () => navigation }),
-        continue: vi.fn(async () => {}), abort: vi.fn(async () => {}), fulfill: vi.fn(async () => {}) };
-      return fake;
-    };
-    // Reading: any GET, including other origins and query strings, reaches the site.
-    const read = request("GET", "https://maps.example/search?q=cafe");
-    await handler(read);
-    expect(read.continue).toHaveBeenCalled();
-    // Sending while the employee is in control is refused at the browser boundary and reported once.
-    await desktop.agent({ type: "click", x: 0.5, y: 0.5 });
-    expect(click).toHaveBeenCalled();
-    const submit = request("POST");
-    await handler(submit);
-    expect(submit.abort).toHaveBeenCalled();
-    expect(submit.continue).not.toHaveBeenCalled();
-    // A held form submission keeps the filled form on screen (no browser error page), so the
-    // next screenshot still works and carries the notice.
-    const form = request("POST", "https://shop.example/checkout", true);
-    await handler(form);
-    expect(form.fulfill).toHaveBeenCalledWith({ status: 204, body: "" });
-    expect(form.abort).not.toHaveBeenCalled();
-    expect(form.continue).not.toHaveBeenCalled();
-    expect(await desktop.agent({ type: "screenshot" })).toMatchObject({ held: ["POST https://shop.example"], notice: expect.stringMatching(/request_desktop_handoff/) });
-    await handler(request("POST"));
-    const after = await desktop.agent({ type: "click", x: 0.4, y: 0.4 });
-    expect(after).toMatchObject({ applied: true, held: ["POST https://shop.example"], notice: expect.stringMatching(/request_desktop_handoff/) });
-    expect(await desktop.agent({ type: "click", x: 0.4, y: 0.4 })).toEqual({ applied: true });
-    const socket = { close: vi.fn(), connectToServer: vi.fn() };
-    (routeWebSocket.mock.calls[0][1] as (socket: unknown) => void)(socket);
-    expect(socket.close).toHaveBeenCalled();
-    await expect(desktop.agent({ type: "open", url: "file:///etc/passwd" })).rejects.toThrow("Only web addresses");
-    const { lease } = await desktop.owner({ type: "take" }, scope.sessionId);
-    expect(lease).toBeTruthy();
-    await expect(desktop.agent({ type: "click", x: 0.1, y: 0.1 })).rejects.toThrow();
-    // Only the owner, in private control, sends.
-    const ownerSubmit = request("POST");
-    await handler(ownerSubmit);
-    expect(ownerSubmit.continue).toHaveBeenCalled();
-    const ownerSocket = { close: vi.fn(), connectToServer: vi.fn() };
-    (routeWebSocket.mock.calls[0][1] as (socket: unknown) => void)(ownerSocket);
-    expect(ownerSocket.connectToServer).toHaveBeenCalled();
-    box.networkPolicy = { allow: ["example.org"] } as never;
-    await expect(vercelDesktop(scope, "secret", ["*"], vi.fn(async () => {}), provider as never, fetcher as never)
-      .agent({ type: "open", url: "https://example.org" })).rejects.toThrow("Unverified browser network policy.");
+  it("hands back to the employee's Chrome at the same site and path, after the owner's screen is gone", async () => {
+    const f = await fixture();
+    await f.agent({ type: "open", url: site + "/login?code=1" });
+    const { lease } = await f.owner({ type: "take" });
+    await expect(f.owner({ type: "release", lease: crypto.randomUUID() })).rejects.toThrow();
+    expect(await f.owner({ type: "release", lease })).toEqual({ released: true });
+    expect(f.machine.toEmployee).toHaveBeenCalledOnce();
+    // The employee's Chrome starts again on the profile, now holding the owner's sign-in; the query is dropped.
+    expect(f.machine.employee).toHaveBeenCalledTimes(2);
+    expect(f.latest().pages[0].goto).toHaveBeenCalledWith(site + "/login", expect.anything());
+    expect(await f.owner({ type: "release", lease })).toEqual({ released: true });
+    expect(f.machine.toEmployee).toHaveBeenCalledOnce();
+    expect(await f.agent({ type: "screenshot" })).toHaveProperty("image");
   });
+  it("hands back at the owner's last page, kept across a retried give-back", async () => {
+    const f = await fixture();
+    await f.agent({ type: "open", url: site + "/login" });
+    const { lease } = await f.owner({ type: "take" });
+    f.machine.toEmployee.mockResolvedValueOnce({ base: "http://127.0.0.1:1", token: "employee-relay-2", url: site + "/orders/123?tab=2" } as never);
+    f.machine.employee.mockRejectedValueOnce(Error("chrome"));
+    await expect(f.owner({ type: "release", lease })).rejects.toThrow();
+    // The retry finds the owner's profile already gone (no address), and still opens the owner's last page.
+    expect(await f.owner({ type: "release", lease })).toEqual({ released: true });
+    expect(f.latest().pages[0].goto).toHaveBeenCalledWith(site + "/orders/123", expect.anything());
+  });
+  it("keeps the employee locked out when a switch fails part-way, and lets the owner retry it", async () => {
+    const f = await fixture();
+    await f.agent({ type: "open", url: site });
+    f.machine.toOwner.mockRejectedValueOnce(Error("display"));
+    await expect(f.owner({ type: "take" })).rejects.toThrow();
+    await expect(f.agent({ type: "screenshot" })).rejects.toThrow("private control");
+    const { lease } = await f.owner({ type: "take" });
+    f.machine.toEmployee.mockRejectedValueOnce(Error("wipe"));
+    await expect(f.owner({ type: "release", lease })).rejects.toThrow();
+    await expect(f.agent({ type: "screenshot" })).rejects.toThrow("private control");
+    // Given back only once the employee's Chrome is running again.
+    f.machine.employee.mockRejectedValueOnce(Error("chrome"));
+    await expect(f.owner({ type: "release", lease })).rejects.toThrow();
+    await expect(f.agent({ type: "screenshot" })).rejects.toThrow("private control");
+    expect(await f.owner({ type: "release", lease })).toEqual({ released: true });
+    expect(await f.agent({ type: "screenshot" })).toHaveProperty("image");
+  });
+  it("hands the computer to the conversation the owner gave it back from", async () => {
+    const f = await fixture();
+    const other = f.make({ ...scope, sessionId: "session-b" });
+    await other.agent({ type: "open", url: site });
+    const { lease } = await f.owner({ type: "take" });
+    await f.owner({ type: "release", lease });
+    expect(await f.agent({ type: "screenshot" })).toHaveProperty("image");
+    await expect(other.agent({ type: "screenshot" })).rejects.toThrow("in use");
+  });
+});
 
-  it("offers no wildcard restart after the open-web browser expires", async () => {
-    const box = { persistent: false, status: "stopped", currentSession: vi.fn(), networkPolicy: "allow-all" };
-    const provider = { getOrCreate: vi.fn(), get: vi.fn(async () => box) };
-    const desktop = vercelDesktop(scope, "secret", ["*"], vi.fn(async () => {}), provider as never, vi.fn() as never);
-    expect(await desktop.owner({ type: "view" }, scope.sessionId)).toEqual({ expired: true, sites: [] });
+describe("Sends", () => {
+  it("holds what a page tries to send, tells the employee once, and shows the owner until they allow it", async () => {
+    const f = await fixture();
+    await f.agent({ type: "open", url: site });
+    const page = f.latest();
+    expect(await page.request("GET")).toBe("sent");
+    expect(await page.request("POST")).toBe("held-on-page");
+    expect(await page.request("DELETE", "https://api.shop.example/items/1", false)).toBe("aborted");
+    expect(await f.agent({ type: "screenshot" })).toMatchObject({ held: ["POST https://shop.example", "DELETE https://api.shop.example"] });
+    expect(await f.agent({ type: "screenshot" })).not.toHaveProperty("held");
+    expect(await f.owner({ type: "view" })).toMatchObject({ viewer: { scope: "watch" }, held: ["https://shop.example", "https://api.shop.example"] });
+    expect(page.websocket().close).toHaveBeenCalled();
+    expect(await f.owner({ type: "allow" })).toEqual({ allowed: true });
+    expect(await f.owner({ type: "view" })).not.toHaveProperty("held");
+    expect(await page.request("POST")).toBe("sent");
+    expect(page.websocket().connectToServer).toHaveBeenCalled();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(Date.now() + 120_001);
+      expect(await page.request("POST")).toBe("held-on-page");
+    } finally { vi.useRealTimers(); }
+  });
+});
+
+describe("Café computer tool", () => {
+  it("reads a screenshot's size from its PNG header", () => {
+    expect(pngSize(png(1920, 1080))).toEqual({ width: 1920, height: 1080 });
+    expect(() => pngSize(Buffer.from("not an image"))).toThrow();
+  });
+  it("accepts the industry's computer actions, in pixels, and nothing else", () => {
+    for (const action of [{ action: "screenshot" }, { action: "screenshot", share: true }, { action: "open", url: site }, { action: "click", x: 10, y: 20 },
+      { action: "click", x: 10, y: 20, button: "middle" }, { action: "double_click", x: 1, y: 2 }, { action: "type", text: "hello" },
+      { action: "key", keys: ["ctrl+l", "Enter"] }, { action: "scroll", x: 5, y: 5, dy: 3 }, { action: "close" }])
+      expect(computerAction.safeParse(action).success).toBe(true);
+    for (const action of [{ action: "click", x: 0.5, y: 0.5 }, { action: "click", x: -1, y: 0 }, { action: "type", text: "" }, { action: "key", keys: [] },
+      { action: "open", url: "file:///etc/passwd" }, { action: "drag" }])
+      expect(computerAction.safeParse(action).success, JSON.stringify(action)).toBe(false);
+  });
+  it("drives the whole desktop through Screen Relay, in pixels of the last screenshot", async () => {
+    const f = await fixture();
+    await expect(f.agent({ type: "click", x: 640, y: 360 })).rejects.toThrow();
+    expect(f.screen.click).not.toHaveBeenCalled();
+    expect(await f.agent({ type: "screenshot" })).toEqual({ image: png().toString("base64"), width: 1280, height: 720, url: site });
+    expect(await f.agent({ type: "click", x: 640, y: 360, button: "middle" })).toEqual({ done: true, url: site });
+    expect(f.screen.click).toHaveBeenCalledWith(0.5, 0.5, { button: "middle" });
+    await f.agent({ type: "key", keys: ["ctrl+alt+t"] });
+    expect(f.screen.key).toHaveBeenCalledWith("ctrl+alt+t");
+    await f.agent({ type: "scroll", x: 0, y: 0, dy: 3 });
+    expect(f.screen.scroll).toHaveBeenCalledWith(0, 0, { dx: 0, dy: 3 });
+    await expect(f.agent({ type: "click", x: 1280, y: 10 })).rejects.toThrow();
+  });
+  it("starts Chrome again after the employee quits it", async () => {
+    const f = await fixture();
+    await f.agent({ type: "open", url: site });
+    await f.latest().context.close();
+    await f.agent({ type: "open", url: site + "/menu" });
+    expect(f.machine.employee).toHaveBeenCalledTimes(2);
+  });
+});
+
+// The machine side, with every command recorded instead of run.
+function machine(options: { policyReadBack?: string; ownerIgnoresTerm?: boolean; lastVisit?: string; carryFails?: boolean; carryBackFails?: boolean } = {}) {
+  const calls: string[] = [];
+  let policy = "", profile: string = CAFE, display = ":1", ownerProfile = false;
+  // Each account's Chrome: its browser process (pid) and the helpers it started.
+  const chromes: Record<string, { pid: string; browser: boolean; helpers: boolean }> = {
+    [CAFE]: { pid: "800", browser: false, helpers: false }, [OWNER]: { pid: "900", browser: false, helpers: false } };
+  const run = vi.fn((cmd: string, args: string[], opts: { input?: string } = {}) => {
+    const line = [cmd, ...args].join(" ");
+    calls.push(line);
+    const a = cmd === "sudo" ? args.slice(1) : args, c = cmd === "sudo" ? args[1] : cmd;
+    if (c === "tee") policy = opts.input ?? "";
+    if (c === "cat") return options.policyReadBack ?? policy;
+    if (c === "stat") return profile + "\n";
+    if (c === "chown") profile = a.at(-2)!.split(":")[0]!;
+    if (c === "ps" && a.includes("pid=,comm=,args=")) {
+      const p = chromes[a[a.indexOf("-u") + 1]!]!;
+      return p.browser ? p.pid + " chrome /opt/google/chrome/chrome --user-data-dir=" + PROFILE + "\n" + p.pid + "1 chrome /opt/google/chrome/chrome --type=renderer\n" : "";
+    }
+    if (c === "ps") return "T\nT\nZ\n";
+    if (c === "kill" && a[1] === "-TERM") for (const [user, p] of Object.entries(chromes))
+      if (p.pid === a[2] && !(user === OWNER && options.ownerIgnoresTerm)) p.browser = false;
+    if (c === "pkill" && a[1] === "-KILL" && chromes[a[3]!]) chromes[a[3]!] = { ...chromes[a[3]!]!, browser: false, helpers: false };
+    if (c === "pgrep") { const p = chromes[a[a.indexOf("-u") + 1]!]; if (p && (p.browser || p.helpers)) return "1"; throw Error("none"); }
+    if (cmd === "relay" && args[0] === "status") return JSON.stringify({ session: { running: false } });
+    if (cmd === "relay" && args[0] === "up") display = args[3]!;
+    if (c === "rm" && a.includes(OWNER_PROFILE)) ownerProfile = false;
+    if (c === "install" && a.includes(OWNER_PROFILE)) ownerProfile = true;
+    if (c === "sh" && a[2]?.includes("test -d " + OWNER_PROFILE)) return ownerProfile ? "yes" : "no";
+    if (c === "sh" && a[1] === "-ec" && a[2]?.includes("realpath") && options.carryFails) throw Error("carry");
+    if (c === "sh" && a[1] === "-ec" && a[2]?.includes("realpath") && options.carryBackFails && a.at(-1) === CAFE) throw Error("carry");
+    if (c === "-u" && a.includes("python3")) return (ownerProfile ? options.lastVisit ?? "" : "") + "\n";
+    return "";
+  });
+  const start = vi.fn((cmd: string, args: string[]) => {
+    calls.push("start " + [cmd, ...args].join(" "));
+    if (args.includes(OWNER) && args.some(x => x.endsWith("google-chrome"))) chromes[OWNER] = { ...chromes[OWNER]!, browser: true, helpers: true };
+  });
+  const launch = vi.fn(async () => { chromes[CAFE] = { ...chromes[CAFE]!, browser: true, helpers: true }; return {}; });
+  const m = cafeMachine({ run, start, relay: "relay", publicUrl: "https://sb-relay.vercel.run", state: "/vercel/aicafe", sessionFile: "/s.json",
+    launch, worker: "ubuntu", closeWait: 300, files: { exists: () => true, read: (path: string) => path === "/s.json"
+      ? JSON.stringify({ display, port: display === ":1" ? 4001 : 4002, tokenFile: "/token" }) : "relay-token\n" } });
+  return { m, calls, run, start, launch, profile: () => profile };
+}
+
+describe("Café computer accounts", () => {
+  it("sets up the employee's and the owner's accounts without admin rights, and a profile only its holder can read", () => {
+    const script = setupScript("ubuntu");
+    expect(script).toContain("useradd -m -s /bin/bash " + CAFE);
+    expect(script).toContain("useradd -m -s /usr/sbin/nologin " + OWNER);
+    expect(script).toContain("install -d -o root -g root -m 711 /srv/aicafe");
+    expect(script).toContain("install -d -o " + CAFE + " -g " + CAFE + " -m 700 " + PROFILE);
+    // Only the worker gets a sudo rule, to pass Chrome's control pipe to the employee's Chrome.
+    expect(script).toContain("Defaults:ubuntu closefrom_override");
+    expect(script).not.toMatch(/NOPASSWD|ALL=/);
+    expect(() => setupScript(CAFE)).toThrow();
+    expect(() => setupScript("x; rm -rf /")).toThrow();
+  });
+  // The script runs on the café computer (Linux, GNU tools), so it is run as it is only on Linux.
+  it.runIf(process.platform === "linux")("copies sign-ins only from a real file, so a missing or half-made source never deletes the ones already there", () => {
+    const dir = mkdtempSync(join(tmpdir(), "carry-"));
+    const carry = (from: string, to: string) => execFileSync("sh", ["-ec", CARRY_SCRIPT, "sh", from, to, userInfo().username]);
+    mkdirSync(join(dir, "employee"));
+    const cookies = join(dir, "employee", "Cookies");
+    writeFileSync(cookies, "employee sign-ins");
+    // No source (an owner profile that was never seeded): the employee's sign-ins stay.
+    carry(join(dir, "owner", "Cookies"), cookies);
+    expect(readFileSync(cookies, "utf8")).toBe("employee sign-ins");
+    // A link in place of the source is not followed.
+    mkdirSync(join(dir, "owner"));
+    symlinkSync(cookies, join(dir, "owner", "Cookies"));
+    carry(join(dir, "owner", "Cookies"), join(dir, "other", "Cookies"));
+    expect(existsSync(join(dir, "other", "Cookies"))).toBe(false);
+    // A real source replaces the destination and its stale journal.
+    const owner = join(dir, "owner2", "Cookies");
+    mkdirSync(join(dir, "owner2"));
+    writeFileSync(owner, "owner sign-in");
+    writeFileSync(cookies + "-journal", "stale");
+    carry(owner, cookies);
+    expect(readFileSync(cookies, "utf8")).toBe("owner sign-in");
+    expect(existsSync(cookies + "-journal")).toBe(false);
+    expect(existsSync(cookies + ".new")).toBe(false);
+  });
+  it("opens the owner's clean screen only after the employee's Chrome is gone and its programs are paused", async () => {
+    const f = machine();
+    await f.m.boot();
+    await f.m.employee();
+    // The employee's Chrome reloads its sign-ins but not its old tabs: their saved list is removed before it starts.
+    expect(f.calls).toContain("sudo -n -u " + CAFE + " sh -c rm -rf " + PROFILE + "/Singleton* " + PROFILE + "/Default/Sessions");
+    expect(f.launch).toHaveBeenCalled();
+    f.calls.length = 0;
+    expect(await f.m.toOwner(site)).toEqual({ base: "http://127.0.0.1:4002", token: "relay-token" });
+    const index = (part: string) => f.calls.findIndex(c => c.includes(part));
+    // Chrome is asked to close (its browser process only) and its helpers end after it has gone.
+    expect(f.calls).not.toContain("sudo -n kill -TERM 8001");
+    expect(index("kill -TERM 800")).toBeLessThan(index("pkill -KILL -u " + CAFE + " -f /opt/google/chrome/"));
+    expect(index("pkill -KILL -u " + CAFE + " -f /opt/google/chrome/")).toBeLessThan(index("pkill -STOP -u " + CAFE));
+    expect(index("pkill -STOP -u " + CAFE)).toBeLessThan(index("tee"));
+    const owner = f.calls.find(c => c.startsWith("start sudo -n -u " + OWNER))!;
+    expect(owner).toContain("DISPLAY=:2");
+    expect(owner).not.toMatch(/remote-debugging/);
+    expect(owner.endsWith(" " + site)).toBe(true);
+    // A new owner profile holding only the employee profile's cookies; the employee's profile is never the owner's.
+    expect(owner).toContain("--user-data-dir=" + OWNER_PROFILE + " ");
+    expect(owner).not.toContain("--user-data-dir=" + PROFILE + " ");
+    expect(f.profile()).toBe(CAFE);
+    // Only bringHome deletes an owner profile; there was none to delete before this first take-over.
+    expect(f.calls).not.toContain("sudo -n rm -rf -- " + OWNER_PROFILE);
+    const carried = f.calls.findIndex(c => c.includes("realpath") && c.endsWith(PROFILE + "/Default/Cookies " + OWNER_PROFILE + "/Default/Cookies " + OWNER));
+    expect(carried).toBeGreaterThan(index("pkill -STOP -u " + CAFE));
+    expect(carried).toBeLessThan(index("start sudo -n -u " + OWNER));
+    expect(f.calls.find(c => c.startsWith("relay up"))).toContain("--display :2");
+  });
+  it("starts no Chrome unless the policy it wrote reads back", async () => {
+    const f = machine({ policyReadBack: JSON.stringify(employeePolicy) });
+    await f.m.boot();
+    await expect(f.m.toOwner(site)).rejects.toThrow("policy");
+    expect(f.calls.some(c => c.startsWith("start sudo -n -u " + OWNER))).toBe(false);
+    expect(JSON.parse(f.run.mock.calls.find(c => c[1]?.[1] === "tee")![2]!.input!)).toEqual(employeePolicy);
+    expect(ownerPolicy).toEqual({ ...employeePolicy, DeveloperToolsAvailability: 2 });
+    // Both Chromes continue where they left off, so sign-in cookies without an expiry are saved and reloaded.
+    expect(employeePolicy).toMatchObject({ RestoreOnStartup: 1 });
+  });
+  it("brings back only the owner's cookies and last page, deletes the owner's profile, and stays paused if that fails", async () => {
+    const f = machine({ lastVisit: site + "/orders/123?tab=2" });
+    await f.m.boot();
+    await f.m.toOwner(site);
+    f.calls.length = 0;
+    expect(await f.m.toEmployee()).toMatchObject({ base: "http://127.0.0.1:4001", url: site + "/orders/123?tab=2" });
+    const index = (part: string) => f.calls.findIndex(c => c.includes(part));
+    const back = f.calls.findIndex(c => c.includes("realpath") && c.endsWith(OWNER_PROFILE + "/Default/Cookies " + PROFILE + "/Default/Cookies " + CAFE));
+    expect(back).toBeGreaterThan(index("pkill -KILL -u " + OWNER));
+    expect(back).toBeLessThan(index("sudo -n rm -rf -- " + OWNER_PROFILE));
+    expect(index("sudo -n rm -rf -- " + OWNER_PROFILE)).toBeLessThan(index("pkill -CONT -u " + CAFE));
+    expect(index("relay up")).toBeLessThan(index("pkill -CONT -u " + CAFE));
+    // No step touches site code in the employee's profile or hands it to another account.
+    expect(f.calls.some(c => c.includes("Service Worker") || c.includes("chown"))).toBe(false);
+    // Repeating the give-back after the owner's profile is gone keeps the employee's cookies.
+    f.calls.length = 0;
+    expect((await f.m.toEmployee()).url).toBeUndefined();
+    expect(f.calls.some(c => c.includes("realpath"))).toBe(false);
+
+    // A give-back that fails after the owner's profile is deleted still returns the owner's page on the retry.
+    const options: { lastVisit: string; policyReadBack?: string } = { lastVisit: site + "/orders/9" };
+    const retry = machine(options);
+    await retry.m.boot();
+    await retry.m.toOwner(site);
+    options.policyReadBack = "{}";
+    await expect(retry.m.toEmployee()).rejects.toThrow("policy");
+    expect(retry.calls.some(c => c.includes("rm -rf -- " + OWNER_PROFILE))).toBe(true);
+    delete options.policyReadBack;
+    expect((await retry.m.toEmployee()).url).toBe(site + "/orders/9");
+
+    const stuck = machine({ carryFails: true });
+    await stuck.m.boot();
+    await expect(stuck.m.toOwner(site)).rejects.toThrow("carry");
+    expect(stuck.calls.some(c => c.startsWith("start sudo -n -u " + OWNER))).toBe(false);
+  });
+  it("keeps a sign-in made in private control when the computer is turned off, or stops on its own, instead of given back", async () => {
+    const back = (calls: string[]) => calls.findIndex(c => c.includes("realpath") && c.endsWith(OWNER_PROFILE + "/Default/Cookies " + PROFILE + "/Default/Cookies " + CAFE));
+    // Turned off: the owner's Chrome closes as Chrome closes, then only its cookies come back, then its profile goes.
+    const off = machine();
+    await off.m.boot();
+    await off.m.toOwner(site);
+    off.calls.length = 0;
+    await off.m.stop();
+    const index = (part: string) => off.calls.findIndex(c => c.includes(part));
+    expect(index("kill -TERM 900")).toBeGreaterThan(-1);
+    expect(back(off.calls)).toBeGreaterThan(index("pkill -KILL -u " + OWNER));
+    expect(back(off.calls)).toBeLessThan(index("sudo -n rm -rf -- " + OWNER_PROFILE));
+    // The employee stays paused and its Chrome is not started again.
+    expect(off.calls.some(c => c.includes("pkill -CONT"))).toBe(false);
+    expect(off.launch).toHaveBeenCalledTimes(0);
+    // A Chrome that will not close does not keep the computer on: it is ended and what it last wrote comes back.
+    const stuck = machine({ ownerIgnoresTerm: true });
+    await stuck.m.boot();
+    await stuck.m.toOwner(site);
+    stuck.calls.length = 0;
+    await stuck.m.stop();
+    expect(back(stuck.calls)).toBeGreaterThan(stuck.calls.findIndex(c => c.includes("pkill -KILL -u " + OWNER)));
+    // A give-back that failed copying the owner's cookies leaves the owner's profile; taking control again brings
+    // those cookies home before the owner gets a new profile.
+    const failed: { carryBackFails?: boolean } = { carryBackFails: true };
+    const again = machine(failed);
+    await again.m.boot();
+    await again.m.toOwner(site);
+    again.calls.length = 0;
+    await expect(again.m.toEmployee()).rejects.toThrow("carry");
+    expect(again.calls).not.toContain("sudo -n rm -rf -- " + OWNER_PROFILE);
+    again.calls.length = 0;
+    // Still failing: the new take-over fails too and the owner's profile is not deleted.
+    await expect(again.m.toOwner(site)).rejects.toThrow("carry");
+    expect(again.calls.some(c => c === "sudo -n rm -rf -- " + OWNER_PROFILE)).toBe(false);
+    delete failed.carryBackFails;
+    again.calls.length = 0;
+    await again.m.toOwner(site);
+    const home = back(again.calls), fresh = again.calls.findIndex(c => c.includes("realpath") && c.endsWith(" " + OWNER));
+    expect(home).toBeGreaterThan(again.calls.findIndex(c => c.includes("pkill -STOP -u " + CAFE)));
+    expect(home).toBeLessThan(again.calls.indexOf("sudo -n rm -rf -- " + OWNER_PROFILE));
+    expect(home).toBeLessThan(fresh);
+    // Stopped on its own (a time-out) in private control: the next start brings the owner's cookies home, after
+    // every employee process has ended, before anything else runs.
+    const timedOut = machine();
+    await timedOut.m.boot();
+    await timedOut.m.toOwner(site);
+    timedOut.calls.length = 0;
+    await timedOut.m.boot();
+    const at = (part: string) => timedOut.calls.findIndex(c => c.includes(part));
+    expect(back(timedOut.calls)).toBeGreaterThan(at("pkill -KILL -u " + CAFE));
+    expect(back(timedOut.calls)).toBeLessThan(at("sudo -n rm -rf -- " + OWNER_PROFILE));
+    expect(at("sudo -n rm -rf -- " + OWNER_PROFILE)).toBeLessThan(at("startxfce4"));
+    // A start with no owner profile left keeps the employee's cookies.
+    timedOut.calls.length = 0;
+    await timedOut.m.boot();
+    expect(back(timedOut.calls)).toBe(-1);
+  });
+  it("closes the owner's Chrome the way Chrome closes, so a sign-in made just before give-back is written, and never forces it", async () => {
+    const f = machine();
+    await f.m.boot();
+    await f.m.toOwner(site);
+    f.calls.length = 0;
+    await f.m.toEmployee();
+    const index = (part: string) => f.calls.findIndex(c => c.includes(part));
+    expect(index("kill -TERM 900")).toBeGreaterThan(-1);
+    expect(index("kill -TERM 900")).toBeLessThan(index("pkill -KILL -u " + OWNER));
+    expect(index("pkill -KILL -u " + OWNER)).toBeLessThan(index("realpath"));
+
+    // A Chrome that does not close fails the give-back: nothing kills it, the profile stays the owner's and the
+    // employee stays paused; giving back again asks it again.
+    const stuck = machine({ ownerIgnoresTerm: true });
+    await stuck.m.boot();
+    await stuck.m.toOwner(site);
+    stuck.calls.length = 0;
+    await expect(stuck.m.toEmployee()).rejects.toThrow("chrome");
+    expect(stuck.calls.some(c => c.includes("pkill -KILL -u " + OWNER))).toBe(false);
+    expect(stuck.calls.some(c => c.includes("pkill -CONT"))).toBe(false);
+    expect(stuck.calls.some(c => c.includes("realpath") || c.includes("rm -rf -- " + OWNER_PROFILE))).toBe(false);
   });
 });

@@ -1,186 +1,496 @@
+import { spawn } from "node:child_process";
 import { randomUUID, timingSafeEqual } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { setTimeout as delay } from "node:timers/promises";
 
-// One process owns the page inside the conversation's VM. All callers (including
-// different Vercel functions) cross this queue before touching the browser.
-export function desktopController(browser, origins, signInUrls = []) {
-  const viewport = { width: 1280, height: 800 };
-  let context, page, lease, privateContext, lastRelease, documentId;
-  let stopped = false;
-  // Sends the open-web page attempted while the employee was in control. Reported once, then cleared.
-  let held = [];
-  let tail = Promise.resolve();
-  // "*" is the open web: a normal browser the owner watches and can take over, like a hosted
-  // computer. Any other list keeps the reviewed read-only sites below.
-  const open = origins.length === 1 && origins[0] === "*";
-  function allowed(value) {
-    const url = new URL(value);
-    if (url.username || url.password) return false;
-    return open ? url.protocol === "https:" || url.protocol === "http:" : url.protocol === "https:" && origins.includes(url.origin);
+// The café computer (docs/cafe-computer-plan.md). Two accounts:
+// - the worker's own account (admin) runs Screen Relay and this controller, and alone can read the relay's
+//   session token and the X authority of the owner's screen;
+// - `cafe` (no admin rights) runs the employee's desktop, Chrome with the café's sign-ins, and every program
+//   the employee opens. Nothing the employee can start runs as the worker's account;
+// - `cafeowner` (no admin rights) runs only the owner's Chrome during a take-over.
+// The employee's desktop is display :1. When the owner takes control, the employee's programs are paused and
+// the owner gets a clean screen, display :2, with a fresh Chrome on the same profile. The screen's authority,
+// the Chrome process and, for the take-over, the profile belong to `cafeowner`, so no employee program can open
+// the screen, read the profile or attach to the browser, even one that starts late. Give-back destroys that
+// screen and hands the profile back.
+export const CAFE = "cafe", OWNER = "cafeowner";
+// Outside both homes, so whichever account holds it can reach it; the parent only lets accounts pass through.
+export const PROFILE = "/srv/aicafe/profile";
+// The owner's Chrome profile, new for each take-over: only the sign-in cookies cross between it and the
+// employee's profile, so nothing the employee left in its own profile runs in the browser the owner types in.
+export const OWNER_PROFILE = "/srv/aicafe/owner";
+export const EMPLOYEE_DISPLAY = ":1", OWNER_DISPLAY = ":2";
+export const SCREEN = { width: 1280, height: 720 };
+const CHROME = "/usr/bin/google-chrome";
+const WRAPPER = "/usr/local/bin/aicafe-chrome";
+const POLICY = "/etc/opt/chrome/policies/managed/aicafe.json";
+const SUDOERS = "/etc/sudoers.d/aicafe";
+// Chrome machine policy. Extensions are refused in both Chromes. Developer tools are refused only in the owner's
+// Chrome, because that policy also refuses the DevTools Protocol that Playwright drives the employee's Chrome with.
+// Both Chromes continue where they left off (RestoreOnStartup 1): Chrome then saves sign-in cookies that have no
+// expiry and reloads them at the next start, so those sign-ins survive the switch between the two Chromes.
+export const employeePolicy = { ExtensionInstallBlocklist: ["*"], RestoreOnStartup: 1 };
+export const ownerPolicy = { ...employeePolicy, DeveloperToolsAvailability: 2 };
+// Copies one sign-in file ($1) over another ($2) for account $3. The destination is replaced only by a valid source,
+// in one rename, so a missing or half-made source never costs the sign-ins already there. Only a plain file at
+// exactly that path is read, and the destination folder is a real folder, so a link the employee planted in its
+// profile cannot point root at another file. (`PROFILE` itself sits in a root-owned folder.)
+export const CARRY_SCRIPT = 'd=$(dirname -- "$2"); [ -L "$d" ] && rm -f -- "$d"; install -d -o "$3" -g "$3" -m 700 -- "$d"; ' +
+  'if [ "$(realpath -m -- "$1")" = "$1" ] && [ -f "$1" ] && [ ! -L "$1" ]; then ' +
+  'rm -f -- "$2.new"; install -o "$3" -g "$3" -m 600 -- "$1" "$2.new"; mv -f -- "$2.new" "$2"; rm -f -- "$2-journal"; fi';
+// How long Chrome is given to close as it does from its own menu before a switch fails (or, turning off, ends it).
+export const CHROME_CLOSE_WAIT = 30_000;
+
+// Screen Relay viewer passes for the owner. Only this account holds the relay's session token; a pass can
+// stream (watch) or stream and drive the screen (control), never screenshot or read the clipboard, and
+// revoking it closes its connection.
+export function relayGrants(base, relayToken, fetcher = fetch) {
+  const auth = { Authorization: "Bearer " + relayToken };
+  return {
+    async mint(scope, ttl) {
+      const requested = Date.now();
+      const response = await fetcher(base + "/grants/" + scope + "?ttl=" + ttl + "&connections=1",
+        { method: "POST", headers: auth, redirect: "error", signal: AbortSignal.timeout(5000) });
+      if (!response.ok) throw Error("grant");
+      const grant = await response.json();
+      if (grant.scope !== scope || !/^[0-9a-f]{64}$/.test(grant.token ?? "") || !/^[1-9][0-9]{0,19}$/.test(grant.id ?? "")) throw Error("grant");
+      return { id: grant.id, token: grant.token, scope, expiresAt: requested + grant.expires_in * 1000 };
+    },
+    // Resolves only once the relay confirms the pass is gone (404: already expired or revoked).
+    async revoke(id) {
+      const response = await fetcher(base + "/grants/" + id, { method: "DELETE", headers: auth, redirect: "error", signal: AbortSignal.timeout(5000) });
+      if (!response.ok && response.status !== 404) throw Error("revoke");
+    },
+  };
+}
+
+// PNG width and height, from the IHDR chunk Screen Relay's screenshot starts with.
+export function pngSize(bytes) {
+  const data = Buffer.from(bytes);
+  if (data.length < 24 || data.readUInt32BE(12) !== 0x49484452) throw Error("image");
+  return { width: data.readUInt32BE(16), height: data.readUInt32BE(20) };
+}
+
+// One-time, idempotent machine setup, as root. The wrapper starts Chrome as `cafe` for Playwright, keeping the
+// control pipe (file descriptors 3 and 4) that sudo would otherwise close.
+export function setupScript(worker) {
+  if (!/^[a-z_][a-z0-9_-]*$/.test(worker) || worker === CAFE) throw Error("worker");
+  return [
+    "id " + CAFE + " >/dev/null 2>&1 || useradd -m -s /bin/bash " + CAFE,
+    "id " + OWNER + " >/dev/null 2>&1 || useradd -m -s /usr/sbin/nologin " + OWNER,
+    "chmod 750 /home/" + CAFE + " /home/" + OWNER,
+    "install -d -o root -g root -m 711 " + PROFILE.slice(0, PROFILE.lastIndexOf("/")),
+    "install -d -o " + CAFE + " -g " + CAFE + " -m 700 " + PROFILE,
+    "printf 'Defaults:" + worker + " closefrom_override\\n' > " + SUDOERS + ".new && chmod 440 " + SUDOERS + ".new && visudo -cqf " + SUDOERS + ".new && mv " + SUDOERS + ".new " + SUDOERS,
+    "printf '#!/bin/sh\\nexec sudo -n -C 5 -u " + CAFE + " -H -- env DISPLAY=" + EMPLOYEE_DISPLAY + " XAUTHORITY=/home/" + CAFE + "/.Xauthority " + CHROME + " \"$@\"\\n' > " + WRAPPER + " && chmod 755 " + WRAPPER,
+    "install -d -m 755 " + POLICY.slice(0, POLICY.lastIndexOf("/")),
+  ].join("\n");
+}
+
+// The machine operations the controller needs. `run(cmd, args, options)` runs a command and returns its stdout;
+// `start(cmd, args, env)` starts a long-running program in the background.
+export function cafeMachine({ run, start, relay, publicUrl, state, sessionFile, launch, worker, closeWait = CHROME_CLOSE_WAIT,
+  files = { exists: existsSync, read: path => readFileSync(path, "utf8") } }) {
+  const sudo = (args, input) => run("sudo", ["-n", ...args], input === undefined ? {} : { input });
+  const cookieDir = state + "/x";
+  const cookie = display => cookieDir + "/" + (display === OWNER_DISPLAY ? "owner" : "employee");
+  const ownerCookie = "/home/" + OWNER + "/.Xauthority";
+  const quiet = fn => { try { fn(); } catch {} };
+  async function waitFor(check, what, tries = 50) {
+    for (let i = 0; i < tries; i++) { if (check()) return; await delay(100); }
+    throw Error(what);
   }
-  async function newContext(cookies) {
-    // Service workers would bypass the routes below, in every mode.
-    const next = await browser.newContext({ viewport, acceptDownloads: false, serviceWorkers: "block" });
-    if (open) {
-      // The employee can read any page and fill in forms, but anything that sends data
-      // (a form submission, a purchase, a post, a delete) is refused at this boundary until
-      // the owner takes private control. Only the owner's own action can send it.
-      await next.route("**/*", async route => {
-        const request = route.request(), method = request.method();
-        if (privateContext === next || method === "GET" || method === "HEAD" || method === "OPTIONS")
-          return route.continue().catch(() => {});
-        held.push(method + " " + new URL(request.url()).origin);
-        // A held form submission answers 204: the browser stays on the filled form (no error
-        // page, values kept) so the employee sees the notice and the owner can send it later.
-        if (request.isNavigationRequest()) return route.fulfill({ status: 204, body: "" }).catch(() => {});
-        return route.abort("blockedbyclient").catch(() => {});
-      });
-      await next.routeWebSocket("**/*", socket => privateContext === next ? socket.connectToServer() : socket.close());
-      return ready(next, cookies);
+  function alive(pattern, user) {
+    try { run("pgrep", [...(user ? ["-u", user] : []), "-f", pattern]); return true; } catch { return false; }
+  }
+  async function display(name) {
+    quiet(() => run("pkill", ["-f", "^Xvfb " + name + " "]));
+    await waitFor(() => !alive("^Xvfb " + name + " "), "display");
+    quiet(() => run("rm", ["-f", cookie(name)]));
+    run("install", ["-d", "-m", "700", cookieDir]);
+    run("sh", ["-ec", "umask 077; : > \"$1\"; xauth -q -f \"$1\" add \"$2\" . \"$(mcookie)\"", "sh", cookie(name), name]);
+    start("Xvfb", [name, "-screen", "0", SCREEN.width + "x" + SCREEN.height + "x24", "-auth", cookie(name), "-nolisten", "tcp"]);
+    await waitFor(() => files.exists("/tmp/.X11-unix/X" + name.slice(1)), "display");
+  }
+  function policy(value) {
+    sudo(["tee", POLICY], JSON.stringify(value));
+    // Fail closed: a Chrome is started only under the policy this step wrote.
+    if (JSON.stringify(JSON.parse(sudo(["cat", POLICY]))) !== JSON.stringify(value)) throw Error("policy");
+  }
+  // A user's Chrome browser processes (not its renderers, GPU or network helpers).
+  function browsers(user) {
+    let list = "";
+    try { list = run("ps", ["-u", user, "-o", "pid=,comm=,args="]); } catch {}
+    return list.split("\n").map(line => line.trim().match(/^(\d+)\s+(\S+)\s+(.*)$/))
+      .filter(m => m && m[2] === "chrome" && !m[3].includes("--type=")).map(m => m[1]);
+  }
+  // Chrome closes on SIGTERM as it does from its own menu: it writes its profile, cookies included, before it
+  // exits. Its helpers are ended only after the browser has gone. A browser that does not close fails the step
+  // (the caller stays paused and retries); only `force`, where nothing claims the profile was saved, kills it.
+  async function closeChrome(user, everything, force = false) {
+    const pids = browsers(user);
+    for (const pid of pids) quiet(() => sudo(["kill", "-CONT", pid]));
+    for (const pid of pids) quiet(() => sudo(["kill", "-TERM", pid]));
+    try { await waitFor(() => browsers(user).length === 0, "chrome", closeWait / 100); }
+    catch (error) { if (!force) throw error; }
+    quiet(() => sudo(["pkill", "-KILL", "-u", user, ...(everything ? [] : ["-f", "/opt/google/chrome/"])]));
+    await waitFor(() => !alive(everything ? "." : "/opt/google/chrome/", user), "chrome");
+  }
+  // Every Chrome process of the `cafe` account ends, so nothing the employee (or a site) did inside it keeps running.
+  const endChrome = force => closeChrome(CAFE, false, force);
+  // The owner's browser and everything it started.
+  const endOwner = force => closeChrome(OWNER, true, force);
+  // The employee does nothing while the owner is in control: every `cafe` process is stopped, including one that
+  // started meanwhile. Privacy does not depend on this (the owner's screen and browser are another account's).
+  function pause() {
+    for (let round = 0; ; round++) {
+      quiet(() => sudo(["pkill", "-STOP", "-u", CAFE]));
+      let list = "";
+      try { list = run("ps", ["-u", CAFE, "-o", "stat="]); } catch {}
+      if (list.split("\n").map(s => s.trim()).filter(Boolean).every(s => s.startsWith("T") || s.startsWith("Z"))) return;
+      if (round === 4) throw Error("pause");
     }
-    // Only reviewed read-only sites belong in origins. Login never grants
-    // the employee a write channel. Keep sends in the existing owner cards.
-    await next.route("**/*", async route => {
-      const request = route.request();
-      const method = request.method(), url = request.url();
-      const login = privateContext === next && method === "POST" && signInUrls.includes(url);
-      if (!allowed(url)) return route.abort();
-      if (method !== "GET" && method !== "HEAD" && !login) return route.abort();
-      // Chromium can follow an entire redirect chain after one Playwright
-      // route. Never pass a redirect through. Each new navigation must cross
-      // this same check, including the GET after a private form submission.
-      let response;
-      try {
-        response = await route.fetch({ maxRedirects: 0, timeout: 15000 });
-        if (login && privateContext !== next) return route.abort();
-        const status = response.status();
-        if (status >= 300 && status < 400) {
-          if (method === "HEAD" || !request.isNavigationRequest() ||
-              !(login ? status === 303 : [301, 302, 303, 307, 308].includes(status))) return route.abort();
-          const location = response.headers().location;
-          const target = location && URL.parse(location, url);
-          if (!target || !allowed(target.href) || target.origin !== new URL(url).origin ||
-              target.href !== target.origin + target.pathname) return route.abort();
-          // A new document navigation is a GET with no inherited POST body
-          // or referrer. The context already received the response cookies.
-          return await route.fulfill({ status: 200, contentType: "text/html", body: "",
-            headers: { refresh: "0;url=" + target.href, "referrer-policy": "no-referrer", "cache-control": "no-store" } });
-        }
-        return await route.fulfill({ response });
-      } catch { return route.abort(); }
-      finally { await response?.dispose?.().catch(() => {}); }
-    });
-    await next.routeWebSocket("**/*", socket => socket.close());
-    return ready(next, cookies);
   }
-  async function ready(next, cookies) {
-    await next.addCookies(cookies);
-    next.on("page", opened => {
-      const select = () => { page = opened; documentId = randomUUID(); };
-      select();
-      opened.on("framenavigated", frame => {
-        if (opened === page && frame === opened.mainFrame()) documentId = randomUUID();
-      });
-      opened.on("close", () => {
-        if (opened === page) { page = next.pages().at(-1); documentId = randomUUID(); }
-      });
+  // Never follow a link the employee may have planted: ownership changes apply to links themselves.
+  const own = user => sudo(["chown", "-R", "-P", "-h", user + ":" + user, PROFILE]);
+  // Copies one file between the two profiles as root while the employee is paused (CARRY_SCRIPT).
+  function carry(from, to, user) {
+    sudo(["sh", "-ec", CARRY_SCRIPT, "sh", from, to, user]);
+  }
+  // The last page the owner's Chrome visited, from its own history (written when it closed).
+  function lastVisit() {
+    try {
+      return sudo(["-u", OWNER, "python3", "-c", "import sqlite3,sys\n" +
+        "c=sqlite3.connect('file:'+sys.argv[1]+'?mode=ro',uri=True)\n" +
+        "r=c.execute('select u.url from visits v join urls u on u.id=v.url order by v.visit_time desc limit 1').fetchone()\n" +
+        "print(r[0] if r else '')", OWNER_PROFILE + "/Default/History"]).trim() || undefined;
+    } catch { return undefined; }
+  }
+  function relayDown() {
+    let running = false;
+    try { running = JSON.parse(run(relay, ["status", "--json"])).session?.running === true; } catch {}
+    if (running) run(relay, ["down"]);
+    // Every viewer pass ends with the relay process.
+    let still = false;
+    try { still = JSON.parse(run(relay, ["status", "--json"])).session?.running === true; } catch {}
+    if (still) throw Error("relay");
+  }
+  let current;
+  // The owner's last page, read before their profile is deleted and kept until a give-back has finished.
+  let ownerPage;
+  // The one place an owner profile ends, so a sign-in made in private control is never lost: its Chrome is closed,
+  // only its cookies come back to the employee's profile, then it is deleted. Every way private control can end
+  // goes through here: give-back, turning the computer off, a new take-over after a give-back that failed part-way,
+  // and the next start after the computer stopped on its own. A step repeated after this finds no owner profile.
+  async function bringHome(force) {
+    await endOwner(force);
+    if (sudo(["sh", "-c", "test -d " + OWNER_PROFILE + " && echo yes || echo no"]).trim() !== "yes") return;
+    ownerPage = lastVisit() ?? ownerPage;
+    carry(OWNER_PROFILE + "/Default/Cookies", PROFILE + "/Default/Cookies", CAFE);
+    sudo(["rm", "-rf", "--", OWNER_PROFILE]);
+  }
+  function relayOn(name) {
+    relayDown();
+    run(relay, ["up", "-d", "--display", name, "--bind", "0.0.0.0", "--public", publicUrl, "--audio-output", "off", "--mic", "off", "--json"],
+      { env: { XAUTHORITY: cookie(name) } });
+    const session = JSON.parse(files.read(sessionFile));
+    if (session.display !== name) throw Error("relay");
+    current = { base: "http://127.0.0.1:" + session.port, token: files.read(session.tokenFile).trim() };
+    return current;
+  }
+  return {
+    get relay() { return current; },
+    async boot() {
+      sudo(["sh", "-ec", setupScript(worker)]);
+      relayDown();
+      await endChrome(true);
+      quiet(() => sudo(["pkill", "-KILL", "-u", CAFE]));
+      await bringHome(true);
+      quiet(() => run("pkill", ["-f", "^Xvfb " + OWNER_DISPLAY + " "]));
+      quiet(() => sudo(["rm", "-f", ownerCookie]));
+      own(CAFE);
+      policy(employeePolicy);
+      await display(EMPLOYEE_DISPLAY);
+      sudo(["install", "-o", CAFE, "-g", CAFE, "-m", "600", cookie(EMPLOYEE_DISPLAY), "/home/" + CAFE + "/.Xauthority"]);
+      start("sudo", ["-n", "-u", CAFE, "-H", "--", "env", "DISPLAY=" + EMPLOYEE_DISPLAY, "XAUTHORITY=/home/" + CAFE + "/.Xauthority",
+        "dbus-launch", "--exit-with-session", "startxfce4"]);
+      return relayOn(EMPLOYEE_DISPLAY);
+    },
+    // The employee's Chrome, driven by Playwright, as `cafe` on the employee's display.
+    async employee() {
+      await endChrome();
+      // Chrome continues where it left off only for the sign-in cookies: its saved tabs are removed, so it opens
+      // one page, which the controller sends where the work continues.
+      quiet(() => sudo(["-u", CAFE, "sh", "-c", "rm -rf " + PROFILE + "/Singleton* " + PROFILE + "/Default/Sessions"]));
+      return launch(WRAPPER, PROFILE);
+    },
+    // The owner's clean screen (plan section 4).
+    async toOwner(url) {
+      await endChrome();
+      pause();
+      // An owner profile left by a give-back that failed part-way still holds the owner's sign-in: it comes home
+      // before a new one is made.
+      await bringHome();
+      ownerPage = undefined;
+      policy(ownerPolicy);
+      await display(OWNER_DISPLAY);
+      sudo(["install", "-o", OWNER, "-g", OWNER, "-m", "600", cookie(OWNER_DISPLAY), ownerCookie]);
+      // A new profile with only the café's sign-in cookies (bringHome above removed any earlier one).
+      sudo(["install", "-d", "-o", OWNER, "-g", OWNER, "-m", "700", OWNER_PROFILE, OWNER_PROFILE + "/Default"]);
+      carry(PROFILE + "/Default/Cookies", OWNER_PROFILE + "/Default/Cookies", OWNER);
+      // Not automated: no control pipe or debugging port, so nothing can attach to the browser the owner types in.
+      start("sudo", ["-n", "-u", OWNER, "-H", "--", "env", "DISPLAY=" + OWNER_DISPLAY, "XAUTHORITY=" + ownerCookie, CHROME,
+        "--user-data-dir=" + OWNER_PROFILE, "--no-first-run", "--no-default-browser-check", "--password-store=basic", "--hide-crash-restore-bubble",
+        "--window-position=0,0", "--window-size=" + SCREEN.width + "," + SCREEN.height, url ?? "about:blank"]);
+      await waitFor(() => alive("/opt/google/chrome/", OWNER), "chrome");
+      return relayOn(OWNER_DISPLAY);
+    },
+    // Back to the employee: every step is repeatable, and the employee stays paused until all have succeeded.
+    async toEmployee() {
+      relayDown();
+      await bringHome();
+      quiet(() => run("pkill", ["-f", "^Xvfb " + OWNER_DISPLAY + " "]));
+      await waitFor(() => !alive("^Xvfb " + OWNER_DISPLAY + " "), "display");
+      sudo(["rm", "-f", ownerCookie, cookie(OWNER_DISPLAY)]);
+      policy(employeePolicy);
+      const relayed = relayOn(EMPLOYEE_DISPLAY);
+      quiet(() => sudo(["pkill", "-CONT", "-u", CAFE]));
+      const url = ownerPage;
+      ownerPage = undefined;
+      return { ...relayed, url };
+    },
+    // Turning the computer off keeps a sign-in the owner made in private control. The employee stays paused; a
+    // Chrome that does not close in time is ended so the computer still turns off, keeping what it last wrote.
+    async stop() {
+      relayDown();
+      await bringHome(true);
+    },
+  };
+}
+
+// One process owns the café computer. All callers (different Vercel functions and conversations) cross this
+// queue before touching it. `machine` provides the screens and Chrome; `connect({base, token})` returns the
+// relay's {grants, screen} for whichever screen it serves.
+export async function desktopController(machine, connect) {
+  let relay = connect(machine.relay);
+  let context, page;
+  let lease, lastRelease;
+  // employee: the employee's screen is served; owner: the owner's clean screen is up; broken: a switch failed
+  // part-way, the employee stays locked out and the owner's next take or give-back retries it.
+  let phase = "employee";
+  let stopped = false;
+  // The address the employee had when the owner took control; give-back reopens it (origin and path only).
+  let handback;
+  // Sends the page attempted. Reported to the employee once; shown to the owner until they allow or it is sent.
+  let held = [], waiting = [];
+  // The owner's Allow on a request card lets the employee's Chrome send for two minutes.
+  let allowedUntil = 0;
+  let tail = Promise.resolve();
+  // One conversation uses the computer at a time; another waits until it has been idle for five minutes.
+  let holder;
+  let watchers = [], controlGrant;
+  // The size of the employee's last screenshot: click and scroll positions are its pixels.
+  let shown;
+  const allowed = value => {
+    const url = URL.parse(value);
+    return !!url && !url.username && !url.password && (url.protocol === "https:" || url.protocol === "http:");
+  };
+  // A safety net, not a boundary (plan section 5): data a page tries to send while the employee drives is held
+  // until the owner allows it, whoever started it (a click, a timer or a change handler).
+  async function attach(next) {
+    await next.route("**/*", async route => {
+      const request = route.request(), method = request.method();
+      if (method === "GET" || method === "HEAD" || method === "OPTIONS" || Date.now() < allowedUntil) return route.continue().catch(() => {});
+      const what = method + " " + new URL(request.url()).origin;
+      held.push(what);
+      if (!waiting.includes(what)) waiting = [...waiting.slice(-9), what];
+      // A held form submission answers 204: the browser stays on the filled form (values kept).
+      if (request.isNavigationRequest()) return route.fulfill({ status: 204, body: "" }).catch(() => {});
+      return route.abort("blockedbyclient").catch(() => {});
     });
+    await next.routeWebSocket("**/*", socket => Date.now() < allowedUntil ? socket.connectToServer() : socket.close());
+    const select = opened => {
+      page = opened;
+      opened.on("close", () => { if (opened === page) page = next.pages().at(-1); });
+    };
+    next.on("page", select);
+    for (const existing of next.pages()) select(existing);
+    if (!page || page.isClosed()) page = await next.newPage();
+    // The employee may quit Chrome; the next action starts it again.
+    next.on("close", () => { if (context === next) context = undefined; });
     context = next;
-    await next.newPage();
+  }
+  async function current() {
+    if (!context) { page = undefined; await attach(await machine.employee()); }
+    if (!page || page.isClosed()) page = context.pages().at(-1) ?? await context.newPage();
+    return page;
   }
   function report(result) {
     if (!held.length) return result;
     const sends = [...new Set(held)];
     held = [];
-    return { ...result, held: sends, notice: "The page tried to send data and it was not sent. Sending is the owner's decision: prepare it, then ask with request_desktop_handoff so the owner reviews and sends it in private control." };
+    return { ...result, held: sends };
+  }
+  async function endControl() {
+    if (!controlGrant) return;
+    await relay.grants.revoke(controlGrant.id);
+    controlGrant = undefined;
+  }
+  const pass = grant => ({ token: grant.token, scope: grant.scope, expiresAt: grant.expiresAt });
+  // Passes are short and the chat renews them through the app's authorization, so revoking the owner's membership
+  // or the employee's grant ends the stream within these lifetimes.
+  const watchSeconds = 120, controlSeconds = 300;
+  async function watcher() {
+    const grant = await relay.grants.mint("watch", watchSeconds);
+    watchers.push(grant);
+    while (watchers.length > 6) {
+      try { await relay.grants.revoke(watchers[0].id); } catch { break; }
+      watchers.shift();
+    }
+    return pass(grant);
+  }
+  async function controller() {
+    await endControl();
+    controlGrant = await relay.grants.mint("control", controlSeconds);
+    return pass(controlGrant);
   }
   async function navigate(url) {
     if (!allowed(url)) throw Error("denied");
-    await page.goto(url, { waitUntil: "domcontentloaded", timeout: 15000 });
+    await (await current()).goto(url, { waitUntil: "domcontentloaded", timeout: 15000 });
   }
+  const address = () => { const url = page && !page.isClosed() ? page.url() : undefined; return url && allowed(url) ? url : undefined; };
   async function frame() {
-    const before = documentId;
-    const image = await page.screenshot({ type: "jpeg", quality: 80, timeout: 5000 });
-    if (before !== documentId) throw Error("changed");
-    const url = page.url();
-    if (url !== "about:blank" && !allowed(url)) throw Error("denied");
-    return { image: image.toString("base64"), origin: new URL(url).origin, documentId, ...viewport };
+    const image = Buffer.from(await relay.screen.screenshot());
+    shown = pngSize(image);
+    return { image: image.toString("base64"), ...shown, url: address() };
   }
-  async function perform(actor, action) {
-    if (stopped) throw Error("stopped");
+  function at(x, y) {
+    if (!shown) throw Error("screenshot");
+    if (!(x >= 0 && x < shown.width && y >= 0 && y < shown.height)) throw Error("outside");
+    return [x / shown.width, y / shown.height];
+  }
+  // The employee's Chrome closes before the owner's screen opens; a failure leaves the switch for a retry.
+  async function closeEmployee() {
+    const open = context;
+    context = undefined;
+    page = undefined;
+    if (open) await open.close().catch(() => {});
+  }
+  async function toOwner(url) {
+    phase = "broken";
+    await closeEmployee();
+    // Restarting the relay on the owner's screen ends every earlier viewer pass with the old relay process.
+    relay = connect(await machine.toOwner(url));
+    watchers = [];
+    controlGrant = undefined;
+    phase = "owner";
+  }
+  async function perform(actor, action, session) {
+    // Turning off is answered the same way when it is asked again (a response lost to a time-out), so the
+    // caller still stops the computer.
+    if (stopped) { if (action.type === "stop") return { stopped: true }; throw Error("stopped"); }
     const owner = actor === "owner";
     if (lease && !owner) throw Error("private");
-    if (!context) await newContext([]);
+    if (!owner) {
+      if (holder && holder.session !== session && Date.now() - holder.at < 300_000) throw Error("busy");
+      holder = { session, at: Date.now() };
+    }
     if (owner && (action.type === "take" || action.type === "reopen")) {
-      if (action.type === "reopen" && (lease || !(open ? allowed(action.url) : origins.includes(action.url)) || page.url() !== "about:blank"))
-        throw Error("stale");
+      if (action.type === "reopen" && (lease || !allowed(action.url))) throw Error("stale");
+      // The owner reclaims control from another tab or after a reload: same screen, a new lease and pass, and the
+      // earlier pass is revoked.
+      if (lease && phase === "owner") {
+        lease = randomUUID();
+        return { lease, viewer: await controller() };
+      }
+      // The owner's browser opens the page the employee is on; the employee gets back its origin and path.
+      const from = action.type === "reopen" ? action.url : address();
+      if (!lease) {
+        const url = URL.parse(from ?? "");
+        handback = url ? url.origin + url.pathname : undefined;
+      }
       lease = randomUUID();
-      privateContext = context;
       lastRelease = undefined;
-      if (action.type === "reopen") await navigate(action.url);
-      return { lease };
+      await toOwner(from ?? handback);
+      return { lease, viewer: await controller() };
     }
     if (owner && action.type === "view") {
+      const pending = waiting.map(what => what.split(" ").at(-1));
       if (lease && lease !== action.lease) return { locked: true };
-      return { ...await frame(), private: !!lease };
+      if (lease) return phase === "owner" ? { running: true, private: true, viewer: await controller() } : { running: true, private: true };
+      return { running: true, private: false, viewer: await watcher(), ...(pending.length ? { held: [...new Set(pending)] } : {}) };
+    }
+    if (owner && action.type === "allow") {
+      if (lease) throw Error("stale");
+      allowedUntil = Date.now() + 120_000;
+      waiting = [];
+      return { allowed: true };
     }
     if (owner && action.type === "release" && !lease && lastRelease === action.lease && lastRelease)
       return { released: true };
     if (owner && (!lease || action.lease !== lease)) throw Error("stale");
     if (action.type === "stop") {
       stopped = true;
-      await browser.close();
+      await closeEmployee();
+      await machine.stop().catch(() => {});
       return { stopped: true };
     }
     if (owner && action.type === "release") {
-      // Discard the entire private DOM, JS, history, form values and clipboard.
-      // Only cookies move into a fresh context. Never replay a POST or a URL token.
-      const url = new URL(page.url());
-      const cookies = await context.cookies();
-      privateContext = undefined;
-      await context.close();
-      await newContext(cookies);
-      if (allowed(url.href)) await navigate(url.origin + url.pathname);
+      // The owner's input ends first, then their screen and browser are destroyed and the employee's programs
+      // resume. Until every step has succeeded the employee stays locked out; giving back again retries.
+      phase = "broken";
+      await endControl().catch(() => {});
+      const back = await machine.toEmployee();
+      relay = connect(back);
+      // The owner's last page, if their browser recorded one; otherwise the page the owner took control at.
+      const last = back.url && URL.parse(back.url);
+      if (last && allowed(last.href)) handback = last.origin + last.pathname;
+      watchers = [];
+      controlGrant = undefined;
+      // Given back means the employee's Chrome is running again with the profile; opening the page is best effort.
+      await closeEmployee();
+      await current();
+      phase = "employee";
       lastRelease = lease;
       lease = undefined;
+      // The computer goes to the conversation the owner handed it back to.
+      if (session) holder = { session, at: Date.now() };
+      const target = handback;
+      handback = undefined;
+      if (target) await navigate(target).catch(() => {});
       return { released: true };
     }
-    if (!owner && action.type === "open") {
-      if (action.url) await navigate(action.url);
-      return { status: "running", origins, ...viewport };
-    }
-    if (!owner && action.type === "screenshot") return report(await frame());
-    if (!page || !allowed(page.url())) throw Error("denied");
-    if (owner && (action.documentId !== documentId || action.origin !== new URL(page.url()).origin))
-      throw Error("changed");
-    // A sign-in iframe can have a different destination than the displayed
-    // top-level origin. Never forward owner keystrokes into a hidden origin.
-    if (owner && (action.type === "type" || action.type === "key")) {
-      for (const frame of page.frames()) {
-        if (frame !== page.mainFrame() && new URL(frame.url()).origin !== action.origin &&
-            await frame.evaluate(() => document.hasFocus())) throw Error("changed");
-      }
-      if (documentId !== action.documentId) throw Error("changed");
-    }
+    if (owner) throw Error("denied");
     switch (action.type) {
-      case "click":
-        await page.mouse.click(action.x * (viewport.width - 1), action.y * (viewport.height - 1), { button: action.button });
+      case "open":
+        if (action.url) await navigate(action.url);
+        await (await current()).bringToFront().catch(() => {});
+        return report({ url: address() });
+      case "screenshot":
+        await current();
+        return report(await frame());
+      case "click": await relay.screen.click(...at(action.x, action.y), { button: action.button ?? "left" }); break;
+      case "double_click": {
+        const [x, y] = at(action.x, action.y);
+        await relay.screen.click(x, y);
+        await relay.screen.click(x, y);
         break;
-      case "type": await page.keyboard.insertText(action.text); break;
-      case "key":
-        for (const key of action.keys) await page.keyboard.press(key);
-        break;
-      case "scroll": await page.mouse.wheel(action.dx, action.dy); break;
-      case "back": await page.goBack({ waitUntil: "domcontentloaded", timeout: 15000 }); break;
+      }
+      case "type": await relay.screen.type(action.text); break;
+      case "key": await relay.screen.key(...action.keys); break;
+      case "scroll": await relay.screen.scroll(...at(action.x, action.y), { dx: action.dx ?? 0, dy: action.dy ?? 0 }); break;
       default: throw Error("denied");
     }
-    return owner ? { applied: true } : report({ applied: true });
+    return report({ done: true, url: address() });
   }
-  return (actor, action) => {
-    const result = tail.then(() => perform(actor, action));
+  function enqueue(work) {
+    const result = tail.then(work);
     tail = result.catch(() => {});
     return result;
-  };
+  }
+  return (actor, action, session) => enqueue(() => perform(actor, action, session));
 }
 
 export function desktopServer(control, token) {
@@ -196,13 +506,18 @@ export function desktopServer(control, token) {
       let body = "";
       req.setEncoding("utf8");
       for await (const chunk of req) body += chunk;
-      const { actor, action } = JSON.parse(body);
+      const { actor, action, session } = JSON.parse(body);
       if (actor === "health") return res.end("ready");
-      const data = await control(actor, action);
+      const data = await control(actor, action, session);
       res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(data));
     } catch (error) {
       // Playwright diagnostics can contain typed text, redirects or page content.
-      res.writeHead(error.message === "private" ? 423 : 409).end();
+      res.writeHead(error.message === "private" ? 423 : error.message === "busy" ? 429 : 409).end();
     }
   });
+}
+
+// Background programs (displays, the desktop session, the owner's Chrome) outlive the call that starts them.
+export function startDetached(cmd, args, env) {
+  spawn(cmd, args, { detached: true, stdio: "ignore", env: { ...process.env, ...env } }).unref();
 }

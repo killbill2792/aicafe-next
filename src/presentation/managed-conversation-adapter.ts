@@ -333,7 +333,7 @@ function assistantParts(
   if (item.type === "computer_use_approval_request" || item.type === "computer_use_approval_request_result") return []; // rendered once at their native turn
   if (item.type !== "message") {
     const { type, id, turn_id: _turn, status, name, server_label, call_id, arguments: args, output, failed, messages, ...details } = item;
-    const shared = type === "mcp_call" && server_label === "aicafe" && name === "live_desktop_screenshot" && args?.share === true;
+    const shared = type === "mcp_call" && server_label === "aicafe" && name === "computer" && args?.action === "screenshot" && args?.share === true;
     const toolName = shared ? "shared_browser_screenshot" : type === "mcp_call" && server_label !== "aicafe"
       ? `${server_label}/${name ?? type}` : name ?? type;
     const prompt = type === "function_call" && name === "prompt_user";
@@ -431,7 +431,9 @@ export function toAssistantMessages(
   const openRequests = openOwnerRequests({ ...history, items: rootItems }).filter(item => !(item.name === "prompt_user" && heldPrompts.has(item.call_id)));
   const openPrompts = new Set(openRequests.filter(item => item.name === "prompt_user").map(item => item.call_id));
   const requestApprovals = openRequests.flatMap(item => { const approval = ownerRequestApproval(item); return approval ? [approval] : []; });
-  const approvalCalls = new Set(openRequests.flatMap(item => ownerRequestApproval(item) ? [item.call_id] : []));
+  // The browser handoff card is the owner's one control for its call, so the call is not also a tool row.
+  const approvalCalls = new Set([...openRequests.flatMap(item => ownerRequestApproval(item) ? [item.call_id] : []),
+    ...(history.approvals ?? []).flatMap(approval => approval.id.startsWith("desktop:") ? [approval.id.slice("desktop:".length)] : [])]);
   // A turn the owner started: by writing, or by answering an earlier request (its result starts a new turn).
   const userTurns = new Set([...rootItems.filter(item => item.type === "message" && item.role === "user").map(item => item.turn_id),
     ...rootItems.flatMap(item => item.type === "function_call" && item.answer_turn_id ? [item.answer_turn_id] : [])]);
@@ -488,9 +490,15 @@ export function toAssistantMessages(
   };
   for (const approval of [...(history.approvals ?? []), ...requestApprovals]) {
     const approved = answeredApprovals[approval.id];
-    appendAction(approval.turnId, approval.computerRequest || approval.id.startsWith("desktop:") ? undefined : {
-      type:"tool-call",toolCallId:"approval:"+approval.id,toolName:approval.server&&approval.server!=="aicafe"&&approval.tool?approval.server+"/"+approval.tool:approval.tool??"approval",
-      args:(approval.arguments??{}) as never,...(!approval.arguments?{argsText:""}:{}),
+    // A request for the owner's help on the café computer is Assistant UI's own tool part with its approval,
+    // in place of the waiting call; its card is the live computer with Take control.
+    const handoff = approval.id.startsWith("desktop:");
+    const call = handoff ? rootItems.find(item => item.type === "function_call" && item.call_id === approval.id.slice("desktop:".length)) : undefined;
+    const handoffArgs = call && "arguments" in call ? (() => { try { return typeof call.arguments === "string" ? JSON.parse(call.arguments) : call.arguments; } catch { return {}; } })() : {};
+    appendAction(approval.turnId, approval.computerRequest ? undefined : {
+      type:"tool-call",toolCallId:"approval:"+approval.id,
+      toolName:handoff?"request_desktop_handoff":approval.server&&approval.server!=="aicafe"&&approval.tool?approval.server+"/"+approval.tool:approval.tool??"approval",
+      args:(handoff?handoffArgs??{}:approval.arguments??{}) as never,...(!handoff&&!approval.arguments?{argsText:""}:{}),
       approval:{id:approval.id,prompt:approval.message,...(approved===undefined?{}:{approved})},
     });
   }

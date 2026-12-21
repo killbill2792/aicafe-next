@@ -478,7 +478,7 @@ export class ManagedAgents {
   async createSession(input: ConversationInput, prepared?: Awaited<ReturnType<ManagedAgents["prepareSessionEnvironment"]>>) {
     if (input.metadata.kind === "peer") throw new Error("Peer session creation is retired; send a colleague message instead.");
     const nativeFunctions = this.sessionOptions.sessionFunctions?.(input.metadata) ?? [];
-    // The shared live browser (open_live_desktop on the business MCP) is the only computer.
+    // The café computer (the business MCP's computer tool) is the only computer.
     // A hosted environment still runs files and code, without the provider's own computer.
     const tools = this.withFunctionTools(input.tools.filter(tool => tool.type !== "computer_use"), nativeFunctions);
     const environment = prepared ?? await this.prepareSessionEnvironment(input);

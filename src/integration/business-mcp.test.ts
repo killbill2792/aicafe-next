@@ -545,8 +545,9 @@ it("discovers MCP apps on chat open without compiling unused Toast validators", 
   } finally { warn.mockRestore(); }
 });
 
-it("publishes browser actions and image results without owner controls over MCP", async () => {
-  const agent = vi.fn(async (action: { type: string }) => action.type === "screenshot" ? { image: "YWJj", origin: "https://fixture.test" } : { applied: true });
+it("publishes one computer tool with plain-sentence results and no owner controls over MCP", async () => {
+  const agent = vi.fn(async (action: { type: string }): Promise<Record<string, unknown>> => action.type === "screenshot"
+    ? { image: "YWJj", width: 1280, height: 800, url: "https://fixture.test/" } : { done: true, url: "https://fixture.test/menu" });
   const owner = vi.fn();
   const tools: EmployeeTools = { desktop: { agent, owner }, releaseResponse: async r => r, profile: async () => ({}),
     coworkers: async () => [], messageCoworker: async () => ({}) };
@@ -556,14 +557,32 @@ it("publishes browser actions and image results without owner controls over MCP"
   }));
   try {
     const listed = (await client.listTools()).tools.map(t => t.name);
-    expect(listed).toContain("open_live_desktop");
-    expect(listed).not.toContain("request_desktop_handoff");
-    expect(listed).not.toContain("live_desktop_release");
-    expect(await businessMcpAppCatalog(tools)).not.toHaveProperty("open_live_desktop");
-    await client.callTool({ name: "live_desktop_click", arguments: { type: "release", x: 0.3, y: 0.4 } });
-    expect(agent).toHaveBeenCalledWith({ type: "click", x: 0.3, y: 0.4 });
-    const result = await client.callTool({ name: "live_desktop_screenshot", arguments: { share: true } });
-    expect(result.content).toContainEqual({ type: "image", data: "YWJj", mimeType: "image/jpeg" });
+    // One computer tool, as in the industry's computer-use tools; the owner's controls never reach the model.
+    expect(listed.filter(name => /desktop|computer|browser/.test(name))).toEqual(["computer"]);
+    expect(await businessMcpAppCatalog(tools)).not.toHaveProperty("computer");
+    const described = (await client.listTools()).tools.find(t => t.name === "computer")!;
+    // Facts, not instructions to the model.
+    expect(described.description).not.toMatch(/\b(must|should|always|never|ask the owner|only when)\b/i);
+    const clicked = await client.callTool({ name: "computer", arguments: { action: "click", x: 300, y: 400 } });
+    expect(agent).toHaveBeenCalledWith({ type: "click", x: 300, y: 400 });
+    // Employees repeat what tools say, so results are plain sentences rather than raw fields.
+    expect(clicked.content).toEqual([{ type: "text", text: "Done. Chrome shows fixture.test/menu." }]);
+    const result = await client.callTool({ name: "computer", arguments: { action: "screenshot", share: true } });
+    expect(result.content).toEqual([{ type: "text", text: "Screen 1280×800 pixels. Chrome shows fixture.test." },
+      { type: "image", data: "YWJj", mimeType: "image/png" }]);
+    agent.mockResolvedValueOnce({ done: true, held: ["POST https://shop.example", "POST https://shop.example"] });
+    const held = await client.callTool({ name: "computer", arguments: { action: "key", keys: ["Enter"] } });
+    expect(agent).toHaveBeenLastCalledWith({ type: "key", keys: ["Enter"] });
+    expect(held.content).toEqual([{ type: "text", text: "Done. The page tried to send data to shop.example. It was not sent." }]);
+    expect(JSON.stringify(held.content)).not.toMatch(/applied|done|POST|https:/);
+    agent.mockResolvedValueOnce({ stopped: true });
+    expect((await client.callTool({ name: "computer", arguments: { action: "close" } })).content)
+      .toEqual([{ type: "text", text: "The computer is off." }]);
+    expect(agent).toHaveBeenLastCalledWith({ type: "stop" });
+    // Positions are whole pixels; anything else is refused before the computer is touched.
+    agent.mockClear();
+    expect((await client.callTool({ name: "computer", arguments: { action: "click", x: 0.5, y: 0.5 } })).isError).toBe(true);
+    expect(agent).not.toHaveBeenCalled();
     expect(owner).not.toHaveBeenCalled();
   } finally { await client.close(); }
 });
@@ -591,4 +610,28 @@ it("returns only the matching native handoff result and rejects other owners", a
   expect(submitToolResult).toHaveBeenCalledWith("session", { turnId: "turn", callId: "call",
     output: JSON.stringify({ status: "control_returned" }) }, expect.any(String));
   expect(JSON.stringify(submitToolResult.mock.calls)).not.toContain("private");
+});
+
+it("answers the waiting request with the owner's Allow, so the employee repeats the held send", async () => {
+  const workforce = Object.create(Workforce.prototype) as Workforce;
+  const employee = { id: "employee", authorized_by: "one" };
+  const session = { id: "session", metadata: { kind: "conversation", requester: "one" },
+    required_actions: [{ type: "function_call", name: "request_desktop_handoff", turn_id: "turn", call_id: "call" }] };
+  const submitToolResult = vi.fn();
+  const control = vi.fn(async () => ({ allowed: true }));
+  Object.assign(workforce, {
+    readConversation: async (_owner: unknown, _id: string, fn: Function) => fn(session, employee),
+    nativeAppTools: async () => ({ desktop: { owner: control } }),
+    submitOwnerInput: async (_owner: unknown, _employee: string, _id: string, fn: Function) => fn(employee, vi.fn()),
+    verifyNativeSession: vi.fn(), agents: { session: async () => session, submitToolResult },
+  });
+  const owner = { businessId: "cafe", userId: "one" };
+  // Allow answers only the request it was shown on.
+  await expect(workforce.desktopRequest(owner, "session", { action: { type: "allow" } })).rejects.toThrow();
+  await expect(workforce.desktopRequest(owner, "session", { callId: "old", action: { type: "allow" } })).rejects.toThrow();
+  expect(control).not.toHaveBeenCalled();
+  expect(await workforce.desktopRequest(owner, "session", { callId: "call", action: { type: "allow" } })).toEqual({ allowed: true });
+  expect(control).toHaveBeenCalledWith({ type: "allow" }, "session");
+  expect(submitToolResult).toHaveBeenCalledWith("session", { turnId: "turn", callId: "call",
+    output: JSON.stringify({ status: "allowed" }) }, expect.any(String));
 });

@@ -1,16 +1,33 @@
+import { execFileSync } from "node:child_process";
+import { userInfo } from "node:os";
 import { chromium } from "playwright-core";
-import binary from "@sparticuz/chromium";
-import { desktopController, desktopServer } from "./browser.mjs";
+import { createClient } from "screen-relay";
+import { cafeMachine, desktopController, desktopServer, relayGrants, startDetached } from "./browser.mjs";
 
+// The café computer (docs/cafe-computer-plan.md): Screen Relay streams the employee's desktop or the owner's
+// clean screen on port 8080; this controller serves the app on port 8081. It runs as the machine's admin
+// account; the employee's desktop and Chrome run as `cafe`, which cannot read the relay's token or this
+// process's capability.
 const token = process.env.DESKTOP_TOKEN;
-const origins = JSON.parse(process.env.DESKTOP_ORIGINS);
-if (!token || !origins.length) throw Error("Missing browser configuration");
+const relayUrl = process.env.DESKTOP_RELAY_URL;
+if (!token || !/^https:\/\/[a-z0-9-]+\.vercel\.run$/.test(relayUrl ?? "")) throw Error("Missing browser configuration");
 delete process.env.DESKTOP_TOKEN;
-const browser = await chromium.launch({
-  executablePath: await binary.executablePath(),
-  // Only pass what Chromium needs inside this disposable VM.
-  // @sparticuz/chromium adds its bundled NSS and NSPR libraries on Vercel.
-  env: { PATH: process.env.PATH, HOME: "/tmp", TMPDIR: "/tmp",
-    LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH, FONTCONFIG_PATH: process.env.FONTCONFIG_PATH },
+const home = process.env.HOME ?? "/vercel";
+const run = (cmd, args, options = {}) => execFileSync(cmd, args, {
+  encoding: "utf8", stdio: ["pipe", "pipe", "inherit"], input: options.input, env: { ...process.env, ...options.env },
 });
-desktopServer(desktopController(browser, origins, JSON.parse(process.env.DESKTOP_SIGN_IN_URLS ?? "[]")), token).listen(8080, "0.0.0.0");
+const machine = cafeMachine({
+  run, start: startDetached, relay: "node_modules/.bin/screen-relay", publicUrl: relayUrl, worker: userInfo().username,
+  state: process.cwd(), sessionFile: home + "/.local/state/screen-relay/default/session.json",
+  // The employee's Chrome: Playwright's control pipe for the send hold, Chrome's own sandbox on,
+  // service workers blocked (they would bypass the request routes).
+  launch: (executablePath, profile) => chromium.launchPersistentContext(profile, {
+    executablePath, headless: false, viewport: null, acceptDownloads: false, chromiumSandbox: true, serviceWorkers: "block",
+    args: ["--start-maximized", "--no-first-run", "--no-default-browser-check", "--password-store=basic", "--disable-features=Translate",
+      // The computer stops without closing Chrome; reopen quietly instead of offering to restore pages.
+      "--hide-crash-restore-bubble"],
+  }),
+});
+await machine.boot();
+const connect = ({ base, token: relayToken }) => ({ grants: relayGrants(base, relayToken), screen: createClient({ url: base, token: relayToken }) });
+desktopServer(await desktopController(machine, connect), token).listen(8081, "0.0.0.0");

@@ -3,7 +3,7 @@ import { McpServer, InMemoryTransport, WebStandardStreamableHTTPServerTransport 
 import type { Tool } from "@modelcontextprotocol/server";
 import { getToolUiResourceUri, McpUiToolMetaSchema } from "@modelcontextprotocol/ext-apps/app-bridge";
 import { RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
-import { desktopOpenTool, desktopInputs, desktopError, type DesktopTools } from "./vercel-desktop";
+import { computerTool, computerAction, desktopError, type DesktopTools } from "./vercel-desktop";
 import { z } from "zod";
 import { createPresentationTools, ownerPresentationObjective, restorePresentationTools } from "../application/generative-ui";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/server/validators/ajv";
@@ -217,43 +217,35 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
   }, ({refreshContext}) => result(() => tools.profile(refreshContext)));
   if (tools.desktop) {
     const desktop = tools.desktop;
-    const act = async (action: { type: string; [key: string]: unknown }) => {
-      try { return reply(await desktop.agent(action)); }
-      catch (error) { return { isError: true, content: [{ type: "text" as const, text: desktopError(error) }] }; }
-    };
-    server.registerTool(desktopOpenTool, {
-      description: "Your computer: open any website in the shared browser in this conversation, or reconnect to it. Use it for interactive browsing: reading pages, searching, filling in forms and working in web apps that have no connector. The owner watches it live and can take control. Anything that sends data, such as submitting a form, posting, buying or deleting, is not sent while you are in control: prepare it, then use request_desktop_handoff so the owner reviews and sends it in private control. Also use request_desktop_handoff when the owner must sign in or enter private details.",
-      inputSchema: z.object({ url: z.url({ protocol: /^https?$/ }).optional() }),
-    }, ({ url }) => act({ type: "open", url }));
-    const inputDescriptions = {
-      click: "Click at fractions of the current browser viewport from 0 to 1.",
-      key: "Press Playwright keyboard shortcuts or keys in sequence in the browser.",
-      type: "Insert text into the focused browser control. Private credentials are entered by the owner during handoff.",
-      scroll: "Scroll horizontally and vertically in pixels in the browser.",
-      back: "Navigate back in the browser history.",
-    };
-    for (const [name, schema] of Object.entries(desktopInputs)) {
-      server.registerTool("live_desktop_" + name, {
-        description: inputDescriptions[name as keyof typeof inputDescriptions], inputSchema: schema,
-      }, (args: Record<string, unknown>) => act({ ...args, type: name }));
-    }
-    server.registerTool("live_desktop_screenshot", {
-      description: "See the live browser. Set share to true to also show this screenshot to the owner in chat as a task result.",
-      inputSchema: z.object({ share: z.boolean().optional() }),
-    }, async () => {
+    // Plain sentences, not raw fields: employees repeat what tools say.
+    const page = (url: unknown) => typeof url === "string" ? " Chrome shows " + url.replace(/^https?:\/\//, "").replace(/\/$/, "") + "." : "";
+    const heldText = (held: unknown) => Array.isArray(held) && held.length
+      ? " The page tried to send data to " + [...new Set(held.map(h => String(h).split(" ").at(-1)?.replace(/^https?:\/\//, "")))].join(", ") + ". It was not sent."
+      : "";
+    server.registerTool(computerTool, {
+      description: "The café's computer: a Linux desktop with Google Chrome, shared by the café's employees and watched live by the owner. "
+        + "Sign-ins made on it stay between uses and conversations. "
+        + "Actions: screenshot returns the screen and its size in pixels (share: true also shows it to the owner in chat); "
+        + "open loads a web address in Chrome; click and double_click take x and y in pixels of the last screenshot; "
+        + "type enters text into the focused field; key presses key combinations in order, such as ctrl+l, Enter or alt+Left; "
+        + "scroll takes x, y and dx, dy steps; close turns the computer off. "
+        + "Data a page tries to send (form submissions, posts, purchases, deletes) is held and reported. The owner can allow it from a request_desktop_handoff card, after which the same send goes through for two minutes, or send it during private control.",
+      inputSchema: computerAction,
+    }, async (args) => {
+      const action = computerAction.parse(args);
+      const { action: kind, ...rest } = action;
       try {
-        const { image, origin, held, notice } = await desktop.agent({ type: "screenshot" });
-        if (typeof image !== "string") throw Error();
-        return { content: [{ type: "text" as const, text: JSON.stringify({ origin, ...(held ? { held, notice } : {}) }) },
-          { type: "image" as const, data: image, mimeType: "image/jpeg" }] };
+        const result = await desktop.agent({ ...rest, type: kind === "close" ? "stop" : kind });
+        if (kind === "screenshot") {
+          if (typeof result.image !== "string") throw Error();
+          return { content: [{ type: "text" as const, text: "Screen " + result.width + "×" + result.height + " pixels." + page(result.url) + heldText(result.held) },
+            { type: "image" as const, data: result.image, mimeType: "image/png" }] };
+        }
+        return { content: [{ type: "text" as const, text: (kind === "close" ? "The computer is off." : "Done." + page(result.url)) + heldText(result.held) }] };
       } catch (error) {
         return { isError: true, content: [{ type: "text" as const, text: desktopError(error) }] };
       }
     });
-    server.registerTool("stop_live_desktop", {
-      description: "Close this browser and end its sign-in session. Private control must first be returned by the owner.",
-      inputSchema: z.object({}),
-    }, () => act({ type: "stop" }));
   }
   if (tools.toast) {
     const toast = tools.toast;

@@ -6,7 +6,7 @@ const config: NextConfig = {
   agentRules: false,
   devIndicators: false,
   // Versioned café professional guidance and references read at runtime.
-  outputFileTracingIncludes: { "/**": ["./skills/workforce/**/*", "./src/integration/desktop/*"] },
+  outputFileTracingIncludes: { "/**": ["./skills/workforce/**/*", "./src/integration/desktop/*", "./node_modules/screen-relay/dist/viewer/*"] },
 };
 
 // The detector loads its worklet, model and WASM by URL. Ship only the

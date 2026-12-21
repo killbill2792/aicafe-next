@@ -52,7 +52,7 @@
     {
       "id": "shared-browser",
       "owner": "integration",
-      "authority": "Vercel Sandbox SDK and Playwright Chromium with exclusive owner control for shared browsing",
+      "authority": "Vercel Sandbox SDK, Screen Relay and Playwright with exclusive owner control of the café computer",
       "reference": "ARCHITECTURE.md#five-independent-blocks"
     }
   ]
