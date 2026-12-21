@@ -40,7 +40,12 @@ export class ObservedResults {
       turn?.answers.push(...parts);
       return;
     }
-    if(this.signOperation && item.type==="mcp_call" && item.turn_id && item.name){
+    if (item.type !== "mcp_call" || !item.turn_id) return;
+    // MCP can complete the transport successfully while the tool returns an error.
+    // Read the same native result envelope for every connector.
+    const result = nativeToolResult(decoded(item.output));
+    const failed = item.error != null || item.status === "failed" || (result.success && result.data.isError);
+    if(this.signOperation && item.name){
       const args=decoded(item.arguments);
       // The SDK delivers arguments as unknown. Compare complete JSON objects
       // regardless of encoding or property order. Missing arguments cannot
@@ -50,21 +55,17 @@ export class ObservedResults {
           value && typeof value==="object" && !Array.isArray(value)
             ? Object.fromEntries(Object.keys(value).sort().map(key=>[key,value[key]])) : value))
         : undefined;
-      const result=item.server_label==="aicafe"?nativeToolResult(decoded(item.output)):undefined;
-      if(item.error!=null || item.status==="failed" || (result?.success && result.data.isError)){
+      if(failed){
         const key=operation ?? this.signOperation(JSON.stringify(["unidentified",item.id]));
         this.failures.set(key,{name:item.name,turnId:item.turn_id});
         this.completedCalls.delete(key);
-      }else if(operation && item.status==="completed" && (item.server_label!=="aicafe" || result?.success)){
+      }else if(operation && item.status==="completed" && (item.server_label!=="aicafe" || result.success)){
         this.failures.delete(operation);
         this.completedCalls.add(operation);
       }
     }
-    if (item.type !== "mcp_call" || item.server_label !== "aicafe" || item.status !== "completed" ||
-        item.error != null || !item.turn_id) return;
-    const envelope = nativeToolResult(decoded(item.output));
-    if (!envelope.success || envelope.data.isError) return;
-    const out = envelope.data.structuredContent ?? decoded(envelope.data.content
+    if (item.server_label !== "aicafe" || item.status !== "completed" || failed || !result.success) return;
+    const out = result.data.structuredContent ?? decoded(result.data.content
       .filter(p=>p.type==="text").map(p=>p.text).join(""));
     if (!out || typeof out !== "object") return;
     if (["cafe_knowledge","remember_cafe_knowledge","revise_cafe_knowledge"].includes(item.name)) {

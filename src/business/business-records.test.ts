@@ -1631,11 +1631,15 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         const sourceFailure={...failed,id:randomUUID(),arguments:{
           location:"owner-private-location",query:{day:"2026-11-28",page:2},
         }};
-        const otherServer={...sourceFailure,id:randomUUID(),server_label:"other",status:"completed",error:null};
+        const otherServer={...sourceFailure,id:randomUUID(),server_label:"other",status:"completed",error:null,
+          output:{content:[{type:"text",text:"Source is available."}]}};
         const otherDay={...otherServer,id:randomUUID(),server_label:sourceFailure.server_label,
           arguments:{...sourceFailure.arguments,query:{day:"2026-11-29",page:2}}};
         const recoveredCall={...otherServer,id:randomUUID(),server_label:sourceFailure.server_label,
           arguments:JSON.stringify({query:{page:2,day:"2026-11-28"},location:"owner-private-location"})};
+        const stillFailed={...recoveredCall,id:randomUUID(),output:JSON.stringify({
+          content:[{type:"text",text:"Private source error."}],isError:true,
+        })};
         const recoveryHandoff=async()=> (await brief()).handoffs.find((row:{session:string})=>row.session===recoveryId);
         await complete([sourceFailure],recoveryId);
         const openHandoff=await recoveryHandoff();
@@ -1643,7 +1647,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect(JSON.stringify(await pending())).not.toContain("owner-private-location");
         await complete([sourceFailure,otherServer,otherDay],recoveryId);
         expect.soft(await recoveryHandoff()).toEqual(openHandoff);
-        await complete([sourceFailure,otherServer,otherDay,recoveredCall],recoveryId);
+        await complete([sourceFailure,otherServer,otherDay,stillFailed],recoveryId);
+        expect.soft(await recoveryHandoff()).toEqual(openHandoff);
+        expect(JSON.stringify(await pending())).not.toContain("Private source error.");
+        await complete([sourceFailure,otherServer,otherDay,stillFailed,recoveredCall],recoveryId);
         expect(await recoveryHandoff()).toBeUndefined();
         expect((await pending()).find(row=>row.id===openHandoff.id && row.revision===2)).toMatchObject({
           evidence:{basis:[],handoff:{recovered:true,calls:[]}},

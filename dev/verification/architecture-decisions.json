@@ -25810,7 +25810,7 @@
         {
           "name": "OpenAI Managed Agents MCP history, installed openai 7.77.0",
           "reference": "https://github.com/openai/openai-node/blob/v7.77.0/src/resources/beta/agents/agents.ts",
-          "result": "The installed AgentMcpCallItem exposes server label, name, arguments, item/turn IDs and terminal state. It has no failure-to-retry reference across items. The integration regression reproduces both erroneous recovery and lost checkpointed failures; reuse native history, the existing handoff record and its cursor, replacing the previous server-and-name key. Persist only a session- and grant-scoped operation signature."
+          "result": "The installed AgentMcpCallItem exposes server label, name, arguments, item/turn IDs and terminal state. It has no failure-to-retry reference across items. The integration regression reproduces both erroneous recovery and lost checkpointed failures; reuse native history, the existing handoff record and its cursor, replacing the previous server-and-name key. Persist only a session- and grant-scoped operation signature. Use the existing MCP SDK result decoder across connectors so protocol success cannot hide an upstream tool error."
         }
       ],
       "ownership": "Business owns grant-filtered immutable revisions. Integration owns signed page projections. Application owns arithmetic, correction, review and the existing settled history checkpoint. Managed Sessions owns employee execution and scheduling. Work renders the owner projection.",
@@ -25995,7 +25995,7 @@
         },
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "Delayed native history retains both signed revisions. The owner HTTP and PostgreSQL regression keeps the handoff open after an unrelated date succeeds, clears it on an exact retry despite argument encoding/order, and retains the failure if another turn starts or the save conflicts."
+          "observation": "Delayed native history retains both signed revisions. The owner HTTP and PostgreSQL regression keeps the handoff open after an unrelated date succeeds or an exact external retry returns an MCP tool error, clears it on an exact retry despite argument encoding/order, and retains the failure if another turn starts or the save conflicts."
         }
       ],
       "changes": [
@@ -26017,7 +26017,7 @@
         {
           "id": "artifact:dev/verification/CORRECTIONS.md",
           "before": "577159e4fe2666858002435a57d195cb4571810236c501c0a19aa6acf9d3a50b",
-          "after": "54bbf15d5965f44a5544134dc4ca0c7e71a454e1fe37bb49c3a79d0bab9e7995"
+          "after": "4cdea2dfbf79c92491d000ededa07594a4ad34740d53401c16796eb3b2722c94"
         },
         {
           "id": "artifact:dev/verification/app-fixture-script.cjs",
@@ -26117,7 +26117,7 @@
         {
           "id": "artifact:src/application/observed-results.ts",
           "before": null,
-          "after": "9ba2d3025d9158c809c611b6d8897c40a71d071bc948ff1a421135272ee2c805"
+          "after": "cd58313ec952719113cc8647acd3c9bba9e22f73f7c6b5e4d60b8c5f306f9e53"
         },
         {
           "id": "artifact:src/application/publication.ts",
@@ -26157,7 +26157,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "87423c1ac926c24b60993735be6ac11661a085a40c77fe2d380ebede8d220c51",
-          "after": "100fe0c950dfe46e31896b45a4263e0946e29246d069e0abb6dbd4ce43252968"
+          "after": "fb710e92f9a8db184f753e3e5f9b6a8ac3f631e0b90d412df4ad0e72d09f055d"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
