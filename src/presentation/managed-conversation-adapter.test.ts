@@ -794,9 +794,9 @@ it("shows only previously settled text after fresh matching workspace and thread
   expect(opening.preview("first", "grant")).toBeUndefined();
 });
 
-it("tracks successful browser opens and stops in the existing snapshot and stream", () => {
-  const open = { ...presentation, name: "open_live_desktop" };
-  const stop = { ...presentation, id: "stop", name: "stop_live_desktop" };
+it("tracks successful computer use and close in the existing snapshot and stream", () => {
+  const open = { ...presentation, name: "computer", arguments: { action: "open", url: "https://shop.example" } };
+  const stop = { ...presentation, id: "stop", name: "computer", arguments: { action: "close" } };
   const saved = applyConversationEvent(initial, { type: "aicafe.session.snapshot", history: { ...initial, browserTurnId: open.turn_id, items: [open, completed] } });
   expect(saved.browserTurnId).toBe(open.turn_id);
   const failed = applyConversationEvent(saved, { type: "agent.session.turn.item.done", item: { ...stop, failed: true } });
@@ -818,4 +818,21 @@ it("keeps the last usable card across a failed patch, duplicate snapshot and ful
   const prior=[["first","render_spec",false],["bad","presentation_error",true]];
   expect(parts([root,bad,bad])).toEqual(prior);
   expect(parts([root,bad,recovered,recovered])).toEqual([...prior,["next","render_spec",false]]);
+});
+
+it("shows a pending browser handoff only through its handoff card, never a second Allow or Deny", () => {
+  const reply: ConversationItem = { id: "m1", type: "message", turn_id: "t1", status: "completed", role: "assistant",
+    phase: "commentary", content: [{ type: "output_text", text: "Sign in to check your order." }] };
+  const call: ConversationItem = { id: "h1", type: "function_call", call_id: "call_h", turn_id: "t1",
+    name: "request_desktop_handoff", status: "in_progress", arguments: { reason: "Sign in to check your order." } };
+  const waiting: ConversationHistory = { ...initial, status: "requires_action", items: [reply, call],
+    approvals: [{ id: "desktop:call_h", turnId: "t1", tool: "desktop_handoff", server: "aicafe", message: "Sign in to check your order." }] };
+  const parts = toAssistantMessages(waiting).flatMap(message => message.content as readonly Record<string, unknown>[]);
+  // One Assistant UI tool part carries the request and its approval; the waiting call is not shown a second time.
+  expect(parts.filter(part => part.type === "tool-call")).toEqual([expect.objectContaining({ toolName: "request_desktop_handoff",
+    args: { reason: "Sign in to check your order." }, approval: { id: "desktop:call_h", prompt: "Sign in to check your order." } })]);
+  // Answered, the call is an ordinary finished step.
+  const done = toAssistantMessages({ ...initial, items: [reply, { ...call, status: "completed", output: "The owner gave control back." }] })
+    .flatMap(message => message.content as readonly Record<string, unknown>[]);
+  expect(done).toContainEqual(expect.objectContaining({ type: "tool-call", toolName: "request_desktop_handoff" }));
 });

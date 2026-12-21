@@ -110,14 +110,20 @@ function visibleItem(item: AgentSessionItem, index?: number, hosted = false): Co
       const output = response.success ? response.data : undefined;
       const text = output?.content.filter((part) => part.type === "text");
       const failed = item.error != null || output?.isError === true;
-      if (name === "live_desktop_screenshot") {
-        const image = output?.content.find(part => part.type === "image" && part.mimeType === "image/jpeg");
+      // Screenshots saved before the single computer tool (live_desktop_screenshot, JPEG) read the same way.
+      const savedShot = name === "live_desktop_screenshot";
+      if (name === "computer" && args?.action === "screenshot" || savedShot) {
+        // Only a screenshot the employee shared reaches the owner's chat; the rest stay with the model.
+        const image = output?.content.find(part => part.type === "image" && (part.mimeType === "image/png" || savedShot && part.mimeType === "image/jpeg"));
         const shared = args?.share === true && native.status === "completed" && !failed && image?.type === "image"
           && /^[A-Za-z0-9+/]+=*$/.test(image.data);
-        return { ...native, name, server_label, arguments: { share: args?.share === true }, failed,
-          ...(shared ? { output: { screenshot: "data:image/jpeg;base64," + image.data } } : {}) };
+        return { ...native, name: "computer", server_label, arguments: { action: "screenshot", share: args?.share === true }, failed,
+          ...(shared ? { output: { screenshot: "data:" + image.mimeType + ";base64," + image.data } } : {}) };
       }
-      const result = output?.structuredContent ?? (text?.length ? functionOutput(text) : typeof item.output === "string" ? raw : undefined);
+      // The computer's other actions (and the earlier desktop tools) report only their sentence; a screen image never leaves this way.
+      const desktop = (name === "computer" || /^(open|stop)_live_desktop$|^live_desktop_/.test(name ?? ""));
+      const result = desktop ? (text?.length ? functionOutput(text) : undefined)
+        : output?.structuredContent ?? (text?.length ? functionOutput(text) : typeof item.output === "string" ? raw : undefined);
       return { ...native, name, server_label, arguments: args, failed,
         ...(native.status !== "in_progress" && !failed ? { output: result } : {}),
       };

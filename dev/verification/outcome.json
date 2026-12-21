@@ -1,12 +1,12 @@
 {
   "goal": "go ahead and investigate why our employees arent using the existing intelligence layers and relationships. document the findings on PR 150, then implement the fixes end to end using existing paths and verify with real employees and i think asking or writing them in its instructins to implement this writting in prompt wouldnt be helpfu. we have to understand how palantir does this and we have to implemenrt such things and so agents wouldnt miss and we ocme back again and again to solve the same problem where we implement something and we didnt connect the capabiltiies.",
-  "base": "7c3bce72bbc8aabe1985b73b6bb31e251e22ca89",
+  "base": "c2fc21b42eee5b1e7067980ec14925d6d6dc1b8b",
   "prior": "77f494528a87cd676b77f243a2b5b3919059169e",
   "reason": "The original reader preserved scoped reference identity and dated rankings. It placed all related records after text matches and required explicit structured links.",
   "failure": "A synthetic invoice had 2,999 neighbors when only one was cited. The recorded private calculation yielded no reusable shared revision. The samosa trial had no eligible review window because the old evaluator shifted all fourteen baseline dates together.",
-  "preserve": "Use only authorized current revisions, retain competition and explicit as-of reads, preserve native private notes, pending questions, context size and reopen performance.",
+  "preserve": "Use only authorized current revisions, retain competition and explicit as-of reads, preserve native private notes, pending questions, context size and reopen performance and preserve the current café computer’s Screen Relay control, saved sign-ins and existing handoff cards.",
   "retirement": "Replace broad restaurant and category expansion with scoped discovery and pinned revisions. Extend the existing knowledge, native schedule and send receipts without a POS worker.",
-  "measure": "Compare original, unchanged and late-void source reads and exact revisions. Replay one option, the scheduled receipt, an unknown outcome and a brief on reload. Evaluate an explicitly approved seven-day trial against a fourteen-day baseline at the local closeout. Live autonomous publication remains unverified.",
+  "measure": "Compare original, unchanged and late-void source reads and exact revisions. Replay one option, the scheduled receipt, an unknown outcome and a brief on reload. Evaluate an explicitly approved seven-day trial against a fourteen-day baseline at the local closeout. Live autonomous publication remains unverified. Verify the same source handoff in the disposable owner app, then verify the deployed app through production read-only checks.",
   "acceptance": "production",
   "journeys": {
     "primary": {

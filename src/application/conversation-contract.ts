@@ -211,8 +211,10 @@ export type ApprovalDecision = "approve" | "deny" | "cancel";
 // A normal message never needs a second pass over conversation history.
 export function browserState(item: ConversationItem) {
   if (item.type !== "mcp_call" || item.server_label !== "aicafe" || item.status !== "completed" || item.failed) return;
-  if (item.name === "open_live_desktop") return { browserTurnId: item.turn_id, checkBrowser: undefined };
-  if (item.name === "stop_live_desktop") return { browserTurnId: undefined, checkBrowser: undefined };
+  if (item.name !== "computer") return;
+  const action = (item.arguments as { action?: unknown } | undefined)?.action;
+  if (action === "close") return { browserTurnId: undefined, checkBrowser: undefined };
+  return { browserTurnId: item.turn_id, checkBrowser: undefined };
 }
 
 // Keep failed reads local to this turn. A successful retry clears the

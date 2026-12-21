@@ -3505,7 +3505,7 @@ test("A failed source offers one private handoff and an owner can share only a v
     const {action}=route.request().postDataJSON();
     actions.push(action.type);
     return route.fulfill({json:action.type==="start"?{lease:crypto.randomUUID()}:action.type==="stop"?{stopped:true}:
-      action.lease?{private:true,origin:"https://fixture.test",documentId:crypto.randomUUID()}:{expired:true,sites:["https://fixture.test"]}});
+      action.lease?{private:true}:{expired:true}});
   });
   if(!desktop(testInfo))await page.getByRole("button",{name:/Open menu/}).click();
   await page.locator(".conv-item",{hasText:"Ready for Saturday's rush?"}).click();
@@ -3513,10 +3513,11 @@ test("A failed source offers one private handoff and an owner can share only a v
   await expect(help).toContainText("A tool failed");
   expect(actions).not.toContain("start");
   await help.getByRole("button",{name:/Check a source/}).click();
-  await page.getByRole("button",{name:/Start privately at/}).click();
-  await expect(page.getByText(/Private control · Employee/)).toBeVisible();
+  await page.getByRole("textbox",{name:"Website address"}).fill("https://fixture.test");
+  await page.getByRole("button",{name:"Start privately"}).click();
+  await expect(page.getByText(/You’re in control|You're in control/)).toBeVisible();
   await noHorizontalScroll(page);
-  await page.getByRole("button",{name:"End browser session"}).click();
+  await page.getByRole("button",{name:"Turn off computer"}).click();
   await help.getByText("Share a verified fact with the team").click();
   await help.getByLabel("Subject").fill("Fixture delivery record");
   await help.getByLabel("Verified fact").fill("Received two crates");

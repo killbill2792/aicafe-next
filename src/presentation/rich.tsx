@@ -6,6 +6,7 @@ import { Chart } from "diagrammatic/spec";
 import { Camera, ShieldCheck, CalendarClock, CheckIcon, ChevronDownIcon, Mail, MinusIcon, Monitor, XIcon } from "lucide-react";
 import { CoworkerCard, CoworkerExchange, type CoworkerReceipt } from "./assistant-ui/elements/coworker-card";
 import { ApprovalCard } from "./assistant-ui/elements/approval-card";
+import { ComputerPart, DesktopHandoff } from "./live-browser";
 import { MarkdownText } from "./assistant-ui/elements/markdown-text";
 import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
 import { toolLabel } from "./tool-labels";
@@ -302,6 +303,21 @@ function ComputerActivityLink() {
   return <button type="button" className="chip-btn" disabled={!id} onClick={() => { if (id) openPanel({ kind: "computer", conversationId: id }); }}><Monitor size={16} />View computer activity</button>;
 }
 
+/** The employee asks for the owner's help on the café computer (sign in, send what was held). Waiting, it is an
+ * owner card holding the live computer with Take control; settled, one line saying what happened. */
+const DesktopHandoffRequest: import("@assistant-ui/react").ToolCallMessagePartComponent = ({ args, result, approval }) => {
+  const waiting = !!approval && approval.approved === undefined && approval.resolution === undefined;
+  const reason = typeof (args as { reason?: unknown })?.reason === "string" ? (args as { reason: string }).reason : approval?.prompt;
+  const restart = typeof (args as { url?: unknown })?.url === "string" ? (args as { url: string }).url : undefined;
+  const output = typeof result === "string" ? (() => { try { return JSON.parse(result) as { status?: string }; } catch { return undefined; } })() : result as { status?: string } | undefined;
+  const settled: Settled | undefined = waiting ? undefined : output?.status === "control_returned" ? { outcome: "done", line: "You gave the computer back" }
+    : output?.status === "allowed" ? { outcome: "done", line: "You allowed it" }
+    : { outcome: "closed", line: "Computer request closed" };
+  return <OwnerCard ask="needs your help on the computer" settled={settled}>
+    {waiting && approval ? <DesktopHandoff callId={approval.id.slice("desktop:".length)} reason={reason} restart={restart} /> : reason ? <p>{reason}</p> : null}
+  </OwnerCard>;
+};
+
 /** An email the employee proposes, sent from the owner's Gmail only by their Send (docs/owner-requests.md).
  * Shown with the upstream approval card; settled, it folds to one line with what happened to it. */
 /** A picture an employee made with create_image; the employee only knows its imageId, the owner sees it here. */
@@ -516,11 +532,13 @@ export const generativeToolkit = defineToolkit({
     },
   }),
   computer_use_call: { type: "backend", render: ComputerActivityLink },
+  computer: { type: "backend", display: "standalone", render: ComputerPart },
+  request_desktop_handoff: { type: "backend", display: "standalone", render: DesktopHandoffRequest },
   shared_browser_screenshot: { type: "backend", display: "standalone", render: ({ result }: ToolPart) => {
     const src = result && typeof result === "object" && "screenshot" in result ? result.screenshot : undefined;
-    return typeof src === "string" && src.startsWith("data:image/jpeg;base64,")
-      ? <a href={src} download="browser-result.jpg" aria-label="Download browser screenshot">
-          <img className="computer-frame" alt="Browser screenshot shared by your employee" src={src} />
+    return typeof src === "string" && /^data:image\/(png|jpeg);base64,/.test(src)
+      ? <a href={src} download="computer-screen.png" aria-label="Download screenshot">
+          <img className="computer-frame" alt="Screenshot shared by your employee" src={src} />
         </a> : <p role="status">The browser screenshot is unavailable.</p>;
   } },
   message_coworker: {type:"backend",display:"standalone",render:CoworkerMessageReceipt},

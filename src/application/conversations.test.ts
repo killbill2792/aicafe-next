@@ -1196,24 +1196,32 @@ it.each([false, true])("only previews a verified root answer while a single long
 });
 
 it("only publishes successful explicitly shared browser images from our server", async () => {
-  const image = { type: "image", mimeType: "image/jpeg", data: "YWJj" };
-  const call = { type: "mcp_call", turn_id: "turn", name: "live_desktop_screenshot", server_label: "aicafe",
-    status: "completed", arguments: '{"share":true}', output: JSON.stringify({ content: [image] }) };
+  const image = { type: "image", mimeType: "image/png", data: "YWJj" };
+  const call = { type: "mcp_call", turn_id: "turn", name: "computer", server_label: "aicafe",
+    status: "completed", arguments: '{"action":"screenshot","share":true}', output: JSON.stringify({ content: [image] }) };
   const workforce = { agents: {
     session: async () => ({ id: "s", status: "idle", environment: { type: "none" } }),
     async *items() {
-      yield { ...call, id: "open", name: "open_live_desktop", output: "{}" };
+      yield { ...call, id: "open", arguments: '{"action":"open","url":"https://shop.example"}', output: "{}" };
       yield { ...call, id: "result" };
-      yield { ...call, id: "private", arguments: "{}" };
+      yield { ...call, id: "private", arguments: '{"action":"screenshot"}' };
+      yield { ...call, id: "clicked", arguments: '{"action":"click","x":1,"y":1,"share":true}' };
       yield { ...call, id: "failed", output: JSON.stringify({ content: [image], isError: true }) };
       yield { ...call, id: "foreign", server_label: "other" };
+      // Saved before the single computer tool.
+      yield { ...call, id: "legacy", name: "live_desktop_screenshot", arguments: '{"share":true}',
+        output: JSON.stringify({ content: [{ type: "image", mimeType: "image/jpeg", data: "ZGVm" }] }) };
+      yield { ...call, id: "legacy-click", name: "live_desktop_click", arguments: '{"x":0.1,"y":0.1}',
+        output: JSON.stringify({ content: [{ type: "image", mimeType: "image/jpeg", data: "Z2hp" }] }) };
     },
     async *turns() {},
   } } as unknown as Parameters<typeof conversationHistory>[0];
   const { items, browserTurnId } = await conversationHistory(workforce, "s");
   expect(browserTurnId).toBe("turn");
-  expect(items).toHaveLength(5);
-  expect(items.find(item => item.id === "result")).toMatchObject({ output: { screenshot: "data:image/jpeg;base64,YWJj" } });
+  expect(items).toHaveLength(8);
+  expect(items.find(item => item.id === "legacy")).toMatchObject({ name: "computer", output: { screenshot: "data:image/jpeg;base64,ZGVm" } });
+  expect(JSON.stringify(items)).not.toContain("Z2hp");
+  expect(items.find(item => item.id === "result")).toMatchObject({ output: { screenshot: "data:image/png;base64,YWJj" } });
   expect(JSON.stringify(items.filter(item => item.id !== "result"))).not.toContain(image.data);
 });
 
