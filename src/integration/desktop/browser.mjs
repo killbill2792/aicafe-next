@@ -270,13 +270,19 @@ export function cafeMachine({ run, start, relay, publicUrl, state, sessionFile, 
   };
 }
 
+// How long the owner's tab can go without checking in before private control comes back to the employee. The
+// owner's tab checks in with its "view" every 10 seconds while it holds control (src/presentation/live-browser.tsx),
+// so this is about three missed check-ins: a closed tab, not an owner who is reading a code off their phone.
+export const OWNER_CHECK_IN = 30_000;
+
 // One process owns the café computer. All callers (different Vercel functions and conversations) cross this
 // queue before touching it. `machine` provides the screens and Chrome; `connect({base, token})` returns the
 // relay's {grants, screen} for whichever screen it serves.
-export async function desktopController(machine, connect) {
+export async function desktopController(machine, connect, { checkInWait = OWNER_CHECK_IN, now = Date.now } = {}) {
   let relay = connect(machine.relay);
   let context, page;
-  let lease, lastRelease;
+  // seen: when the tab holding the lease last checked in (take, reclaim or view with that lease).
+  let lease, lastRelease, seen = 0;
   // employee: the employee's screen is served; owner: the owner's clean screen is up; broken: a switch failed
   // part-way, the employee stays locked out and the owner's next take or give-back retries it.
   let phase = "employee";
@@ -356,6 +362,8 @@ export async function desktopController(machine, connect) {
     controlGrant = await relay.grants.mint("control", controlSeconds);
     return pass(controlGrant);
   }
+  // A check-in keeps the owner's pass while it has a minute left, so the screen they are using is not reconnected.
+  const controlPass = () => controlGrant && controlGrant.expiresAt - now() > 60_000 ? pass(controlGrant) : controller();
   async function navigate(url) {
     if (!allowed(url)) throw Error("denied");
     await (await current()).goto(url, { waitUntil: "domcontentloaded", timeout: 15000 });
@@ -387,6 +395,40 @@ export async function desktopController(machine, connect) {
     controlGrant = undefined;
     phase = "owner";
   }
+  // Give-back: the owner's input ends first, then their screen and browser are destroyed and the employee's programs
+  // resume. Until every step has succeeded the employee stays locked out; giving back again retries.
+  async function giveBack(session) {
+    phase = "broken";
+    await endControl().catch(() => {});
+    const back = await machine.toEmployee();
+    relay = connect(back);
+    // The owner's last page, if their browser recorded one; otherwise the page the owner took control at.
+    const last = back.url && URL.parse(back.url);
+    if (last && allowed(last.href)) handback = last.origin + last.pathname;
+    watchers = [];
+    controlGrant = undefined;
+    // Given back means the employee's Chrome is running again with the profile; opening the page is best effort.
+    await closeEmployee();
+    await current();
+    phase = "employee";
+    lastRelease = lease;
+    lease = undefined;
+    // The computer goes to the conversation the owner handed it back to.
+    if (session) holder = { session, at: Date.now() };
+    const target = handback;
+    handback = undefined;
+    if (target) await navigate(target).catch(() => {});
+    return { released: true };
+  }
+  // An owner who closes the tab never presses give back. Once the tab holding the lease has not checked in for
+  // checkInWait, control comes back to the employee through the same give-back, keeping the owner's sign-in. A
+  // give-back that fails part-way is retried after another wait. While the tab stays open, the take-over can last
+  // as long as the computer's 20-minute sign-in window (signInWait in vercel-desktop.ts).
+  async function lapse() {
+    if (stopped || !lease || now() - seen < checkInWait) return;
+    seen = now();
+    await giveBack().catch(() => {});
+  }
   async function perform(actor, action, session) {
     // Turning off is answered the same way when it is asked again (a response lost to a time-out), so the
     // caller still stops the computer.
@@ -403,7 +445,9 @@ export async function desktopController(machine, connect) {
       // earlier pass is revoked.
       if (lease && phase === "owner") {
         lease = randomUUID();
-        return { lease, viewer: await controller() };
+        const viewer = await controller();
+        seen = now();
+        return { lease, viewer };
       }
       // The owner's browser opens the page the employee is on; the employee gets back its origin and path.
       const from = action.type === "reopen" ? action.url : address();
@@ -413,13 +457,22 @@ export async function desktopController(machine, connect) {
       }
       lease = randomUUID();
       lastRelease = undefined;
+      // Counted from the start, so a switch that fails part-way and is left still ends.
+      seen = now();
       await toOwner(from ?? handback);
-      return { lease, viewer: await controller() };
+      const viewer = await controller();
+      // The tab's grace period starts once it has the lease: the switch can take most of a minute.
+      seen = now();
+      return { lease, viewer };
     }
     if (owner && action.type === "view") {
       const pending = waiting.map(what => what.split(" ").at(-1));
       if (lease && lease !== action.lease) return { locked: true };
-      if (lease) return phase === "owner" ? { running: true, private: true, viewer: await controller() } : { running: true, private: true };
+      if (lease) {
+        // The holding tab's check-in.
+        seen = now();
+        return phase === "owner" ? { running: true, private: true, viewer: await controlPass() } : { running: true, private: true };
+      }
       return { running: true, private: false, viewer: await watcher(), ...(pending.length ? { held: [...new Set(pending)] } : {}) };
     }
     if (owner && action.type === "allow") {
@@ -437,31 +490,7 @@ export async function desktopController(machine, connect) {
       await machine.stop().catch(() => {});
       return { stopped: true };
     }
-    if (owner && action.type === "release") {
-      // The owner's input ends first, then their screen and browser are destroyed and the employee's programs
-      // resume. Until every step has succeeded the employee stays locked out; giving back again retries.
-      phase = "broken";
-      await endControl().catch(() => {});
-      const back = await machine.toEmployee();
-      relay = connect(back);
-      // The owner's last page, if their browser recorded one; otherwise the page the owner took control at.
-      const last = back.url && URL.parse(back.url);
-      if (last && allowed(last.href)) handback = last.origin + last.pathname;
-      watchers = [];
-      controlGrant = undefined;
-      // Given back means the employee's Chrome is running again with the profile; opening the page is best effort.
-      await closeEmployee();
-      await current();
-      phase = "employee";
-      lastRelease = lease;
-      lease = undefined;
-      // The computer goes to the conversation the owner handed it back to.
-      if (session) holder = { session, at: Date.now() };
-      const target = handback;
-      handback = undefined;
-      if (target) await navigate(target).catch(() => {});
-      return { released: true };
-    }
+    if (owner && action.type === "release") return giveBack(session);
     if (owner) throw Error("denied");
     switch (action.type) {
       case "open":
@@ -490,6 +519,7 @@ export async function desktopController(machine, connect) {
     tail = result.catch(() => {});
     return result;
   }
+  setInterval(() => void enqueue(lapse), Math.min(5_000, checkInWait)).unref?.();
   return (actor, action, session) => enqueue(() => perform(actor, action, session));
 }
 

@@ -25592,6 +25592,128 @@
       ]
     },
     {
+      "id": "desktop-closed-tab-20261221",
+      "title": "Give the café computer back to the employee when the owner's tab stops checking in",
+      "owner": "integration",
+      "necessity": "Production test on Dec 21, 2026: an owner who closed the tab while in private control left the lease held, so every screen showed 'You're in control on another screen' and the employee and work sessions were locked out until the sandbox timed out (at least the 20-minute sign-in window). The owner agreed the fix in the project chat on Dec 21: keep the give-back button and the 20-minute window as the maximum, give control back about 30 seconds after the owner's tab stops checking in (not after owner inactivity), and use the existing capabilities without new paths.",
+      "nativeAlternatives": [
+        {
+          "name": "Screen Relay 0.2.0 grants and status",
+          "reference": "https://github.com/vercel-labs/screen-relay",
+          "result": "Checked Dec 21, 2026 in the pinned 0.2.0 package (engine server.cpp, SDK types, skills/core references): /grants only issues (POST) and revokes (DELETE) passes; a single-connection grant is committed once used and is not freed when its socket closes; /metrics, /capabilities and the SDK status() report stream and encoder statistics, not which viewer or grant is connected. There is no presence or disconnect signal for the owner's viewer, so the relay cannot tell the worker that the tab closed. Passes stay as they are; a check-in now reuses the current control pass while more than a minute is left instead of reminting it, so the owner's screen is not reconnected."
+        },
+        {
+          "name": "Vercel Sandbox session timeout",
+          "reference": "https://vercel.com/docs/sandbox",
+          "result": "Native and kept: the VM's own timeout (extended to signInWait plus a minute at take-over) remains the outer bound. It knows nothing about the owner's browser tab, which is why a closed tab waited for it."
+        },
+        {
+          "name": "Existing owner view action and give-back",
+          "reference": "https://github.com/killbill2792/aicafe-next/blob/c2fc21b42eee5b1e7067980ec14925d6d6dc1b8b/src/integration/desktop/browser.mjs",
+          "result": "Used as the whole mechanism: the tab holding the lease already called view with it to renew its pass; it now does so every 10 seconds, and the worker's existing give-back runs when 30 seconds pass without one. No new action, endpoint, field, service or provider call."
+        }
+      ],
+      "ownership": "Integration's café computer worker (src/integration/desktop/browser.mjs) owns the lease, its check-in time and the automatic give-back, inside its existing single queue. Presentation's BrowserControl owns only how often its existing view request repeats. Application's owner authorization for every view and the handoff tool result path are unchanged.",
+      "capabilities": [
+        "shared-browser",
+        "conversation-presentation"
+      ],
+      "replacementImpact": "The give-back body moved unchanged into one giveBack step used by the button and by the lapse, so there is still one way private control ends with the sign-in kept. A timer in the worker process checks every 5 seconds through the existing queue. A view with the current lease records the check-in and returns the current control pass while more than a minute of it is left. The owner's screen checks in every 10 seconds while it holds control, keeps checking through a short outage, and a screen that shows control elsewhere keeps checking until it comes back. Nothing else changes: vercel-desktop.ts, the app's desktop route, the handoff function and its tool results, and the 20-minute VM extension.",
+      "authorization": "Owner request in the project chat, Dec 21, 2026: fix the closed-tab lock directly using native capabilities without inventing new capabilities or paths, per the design agreed there (30 seconds after the tab stops checking in; keep the hand-back button and the 20-minute window).",
+      "evidence": [
+        {
+          "path": "src/integration/vercel-desktop.test.ts",
+          "observation": "Owner's tab closed during private control: control stays with the owner while the tab checks in past 30 seconds with the same pass; 30 seconds without a check-in runs the give-back (relay pass revoked, employee's Chrome back at the same site and path, employee screenshots work), a returning tab sees the watch view and its late release answers released without a second give-back; the pass is reminted only once a minute or less is left; a take-over that failed part-way and was left is given back, and a failed lapse give-back is retried."
+        },
+        {
+          "path": "src/presentation/live-browser.test.ts",
+          "observation": "nextCheck: 10 seconds while holding control (also with no pass during a failed switch, sooner if the pass is about to end), 10 seconds while locked on another screen, pass renewal otherwise, nothing for a computer that is off."
+        },
+        {
+          "path": "src/integration/desktop/browser.mjs",
+          "observation": "Ran the controller with plain Node and stand-in machine and relay: five check-ins kept control and the pass, the employee was refused meanwhile, missed check-ins ran one give-back to the site and path, the employee worked again, the returning tab saw watch and its late release was idempotent. Not yet run on a real Vercel computer or in a real browser; a phone browser that suspends the page for more than 30 seconds ends control the same way."
+        },
+        {
+          "path": "src/integration/vercel-desktop.test.ts",
+          "observation": "Codex review of b914ed3: a take-over that takes 45 seconds now keeps control for its first check-in (on b914ed3 the lapse queued behind the take gave control back before the tab's first view; reproduced with plain Node before and after). Reconnect on a screen holding control reclaims it through the existing take, because a control pass serves one connection."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/cafe-computer-plan.md",
+          "before": "cfd522c0f5c8b33f3352f4316dd760bcb8896dc825ea1564cd4e7597c54e506f",
+          "after": "837e64a61170d1071011f560fc54603c692e9e810b668c626c37802ea15c3ff8",
+          "locations": [
+            "docs/cafe-computer-plan.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "ad9f0bdc0b2687e2c80591035caab513937beb13ba00cf89ce4f859dfc335759",
+          "after": "0ca1fc9e6268bf724316c86bde7f1678756c9c888da43e57e4d0fcda8e0691a2",
+          "locations": [
+            "dev/verification/outcome.json"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:docs/cafe-computer-plan.md",
+          "before": "cfd522c0f5c8b33f3352f4316dd760bcb8896dc825ea1564cd4e7597c54e506f",
+          "after": "837e64a61170d1071011f560fc54603c692e9e810b668c626c37802ea15c3ff8",
+          "locations": [
+            "docs/cafe-computer-plan.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/desktop/browser.mjs",
+          "before": "58aaaf9058f722b5b87a81441286e309a3e3c83ce29cf2f8790c12ce57f05cea",
+          "after": "308b6c4b4e9e25e510ff0ea79d46e6d99d7f61b8cac5814b5da8d793893bc986",
+          "locations": [
+            "src/integration/desktop/browser.mjs"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/vercel-desktop.test.ts",
+          "before": "d8fba5a77771096955348cadb990c03f24c4074873f97aa70c00668849938f82",
+          "after": "2becc01b97c26d15172a88fc4fc9b6f28c66805315b87f99c9f805e6a73eb25b",
+          "locations": [
+            "src/integration/vercel-desktop.test.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/presentation/live-browser.test.ts",
+          "before": "4fc491743ae0f0d94a6ff37f7adc6f74267943b1a0d34d248a09421be8eb1b90",
+          "after": "b24479c5887f9311d3e457282473fbf7cba46626c4297b53c4f99b8ba8255d5e",
+          "locations": [
+            "src/presentation/live-browser.test.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/presentation/live-browser.tsx",
+          "before": "88d36e77e9aa322ad708b546abc4c988db43bd1bab294c1cab67c7453b1c6eef",
+          "after": "4a29f543c952ac7d060c070443bd8f925b2218ba892fc67fee24a0af3cdf3a08",
+          "locations": [
+            "src/presentation/live-browser.tsx"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "native-capability-candidate:src/integration/desktop/browser.mjs",
+          "before": "ff07e20f5e77b43f4fe7477ee41e37f14cd4c46ee7600c742ccab9fbda61a600",
+          "after": "ac83a59b6cc38356f6d2c8f4bde13a542f595cc90ce6e129ff168e07354c4394",
+          "locations": [
+            "src/integration/desktop/browser.mjs"
+          ],
+          "nonMaterialEligible": false
+        }
+      ]
+    },
+    {
       "id": "connected-cafe-evidence-pr150",
       "title": "Link published measurements, exact decision reviews and owner evidence using existing café authority",
       "owner": "business",
@@ -25853,6 +25975,10 @@
         {
           "path": "src/business/business-records.test.ts",
           "observation": "A signed ongoing-work request at the same instant leaves the approved native review’s target instructions intact even if its record carries the generic managed flag."
+        },
+        {
+          "path": "src/presentation/live-browser.tsx",
+          "observation": "The latest Screen Relay lease check-ins and reconnect behavior coexist with private restart and verified source sharing in the owner conversation."
         }
       ],
       "changes": [
@@ -25893,8 +26019,8 @@
         },
         {
           "id": "artifact:dev/verification/outcome.json",
-          "before": "ad9f0bdc0b2687e2c80591035caab513937beb13ba00cf89ce4f859dfc335759",
-          "after": "4fa25be3203547271e776210e3228ecbee7c1b5dd7bcfc2f5aa73c3735b441cc"
+          "before": "0ca1fc9e6268bf724316c86bde7f1678756c9c888da43e57e4d0fcda8e0691a2",
+          "after": "dcdf5f3b8f4abf7f3d76e59b0164d28686cec4e5efe77bebd70ab102e577d22a"
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
@@ -26103,8 +26229,8 @@
         },
         {
           "id": "artifact:src/presentation/live-browser.tsx",
-          "before": "88d36e77e9aa322ad708b546abc4c988db43bd1bab294c1cab67c7453b1c6eef",
-          "after": "220c9eb13e9ce56d30c92e4da9cc2e4e772071ba9b76e11eea9a7c921c729afe"
+          "before": "4a29f543c952ac7d060c070443bd8f925b2218ba892fc67fee24a0af3cdf3a08",
+          "after": "d079a95752c6d9c59ee68f335674389be81687413d699ed30b66c716a0b48ef7"
         },
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
