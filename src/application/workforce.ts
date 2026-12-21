@@ -3195,8 +3195,10 @@ export class Workforce {
           const reuseDigest = (id: string) => this.digest(JSON.stringify([schedule, instructions, id]));
           if (!receipt || (!receipt.dispatched && receipt.recipient_id === employeeId &&
               receipt.input_digest !== this.digest(JSON.stringify([schedule, instructions])))) {
-            // One wake per employee and due instant. A retry is bound to
-            // the original target and cannot overwrite a later owner edit.
+            // Independent follow-ups can share a wake. An approved review
+            // needs its exact instructions and native occurrence to settle.
+            const reviewRequests = new Set(reviews.filter(review => review.employeeId === employeeId)
+              .map(review => this.reviewRequest(owner, review.decision).id));
             const separator = "\n\nAdditional work due at the same time — ";
             const addition = separator + schedule.name + "\n" + instructions;
             const mergeDigest = (id: string, before: string) => this.digest(JSON.stringify(["combine", schedule, instructions, id, before]));
@@ -3204,6 +3206,7 @@ export class Workforce {
             let duplicate: Automation | undefined;
             for await (const candidate of this.agents.routines(employee.work_session_id)) {
               if (candidate.type !== "once" || candidate.metadata?.aicafe_managed_routine !== "true" ||
+                  reviewRequests.has(candidate.metadata.aicafe_request_id) ||
                   candidate.target.type !== "existing_session" || candidate.target.session_id !== employee.work_session_id) continue;
               const before = candidate.target.instructions;
               const offset = before.indexOf(addition);
@@ -3546,9 +3549,9 @@ export class Workforce {
     return result;
   }
 
-  reviewRequest(owner: Owner, row: CafeKnowledge): WorkRequest {
+  reviewRequest(owner: Owner, decision: KnowledgeVersion): WorkRequest {
     return {businessId:owner.businessId,requesterId:owner.userId,kind:"routine",
-      id:starterId(owner,"decision-review:"+row.id+":"+row.revision)};
+      id:starterId(owner,"decision-review:"+decision.id+":"+decision.revision)};
   }
 
   private reviewObjective(row: CafeKnowledge) {

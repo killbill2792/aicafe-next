@@ -25849,6 +25849,10 @@
         {
           "path": "src/integration/business-mcp.test.ts",
           "observation": "The official tool-list transport describes the handoff only for owner conversations. Work cannot invoke the owner desktop route."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "A signed ongoing-work request at the same instant leaves the approved native review’s target instructions intact even if its record carries the generic managed flag."
         }
       ],
       "changes": [
@@ -26000,7 +26004,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "25d12aabc661928c85a703056f5f5fc1f4564a4f395b1f49bed4f9b630c3d2ce",
-          "after": "d6a372aef323d59fa6361ea91ec75a013662ccc218b442db8ea4a7740c5ede9f"
+          "after": "3409a83dd5860c4e2a56c2215c695a88dcc548bf0e1fdb6c07e5b3cf56c5d4ff"
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
@@ -26010,7 +26014,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "87423c1ac926c24b60993735be6ac11661a085a40c77fe2d380ebede8d220c51",
-          "after": "a366103f0f05948b81fa8c4706e5ab4392a8723240c91d81e3e6264c5f50282c"
+          "after": "0da193e794ecd2f468664b666690abae43cb0c1bd2fd117be8cbde328e65ecbf"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",

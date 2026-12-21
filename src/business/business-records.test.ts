@@ -4414,6 +4414,38 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(created).toHaveLength(3);
     expect(created[2]).toMatchObject({target:{type:"existing_session",session_id:sessionId}});
     expect(scopeUpdates).toEqual([standing,sessionId]);
+
+    const source = randomUUID();
+    const proposed = randomUUID();
+    const reviewDue = once.run_at + 1800;
+    await workforce.withOwnerRead(owner, async c => {
+      await store.rememberCafeKnowledge(businessId,{kind:"owner",id:owner.userId},source,{
+        subject:"Delivery log",topic:"Stock",lesson:"The log records confirmed receipts.",
+        source:"Owner's delivery log",effectiveFrom:"2026-01-01",
+      },c);
+      await store.rememberCafeKnowledge(businessId,{kind:"employee",id},proposed,{
+        subject:"Check delivery",topic:"Stock",lesson:"Verify the incoming delivery",
+        source:"Delivery log",effectiveFrom:"2026-01-01",kind:"decision",status:"proposed",
+        evidence:{basis:[{id:source,revision:1}],review:{
+          employeeId:id,due:reviewDue,metric:"confirmed receipts",unit:"receipts",
+          target:1,direction:"at_least",method:"Read the delivery confirmation",
+        }},
+      },c);
+    });
+    await workforce.planAction(owner,{id:proposed,revision:1},"accept");
+    expect(created).toHaveLength(4);
+    const review = created[3];
+    const originalInstructions = review.target.instructions;
+    // A native record with the generic flag still carries the dedicated review receipt.
+    review.metadata.aicafe_managed_routine = "true";
+    actions = [call("same-time-independent",{...once,run_at:reviewDue,name:"Count cups",
+      instructions:"Check the cup stock",purpose:"scheduled_work"})];
+    await workforce.reconcileRoutineAction(sessionId);
+    expect(created).toHaveLength(5);
+    expect(created[4]).toMatchObject({run_at:reviewDue,target:{instructions:"Check the cup stock"}});
+    expect(review.target.instructions).toBe(originalInstructions);
+    expect(review.metadata.aicafe_combined).toBeUndefined();
+
     // An obsolete work session may not dispatch a new routine to its successor.
     await store.lock(id, async connection => {
       const e = await store.employee(owner,id,connection);
@@ -4421,7 +4453,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     });
     actions = [call("retired-work",once)];
     expect(await workforce.reconcileRoutineAction(sessionId)).toBe(true);
-    expect(created).toHaveLength(3);
+    expect(created).toHaveLength(5);
     expect(JSON.parse(results.at(-1).output)).toMatchObject({status:"rejected"});
   });
 
