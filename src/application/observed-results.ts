@@ -536,7 +536,7 @@ export function selectObservations(sets:ObservationSet[],results:unknown[],curre
       const dimensions=selectedGroupIds.map(i=>set.selectionGroups[i].dimension);
       const eligible=onChecksContainingAnyGroupIds.map(i=>set.selectionGroups[i].dimension);
       const value=project(set,{field,dimensions,eligible},currency);
-      if(!value || !value.total || !reported(results,value.total))return;
+      if(!value || !reported(results,value.total))return;
       const seen=totals.get(value.total)??new Set<number>();
       seen.add(windowSet);
       totals.set(value.total,seen);

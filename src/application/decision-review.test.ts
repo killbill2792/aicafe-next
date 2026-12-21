@@ -1,6 +1,6 @@
 import { describe,expect,it } from "vitest";
 import type { CafeKnowledge, KnowledgeEvidence } from "../business/workforce-store";
-import { reviewWindows,project,projectedValue,projectionSources } from "./observed-results";
+import { reviewWindows,project,projectedValue,projectionSources,selectObservations } from "./observed-results";
 import { briefObservations,reviewFinding,repeatedReviews } from "./decision-review";
 
 const decision = {id:"plan",revision:2};
@@ -231,8 +231,7 @@ describe("scheduled evidence collection",()=>{
   });
 });
 
-it("retains a named subgroup alongside a reported overall total without an inference call",async()=>{
-  const {selectObservations}=await import("./observed-results");
+it("retains a named subgroup alongside a reported overall total without an inference call",()=>{
   const selectionGroups=["Blue","Splash Blue","Other"].map((name,id)=>({
     id,labels:["Fizzy",name],item:{name:"Fizzy"},modifiers:[{name}],dimension:name,quantity:[18,4,42][id],
   }));
@@ -241,6 +240,20 @@ it("retains a named subgroup alongside a reported overall total without an infer
   expect(result.observedCalculations.map(c=>c.reportedComponents.reduce((n,g)=>n+g.reportedQuantity,0))).toEqual([64,22]);
   expect(selectObservations([set],["Unavailable."]).observedCalculations).toEqual([]);
   expect(selectObservations([set],["Blue consumption is provisional"]).sourceGroups).toEqual([{windowSet:0,dimensions:["Blue","Splash Blue"]}]);
+});
+
+it("keeps an explicitly reported zero from an empty closed source window",()=>{
+  const window={...observation(true,0).evidence!.windows![0],operation:"orders/v2/ordersBulk"};
+  const set={content:"empty",selectionGroups:[],checks:[],orders:0,windows:[window],receipts:[]};
+  const clock={zone:"UTC",hour:3};
+
+  expect(selectObservations([set],["No totals reported."],"USD").reportedAggregates).toEqual([]);
+  expect(selectObservations([set],["0 checks and 0 USD net sales."],"USD").reportedAggregates).toEqual(expect.arrayContaining([
+    expect.objectContaining({field:"checks",reportedAmount:0}),
+    expect.objectContaining({field:"netSales",reportedAmount:0}),
+  ]));
+  expect(projectedValue(set,{field:"checks",dimensions:[]},clock)?.evidence?.measurement)
+    .toMatchObject({amount:0,unit:"checks",coverage:"complete"});
 });
 
 it("pins the delivery observation and keeps implementation independent of the receipt",()=>{

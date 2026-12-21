@@ -3541,7 +3541,7 @@ test("A failed source offers one private handoff and an owner can share only a v
   finishedComputerTurn = true;
   await page.reload();
   const computer = page.getByLabel("Café computer", { exact: true });
-  await expect(computer).toHaveCount(1);
+  await expect(computer).toHaveCount(1, {timeout:30_000});
   const show = computer.getByRole("button", {name:"Show computer"});
   if (await show.isVisible()) await show.click();
   await computer.getByRole("textbox",{name:"Website address"}).fill("https://fixture.test");

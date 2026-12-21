@@ -25979,6 +25979,10 @@
         {
           "path": "src/presentation/live-browser.tsx",
           "observation": "The latest Screen Relay lease check-ins and reconnect behavior coexist with private restart and verified source sharing in the owner conversation."
+        },
+        {
+          "path": "src/application/decision-review.test.ts",
+          "observation": "A signed closed window can record an explicitly reported zero and remains unreported when the answer gives no amount."
         }
       ],
       "changes": [
@@ -26025,7 +26029,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "e535e1e38c545a19bd6c107a533cc5a69b21e3723a29d03177e23f30785a5e39",
-          "after": "38020a3bedacf714b9dfa41002eb97eed3f81d8b6b80ffcdc046ad602198134a"
+          "after": "291e50a26c6dd66d156e63b2f5ef78549612d559f9233c8a549003358bd4c228"
         },
         {
           "id": "artifact:dev/verification/shared-browser.cjs",
@@ -26065,7 +26069,7 @@
         {
           "id": "artifact:src/application/decision-review.test.ts",
           "before": null,
-          "after": "36c1e695120a0df255e635ed4fd2059d5534a0b88882dec6ac4bc38b52df72a4"
+          "after": "4ca3c890741064c687211dcf562120cbb4d3052b806ee9d02046977c74476729"
         },
         {
           "id": "artifact:src/application/decision-review.ts",
@@ -26100,7 +26104,7 @@
         {
           "id": "artifact:src/application/observed-results.ts",
           "before": null,
-          "after": "0565d3a5d074587caeb9448af5447a1837995d64705526b86c21ad5107cd15e0"
+          "after": "592f9b7804ede11f348d6619174ad03eb93cd70b79c6c9f54f3ee703067bf90b"
         },
         {
           "id": "artifact:src/application/publication.ts",
@@ -26140,7 +26144,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "87423c1ac926c24b60993735be6ac11661a085a40c77fe2d380ebede8d220c51",
-          "after": "0da193e794ecd2f468664b666690abae43cb0c1bd2fd117be8cbde328e65ecbf"
+          "after": "f2012dbf69ffccbd9f0926237bac62f3ac9bc18b449ba0e7bb0655c21e232701"
         },
         {
           "id": "artifact:src/business/workforce-store.ts",

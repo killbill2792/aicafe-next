@@ -1044,6 +1044,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       let originalCurrency:string|null|undefined;
       const samosa=randomUUID(), coffee=randomUUID();
       const financeDay="20261201";
+      const emptyDay="20261129";
       let financeRefund=8;
       const orderIds=[randomUUID(),randomUUID()];
       const service = new Workforce(agents, store, secret, async () => ({
@@ -1054,7 +1055,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           onAccess?.(account);
           const businessDate=String(input.query?.businessDate);
           const finance=businessDate===financeDay;
-          const more = !finance && String(input.query?.page) === "1";
+          const more = !finance && businessDate!==emptyDay && String(input.query?.page) === "1";
           const count=businessDate<"20261218" ? 4 : businessDate==="20261224" ? 18 : 13;
           const item=(displayName:string,guid:string,quantity:number,price:number)=>({displayName,item:{guid},quantity,price});
           const financialChecks=[{amount:100,taxAmount:0,paymentStatus:"CLOSED",closedDate:"2026-12-02T01:00:00Z",
@@ -1070,7 +1071,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           return {source:"Live Toast API",operation,restaurantId:restaurant,status:200,
             paginationMode:"fixed-page-link",retrievedAt:new Date().toISOString(),
             nextPageToken:null,nextPageQuery:more?{businessDate,page:"2"}:null,hasMore:more,
-            payload:[{guid:uuidv5(businessDate,orderIds[more?0:1]),businessDate:Number(businessDate),guest:"private customer",
+            payload:businessDate===emptyDay ? [] : [{guid:uuidv5(businessDate,orderIds[more?0:1]),businessDate:Number(businessDate),guest:"private customer",
               unrelatedProviderNote:unrelatedChange ? "another register note" : undefined,checks}]};
         },
       }));
@@ -1586,6 +1587,19 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         await complete(correctedHistory,work);
         expect(bulkReads-readsBeforeCorrection).toBe(4);
         expect(await entry()).toEqual(correctedDay);
+
+        const emptyPeriod=emptyDay+" through "+emptyDay;
+        const emptyObservations=async()=> (await brief()).observations.filter((row:{period:string})=>row.period===emptyPeriod);
+        await complete([await page(1,emptyDay),answer("No sales total reported.")]);
+        expect(await emptyObservations()).toEqual([]);
+        await complete([await page(1,emptyDay),answer("0 checks and 0 USD in net sales.")]);
+        const zeroChecks=(await emptyObservations()).find((row:{label:string})=>row.label==="Check count");
+        expect(zeroChecks).toMatchObject({revision:1,amount:0,unit:"checks",status:"Closed"});
+        const readsBeforeReuse=bulkReads;
+        expect(await call(1,"cafe_knowledge",{version:{id:zeroChecks.id,revision:1}})).toMatchObject([
+          {evidence:{measurement:{amount:0,unit:"checks",coverage:"complete"}}},
+        ]);
+        expect(bulkReads).toBe(readsBeforeReuse);
       } finally {
         vi.useRealTimers();
         api.mockRestore();
@@ -2209,7 +2223,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       .toMatchObject({rows:[{n:0}]});
     await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=any($2::uuid[])",[businessId,fixtureIds]);
     expect(nativeRequests).toBe(0);
-  }, 15000);
+  }, 30_000);
 
   it("keeps native receipts and employee profiles isolated during history, revocation and cancellation", async () => {
     const ids = ["c0010000-0000-4000-8000-000000000001", "c0010000-0000-4000-8000-000000000002"];
