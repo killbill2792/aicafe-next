@@ -346,6 +346,23 @@ describe("Owner's tab closed during private control", () => {
       expect(f.machine.toEmployee).not.toHaveBeenCalled();
     } finally { vi.useRealTimers(); }
   });
+  it("starts the tab's grace period once a slow take-over has finished", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = await fixture();
+      await f.agent({ type: "open", url: site });
+      // Closing the employee's Chrome and opening the owner's screen can take most of the 60-second deadline.
+      f.machine.toOwner.mockImplementationOnce(async () => {
+        await new Promise(resolve => setTimeout(resolve, 45_000));
+        return { base: "http://127.0.0.1:2", token: "owner-relay" };
+      });
+      const taking = f.owner({ type: "take" });
+      await vi.advanceTimersByTimeAsync(45_000);
+      const { lease } = await taking;
+      expect(await f.owner({ type: "view", lease })).toMatchObject({ private: true });
+      expect(f.machine.toEmployee).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
   it("ends a take-over that failed part-way and was left, retrying a give-back that fails", async () => {
     vi.useFakeTimers();
     try {

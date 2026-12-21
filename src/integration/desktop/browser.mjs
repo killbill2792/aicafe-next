@@ -445,8 +445,9 @@ export async function desktopController(machine, connect, { checkInWait = OWNER_
       // earlier pass is revoked.
       if (lease && phase === "owner") {
         lease = randomUUID();
+        const viewer = await controller();
         seen = now();
-        return { lease, viewer: await controller() };
+        return { lease, viewer };
       }
       // The owner's browser opens the page the employee is on; the employee gets back its origin and path.
       const from = action.type === "reopen" ? action.url : address();
@@ -456,9 +457,13 @@ export async function desktopController(machine, connect, { checkInWait = OWNER_
       }
       lease = randomUUID();
       lastRelease = undefined;
+      // Counted from the start, so a switch that fails part-way and is left still ends.
       seen = now();
       await toOwner(from ?? handback);
-      return { lease, viewer: await controller() };
+      const viewer = await controller();
+      // The tab's grace period starts once it has the lease: the switch can take most of a minute.
+      seen = now();
+      return { lease, viewer };
     }
     if (owner && action.type === "view") {
       const pending = waiting.map(what => what.split(" ").at(-1));

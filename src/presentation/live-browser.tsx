@@ -186,7 +186,11 @@ function BrowserControl({ managed, employee, callId, reason, openingTurn, url, r
     {error && <p role="alert">{error}</p>}
     {control && <p className="foot">Use it as your own computer: click, type and scroll on the screen. Check the site address before entering details. When you give control back, {employee} continues from this page with your sign-in. Only sign-ins carry over, so submit anything you typed first.</p>}
     <div className="btnrow">
-      {error && <button className="btn" onClick={() => { setError(""); setVersion(v => v + 1); }}>Reconnect</button>}
+      {error && <button className="btn" disabled={busy} onClick={() => {
+        setError("");
+        // A control pass serves one connection, so a screen holding control reclaims it for a fresh pass.
+        if (lease) void act("take"); else setVersion(v => v + 1);
+      }}>Reconnect</button>}
       {!lease && !callId && <button className="btn" onClick={() => { setView(undefined); setWatch(!watch); setError(""); }}>{watch ? "Hide computer" : "Show computer"}</button>}
       {!lease && restart && <button className="btn primary" disabled={busy} onClick={() => void act("reopen", { url: restart })}>Take control</button>}
       {active && !lease && (viewer || view?.locked) && !view?.expired && <button className="btn primary" disabled={busy} onClick={() => void act("take")}>Take control</button>}

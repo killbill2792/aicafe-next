@@ -25632,6 +25632,10 @@
         {
           "path": "src/integration/desktop/browser.mjs",
           "observation": "Ran the controller with plain Node and stand-in machine and relay: five check-ins kept control and the pass, the employee was refused meanwhile, missed check-ins ran one give-back to the site and path, the employee worked again, the returning tab saw watch and its late release was idempotent. Not yet run on a real Vercel computer or in a real browser; a phone browser that suspends the page for more than 30 seconds ends control the same way."
+        },
+        {
+          "path": "src/integration/vercel-desktop.test.ts",
+          "observation": "Codex review of b914ed3: a take-over that takes 45 seconds now keeps control for its first check-in (on b914ed3 the lapse queued behind the take gave control back before the tab's first view; reproduced with plain Node before and after). Reconnect on a screen holding control reclaims it through the existing take, because a control pass serves one connection."
         }
       ],
       "changes": [
@@ -25665,7 +25669,7 @@
         {
           "id": "artifact:src/integration/desktop/browser.mjs",
           "before": "58aaaf9058f722b5b87a81441286e309a3e3c83ce29cf2f8790c12ce57f05cea",
-          "after": "792f4ca988c45bae7cc7b07cd4bd12236c225ad71695ebf0eab6c000b9b2e535",
+          "after": "308b6c4b4e9e25e510ff0ea79d46e6d99d7f61b8cac5814b5da8d793893bc986",
           "locations": [
             "src/integration/desktop/browser.mjs"
           ],
@@ -25674,7 +25678,7 @@
         {
           "id": "artifact:src/integration/vercel-desktop.test.ts",
           "before": "d8fba5a77771096955348cadb990c03f24c4074873f97aa70c00668849938f82",
-          "after": "98bed1ed39d79e7d085e38095c0bceee5408bc3c809723a6bd075edac2894ffd",
+          "after": "2becc01b97c26d15172a88fc4fc9b6f28c66805315b87f99c9f805e6a73eb25b",
           "locations": [
             "src/integration/vercel-desktop.test.ts"
           ],
@@ -25692,7 +25696,7 @@
         {
           "id": "artifact:src/presentation/live-browser.tsx",
           "before": "88d36e77e9aa322ad708b546abc4c988db43bd1bab294c1cab67c7453b1c6eef",
-          "after": "9cd5ceaa1383e06edf9bd50b70198e68825ddc63a7404367f6aff981f1018fa5",
+          "after": "4a29f543c952ac7d060c070443bd8f925b2218ba892fc67fee24a0af3cdf3a08",
           "locations": [
             "src/presentation/live-browser.tsx"
           ],
