@@ -17,7 +17,7 @@
     "@modelcontextprotocol/ext-apps": "2.1.0",
     "@modelcontextprotocol/server": "2.5.0",
     "@ricky0123/vad-web": "0.0.31",
-    "@supabase/supabase-js": "2.119.2",
+    "@supabase/supabase-js": "2.120.1",
     "@tailwindcss/postcss": "4.3.5",
     "@vercel/functions": "3.12.0",
     "@vercel/sandbox": "5.4.0",
