@@ -102,6 +102,7 @@ On a real Vercel computer, not only fakes:
 - A sign-in made by the owner on the clean screen is present in the employee's Chrome after give-back and is used by another employee's work session without asking.
 - A page that sends on its own (timer) is held; the card's Decline leaves it unsent and Allow sends that one action.
 - A service worker a site installs while the owner is in control is gone from the profile after give-back, and the owner's sign-in from that session is still present.
+- A sign-in made in private control survives every way private control can end, on the real computer: Turn off computer, a Take control after a give-back that failed part-way, and the computer's own time-out followed by the next start. So far these are covered by the recorded-command fixture and by running the copy script itself on Linux, not on a real Vercel computer.
 - Screen Relay's live viewer, switching displays, the 20-minute wait and the connector offer in the real app.
 
 ## Verified on a real Vercel computer (Dec 20, Screen Relay 0.2.0 desktop image, non-persistent test machine)

@@ -24791,7 +24791,7 @@
         {
           "id": "architecture-proposal:docs/cafe-computer-plan.md",
           "before": null,
-          "after": "45f54393985e52aca9a30f843f8c634fbe948d268d8144c93c89e3ce002410aa",
+          "after": "cfd522c0f5c8b33f3352f4316dd760bcb8896dc825ea1564cd4e7597c54e506f",
           "locations": [
             "docs/cafe-computer-plan.md"
           ],
@@ -24854,7 +24854,7 @@
         {
           "id": "artifact:docs/cafe-computer-plan.md",
           "before": null,
-          "after": "45f54393985e52aca9a30f843f8c634fbe948d268d8144c93c89e3ce002410aa",
+          "after": "cfd522c0f5c8b33f3352f4316dd760bcb8896dc825ea1564cd4e7597c54e506f",
           "locations": [
             "docs/cafe-computer-plan.md"
           ],
