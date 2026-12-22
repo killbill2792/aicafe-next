@@ -2,7 +2,7 @@
 
 import {ShareSource} from "./live-browser";
 import { useState, useEffect } from "react";
-import { type Report,type FollowUp,workspaceEndpoints, type PlanAction, type ReviewEntry, type BriefObservation, type RoutineSummary, type RoutineDetailSummary } from "../application/workspace-contract";
+import { type Report,type FollowUp,workspaceEndpoints, type PlanAction, type ReviewEntry, type RoutineSummary, type RoutineDetailSummary } from "../application/workspace-contract";
 import { ClipboardCheck } from "lucide-react";
 import { ApprovalCard } from "./assistant-ui/elements/approval-card";
 import { Icon, StatusIcon } from "./icons";
@@ -68,7 +68,7 @@ function ReviewBasis({input}:{input:ReviewEntry["basis"][number]}) {
   </div>;
 }
 
-type Brief = {handoffs?:{employee:string;source:string;session:string;id:string;revision:number}[];daily?:{day:string;summary:string;stale:boolean}[];reports?:Report[];observations?:BriefObservation[]; entries:ReviewEntry[]; plans:ReviewEntry[]; timeZone:string};
+type Brief = {handoffs?:{employee:string;source:string;session:string;id:string;revision:number}[];daily?:{day:string;summary:string;stale:boolean}[];reports?:Report[]; entries:ReviewEntry[]; plans:ReviewEntry[]; timeZone:string};
 
 function CheckSource({employeeId}:{employeeId:string}){
   const nav=useNav();
@@ -77,24 +77,6 @@ function CheckSource({employeeId}:{employeeId:string}){
   if(!employee)return null;
   return <button className="btn sm" onClick={()=>nav.go(employee.conversationId ?
     {name:"thread",id:employee.conversationId} : {name:"home",employee:employee.id})}>Check a source with {employee.name}</button>;
-}
-
-function ComparePeriod({item,refresh}:{item:BriefObservation;refresh:()=>void}){
-  const {request}=useWorkspace();
-  const [busy,setBusy]=useState(false);
-  const [error,setError]=useState(false);
-  return <>
-    <button className="btn" disabled={busy} onClick={async()=>{
-      setBusy(true);
-      setError(false);
-      try{
-        await request(workspaceEndpoints.compare,{method:"POST",json:{id:item.id,revision:item.revision}});
-        refresh();
-      }catch{setError(true);}
-      finally{setBusy(false);}
-    }}>{busy?"Checking…":"Check previous weekdays in Toast"}</button>
-    {error && <><p role="alert">Couldn’t verify the comparison. You can check the original source in chat.</p><CheckSource employeeId={item.employeeId}/></>}
-  </>;
 }
 
 function PostMetrics({receipt,refresh}:{receipt:ReviewEntry["deliveries"][number];refresh:()=>void}){
@@ -156,7 +138,7 @@ function StaffLink(){
   </div>;
 }
 
-function RecordResult({item,brief,refresh}:{item:{id:string;revision?:number;variants?:BriefObservation["variants"];followUps?:FollowUp[]};brief:Brief;refresh:()=>void}) {
+function RecordResult({item,brief,refresh}:{item:{id:string;revision?:number;followUps?:FollowUp[]};brief:Brief;refresh:()=>void}) {
   const {request}=useWorkspace();
   const {toast}=useNav();
   const [busy,setBusy]=useState(false);
@@ -302,13 +284,10 @@ function PlanReview({entry, timeZone, refresh, pending = false}: {
   </div>;
 }
 
-function DailySummary({measures,reviews}:{measures:BriefObservation[];reviews:ReviewEntry[]}){
-  const comparable=measures.filter(m=>m.previous);
-  const lead=comparable[0];
+function DailySummary({reviews}:{reviews:ReviewEntry[]}){
   const attention=reviews.filter(r=>r.actions.length || r.needsSource || r.deliveries.some(d=>d.state==="unknown"));
   const results=reviews.filter(r=>r.comparison);
   const parts=[
-    lead && lead.label+" · "+lead.comparison,
     results.length===1 && results[0].comparison,
     results.length>1 && results.length+" reviews reported.",
     attention.length>0 && attention.length+" awaiting a decision or verification.",
@@ -333,11 +312,9 @@ export function Work() {
   },[request,version,data.activity]);
   const plans = brief?.plans?.filter(entry => filter === "all" || entry.employeeId === filter) ?? [];
   const reviews = brief?.entries.filter(entry => filter === "all" || entry.employeeId === filter) ?? [];
-  const observations = brief?.observations?.filter(item=>filter==="all" || item.employeeId===filter) ?? [];
-  const measures = Map.groupBy(observations,item=>item.day);
   const byDay = Map.groupBy(reviews,entry=>entry.day);
   const delivered=new Map((filter==="all"?brief?.daily??[]:[]).map(d=>[d.day,d]));
-  const days = [...new Set([...byDay.keys(),...measures.keys(),...delivered.keys()])].sort().reverse();
+  const days = [...new Set([...byDay.keys(),...delivered.keys()])].sort().reverse();
   const saved = data.recordedQuestions.filter(q => filter === "all" || filter === q.employeeId);
   const rows = useWorkRows().filter((r) => filter === "all" || r.employeeId === filter);
   // Say what couldn't be confirmed; never show "nothing to show" on top of unknown state.
@@ -386,22 +363,8 @@ export function Work() {
           <h2 className="group-h">Daily brief · {day}</h2>
           {delivered.has(day) ? <p className="brief-summary">{delivered.get(day)?.stale ?
             "Evidence changed since delivery. Check the updated figures below." : delivered.get(day)?.summary}</p> :
-          <DailySummary measures={measures.get(day)??[]} reviews={byDay.get(day)??[]}/>}
+          <DailySummary reviews={byDay.get(day)??[]}/>}
           <ul className="row-list review-list">
-            {measures.get(day)?.map(item=><li key={item.id}>
-              <details>
-                <summary><b>{item.amount.toLocaleString(undefined,{maximumFractionDigits:12})} {item.unit}</b> · {item.label}
-                  <span style={{display:"block",color:"var(--fg-2)",marginTop:4}}>{item.period} · {item.status}</span>
-                </summary>
-                {item.comparison && <p>{item.comparison}</p>}
-                {item.canCompare && <ComparePeriod item={item} refresh={refresh}/>}
-                <p>{item.detail}</p>
-                {item.status!=="Closed" && <CheckSource employeeId={item.employeeId}/>}
-                <ReviewBasis input={item}/>
-                <RecordResult item={item} brief={brief} refresh={refresh}/>
-                {item.previous && <ReviewBasis input={item.previous}/>}
-              </details>
-            </li>)}
             {byDay.get(day)?.map(entry => (
             <li key={entry.id}>
               <details>

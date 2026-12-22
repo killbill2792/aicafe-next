@@ -1,8 +1,8 @@
 import {approvedText,orderTerms,standingHandover} from "./conversation-contract";
 import {isDeepStrictEqual} from "node:util";
 import {calculateReport,type ReportInput,availableReports,ownerMeasurement} from "./follow-up";
-import { repeatedReviews,dailySummary,briefObservations,priorPeriod,reviewFinding,reviewMeasurementSource } from "./decision-review";
-import { combineDailyObservations, dailyObservationMatches, observationIdentity, reviewDayCount, reviewWindows, locationClock, project, projectedValue, projectionSources, reportedAggregate, ObservedResults, observationSets, selectObservations, observedContribution, type SignedPage, type ObservationSet } from "./observed-results";
+import { dailySummary,reviewDayCount,reviewFinding } from "./decision-review";
+import { McpCalls } from "./mcp-calls";
 import { createHash, createHmac, randomBytes, timingSafeEqual, randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -14,8 +14,8 @@ import { emailApprovalId, emailFunctions, emailRequestToolName, parseEmailReques
 import { parseRoutineAction, parseRoutineRequest, routineApprovalId, routineFunctions, routineRequestToolName, routineToolName } from "./routines";
 import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
 import { ManagedAgents, RetiredSessionError, type AgentInput, type AgentSession, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
-import { evidenceNeighbors, knowledgeReferences, Membership, WorkforceStore, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery, type KnowledgeEvidence, type SourceWindow, type CafeKnowledgeInput, type KnowledgeVersion, type GrantedEmployee } from "../business/workforce-store";
-import { connectLiveToast, localClock, sourceBusinessDay, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools, type ToastLiveInput, type Contribution } from "../integration/business-mcp";
+import { evidenceNeighbors, knowledgeReferences, Membership, WorkforceStore, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery, type KnowledgeEvidence, type CafeKnowledgeInput, type KnowledgeVersion, type GrantedEmployee } from "../business/workforce-store";
+import { connectLiveToast, localClock, sourceBusinessDay, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools, type Contribution } from "../integration/business-mcp";
 import { desktopAvailable, desktopError, desktopHandoffTool, ownerDesktopAction, vercelDesktop, type DesktopTools, type WorkspaceFile } from "../integration/vercel-desktop";
 import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleTools, googleSessionTool, canSendEmail, inspectGoogleEmail, reconcileGoogleEmail, sendGoogleEmail, revokeGoogleGrant, GoogleSendFailure, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
 import { ComposioInstagram, InstagramProviderError, instagramLabel, instagramRuntimeEndpoint } from "../integration/composio-instagram";
@@ -654,26 +654,6 @@ export class Workforce {
       const all = await list({});
       const current = new Map(all.map(row => [row.id, row]));
       const hits = [...found];
-      // For two dated hits with identical source scope, rank by the
-      // proportion of variants matching the actual question. Grand totals
-      // remain discoverable and cannot substitute for a named subset.
-      const terms=new Set(search.toLowerCase().match(/[\p{L}\p{N}]+/gu));
-      const precision=(r:CafeKnowledge)=>{
-        const groups=r.evidence?.variants?.map(v=>({labels:[v.label]}))??r.evidence?.calculation?.inputs;
-        if(!groups?.length || !r.evidence?.projection?.dimensions.length)return 0;
-        const overlap=groups.map(g=>new Set(g.labels.join(" ").toLowerCase().match(/[\p{L}\p{N}]+/gu)?.filter(t=>terms.has(t))).size);
-        return overlap.reduce((sum,n)=>sum+n,0)/groups.length;
-      };
-      const primary=hits[0]?.evidence?.windows;
-      if(primary?.length && terms.size){
-        const same=hits.filter(r=>r.evidence?.windows?.length===primary.length && r.evidence.windows.every((w,i)=>
-          w.operation===primary[i].operation && w.account===primary[i].account && w.restaurantId===primary[i].restaurantId &&
-          w.query.businessDate && w.query.businessDate===primary[i].query.businessDate) && !r.basis_changed && !r.retired && r.status!=="contradicted");
-        const rank=(a:CafeKnowledge,b:CafeKnowledge)=>precision(b)-precision(a) ||
-          (b.evidence?.projection?.dimensions.length??0)-(a.evidence?.projection?.dimensions.length??0);
-        const best=same.sort(rank)[0];
-        if(best && precision(best)>0 && rank(best,hits[0])<0)hits.unshift(best);
-      }
       if (!search.trim()) {
         // Profile refresh has no owner question. Keep the latest decision and
         // its basis available alongside the source map and private notes.
@@ -735,17 +715,6 @@ export class Workforce {
     // A staff text's words stay with the general manager, who wrote it.
     for (const w of waits?.state.staff ?? []) asked.push({ at: w.at / 1000, staffId: w.staffUserId, text: manager ? w.body : "" });
     asked.sort((a,b) => b.at - a.at);
-    // Attach an arithmetic receipt to the top current calculation. This uses
-    // the original signed inputs and current account access, never order pages.
-    const top=knowledge.relevant[0];
-    const row=top && knowledge.all.find(r=>r.id===top.id && r.revision===top.revision);
-    if(row?.evidence?.calculation && !row.basis_changed && !row.retired && row.status!=="contradicted"){
-      const receipt=await this.verifyCalculation(employee,row).catch(()=>undefined);
-      if(receipt){
-        const {version,against,status,liveSourceChecked}=receipt;
-        knowledge.all=knowledge.all.map(r=>r===row?{...r,verification:{version,against,status,liveSourceChecked}}:r);
-      }
-    }
     return workingContext(notes, knowledge.all, employee.role, Date.now(), 12_000, unavailable, knowledge.relevant, asked);
   }
 
@@ -3441,29 +3410,13 @@ export class Workforce {
     }
   }
 
-  private async flagSourceChange(employee:Employee,c:WorkforceConnection,row:CafeKnowledge) {
-    const live = (await this.currentEvidence(employee,c,[row.id])).get(row.id);
-    if (!live || live.revision !== row.revision || live.basis_changed) return;
-    // A failed lookup or a different account is not a correction.
-    // Pin the exact version so a later correction clears the flag.
-    const saved = await this.store.rememberCafeKnowledge(employee.business_id,
-      {kind:"employee",id:employee.id},uuidv5("source-change-"+row.revision,row.id),{
-        subject:row.subject,topic:"Source change",lesson:"Source changed. Recalculate before reusing this version.",
-        source:row.topic,role:row.role ?? undefined,effectiveFrom:new Date().toISOString(),
-        evidence:{basis:[],changedSource:{id:row.id,revision:row.revision}},
-      },c);
-    if (!saved) throw conflict();
-  }
-
-  // Revalidate only evidence actually pinned to this decision. Ordinary
-  // knowledge reads and recorded arithmetic never call the orders API.
+  // Revalidate the evidence chain pinned to this decision: every input must still be the exact, current, shared revision.
   private async checkDecision(owner:Owner,employeeId:string,ref:KnowledgeVersion,mode:"proposal"|"send"|"review",
     connection?:WorkforceConnection) {
     const read = <T>(fn:(employee:Employee,c:WorkforceConnection)=>Promise<T>) =>
       connection ? this.withOwnerAuthority(connection,owner,async()=>fn(await this.dispatchEmployee(connection,owner,employeeId),connection))
         : this.withEmployeeRead(owner,employeeId,fn);
-    const token = this.digest(this.token(employeeId));
-    const snapshot = await read(async (employee,c)=>{
+    await read(async (employee,c)=>{
       if (employee.authorized_by!==owner.userId) throw conflict();
       const found = await this.store.cafeKnowledge(owner.businessId,{reviewHistory:mode==="review",ids:[ref.id],suggestionOwner:owner.userId,
         asOf:new Date().toISOString()},c);
@@ -3483,155 +3436,7 @@ export class Workforce {
         }
         refs = [...inputs.values()].flatMap(r=>r.evidence?.basis ?? []).filter(r=>!rows.has(r.id));
       }
-      const sources = [...rows.values()].filter(r=>r.evidence?.windows?.length);
-      if (!sources.length) return;
-      const grant = await this.store.grant(employeeId,token,c);
-      if (!ready(grant)) throw conflict();
-      return {sources,decision,grant};
     });
-    if (!snapshot) return;
-    const {grant,sources,decision} = snapshot;
-    const current = async () => {
-      const active = await this.store.grant(employeeId,token,connection);
-      if (!ready(active) || active.authorization_version!==grant.authorization_version) throw conflict();
-      return active;
-    };
-    for (const row of sources) {
-      const checks = await this.recheck(grant,row,current);
-      if (checks.some(check=>check.status==="changed")) {
-        await read(async (employee,c)=>{
-          if ((await this.store.grant(employeeId,token,c))?.authorization_version!==grant.authorization_version) throw conflict();
-          await this.flagSourceChange(employee,c,row);
-        });
-        throw new AccessError(409,"The original source changed. Recalculate before proceeding.");
-      }
-      if (checks.some(check=>check.status!=="unchanged"))
-        throw new AccessError(409,"Could not verify the original source. Retry when it is available.");
-    }
-    if (mode!=="review" || !this.liveToast) return;
-    const review=decision.evidence!.review!;
-    const related=await read(async (employee,c)=>{
-      const rows=await this.store.cafeKnowledge(owner.businessId,{reviewHistory:true,relatedTo:decision.id,asOf:new Date().toISOString()},c,employee);
-      return Array.isArray(rows)?rows:rows.knowledge;
-    });
-    const linked=(r:KnowledgeVersion)=>r.id===decision.id && r.revision===decision.revision;
-    const applied=related.find(r=>r.author==="owner" && r.author_id===owner.userId && !r.role && !r.retired &&
-      r.status==="confirmed" && r.evidence?.implementation?.adoption==="observed" && linked(r.evidence.implementation.decision));
-    const bases=sources.filter(r=>decision.evidence!.basis.some(b=>b.id===r.id) &&
-      r.evidence?.measurement?.metric===review.metric && r.evidence.measurement.unit===review.unit);
-    const scope=review.measurementSource ? reviewMeasurementSource(review,decision.evidence!.basis,sources) : bases.length===1 ? bases[0] : undefined;
-    if (!applied || !scope || !review.direction || related.some(r=>!r.evidence?.report && !r.evidence?.outcome && r.evidence?.measurement?.metric===review.metric &&
-        r.evidence.basis.some(linked))) return;
-    const template=scope.evidence!;
-    const windows=reviewWindows(template,applied.recorded_at,review.due,review.period,applied.evidence?.implementation?.day);
-    if (!windows) return;
-    const collected=await this.collectPeriod(grant,template,windows,current);
-    if(!collected)return;
-    collected.value.evidence!.basis=[{id:decision.id,revision:decision.revision}];
-    return {value:collected.value,version:grant.authorization_version};
-  }
-
-  private async collectPeriod(grant:GrantedEmployee,baseline:KnowledgeEvidence,windows:SourceWindow[],current:()=>Promise<Employee>,
-    cached?:ReadonlyMap<string,CafeKnowledge>) {
-    if(!this.liveToast)return;
-    await current();
-    const provider=await this.liveToast(grant.business_id);
-    const clock=locationClock(await provider.locations(),windows[0].restaurantId);
-    if (!clock || clock.zone!==baseline.measurement!.timezone || clock.hour!==baseline.measurement!.closeoutHour) return;
-    const currency=(await this.store.cafeProfile(grant.business_id))?.currency;
-    const collect=async (requested:SourceWindow[])=>{
-      const capture = new ObservedResults(()=>undefined);
-      for (const window of requested) await this.readWindow(grant,window,current,capture);
-      const sets = [...capture.turns.values()].flatMap(observationSets);
-      if (sets.length!==1) return;
-      const verified=await this.sourceWindows(grant,sets[0].receipts);
-      if (verified.length!==requested.length || verified.some((w,i)=>w.account!==requested[i].account ||
-          w.restaurantId!==requested[i].restaurantId || !w.complete || w.query.businessDate!==requested[i].query.businessDate)) return;
-      const value=projectedValue({...sets[0],windows:verified},baseline.projection!,clock,currency);
-      if (value?.evidence?.measurement?.coverage==="complete") return value;
-    };
-    if (!cached?.size) {
-      const value=await collect(windows);
-      if(value) return {value,set:{windows:value.evidence!.windows!}};
-      return;
-    }
-    const first=windows[0];
-    if (!provider.sourceAccess || this.digest(await provider.sourceAccess(first.operation,first.restaurantId))!==first.account) return;
-    const parts:KnowledgeEvidence[]=[];
-    const basis:KnowledgeVersion[]=[];
-    for(const window of windows){
-      const known=cached.get(window.query.businessDate);
-      const evidence=known?.evidence ?? (await collect([window]))?.evidence;
-      if (!evidence || !dailyObservationMatches(evidence,baseline,window)) return;
-      if (known) basis.push({id:known.id,revision:known.revision});
-      parts.push(evidence);
-    }
-    const value=combineDailyObservations(baseline,parts,basis);
-    if(value) return {value,set:{windows:value.evidence!.windows!}};
-  }
-
-  // Explicit fill from a saved measure. Opening Work or checking a calculation
-  // never dispatches a source read. Concurrent owners reuse the first result.
-  async comparePeriod(owner:Owner,ref:KnowledgeVersion){
-    if(!this.liveToast)throw conflict();
-    const result=await this.store.lock(ref.id,async c=>{
-      const snapshot=await this.withOwnerAuthority(c,owner,async()=>{
-        const data=await this.store.cafeKnowledge(owner.businessId,{brief:true,asOf:new Date().toISOString()},c);
-        const rows=Array.isArray(data)?data:data.knowledge;
-        const row=rows.find(r=>r.id===ref.id && r.revision===ref.revision);
-        if(!row || row.contributor_kind!=="employee" || row.author!=="employee")throw conflict();
-        const entry=briefObservations(rows,new Intl.DateTimeFormat("sv-SE")).find(r=>r.id===ref.id);
-        if(entry?.previous)return {existing:entry.previous};
-        const windows=entry?.canCompare && priorPeriod(row);
-        if(!windows)throw conflict();
-        const grant=await this.store.grant(row.contributor_id,this.digest(this.token(row.contributor_id)),c);
-        if(!ready(grant) || grant.authorized_by!==owner.userId)throw conflict();
-        const baseline=row.evidence!;
-        const cached=new Map<string,CafeKnowledge>();
-        const ambiguous=new Set<string>();
-        const requested=new Map(windows.map(w=>[w.query.businessDate,w]));
-        for(const candidate of rows){
-          const evidence=candidate.evidence;
-          const date=evidence?.windows?.[0]?.query.businessDate;
-          const window=date && requested.get(date);
-          if(!date || !window || !evidence || candidate.role || candidate.retired || candidate.basis_changed ||
-            candidate.author!=="employee" || candidate.status==="contradicted" ||
-            !dailyObservationMatches(evidence,baseline,window))continue;
-          if(cached.has(date)){ambiguous.add(date);cached.delete(date);}
-          else if(!ambiguous.has(date))cached.set(date,candidate);
-        }
-        return {grant,windows,baseline,cached};
-      });
-      if(snapshot.existing)return snapshot.existing;
-      const {grant,baseline,windows,cached}=snapshot;
-      const current=async()=>{
-        const active=await this.store.grant(grant.id,this.digest(this.token(grant.id)),c);
-        if(!ready(active) || active.authorization_version!==grant.authorization_version)throw conflict();
-        return active;
-      };
-      const comparison=await this.collectPeriod(grant,baseline,windows,current,cached);
-      if(!comparison || comparison.value.evidence?.measurement?.unit!==baseline.measurement?.unit)
-        throw new AccessError(409,"The previous period could not be verified.");
-      return this.withOwnerAuthority(c,owner,async()=>{
-        const employee=await current();
-        const source=(await this.currentEvidence(employee,c,[ref.id])).get(ref.id);
-        if(!source || source.revision!==ref.revision || source.basis_changed)throw conflict();
-        const {value,set}=comparison;
-        const id=uuidv5(JSON.stringify(["observed",grant.business_id,observationIdentity(set,baseline.projection!)]),grant.id);
-        await this.validateBasis(employee,id,value,c);
-        const actor={kind:"employee" as const,id:grant.id};
-        const prior=(await this.currentEvidence(employee,c,[id])).get(id);
-        if(prior && (!prior.basis_changed || !prior.evidence?.contentDigest || prior.contributor_id!==grant.id ||
-          prior.author!=="employee" || prior.author_id!==grant.id || prior.status!=="proposed" || prior.role || prior.retired))throw conflict();
-        const saved=prior ? await this.store.reviseCafeKnowledge(owner.businessId,actor,id,prior.revision,value,c)
-          : await this.store.rememberCafeKnowledge(owner.businessId,actor,id,value,c);
-        if(!saved)throw conflict();
-        await this.store.signalActivity(c,owner);
-        return {id,revision:saved.revision};
-      });
-    });
-    if(!result)throw conflict();
-    return result;
   }
 
   // Both the original chat option and the Work approval resolve the exact
@@ -3673,22 +3478,10 @@ export class Workforce {
       })) throw new AccessError(409,"The original evidence is no longer available.");
       const review=evidence.review;
       const period=review?.period;
-      if (accept && review?.measurementSource && !reviewMeasurementSource(review,evidence.basis,[...inputs.values()]))
-        throw new AccessError(409,"The trial’s measurement source is unavailable or has changed.");
       if (accept && review && period) {
-        const observations=[...inputs.values()].flatMap(row=>row.evidence ? [row.evidence] : []);
-        // A dated, verified POS observation establishes closeout even when
-        // its metric differs from the approved trial target.
-        const clocks=observations.flatMap(({windows,projection,measurement:m})=>
-          projection && windows?.length && m?.coverage==="complete" && m.timezone && m.closeoutHour!==undefined
-            ? [{zone:m.timezone,hour:m.closeoutHour}] : []);
-        if (!clocks.length) {
-          const measure=observations.map(r=>r.measurement).find(m=>m?.metric===review.metric && m.unit===review.unit);
-          const profile=await this.store.cafeProfile(owner.businessId,connection);
-          clocks.push({zone:measure?.timezone??profile?.timezone??"UTC",hour:measure?.closeoutHour??0});
-        }
-        const due=new Date(review.due*1000);
-        if (!reviewDayCount(period) || clocks.some(({zone,hour})=>period.through>=sourceBusinessDay(due,zone,hour)))
+        // The trial's last day must be over, in the café's own time zone, before the review is due.
+        const zone=(await this.store.cafeProfile(owner.businessId,connection))?.timezone??"UTC";
+        if (!reviewDayCount(period) || period.through>=sourceBusinessDay(new Date(review.due*1000),zone,0))
           throw new AccessError(400,"Choose a review time after the trial’s last business day closes.");
       }
       const record = await this.store.reviseCafeKnowledge(owner.businessId,{id:owner.userId,kind:"owner"},
@@ -3769,9 +3562,8 @@ export class Workforce {
     }));
   }
 
-  // Compare only observations newly captured during this employee's
-  // confirmed standing run. Ordinary chats and lookups do no extra reads.
-  private async compareStanding(owner:Owner,employeeId:string,sessionId:string,fresh:CafeKnowledge[]) {
+  // The completed native delivery of this employee's confirmed standing run, if any.
+  private async standingDelivery(owner:Owner,employeeId:string,sessionId:string) {
     const id=starterId(owner,"standing-routine:"+sessionId);
     const receipt=await this.withEmployeeRead(owner,employeeId,async(employee,c)=>{
       if(!ready(employee) || !employee.autonomous || employee.work_session_id!==sessionId ||
@@ -3786,11 +3578,6 @@ export class Workforce {
     if(routine.id!==receipt.native_id || routine.type!=="periodic" || routine.metadata?.aicafe_request_id!==id ||
        routine.metadata.aicafe_request_digest!==receipt.input_digest || routine.target.type!=="existing_session" ||
        routine.target.session_id!==sessionId)return;
-    for(const row of fresh){
-      const windows=row.evidence?.windows;
-      if(!windows?.length || !windows.every(w=>Date.parse(w.observedAt)>=delivery.scheduled_at!*1000))continue;
-      await this.comparePeriod(owner,{id:row.id,revision:row.revision}).catch(()=>console.warn("aicafe.comparison.unavailable"));
-    }
     return {id:delivery.id,at:delivery.scheduled_at};
   }
 
@@ -3858,10 +3645,7 @@ export class Workforce {
         }catch{console.warn("aicafe.delivery.unverified");}
       }
       let unavailable=false;
-      const observation=deliveryFailed ? undefined : await this.checkDecision(owner,employeeId,row,"review").catch(()=>{
-        unavailable=true;
-        return undefined;
-      });
+      if(!deliveryFailed)await this.checkDecision(owner,employeeId,row,"review").catch(()=>{unavailable=true;});
       const recorded=await this.withEmployeeRead(owner,employeeId,async (employee,c)=>{
         if (!ready(employee) || !employee.autonomous || employee.work_session_id !== sessionId ||
             employee.authorized_by !== owner.userId) return;
@@ -3874,22 +3658,13 @@ export class Workforce {
         const rows = await this.store.cafeKnowledge(owner.businessId,{reviewHistory:true,relatedTo:row.id,asOf:new Date().toISOString()},c,employee);
         const related:CafeKnowledge[] = Array.isArray(rows) ? rows : rows.knowledge;
         if (related.some(r=>r.evidence?.outcome?.decision.id===ref.id && r.evidence.outcome.decision.revision===ref.revision)) return;
-        if (observation && !decision.basis_changed && !related.some(r=>!r.evidence?.report && !r.evidence?.outcome && r.evidence?.measurement?.metric===decision.evidence!.review!.metric &&
-            r.evidence.basis.some(b=>b.id===ref.id && b.revision===ref.revision))) {
-          const active=await this.store.grant(employeeId,this.digest(this.token(employeeId)),c);
-          if (!ready(active) || active.authorization_version!==observation.version) return;
-          const actual=await this.store.rememberCafeKnowledge(owner.businessId,{kind:"employee",id:employee.id},
-            uuidv5("observed-review-"+ref.revision,ref.id),observation.value,c);
-          if (!actual) throw conflict();
-          related.push(actual);
-        }
         const value = reviewFinding(decision,related,invocation,unavailable,deliveryFailed);
         const saved = await this.store.rememberCafeKnowledge(owner.businessId,{kind:"employee",id:employee.id},
           uuidv5("review-"+row.revision,row.id),value,c);
         if (!saved) throw conflict();
         // A replay skips completed findings. Commit their brief in the same
         // transaction so an interrupted brief write leaves the review retryable.
-        if(!await this.writeBrief(owner,c,{employee}))await this.store.signalActivity(c,owner);
+        if(!await this.writeBrief(owner,c,{}))await this.store.signalActivity(c,owner);
         return true;
       });
       if(recorded)reviewed=true;
@@ -3903,12 +3678,12 @@ export class Workforce {
     await this.withEmployeeRead(owner,employeeId,async(employee,c)=>{
       if(!ready(employee) || !employee.autonomous || employee.work_session_id!==sessionId ||
         employee.authorized_by!==owner.userId)return;
-      await this.writeBrief(owner,c,{employee});
+      await this.writeBrief(owner,c,{});
     });
   }
 
-  private async writeBrief(owner:Owner,c:WorkforceConnection,options:{employee?:Employee;correctedAt?:string}) {
-    const {employee,correctedAt}=options;
+  private async writeBrief(owner:Owner,c:WorkforceConnection,options:{correctedAt?:string}) {
+    const {correctedAt}=options;
     const now=new Date();
     const profile=await this.store.cafeProfile(owner.businessId,c);
     const date=new Intl.DateTimeFormat("sv-SE",{timeZone:profile?.timezone??"UTC",year:"numeric",month:"2-digit",day:"2-digit"});
@@ -3921,21 +3696,6 @@ export class Workforce {
     const current=rows.find(r=>r.id===id);
     if(current && current.evidence?.daily?.owner!==owner.userId)return;
     if(correctedAt && !current)return;
-    if(employee)for(const pattern of repeatedReviews(rows,employee.id,owner.userId,owner.businessId)){
-      const key=pattern.family ? starterId(owner,"measured-family:"+pattern.key) : uuidv5("measured:"+pattern.key,employee.id);
-      const existing=(await this.currentEvidence(employee,c,[key])).get(key);
-      const writer=pattern.family ? {kind:"owner" as const,id:owner.userId} : {kind:"employee" as const,id:employee.id};
-      const learnedReview=pattern.family && {owner:owner.userId,family:pattern.family};
-      if(existing && (existing.author!==writer.kind || existing.author_id!==writer.id ||
-          !isDeepStrictEqual(existing.evidence?.learnedReview,learnedReview) ||
-          existing.kind!=="playbook" || existing.status==="contradicted" ||
-          isDeepStrictEqual(existing.evidence?.basis,pattern.basis)))continue;
-      const value:CafeKnowledgeInput={kind:"playbook",subject:pattern.subject,topic:"Measured outcomes",
-        source:"Scheduled reviews",status:"proposed",lesson:pattern.lesson,effectiveFrom:now.toISOString(),
-        evidence:{basis:pattern.basis,learnedReview}};
-      if(existing)await this.store.reviseCafeKnowledge(owner.businessId,writer,key,existing.revision,value,c);
-      else await this.store.rememberCafeKnowledge(owner.businessId,writer,key,value,c);
-    }
     const summary=dailySummary(rows,day,date,owner.userId);
     if(current && current.lesson===summary.lesson && isDeepStrictEqual(current.evidence?.basis,summary.basis))return;
     const value:CafeKnowledgeInput={subject:day,topic:"Daily brief",lesson:summary.lesson,
@@ -4671,15 +4431,12 @@ export class Workforce {
     try {
       // Read native history without holding a pooled transaction or the employee mutation lock.
       const read = settled ? await this.unreadQuestions(owner, employee_id, session.id, kind) : undefined;
-      if (read?.pendingObservation) return false;
-      const observations = read && await this.completedObservations(session, read.observed, read.grant);
       const dates = await this.questionOrigins(owner, [...(read?.asked ?? []), ...(session.required_actions ?? []).flatMap(a =>
         a.type === "function_call" && a.name === promptUserTool.name ? [a] : [])]
         .map(call => ({ sessionId: session.id, callId: call.call_id, turnId: call.turn_id })));
       // Archive/delete use the same employee lock. Re-read the native session after history collection, before
       // recording, so a delayed webhook cannot reopen a closed or deleted thread.
       let idleWork = false;
-      const fresh=new Map<string,CafeKnowledge>();
       const result = await this.store.lock(employee_id, async connection => {
         const current = await this.sessionIfPresent(session.id);
         if (!current || current.metadata.aicafe_archived === "true") return true;
@@ -4731,68 +4488,6 @@ export class Workforce {
               await this.store.signalActivity(connection,owner);
             }
           }
-          if (observations?.length && read?.grant) {
-            const grant = await this.store.grant(employee_id,this.digest(this.token(employee_id)),connection);
-            if (grant?.authorization_version === read.grant.authorization_version && ready(grant)) {
-              const committed = new Map<string,CafeKnowledge>();
-              const trackSavedObservation = (row:CafeKnowledge) => {
-                committed.set(row.id,row);
-                if(idleWork && row.contributor_id===employee.id && priorPeriod(row))fresh.set(row.id,row);
-              };
-              for (const record of observations) {
-                const {value} = record;
-                let id = record.id;
-                const evidence=value.evidence!;
-                const actor={kind:"employee" as const,id:employee.id};
-                if (evidence.suggestion) {
-                  const basis=evidence.basis[0];
-                  if (observations.some(r=>r.id===basis.id)) {
-                    const saved=committed.get(basis.id);
-                    if (!saved) continue;
-                    basis.revision=saved.revision;
-                    id=this.suggestionId(grant,value.lesson,evidence.basis);
-                  }
-                }
-                // A changed observation advances its own revision. A late
-                // callback cannot overwrite a correction or downgrade coverage.
-                if (evidence.contentDigest) {
-                  const prior=(await this.currentEvidence(employee,connection,[id])).get(id);
-                  if (prior) {
-                    if (!prior.evidence?.contentDigest || prior.author_id!==employee.id || prior.author!=="employee" ||
-                        prior.role || prior.status!=="proposed" || prior.retired ||
-                        prior.evidence.measurement?.unit!==evidence.measurement?.unit ||
-                        prior.evidence.measurement?.coverage==="complete" && evidence.measurement?.coverage!=="complete") {
-                      console.warn("aicafe.observation.protected");
-                      continue;
-                    }
-                    if (!prior.basis_changed && prior.evidence.contentDigest===evidence.contentDigest &&
-                        prior.evidence.measurement?.coverage===evidence.measurement?.coverage) {
-                      committed.set(id,prior);
-                      continue;
-                    }
-                    if (!(Date.parse(value.effectiveFrom)>Date.parse(prior.effective_from))) {
-                      console.warn("aicafe.observation.out_of_order");
-                      continue;
-                    }
-                    const revised=await this.store.reviseCafeKnowledge(owner.businessId,actor,id,prior.revision,value,connection);
-                    if (revised) trackSavedObservation(revised);
-                    else console.warn("aicafe.observation.conflict");
-                    continue;
-                  }
-                }
-                try { await this.validateBasis(employee,id,value,connection); }
-                catch (error) {
-                  // A correction racing a private suggestion must not prevent
-                  // settlement of the employee's other independent results.
-                  if (value.evidence?.suggestion && error instanceof ToolFailure) continue;
-                  throw error;
-                }
-                const saved = await this.store.rememberCafeKnowledge(owner.businessId,actor,id,value,connection);
-                if (saved) trackSavedObservation(saved);
-                else console.warn("aicafe.observation.conflict");
-              }
-            }
-          }
           const seen = new Set<string>();
           const asked: AskedOwnerQuestion[] = calls.flatMap(call => {
             if (seen.has(call.call_id) || answered.has(call.call_id)) return [];
@@ -4812,7 +4507,7 @@ export class Workforce {
         });
       });
       if (result && idleWork) {
-        const standing=await this.compareStanding(owner,employee_id,session.id,[...fresh.values()]);
+        const standing=await this.standingDelivery(owner,employee_id,session.id);
         const reviewed=await this.settleReviews(owner,employee_id,session.id,standing);
         if(standing && !reviewed)await this.publishBrief(owner,employee_id,session.id);
       }
@@ -4835,15 +4530,7 @@ export class Workforce {
       this.store.questionHistoryCursor(owner, employeeId, sessionId, connection));
     const grant = await this.store.grant(employeeId,this.digest(this.token(employeeId)));
     const observed = grant && ready(grant) && grant.business_id === owner.businessId &&
-      grant.authorized_by === owner.userId ? new ObservedResults((receipt,payload) => {
-        try {
-          const page = this.signedPage(grant,receipt);
-          return page.hash === this.digest(JSON.stringify(payload)) ? page : undefined;
-        } catch (error) {
-          if (!(error instanceof ToolFailure)) throw error;
-          return undefined;
-        }
-      }, identity => "operation-v1:"+createHmac("sha256",this.grantSecret).update(JSON.stringify([
+      grant.authorized_by === owner.userId ? new McpCalls(identity => "operation-v1:"+createHmac("sha256",this.grantSecret).update(JSON.stringify([
         "source-operation-v1",owner.businessId,employeeId,sessionId,grant.authorization_version,identity,
       ])).digest("hex")) : undefined;
     let asked: { call_id: string; turn_id: string; arguments: unknown }[] = [];
@@ -4853,10 +4540,6 @@ export class Workforce {
       // Native in-progress items may still change in place. Leave them beyond the committed
       // cursor so the next settled delivery reads the completed item rather than skipping it.
       if ("status" in item && item.status === "in_progress") {
-        // A delayed idle delivery may overlap the next turn. Its pages
-        // and final result must remain on the same side of the cursor.
-        if (item.turn_id && observed?.turns.has(item.turn_id))
-          return { asked, answered, after, last, observed, grant, pendingObservation: true };
         break;
       }
       if (item.id) last = item.id;
@@ -4872,131 +4555,6 @@ export class Workforce {
         asked.push({ call_id: item.call_id, turn_id: item.turn_id, arguments: item.arguments });
     }
     return { asked, answered, after, last, observed, grant };
-  }
-
-  private suggestionId(grant:GrantedEmployee,lesson:string,basis:KnowledgeVersion[]) {
-    return uuidv5(JSON.stringify(["suggestion",grant.business_id,lesson,basis]),grant.id);
-  }
-
-  // No network call under the receipt lock. The write and history cursor
-  // commit together only after the original session and grant are rechecked.
-  private async completedObservations(session: AgentSession, observed?: ObservedResults, grant?: GrantedEmployee) {
-    const records: {id:string;value:CafeKnowledgeInput}[] = [];
-    if (!observed || !grant || session.agent.id !== grant.agent_id ||
-        session.metadata.requester !== grant.authorized_by || !observed.turns.size) return records;
-    const check = async () => {
-      const active = await this.store.grant(grant.id,this.digest(this.token(grant.id)));
-      return active?.authorization_version === grant.authorization_version && ready(active);
-    };
-    for (const data of observed.turns.values()) {
-      if (!data.results.length) {
-        console.info("aicafe.observation.no_result");
-        continue;
-      }
-      const candidates: ObservationSet[] = [];
-      for (const set of observationSets(data)) {
-        try {
-          const windows = await this.sourceWindows(grant,set.receipts);
-          // A manual estimate may cite the same pages. It cannot stand in
-          // for an independently checked observation of a different measure.
-          if (!windows.length || windows.some(w=>!w.complete)) continue;
-          candidates.push({...set,windows});
-        } catch (error) {
-          if (!(error instanceof ToolFailure)) throw error;
-          console.warn("aicafe.observation.unavailable");
-        }
-      }
-      const known = data.evidence.length && !data.proposed && data.answers.length ?
-        await this.withEmployeeRead(delegatedOwner(grant),grant.id,async (employee,c)=>{
-          const current = await this.currentEvidence(employee,c,data.evidence.map(r=>r.id));
-          return [...current.values()].filter(row=>!row.basis_changed && !row.role && row.status !== "contradicted" &&
-            row.evidence?.measurement && data.evidence.some(r=>r.id===row.id && row.revision===r.revision));
-        }) : [];
-      if ((!candidates.length && !known.length) || !await check()) continue;
-      const profile = await this.store.cafeProfile(grant.business_id);
-      const locations = candidates.length && this.liveToast ?
-        await this.liveToast(grant.business_id).then(t=>t.locations()).catch(()=>undefined) : undefined;
-      const sentences = new Intl.Segmenter(undefined,{granularity:"sentence"});
-      const excerpts = data.answers.flatMap(text=>Array.from(sentences.segment(text),part=>part.segment.trim())).filter(Boolean);
-      const match = selectObservations(candidates,data.results,profile?.currency);
-      // Independent source totals are valid even when the answer only
-      // describes a downstream estimate. Keep them proposed and separate.
-
-      if (!await check()) continue;
-      const start = records.length;
-      for (const calculation of match.observedCalculations) {
-        const set = candidates[calculation.windowSet];
-        const clock = set && locationClock(locations,set.windows[0].restaurantId);
-        const result = set && observedContribution(set, calculation, data.results, grant.name,
-          clock?.zone ?? profile?.timezone ?? undefined,clock?.hour);
-        if (!result) {
-          console.info("aicafe.observation.unmatched");
-          continue;
-        }
-        // Turn IDs identify inference attempts. The same dated source and
-        // menu dimensions have one durable identity across employee turns.
-        const id = uuidv5(JSON.stringify(["observed",grant.business_id,observationIdentity(set,{dimensions:result.dimensions})]), grant.id);
-        if (records.slice(start).some(record => record.id === id)) continue;
-        const value = await this.publication(grant, result.contribution);
-        if (value.evidence?.windows) {
-          value.evidence.calculation = result.calculation;
-          const projection={dimensions:result.dimensions};
-          value.evidence.projection = projection;
-          const amount=project(set,projection)?.total;
-          Object.assign(value.evidence, amount!==undefined && amount===value.evidence.measurement?.amount
-            ? projectionSources(set,projection) : {contentDigest:set.content});
-          value.links = result.references.map(to=>({
-            from:{system:"cafe-knowledge",scope:grant.business_id,kind:"measurement",id},
-            relation:"measures",to,
-          }));
-        }
-        records.push({ id, value });
-      }
-      for (const spec of match.reportedAggregates) {
-        const set = candidates[spec.windowSet];
-        if (!set) continue;
-        const projection = reportedAggregate(set,spec,data.results,profile?.currency);
-        if (!projection) continue;
-        const id = uuidv5(JSON.stringify(["observed",grant.business_id,observationIdentity(set,projection)]),grant.id);
-        if (records.slice(start).some(r=>r.id===id)) continue;
-        const value = projectedValue(set,projection,locationClock(locations,set.windows[0].restaurantId),profile?.currency);
-        if (value) records.push({id,value});
-      }
-      for(const {windowSet,dimensions} of match.sourceGroups){
-        const set=candidates[windowSet];
-        const projection={dimensions};
-        const id=uuidv5(JSON.stringify(["observed",grant.business_id,observationIdentity(set,projection)]),grant.id);
-        if(records.slice(start).some(r=>r.id===id))continue;
-        const value=projectedValue(set,projection,locationClock(locations,set.windows[0].restaurantId),profile?.currency);
-        if(value)records.push({id,value});
-      }
-      // Keep alternatives private. The application has no authority to
-      // classify prose as a decision. Only an owner can choose an excerpt,
-      // confirm the baseline and supply a measurable goal.
-      if (data.proposed || !grant.autonomous || !grant.work_session_id) continue;
-      const baselines = [...known.map(r=>({id:r.id,revision:r.revision,measure:r.evidence!.measurement!})),
-        ...records.slice(start).map(r=>({id:r.id,revision:1,measure:r.value.evidence!.measurement!}))];
-      const matches = [...new Map(baselines.filter(b=>data.answers.some(t=>
-        t.replaceAll(",","").match(/-?\d+(?:\.\d+)?/g)?.some(v=>Number(v)===b.measure.amount))).map(b=>[b.id,b])).values()];
-      if(matches.length!==1)continue;
-      const amount=matches[0].measure.amount;
-      const anchor=excerpts.findIndex(s=>s.replaceAll(",","").match(/-?\d+(?:\.\d+)?/g)?.some(v=>Number(v)===amount));
-      if(anchor<0)continue;
-      for(const lesson of excerpts.slice(anchor+1)){
-        if(!lesson || lesson===excerpts[anchor])continue;
-        const {id:source,revision,measure} = matches[0];
-        const basis = [{id:source,revision}];
-        const id = this.suggestionId(grant,lesson,basis);
-        if (records.some(r=>r.id===id)) continue;
-        records.push({id,value:{
-          kind:"decision",status:"proposed",subject:measure.metric,topic:"Private excerpt",
-          lesson,source:grant.name+" · "+measure.period,effectiveFrom:new Date().toISOString(),
-          evidence:{basis,suggestion:{owner:grant.authorized_by,employeeId:grant.id,metric:measure.metric,
-            unit:measure.unit,method:measure.method}},
-        }});
-      }
-    }
-    return records;
   }
 
   /** The shared "has anything changed?" state: what the given employees are waiting on from a person (the owner's
@@ -5093,8 +4651,6 @@ export class Workforce {
     const before = records.get(id.toLowerCase());
     if (before?.evidence?.measurement?.coverage === "complete" && evidence?.measurement?.coverage !== "complete")
       throw new ToolFailure("An incomplete result cannot replace a complete measurement.");
-    if (before?.evidence?.changedSource)
-      throw new ToolFailure("A detected source change cannot be edited.");
     if (revision && (before?.evidence?.outcome?.decision.id !== outcome?.decision.id || before?.evidence?.outcome?.decision.revision !== outcome?.decision.revision))
       throw new ToolFailure("The outcome belongs to a different decision.");
     for (const input of evidence?.basis ?? []) {
@@ -5113,8 +4669,7 @@ export class Workforce {
         const measure = evidence?.measurement;
         if (["met","missed"].includes(outcome.result) && (outcome.adoption !== "observed" ||
             !measure || measure.coverage !== "complete" || measure.metric !== review.metric ||
-            measure.unit !== review.unit || measure.assumptions ||
-            !evidence?.windows?.length && evidence?.basis.length === 1))
+            measure.unit !== review.unit || measure.assumptions))
           throw new ToolFailure("Comparable measured evidence and observed adoption are required.");
         if (["met","missed","unimplemented"].includes(outcome.result)) {
           const related = await this.store.cafeKnowledge(employee.business_id,
@@ -5137,170 +4692,12 @@ export class Workforce {
     return new Map((Array.isArray(result) ? result : result.knowledge).map(row => [row.id,row]));
   }
 
-  // Only the provider adapter can attest a page. The employee can choose
-  // inputs, but cannot mint a page, transplant it to another grant, or mark
-  // a missing continuation terminal. Never retain provider rows or tokens.
-  private pageSignature(employee: GrantedEmployee, body: string) {
-    return createHmac("sha256", this.grantSecret).update(JSON.stringify([
-      "source-page-v1", employee.business_id, employee.id, employee.authorization_version, body,
-    ])).digest();
-  }
-
-  private async sourceRead(employee: GrantedEmployee, operation: string, input: ToastLiveInput) {
-    const provider = await this.liveToast!(employee.business_id);
-    let version: string | undefined;
-    const result = await provider.read(operation, input, value => { version = value; });
-    const query = input.query ?? {};
-    // Only persist reproducible date ranges. Other reads, including employee
-    // identifiers and token-based continuations, remain private to the caller.
-    if (!version || input.entityId || result.operation !== operation || result.restaurantId !== input.restaurantId ||
-        result.paginationMode !== "fixed-page-link" || result.status !== 200 ||
-        !Object.keys(query).every(k => ["businessDate","startDate","endDate","page","pageSize"].includes(k)) ||
-        !((/^\d{8}$/.test(String(query.businessDate))) ||
-          [query.startDate,query.endDate].every(v => typeof v === "string" && z.iso.datetime({offset:true}).safeParse(v).success)))
-      return result;
-    // A validated Link may spell page 2 as "02". Its MCP input is the
-    // integer 2. Sign those two integer parameters in the same form on
-    // both sides of the continuation, preserving all date strings.
-    const normalized = (values: Record<string,unknown>) => Object.fromEntries(Object.entries({page:"1",...values})
-      .sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>[k,
-        k === "page" || k === "pageSize" ? String(v).replace(/^0+(?=\d)/,"") : String(v)]));
-    const body = Buffer.from(JSON.stringify({
-      operation, restaurantId:result.restaurantId, account:this.digest(version),
-      query:normalized(query), observedAt:result.retrievedAt,
-      hash:this.digest(JSON.stringify(result.payload)),
-      next:result.nextPageQuery ? this.digest(JSON.stringify(normalized(result.nextPageQuery))) : null,
-      terminal: !result.hasMore,
-    })).toString("base64url");
-    return {...result, pageReceipt:body+"."+this.pageSignature(employee,body).toString("base64url")};
-  }
-
-  /** Verify arithmetic at a recorded cutoff, without claiming current source freshness. */
-  private async verifyCalculation(employee: Employee, row: CafeKnowledge) {
-    const { calculation, measurement, windows } = row.evidence ?? {};
-    const version = { id: row.id, revision: row.revision };
-    const result = { version, against: "recorded_calculation", liveSourceChecked: false };
-    if (row.retired || !measurement || !windows?.length || windows.some(w => !w.complete) ||
-        calculation?.operation !== "sum" || !calculation.inputs.length) return { ...result, status: "unavailable" };
-    const first = windows[0];
-    const provider = await this.liveToast?.(employee.business_id);
-    if (!provider?.sourceAccess || windows.some(w => w.account !== first.account || w.operation !== first.operation ||
-        w.restaurantId !== first.restaurantId) ||
-        this.digest(await provider.sourceAccess(first.operation, first.restaurantId)) !== first.account)
-      return { ...result, status: "unavailable" };
-    const raw = calculation.inputs.reduce((sum, input) => sum + input.quantity, 0);
-    const total = calculation.digits===undefined ? raw : Number(raw.toFixed(calculation.digits));
-    return {
-      ...result, status: total === measurement.amount ? "verified" : "mismatch",
-      calculation, total, measurement, observedAt: windows.at(-1)!.observedAt, source: row.source,
-    };
-  }
-
-  private async readWindow(employee:GrantedEmployee, {operation,restaurantId,query,account}:SourceWindow,
-    current:()=>Promise<Employee>, capture?:ObservedResults) {
-    let request: Record<string,string> | null = query;
-    const pages: string[] = [];
-    const seen = new Set<string>();
-    await current();
-    const provider=await this.liveToast?.(employee.business_id);
-    if (!provider?.sourceAccess || this.digest(await provider.sourceAccess(operation,restaurantId))!==account)
-      throw new ToolFailure("Source access changed.");
-    while (request) {
-      await current();
-      const key = JSON.stringify(Object.entries(request).sort());
-      if (seen.has(key)) throw new ToolFailure("Repeated source continuation.");
-      seen.add(key);
-      const page = await this.sourceRead(employee,operation,{restaurantId,query:request});
-      if (!page.pageReceipt) throw new ToolFailure("Source unavailable.");
-      capture?.capture("review",page.pageReceipt,this.signedPage(employee,page.pageReceipt),page.payload);
-      pages.push(page.pageReceipt);
-      request = page.nextPageQuery;
-    }
-    return pages;
-  }
-
-  /** Explicit, narrow re-read. A fingerprint can detect a change but
-   * cannot certify what an arbitrary program calculated from the rows. */
-  private async recheck(employee: GrantedEmployee, row: CafeKnowledge, current: () => Promise<Employee>) {
-    const checks = [];
-    for (const window of row.evidence?.windows ?? []) {
-      const {operation,restaurantId,query} = window;
-      try {
-        const projection=window.projectionFingerprint && row.evidence?.projection;
-        const capture=projection ? new ObservedResults(()=>undefined) : undefined;
-        const pages = await this.readWindow(employee,window,current,capture);
-        const [now] = await this.sourceWindows(employee,pages);
-        if (!now.complete || !window.complete || now.account !== window.account)
-          throw new ToolFailure("Source coverage or account changed.");
-        let same=now.fingerprint===window.fingerprint && now.pages===window.pages;
-        if (projection && capture && !same) {
-          const sets=[...capture.turns.values()].flatMap(observationSets);
-          if (sets.length!==1 || sets[0].receipts.length!==pages.length)
-            throw new ToolFailure("Could not verify the measured source fields.");
-          same=projectionSources({...sets[0],windows:[now]},projection).windows[0].projectionFingerprint===window.projectionFingerprint;
-        }
-        checks.push({operation,restaurantId,query,status:same ? "unchanged" : "changed",observedAt:now.observedAt});
-      } catch {
-        checks.push({operation,restaurantId,query,status:"unavailable"});
-      }
-    }
-    return checks;
-  }
-
-  private signedPage(employee: GrantedEmployee, token: string): SignedPage {
-    const [body,signature,...rest] = token.split(".");
-    const received = Buffer.from(signature ?? "", "base64url");
-    const expected = this.pageSignature(employee,body);
-    if (!body || rest.length || received.length !== expected.length || !timingSafeEqual(received,expected))
-      throw new ToolFailure("Invalid source receipt or changed employee grant.");
-    return JSON.parse(Buffer.from(body,"base64url").toString());
-  }
-
-  private async sourceWindows(employee: GrantedEmployee, receipts: string[]) {
-    const windows: SourceWindow[] = [];
-    const seen = new Set<string>();
-    let next: string | null = null;
-    for (const token of receipts) {
-      const page = this.signedPage(employee,token);
-      const {operation, restaurantId, account, query, observedAt} = page;
-      const key = JSON.stringify([operation,restaurantId,query]);
-      if (seen.has(key)) throw new ToolFailure("Duplicate source page.");
-      seen.add(key);
-      if (query.page === "1") {
-        windows.push({operation,restaurantId,account,query,observedAt,pages:0,fingerprint:"",complete:false});
-      } else {
-        const previous = windows.at(-1);
-        if (!previous || previous.operation !== operation || previous.restaurantId !== restaurantId ||
-            previous.account !== account || next !== this.digest(JSON.stringify(query)))
-          throw new ToolFailure("Missing or mismatched source continuation.");
-      }
-      const window = windows.at(-1)!;
-      window.pages++;
-      window.fingerprint = this.digest(window.fingerprint + ":" + page.hash);
-      window.complete = page.terminal && !page.next;
-      next = page.next;
-    }
-    const checked = new Set<string>();
-    for (const window of windows) {
-      const key = JSON.stringify([window.operation,window.restaurantId,window.account]);
-      if (checked.has(key)) continue;
-      const provider = await this.liveToast?.(employee.business_id);
-      if (!provider?.sourceAccess || this.digest(await provider.sourceAccess(window.operation,window.restaurantId)) !== window.account)
-        throw new ToolFailure("The source connection has changed.");
-      checked.add(key);
-    }
-    return windows;
-  }
-
   private async publication(employee: GrantedEmployee, input: Contribution, collect = false): Promise<CafeKnowledgeInput> {
     const {basis = [], measurement, review, outcome, ...value} = input;
     if (!measurement && !basis.length && !review && !outcome) return value;
     if (collect) throw new ToolFailure("A collection request cannot be a measurement.");
     if (review && (value.kind !== "decision" || !basis.length || outcome || value.role || review.employeeId !== employee.id))
       throw new ToolFailure("A review needs a decision and its exact baseline.");
-    const source=review?.measurementSource;
-    if (source && (!review?.period || !basis.some(ref=>ref.id===source.id && ref.revision===source.revision)))
-      throw new ToolFailure("A trial measurement source must be one of its exact inputs.");
     const evidence: KnowledgeEvidence = {basis:[...basis]};
     if (review) evidence.review = review;
     if (outcome) {
@@ -5308,12 +4705,9 @@ export class Workforce {
       if (!basis.some(b => b.id === outcome.decision.id)) evidence.basis.push(outcome.decision);
     }
     if (measurement) {
-      const {pages, ...measure} = measurement;
-      if (pages?.length) evidence.windows = await this.sourceWindows(employee,pages);
-      if (!evidence.windows && !basis.length) throw new ToolFailure("Measurement has no verifiable source reference.");
-      if (evidence.windows?.some(w => !w.complete)) measure.coverage = "partial";
-      evidence.measurement = measure;
-      // A valid page receipt proves provenance, not the employee's arithmetic.
+      if (!basis.length) throw new ToolFailure("Measurement has no verifiable source reference.");
+      evidence.measurement = measurement;
+      // A measurement is the employee's own arithmetic over its cited inputs, not a verified fact.
       if (value.status === "confirmed") value.status = "proposed";
     }
     if (review || outcome) value.status = "proposed";
@@ -5432,7 +4826,7 @@ export class Workforce {
         },
         read: async (operation, input) => {
           const employee = await current();
-          return this.sourceRead(employee,operation,input);
+          return (await toast(employee.business_id)).read(operation,input);
         },
       } } : {}),
       releaseResponse: (response) => withCurrent(async () => response),
@@ -5455,30 +4849,10 @@ export class Workforce {
       },
       knowledge: {
         discover: async query => {
-          const ref = query.version ?? query.recheck;
-          if (!ref) return withCurrent((employee,connection) =>
+          if (!query.version) return withCurrent((employee,connection) =>
             this.store.cafeKnowledge(employee.business_id, query, connection, employee, false, referenceLabels(query.search)));
-          const read = () => withCurrent((employee,c) => this.store.knowledgeVersion(employee.business_id,ref,c,employee));
-          const row = await read();
-          if (!row) return [];
-          if (!query.recheck) return [row];
-          // A business-date request has no end-time parameter. A later
-          // pull cannot reproduce the original partial-day cutoff. Report
-          // the arithmetic and the missing live comparison explicitly.
-          // Material actions and scheduled reviews revalidate separately.
-          const snapshot=row.evidence?.calculation && row.evidence.measurement?.coverage==="partial" &&
-            row.evidence.windows?.some(w=>w.query.businessDate);
-          const result = query.recheck.against === "recorded_calculation" || snapshot
-            ? {...await this.verifyCalculation(admitted,row),...(snapshot && query.recheck.against!=="recorded_calculation"
-              ? {liveComparison:"unavailable_at_original_partial_day_cutoff"} : {})}
-            : { version: { id: row.id, revision: row.revision }, checks: await this.recheck(admitted, row, current) };
-          if (!await read()) return [];
-          if ("checks" in result && result.checks?.some(check=>check.status === "changed")) {
-            await withCurrent(async (employee,c) => {
-              await this.flagSourceChange(employee,c,row);
-            });
-          }
-          return result;
+          const row = await withCurrent((employee,c) => this.store.knowledgeVersion(employee.business_id,query.version!,c,employee));
+          return row ? [row] : [];
         },
         remember: async (id, input, collect) => {
           const value = await this.publication(admitted,input,collect);

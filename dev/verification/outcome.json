@@ -1,6 +1,6 @@
 {
   "goal": "Can you go ahead and implement PR 163? Make sure to use only one path. We already have the existing paths. We just have to remove OpenAI for whatever hosted sessions it is using, and we use virtual computer for all of this. Can you go ahead and make that change? Do not create multiple paths or dual paths. If at all you are changing the existing path, remove the older one, so that only one virtual computer will be used for your employees and agents.",
-  "base": "d6e1c91cce7310395bc7cc8633b60eea8617c51d",
+  "base": "84cf128c2f9598da7a600541237ff20ae23a4e39",
   "prior": "5ebc8a7408ce09d85335c3986f437c6f04c08fcb",
   "reason": "PR 165 gives a renewed standing session a handover notice as its first message, because the provider needs one, and the employee answers it with \"Ready.\" before any routine runs.",
   "failure": "After merge, work titles and previews took that handover reply as the first finding, so the owner's sidebar listed five unread threads all named \"Ready.\" instead of Ongoing work or their real findings.",
