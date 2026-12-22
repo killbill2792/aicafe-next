@@ -85,11 +85,11 @@ function respond({ agent, session, input, answer, text, present, generated, reas
       text("assistant","The colleague was unavailable.")];
   }
   if(input==="Fixture terminal only" || input==="Fixture browser only") {
-    const {id,turn_id}=text("assistant","");
     const terminal=input==="Fixture terminal only";
+    // The café computer's tools on the business MCP (the only computer): a command, or a computer step.
     return [terminal
-      ? {type:"command_execution",id,turn_id,command:"printf synthetic",cwd:"/workspace",duration_ms:10,exit_code:0,output:"synthetic",status:"completed"}
-      : {type:"computer_use_call",id,turn_id,title:"Synthetic website",output:null,status:"completed"},
+      ? generated("shell",{command:"printf synthetic"},{content:[{type:"text",text:"Exit code 0.\nsynthetic"}],structuredContent:{exitCode:0,durationMs:10,cwd:"/home/tools/workspace"}})
+      : generated("computer",{action:"open",url:"https://synthetic.example"},{content:[{type:"text",text:"Done. Chrome shows synthetic.example."}]}),
       text("assistant",terminal?"Terminal-only report ready.":"Browser-only task ready.")];
   }
   if(input.includes("UI latency first ")) return [text("assistant","FirstLatencyReply: The fixture received your first message.")];
