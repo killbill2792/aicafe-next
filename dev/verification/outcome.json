@@ -47,7 +47,7 @@
       "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same environment and detaches recovered sessions"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
       ]
     },
     "coworker": {
