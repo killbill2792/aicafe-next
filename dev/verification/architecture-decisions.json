@@ -29277,7 +29277,7 @@
         {
           "id": "architecture-proposal:docs/cognitive-learning/cafe-knowledge-design.md",
           "before": "494febb2c9ea4b7f47e9c6e5821c0ce47bfcdd712017f5e5d5729ae59ab0fe35",
-          "after": "88caa7a04586708f6e070a2a1eab9d777a7749bd7e99bcb6e2dfca6f119cf8c6",
+          "after": "948dbdf07aa642cd5262660e72920bebd8b99ac28028b47ecb3def229d0c50a5",
           "locations": [
             "docs/cognitive-learning/cafe-knowledge-design.md"
           ]
@@ -29301,15 +29301,23 @@
         {
           "id": "artifact:docs/cognitive-learning/cafe-knowledge-design.md",
           "before": "494febb2c9ea4b7f47e9c6e5821c0ce47bfcdd712017f5e5d5729ae59ab0fe35",
-          "after": "88caa7a04586708f6e070a2a1eab9d777a7749bd7e99bcb6e2dfca6f119cf8c6",
+          "after": "948dbdf07aa642cd5262660e72920bebd8b99ac28028b47ecb3def229d0c50a5",
           "locations": [
             "docs/cognitive-learning/cafe-knowledge-design.md"
           ]
         },
         {
+          "id": "artifact:src/ai/managed-agents.test.ts",
+          "before": "72842854ca38eb19907482b68abe0b4d7051e843130cd0b93ca15830c1e8a6e6",
+          "after": "c038f598847eff6637b7de771ca94bea85e376e7386b75bfe7a48c99bacd74bd",
+          "locations": [
+            "src/ai/managed-agents.test.ts"
+          ]
+        },
+        {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": "89bb52c9e74ac392f8aa960b4ce6424049d99142e39e2283028126b47ee66f02",
-          "after": "e6d1113e9207a5cf9c1ebd618a515b2705a2134890b6a66d9b218ec413755f11",
+          "after": "163a3520a65f4ba4efd1b0816d39176ea7d5d9d917013bc74b061f137572286c",
           "locations": [
             "src/ai/managed-agents.ts"
           ]
@@ -29333,7 +29341,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "bd9271b54ef14d732e325d6d48cc9a3549ba871efb11f9a60c99efb3d11f3f7a",
-          "after": "4fe5d6d54eb293972d172a90073ca24b9876f294d5c02795530540580b395d38",
+          "after": "716098281c0c37381337b6fd962fff90e2304c37126b37bd13419df7f8cd2d1c",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -29341,7 +29349,7 @@
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "a3269fb35fa451cc2c43a8f41dd8514745cdbe41245cb77420b6b4d6601ef82c",
-          "after": "76fbde135b3dd830073e384ac7bcef1e5cabd6ba101b8c95702ece5beb6c1ca3",
+          "after": "95b9524fd69cabfabac8af63e7b85f430ac7a95ae2515247dcbf6abe4b831cc0",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -29382,7 +29390,7 @@
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "88c0b4d3bb1a0c669acf52a3e29935b59d0550d21ab179a949fd4897e9fe9384",
-          "after": "d94b3c8e384dc1101aad8a77ad37e9c449c28e0479578fd786d6420bd48bb300",
+          "after": "f25f821d42f8fd561524588826f595aa5ca30b3551fe712b7d29a6fbdadc1ed5",
           "locations": [
             "src/ai/managed-agents.ts"
           ]
@@ -29390,7 +29398,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "74eea83a313862828917c2feaf6636f9bd72aaaf8750cdea7abe34de91e4ea4b",
-          "after": "0552f805c712873698cdcc0eb3e613dbf74a064685b60f9d2665c790983af9bd",
+          "after": "cd0fc087e85c45bdf2f9d89741e978afdfc3a5d13f612630d9c116fe07f2107e",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -29414,7 +29422,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "06b812b43f2b244165e7c997c1aa06d38a9ded05dd7bde2347a5a569c2b5d0f1",
-          "after": "9e50451512cab4923610615d00fbe78219213709c91096aca366b9a83c3ef414",
+          "after": "91828d923798ea3c14f295246dc23852fe971234039215d65d3e0aa0d020a9a9",
           "locations": [
             "src/business/workforce-store.ts"
           ]

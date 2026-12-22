@@ -1260,7 +1260,7 @@ export class WorkforceStore {
            where m.business_id=k.business_id and m.id=k.id and m.revision=k.revision)
        order by recorded_at desc,id limit 1000`, [businessId])).rows;
     let size = 0;
-    return rows.filter(row => (size += row.text.length) <= 200_000);
+    return rows.filter(row => (size += Buffer.byteLength(row.text)) <= 200_000);
   }
 
   async saveMeanings(businessId: string, entries: { id: string; revision: number; meaning: number[] }[], connection: WorkforceConnection) {
@@ -1376,7 +1376,7 @@ export class WorkforceStore {
         select subject,topic,bool_or(observed_day) as observed_day,bool_or(dated) as dated,max(relevance) as relevance,
           max(closeness) as closeness,bool_or(precise) as precise from matches group by subject,topic
         -- Full matches are complete. Subjects that only share some words are a short list to look through.
-        order by observed_day desc nulls last,dated desc,precise desc,relevance desc,closeness desc,subject,topic
+        order by observed_day desc nulls last,precise desc,dated desc,relevance desc,closeness desc,subject,topic
         limit ${meaning
           ? `case when $19::bigint is not null then greatest($19::bigint,
               (select count(distinct (subject,topic)) from candidates where precise or (related and observed_day))) end`
@@ -1388,7 +1388,7 @@ export class WorkforceStore {
       from active join relevant using(subject,topic)
       where ($14::uuid[] is null or id=any($14))
         and (not $15::boolean or evidence ?| array['daily','handoff','mail','report','review','choice','outcome','implementation','delivery','suggestion','projection'])
-      order by observed_day desc nulls last,dated desc,relevant.precise desc,relevance desc,closeness desc,retired,subject,topic,(author='owner') desc,id
+      order by observed_day desc nulls last,relevant.precise desc,dated desc,relevance desc,closeness desc,retired,subject,topic,(author='owner') desc,id
       limit $5::bigint offset $6::bigint`,
       [businessId, query.asOf ?? null, query.subject ?? null, terms ?? null,
         query.relatedTo || query.pageSize === undefined ? null : query.pageSize + 1, query.relatedTo ? 0 : query.offset ?? 0,

@@ -1973,6 +1973,17 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect((await lookup(3, "quibbled garbage"))[0]?.id).not.toBe(bins.id);
     expect(embedded).toEqual(["quibbled garbage", "vorpal bins. Blinds. Close the blinds at noon"]);
     expect((await call(3, "cafe_knowledge", { search: "quibbled garbage", asOf: new Date().toISOString() })).length).toBeGreaterThan(0);
+    // A day named in the search stays a filter, and entries only related to that day never displace a full match.
+    const priced = { ...observation, id: fixtureId(), subject: "zzz pricing", topic: "Pricing", lesson: "Frumple costs 4 since 2026-11-03", source: "Synthetic invoice" };
+    const sameDay = Array.from({ length: 9 }, (_, i) => ({ ...observation, id: fixtureId(), subject: "note " + i + ":2026-11-03", topic: "Day note " + i,
+      lesson: "Refuse note " + i, source: "Synthetic note" }));
+    for (const entry of [priced, ...sameDay]) await call(1, "remember_cafe_knowledge", entry);
+    sameThing = [/refuse|garbage|frumple costs$/i];
+    const thatDay = await lookup(3, "frumple costs 2026-11-03");
+    expect(thatDay[0]).toMatchObject({ id: priced.id });
+    expect(thatDay[0]).not.toHaveProperty("match");
+    expect(thatDay).toHaveLength(8);
+    expect(thatDay.slice(1).every((k: { id: string; match?: string }) => k.match && sameDay.some(entry => entry.id === k.id))).toBe(true);
     // The stored meanings obey the same café boundary as the entries, and the app can only add to them.
     await store.withConnection(async c => {
       expect((await c.query("select count(*)::int n from aicafe_workforce.cafe_knowledge_meaning")).rows).toEqual([{ n: 0 }]);

@@ -478,9 +478,12 @@ export class ManagedAgents {
   }
 
   /** OpenAI's image API (Agents have no hosted image tool). References are photos or a prior image to build on. */
-  /** One vector per text, in order. A search waits for this, so it is given up quickly. */
+  /** One vector per text, in order. A search waits for this, so it is given up quickly. The model refuses a whole
+   * request when one text is over 8,192 tokens. No token is shorter than a byte, so a long text is cut by bytes. */
   async meanings(texts: string[]) {
-    const result = await this.client.embeddings.create({ model: meaningModel, input: texts }, { timeout: 10_000, maxRetries: 1 });
+    const input = texts.map(text => Buffer.byteLength(text) <= 8000 ? text
+      : Buffer.from(text).subarray(0, 8000).toString().replace(/\uFFFD+$/, ""));
+    const result = await this.client.embeddings.create({ model: meaningModel, input }, { timeout: 10_000, maxRetries: 1 });
     return result.data.sort((a, b) => a.index - b.index).map(item => item.embedding);
   }
 
