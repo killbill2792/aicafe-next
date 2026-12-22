@@ -1377,8 +1377,13 @@ export class Workforce {
             const fenced = moved.metadata?.[handoverPause] === session.id;
             if (moved.target.type !== "existing_session" || moved.target.session_id !== successor.id || moved.status !== "paused" ||
                 !(fenced || (failed && moved.type === "periodic" && moved.metadata?.aicafe_failed_target === session.id))) continue;
-            // A one-time routine whose time passed during the fence has nothing left to deliver.
-            if (moved.type === "once" && !(moved.run_at * 1000 > Date.now())) continue;
+            // A one-time routine that came due while fenced was never delivered (the fence paused it first). OpenAI resumes
+            // a one-time routine without a pending invocation only with a future time, and accepts a new time only while
+            // no invocation exists, so its delivery evidence decides: none means it runs now on the successor.
+            if (fenced && moved.type === "once" && !(moved.run_at * 1000 > Date.now()) && !await this.agents.latestRoutineDelivery(moved.id)) {
+              const due = await this.agents.editRoutine(moved.id, { run_at: Math.ceil(Date.now() / 1000) + 60 });
+              if (due.id !== moved.id || due.type !== "once" || !(due.run_at * 1000 > Date.now())) throw conflict();
+            }
             const binding = await this.confirmedSessionMcpScope({ ...checked, work_session_id: successor.id }, successor, connection);
             if (!binding) throw conflict();
             const resumed = await this.agents.resumeRoutine(moved.id, binding);

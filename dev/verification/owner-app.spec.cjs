@@ -1549,6 +1549,11 @@ test("the café computer is one Computer panel: live screen with Take control, c
   }
   await pane.getByRole("button",{name:"Take control",exact:true}).click();
   await expect(pane.getByText(/You're in control/)).toBeVisible();
+  // Private control survives a look at another tab: the screen stays mounted and keeps checking in.
+  await pane.getByRole("tab",{name:"Terminal"}).click();
+  await pane.getByRole("tab",{name:"Screen"}).click();
+  await expect(pane.getByText(/You're in control/)).toBeVisible();
+  expect(actions.filter(type=>type==="take")).toHaveLength(1);
   // Turning off shows its progress at once (PR 163, F3).
   await pane.getByRole("button",{name:"Turn off computer"}).click();
   await expect(pane.getByRole("button",{name:"Turning off…"})).toBeVisible();

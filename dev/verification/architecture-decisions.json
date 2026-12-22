@@ -26582,6 +26582,14 @@
         {
           "path": "src/presentation/live-browser.test.ts",
           "observation": "Take control pressed on a request waits while the café computer starts and is sent once it runs (take) or is off with a page to reopen (reopen); it is marked handled only when an action is sent (Codex P2 on 5ebc8a7)."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "A one-time routine that came due while the handover fence paused it, with no invocation, is moved and given a new near time so it runs on the successor (OpenAI resumes a one-time routine without a pending invocation only with a future run_at); the fixture refuses such a resume otherwise (Codex P2 on 825e20b)."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "The owner keeps private control after switching to the Terminal tab and back; the screen stays mounted with its check-ins and Take control is sent once (Codex P2 on 825e20b)."
         }
       ],
       "changes": [
@@ -26687,7 +26695,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "291e50a26c6dd66d156e63b2f5ef78549612d559f9233c8a549003358bd4c228",
-          "after": "52cc9e0d1e3b16f1835d62af155b95d6deda8d6dd7e6cd0e16a1c648c5d412b5",
+          "after": "ce73c6da70d4edf516f20e02604900fc3ddbe52e882d036500b30dd9b6ee0a6c",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ],
@@ -26822,7 +26830,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "e39070625a2aba82dcd92b627a8710b2832920ef75881e100df854f3fcc7bba4",
-          "after": "b01dae68175988ec040bc0be0d17bdeb0b5920b5c7feb5df1f46f3574b9e24b8",
+          "after": "0d7844582b73e4e5bcdf3719d5e9a687341d2f9300436a462676439254ef20da",
           "locations": [
             "src/application/workforce.ts"
           ],
@@ -26840,7 +26848,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "fb710e92f9a8db184f753e3e5f9b6a8ac3f631e0b90d412df4ad0e72d09f055d",
-          "after": "22723e0d85e01716bd2fb48cb51cb45b867db55343840b2462b1ae4239b5d89f",
+          "after": "f7ccd5400193d76c39bc42be125037d2e7f0b29e3e9872cc546f55f1ad08e688",
           "locations": [
             "src/business/business-records.test.ts"
           ],
@@ -26903,7 +26911,7 @@
         {
           "id": "artifact:src/presentation/computer-panel.tsx",
           "before": null,
-          "after": "e2ffb4351153fe3e587db0624fa73dc6f87958e4dff4c8f04f7bdb1631b6cebc",
+          "after": "a2cfe79c02602855aceb6f234dd5ac871e44f2df035ee605985a940d8b98ca8a",
           "locations": [
             "src/presentation/computer-panel.tsx"
           ],
@@ -26912,7 +26920,7 @@
         {
           "id": "artifact:src/presentation/design/system.css",
           "before": "ab36e42d82ba76e60ef28556207db6efc006b3057d09930baaaa4c973bbd78fd",
-          "after": "664a71cdd58fb0f99340869c863c4844694f8a44b4d8872b4471a109d22c9281",
+          "after": "cf9c8e024d4c617f458a4940a428142c6a9a5e459415e6d4b19095fd6c89c0b5",
           "locations": [
             "src/presentation/design/system.css"
           ],
@@ -27407,7 +27415,7 @@
         {
           "id": "unclassified-artifact:src/presentation/design/system.css",
           "before": "4861f593efc213b09da37f493b27a73a6a728f866eabdce08432c7e0269ab32e",
-          "after": "4af6121880fe00ac1d8288754bf56d106ef81cdd5a1669bab7a2ae65f7e8e9ca",
+          "after": "bd19a8e376819de08aea663b4eda07c4f911ecbd41cc05771a667ddf6e18806d",
           "locations": [
             "src/presentation/design/system.css"
           ],

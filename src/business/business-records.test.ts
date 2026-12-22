@@ -385,7 +385,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     let routineReadProbe: (() => Promise<void>) | undefined;
     let routineStatus = "active", routineDeleted = false, standingCreated = 0;
     const finishedRuns = new Set<string>(), deliveredTo = new Map<string, string>(), inputs = new Map<string, unknown>();
-    const standing = new Map<string, { id: string; status: string; target: { type: string; session_id: string; instructions: string }; metadata: Record<string,string>; type: string; expression: string; timezone: string; name: string }>();
+    const standing = new Map<string, { id: string; status: string; target: { type: string; session_id: string; instructions: string }; metadata: Record<string,string>; type: string; expression: string; timezone: string; name: string; run_at?: number }>();
     const noteReads: string[] = [];
     const privateNotes = new Map<string, { id: string; path: string; content: string; revision: number; updated_at: number }>();
     let noteReadProbe: (() => Promise<void>) | undefined;
@@ -451,7 +451,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         }
         const turnsMatch = /^\/v1\/agents\/sessions\/([^/]+)\/turns$/.exec(path);
         if (method === "GET" && turnsMatch) return Response.json({ data: finishedRuns.has(turnsMatch[1]) ? [{ id: "turn-" + turnsMatch[1], status: "completed" }] : [], has_more: false });
-        const invocationsMatch = /^\/v1\/agents\/automations\/(standing-(?:\d+|followup))\/invocations$/.exec(path);
+        const invocationsMatch = /^\/v1\/agents\/automations\/(standing-(?:\d+|followup|due))\/invocations$/.exec(path);
         if (method === "GET" && invocationsMatch) return Response.json({ data: deliveredTo.has(invocationsMatch[1]) ? [{ id: "delivery-" + invocationsMatch[1],
           automation_id: invocationsMatch[1], status: "completed", created_at: 1796518800, scheduled_at: 1796518800, session_id: deliveredTo.get(invocationsMatch[1]), source: { type: "automation" } }] : [], has_more: false });
         const routine = () => ({
@@ -475,10 +475,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           standing.set(auto.id, auto);
           return Response.json(auto);
         }
-        const standingMatch = /^\/v1\/agents\/automations\/(standing-(?:\d+|leftover|followup))(?:\/(pause|resume))?$/.exec(path);
+        const standingMatch = /^\/v1\/agents\/automations\/(standing-(?:\d+|leftover|followup|due))(?:\/(pause|resume))?$/.exec(path);
         if (standingMatch) {
           const auto = standing.get(standingMatch[1]);
           if (!auto) return Response.json({error:{message:"not found"}},{status:404});
+          // As OpenAI does: a one-time routine without a pending invocation resumes only with a future time.
+          if (standingMatch[2] === "resume" && auto.type === "once" && !((auto.run_at ?? 0) * 1000 > Date.now()) && !deliveredTo.has(auto.id))
+            return Response.json({error:{message:"One-time automations without a pending invocation require a future run_at",type:"invalid_request_error"}},{status:400});
           if (method === "POST" && standingMatch[2]) auto.status = standingMatch[2] === "pause" ? "paused" : "active";
           if (standingMatch[2] === "resume" && loseResume) {
             loseResume = false;
@@ -817,6 +820,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // A one-time follow-up that already ran stays with the finished run.
     standing.set("standing-followup", { id: "standing-followup", name: "One-time follow-up", status: "completed", type: "once", expression: "2026-12-12T16:00:00Z", timezone: "UTC",
       target: { type: "existing_session", session_id: run, instructions: "Recheck" }, metadata: {} });
+    // A one-time follow-up that is due but was never delivered: the handover fence pauses it, and it runs on the successor.
+    standing.set("standing-due", { id: "standing-due", name: "Due follow-up", status: "active", type: "once", expression: "", timezone: "UTC", run_at: Math.floor(Date.now() / 1000) - 30,
+      target: { type: "existing_session", session_id: run, instructions: "Check the delivery" }, metadata: {} });
     const runRoutines = [...standing.values()].filter(auto => auto.target.session_id === run && auto.status !== "completed");
     await expect(workforce.renewStandingWork(run)).resolves.toBe(true);
     expect(sessions).toHaveLength(beforeDelegationTransition + 1); // nothing has run yet
@@ -837,6 +843,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(inputs.get(fresh.id)).toMatch(/^This session takes over your standing work/);
     expect([...standing.values()].filter(auto => auto.target.session_id === fresh.id).map(auto => auto.id).sort())
       .toEqual(runRoutines.map(auto => auto.id).sort());
+    // The due one-time follow-up was never delivered, so it runs shortly on the successor instead of disappearing.
+    expect(standing.get("standing-due")).toMatchObject({ status: "active", target: { session_id: fresh.id } });
+    expect((standing.get("standing-due")?.run_at ?? 0) * 1000).toBeGreaterThan(Date.now());
     // The routines fenced on the predecessor during the handover run again on the successor, as they were.
     expect(new Map([...standing.values()].filter(auto => auto.target.session_id === fresh.id).map(auto => [auto.id, auto.status])))
       .toEqual(statusBefore);

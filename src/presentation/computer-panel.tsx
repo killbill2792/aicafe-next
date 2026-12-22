@@ -68,7 +68,8 @@ export function ComputerWorkspace({ managed, employee, take }: { managed?: Manag
         <Tabs.Trigger value="terminal"><Terminal size={16} /> Terminal</Tabs.Trigger>
         <Tabs.Trigger value="files"><FolderOpen size={16} /> Files</Tabs.Trigger>
       </Tabs.List>
-      <Tabs.Content value="screen" className="computer-tab-content">
+      {/* The screen holds the owner's private control and its check-ins, so it stays mounted while another tab shows. */}
+      <Tabs.Content value="screen" className="computer-tab-content" forceMount>
         {paused ? <p role="status">Computer access paused.</p>
           : <BrowserControl key={callId ?? "computer"} managed={managed} employee={employee.name} callId={callId} reason={handoff?.message}
               restart={typeof args?.url === "string" ? args.url : undefined} take={take} />}
