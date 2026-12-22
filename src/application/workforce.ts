@@ -14,7 +14,7 @@ import { emailApprovalId, emailFunctions, emailRequestToolName, parseEmailReques
 import { parseRoutineAction, parseRoutineRequest, routineApprovalId, routineFunctions, routineRequestToolName, routineToolName } from "./routines";
 import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
 import { ManagedAgents, RetiredSessionError, type AgentInput, type AgentSession, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
-import { evidenceNeighbors, knowledgeReferences, Membership, WorkforceStore, widenable, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery, type KnowledgeEvidence, type CafeKnowledgeInput, type KnowledgeVersion, type GrantedEmployee } from "../business/workforce-store";
+import { evidenceNeighbors, knowledgeReferences, Membership, WorkforceStore, searchTopic, widenable, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery, type KnowledgeEvidence, type CafeKnowledgeInput, type KnowledgeVersion, type GrantedEmployee } from "../business/workforce-store";
 import { connectLiveToast, localClock, sourceBusinessDay, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools, type Contribution } from "../integration/business-mcp";
 import { desktopAvailable, desktopError, desktopHandoffTool, ownerDesktopAction, vercelDesktop, type DesktopTools, type WorkspaceFile } from "../integration/vercel-desktop";
 import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleTools, googleSessionTool, canSendEmail, inspectGoogleEmail, reconcileGoogleEmail, sendGoogleEmail, revokeGoogleGrant, GoogleSendFailure, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
@@ -654,6 +654,24 @@ export class Workforce {
         if (receipt?.native_id && error instanceof OpenAI.NotFoundError) continue;
         throw error;
       }
+    }
+  }
+
+  /** What a search means, so saved knowledge is found whatever words were used. Entries saved since the last search
+   * get their meaning in the same request, so there is nothing to schedule or fill in for a new café. `run` authorizes
+   * each short transaction; the provider is never called inside one. If it fails, the search still matches words. */
+  async searchMeaning(businessId: string, query: CafeKnowledgeQuery, run: <T>(read: (connection: WorkforceConnection) => Promise<T>) => Promise<T>) {
+    const topic = searchTopic(query);
+    if (!topic) return undefined;
+    try {
+      const entries = await run(connection => this.store.entriesWithoutMeaning(businessId, connection));
+      const [meaning, ...saved] = await this.agents.meanings([topic, ...entries.map(entry => entry.text)]);
+      if (entries.length) await run(connection => this.store.saveMeanings(businessId,
+        entries.map((entry, i) => ({ id: entry.id, revision: entry.revision, meaning: saved[i] })), connection));
+      return meaning;
+    } catch (error) {
+      console.error("Search by meaning unavailable", { business: businessId, error: error instanceof Error ? error.message.slice(0, 200) : "unknown" });
+      return undefined;
     }
   }
 
@@ -4888,8 +4906,11 @@ export class Workforce {
       },
       knowledge: {
         discover: async query => {
-          if (!query.version) return withCurrent((employee,connection) =>
-            this.store.cafeKnowledge(employee.business_id, query, connection, employee, false, referenceLabels(query.search)));
+          if (!query.version) {
+            const meaning = await this.searchMeaning(admitted.business_id, query, read => withCurrent((_, connection) => read(connection)));
+            return withCurrent((employee,connection) =>
+              this.store.cafeKnowledge(employee.business_id, query, connection, employee, false, referenceLabels(query.search), meaning));
+          }
           const row = await withCurrent((employee,c) => this.store.knowledgeVersion(employee.business_id,query.version!,c,employee));
           return row ? [row] : [];
         },

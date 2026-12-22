@@ -239,6 +239,12 @@ export function widenable(search: string) {
   return exact ? undefined : search.trim() || undefined;
 }
 
+/** What a search is about once a date it names is set aside as a filter. Undefined when the search states something exactly. */
+export function searchTopic(query: Pick<CafeKnowledgeQuery, "search" | "otherNames" | "subject">) {
+  const words = query.subject ? undefined : knowledgeSearch(query.search, false).words;
+  return words && [words, ...query.otherNames ?? []].join(" ");
+}
+
 function knowledgeSearch(search: string | undefined, opening: boolean) {
   if (!search) return {};
   // A UUID can start with eight decimal digits that resemble YYYYMMDD.
@@ -264,8 +270,8 @@ function knowledgeSearch(search: string | undefined, opening: boolean) {
   };
 }
 
-/** How many related subjects a search shows first when no entry matches every word; an explicit page size continues
- * through all of them. Entries sharing any one common word can be
+/** How many subjects a search shows first when fewer than that match every word; an explicit page size continues
+ * through the rest. Entries sharing any one common word can be
  * most of the café's knowledge, which every employee turn would then carry; measured on 240 questions, the right fact
  * was within the first eight for all but eight when other names were given (docs/cognitive-learning/cafe-knowledge-design.md). */
 const relatedLimit = 8;
@@ -1243,8 +1249,33 @@ export class WorkforceStore {
       [texts, search, otherNames?.join(" ") ?? null, pageSize, offset])).rows.map(row => row.position);
   }
 
+  /** Saved entries whose meaning is not stored yet, newest first and no more than one request to the provider can hold.
+   * Entries kept between the app and one owner are left out: a search by meaning never ranks them. */
+  async entriesWithoutMeaning(businessId: string, connection: WorkforceConnection) {
+    await this.knowledgeScope(businessId, connection);
+    const rows = (await connection.query<{ id: string; revision: number; text: string }>(
+      `select id,revision,left(subject || '. ' || topic || '. ' || lesson,8000) as text from aicafe_workforce.cafe_knowledge k
+       where business_id=$1 and not coalesce(evidence ?| array['suggestion','handoff','daily'],false)
+         and not exists (select from aicafe_workforce.cafe_knowledge_meaning m
+           where m.business_id=k.business_id and m.id=k.id and m.revision=k.revision)
+       order by recorded_at desc,id limit 1000`, [businessId])).rows;
+    let size = 0;
+    return rows.filter(row => (size += row.text.length) <= 200_000);
+  }
+
+  async saveMeanings(businessId: string, entries: { id: string; revision: number; meaning: number[] }[], connection: WorkforceConnection) {
+    await this.knowledgeScope(businessId, connection);
+    await connection.query(
+      `insert into aicafe_workforce.cafe_knowledge_meaning (business_id,id,revision,embedding)
+       select $1,id,revision,embedding::extensions.vector from unnest($2::uuid[],$3::integer[],$4::text[]) as t(id,revision,embedding)
+       on conflict do nothing`,
+      [businessId, entries.map(e => e.id), entries.map(e => e.revision), entries.map(e => JSON.stringify(e.meaning))]);
+  }
+
+  /** With `meaning` (see WorkforceService.searchMeaning) entries matching every word come first, then the closest in
+   * meaning. Without it, entries sharing some words are used when none matches every word. */
   async cafeKnowledge(businessId: string, query: CafeKnowledgeQuery, connection: WorkforceConnection,
-    reader?: Pick<Employee, "role">, opening = false, labels?: Readonly<Record<string, string>>) {
+    reader?: Pick<Employee, "role">, opening = false, labels?: Readonly<Record<string, string>>, meaning?: number[]) {
     const { terms, period, words } = knowledgeSearch(query.search, opening);
     await this.knowledgeScope(businessId, connection);
     const snapshot = (await connection.query<CafeKnowledge & { competing_evidence: boolean; owner_evidence: boolean }>(
@@ -1306,7 +1337,7 @@ export class WorkforceStore {
           and a.status <> 'contradicted' and a.effective_from <= coalesce($2::timestamptz,transaction_timestamp()))
         union
         select d.id from dependencies d join changed c on c.id=d.input where not d.reviewed_change
-      ), ${sharedWords("active", 9, 18)}, candidates as (
+      ), ${meaning ? "" : sharedWords("active", 9, 18) + ","} candidates as (
         select subject,topic,
           -- A reporting day named in prose cannot outweigh a verified
           -- calculation which actually covers that day at this location.
@@ -1318,15 +1349,16 @@ export class WorkforceStore {
           ($4::text is null or id::text=lower($12) or to_tsvector('simple',document) @@ websearch_to_tsquery('simple',$4)
                             or to_tsvector('english',document) @@ websearch_to_tsquery('english',$4)) as precise,
           case when id::text=lower($12) then 'infinity'::real when $4::text is null then 0::real
-            when $9::text is not null then ${sharedScore} else 0::real end as relevance,
+            when $9::text is not null then ${meaning ? "coalesce(1-(embedding operator(extensions.<=>) $18::extensions.vector),-1)::real" : sharedScore} else 0::real end as relevance,
           -- Full matches share every word, so their shared score ties; how well the text matches orders them.
-          -- An opening is a whole message, ranked by the shared score alone.
-          ${opening ? "0::real" : `case when $4::text is null then 0::real else
+          -- An opening is a whole message, ranked by the shared score alone; a search by meaning needs no tie-breaker.
+          ${opening || meaning ? "0::real" : `case when $4::text is null then 0::real else
             greatest(ts_rank(to_tsvector('simple',document),websearch_to_tsquery('simple',$4)),
                      ts_rank(to_tsvector('english',document),websearch_to_tsquery('english',$4))) end`} as closeness,
-          ($4::text is not null and cardinality(shared_words)>0) as related,
+          ($4::text is not null${meaning ? "" : " and cardinality(shared_words)>0"}) as related,
           ($8::text is not null and to_tsvector('simple',subject) @@ websearch_to_tsquery('simple',$8)) as dated
-        from worded where ($3::text is null or subject=$3) and
+        from ${meaning ? "active left join aicafe_workforce.cafe_knowledge_meaning using (business_id,id,revision)" : "worded"}
+        where ($3::text is null or subject=$3) and
           ($7::jsonb is null or links @> jsonb_build_array(jsonb_build_object('from',$7::jsonb))
                             or links @> jsonb_build_array(jsonb_build_object('to',$7::jsonb))) and
           -- Prefer the reporting label to incidental dates in a comparison.
@@ -1339,13 +1371,16 @@ export class WorkforceStore {
         -- A comparison in the body cannot displace the day's own subject.
         -- A partial match is discovery only, never a verified observation.
         select * from candidates where precise or (related and $3 is null
-          and (observed_day or not exists (select from candidates where precise)))
+          ${meaning ? "" : "and (observed_day or not exists (select from candidates where precise))"})
       ), relevant as (
         select subject,topic,bool_or(observed_day) as observed_day,bool_or(dated) as dated,max(relevance) as relevance,
           max(closeness) as closeness,bool_or(precise) as precise from matches group by subject,topic
         -- Full matches are complete. Subjects that only share some words are a short list to look through.
-        order by observed_day desc nulls last,dated desc,relevance desc,closeness desc,subject,topic
-        limit case when exists(select from candidates where precise) then null else $19::bigint end
+        order by observed_day desc nulls last,dated desc,precise desc,relevance desc,closeness desc,subject,topic
+        limit ${meaning
+          ? `case when $19::bigint is not null then greatest($19::bigint,
+              (select count(distinct (subject,topic)) from candidates where precise or (related and observed_day))) end`
+          : "case when exists(select from candidates where precise) then null else $19::bigint end"}
       )
       select ${knowledgeFields}, case when not relevant.precise then 'related' end as match, id in (select id from changed) as basis_changed,
         count(*) filter (where not retired) over (partition by subject,topic) > 1 as competing_evidence,
@@ -1353,11 +1388,11 @@ export class WorkforceStore {
       from active join relevant using(subject,topic)
       where ($14::uuid[] is null or id=any($14))
         and (not $15::boolean or evidence ?| array['daily','handoff','mail','report','review','choice','outcome','implementation','delivery','suggestion','projection'])
-      order by observed_day desc nulls last,dated desc,relevance desc,closeness desc,retired,subject,topic,(author='owner') desc,id
+      order by observed_day desc nulls last,dated desc,relevant.precise desc,relevance desc,closeness desc,retired,subject,topic,(author='owner') desc,id
       limit $5::bigint offset $6::bigint`,
       [businessId, query.asOf ?? null, query.subject ?? null, terms ?? null,
         query.relatedTo || query.pageSize === undefined ? null : query.pageSize + 1, query.relatedTo ? 0 : query.offset ?? 0,
-        query.reference === undefined ? null : JSON.stringify(query.reference), period ?? null, words ?? null, reader?.role ?? null, subjectDate, query.search?.trim() ?? null, labels ? JSON.stringify(labels) : null, query.ids ?? null,query.brief ?? false,query.suggestionOwner ?? null,query.reviewHistory ?? false,query.otherNames?.join(" ") ?? null,
+        query.reference === undefined ? null : JSON.stringify(query.reference), period ?? null, words ?? null, reader?.role ?? null, subjectDate, query.search?.trim() ?? null, labels ? JSON.stringify(labels) : null, query.ids ?? null,query.brief ?? false,query.suggestionOwner ?? null,query.reviewHistory ?? false,meaning ? JSON.stringify(meaning) : query.otherNames?.join(" ") ?? null,
         query.pageSize === undefined ? relatedLimit : null],
     )).rows;
     for (const row of snapshot) {

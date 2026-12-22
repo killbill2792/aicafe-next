@@ -3,15 +3,15 @@
  "base": "10e5d7fbac79eedbb93a0ed668eb0d8736bb8f53",
  "prior": "f9b99c432849a965871729699a09e869306ffbc1",
  "reason": "The broad search ranks by how many of the words an entry shares, weighted by how rare they are, so a partial match is useful.",
- "failure": "Entries that match every word all share the same words, so they tie and come out alphabetically. In production data the best entry for \"oat milk\" is 12th of 27 instead of first. Nothing is missing, but employees read the wrong entries first.",
- "preserve": "Which entries a search returns, the related ranking, what an opening loads, and every café, role, time and retirement rule stay the same.",
- "retirement": "No path is added: the previous text ranking returns as the tie-breaker inside the one ranking.",
- "measure": "After merge, the read-only production check for \"oat milk\", \"milk delivery\", \"staff\" and \"waste\" returns the best text match first.",
+ "failure": "It still depends on the words. On the café's real entries, ten searches worded differently found the right one 3 times unless other names were given; on 60 made-up questions using entirely different words, 30 times. Entries matching every word also tied and came out alphabetically, so the best entry for \"oat milk\" was 12th of 27.",
+ "preserve": "Exact searches (quote, negation, ID, date, subject), every café, role, time and retirement rule, what a new chat opens with, universal reference, tool inputs and employee instructions stay the same.",
+ "retirement": "Shared words no longer rank employee and owner searches; that ranking remains for session openings, universal reference and any search made while the meaning model is unavailable.",
+ "measure": "After merge, repeat the read-only check on the café's real entries: the ten differently worded searches, and \"oat milk\", \"milk delivery\", \"staff\" and \"waste\". Compare the share of searches that find nothing with 505 of 1,002.",
  "acceptance": "production",
  "journeys": {
   "primary": {
-   "expected": "When several entries match every word, the one whose text matches best comes first.",
-   "negative": "src/business/business-records.test.ts::orders entries that match every word by how well their text matches, before the alphabet",
+   "expected": "A search finds the entry that means the same thing, whatever words it was saved with.",
+   "negative": "src/business/business-records.test.ts::ranks a search by meaning, asks for that meaning outside every transaction, and still matches words without it",
    "positive": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
    "postgres": [
     "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
@@ -26,7 +26,7 @@
    ]
   },
   "existing-records": {
-   "expected": "Entries saved before this change are found the same way; nothing is migrated or rewritten.",
+   "expected": "Entries saved before this change are found the same way: the first search gives each its meaning. Nothing already saved is rewritten.",
    "negative": "src/integration/business-mcp.test.ts::passes an employee's other names for a thing into café and universal search, and returns related matches marked as such",
    "positive": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
    "postgres": [

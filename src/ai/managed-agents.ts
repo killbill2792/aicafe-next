@@ -62,6 +62,10 @@ const message = (input: AgentInput): AgentSessionInputMessageParam => ({
   content: input,
 });
 
+/** Turns a text into numbers that are close together when two texts mean the same thing. Saved vectors are only
+ * comparable within one model: changing it means clearing aicafe_workforce.cafe_knowledge_meaning. */
+const meaningModel = "text-embedding-3-small";
+
 /** The image model enabled on the café's OpenAI project. */
 const imageModel = "gpt-image-2.6-flare";
 
@@ -474,6 +478,12 @@ export class ManagedAgents {
   }
 
   /** OpenAI's image API (Agents have no hosted image tool). References are photos or a prior image to build on. */
+  /** One vector per text, in order. A search waits for this, so it is given up quickly. */
+  async meanings(texts: string[]) {
+    const result = await this.client.embeddings.create({ model: meaningModel, input: texts }, { timeout: 10_000, maxRetries: 1 });
+    return result.data.sort((a, b) => a.index - b.index).map(item => item.embedding);
+  }
+
   async createImage(prompt: string, size: "1024x1024" | "1024x1536" | "1536x1024", references: { data: Buffer; type: string }[]) {
     const common = { model: imageModel, prompt, size, output_format: "jpeg" as const, output_compression: 85, n: 1 };
     const result = references.length

@@ -133,7 +133,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: ${{ needs.scope.outputs.app_changes == 'true' && 'postgres:17' || '' }}
+        image: ${{ needs.scope.outputs.app_changes == 'true' && 'pgvector/pgvector:0.8.2-pg17' || '' }}
         env:
           POSTGRES_DB: aicafe_workforce_test
           # The fixture creates independent login roles in this disposable runner.
@@ -260,6 +260,10 @@ jobs:
             https://raw.githubusercontent.com/pgmq/pgmq/7fd411d8ffd53b5313039f59167124c861d46430/pgmq-extension/sql/pgmq.sql \
             --output "$RUNNER_TEMP/aicafe-pgmq.sql"
           printf '65b9302faa660539584769a572b57f2df76ccf1b3a2153c37cefc57b8db633e9  %s\n' "$RUNNER_TEMP/aicafe-pgmq.sql" | sha256sum --check
+      - name: pgvector for the runner's PostgreSQL (café knowledge search)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq "postgresql-$(ls /usr/lib/postgresql | sort -V | tail -1)-pgvector"
       - name: Owner journeys (desktop and mobile)
         env:
           AICAFE_TEST_PGMQ_SQL: ${{ runner.temp }}/aicafe-pgmq.sql
