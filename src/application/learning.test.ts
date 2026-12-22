@@ -80,6 +80,9 @@ describe("the form about it", () => {
     expect(learnedNotes(answer({ notebook: [note({ from: ["read-1"] })] }), record, "form-1")).toEqual(kept);
     expect(learnedNotes(answer({ notebook: [note({ from: ["read-1"] })] }), record, "form-2")[0].path).not.toBe(kept[0].path);
     expect(learnedNotes(answer({ notebook: [note({ replaces: "note-1" })] }), record, "form-1")).toMatchObject([{ replaces: 0 }]);
+    // The note it would replace was forgotten meanwhile: that note stays gone, and the owner's correction is still kept.
+    expect(learnedNotes(answer({ notebook: [note({ replaces: "note-1" })] }), record, "form-1", [0]).map(entry => entry.content))
+      .toEqual(["The owner's own words\nFor: Every supply order\nRound up to full cases."]);
     expect(learnedNotes(answer({ status: "nothing_new", owner_messages: { "owner-1": { kind: "request", applies_to: "" } } }), record, "form-1")).toEqual([]);
   });
 

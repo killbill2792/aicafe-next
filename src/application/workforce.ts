@@ -2760,7 +2760,9 @@ export class Workforce {
       await this.dispatchEmployee(connection, owner, employee.id);
       await run();
     });
-    for (const note of learnedNotes(answer, record, form.id)) {
+    const present = form.notes.length ? new Set((await this.agents.nativeNotes(memory)).map(note => note.id)) : new Set<string>();
+    const gone = form.notes.flatMap((note, i) => present.has(note.id) ? [] : [i]);
+    for (const note of learnedNotes(answer, record, form.id, gone)) {
       const old = note.replaces === undefined ? undefined : form.notes[note.replaces];
       if (old) {
         try { await write(() => this.agents.reviseNativeNote(memory, old.id, old.revision, note.content)); continue; } catch (error) {
@@ -2779,22 +2781,25 @@ export class Workforce {
       await this.dispatchEmployee(connection, owner, employee.id);
       if (!await this.store.saveLearningState(owner, employee.id, sourceId, state, { learned: form.to, form: null }, connection)) throw conflict();
       const actor = { kind: "employee" as const, id: employee.id };
-      const entry = async (i: number) => ({ ...form.shared[i], current: await this.store.knowledgeVersion(owner.businessId, form.shared[i], connection, employee) });
-      const replaced = new Set<number>();
+      // The entries as they are now, under today's access rules: only one still as it was shown can be replaced or retired.
+      const found = form.shared.length ? await this.store.cafeKnowledge(owner.businessId, { ids: form.shared.map(entry => entry.id) }, connection, employee) : [];
+      const rows = Array.isArray(found) ? found : found.knowledge;
+      const now = form.shared.map(entry => rows.find(row => row.id === entry.id));
+      const unchanged = now.map((row, i) => row?.revision === form.shared[i].revision ? row : undefined);
       for (const [i, lesson] of answer.team.entries()) {
         if (!lesson.lesson.trim() || !lesson.title.trim()) continue;
         const at = lesson.replaces ? Number(lesson.replaces.slice("shared-".length)) - 1 : -1;
-        const old = at >= 0 && !replaced.has(at) ? await entry(at) : undefined;
-        const value = { subject: lesson.title.trim(), topic: old?.current?.topic ?? (lesson.kind === "playbook" ? "How we work" : "What we know"), lesson: lesson.lesson.trim(),
-          source: employee.role + "'s work", effectiveFrom: new Date(form.at).toISOString(), kind: lesson.kind, status: "proposed" as const, ...(old?.current?.role ? { role: old.current.role } : {}) };
-        if (old?.current && await this.store.reviseCafeKnowledge(owner.businessId, actor, old.id, old.revision, value, connection)) { replaced.add(at); continue; }
+        const old = at >= 0 ? now[at] : undefined;
+        // It was withdrawn or limited to another role meanwhile, so nothing written from it is shared either.
+        if (at >= 0 && !old) continue;
+        const value = { subject: lesson.title.trim(), topic: old?.topic ?? (lesson.kind === "playbook" ? "How we work" : "What we know"), lesson: lesson.lesson.trim(),
+          source: employee.role + "'s work", effectiveFrom: new Date(form.at).toISOString(), kind: lesson.kind, status: "proposed" as const, ...(old?.role ? { role: old.role } : {}) };
+        const same = unchanged[at];
+        if (same && await this.store.reviseCafeKnowledge(owner.businessId, actor, same.id, same.revision, value, connection)) { unchanged[at] = undefined; continue; }
         await this.store.rememberCafeKnowledge(owner.businessId, actor, uuidv5("team-" + i, form.id), value, connection);
       }
-      const shared = [];
-      for (const i of form.shared.keys()) shared.push(await entry(i));
-      for (const { gone, kept } of repeatedEntries(answer, shared.map(row => row.current?.status))) {
-        if (!replaced.has(gone) && !replaced.has(kept)) await this.store.reviseCafeKnowledge(owner.businessId, actor, shared[gone].id, shared[gone].revision, undefined, connection);
-      }
+      for (const { gone } of repeatedEntries(answer, unchanged.map(row => row?.status)))
+        await this.store.reviseCafeKnowledge(owner.businessId, actor, unchanged[gone]!.id, unchanged[gone]!.revision, undefined, connection);
     });
   }
 

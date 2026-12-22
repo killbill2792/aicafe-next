@@ -4717,6 +4717,47 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await expect(workforce.learn(fourth.id)).resolves.toBe(true);
     expect((await current()).filter(row => !row.retired).map(row => row.lesson)).toEqual(["The walk-in seal is checked and photographed at close."]);
 
+    // An entry that changed while the form was filled in stands: nothing is retired for it, and nothing written from it
+    // reaches anyone who may no longer read it.
+    const input = (subject: string, text: string, role?: string) => ({ subject, topic: "What we know", lesson: text, source: "Rowan",
+      effectiveFrom: new Date(Date.now() - 1_000).toISOString(), kind: "fact" as const, status: "proposed" as const, ...(role ? { role } : {}) });
+    const change = (run: (connection: Parameters<Parameters<typeof store.withConnection>[0]>[0]) => Promise<unknown>) =>
+      store.withConnection(connection => store.transaction(connection, () => run(connection)));
+    const latest = async () => (await admin.query(`select distinct on (id) id,revision,lesson,role,retired from aicafe_workforce.cafe_knowledge
+      where business_id=$1 and contributor_id=$2 order by id,revision desc`, [businessId, id])).rows as { id: string; revision: number; lesson: string; role: string | null; retired: boolean }[];
+    const lately = async (turn: string) => {
+      await work("talk", "conversation", says(turn, "user", "Is the walk-in seal checked at close?"), says(turn, "assistant", "Yes."));
+      await workforce.learn("talk");
+      const form = forms()[0];
+      return { form, shown: JSON.parse(form.input!.split("\n")[3]) as { id: string; lesson: string }[] };
+    };
+    const asked = { "owner-1": { kind: "request", applies_to: "" } };
+    const none = (shown: { id: string }[]) => Object.fromEntries(shown.map(entry => [entry.id, { repeats: null as string | null }]));
+    const copy = randomUUID();
+    await change(connection => store.rememberCafeKnowledge(businessId, { kind: "employee", id }, copy, input("Walk-in", "Walk-in seal photographed at close."), connection));
+    const edited = await lately("t3a");
+    const long = (await latest()).find(row => row.lesson.startsWith("The walk-in seal is checked"))!;
+    await change(connection => store.reviseCafeKnowledge(businessId, { kind: "employee", id }, long.id, long.revision, input("Walk-in", "The walk-in seal is checked at open."), connection));
+    const named = (text: string) => edited.shown.find(entry => entry.lesson === text)!.id;
+    answers(edited.form, { owner_messages: asked, shared: { ...none(edited.shown), [named("Walk-in seal photographed at close.")]: { repeats: named(long.lesson) } } });
+    await expect(workforce.learn(edited.form.id)).resolves.toBe(true);
+    expect((await latest()).find(row => row.id === copy)).toMatchObject({ retired: false });
+    const limited = await lately("t3b");
+    const at = limited.shown.find(entry => entry.lesson === "Walk-in seal photographed at close.")!.id;
+    await change(connection => store.reviseCafeKnowledge(businessId, { kind: "owner", id: principal.userId }, copy, 1, input("Walk-in", "Walk-in seal photographed at close.", "Barista"), connection));
+    answers(limited.form, { owner_messages: asked, shared: none(limited.shown), team: [{ kind: "fact", title: "Walk-in", lesson: "Withdrawn wording.", from: [], replaces: at }] });
+    await expect(workforce.learn(limited.form.id)).resolves.toBe(true);
+    expect((await latest()).map(row => row.lesson)).not.toContain("Withdrawn wording.");
+    // One entry that becomes two keeps both for the same role.
+    const own = randomUUID();
+    await change(connection => store.rememberCafeKnowledge(businessId, { kind: "employee", id }, own, input("Walk-in", "Walk-in seal and floor checked at close.", "Kitchen porter"), connection));
+    const split = await lately("t3c");
+    const from = split.shown.find(entry => entry.lesson === "Walk-in seal and floor checked at close.")!.id;
+    answers(split.form, { owner_messages: asked, shared: none(split.shown), team: ["Seal first.", "Floor second."].map(text => ({ kind: "fact", title: "Walk-in", lesson: text, from: [], replaces: from })) });
+    await expect(workforce.learn(split.form.id)).resolves.toBe(true);
+    expect((await latest()).filter(row => ["Seal first.", "Floor second."].includes(row.lesson)).map(row => row.role)).toEqual(["Kitchen porter", "Kitchen porter"]);
+    expect(forms()).toEqual([]);
+
     // A failed run is tried once more; then the owner can see that these notes are missing, and later work goes on.
     await work("talk", "conversation", says("t4", "user", "Use the blue cloths for glass."), says("t4", "assistant", "Will do."));
     await workforce.learn("talk");
@@ -4771,7 +4812,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await expect(workforce.learn(forms()[0].id)).resolves.toBe(true);
     expect(forms()).toEqual([]);
     expect(notes.size).toBe(2);
-    await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and author_id=$2", [businessId, id]);
+    await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and contributor_id=$2", [businessId, id]);
   });
 
   it("keeps the owner's question follow-up on the account, apart from widget state, for every device", async () => {

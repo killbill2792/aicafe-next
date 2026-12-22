@@ -153,14 +153,17 @@ const slug = (title: string) => title.toLowerCase().normalize("NFKD").replace(/[
 const noteText = (title: string, about: string, body: string) => [title.trim(), about.trim() && "For: " + about.trim(), body.trim()].filter(Boolean).join("\n");
 
 /** The notes to save. `key` names this one piece of work, so saving the same answer again finds the same paths.
- * A correction or preference no note was made from is kept in the owner's own words. */
-export function learnedNotes(answer: LearningAnswer, record: readonly Entry[], key: string) {
+ * A correction or preference no note was made from is kept in the owner's own words. A note forgotten since the form
+ * was shown it (`gone`, by position) does not come back reworded. */
+export function learnedNotes(answer: LearningAnswer, record: readonly Entry[], key: string, gone: readonly number[] = []) {
   const path = (title: string, part: string) =>
     learnedPath + [slug(title), createHash("sha256").update(key + "\n" + part).digest("hex").slice(0, 8)].filter(Boolean).join("-") + ".md";
-  const used = new Set(answer.notebook.flatMap(note => note.note.trim() ? note.from : []));
+  const at = (note: LearningAnswer["notebook"][number]) => note.replaces ? Number(note.replaces.slice("note-".length)) - 1 : undefined;
+  const kept = (note: LearningAnswer["notebook"][number]) => note.note.trim() && !gone.includes(at(note) ?? -1);
+  const used = new Set(answer.notebook.flatMap(note => kept(note) ? note.from : []));
   return [
-    ...answer.notebook.flatMap((note, i) => note.note.trim() ? [{ path: path(note.title, "note-" + i), content: noteText(note.title, note.applies_to, note.note),
-      replaces: note.replaces ? Number(note.replaces.slice("note-".length)) - 1 : undefined }] : []),
+    ...answer.notebook.flatMap((note, i) => kept(note) ? [{ path: path(note.title, "note-" + i), content: noteText(note.title, note.applies_to, note.note),
+      replaces: at(note) }] : []),
     ...record.flatMap(entry => {
       const label = answer.owner_messages[entry.id];
       if (!entry.owner || !label || used.has(entry.id) || !["correction", "preference"].includes(label.kind)) return [];

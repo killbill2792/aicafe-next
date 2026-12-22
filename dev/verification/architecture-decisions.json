@@ -29467,7 +29467,7 @@
       "evidence": [
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "Real PostgreSQL with a stand-in provider: conversation and scheduled work, colleague messages, quiet turns, lost replies, simultaneous deliveries, partial failure, two failures, work that failed before it first settled, paused employee, deleted conversation and replaced or repeated entries."
+          "observation": "Real PostgreSQL with a stand-in provider: conversation and scheduled work, colleague messages, quiet turns, lost replies, simultaneous deliveries, partial failure, two failures, work that failed before it first settled, paused employee, deleted conversation and replaced or repeated entries, and entries edited or limited to another role while the form was filled in."
         },
         {
           "path": "src/application/learning.test.ts",
@@ -29530,7 +29530,7 @@
         {
           "id": "artifact:src/application/learning.test.ts",
           "before": null,
-          "after": "d1c79a6b2d78f57c7f2acd6c95eb1534cfe15b5e54e519ba7cb667d64a68ec09",
+          "after": "ce88915fc795e9eb107c7fb352d0cc7473446c84209d69729646a00aab47b22b",
           "locations": [
             "src/application/learning.test.ts"
           ]
@@ -29538,7 +29538,7 @@
         {
           "id": "artifact:src/application/learning.ts",
           "before": null,
-          "after": "24d9a0c46436e13ed688983a518d0f556d43d7762b802dae840982e27c36bc0d",
+          "after": "918ac571ddc83cc2fcdb2fa10eb27a8ff30851a6245274a7bd05181b79c4e265",
           "locations": [
             "src/application/learning.ts"
           ]
@@ -29562,7 +29562,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "1053071815c1e5e222b40b400eb1f99437e3eb92bf1b8c3a3766a649d5c90ab6",
-          "after": "7a4f716b207a4bd341d9f3ef2993a43893e3ca35195d60851cad4f307f1c9a39",
+          "after": "6849946cb31e6ad6c65cbf1bcf7076972a1c7db36dae5a1a9433b725e4b12bea",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -29570,7 +29570,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "871d93eeb70aa4cd03a5ea73fd767a3368828474313f45dae4061b5403c63d28",
-          "after": "c2b1d0323dc81320294cce3bb04666c32558cbd797717f0d852fbf4e0ae29f23",
+          "after": "29b8db88a549aabbbc544b81f8ab536eb96f930075409f3bd8dddc9d892d861c",
           "locations": [
             "src/business/business-records.test.ts"
           ]
