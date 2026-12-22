@@ -118,7 +118,7 @@ export const cafeKnowledgeQuery = z.object({
   version: versionRef.optional().describe("Exact historical revision, including expired decisions"),
   relatedTo: z.uuid().optional().describe("A café knowledge ID. Returns current related records by direct source citation, pinned input revision or specific scoped object. Discovery alone does not verify a claim. Use separately from search, subject or reference."),
   subject: z.string().min(1).optional().describe("The exact subject an entry was saved under. No partial match."),
-  search: z.string().min(1).optional().describe("Entries matching every word. When none does, the 8 closest subjects sharing some of the words or otherNames, each marked match: related; pageSize and offset reach the rest."),
+  search: z.string().min(1).optional().describe("Entries matching every word, then the closest in meaning up to 8 subjects, each of those marked match: related whether or not it answers the search; pageSize and offset reach the rest. A quote, -word, ID or date is matched exactly."),
   otherNames,
   reference: knowledgeReference.optional().describe("Exact source identity at either end of a recorded relationship; includes competing evidence for matched subjects."),
   asOf: z.iso.datetime({ offset: true }).optional(),
@@ -345,7 +345,7 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
   if (tools.knowledge) {
     const knowledge = tools.knowledge;
     server.registerTool("cafe_knowledge", {
-      description: "Discover relevant café-owned knowledge directly, including owner corrections and competing evidence. A subject, search or reference lookup also returns matching retired entries, marked retired: true (withdrawn by their contributor or the owner). An entry whose effective_from is later than the effective time is an announced change that is not yet in effect. Optional subject, ranked lexical search including dated candidates, exact linked source reference and effective time. asOf selects the revision in effect, independently of a reporting date in search. For an explicit page, supply pageSize and continue with nextOffset until null; otherwise returns the complete array. Each page is independently authorized; concurrent corrections can change results. No colleague execution. Not current vendor records or action authority.",
+      description: "Discover relevant café-owned knowledge directly, including owner corrections and competing evidence. A subject, search or reference lookup also returns matching retired entries, marked retired: true (withdrawn by their contributor or the owner). An entry whose effective_from is later than the effective time is an announced change that is not yet in effect. Optional subject, ranked search including dated candidates, exact linked source reference and effective time. asOf selects the revision in effect, independently of a reporting date in search. For an explicit page, supply pageSize and continue with nextOffset until null; otherwise returns the complete array. Each page is independently authorized; concurrent corrections can change results. No colleague execution. Not current vendor records or action authority.",
       inputSchema: discovery,
       annotations: { readOnlyHint: true },
     }, query => result(() => knowledge.discover(query)));
