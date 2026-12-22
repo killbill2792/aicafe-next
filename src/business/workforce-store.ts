@@ -264,7 +264,10 @@ function knowledgeSearch(search: string | undefined, opening: boolean) {
   };
 }
 
-/** How many subjects a search returns when no entry matches every word. */
+/** How many related subjects a search shows first when no entry matches every word; an explicit page size continues
+ * through all of them. Entries sharing any one common word can be
+ * most of the café's knowledge, which every employee turn would then carry; measured on 240 questions, the right fact
+ * was within the first eight for all but eight when other names were given (docs/cognitive-learning/cafe-knowledge-design.md). */
 const relatedLimit = 8;
 
 /** One ranking for saved text at every layer: `worded` adds to `documents` (id, document) the words each shares with
@@ -1230,13 +1233,14 @@ export class WorkforceStore {
   }
 
   /** The same ranking for texts kept outside the database. Returns their positions, closest first. */
-  async relatedTexts(texts: string[], search: string, otherNames: string[] | undefined, connection: WorkforceConnection) {
+  async relatedTexts(texts: string[], search: string, otherNames: string[] | undefined, connection: WorkforceConnection,
+    pageSize = relatedLimit, offset = 0) {
     return (await connection.query<{ position: number }>(
       `with corpus as (
         select (position-1)::integer as id, document from unnest($1::text[]) with ordinality as t(document,position)
       ), ${sharedWords("corpus", 2, 3)}
-      select id as position from worded where cardinality(shared_words)>0 order by ${sharedScore} desc,id limit ${relatedLimit}`,
-      [texts, search, otherNames?.join(" ") ?? null])).rows.map(row => row.position);
+      select id as position from worded where cardinality(shared_words)>0 order by ${sharedScore} desc,id limit $4 offset $5`,
+      [texts, search, otherNames?.join(" ") ?? null, pageSize, offset])).rows.map(row => row.position);
   }
 
   async cafeKnowledge(businessId: string, query: CafeKnowledgeQuery, connection: WorkforceConnection,
@@ -1338,7 +1342,7 @@ export class WorkforceStore {
           bool_or(precise) as precise from matches group by subject,topic
         -- Full matches are complete. Subjects that only share some words are a short list to look through.
         order by observed_day desc nulls last,dated desc,relevance desc,subject,topic
-        limit case when exists(select from candidates where precise) then null else ${relatedLimit} end
+        limit case when exists(select from candidates where precise) then null else $19::bigint end
       )
       select ${knowledgeFields}, case when not relevant.precise then 'related' end as match, id in (select id from changed) as basis_changed,
         count(*) filter (where not retired) over (partition by subject,topic) > 1 as competing_evidence,
@@ -1350,7 +1354,8 @@ export class WorkforceStore {
       limit $5::bigint offset $6::bigint`,
       [businessId, query.asOf ?? null, query.subject ?? null, terms ?? null,
         query.relatedTo || query.pageSize === undefined ? null : query.pageSize + 1, query.relatedTo ? 0 : query.offset ?? 0,
-        query.reference === undefined ? null : JSON.stringify(query.reference), period ?? null, words ?? null, reader?.role ?? null, subjectDate, query.search?.trim() ?? null, labels ? JSON.stringify(labels) : null, query.ids ?? null,query.brief ?? false,query.suggestionOwner ?? null,query.reviewHistory ?? false,query.otherNames?.join(" ") ?? null],
+        query.reference === undefined ? null : JSON.stringify(query.reference), period ?? null, words ?? null, reader?.role ?? null, subjectDate, query.search?.trim() ?? null, labels ? JSON.stringify(labels) : null, query.ids ?? null,query.brief ?? false,query.suggestionOwner ?? null,query.reviewHistory ?? false,query.otherNames?.join(" ") ?? null,
+        query.pageSize === undefined ? relatedLimit : null],
     )).rows;
     for (const row of snapshot) {
       if (!row.match) delete row.match;

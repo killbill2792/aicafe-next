@@ -4854,7 +4854,8 @@ export class Workforce {
         const found = universalReference(query);
         if (found.length || query.id || !query.search || !widenable(query.search)) return found;
         const records = referenceRecords();
-        const related = await this.store.relatedTexts(records.map(referenceText), query.search, query.otherNames, connection);
+        const related = await this.store.relatedTexts(records.map(referenceText), query.search, query.otherNames, connection,
+          query.pageSize, query.offset);
         return related.map(position => ({ ...records[position], match: "related" as const }));
       }),
       ...(toast ? { toast: {

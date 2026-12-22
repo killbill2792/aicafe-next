@@ -1871,6 +1871,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(ranked).toHaveLength(8);
     expect((await call(3, "cafe_knowledge", { search: "crumblex zorbly missingword", pageSize: 3 })).knowledge).toHaveLength(3);
     expect((await lookup(3, "crumblex zorbly missingword"))[0]).toMatchObject({ id: swap.id });
+    // Eight is where a search starts, not a cap: explicit pages reach every related entry once.
+    const reached: string[] = [];
+    for (let offset: number | null = 0; offset !== null;) {
+      const page = await call(3, "cafe_knowledge", { search: "crumblex zorbly missingword", pageSize: 5, offset });
+      reached.push(...page.knowledge.map((k: { id: string }) => k.id));
+      offset = page.nextOffset;
+    }
+    expect(reached.sort()).toEqual([swap.id, ...common.map(entry => entry.id)].sort());
     await call(1, "revise_cafe_knowledge", { id: swap.id, revision: 1 });
     expect((await lookup(3, "zorbly emergency barista")).find((k: { id: string }) => k.id === swap.id)).toMatchObject({ retired: true, match: "related" });
     // The universal layer answers the same way, through the same ranking.
@@ -1882,6 +1890,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(looser.length).toBeLessThanOrEqual(8);
     expect(looser.every((r: { match?: string }) => r.match === "related")).toBe(true);
     expect(await call(3, "universal_reference", { search: "quibbledword" })).toEqual([]);
+    const wide = await call(3, "universal_reference", { search: "food waste quibbledword", pageSize: 200 });
+    expect(wide.length).toBeGreaterThan(8);
+    expect(await call(3, "universal_reference", { search: "food waste quibbledword", pageSize: 200, offset: 8 })).toEqual(wide.slice(8));
     expect((await call(3, "universal_reference", { search: "quibbledword", otherNames: ["waste"] })).length).toBeGreaterThan(0);
     expect(await store.staffMembers(businessId)).toEqual([]);
     expect(await admin.query("select count(*)::int n from aicafe_workforce.staff_messages where business_id=$1",[businessId]))

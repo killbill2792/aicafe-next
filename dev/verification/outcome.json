@@ -10,7 +10,7 @@
  "acceptance": "production",
  "journeys": {
   "primary": {
-   "expected": "A search no entry fully matches returns up to eight related subjects, marked as related, instead of nothing.",
+   "expected": "A search no entry fully matches returns the closest related subjects, marked as related and pageable, instead of nothing.",
    "negative": "src/integration/business-mcp.test.ts::passes an employee's other names for a thing into café and universal search, and returns related matches marked as such",
    "positive": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
    "postgres": [

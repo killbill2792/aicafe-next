@@ -29088,17 +29088,17 @@
           "result": "history.search covers an employee's own sessions, not café records, and stays as is. A vector store would copy café knowledge outside the database that enforces café, role, time, correction and retirement rules."
         }
       ],
-      "ownership": "Business owns the ranking beside the café knowledge read; every scope rule is applied before ranking, in the same statement. Application passes the public reference texts to the same ranking. No new store, index, service or tool.",
+      "ownership": "Business owns the ranking beside the café knowledge read; every scope rule is applied before ranking, in the same statement. Application passes the public reference texts to the same ranking. No new store, index, service or tool. otherNames has no count limit. A partial match starts with the eight closest subjects and explicit pages reach the rest: with other names the right fact was in the first eight for 232 of 240 questions, and returning every partial match would put most of a café's knowledge into the turn.",
       "capabilities": [
         "business-auth-data-storage-sync",
         "business-mcp"
       ],
-      "replacementImpact": "The date-only related rule and its ts_rank ordering are replaced. cafe_knowledge and universal_reference gain optional otherNames; a partial match carries match: related and is limited to eight subjects. Owner HTTP search uses the same read. Callers that list, page, read by ID, subject or reference are unchanged. No migration.",
+      "replacementImpact": "The date-only related rule and its ts_rank ordering are replaced. cafe_knowledge and universal_reference gain optional otherNames; a partial match carries match: related and starts with the eight closest, with paging for the rest. Owner HTTP search uses the same read. Callers that list, page, read by ID, subject or reference are unchanged. No migration.",
       "authorization": "Owner request in the project chat, Dec 22, 2026: create a safe broad search, built in its own PR with a Codex review; merging waits for the owner's yes.",
       "evidence": [
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "Real PostgreSQL: a partial match is marked related and capped at eight; full matches stay unmarked and complete; other café, other role, exact subject, other reference scope, earlier time, a search still holding a quote, negation, ID or date is never widened; retired entries stay marked retired."
+          "observation": "Real PostgreSQL: a partial match is marked related, starts with eight and pages through the rest; full matches stay unmarked and complete; other café, other role, exact subject, other reference scope, earlier time, a search still holding a quote, negation, ID or date is never widened; retired entries stay marked retired."
         },
         {
           "path": "src/integration/business-mcp.test.ts",
@@ -29117,7 +29117,7 @@
         {
           "id": "architecture-proposal:docs/cognitive-learning/cafe-knowledge-design.md",
           "before": "26f20bfd917076fc2bcf62f7b88122b15de1e63e815e2445a6212390d25637be",
-          "after": "d56512612568c9d960bf0ce66f78d46ef6a6bdf69e2bf7cb3ecf6a39ba19ddfb",
+          "after": "494febb2c9ea4b7f47e9c6e5821c0ce47bfcdd712017f5e5d5729ae59ab0fe35",
           "locations": [
             "docs/cognitive-learning/cafe-knowledge-design.md"
           ]
@@ -29125,7 +29125,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "85dad789fe9294c3837c45e5ea1fda7e581f84eb5e3bb0086e48d8e865f0c6f3",
-          "after": "ef16a7fb7cf3193dd5146b272303d3efb737a9b0549379f170a7ea3a1a4d88ba",
+          "after": "6bf8faff425e24e407543f26b8d9d15fcac3aee78a3ca5fce68761ee2492e9ee",
           "locations": [
             "dev/verification/outcome.json"
           ]
@@ -29133,7 +29133,7 @@
         {
           "id": "artifact:docs/cognitive-learning/cafe-knowledge-design.md",
           "before": "26f20bfd917076fc2bcf62f7b88122b15de1e63e815e2445a6212390d25637be",
-          "after": "d56512612568c9d960bf0ce66f78d46ef6a6bdf69e2bf7cb3ecf6a39ba19ddfb",
+          "after": "494febb2c9ea4b7f47e9c6e5821c0ce47bfcdd712017f5e5d5729ae59ab0fe35",
           "locations": [
             "docs/cognitive-learning/cafe-knowledge-design.md"
           ]
@@ -29141,7 +29141,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "f557f284f2fd67b1051df20a447c3c40da5eefc9f011a25e93294f12d835dc6a",
-          "after": "379c0cab0216f5c1658f06f5ba384665798f556855fce0a96ea748afe7b6e069",
+          "after": "4c903bf3eca6429dd47fe1ecc495c8955a1ea2bf0e6941a2f977efebe67e6336",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -29149,7 +29149,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "e51f29f3f382172833df1f2ad6a1b1ec2fe71dc987ef561f7838daf38d6a452d",
-          "after": "e65cb16bd35bfea13fc56c9ceb7185c9502670b16d2f0e74be3bfd7ac31f6a11",
+          "after": "bd9271b54ef14d732e325d6d48cc9a3549ba871efb11f9a60c99efb3d11f3f7a",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -29157,7 +29157,7 @@
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "6dc72f2e9b27b9d32947fd96ac8ed0542562d7b1a832fb6d84433a2331932a4f",
-          "after": "e58c7b24129d5a376a65313a157556958ea54894fad4ab2ecd8d4ced81cbe0cf",
+          "after": "a3269fb35fa451cc2c43a8f41dd8514745cdbe41245cb77420b6b4d6601ef82c",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -29165,7 +29165,7 @@
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
           "before": "aaf32aa4ddfa3ce95a07068cd8f59e927a1e59cd19856beca392467aae7f31ce",
-          "after": "0baf30aa895e572f5938c63011ee79dbf1568f0a5ec41aea5e102a2d70afd7cc",
+          "after": "8cb4a4f85b436b2263ea94ad43abae7ffecf0a7bfc545cc3a3c163c958623541",
           "locations": [
             "src/integration/business-mcp.test.ts"
           ]
@@ -29173,7 +29173,7 @@
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "7938bd1438033dc0e4b6193bf65098daf6c2628b512b9f4a832d684eeeac497f",
-          "after": "be7269fb2e5e4608e11c6250ab84581395fbd4e494a59f0d0be9b2fa5489cc2b",
+          "after": "dd55ae645fc3ac43b5d90ed1f5b666f3c520c2a7958b12ef741a861fddf2c546",
           "locations": [
             "src/integration/business-mcp.ts"
           ]
@@ -29198,7 +29198,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "c990c0daa509a3906c4b8e18ed05789650e8697430ca9b083554232e5bf30aea",
-          "after": "ffca90df7d4f05a95d8aa80348cf1d2291d52c25e689fca0685d207c97f5b625",
+          "after": "74eea83a313862828917c2feaf6636f9bd72aaaf8750cdea7abe34de91e4ea4b",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -29206,7 +29206,7 @@
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "453168b35a691b35239270b09b4765ade717a91651d2e9d598fdf1be51dbb7d5",
-          "after": "17e1c1828aea7dea5b6afba9347c3f3870b4af876d4b42760066e975198f9b46",
+          "after": "05ce71459de65b60e7bf169c290a8fe62c3563dfea757a83230e4b439f67c1bb",
           "locations": [
             "src/integration/business-mcp.ts"
           ]
@@ -29214,7 +29214,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "6b7cdaeadc58ab5daa7d858b026093adfe16f2afce894c5ebc86f93b425812ac",
-          "after": "55fcbfc5da9ee676aef9d4056d931ec1eb1d14f6f7c4e37e3c7a989c38f797a1",
+          "after": "06b812b43f2b244165e7c997c1aa06d38a9ded05dd7bde2347a5a569c2b5d0f1",
           "locations": [
             "src/business/workforce-store.ts"
           ]

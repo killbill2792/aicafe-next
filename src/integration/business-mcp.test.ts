@@ -556,9 +556,12 @@ it("passes an employee's other names for a thing into café and universal search
       expect(backend).toHaveBeenLastCalledWith(query);
       expect(JSON.stringify(found.content)).toContain("related");
     }
+    const many = Array.from({ length: 40 }, (_, i) => "name " + i);
+    expect((await client.callTool({ name: "cafe_knowledge", arguments: { search: "shift swap", otherNames: many } })).isError).toBeFalsy();
+    expect(discover).toHaveBeenLastCalledWith({ search: "shift swap", otherNames: many });
     // Other names widen a search; alone they would silently list everything.
     expect((await client.callTool({ name: "cafe_knowledge", arguments: { otherNames: ["cover"] } })).isError).toBe(true);
-    expect(discover).toHaveBeenCalledTimes(1);
+    expect(discover).toHaveBeenCalledTimes(2);
   } finally { await client.close(); }
 });
 
