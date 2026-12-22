@@ -113,21 +113,26 @@ const contribution = cafeKnowledgeInput.extend({
     comparison: label, result: z.enum(["met","missed","inconclusive","unimplemented","unknown"]) }).optional(),
 });
 export type Contribution = z.infer<typeof contribution>;
+const otherNames = z.array(z.string().min(1)).optional().describe("Other names the same thing may be saved under, used with search. For example cover, can't come in, sick call for a shift swap.");
 export const cafeKnowledgeQuery = z.object({
   version: versionRef.optional().describe("Exact historical revision, including expired decisions"),
   relatedTo: z.uuid().optional().describe("A café knowledge ID. Returns current related records by direct source citation, pinned input revision or specific scoped object. Discovery alone does not verify a claim. Use separately from search, subject or reference."),
-  subject: z.string().min(1).optional(),
-  search: z.string().min(1).optional(),
+  subject: z.string().min(1).optional().describe("The exact subject an entry was saved under. No partial match."),
+  search: z.string().min(1).optional().describe("Entries matching every word. When none does, the 8 closest subjects sharing some of the words or otherNames, each marked match: related; pageSize and offset reach the rest."),
+  otherNames,
   reference: knowledgeReference.optional().describe("Exact source identity at either end of a recorded relationship; includes competing evidence for matched subjects."),
   asOf: z.iso.datetime({ offset: true }).optional(),
   pageSize: z.number().int().positive().optional().describe("Explicit page size; returns knowledge and nextOffset. Omit for the complete array."),
   offset: z.number().int().nonnegative().optional().describe("Continue with the previous nextOffset and identical filters."),
 }).refine(q => !q.relatedTo || !(q.search || q.subject || q.reference),
-  "Use relatedTo separately from search, subject or reference.").refine(q => !q.version || Object.values(q).filter(v=>v!==undefined).length === 1,
+  "Use relatedTo separately from search, subject or reference.").refine(q => !q.otherNames || !!q.search, "Use otherNames with search.").refine(q => !q.version || Object.values(q).filter(v=>v!==undefined).length === 1,
     "Use version separately from other queries.");
 const discovery = cafeKnowledgeQuery;
 export const universalReferenceQuery = z.object({
-  search: z.string().min(1).optional().describe("Words that must all appear in a record, such as a product, ingredient, process or activity"),
+  search: z.string().min(1).optional().describe("A product, ingredient, process or activity. Records containing every word; when none does, the 8 closest sharing some of the words or otherNames, each marked match: related; pageSize and offset reach the rest."),
+  otherNames,
+  pageSize: z.number().int().positive().optional().describe("How many related records to return."),
+  offset: z.number().int().nonnegative().optional().describe("How many related records to skip."),
   id: z.string().min(1).optional().describe("Exact Markdown reference path from your guidance or a concept ID such as FOODON:00001244 including linked records"),
 });
 export type CafeKnowledgeTools = {
