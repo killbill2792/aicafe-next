@@ -164,6 +164,14 @@ export function SourceHelp({ managed, employee }: { managed: ManagedConversation
   </div>;
 }
 
+/** What Take control on a request does once the panel knows the computer's state: start it again at the waiting
+ * page when it is off, take control when it is running, and nothing yet while it starts or without a page to reopen. */
+export function takeoverAction(view: View, restart?: string): { type: "take" | "reopen"; url?: string } | undefined {
+  if (view.starting) return undefined;
+  if (view.expired) return (view.restart ?? restart) ? { type: "reopen", url: view.restart ?? restart } : undefined;
+  return { type: "take" };
+}
+
 /** The café computer, live, in the Computer panel: watch while the employee works, Take control, give it back,
  * turn it off, and answer a waiting request (callId). take asks for control as soon as the panel opens. */
 export function BrowserControl({ managed, employee, callId, reason, url, restart: start, take }: {
@@ -230,9 +238,11 @@ export function BrowserControl({ managed, employee, callId, reason, url, restart
   const asked = useRef<number | undefined>(undefined);
   useEffect(() => {
     if (!take || asked.current === take || busy || lease || !view) return;
+    // The request counts as handled only once an action is sent: while the computer starts, it waits for the next view.
+    const next = takeoverAction(view, start);
+    if (!next) return;
     asked.current = take;
-    if (view.expired && (view.restart ?? start)) void act("reopen", { url: view.restart ?? start });
-    else if (!view.expired && !view.starting) void act("take");
+    void act(next.type, next.url ? { url: next.url } : undefined);
   }, [take, view, busy, lease]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A Google sign-in can use the café's existing Google connection instead of the computer.

@@ -26578,6 +26578,10 @@
         {
           "path": "src/application/workforce-reliability.test.ts",
           "observation": "A renewal pauses only the predecessor's active routines (marked) before the successor is created, leaves an owner-paused routine alone, and cancels a successor whose handover fails."
+        },
+        {
+          "path": "src/presentation/live-browser.test.ts",
+          "observation": "Take control pressed on a request waits while the café computer starts and is sent once it runs (take) or is off with a page to reopen (reopen); it is marked handled only when an action is sent (Codex P2 on 5ebc8a7)."
         }
       ],
       "changes": [
@@ -26935,7 +26939,7 @@
         {
           "id": "artifact:src/presentation/live-browser.test.ts",
           "before": "b24479c5887f9311d3e457282473fbf7cba46626c4297b53c4f99b8ba8255d5e",
-          "after": "3d9640d00cc713a06f5da733690ed1c74bc7537fa80f11bbf7ff1c660d321354",
+          "after": "e82a8835827b574ff2c2c37013694926ffc9937bbf515fd869c1092467593dae",
           "locations": [
             "src/presentation/live-browser.test.ts"
           ],
@@ -26944,7 +26948,7 @@
         {
           "id": "artifact:src/presentation/live-browser.tsx",
           "before": "d079a95752c6d9c59ee68f335674389be81687413d699ed30b66c716a0b48ef7",
-          "after": "920cd474cc7de4bdb4ee020c71ef4e01611738085dd8a8cd6a644e7731d2866c",
+          "after": "6b755a25df9006497d145329e4ed49da8de3783073e834999fec8d3f59835144",
           "locations": [
             "src/presentation/live-browser.tsx"
           ],
