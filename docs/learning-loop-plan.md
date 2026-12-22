@@ -195,20 +195,49 @@ So the notebook works and use is uneven. The 0 of 12 above is about writing a le
 
 ## What we implement, in order
 
-The numbers below are kept from the earlier version. **Build order: 3 (the notebook, with the form above), 1, 2, 4, 5.** The notebook goes first
-because its form is the part that was tested. Step 3's results note and playbook counts follow step 1, which supplies the results.
+| Step | What it gives | Depends on |
+|---|---|---|
+| 1. Search | Employees find what is already known, whatever words they use | |
+| 2. Notebook and playbooks | Each employee writes down what it learned when work ends, and starts the next job with it | 1 |
+| 3. Results | The app comes back with what actually happened | |
+| 4. Decisions | Every idea has a target, a check date and someone who acts | 3 |
+| 5. Food dictionary | Lessons fit cafés with different menus | 1 |
+| 6. Universal | Proven lessons reach every café | 3, 4, 5 |
+| 7. New café | A new owner signs up and all of this works from day one | |
 
-### 1. Results
-The result check above, for any POS. `reviewFinding()` and `validateBasis()` accept the employee's measurement when metric, unit
-and period match and the idea was carried out. Because the run exists only for this check, its reads belong to this check.
-Met means the target was reached, never that the idea caused it.
+Step 2's results note and playbook counts are added with step 3, which supplies the results.
 
-### 2. Decisions
-Every proposal gets a measure, target and date, from the employee or from the learning form. The owner accepts it or edits the target and
-dates first; today an edit is refused unless the unused `suggestion` field is present. Who must act is saved, and the message that tells them is linked. `evidence.suggestion` is removed: it is read in
-several places, written by none, and no stored entry has it (0 of 582, production, Dec 22).
+### 1. Search
+Everything below depends on finding what was saved, so this goes first (owner direction, December 22: a safe broad search).
 
-### 3. The notebook and the team's playbooks
+**The problem, measured.** Search needs every word to match. In 535 real sessions (15 days, counts only), 505 of 1,002 searches of shared knowledge
+returned nothing, more often the longer they were: 20 of 74 with one word, 114 of 157 with eight or more. In 150 of the 334 pieces of work that searched,
+nothing was ever found. Some of those answers may not exist. Of 1,917 pairs of similar searches in the same piece of work, 289 disagreed: one found
+something, the other nothing.
+
+**The design,** one search for shared knowledge, the notebook and universal knowledge:
+
+- Entries that match every word come first, as today. Then entries that share some words, where a rare shared word counts more than a common one.
+- The search takes other names for the same thing ("shift cover", "can't come in"). The employee supplies them in the call. The learning form also saves
+  them with a note, for the opening context, where no employee has searched yet.
+- **Safe:** same café and role permissions, corrections and retired entries as today; a page limit always applies; a partial match is labelled as related,
+  not as an answer. Dates, quoted phrases and exact IDs keep working as today.
+
+**The test.** Build `dpl_5ufinFeBz5tHsoDNbaB6R34KhBZw`: 120 made-up facts, 240 searches with a known answer and 30 with none, on PostgreSQL's own text search. The model that
+wrote the searches did not see the saved names, and the other way round. An employee then had to pick the right fact from the first eight results.
+
+| Search | Few words (60) | Many words (60) | A question (60) | Different words (60) | No answer exists (30) |
+|---|---|---|---|---|---|
+| Today | 26 | 3 | 10 | 0 | 30 say none |
+| Any shared word, only if today's search is empty | 55 | 59 | 59 | 21 | 30 |
+| Rare words count more | 59 | 60 | 58 | 20 | 30 |
+| Also other names saved with the fact | 58 | 60 | 58 | 45 | 29 |
+| Also other names in the search | 60 | 60 | 59 | 56 | 30 |
+
+Search by meaning (embeddings) was not tested: this OpenAI project has no access to the embedding model (403). It stays an option if real use still misses.
+Not shown yet: whether employees fill in the other names on their own, and the result on real café data. `history` search is OpenAI's own and does not change.
+
+### 2. The notebook and the team's playbooks
 - The learning form fills the notebook: what to do, how I do it, what I learned, what I still need to learn. The app adds any owner
   correction the form left out.
 - The app keeps **one** results note per notebook: what I suggested, what happened, what the owner declined or rated. One note
@@ -217,7 +246,17 @@ several places, written by none, and no stored entry has it (0 of 582, productio
 - An employee that finds an earlier decision sees its result with it.
 - Daily numbers stay in the owner's daily log (#169) and stay searchable, but stop filling the opening context unless the question is about them.
 
-### 4. The food dictionary: making cafés comparable
+### 3. Results
+The result check above, for any POS. `reviewFinding()` and `validateBasis()` accept the employee's measurement when metric, unit
+and period match and the idea was carried out. Because the run exists only for this check, its reads belong to this check.
+Met means the target was reached, never that the idea caused it.
+
+### 4. Decisions
+Every proposal gets a measure, target and date, from the employee or from the learning form. The owner accepts it or edits the target and
+dates first; today an edit is refused unless the unused `suggestion` field is present. Who must act is saved, and the message that tells them is linked. `evidence.suggestion` is removed: it is read in
+several places, written by none, and no stored entry has it (0 of 582, production, Dec 22).
+
+### 5. The food dictionary: making cafés comparable
 It is a translator, not the universal layer. Playbooks say what works; the dictionary finds the matching item elsewhere. "Offer a
 savoury snack with a hot drink" helps every café; "offer a samosa" helps only some.
 
@@ -231,19 +270,16 @@ savoury snack with a hot drink" helps every café; "offer a samosa" helps only s
 - Best sellers first. Unsure means ask the owner once. No match keeps the café's own name.
 - Never the only basis for an allergen answer. Add only ingredients cafés use, not all of FoodOn.
 
-### 5. Lessons go up to universal
+### 6. Lessons go up to universal
 - A playbook with enough results, each recomputed from its saved reads, becomes a candidate, reworded by role and
   without names, people, prices, recipes or customers.
 - The product owner approves each one. It ships as a reviewed Git change under `skills/workforce/`, with its expected result, when
   it does not work, and how strong the evidence is: published, one café, several cafés.
 - Starts as a read-only report. Combined figures need consent, an opt-out and a minimum number of cafés.
 
-### Needed alongside
-- **Search.** 7 of 11 mid-chat searches found nothing because every word must match. Run the exact search first; only if it is empty,
-  run the existing any-word search, always with a page limit, because `cafe_knowledge` returns everything when `pageSize` is omitted.
-  The same for `universal_reference`.
-- **New café.** Sign-up page in the style of sign-in: name, email, password, café name, city and state, opening hours, time zone, sharing
-  choice. Schedules follow the café's own time zone; they are fixed to Los Angeles today. Separate PR.
+### 7. New café
+Sign-up page in the style of sign-in: name, email, password, café name, city and state, opening hours, time zone, sharing
+choice. Schedules follow the café's own time zone; they are fixed to Los Angeles today.
 
 Each step is its own PR with its own decision record, tests and Codex review of the code.
 
@@ -251,10 +287,10 @@ Each step is its own PR with its own decision record, tests and Codex review of 
 
 | Palantir | Here |
 |---|---|
-| [Items, links and actions in one model](https://www.palantir.com/docs/foundry/ontology/core-concepts) | Records stay at the provider; `cafe_knowledge` links decision, action, reads and result (steps 1, 2) |
+| [Items, links and actions in one model](https://www.palantir.com/docs/foundry/ontology/core-concepts) | Records stay at the provider; `cafe_knowledge` links decision, action, reads and result (steps 3, 4) |
 | The platform records an action when it runs | The app writes the event itself (A) |
-| [Recommendation, reasoning, feedback and verified decision saved, then searched before advising again](https://www.palantir.com/docs/foundry/logic/faq) | Decision with its result, returned when an employee looks before advising (step 3) |
-| Each customer models its own business, in the pages read | Proven lessons return to every café (step 5). This is the part we add, and it is unproven until several cafés use it |
+| [Recommendation, reasoning, feedback and verified decision saved, then searched before advising again](https://www.palantir.com/docs/foundry/logic/faq) | Decision with its result, returned when an employee looks before advising (steps 1, 2) |
+| Each customer models its own business, in the pages read | Proven lessons return to every café (step 6). This is the part we add, and it is unproven until several cafés use it |
 
 Also used: [storage, reflection, experience](https://arxiv.org/abs/2605.06716); [playbook items with helped and harmed counts](https://arxiv.org/html/2510.04618v3);
 [share only after repeated above-average use](https://arxiv.org/html/2609.15009v1); [remove private values before sharing](https://arxiv.org/html/2609.32511v1).
@@ -280,7 +316,8 @@ Natural questions only, no "remember", no hint. Each test has a control café wi
    it stays "not independently checked", fails a recompute and never becomes a universal candidate.
 6. **Another POS.** The same check passes with a non-Toast MCP tool and no code change.
 7. **The dictionary.** A lesson stated by role reaches the right item on a second café's menu, and an unknown item stays unmatched.
-8. **Search stays bounded,** and a universal candidate contains no private detail.
+8. **Search.** On real use, clearly fewer searches come back empty than today's 505 of 1,002, results stay limited, and a universal candidate
+   contains no private detail.
 
 If a step does not beat today's behaviour, it is not kept.
 
@@ -288,7 +325,7 @@ If a step does not beat today's behaviour, it is not kept.
 
 - Starting the form from the idle event, its delay, and its cost at real volume.
 - The form with real café data. The longest test record had 63 entries; real ones can be longer.
-- Picking notes with the app's own database search. The test used a simple word match, and it was tuned on nothing.
+- Picking notes for the opening context with the search in step 1. The notebook test used a simpler word match.
 - Whether employees with the form do better over weeks. The test covered three days of one rule.
 - The real bill. Cost above is tokens times list price.
 - The notes' full text. Only names, headings and counts were read.
