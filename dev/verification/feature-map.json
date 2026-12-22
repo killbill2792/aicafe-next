@@ -48,7 +48,7 @@
       "block": "integration",
       "status": "active",
       "paths": [],
-      "evidence": "Official stateless MCP transport and revocable employee-scoped tools. Disposable PostgreSQL covers transient contention, redirected receipt replay, unrelated traffic and revocation. Colleague reply IDs and unchanged request admission are exercised by the PostgreSQL delivery fixture. Toast orderArchive and adapter tests exercise continuation through a short page, terminal completion and missing transport metadata. Shared browser tests exercise control isolation, MCP actions and native handback. Live provider acceptance remains pending. The existing knowledge tool enforces separate relatedTo, search and reference queries with authorized paging.",
+      "evidence": "Official stateless MCP transport and revocable employee-scoped tools. Disposable PostgreSQL covers transient contention, redirected receipt replay, unrelated traffic and revocation. Colleague reply IDs and unchanged request admission are exercised by the PostgreSQL delivery fixture. Shared browser tests exercise control isolation, MCP actions and native handback. Live provider acceptance remains pending. The existing knowledge tool enforces separate relatedTo, search and reference queries with authorized paging.",
       "journey": "Account linking, authorized business tools and effect receipts",
       "roots": [
         "src/integration/"
@@ -76,7 +76,6 @@
     "src/application/workspace-contract.ts",
     "src/presentation/workspace.tsx",
     "src/application/generative-ui.ts",
-    "src/integration/pos/source-sync.ts",
     "src/integration/google-workspace.ts",
     "src/integration/composio-instagram.ts",
     "src/integration/pos/security/tokenCrypto.ts",
@@ -193,16 +192,6 @@
       "inputs": "present description and the schema from buildPresentParameters",
       "outputs": "MCP tool definition and a plain acknowledgement result",
       "replacementImpact": "Changing the vocabulary changes the published schema only"
-    },
-    {
-      "from": "application",
-      "to": "src/integration/pos/source-sync.ts",
-      "reason": "Invoke the existing provider source synchronization from Vercel Cron without provider internals or database credentials in the application block.",
-      "inputs": "Authenticated and enabled scheduled invocation; no caller-supplied provider or tenant identity. Temporary prepare mode validates the staged credential only; no source write.",
-      "outputs": "Aggregate completed, failed and deferred counts; null for unconfigured server credentials. Prepare reports safe handoff counts only.",
-      "identity": "Existing verified provider location mappings, server-only source writer and native database leases.",
-      "errors": "Missing configuration or sanitized source failure; no credentials or provider payloads cross the boundary.",
-      "replacementImpact": "Provider adapters or source transport can be replaced inside integration without modifying the application endpoint."
     },
     {
       "from": "application",

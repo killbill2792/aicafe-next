@@ -46,6 +46,12 @@ café. These findings are about what the code does, not about usage.
   `eligibleChecks`, `lineSales`, the signed `pageReceipt` returned by `sourceRead`, `collectPeriod`, `comparePeriod`
   (route, `canCompare`, the Work "Compare" button), `recheck`/`readWindow`/`flagSourceChange`, and the matching
   branches in `decision-review.ts` and `follow-up.ts`.
+- What the user can see go with it: the Work "closed figures" list and its Compare action, the Toast-quantity stock,
+  supply and margin forms in `follow-up.ts`, and the learned-review loop (`repeatedReviews`) that only ever ran on
+  Toast evidence (no production row carried it). No vendor-neutral replacement is built here. Reviews now compare the
+  owner's reported measurement for the same metric, unit and period.
+- `application/observed-results.ts` becomes `application/mcp-calls.ts`: only the generic MCP failure/recovery tracker
+  that feeds the owner "Source check" handoff is kept. It reads no provider data.
 
 ## What stays (and why)
 
@@ -55,7 +61,7 @@ café. These findings are about what the code does, not about usage.
   MCP, not an app-side pull. Making a second vendor pluggable (for example a Square MCP server) is a separate change and
   needs no new tables.
 - **Everything vendor-neutral in the café knowledge loop:** the `cafe_knowledge` table, employee `remember`/`revise`,
-  decisions with `review` and `choice`, owner reports, scheduled reviews, `outcome`, the daily brief and learned review.
+  decisions with `review` and `choice`, owner reports, scheduled reviews, `outcome` and the daily brief.
   A review now rests on the employee's own reading through MCP and on the owner's report, not on an app re-read.
 - **Database tables and data:** no table, function or row is dropped in this PR (AGENTS.md: no destructive migration
   without owner approval). The `toast_*` and `external_*` tables stop receiving writes from the app. Listed below as a

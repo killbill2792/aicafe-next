@@ -1,6 +1,5 @@
 export { addCalendarDays, localClock, sourceBusinessDay } from "./pos/toast/sourceDates";
 export { toastReadToolName };
-export { toastQuantities } from "./pos/toast/observations";
 import { Client } from "@modelcontextprotocol/client";
 import { McpServer, InMemoryTransport, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
 import type { Tool } from "@modelcontextprotocol/server";
@@ -33,7 +32,6 @@ export const toastReadResult = z.object({
   nextPageQuery: z.record(z.string(), z.string()).nullable().describe("Query for the next page, from the provider Link rel=next; null on the last page"),
   hasMore: z.boolean().describe("Whether another page follows"),
   paginationMode: z.enum(["fixed-page-link", "page-token"]).nullable(),
-  pageReceipt: z.string().optional(),
   payload: z.unknown().describe("The official Toast response body for this operation, unchanged"),
 });
 export type ToastReadResult = z.infer<typeof toastReadResult>;
@@ -107,13 +105,10 @@ const contribution = cafeKnowledgeInput.extend({
   measurement: z.object({
     ...metric, amount: z.number(), method: label, period: label, grain: label, variant: label.optional(),
     assumptions: label.optional(), limitations: label.optional(), coverage: z.enum(["complete","partial"]),
-    timezone: label.optional(), closeoutHour: z.number().int().min(0).max(23).optional(),
-    pages: z.array(label).optional().describe("Source page receipts in continuation order"),
   }).optional(),
   review: z.object({ ...metric, direction: z.enum(["at_least","at_most"]).optional(), target: z.number(), employeeId: z.uuid().toLowerCase(),
     due: z.number().int().positive().describe("Unix seconds"), method: label,
-    period:z.object({from:z.iso.date(),through:z.iso.date()}).strict().optional(),
-    measurementSource:versionRef.optional() }).optional(),
+    period:z.object({from:z.iso.date(),through:z.iso.date()}).strict().optional() }).optional(),
   outcome: z.object({ decision: versionRef, adoption: z.enum(["observed","unknown","unimplemented"]),
     comparison: label, result: z.enum(["met","missed","inconclusive","unimplemented","unknown"]) }).optional(),
 });
@@ -130,11 +125,7 @@ export const cafeKnowledgeQuery = z.object({
 }).refine(q => !q.relatedTo || !(q.search || q.subject || q.reference),
   "Use relatedTo separately from search, subject or reference.").refine(q => !q.version || Object.values(q).filter(v=>v!==undefined).length === 1,
     "Use version separately from other queries.");
-const discovery = cafeKnowledgeQuery.safeExtend({
-  recheck: versionRef.extend({
-    against: z.enum(["recorded_calculation","live_source"]).optional(),
-  }).optional().describe("Recorded calculation verifies the saved arithmetic at its cutoff. Live source (default) re-reads dated windows and compares fingerprints."),
-}).refine(q => !q.recheck || Object.values(q).filter(v=>v!==undefined).length === 1, "Use recheck separately.");
+const discovery = cafeKnowledgeQuery;
 export const universalReferenceQuery = z.object({
   search: z.string().min(1).optional().describe("Words that must all appear in a record, such as a product, ingredient, process or activity"),
   id: z.string().min(1).optional().describe("Exact Markdown reference path from your guidance or a concept ID such as FOODON:00001244 including linked records"),

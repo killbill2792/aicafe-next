@@ -1,6 +1,5 @@
-import {reportInput,availableReports,variantInputs} from "./follow-up";
+import {reportInput,availableReports} from "./follow-up";
 import {publication} from "./publication";
-import { briefObservations } from "./decision-review";
 import { z } from "zod";
 import { routine } from "./routines";
 import { cafeKnowledgeInput, cafeKnowledgeQuery } from "../integration/business-mcp";
@@ -171,9 +170,6 @@ export async function workforceRequest(request: Request, path: string[]) {
         const {ref,answer}=await input(request,z.object({ref:version,answer:version}).strict());
         return json(await workforce.resumeSource(owner,ref,answer));
       }
-      if(operation==="compare" && request.method==="POST"){
-        return json(await workforce.comparePeriod(owner,await input(request,z.object({id:uuid,revision:z.int().positive()}).strict())));
-      }
       if(operation==="report" && request.method==="POST"){
         const saved=await workforce.saveReport(owner,await input(request,reportInput));
         return json({id:saved.id,revision:saved.revision,summary:saved.lesson});
@@ -303,8 +299,6 @@ export async function workforceRequest(request: Request, path: string[]) {
           }
           const reports=records.flatMap(row=>row.evidence?.report && row.author_id===owner.userId ?
             [{...row.evidence.report,id:row.id,revision:row.revision,summary:row.lesson,basis:row.evidence.basis[0],stale:row.basis_changed}]:[]);
-          const kinds=new Map(records.map(row=>[row.id,{followUps:availableReports(row),variants:variantInputs(row)}]));
-          const observations=briefObservations(records,date).map(item=>({...item,...kinds.get(item.id)}));
           const daily=records.flatMap(row=>row.evidence?.daily?.owner===owner.userId ?
             [{day:row.evidence.daily.day,summary:row.lesson,stale:!!row.basis_changed,basis:row.evidence.basis}]:[]);
           const handoffs=records.flatMap(row=>{
@@ -312,7 +306,7 @@ export async function workforceRequest(request: Request, path: string[]) {
             if(!h || h.owner!==owner.userId || h.answer || h.recovered || !employees.some(e=>e.id===h.employee && e.state==="active" && e.authorized_by===owner.userId))return [];
             return [{id:row.id,revision:row.revision,employee:h.employee,session:h.session,source:h.source}];
           });
-          return json({handoffs,daily,plans,reports,observations,entries:entries.sort((a,b)=>b.day.localeCompare(a.day)),timeZone});
+          return json({handoffs,daily,plans,reports,entries:entries.sort((a,b)=>b.day.localeCompare(a.day)),timeZone});
         });
         const reference = ["referenceSystem","referenceScope","referenceKind","referenceId"].some(key=>params.has(key))
           ? {system:params.get("referenceSystem"),scope:params.get("referenceScope"),

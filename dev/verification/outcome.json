@@ -1,18 +1,18 @@
 {
-  "goal": "go ahead and investigate why our employees arent using the existing intelligence layers and relationships. document the findings on PR 150, then implement the fixes end to end using existing paths and verify with real employees and i think asking or writing them in its instructins to implement this writting in prompt wouldnt be helpfu. we have to understand how palantir does this and we have to implemenrt such things and so agents wouldnt miss and we ocme back again and again to solve the same problem where we implement something and we didnt connect the capabiltiies.",
-  "base": "2c311533ae35edd35ac16358fcaa1fcd106a219e",
-  "prior": "77f494528a87cd676b77f243a2b5b3919059169e",
-  "reason": "The original reader preserved scoped reference identity and dated rankings. It placed all related records after text matches and required explicit structured links.",
-  "failure": "A synthetic invoice had 2,999 neighbors when only one was cited. The recorded private calculation yielded no reusable shared revision. The samosa trial had no eligible review window because the old evaluator shifted all fourteen baseline dates together.",
-  "preserve": "Use only authorized current revisions, retain competition and explicit as-of reads, preserve native private notes, pending questions, context size and reopen performance and preserve the current café computer’s Screen Relay control, saved sign-ins and existing handoff cards.",
-  "retirement": "Replace broad restaurant and category expansion with scoped discovery and pinned revisions. Extend the existing knowledge, native schedule and send receipts without a POS worker.",
-  "measure": "Compare original, unchanged and late-void source reads and exact revisions. Replay one option, the scheduled receipt, an unknown outcome and a brief on reload. Evaluate an explicitly approved seven-day trial against a fourteen-day baseline at the local closeout. Live autonomous publication remains unverified. Verify the same source handoff in the disposable owner app, then verify the deployed app through production read-only checks.",
+  "goal": "Remove the app's own Toast sync, archive and parsing so employees reach POS data only through granted MCP tools, and delete every path that exists only to serve it, as the owner directed on Dec 22.",
+  "base": "8f3d034f70706897d10e26e7e5c860ae6ffc91d1",
+  "prior": "fa81c2fc04c98a56dfd410456d0f1560f35eaa3c",
+  "reason": "Toast was copied into the app while moving between systems. Employees now read live through the MCP tools, and the app's copy, scheduled pull and Toast-shaped evidence cannot serve a café on another POS.",
+  "failure": "A cron pulled Toast every minute into an archive nobody read, the app re-parsed Toast pages after each turn, and the Work screen, reviews and learned-review loop depended on Toast-only evidence that no production row carried.",
+  "preserve": "Live-read MCP tools with their credential, token lease and rate budget, owner decisions and acceptance, owner-reported reviews, the interrupted-source handoff and its exact-operation recovery, role-scoped café knowledge, private notes and the café computer.",
+  "retirement": "Delete the pos-sources cron and vercel.json entry, source sync, archive, adapters, credential handoff, completedObservations, ObservedResults, the evidence layer, comparePeriod, the Work figures list and compare action. Keep a generic MCP-call tracker. No table or data is dropped.",
+  "measure": "Replay owner-reported reviews, the interrupted-source handoff and recovery, role-scoped reads and the offered report forms in the recorded suites and the disposable owner app. After deploy confirm Vercel lists only the managed-lifecycle cron and that no new external_* or toast_* rows appear.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "One invoice survives 3,000 records. A published synthetic calculation is reusable and a late void marks its dependents.",
-      "negative": "src/business/business-records.test.ts::keeps a precise invoice ahead of restaurant, endpoint and classification noise",
-      "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "expected": "A review compares only the owner's reported measurement for the same metric, unit and period and stays inconclusive otherwise, with no POS read by the app.",
+      "negative": "src/application/decision-review.test.ts::decision review stays inconclusive without one matching owner report",
+      "positive": "src/application/decision-review.test.ts::decision review records an unimplemented plan and a changed basis without a measurement",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
       ]
@@ -42,7 +42,7 @@
       ]
     },
     "owner": {
-      "expected": "A single option is bound to its proposal and a repeated Work read returns one inconclusive result.",
+      "expected": "An owner decision binds to its proposal and a repeated Work read returns one inconclusive result without the removed figures list.",
       "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
       "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
       "postgres": [
@@ -88,7 +88,7 @@
       "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
     },
     "recovery": {
-      "expected": "An exact correction retry returns the same revision. An accepted choice reconciles its original schedule. A prior-period fill reuses a valid saved date, outbound outreach is reserved across plans, and a lost source handoff acknowledgement is recovered without submitting twice.",
+      "expected": "An interrupted source handoff still opens, survives other operations and clears only when the exact operation succeeds, with no POS parsing.",
       "negative": "src/business/business-records.test.ts::keeps a precise invoice ahead of restaurant, endpoint and classification noise",
       "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
       "postgres": [
@@ -96,8 +96,8 @@
       ]
     },
     "deadlines": {
-      "expected": "Early adjudication is refused and the accepted decision survives the proposal cutoff. The original samosa dates remain fixed across schedule delivery and the absolute target can be evaluated without asserting uplift.",
-      "negative": "src/application/decision-review.test.ts::scheduled evidence collection measures the approved seven-day samosa trial against an independent fourteen-day baseline",
+      "expected": "A plan still records unimplemented or basis-changed outcomes without a measurement, and the trial's closing day is checked against the café's own timezone.",
+      "negative": "src/application/decision-review.test.ts::decision review records an unimplemented plan and a changed basis without a measurement",
       "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
@@ -108,6 +108,11 @@
     },
     "zero-staff": {
       "unaffected": "Evidence retrieval does not require staff assignments or trigger outreach."
+    },
+    "unmapped": {
+      "expected": "The retired cron, sync and archive paths leave no import behind and the remaining report forms depend only on saved records.",
+      "negative": "src/application/follow-up.test.ts::report forms offers only the forms the saved record supports",
+      "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee"
     }
   }
 }

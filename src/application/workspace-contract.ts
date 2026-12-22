@@ -14,11 +14,6 @@ export type Report={kind:string;values:Record<string,string|number>;date:string;
 
 export type PlanAction = "accept" | "decline" | "retry" | "observed" | "unimplemented";
 export type ReviewGoal = {due:number; target:number; direction:"at_least"|"at_most"; period?:{from:string;through:string}};
-export type BriefObservation = {
-  followUps?:FollowUp[];canCompare?:boolean;variants?:{label:string;amount:number}[];
-  id:string; revision:number; employeeId:string; day:string; label:string; period:string;
-  amount:number; unit:string; status:string; detail:string; comparison?:string; previous?:{id:string;revision:number};
-};
 export type ReviewEntry = {
   linkable?:boolean;needsSource?:boolean;
   suggested?: {unit:string; baseline:number};
@@ -128,7 +123,6 @@ export const workspaceEndpoints = {
   instagram: "/api/workspace/instagram",
   employees: "/api/workforce",
   knowledge:"/api/workforce/cafe-knowledge",
-  compare:"/api/workforce/cafe-knowledge/compare",
   resumeSource:"/api/workforce/cafe-knowledge/resume",
   report:"/api/workforce/cafe-knowledge/report",
   plan: "/api/workforce/cafe-knowledge/decision",

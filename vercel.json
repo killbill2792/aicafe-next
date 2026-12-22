@@ -20,10 +20,6 @@
     {
       "path": "/api/managed-lifecycle/supabase",
       "schedule": "* * * * *"
-    },
-    {
-      "path": "/api/cron/pos-sources",
-      "schedule": "* * * * *"
     }
   ],
   "fluid": true
