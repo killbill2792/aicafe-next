@@ -36,13 +36,8 @@ function fixtureOpenAI(options: ConstructorParameters<typeof OpenAI>[0], onCrede
   const original = options?.fetch;
   return new OpenAI({ ...options, fetch: async (request, init) => {
     const path = new URL(String(request)).pathname;
-    if (path === "/v1/agents/environments" && init?.method === "POST") {
-      const key = new Headers(init.headers).get("idempotency-key");
-      expect(key).toMatch(/^aicafe-env-[a-f0-9]{64}$/);
-      const body = JSON.parse(String(init.body));
-      expect(body.environment.type).toBe("openai_hosted");
-      return Response.json({ id: "env_" + key!.slice(-64), status: "pending" });
-    }
+    // No hosted environment is ever provisioned: sessions run without one (the café computer is the only computer).
+    if (path.startsWith("/v1/agents/environments")) throw new Error("Unexpected hosted environment request");
     if (path.includes("/vaults")) {
       const body = init?.body ? JSON.parse(String(init.body)) : {};
       if (init?.method === "GET") return Response.json({ data: [], has_more: false });
@@ -3753,7 +3748,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(decisions).toBe(2);
   });
 
-  it("does not dispatch a prepared native upload after its authority changes", async () => {
+  it("refuses chat attachments without the café computer, before any provider session", async () => {
     const id = "764473dd-a4c9-4d9c-b116-33c4d9280eda";
     await store.lock(id, async connection => {
       let employee = await store.reserve(connection, owner, id,
@@ -3761,38 +3756,20 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       employee = await store.providerReference(connection, employee, "agent_id", "upload-agent");
       await store.setState(connection, employee, "active");
     });
-    let lookupStarted!: () => void;
-    let releaseLookup!: () => void;
-    const started = new Promise<void>(resolve=>{lookupStarted=resolve});
-    const gate = new Promise<void>(resolve=>{releaseLookup=resolve});
-    let uploads = 0;
+    let calls = 0;
     const client = fixtureOpenAI({ apiKey:"disposable-key",baseURL:"https://fixture.test/v1",maxRetries:0,
-      fetch: async (request,init) => {
-        if (init?.method === "GET") {
-          lookupStarted();
-          await gate;
-          return Response.json({id:"native-upload",status:"idle",agent:{id:"upload-agent",model:"fixture-model"},
-            metadata:{business_id:businessId,employee_id:id,kind:"conversation",requester:owner.userId},
-            environment:{type:"openai_hosted",id:"env-upload"}});
-        }
-        uploads++;
-        return Response.json({path:"/workspace/test.txt",size_bytes:4});
-      }});
+      fetch: async () => { calls++; return Response.json({}); } });
     const workforce = new Workforce(new ManagedAgents(client,"fixture-model","https://fixture.test/mcp"),store, "disposable-secret");
-    const pending = workforce.uploadComputerFile(owner,id,"native-upload","/workspace/test.txt","dGVzdA==");
-    void pending.catch(()=>{});
+    const previous = process.env.AICAFE_DESKTOP_ACCOUNT;
+    delete process.env.AICAFE_DESKTOP_ACCOUNT;
     try {
-      await started;
-      await expect(admin.query("select id from aicafe_workforce.employees where id=$1 for update nowait",[id]))
-        .resolves.toMatchObject({rowCount:1});
-      await admin.query("update aicafe_workforce.employees set state='paused' where id=$1",[id]);
-      await admin.query("update aicafe_workforce.employees set state='active' where id=$1",[id]);
-      releaseLookup();
-      await expect(pending).rejects.toMatchObject({status:409});
-      expect(uploads).toBe(0);
+      // Attachments go to the café computer's uploads folder; there is no hosted environment to mount them in.
+      await expect(workforce.createConversation(owner, id, "Read this file", "Files", randomUUID(),
+        [{ path: "abc--test.txt", data: "dGVzdA==" }])).rejects.toMatchObject({ status: 409 });
+      expect(calls).toBe(0);
+      expect(workforce).not.toHaveProperty("uploadComputerFile");
     } finally {
-      releaseLookup();
-      await pending.catch(()=>{});
+      if (previous === undefined) delete process.env.AICAFE_DESKTOP_ACCOUNT; else process.env.AICAFE_DESKTOP_ACCOUNT = previous;
       await admin.query("update aicafe_workforce.employees set state='removed' where id=$1",[id]);
     }
   });
@@ -4012,7 +3989,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const session = {
       id: "native-ongoing-" + operation, status: "in_progress", metadata: {} as Record<string, string>,
       agent: { id: "", model: "fixture-model", tools: [], instructions: "" },
-      environment: { type: "openai_hosted", network: { access: "enabled" } },
+      environment: { type: "none" },
     };
     let starts = 0;
     let indexed = false;
@@ -4149,7 +4126,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const request = { businessId, kind, requesterId: kind === "peer" ? colleagueId : owner.userId, id };
     const standing = { id: `standing-${kind}`, status: "idle", metadata: { kind: "work", business_id: businessId, employee_id: id },
       agent: { id: `agent-${kind}`, model: "fixture-model", tools: [], instructions: workforceRuntime.professionalGuidance() },
-      environment: { type: "openai_hosted", network: { access: "enabled" } } };
+      environment: { type: "none" } };
     const hidden = { id: `unindexed-${kind}`, status: "in_progress",
       metadata: { kind, requester: request.requesterId, request: request.id } };
     await store.lock(id, async (connection) => {
@@ -5094,7 +5071,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         if (path.endsWith("/sessions")) {
           starts.push(body);
           const session = { id: `session_${starts.length}`, status: "in_progress", metadata:body.metadata,
-            agent:{...body.agent,id:body.agent_id,model:"fixture-model"},environment:{type:"openai_hosted"} };
+            agent:{...body.agent,id:body.agent_id,model:"fixture-model"},environment:body.environment };
           const mcp=session.agent.tools.find((tool:any)=>tool.server_label==="aicafe");
           effectiveBindings.set(session.id,mcp.transport.headers["x-aicafe-presentation-scope"]);
           session.agent.tools=session.agent.tools.map((tool:any)=>tool.type==="mcp"?{...tool,transport:{type:"http",server_url:tool.transport.server_url}}:tool);
