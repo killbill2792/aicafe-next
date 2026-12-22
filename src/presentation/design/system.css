@@ -759,12 +759,19 @@ fieldset.plain:disabled{opacity:.6}
 .browser-heading svg{flex-shrink:0}
 .desktop-viewer{display:block;width:100%;aspect-ratio:16/10;min-height:320px;border:0;background:#111}
 .desktop-viewer.control{outline:2px solid var(--accent,#2563eb);outline-offset:-2px}
-.live-browser.large .desktop-viewer{height:calc(100vh - 180px);aspect-ratio:auto}
 .browser-heading span{flex:1;min-width:0}
-.live-browser.large{position:fixed;inset:12px;z-index:60;margin:0;overflow:auto;background:var(--bg,#fff);box-shadow:0 10px 40px rgba(0,0,0,.25)}
 .live-browser .btn{min-height:44px;scroll-margin-bottom:150px}
 .live-browser :focus-visible{outline:2px solid currentColor;outline-offset:2px}
 .computer-frame{display:block;width:100%;height:auto;object-fit:contain}
+.computer-steps{display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:var(--fg-2);font-size:14px;margin-block:8px}
+.computer-steps svg{flex-shrink:0}
+.desktop-request{display:grid;gap:8px}
+.desktop-request .btn{min-height:44px}
+.computer-expanded .desktop-viewer{aspect-ratio:auto;height:calc(100dvh - 260px);min-height:320px}
+.workspace-files{list-style:none;margin:8px 0;padding:0;display:grid;gap:6px}
+.workspace-files .chip-btn{width:100%;justify-content:flex-start;gap:8px;min-height:44px;height:auto;white-space:normal;overflow-wrap:anywhere;text-align:start}
+.workspace-files .chip-btn span{flex:1;min-width:0}
+.workspace-files small{color:var(--fg-3);font-variant-numeric:tabular-nums}
 .computer-empty{min-height:180px;display:grid;place-items:center;text-align:center;color:var(--fg-3);padding:24px;background:var(--raised)}
 .computer-activity-heading{font-size:15px;font-weight:600;margin:4px 0 0}
 .computer-panel [data-slot="computer-use"],.computer-panel [data-slot="terminal-block"],.computer-panel [data-slot="tool-timeline"]{max-width:none}

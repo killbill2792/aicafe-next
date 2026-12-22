@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { unstable_createExternalMessageConversionCache } from "@assistant-ui/react";
-import { HostedDocumentAttachmentAdapter, hostedDocumentFiles } from "./document-attachment";
+import { WorkspaceDocumentAttachmentAdapter, workspaceDocumentFiles, fileBase64 } from "./document-attachment";
 import type { ConversationEvent, ConversationHistory, ConversationInput, ConversationItem } from "../application/conversation-contract";
 import { promptContext, promptDecision, promptQuestions, promptResult } from "../application/conversation-contract";
 import {
@@ -324,20 +324,6 @@ it("displays the native customer-safe error code and explanation without an erro
 });
 
 
-it("recovers hosted activity without inventing screenshots or duplicating command output", () => {
-  let history: ConversationHistory = { ...initial, environment: { type: "openai_hosted", desktop: true }, status: "in_progress", activeTurnId: "turn" };
-  history = applyConversationEvent(history, { type: "agent.output.command_execution_output.delta", item_id: "cmd", turn_id: "turn", delta: "file" });
-  history = applyConversationEvent(history, { type: "agent.session.turn.item.added", item: { type: "command_execution", id: "cmd", turn_id: "turn", status: "in_progress", command: "ls" } });
-  history = applyConversationEvent(history, { type: "agent.output.command_execution_output.delta", item_id: "cmd", turn_id: "turn", delta: ".csv" });
-  expect(history.items[0]).toMatchObject({ command: "ls", output: "file.csv" });
-  const screenshot: ConversationItem = { type: "computer_use_call", id: "browser", turn_id: "turn", status: "completed", screenshot: "data:image/jpeg;base64,AA==" };
-  history = applyConversationEvent(history, { type: "agent.session.turn.item.done", item: screenshot });
-  history = applyConversationEvent(history, { type: "aicafe.session.snapshot", history: { ...history, items: [history.items[0], { ...screenshot, screenshot: undefined }] } });
-  expect(history.items[1]).toMatchObject({ screenshot: "data:image/jpeg;base64,AA==" });
-  history = applyConversationEvent(history, { type: "agent.session.environment.reset", resetCount: 1 });
-  expect(history.environment).toMatchObject({ resetCount: 1, status: "pending" });
-});
-
 it("preserves a displayed prefix when saved progress lags in the same active turn", () => {
   const item = (text: string, status: "in_progress" | "completed" = "in_progress"): ConversationItem => ({
     ...completed, status, content: [{ type: "output_text", text }],
@@ -539,14 +525,16 @@ it("distinguishes omitted native tool output from a real null result", () => {
   expect(supplied).not.toMatchObject([{ artifact: "native_result_unavailable" }]);
 });
 
-it("passes original document bytes to native hosted files, not extracted text in the prompt", async () => {
+it("passes original document bytes to the café computer's uploads folder, not extracted text in the prompt", async () => {
   const original = new File([new Uint8Array([37,80,68,70,0,255])], "Sales report.pdf", {type:"application/pdf"});
-  const adapter = new HostedDocumentAttachmentAdapter();
+  const adapter = new WorkspaceDocumentAttachmentAdapter();
   const attachment = await adapter.send(await adapter.add({file:original}));
-  const [mounted] = hostedDocumentFiles([attachment]);
+  const [mounted] = workspaceDocumentFiles([attachment]);
   expect(new Uint8Array(await mounted.arrayBuffer())).toEqual(new Uint8Array(await original.arrayBuffer()));
+  expect(await fileBase64(mounted)).toBe(Buffer.from([37,80,68,70,0,255]).toString("base64"));
+  await expect(adapter.add({file:new File([new Uint8Array(3_000_001)], "big.csv")})).rejects.toThrow("3 MB");
   const content = conversationInput({content:[{type:"text",text:"Summarize this"}],attachments:[attachment]} as never);
-  expect(content).toEqual([{type:"input_text",text:"Summarize this"},{type:"input_text",text:`<attachment name="Sales report.pdf">\nOriginal file in the hosted workspace: /workspace/${mounted.name}\n</attachment>`}]);
+  expect(content).toEqual([{type:"input_text",text:"Summarize this"},{type:"input_text",text:`<attachment name="Sales report.pdf">\nOriginal file on the café computer: /home/tools/workspace/uploads/${mounted.name}\n</attachment>`}]);
   expect(toAssistantMessages({...initial,items:[{id:"u",turn_id:"t",type:"message",role:"user",phase:null,status:"completed",content}]} )[0]).toMatchObject({attachments:[{name:"Sales report.pdf"}]});
 });
 
@@ -792,17 +780,6 @@ it("shows only previously settled text after fresh matching workspace and thread
   expect(opening.preview("first", "grant")).toBeUndefined();
   opening.remember("first", "grant", { ...saved, kind: undefined });
   expect(opening.preview("first", "grant")).toBeUndefined();
-});
-
-it("tracks successful computer use and close in the existing snapshot and stream", () => {
-  const open = { ...presentation, name: "computer", arguments: { action: "open", url: "https://shop.example" } };
-  const stop = { ...presentation, id: "stop", name: "computer", arguments: { action: "close" } };
-  const saved = applyConversationEvent(initial, { type: "aicafe.session.snapshot", history: { ...initial, browserTurnId: open.turn_id, items: [open, completed] } });
-  expect(saved.browserTurnId).toBe(open.turn_id);
-  const failed = applyConversationEvent(saved, { type: "agent.session.turn.item.done", item: { ...stop, failed: true } });
-  expect(failed.browserTurnId).toBe(open.turn_id);
-  expect(applyConversationEvent(saved, { type: "agent.session.turn.item.done", item: stop }).browserTurnId).toBeUndefined();
-  expect(applyConversationEvent(saved, { type: "aicafe.session.snapshot", history: initial }).browserTurnId).toBeUndefined();
 });
 
 it("keeps the last usable card across a failed patch, duplicate snapshot and full recovery",()=>{

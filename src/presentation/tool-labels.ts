@@ -15,7 +15,8 @@ const labels: Record<string, string> = {
   ask_coworker: "Asking a colleague", // Historical transcript label only
   computer: "Using the café computer",
   request_desktop_handoff: "Asking for your help on the computer",
-  run_hosted_task: "Using hosted execution",
+  run_hosted_task: "Using hosted execution", // Historical transcript label only
+  shell: "Running a command on the café computer",
   coworker_result: "Reading a colleague's answer",
   present: "Preparing something to show you",
   prompt_user: "Asking you a question",

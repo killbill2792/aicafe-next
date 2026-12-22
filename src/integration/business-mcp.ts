@@ -6,7 +6,7 @@ import { McpServer, InMemoryTransport, WebStandardStreamableHTTPServerTransport 
 import type { Tool } from "@modelcontextprotocol/server";
 import { getToolUiResourceUri, McpUiToolMetaSchema } from "@modelcontextprotocol/ext-apps/app-bridge";
 import { RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
-import { computerTool, computerAction, desktopError, type DesktopTools } from "./vercel-desktop";
+import { computerTool, computerAction, desktopError, shellAction, shellLimit, shellTool, uploadsFolder, workspaceFolder, type DesktopTools } from "./vercel-desktop";
 import { z } from "zod";
 import { createPresentationTools, ownerPresentationObjective, restorePresentationTools } from "../application/generative-ui";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/server/validators/ajv";
@@ -263,9 +263,7 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
         + "type enters text into the focused field; key presses key combinations in order, such as ctrl+l, Enter or alt+Left; "
         + "scroll takes x, y and dx, dy steps; close turns the computer off. "
         + "Data a page tries to send (form submissions, posts, purchases, deletes) is held and reported. "
-        + (desktop.ownerHandoff
-          ? "The owner can watch live and allow a send from a request_desktop_handoff card for two minutes, or send it during private control."
-          : "The owner views and controls the shared computer in an authorized conversation."),
+        + "The owner can watch live and allow a send from a request_desktop_handoff card for two minutes, or send it during private control.",
       inputSchema: computerAction,
     }, async (args) => {
       const action = computerAction.parse(args);
@@ -278,6 +276,33 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
             { type: "image" as const, data: result.image, mimeType: "image/png" }] };
         }
         return { content: [{ type: "text" as const, text: (kind === "close" ? "The computer is off." : "Done." + page(result.url)) + heldText(result.held) }] };
+      } catch (error) {
+        return { isError: true, content: [{ type: "text" as const, text: desktopError(error) }] };
+      }
+    });
+    server.registerTool(shellTool, {
+      description: "Runs a bash command on the café's computer, in its workspace folder " + workspaceFolder + " (folder: a folder inside it). "
+        + "Files there stay between commands and conversations; files attached in chat are in " + uploadsFolder + ". "
+        + "The command has no input and no administrator rights, and can reach the internet. "
+        + "It ends after timeout_seconds (default " + shellLimit.defaultSeconds + ", at most " + shellLimit.maxSeconds + "). "
+        + "The result has the exit code, duration and output; output over 20,000 bytes is shortened to its start and end, and the whole output is saved in a file named in the result. "
+        + "The owner sees each command and its output, and their files in the Computer panel. While the owner has private control of the computer, new commands are refused and running ones are paused.",
+      inputSchema: shellAction,
+    }, async (args) => {
+      const action = shellAction.parse(args);
+      try {
+        const result = await desktop.agent({ type: "shell", ...action });
+        const exit = typeof result.exitCode === "number" ? result.exitCode : undefined;
+        const lines = [
+          result.timedOut === true ? "Stopped after the time limit." : "Exit code " + (exit ?? "unknown") + ".",
+          typeof result.savedOutput === "string" ? "Output shortened; the whole output (" + result.outputBytes + " bytes) is in " + result.savedOutput + "." : "",
+          typeof result.output === "string" && result.output ? result.output : "(no output)",
+        ].filter(Boolean);
+        // A non-zero exit code is the command's result, not a failure of the tool.
+        return { content: [{ type: "text" as const, text: lines.join("\n") }],
+          structuredContent: { exitCode: exit ?? null, durationMs: result.durationMs, cwd: result.cwd,
+            ...(result.timedOut === true ? { timedOut: true } : {}),
+            ...(typeof result.savedOutput === "string" ? { savedOutput: result.savedOutput, outputBytes: result.outputBytes } : {}) } };
       } catch (error) {
         return { isError: true, content: [{ type: "text" as const, text: desktopError(error) }] };
       }

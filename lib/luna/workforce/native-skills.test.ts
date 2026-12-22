@@ -34,7 +34,7 @@ it("preserves explicitly configured native memory and history stores across fres
   ];
   const agents = new ManagedAgents(client, "gpt-6-luna", "https://cafe.test/mcp");
   const nativeTools = agents.learningTools(tools, { memory: memory.id, history: history.id });
-  const input = { agentId: "fixture-agent", tools: nativeTools, metadata: { business_id: "fixture-cafe", employee_id: "fixture-employee" } };
+  const input = { agentId: "fixture-agent", tools: nativeTools, metadata: { business_id: "fixture-cafe", employee_id: "fixture-employee" }, input: "Start" };
   const first = await agents.createSession(input);
   const second = await agents.createSession(input);
   expect(first.id).not.toBe(second.id);

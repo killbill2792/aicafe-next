@@ -9,13 +9,32 @@ import { setTimeout as delay } from "node:timers/promises";
 //   session token and the X authority of the owner's screen;
 // - `cafe` (no admin rights) runs the employee's desktop, Chrome with the café's sign-ins, and every program
 //   the employee opens. Nothing the employee can start runs as the worker's account;
-// - `cafeowner` (no admin rights) runs only the owner's Chrome during a take-over.
+// - `cafeowner` (no admin rights) runs only the owner's Chrome during a take-over;
+// - `tools` (no admin rights, no access to `cafe`'s Chrome profile) runs the employee's commands, in its workspace
+//   folder, which also holds chat attachments (uploads/) and the owner's uploads.
 // The employee's desktop is display :1. When the owner takes control, the employee's programs are paused and
 // the owner gets a clean screen, display :2, with a fresh Chrome on the same profile. The screen's authority,
 // the Chrome process and, for the take-over, the profile belong to `cafeowner`, so no employee program can open
 // the screen, read the profile or attach to the browser, even one that starts late. Give-back destroys that
 // screen and hands the profile back.
-export const CAFE = "cafe", OWNER = "cafeowner";
+export const CAFE = "cafe", OWNER = "cafeowner", TOOLS = "tools";
+// The employee's workspace (WORKSPACE in src/integration/vercel-desktop.ts names the same folder).
+export const WORKSPACE = "/home/" + TOOLS + "/workspace";
+// A command's output up to this size is returned whole. Longer output is returned as its first and last part, and the
+// whole output stays in a file in the workspace: the provider keeps only the start and end of a long tool result.
+export const OUTPUT_LIMIT = 20_000, OUTPUT_HEAD = 5_000, OUTPUT_TAIL = 15_000;
+// Owner downloads and uploads stay within the app's request size.
+export const FILE_LIMIT = 4_000_000;
+// A command runs as `tools` in a folder of the workspace, with input closed and its output in a file ($3).
+export const SHELL_SCRIPT = 'mkdir -p -- "${3%/*}"; exec > "$3" 2>&1 < /dev/null; cd -- "$1" || exit 1; exec bash -lc "$2"';
+// A path inside the workspace: relative (or under the workspace folder), with no parent steps.
+export function inWorkspace(value) {
+  if (typeof value !== "string") return undefined;
+  const relative = value.startsWith(WORKSPACE + "/") ? value.slice(WORKSPACE.length + 1) : value === WORKSPACE ? "" : value;
+  const parts = relative.split("/").filter(part => part && part !== ".");
+  if (relative.startsWith("/") || parts.some(part => part === ".." || /[\\\0]/.test(part))) return undefined;
+  return parts.length ? WORKSPACE + "/" + parts.join("/") : WORKSPACE;
+}
 // Outside both homes, so whichever account holds it can reach it; the parent only lets accounts pass through.
 export const PROFILE = "/srv/aicafe/profile";
 // The owner's Chrome profile, new for each take-over: only the sign-in cookies cross between it and the
@@ -80,7 +99,9 @@ export function setupScript(worker) {
   return [
     "id " + CAFE + " >/dev/null 2>&1 || useradd -m -s /bin/bash " + CAFE,
     "id " + OWNER + " >/dev/null 2>&1 || useradd -m -s /usr/sbin/nologin " + OWNER,
-    "chmod 750 /home/" + CAFE + " /home/" + OWNER,
+    "id " + TOOLS + " >/dev/null 2>&1 || useradd -m -s /bin/bash " + TOOLS,
+    "chmod 750 /home/" + CAFE + " /home/" + OWNER + " /home/" + TOOLS,
+    "install -d -o " + TOOLS + " -g " + TOOLS + " -m 750 " + WORKSPACE + " " + WORKSPACE + "/uploads",
     "install -d -o root -g root -m 711 " + PROFILE.slice(0, PROFILE.lastIndexOf("/")),
     "install -d -o " + CAFE + " -g " + CAFE + " -m 700 " + PROFILE,
     "printf 'Defaults:" + worker + " closefrom_override\\n' > " + SUDOERS + ".new && chmod 440 " + SUDOERS + ".new && visudo -cqf " + SUDOERS + ".new && mv " + SUDOERS + ".new " + SUDOERS,
@@ -91,7 +112,7 @@ export function setupScript(worker) {
 
 // The machine operations the controller needs. `run(cmd, args, options)` runs a command and returns its stdout;
 // `start(cmd, args, env)` starts a long-running program in the background.
-export function cafeMachine({ run, start, relay, publicUrl, state, sessionFile, launch, worker, closeWait = CHROME_CLOSE_WAIT,
+export function cafeMachine({ run, start, exec = () => Promise.reject(Error("exec")), relay, publicUrl, state, sessionFile, launch, worker, closeWait = CHROME_CLOSE_WAIT,
   files = { exists: existsSync, read: path => readFileSync(path, "utf8") } }) {
   const sudo = (args, input) => run("sudo", ["-n", ...args], input === undefined ? {} : { input });
   const cookieDir = state + "/x";
@@ -147,8 +168,9 @@ export function cafeMachine({ run, start, relay, publicUrl, state, sessionFile, 
   function pause() {
     for (let round = 0; ; round++) {
       quiet(() => sudo(["pkill", "-STOP", "-u", CAFE]));
+      quiet(() => sudo(["pkill", "-STOP", "-u", TOOLS]));
       let list = "";
-      try { list = run("ps", ["-u", CAFE, "-o", "stat="]); } catch {}
+      try { list = run("ps", ["-u", CAFE + "," + TOOLS, "-o", "stat="]); } catch {}
       if (list.split("\n").map(s => s.trim()).filter(Boolean).every(s => s.startsWith("T") || s.startsWith("Z"))) return;
       if (round === 4) throw Error("pause");
     }
@@ -207,6 +229,7 @@ export function cafeMachine({ run, start, relay, publicUrl, state, sessionFile, 
       relayDown();
       await endChrome(true);
       quiet(() => sudo(["pkill", "-KILL", "-u", CAFE]));
+      quiet(() => sudo(["pkill", "-KILL", "-u", TOOLS]));
       await bringHome(true);
       quiet(() => run("pkill", ["-f", "^Xvfb " + OWNER_DISPLAY + " "]));
       quiet(() => sudo(["rm", "-f", ownerCookie]));
@@ -257,9 +280,57 @@ export function cafeMachine({ run, start, relay, publicUrl, state, sessionFile, 
       policy(employeePolicy);
       const relayed = relayOn(EMPLOYEE_DISPLAY);
       quiet(() => sudo(["pkill", "-CONT", "-u", CAFE]));
+      quiet(() => sudo(["pkill", "-CONT", "-u", TOOLS]));
       const url = ownerPage;
       ownerPage = undefined;
       return { ...relayed, url };
+    },
+    // One command as `tools`, ended after `seconds` (its whole process group). Returns its exit code, how long it took
+    // and its output, bounded as OUTPUT_LIMIT says.
+    async shell(command, folder, seconds) {
+      const log = WORKSPACE + "/.shell/" + randomUUID() + ".log";
+      const began = Date.now();
+      const code = await exec("sudo", ["-n", "-u", TOOLS, "-H", "--", "timeout", "-k", "5", String(seconds), "bash", "-c", SHELL_SCRIPT, "aicafe-shell", folder, command, log]);
+      const durationMs = Date.now() - began;
+      const as = args => run("sudo", ["-n", "-u", TOOLS, "-H", "--", ...args]);
+      let size = 0;
+      try { size = Number(as(["stat", "-c", "%s", "--", log]).trim()) || 0; } catch {}
+      const result = { exitCode: code, durationMs, cwd: folder, ...(code === 124 || code === 137 ? { timedOut: true } : {}) };
+      if (size <= OUTPUT_LIMIT) {
+        let output = "";
+        try { output = as(["cat", "--", log]); } catch {}
+        quiet(() => as(["rm", "-f", "--", log]));
+        return { ...result, output };
+      }
+      return { ...result, output: as(["head", "-c", String(OUTPUT_HEAD), "--", log]) + "\n…\n" + as(["tail", "-c", String(OUTPUT_TAIL), "--", log]),
+        outputBytes: size, savedOutput: log };
+    },
+    // The workspace's files (paths relative to it), newest first.
+    files(limit = 1000) {
+      let list = "";
+      try { list = run("sudo", ["-n", "-u", TOOLS, "-H", "--", "find", WORKSPACE, "-mindepth", "1", "-maxdepth", "8", "-type", "f", "-printf", "%T@\t%s\t%P\n"]); } catch {}
+      const entries = list.split("\n").filter(Boolean).map(line => line.split("\t")).filter(parts => parts.length >= 3)
+        .map(([time, size, ...path]) => ({ path: path.join("\t"), size: Number(size) || 0, modified: Math.round(Number(time) * 1000) || 0 }))
+        .sort((a, b) => b.modified - a.modified);
+      return { files: entries.slice(0, limit), ...(entries.length > limit ? { truncated: true } : {}) };
+    },
+    // One file's bytes. Only a regular file inside the workspace (after links) is read.
+    read(path) {
+      const as = (args, options) => run("sudo", ["-n", "-u", TOOLS, "-H", "--", ...args], options);
+      let real = "";
+      try { real = as(["realpath", "-e", "--", path]).trim(); } catch { throw Error("missing"); }
+      if (!real.startsWith(WORKSPACE + "/")) throw Error("missing");
+      let info = "";
+      try { info = as(["stat", "-L", "-c", "%s:%F", "--", real]).trim(); } catch { throw Error("missing"); }
+      const [size, ...kind] = info.split(":");
+      if (kind.join(":") !== "regular file") throw Error("missing");
+      if (!(Number(size) <= FILE_LIMIT)) throw Error("large");
+      return as(["cat", "--", real], { encoding: "buffer" });
+    },
+    // Writes one file as `tools`, replacing a file at the same path in one rename.
+    write(path, bytes) {
+      if (bytes.length > FILE_LIMIT) throw Error("large");
+      run("sudo", ["-n", "-u", TOOLS, "-H", "--", "sh", "-ec", 'mkdir -p -- "${1%/*}"; cat > "$1.part"; mv -f -- "$1.part" "$1"', "sh", path], { input: bytes });
     },
     // Turning the computer off keeps a sign-in the owner made in private control. The employee stays paused; a
     // Chrome that does not close in time is ended so the computer still turns off, keeping what it last wrote.
@@ -514,13 +585,46 @@ export async function desktopController(machine, connect, { checkInWait = OWNER_
     }
     return report({ done: true, url: address() });
   }
+  // Commands and files do not use the screen, so they do not wait in its queue. A command waits for nothing but
+  // its own time limit; while the owner has private control it is refused, and the ones already running are paused
+  // with the employee's other programs.
+  async function workspace(actor, action) {
+    if (actor === "agent" && action.type === "shell") {
+      if (stopped) throw Error("stopped");
+      if (lease) throw Error("private");
+      const folder = inWorkspace(action.folder ?? WORKSPACE);
+      if (!folder || typeof action.command !== "string" || !action.command) throw Error("denied");
+      const seconds = Number.isInteger(action.timeout_seconds) && action.timeout_seconds > 0 ? action.timeout_seconds : 120;
+      return machine.shell(action.command, folder, seconds);
+    }
+    if (actor === "agent" && action.type === "write") {
+      const files = Array.isArray(action.files) ? action.files : [];
+      const ready = files.map(file => ({ path: inWorkspace(WORKSPACE + "/uploads/" + String(file?.path ?? "")), bytes: Buffer.from(String(file?.data ?? ""), "base64") }));
+      if (!ready.length || ready.some(file => !file.path?.startsWith(WORKSPACE + "/uploads/"))) throw Error("denied");
+      for (const file of ready) machine.write(file.path, file.bytes);
+      return { written: ready.map(file => file.path) };
+    }
+    if (actor === "owner" && action.type === "files") return machine.files();
+    if (actor === "owner" && action.type === "download") {
+      const path = inWorkspace(action.path);
+      if (!path || path === WORKSPACE) throw Error("missing");
+      return { path, data: machine.read(path).toString("base64") };
+    }
+    if (actor === "owner" && action.type === "upload") {
+      const path = inWorkspace(action.path);
+      if (!path || path === WORKSPACE) throw Error("denied");
+      machine.write(path, Buffer.from(String(action.data ?? ""), "base64"));
+      return { path };
+    }
+    return undefined;
+  }
   function enqueue(work) {
     const result = tail.then(work);
     tail = result.catch(() => {});
     return result;
   }
   setInterval(() => void enqueue(lapse), Math.min(5_000, checkInWait)).unref?.();
-  return (actor, action, session) => enqueue(() => perform(actor, action, session));
+  return async (actor, action, session) => (await workspace(actor, action)) ?? enqueue(() => perform(actor, action, session));
 }
 
 export function desktopServer(control, token) {
@@ -542,7 +646,8 @@ export function desktopServer(control, token) {
       res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(data));
     } catch (error) {
       // Playwright diagnostics can contain typed text, redirects or page content.
-      res.writeHead(error.message === "private" ? 423 : error.message === "busy" ? 429 : 409).end();
+      res.writeHead(error.message === "private" ? 423 : error.message === "busy" ? 429 : error.message === "large" ? 413
+        : error.message === "missing" ? 404 : 409).end();
     }
   });
 }

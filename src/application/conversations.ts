@@ -7,7 +7,7 @@ import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/ma
 import { AccessError, desktopEnabled, desktopHandoffName, requiredActions, type Workforce, type EvidenceDelivery } from "./workforce";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { nativeToolResult, retiredPresentTool } from "./generative-ui";
-import { browserState, conversationPreview, conversationKind, colleaguePrefix, openOwnerRequests, isOwnerRequest, workFindingTitle, ownerMessage, pendingPreview } from "./conversation-contract";
+import { conversationPreview, conversationKind, colleaguePrefix, openOwnerRequests, isOwnerRequest, workFindingTitle, ownerMessage, pendingPreview } from "./conversation-contract";
 import type {
   ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
   ConversationMessage, ConversationTurn, NativeTraceItem, NativeExecutionError, OwnerPrompt,
@@ -75,7 +75,7 @@ function functionOutput(output: unknown) {
   return output;
 }
 
-function visibleItem(item: AgentSessionItem, index?: number, hosted = false): ConversationItem | undefined {
+function visibleItem(item: AgentSessionItem, index?: number): ConversationItem | undefined {
   if (item.type === "message") {
     const id = item.id ?? (index === undefined ? undefined : `${item.turn_id}:message:${index}`);
     if (!id) return;
@@ -120,6 +120,18 @@ function visibleItem(item: AgentSessionItem, index?: number, hosted = false): Co
         return { ...native, name: "computer", server_label, arguments: { action: "screenshot", share: args?.share === true }, failed,
           ...(shared ? { output: { screenshot: "data:" + image.mimeType + ";base64," + image.data } } : {}) };
       }
+      // A command on the café computer: the owner sees the command, folder, exit code, duration and output,
+      // in the same shape as a terminal step (TerminalBlock), in chat and in the Computer panel's Terminal tab.
+      if (name === "shell") {
+        const structured = object(output?.structuredContent);
+        const typed = text?.map(part => part.text).join("\n");
+        return { ...native, name, server_label, failed: item.error != null || output?.isError === true,
+          command: typeof args?.command === "string" ? args.command : undefined,
+          cwd: typeof structured?.cwd === "string" ? structured.cwd : typeof args?.folder === "string" ? args.folder : undefined,
+          ...(native.status !== "in_progress" && typed !== undefined ? { output: typed } : {}),
+          ...(typeof structured?.exitCode === "number" ? { exit_code: structured.exitCode } : {}),
+          ...(typeof structured?.durationMs === "number" ? { duration_ms: structured.durationMs } : {}) };
+      }
       // The computer's other actions (and the earlier desktop tools) report only their sentence; a screen image never leaves this way.
       const desktop = (name === "computer" || /^(open|stop)_live_desktop$|^live_desktop_/.test(name ?? ""));
       const result = desktop ? (text?.length ? functionOutput(text) : undefined)
@@ -132,13 +144,12 @@ function visibleItem(item: AgentSessionItem, index?: number, hosted = false): Co
       return { ...native, name: item.name, call_id: item.call_id, arguments: object(parsed(item.arguments)) };
     case "web_search_call":
       return { ...native, action: item.action };
+    // Steps saved by the retired OpenAI hosted environment read as steps, without their content.
     case "command_execution":
       return { ...native, exit_code: item.exit_code, duration_ms: item.duration_ms,
-        ...(hosted ? { command: item.command, cwd: item.cwd, output: item.output ?? undefined } : {}),
         failed: item.exit_code != null && item.exit_code !== 0 };
     case "computer_use_call":
-      return { ...native, title: item.title, ...(hosted && item.output?.type === "computer_screenshot" &&
-        /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(item.output.image_url) ? { screenshot: item.output.image_url } : {}) };
+      return { ...native, title: item.title };
     case "computer_use_approval_request":
       // Historical browser-authentication records expose origin and reason, not values.
       return { ...native, request_id: item.request_id, approvalOrigin: item.request.credential_origin,
@@ -456,8 +467,8 @@ export async function conversationHistory(
   saved.catch(() => undefined);
   const session = await sessionRead;
   const kind = conversationKind(session.metadata?.kind);
-  // Published artifacts depend on the session's environment, independent of
-  // its paginated items. Publish them only with the authorized snapshot.
+  // Files published by sessions of the retired hosted environment stay readable with the authorized snapshot.
+  // New work keeps its files on the café computer (the Computer panel's Files tab).
   const artifacts = (async () => {
     const files: ConversationArtifact[] = [];
     if (session.environment.type === "openai_hosted") {
@@ -471,7 +482,6 @@ export async function conversationHistory(
   const messages: ConversationItem[] = [];
   const results = new Map<string, { output: unknown; failed: boolean; turn: string }>();
   const { items: nativeItems, page } = await saved;
-  let browser: ReturnType<typeof browserState>;
   const legacyIndexes = new Map<string, number>();
   for (const item of nativeItems) {
     if (item.type === "function_call_output") {
@@ -487,9 +497,8 @@ export async function conversationHistory(
       index = legacyIndexes.get(item.turn_id) ?? 0;
       legacyIndexes.set(item.turn_id, index + 1);
     }
-    const visible = visibleItem(item, index, session.environment.type === "openai_hosted");
+    const visible = visibleItem(item, index);
     if (visible) {
-      browser = browserState(visible) ?? browser;
       messages.push(visible);
     }
   }
@@ -576,15 +585,14 @@ export async function conversationHistory(
   // the selected timeline's payload scoped to turns this window can show.
   const visibleTurns = page?.hasEarlier ? new Set([...items.map(item => item.turn_id), latestTurn?.id]) : undefined;
   const visibleFiles = visibleTurns ? files.filter(file => visibleTurns.has(file.turnId)) : files;
-  return { status, activeTurnId, latestTurn, ...browser, ...(kind ? { kind } : {}), ...(Object.keys(subagentTurns).length ? { subagentTurns } : {}), ...(mcpApps&&Object.keys(mcpApps).length?{mcpApps}:{}),
+  return { status, activeTurnId, latestTurn, ...(kind ? { kind } : {}), ...(Object.keys(subagentTurns).length ? { subagentTurns } : {}), ...(mcpApps&&Object.keys(mcpApps).length?{mcpApps}:{}),
     ...(desktopEnabled(session.metadata) ? {ownerBrowser:true} : {}),
-    ...(!browser && page?.hasEarlier && desktopEnabled(session.metadata) ? { checkBrowser: true } : {}),
-    ...(session.environment.type === "openai_hosted" ? { environment: { type: "openai_hosted" as const, desktop: session.environment.desktop?.enabled === true } } : {}), ...(executionError ? { executionError } : {}),
+    ...(executionError ? { executionError } : {}),
     ...(page ? { page: { ...page, ...(unpaired?.size ? { unpairedResultTurns: [...new Set([...unpaired.values()].map(result => result.turn))] } : {}) } } : {}),
     items, artifacts: visibleFiles, ...requiredActions(session) };
 }
 
-function visibleEvent(event: AgentSessionEvent, hosted: boolean): ConversationEvent | undefined {
+function visibleEvent(event: AgentSessionEvent): ConversationEvent | undefined {
   switch (event.type) {
     case "agent.session.turn.item.added":
     case "agent.session.turn.item.done": {
@@ -592,24 +600,10 @@ function visibleEvent(event: AgentSessionEvent, hosted: boolean): ConversationEv
         const { id, turn_id, call_id, error, output } = event.item;
         return { type: event.type, item: { type: "function_call_output", id, turn_id, call_id, output: error == null ? functionOutput(output) ?? null : null, failed: error != null } };
       }
-      const item = visibleItem(event.item, undefined, hosted);
+      const item = visibleItem(event.item);
       if (item) return event.type === "agent.session.turn.item.added" ? { type: event.type, item } : { type: event.type, item };
       return;
     }
-    case "agent.output.command_execution_output.delta":
-      if (hosted && event.turn_id) return { type: event.type, item_id: event.item_id, turn_id: event.turn_id, delta: event.delta };
-      return;
-    case "agent.session.environment.reset":
-      if (hosted) return { type: event.type, resetCount: event.reset_count };
-      return;
-    case "agent.session.environment.pending":
-    case "agent.session.environment.ready":
-    case "agent.session.environment.connected":
-    case "agent.session.environment.disconnected":
-    case "agent.session.environment.suspended":
-    case "agent.session.environment.expired":
-      if (hosted) return { type: "aicafe.environment.status", status: event.environment.status };
-      return;
     case "agent.session.turn.content_part.done":
       if (!event.turn_id) return;
       // The pinned native SDK also delivers the complete output_text part
@@ -768,7 +762,6 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
         const snapshotText = new Map(snapshot.items.flatMap((item) => item.type === "message" && item.status === "in_progress"
           ? [[item.id, new Map(item.content.flatMap((part, index) => part?.type === "output_text" && part.text ? [[index, part.text] as const] : []))] as const]
           : []));
-        const existingCommands = new Set(snapshot.items.filter(item => item.type === "command_execution" && typeof item.output === "string" && item.output.length > 0).map(item => item.id));
         let nextSavedRead = 0;
         while (!signal.aborted) {
           // Drain data already waiting on the connection before parking. In
@@ -791,12 +784,7 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
           if (event.type === "agent.session.turn.in_progress" && !event.turn.subagent_id) await reauthorize();
           else await checking;
           if (signal.aborted) break;
-          // Re-read the current native action set for browser challenges, as the provider guide requires.
-          const visible = event.type === "agent.session.requires_action" && snapshot.environment?.type === "openai_hosted"
-            ? await workforce.withEmployeeEvidence(owner, employeeId, async () => ({
-                type: event.type, ...requiredActions(await workforce.agents.session(id, signal)),
-              } satisfies ConversationEvent))
-            : visibleEvent(event, snapshot.environment?.type === "openai_hosted");
+          const visible = visibleEvent(event);
           if (visible) {
             // Only record native identifiers and customer-safe error codes.
             // Do not log owner messages, credentials, or provider payloads.
@@ -812,10 +800,7 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
             // this send from an identical earlier one when history races it.
             const echo = mode === "sending" && visible.type === "agent.session.turn.item.added" &&
               visible.item.type === "message" && ownerMessage(visible.item);
-            if (!echo && itemId && complete.has(itemId) && !(visible.type === "agent.session.turn.item.done"
-                && visible.item.type === "computer_use_call" && visible.item.screenshot)) continue;
-            // A reconnect delta has no offset. Use the complete native command item rather than duplicating saved output.
-            if (visible.type === "agent.output.command_execution_output.delta" && existingCommands.has(visible.item_id)) continue;
+            if (!echo && itemId && complete.has(itemId)) continue;
             if (visible.type === "agent.session.turn.output_text.delta") {
               const parts = snapshotText.get(visible.item_id);
               const confirmed = parts?.get(visible.content_index);
@@ -1002,16 +987,6 @@ export async function managedConversationRequest(request: Request, path: string[
           const file = await workforce.agents.artifact(session.id, artifact, request.signal);
           return artifactResponse(file, deliver);
         }
-        if (operation === "environment") {
-          if (session.environment.type !== "openai_hosted") throw new AccessError(409, "This conversation has no hosted computer.");
-          const environment = await workforce.agents.environment(session.environment.id, request.signal);
-          return json({ status: environment.status });
-        }
-        if (operation === "files") {
-          if (session.environment.type !== "openai_hosted") throw new AccessError(409, "This conversation has no hosted computer.");
-          const page = await workforce.agents.environmentFiles(session.environment.id, new URL(request.url).searchParams.get("page") ?? undefined, request.signal);
-          return json({ files: page.data.map(file => ({ path: file.path, size: file.size_bytes })), next: page.next ?? undefined });
-        }
         if (!operation) return json(await conversationHistory(workforce, session.id, request.signal, { readPeer, mcpApps: native=>workforce.nativeMcpApps(native,employee), colleagueReceipts:(outgoing,incoming)=>workforce.withEmployeeRead(owner,employee.id,(_current,connection)=>workforce.store.colleagueReceipts(owner,employee.id,session.id,outgoing,incoming,connection)) }));
         throw new AccessError(404, "Conversation unavailable.");
       }, request.signal);
@@ -1030,26 +1005,6 @@ export async function managedConversationRequest(request: Request, path: string[
       return new Response(null, { status: 202, headers: { ...noCache, "Server-Timing": timings } });
     }
     const { session, employee } = await workforce.conversation(owner, id, request.signal);
-    if (request.method === "POST" && operation === "computer-approval") {
-      if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
-      const decoded = computerApprovalInput.safeParse(await request.json().catch(() => null));
-      if (!decoded.success) throw new AccessError(400, "Send a valid computer approval response.");
-      await workforce.answerComputerApproval(owner, employee.id, session.id, decoded.data.requestId, decoded.data.response);
-      return new Response(null, { status: 202, headers: noCache });
-    }
-    if (request.method === "POST" && operation === "files") {
-      if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
-      const form = await request.formData();
-      const file = form.get("file");
-      if (!(file instanceof File) || !file.name || file.name === "." || file.name === ".." || /[\\/\x00]/.test(file.name)) {
-        throw new AccessError(400, "Select a file with a valid name.");
-      }
-      // Vercel default multipart request limit is 4.5 MB; the provider’s raw inline limit is 5 MiB.
-      // Check before materializing bytes/base64. Keep headroom for multipart metadata.
-      if (file.size > 4_000_000) throw new AccessError(413, "Hosted file uploads are limited to 4 MB.");
-      const uploaded = await workforce.uploadComputerFile(owner, employee.id, session.id, "/workspace/" + file.name, Buffer.from(await file.arrayBuffer()).toString("base64"));
-      return json({ path: uploaded.path, size: uploaded.size_bytes }, 201);
-    }
     if (request.method === "POST" && operation === "tool-results") {
       if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
       const decoded = toolResult.safeParse(await request.json().catch(() => null));

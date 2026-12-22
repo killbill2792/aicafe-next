@@ -12,7 +12,7 @@ import {
 } from "@assistant-ui/react";
 import type { ConversationHistory } from "../application/conversation-contract";
 import { type ConversationSummary, type EmployeeSummary } from "../application/workspace-contract";
-import { ComputerOutsideWindow } from "./live-browser";
+import { SourceHelp } from "./live-browser";
 import { useConversationRuntime, useManagedConversationView } from "./conversation-runtime";
 import type { ManagedConversation } from "./managed-conversation-adapter";
 import { Icon } from "./icons";
@@ -26,7 +26,7 @@ import { TaskCard, TaskGroup } from "./assistant-ui/elements/task-card.aui";
 import { useWorkspace } from "./workspace-data";
 import { EmployeeMark, useNav } from "./ui";
 import { Home } from "./home";
-import { BrowserApprovalHistory, BrowserRequest } from "./hosted-computer";
+import { BrowserApprovalHistory } from "./computer-panel";
 
 /** Product-only adapters into the maintained registry composer. */
 function ConversationTriggers() {
@@ -110,23 +110,14 @@ function ProactiveHeader() {
   const proactive=useAuiState(s=>s.message.metadata.custom.proactive===true);
   return employee&&proactive?<div className="meta-line"><EmployeeMark employee={employee} size={22}/><span><b>{employee.name}</b> · Started on their own</span></div>:null;
 }
-const BrowserViewContext = createContext<{view?:ManagedConversation; employee?:EmployeeSummary; delegatedTurn?:string}>({});
+const BrowserViewContext = createContext<{view?:ManagedConversation}>({});
+/** Sign-in records from OpenAI's retired hosted browser, on the turn that made them (read-only history). */
 function MessageBrowserApprovals() {
-  const {view,employee,delegatedTurn}=useContext(BrowserViewContext);
+  const {view}=useContext(BrowserViewContext);
   const runId=useAuiState(s=>s.message.role==="assistant"?s.message.metadata.runId:undefined);
   const lastForTurn=useAuiState(s=>s.message.role==="assistant"&&s.thread.messages.findLast(m=>m.role==="assistant"&&m.metadata.runId===runId)?.id===s.message.id);
-  if(!view||!employee||!runId||!lastForTurn) return null;
-  const child=delegatedTurn!==undefined;
-  if(child&&runId!==delegatedTurn) return null;
-  const nativeTurn=child?view.history.activeTurnId:runId;
-  if(!nativeTurn) return null;
-  const pending=(view.history.approvals??[]).filter(a=>a.turnId===nativeTurn&&a.computerRequest&&!view.history.items.some(item=>item.type==="computer_use_approval_request_result"&&item.turn_id===nativeTurn&&item.request_id===a.id));
-  // Answered requests first, then the one waiting: a website's next sign-in step reads in order.
-  return <>
-    <BrowserApprovalHistory history={view.history} turnId={nativeTurn} exclude={new Set(pending.map(a=>a.id))}/>
-    {pending.map(approval=><BrowserRequest key={view.id+":"+approval.id} approval={approval} employee={employee.name}
-      enabled={view.connected&&employee.state==="active"} answer={view.answerComputerApproval}/>)}
-  </>;
+  if(!view||!runId||!lastForTurn) return null;
+  return <BrowserApprovalHistory history={view.history} turnId={runId}/>;
 }
 function MessageArtifacts() {
   const nav = useNav();
@@ -165,7 +156,7 @@ function EmployeeStatus({ employee }: { employee: EmployeeSummary }) {
 
 type ThreadViewProps = {
   conversation?: ConversationSummary; employee?: EmployeeSummary; headerSlot: HTMLElement | null; draft?: boolean;
-  showingHome: boolean; preselect?: string; fallback?: ReactNode; computerView?: ManagedConversation;
+  showingHome: boolean; preselect?: string; fallback?: ReactNode;
 };
 
 export function ThreadView(props: ThreadViewProps) {
@@ -173,22 +164,20 @@ export function ThreadView(props: ThreadViewProps) {
   return <ThreadViewContent {...props} managed={managed} />;
 }
 
-function ThreadViewContent({ conversation, employee, headerSlot, managed, draft, showingHome, preselect, fallback, computerView }: ThreadViewProps & { managed?: ManagedConversation }) {
+function ThreadViewContent({ conversation, employee, headerSlot, managed, draft, showingHome, preselect, fallback }: ThreadViewProps & { managed?: ManagedConversation }) {
   const data = useWorkspace();
   const nav = useNav();
   const history: ConversationHistory | undefined = managed?.history;
 
   useEffect(() => { if (!draft && conversation) data.markSeen(conversation); }, [conversation?.id, conversation?.lastActiveAt, draft]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const computerId = computerView?.id;
-  // The verified hosted child is shown only on the active native parent call.
-  const delegatedTurn = computerView && computerView.id!==managed?.id ? history?.activeTurnId : undefined;
-  const computerForMessage = computerView && (computerView.id===managed?.id || (delegatedTurn && history?.items.some(item=>item.type==="function_call"&&item.name==="run_hosted_task"&&item.turn_id===delegatedTurn&&item.output===undefined))) ? computerView : undefined;
+  // The café computer is available in every conversation and Ongoing work thread where its owner has one.
+  const computerId = history?.ownerBrowser ? managed?.id : undefined;
   const threadReady = !showingHome && !!(managed && employee && conversation && history);
   return (
     <>
       {threadReady && conversation && computerId && headerSlot && createPortal(<><button type="button" className="icon-btn round" aria-label="Open computer" title="Computer" aria-pressed={nav.panel?.kind === "computer"} onClick={() => nav.openPanel(nav.panel?.kind === "computer" ? null : { kind: "computer", conversationId: computerId })}><Monitor size={21} /></button></>, headerSlot)}
-      <BrowserViewContext.Provider value={{view:computerForMessage,employee,delegatedTurn}}>
+      <BrowserViewContext.Provider value={{view:managed}}>
       <Home preselect={preselect} showingHome={showingHome} components={conversationComponents}
         threadWelcome={employee && <div className="intro"><EmployeeMark employee={employee} size={84} halo state={employee.state === "paused" ? "paused" : "idle"} /><h2>{employee.name}</h2><p>{employee.role}</p></div>}
         beforeMessages={managed && employee && conversation && history ? <>
@@ -214,7 +203,7 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed, draft,
             )}
         </> : showingHome ? null : fallback}
         afterMessages={managed && conversation && history ? <>
-        <ComputerOutsideWindow key={managed.id} managed={managed} employee={employee} />
+        <SourceHelp key={managed.id} managed={managed} employee={employee} />
         <SelectionToolbarPrimitive.Root className="selection-toolbar">
           <SelectionToolbarPrimitive.Quote className="chip-btn"><Icon n="quote" sm />Quote</SelectionToolbarPrimitive.Quote>
         </SelectionToolbarPrimitive.Root>

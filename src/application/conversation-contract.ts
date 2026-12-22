@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { v5 as uuidv5 } from "uuid";
-import type { AgentSessionItem, ComputerApprovalRequest, ComputerApprovalResponse } from "../ai/managed-agents";
+import type { AgentSessionItem } from "../ai/managed-agents";
 
 export function readQuote(text: string): { quote?: string; text: string } {
   const lines = text.split("\n");
@@ -198,24 +198,13 @@ export type ConversationApproval = {
   server: string;
   message: string;
   arguments?: Record<string, unknown>;
-  computerRequest?: ComputerApprovalRequest;
 };
 
-export type { ComputerApprovalResponse };
-export type WorkspaceFile = { path: string; size: number };
-export type WorkspaceFilePage = { files: WorkspaceFile[]; next?: string };
+/** A file in the café computer's workspace: path relative to the workspace folder, size in bytes, modified (ms). */
+export type WorkspaceFile = { path: string; size: number; modified?: number };
+export type WorkspaceFileList = { files: WorkspaceFile[]; truncated?: boolean } | { expired: true } | { starting: true };
 
 export type ApprovalDecision = "approve" | "deny" | "cancel";
-
-// Fold the browser state into the existing snapshot and event projection.
-// A normal message never needs a second pass over conversation history.
-export function browserState(item: ConversationItem) {
-  if (item.type !== "mcp_call" || item.server_label !== "aicafe" || item.status !== "completed" || item.failed) return;
-  if (item.name !== "computer") return;
-  const action = (item.arguments as { action?: unknown } | undefined)?.action;
-  if (action === "close") return { browserTurnId: undefined, checkBrowser: undefined };
-  return { browserTurnId: item.turn_id, checkBrowser: undefined };
-}
 
 // Keep failed reads local to this turn. A successful retry clears the
 // failure for that tool. Never echo its input, error text or result.
@@ -232,12 +221,10 @@ export function sourceInterrupted(history:ConversationHistory) {
 }
 
 export type ConversationHistory = {
+  /** The café computer (Computer panel) is available in this conversation or Ongoing work thread. */
   ownerBrowser?: boolean;
-  browserTurnId?: string;
-  checkBrowser?: boolean;
   status: "idle" | "in_progress" | "requires_action" | "failed" | "budget_reached";
   activeTurnId?: string;
-  environment?: { type: "openai_hosted"; desktop: boolean; status?: string; resetCount?: number };
   latestTurn?: ConversationTurn;
   /** Native turn ID → subagent ID, from the provider turn list and lifecycle events. */
   subagentTurns?: Record<string, string>;
@@ -385,9 +372,6 @@ export type ConversationEvent =
       content_index: number;
       text: string;
     }
-  | { type: "agent.output.command_execution_output.delta"; item_id: string; turn_id: string; delta: string }
-  | { type: "aicafe.environment.status"; status: string }
-  | { type: "agent.session.environment.reset"; resetCount: number }
   | { type: "agent.session.turn.in_progress"; turn_id: string; subagent_id?: string }
   | { type: "agent.session.turn.completed" | "agent.session.turn.failed" | "agent.session.turn.cancelled"; turn: ConversationTurn; subagent_id?: string }
   | { type: "agent.session.requires_action"; approvals: ConversationApproval[]; unsupportedActions: number }

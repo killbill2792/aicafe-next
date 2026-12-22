@@ -7,9 +7,6 @@ import type {
   AgentSessionEvent,
   AgentSessionInputMessageParam,
   AgentSessionItem,
-  AgentBrowserAuthenticationSubmitParam,
-  AgentBrowserAuthenticationCancelParam,
-  AgentBrowserOriginAccessParam,
   AgentToolParam,
   PersistedAgentToolParam,
 } from "openai/resources/beta/agents";
@@ -22,16 +19,11 @@ import type {
 import type { Turn } from "openai/resources/beta/agents/sessions/turns/turns";
 
 export type { AgentSession, AgentSessionEvent, AgentSessionItem, Turn, Automation };
-export type ComputerApprovalResponse = AgentBrowserAuthenticationSubmitParam | AgentBrowserAuthenticationCancelParam | AgentBrowserOriginAccessParam;
-export type ComputerApprovalRequest = Extract<AgentSession["required_actions"][number], { type: "computer_use_approval_request" }>["request"];
 export type AgentInput = AgentSessionInputMessageParam["content"];
 export type Routine = Omit<
   Extract<AutomationCreateParams, { type: "periodic" }>,
   "target"
 > | Omit<Extract<AutomationCreateParams, { type: "once" }>, "target">;
-
-/** Original bytes mounted by the native hosted environment, never document text in the prompt. */
-export type HostedInputFile = { type: "inline"; path: string; data: string };
 
 export type ExternalMcpBinding = { vaultId?: string; tools: Extract<AgentToolParam, { type: "mcp" }>[] };
 type SessionMcpScope = { header: string; value: string; external?: ExternalMcpBinding };
@@ -46,15 +38,12 @@ type ConversationInput = {
   externalVaultIds?: string[];
   mcpScope?: SessionMcpScope;
   metadata: Record<string, string>;
-  input?: string | AgentInput;
-  files?: HostedInputFile[];
-  /** Native no-executor sessions retain service-origin tools. */
-  hosted?: boolean;
+  /** Required: a session without a provider environment starts with its input. */
+  input: string | AgentInput;
 };
 
 /** Optional provider-native limits; unset fields retain OpenAI defaults. */
 export type NativeSessionOptions = {
-  containerSize?: "small" | "medium" | "large";
   promptCacheTtl?: "30m" | "12h";
   spendLimitCents?: number;
   sessionFunctions?: (metadata: Record<string, string>) => Extract<PersistedAgentToolParam, { type: "function" }>[];
@@ -117,7 +106,7 @@ export class ManagedAgents {
 
   standingConfiguration() {
     return [this.model, this.learningTools(this.tools(), { memory: "", history: "" }), this.delegation, this.sessionOptions.sessionFunctions?.({ kind: "work" }) ?? [],
-      this.sessionOptions.containerSize, this.sessionOptions.promptCacheTtl, this.sessionOptions.spendLimitCents];
+      this.sessionOptions.promptCacheTtl, this.sessionOptions.spendLimitCents];
   }
 
   saveEmployee(profile: { name: string; instructions: string; id: string; businessId: string; autonomous: boolean }) {
@@ -447,51 +436,26 @@ export class ManagedAgents {
       && updated.agent.tools.some(tool => tool.type === "history" && tool.store_id === stores.history);
   }
 
-  // Provisioning has a native idempotency key; session creation does not.
-  // The caller reserves its existing receipt before this operation and marks
-  // session dispatch only after the environment has been confirmed.
   private sessionVaultIds(input: Pick<ConversationInput, "businessVault" | "externalVaultIds">) {
     return [...new Set([...(input.businessVault ? [input.businessVault.vaultId] : []), ...(input.externalVaultIds ?? [])])];
   }
 
-  async prepareSessionEnvironment(input: Pick<ConversationInput, "hosted" | "files" | "metadata" | "businessVault">) {
-    const hosted = { type: "openai_hosted" as const, network: { access: "enabled" as const },
-      ...(input.files?.length ? { files: input.files } : {}) };
-    // Standalone native environments suspend when idle. The provider's
-    // idempotency key uses the existing scoped dispatch receipt, not a new
-    // environment registry or an application idle timer.
-    // The standalone API has no container_size parameter: keep an explicit
-    // operator-configured size on the supported inline native path.
-    const receipt = [input.metadata.business_id, input.metadata.employee_id,
-      input.metadata.kind, input.metadata.requester, input.metadata.request];
-    return input.hosted === false ? { type: "none" as const }
-      : !this.sessionOptions.containerSize && receipt.every(Boolean)
-      ? { type: "openai_hosted" as const, environment_id: (await this.api.environments.create({
-          // Native attachment requires identical vault_ids in both requests.
-          environment: hosted,
-          ...(input.businessVault ? { vault_ids: [input.businessVault.vaultId] } : {}),
-          "Idempotency-Key": "aicafe-env-" + createHash("sha256").update(JSON.stringify(receipt)).digest("hex"),
-        }, { maxRetries: 0 })).id }
-      : { ...hosted, ...(this.sessionOptions.containerSize ? { container_size: this.sessionOptions.containerSize } : {}) };
-  }
-
-  async createSession(input: ConversationInput, prepared?: Awaited<ReturnType<ManagedAgents["prepareSessionEnvironment"]>>) {
+  async createSession(input: ConversationInput) {
     if (input.metadata.kind === "peer") throw new Error("Peer session creation is retired; send a colleague message instead.");
     const nativeFunctions = this.sessionOptions.sessionFunctions?.(input.metadata) ?? [];
-    // The café computer (the business MCP's computer tool) is the only computer.
-    // A hosted environment still runs files and code, without the provider's own computer.
+    // The café computer (the business MCP's computer and shell tools) is the only computer: browser,
+    // commands and files. Sessions have no provider environment.
     const tools = this.withFunctionTools(input.tools.filter(tool => tool.type !== "computer_use"), nativeFunctions);
-    const environment = prepared ?? await this.prepareSessionEnvironment(input);
     return this.api.sessions.create({
       agent_id: input.agentId,
       agent: { model: this.model, multi_agent: this.delegation, ...((input.instructions ?? this.employeeInstructions) === undefined ? {} : { instructions: input.instructions ?? this.employeeInstructions }), tools: this.withSessionMcpScope(tools.map((tool) => tool.type === "mcp" && tool.server_label === "aicafe" && input.businessVault
         ? { ...tool, credential_id: input.businessVault.credentialId } : tool), input.mcpScope) },
       ...(this.sessionVaultIds(input).length ? { vault_ids: this.sessionVaultIds(input) } : {}),
-      environment,
+      environment: { type: "none" },
       ...(this.sessionOptions.promptCacheTtl ? { prompt_cache_options: { ttl: this.sessionOptions.promptCacheTtl } } : {}),
       ...(this.sessionOptions.spendLimitCents !== undefined ? { spend_control: { limit: this.sessionOptions.spendLimitCents } } : {}),
       metadata: input.metadata,
-      ...(input.input === undefined ? {} : { input: typeof input.input === "string" ? input.input : [message(input.input)] }),
+      input: typeof input.input === "string" ? input.input : [message(input.input)],
     }, { maxRetries: 0 });
   }
 
@@ -511,11 +475,10 @@ export class ManagedAgents {
     return this.api.sessions.retrieve(id, { signal });
   }
 
-  /** A session's environment cannot be changed by the native session update API. */
-  hasCurrentHostedCapabilities(session: AgentSession) {
-    const environment = session.environment;
-    return environment?.type === "openai_hosted" && environment.desktop?.enabled !== true &&
-      environment.network?.access === "enabled" && !session.agent.tools?.some(tool => tool.type === "computer_use");
+  /** A session's environment cannot be changed by the native session update API. Only a session without a
+   * provider environment is current: the café computer replaced OpenAI's hosted environment. */
+  hasCurrentEnvironment(session: AgentSession) {
+    return session.environment?.type === "none" && !session.agent.tools?.some(tool => tool.type === "computer_use");
   }
 
   /** Saved-agent changes do not propagate to existing native sessions.
@@ -640,24 +603,7 @@ export class ManagedAgents {
     return this.api.sessions.turns.items.list(turnId, { session_id: sessionId, order: "asc", limit: 100 });
   }
 
-  environment(id: string, signal?: AbortSignal) {
-    return this.api.environments.retrieve(id, { signal });
-  }
-
-  environmentFiles(id: string, page?: string, signal?: AbortSignal) {
-    return this.api.environments.files.list(id, { page }, { signal });
-  }
-
-  uploadEnvironmentFile(id: string, path: string, data: string) {
-    return this.api.environments.files.create(id, { type: "inline", path, data }, { maxRetries: 0 });
-  }
-
-  answerComputerApproval(sessionId: string, requestId: string, response: ComputerApprovalResponse) {
-    return this.api.sessions.events.create(sessionId, {
-      events: [{ type: "agent.session.input.computer_use_approval_request_result", request_id: requestId, response }],
-    }, { maxRetries: 0 });
-  }
-
+  /** Files published by sessions of the retired hosted environment stay readable. */
   artifacts(sessionId: string, signal?: AbortSignal) {
     return this.api.sessions.artifacts.list(sessionId, {}, { signal });
   }

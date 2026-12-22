@@ -135,7 +135,6 @@ it("uses native session authorization, automations and input idempotency", async
   await agents.createSession({
     agentId: "agent-id", tools, businessVault: { vaultId: "vault-1", credentialId: "cred-1" }, metadata: { employee_id: "employee" }, input: [...input],
     instructions: "Owner presentation objective",
-    files: [{ type: "inline", path: "/workspace/report.pdf", data: "JVBERg==" }],
   });
   await agents.schedule("session-id", { type: "once", name: "Verify", run_at: 1_801_999_000 }, "Follow up");
   await agents.steer("session-id", [{ type: "input_text", text: "Check stock" }], "input-key");
@@ -152,10 +151,9 @@ it("uses native session authorization, automations and input idempotency", async
   expect(calls[0].body.tools).not.toContainEqual({ type: "automations" });
   expect(calls[0].body.tools).not.toEqual(expect.arrayContaining([{ type: "programmatic_tool_calling", enabled: false }]));
   expect(JSON.stringify(calls[0].body)).not.toContain("employee-token");
-  expect(calls[2].body).toMatchObject({ agent_id: "agent-id", environment: { type: "openai_hosted", network: { access: "enabled" } }, input: [{ role: "user", content: input }] });
+  expect(calls[2].body).toMatchObject({ agent_id: "agent-id", environment: { type: "none" }, input: [{ role: "user", content: input }] });
   expect(JSON.stringify(calls[2].body)).not.toContain("desktop");
   expect(calls[2].body.vault_ids).toEqual(["vault-1"]);
-  expect(calls[2].body).toMatchObject({ environment: { files: [{ type: "inline", path: "/workspace/report.pdf", data: "JVBERg==" }] } });
   expect(JSON.stringify(calls[2].body)).not.toContain("authorization");
   expect(calls[2].body.agent).toEqual({ model: "configured-model", multi_agent: { enabled: false }, instructions: "Owner presentation objective", tools: [
     { type: "mcp", server_label: "aicafe", required: false, connection_origin: "service",
@@ -389,38 +387,28 @@ it("pins Luna on a new native session and reconciles an existing saved agent and
 });
 
 
-it("uses the native hosted environment, browser tool, file service and separate approval events", async () => {
+it("creates every session without a provider environment: the café computer is the only computer", async () => {
   const calls: Array<{ path: string; method: string; body: Record<string, unknown> }> = [];
   const client = new OpenAI({ apiKey: "fixture", baseURL: "https://fixture.test/v1", maxRetries: 0,
     fetch: async (request, init) => {
       const path = new URL(String(request)).pathname;
       const method = init?.method ?? "GET";
-      const body = init?.body ? JSON.parse(String(init.body)) : {};
-      calls.push({ path, method, body });
-      if (path.endsWith("/events")) return new Response(null, { status: 202 });
-      if (path.endsWith("/files") && method === "GET") return Response.json({ data: [{ path: "/workspace/report.csv", size_bytes: 10 }], next: null, has_more: false });
-      return Response.json({ id: "native", status: "connected", path: "/workspace/report.csv", size_bytes: 10 });
+      calls.push({ path, method, body: init?.body ? JSON.parse(String(init.body)) : {} });
+      return Response.json({ id: "native", status: "idle" });
     } });
   const agents = new ManagedAgents(client, "gpt-6-luna", "https://fixture.test/mcp");
-  const tools = [{ type: "web_search" as const }];
-  await agents.createSession({ agentId: "employee", tools, metadata: {}, input: "Read reports" });
-  await agents.createSession({ agentId: "employee", tools, metadata: {}, input: "Read SQL" });
-  await agents.environment("env-native");
-  await agents.environmentFiles("env-native");
-  await agents.uploadEnvironmentFile("env-native", "/workspace/report.csv", "YQ==");
-  await agents.answerComputerApproval("native", "origin", { type: "browser_origin_access", decision: "approve" });
-  await agents.answerComputerApproval("native", "signin", { type: "browser_authentication", action: "submit", fields: [{ field_id: "code", value: "fixture-only" }] });
-  // The shared live browser is the only computer: hosted sessions keep files and code, not the provider computer.
-  expect(calls[0].body).toMatchObject({ agent: { model: "gpt-6-luna", tools: [{ type: "web_search" }] },
-    environment: { type: "openai_hosted", network: { access: "enabled" } } });
-  expect(JSON.stringify(calls[0].body)).not.toContain("computer_use");
-  expect(JSON.stringify(calls[0].body)).not.toContain("desktop");
-  expect(calls[1].body).toMatchObject({ environment: { type: "openai_hosted", network: { access: "enabled" } }, agent: { tools } });
-  expect(calls[2].path).toBe("/v1/agents/environments/env-native");
-  expect(calls[3].path).toBe("/v1/agents/environments/env-native/files");
-  expect(calls[4].body).toEqual({ type: "inline", path: "/workspace/report.csv", data: "YQ==" });
-  expect(calls[5].body).toEqual({ events: [{ type: "agent.session.input.computer_use_approval_request_result", request_id: "origin", response: { type: "browser_origin_access", decision: "approve" } }] });
-  expect(calls[6].body).toMatchObject({ events: [{ type: "agent.session.input.computer_use_approval_request_result", request_id: "signin", response: { type: "browser_authentication", action: "submit" } }] });
+  const tools = [{ type: "web_search" as const }, { type: "computer_use" as const }] as never;
+  await agents.createSession({ agentId: "employee", tools, metadata: { kind: "conversation" }, input: "Read reports" });
+  await agents.createSession({ agentId: "employee", tools, metadata: { kind: "work" }, input: "Continue" });
+  // No hosted environment is provisioned or attached, and the provider's own computer is never offered.
+  expect(calls.map(call => call.path)).toEqual(["/v1/agents/sessions", "/v1/agents/sessions"]);
+  for (const call of calls) {
+    expect(call.body).toMatchObject({ environment: { type: "none" }, agent: { model: "gpt-6-luna", tools: [{ type: "web_search" }] } });
+    expect(JSON.stringify(call.body)).not.toContain("computer_use");
+    expect(JSON.stringify(call.body)).not.toContain("openai_hosted");
+  }
+  expect(agents.hasCurrentEnvironment({ environment: { type: "none" }, agent: { tools: [] } } as never)).toBe(true);
+  expect(agents.hasCurrentEnvironment({ environment: { type: "openai_hosted", network: { access: "enabled" } }, agent: { tools: [] } } as never)).toBe(false);
 });
 
 it("uses the native maximum page size for employee session and automation reconciliation", async () => {
@@ -537,29 +525,20 @@ it("does not send a new steering message to an active turn using the previous mo
   expect(requests).toBe(1);
 });
 
-it("attaches a native suspendable environment using the existing scoped dispatch receipt",async()=>{
-  const calls:Array<{path:string;key:string|null;body:any}>=[];
+it("binds the business vault in the one session create request, with no environment request",async()=>{
+  const calls:Array<{path:string;body:any}>=[];
   const api=new OpenAI({apiKey:"fixture",baseURL:"https://fixture.test/v1",maxRetries:0,
     fetch:async(request,init)=>{
-      const path=new URL(String(request)).pathname;
-      calls.push({path,key:new Headers(init?.headers).get("idempotency-key"),body:JSON.parse(String(init?.body))});
-      return Response.json(path.endsWith("/environments")?{id:"env-native",status:"pending"}:{id:"sess-native",environment:{type:"openai_hosted",id:"env-native"}});
+      calls.push({path:new URL(String(request)).pathname,body:JSON.parse(String(init?.body))});
+      return Response.json({id:"sess-native",environment:{type:"none"}});
     }});
   const agents=new ManagedAgents(api,"gpt-6-luna","https://fixture.test/mcp");
   const metadata={business_id:"business",employee_id:"employee",kind:"conversation",requester:"owner",request:"request"};
-  const input={agentId:"employee",tools:[{type:"web_search" as const}],metadata,businessVault:{vaultId:"vault-native",credentialId:"credential-native"},input:"Check evidence",files:[{type:"inline" as const,path:"/workspace/test.txt",data:"eA=="}]};
-  await agents.createSession(input);
-  expect(calls.map(c=>c.path)).toEqual(["/v1/agents/environments","/v1/agents/sessions"]);
-  expect(calls[0].key).toMatch(/^aicafe-env-[a-f0-9]{64}$/);
-  expect(calls[0].body.environment).toEqual({type:"openai_hosted",network:{access:"enabled"},files:input.files});
+  await agents.createSession({agentId:"employee",tools:[{type:"web_search" as const}],metadata,businessVault:{vaultId:"vault-native",credentialId:"credential-native"},input:"Check evidence"});
+  expect(calls.map(c=>c.path)).toEqual(["/v1/agents/sessions"]);
   expect(calls[0].body.vault_ids).toEqual(["vault-native"]);
-  expect(calls[1].body.vault_ids).toEqual(calls[0].body.vault_ids);
-  expect(calls[1].body.environment).toEqual({type:"openai_hosted",environment_id:"env-native"});
-  expect(calls[1].body.metadata).toEqual(metadata);
-  await agents.createSession(input);
-  expect(calls[2].key).toBe(calls[0].key);
-  await agents.createSession({...input,metadata:{...metadata,business_id:"different-business"}});
-  expect(calls[4].key).not.toBe(calls[0].key);
+  expect(calls[0].body.environment).toEqual({type:"none"});
+  expect(calls[0].body.metadata).toEqual(metadata);
 });
 
 it("restores a confirmed MCP scope after native header-redacted tool replacement without another session or repeated update", async () => {
