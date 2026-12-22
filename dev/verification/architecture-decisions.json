@@ -29065,6 +29065,39 @@
           ]
         }
       ]
+    },
+    {
+      "id": "learning-loop-plan-20261222",
+      "title": "Plan: the learning loop from result to lesson to every café",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "A plan document only. It adds no runtime code, dependency, authority, service, protocol, schema, route, cron or public contract, and changes no employee instruction. Its steps (recording an accepted decision, results from the session's own live reads, lessons in private notes and shared playbooks, reviewed candidates for universal knowledge, bounded search, item roles beside FoodOn) are explicitly unbuilt; each will carry its own material decision.",
+      "evidence": [
+        {
+          "path": "docs/learning-loop-plan.md",
+          "observation": "States the goal, where each step of the loop stands in current code, the gaps, the plan by step, the food dictionary's limited part with local match results, acceptance tests with controls, and what was not verified."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/learning-loop-plan.md",
+          "before": null,
+          "after": "4a411bf3a58f0d6c735670bca0302548a4d56afe11219ff0c42434647bbd818e",
+          "locations": [
+            "docs/learning-loop-plan.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:docs/learning-loop-plan.md",
+          "before": null,
+          "after": "4a411bf3a58f0d6c735670bca0302548a4d56afe11219ff0c42434647bbd818e",
+          "locations": [
+            "docs/learning-loop-plan.md"
+          ],
+          "nonMaterialEligible": true
+        }
+      ]
     }
   ]
 }
