@@ -79,7 +79,8 @@ async function main() {
       assert.equal(s.metadata.business_id,businessId);
       assert.equal(s.metadata.employee_id,employee.id);
       assert.equal(s.agent.model,"gpt-6-luna");
-      assert.equal(s.environment.type,"openai_hosted");
+      // One computer (PR 163): every session is environment-free; the café computer is reached through the business MCP.
+      assert.equal(s.environment.type,"none");
       assert.match(s.agent.instructions??"",/Café professional guidance/,"Professional guidance in every session");
       assert.equal(s.agent.tools.filter(t=>t.type==="memory").length,1);
       assert.equal(s.agent.tools.filter(t=>t.type==="history").length,1);

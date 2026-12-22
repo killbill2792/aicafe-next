@@ -1,6 +1,6 @@
 {
   "goal": "Remove the app's own Toast sync, archive and parsing so employees reach POS data only through granted MCP tools, and delete every path that exists only to serve it, as the owner directed on Dec 22.",
-  "base": "8f3d034f70706897d10e26e7e5c860ae6ffc91d1",
+  "base": "d6e1c91cce7310395bc7cc8633b60eea8617c51d",
   "prior": "fa81c2fc04c98a56dfd410456d0f1560f35eaa3c",
   "reason": "Toast was copied into the app while moving between systems. Employees now read live through the MCP tools, and the app's copy, scheduled pull and Toast-shaped evidence cannot serve a café on another POS.",
   "failure": "A cron pulled Toast every minute into an archive nobody read, the app re-parsed Toast pages after each turn, and the Work screen, reviews and learned-review loop depended on Toast-only evidence that no production row carried.",

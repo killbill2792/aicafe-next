@@ -12,7 +12,7 @@ import { DocumentWorkspace } from "./documents";
 import { ThreadView } from "./thread";
 import { TeamMeeting } from "./meeting";
 import { Maximize2, Minimize2 } from "lucide-react";
-import { HostedComputerWorkspace, useDelegatedComputerView } from "./hosted-computer";
+import { ComputerWorkspace } from "./computer-panel";
 import { RoutineDetail, Work } from "./work";
 import { Profile, Team, employeeActivity } from "./team";
 import { WorkspaceProvider, dueReminders, type ReminderClaim, useAccount, useWorkspace, type Account, type PendingItem } from "./workspace-data";
@@ -319,10 +319,8 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
     return () => mobile.removeEventListener("change", closeOnDesktop);
   }, [setDrawer]);
   const selectedView = useManagedConversationView(conversation?.id ?? "");
-  const delegated = isThread && !selectedView?.history.environment
-    ? data.conversations.find(c => c.hostedParent === conversation?.id && c.employee.id === threadEmployee?.id) : undefined;
-  const delegatedView = useDelegatedComputerView(delegated?.id ?? null, threadEmployee);
-  const computerView = selectedView?.history.environment ? selectedView : delegatedView;
+  // The one café computer, in the panel of the conversation or Ongoing work thread that is open.
+  const computerView = selectedView?.history.ownerBrowser ? selectedView : undefined;
   useEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;
@@ -390,7 +388,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
             {view.name === "home" && !draft && <button className="icon-btn only-mobile" aria-label="New conversation" onClick={() => go({ name: "home" })}><Icon n="compose" /></button>}
           </header>
           {(view.name === "home" || view.name === "thread") && (
-            <ThreadView conversation={conversation} employee={threadEmployee} headerSlot={headerSlot} draft={draft} computerView={computerView}
+            <ThreadView conversation={conversation} employee={threadEmployee} headerSlot={headerSlot} draft={draft}
               showingHome={view.name === "home" && !draft} preselect={view.name === "home" ? view.employee : undefined}
               fallback={loadError != null ? <div className="col mgmt"><div className="empty"><b>This conversation couldn&apos;t be loaded</b><div className="btnrow" style={{ justifyContent: "center", marginTop: 12 }}><button className="btn" onClick={() => void aui.threads.reload()}>Try again</button><button className="btn" onClick={() => go({ name: "home" })}>Back to home</button></div></div></div> : null}
             />
@@ -414,7 +412,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
             {panel.kind === "file" && <FilePanel key={panel.conversationId + ":" + panel.artifactId} conversationId={panel.conversationId} artifactId={panel.artifactId} name={panel.name} />}
             {panel.kind === "routine" && <RoutineDetail key={panel.routineId} employeeId={panel.employeeId} routineId={panel.routineId} />}
             {panel.kind === "connection" && <ConnectionDetail google={google} instagram={instagram} />}
-            {panel.kind === "computer" && threadEmployee && <HostedComputerWorkspace key={panel.conversationId} managed={computerView} employee={threadEmployee} />}
+            {panel.kind === "computer" && threadEmployee && <ComputerWorkspace key={panel.conversationId} managed={computerView} employee={threadEmployee} take={panel.take} />}
           </aside></CanvasSplitDocument>
         )}
         </CanvasSplit>

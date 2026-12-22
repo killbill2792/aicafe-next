@@ -124,10 +124,11 @@ async function run() {
     const headers = { ...mcp.transport.headers, Authorization: "Bearer " + credentials.get(mcp.credential_id).auth.token };
     await client.connect(new StreamableHTTPClientTransport(new URL("/api/employee-mcp", app.url), { requestInit: { headers } }));
 
-    // Work sessions use the same café computer (and its sign-ins) through the business tools; only a
-    // conversation can ask the owner to take over.
+    // Work sessions use the same café computer (and its sign-ins) through the business tools, and can ask the
+    // owner to take over too (the request reaches the owner in Work). No session has a hosted environment.
     const scheduled = [...sessions.values()].filter(s => s.metadata.kind === "work");
-    assert(scheduled.length && scheduled.every(s => !s.tools.some(t => t.name === "request_desktop_handoff")));
+    assert(scheduled.length && scheduled.every(s => s.tools.some(t => t.name === "request_desktop_handoff")));
+    assert([...sessions.values()].every(s => !s.tools.some(t => t.name === "run_hosted_task" || t.type === "computer_use")));
     const counts = () => [...sessions.values()].map(s => [s.id, s.items.length, s.turns.length]);
     const before = counts();
     for (const name of ["employee_profile", "cafe_knowledge"]) {
@@ -218,7 +219,10 @@ async function run() {
     assert.equal(await page.getByRole("button", { name: "Allow", exact: true }).count(), 1, "one Allow for the handoff");
     assert.equal(await page.getByRole("button", { name: "Decline", exact: true }).count(), 1, "one Decline for the handoff");
     assert.equal(await page.getByRole("button", { name: "Deny", exact: true }).count(), 0, "duplicate Allow/Deny for the handoff");
+    // Take control on the request opens the Computer panel, where the computer is live.
     await page.getByRole("button", { name: "Take control", exact: true }).click();
+    const panel = page.getByRole("complementary", { name: "Computer", exact: true });
+    await panel.waitFor();
     await page.getByText(/You're in control/).first().waitFor();
     // The live desktop is Screen Relay's viewer with a single-connection control pass.
     const viewer = page.locator("iframe.desktop-viewer.control");
@@ -235,7 +239,10 @@ async function run() {
     assert(grantLog.slice(0, down).every(([op, , scope, relay]) => op !== "mint" || scope === "watch" && relay === "employee"));
     // No screenshot, typing box or key buttons: the owner uses the real desktop.
     assert.equal(await page.locator(".browser-screen, .browser-keys, textarea.browser-keys").count(), 0);
-    assert.equal(await page.getByRole("button", { name: "Allow", exact: true }).count(), 0);
+    // One viewer only: the live computer is in the panel, never inline in the chat as well.
+    assert.equal(await page.locator("iframe.desktop-viewer").count(), 1);
+    assert.equal(await panel.getByRole("button", { name: "Allow", exact: true }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: /^(Larger|Smaller)$/ }).count(), 0);
     await page.screenshot({ path: shots && shots + "/control.png" });
     for (const args of [{ action: "screenshot", share: true }, { action: "click", x: 20, y: 30 }, { action: "type", text: "x" }]) {
       const denied = await client.callTool({ name: "computer", arguments: args });
@@ -256,10 +263,11 @@ async function run() {
     await page.reload();
     await result.waitFor();
     assert(await result.evaluate(async image => { await image.decode(); return image.naturalWidth === 1280; }));
-    // Take control without a pending call. Simulate newer completed turns
+    // Take control without a pending call, from the header's computer icon. Simulate newer completed turns
     // pushing the browser open outside the recent history window.
     const button = name => page.getByRole("button", { name, exact: true });
-    await button("Show computer").click();
+    const openComputer = async () => { if (!await panel.isVisible()) await button("Open computer").click(); };
+    await openComputer();
     await page.locator("iframe.desktop-viewer:not(.control)").waitFor();
     await button("Take control").click();
     await page.getByText(/You're in control ·/).waitFor();
@@ -272,13 +280,13 @@ async function run() {
     await page.reload();
     await page.getByText("Later message 39", { exact: true }).first().waitFor();
     assert.equal(await result.count(), 0);
-    await button("Show computer").click();
+    await openComputer();
     await page.getByText("You're in control on another screen").waitFor();
     await button("Take control").click();
     await page.getByText(/You're in control ·/).waitFor();
     assert((await client.callTool({ name: "computer", arguments: { action: "screenshot" } })).isError);
     await button("Give control back to Luna").click();
-    await button("Show computer").waitFor();
+    await button("Take control").waitFor();
     assert(!(await client.callTool({ name: "computer", arguments: { action: "screenshot" } })).isError);
     console.log("PASS reclaim and return after a manual takeover outside the recent window.");
     // The employee's own work session reaches the same café computer (and its sign-ins) through the same tool.

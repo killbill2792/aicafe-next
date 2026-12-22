@@ -1473,90 +1473,115 @@ test("opens and reloads a native conversation even when the workspace catalog fa
 });
 
 
-test("native hosted computer grants access, signs in privately, streams execution and publishes files", async ({ page, browser }, testInfo) => {
-  test.setTimeout(150_000);
-  // Generate a representative, explicitly synthetic browser frame using Chromium.
-  // The app itself remains unmodified and receives the real native event shape.
-  const preview = await browser.newPage({ viewport: { width: 800, height: 500 }, deviceScaleFactor: 1 });
-  await preview.setContent(`<!doctype html><html lang="en"><style>body{font:16px Arial,sans-serif;margin:0;background:#f5f6f7;color:#18202a}header{padding:20px 32px;background:#243548;color:white;font-weight:bold}main{margin:28px;background:white;padding:24px;border:1px solid #ddd;border-radius:12px}small{color:#667085}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:12px;border-bottom:1px solid #ddd}button{padding:10px 16px;background:#243548;color:white;border:0;border-radius:6px}</style><header>Demo reports · Synthetic test data</header><main><small>Reports / Sales summary</small><h2>Monthly sales</h2><p>Sample report — not a real Toast account</p><table><tr><th>Item</th><th>Quantity</th><th>Total</th></tr><tr><td>Coffee</td><td>42</td><td>$210.00</td></tr><tr><td>Tea</td><td>18</td><td>$72.00</td></tr></table><p><button>Export CSV</button></p></main></html>`);
-  await preview.screenshot({ type: "jpeg", quality: 85, path: path.resolve(__dirname, "../../.next/owner-computer-browser-fixture.jpg") });
-  await preview.close();
-  await page.emulateMedia({ colorScheme: "light" });
-  await page.goto(url() + "/");
-  await page.fill("#email", ownerEmail);
-  await page.fill("#password", ownerPassword);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("textbox", { name: /Message Luna/ })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByRole("button", { name: "Computer", exact: true })).toHaveCount(0);
-  async function captureBoth(target, name) {
-    for (const scheme of ["light", "dark"]) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await expect(target).toBeVisible();
-      await expect(async () => { await target.scrollIntoViewIfNeeded({timeout: 1500}); }).toPass({timeout: 10000});
-      await capture(page, name + "-" + scheme, testInfo);
-    }
-    await page.emulateMedia({ colorScheme: "light" });
-  }
-  await page.getByRole("textbox", { name: /Message Luna/ }).fill("Computer acceptance: read the report");
-  await page.keyboard.press("Enter");
-  const pane = page.getByRole("complementary", { name: "Computer", exact: true });
-  const computer = pane.getByRole("region", { name: "Hosted computer" });
-  const thread = page.locator(".aui-thread-root");
-  await expect(thread.getByText("https://reports.example.test")).toBeVisible({timeout: 30000});
+// The café computer is the one computer (PR 163): the header icon opens one Computer panel whose Screen tab is the
+// live computer, whose Terminal tab shows the employee's commands, and whose Files tab is its workspace. No OpenAI
+// hosted computer, inline viewer or Larger button. The café computer itself is mocked at the app's own endpoint.
+test("the café computer is one Computer panel: live screen with Take control, commands, files and full-window expand", async ({ page }, testInfo) => {
+  await page.addInitScript(()=>{
+    const original=window.fetch.bind(window);
+    window.fetch=async(input,options)=>{
+      const response=await original(input,options);
+      if(!response.headers.get("content-type")?.includes("text/event-stream") || !response.url.endsWith("/events"))return response;
+      const body=new Uint8Array(await response.arrayBuffer());
+      return new Response(new ReadableStream({start(controller){
+        controller.enqueue(body);
+        options?.signal?.addEventListener("abort",()=>controller.close(),{once:true});
+      }}),{headers:{"Content-Type":"text/event-stream"}});
+    };
+  });
+  await signIn(page);
+  await page.route("**/api/managed-conversations/*/events",async route=>{
+    const response=await route.fetch({url:route.request().url().replace(/\/events$/,"")});
+    const history=await response.json();
+    if(!history.items)return route.fulfill({response});
+    history.ownerBrowser=true; history.kind="conversation"; history.status="idle";
+    const turn_id=history.latestTurn?.id??"fixture-turn";
+    history.items.push(
+      {id:"shell-run",turn_id,type:"mcp_call",status:"completed",name:"shell",server_label:"aicafe",
+        command:"python3 -c 'print(sum(i*i for i in range(1,51))*37)'",cwd:"/home/tools/workspace",exit_code:0,duration_ms:41,output:"Exit code 0.\n1588225\n"},
+      {id:"computer-step",turn_id,type:"mcp_call",status:"completed",name:"computer",server_label:"aicafe",
+        arguments:{action:"open",url:"https://fixture.test"},output:{content:[{type:"text",text:"Done. Chrome shows fixture.test."}]}});
+    await route.fulfill({contentType:"text/event-stream",body:"data: "+JSON.stringify({type:"aicafe.session.snapshot",history})+"\n\n"});
+  });
+  const actions=[];
+  let off=false;
+  let files=[{path:"uploads/abc--menu.pdf",size:2048,modified:2},{path:"report.csv",size:21,modified:1}];
+  await page.route("**/api/managed-conversations/*/desktop",async route=>{
+    const {action}=route.request().postDataJSON();
+    actions.push(action.type);
+    if(action.type==="files")return route.fulfill({json:{files}});
+    if(action.type==="download")return route.fulfill({json:{path:action.path,data:Buffer.from("item,total\ncoffee,42\n").toString("base64")}});
+    if(action.type==="upload"){files=[{path:action.path,size:13,modified:3},...files];return route.fulfill({json:{path:"/home/tools/workspace/"+action.path}});}
+    if(action.type==="take")return route.fulfill({json:{lease:crypto.randomUUID()}});
+    if(action.type==="stop"){await new Promise(r=>setTimeout(r,800));off=true;return route.fulfill({json:{stopped:true}});}
+    if(action.type==="view"&&off)return route.fulfill({json:{expired:true}});
+    // A short viewer pass, as the app's own endpoint issues it; the relay itself is not reached in this journey.
+    const viewer={token:"fixture-token",scope:"fixture-scope",url:"wss://relay.invalid/ws"};
+    if(action.type==="view")return route.fulfill({json:action.lease?{private:true,viewer}:{private:false,viewer}});
+    return route.fulfill({json:{}});
+  });
+  if(!desktop(testInfo))await page.getByRole("button",{name:/Open menu/}).click();
+  await page.locator(".conv-item",{hasText:"Ready for Saturday's rush?"}).click();
+  const thread=page.locator(".aui-thread-root");
+  // The command stays visible in chat as a terminal step; the computer step is one line that opens the panel.
+  await expect(thread.locator('[data-slot="terminal-block"]')).toContainText("1588225",{timeout:30_000});
+  await expect(thread.getByText(/1 step on the café computer · fixture\.test/)).toBeVisible();
+  await expect(page.locator("iframe.desktop-viewer")).toHaveCount(0);
+  await expect(page.getByRole("button",{name:/^(Larger|Smaller|Show computer)$/})).toHaveCount(0);
+  await expect(page.getByRole("button",{name:/Check a source in the shared browser/})).toHaveCount(0);
+  const pane=page.getByRole("complementary",{name:"Computer",exact:true});
   await expect(pane).toHaveCount(0);
-  const websiteAccess=thread.getByRole("group",{name:"Website access",exact:true});
-  await expect(websiteAccess).toHaveCount(1);
-  await expect(websiteAccess.getByRole("button",{name:"Don’t allow",exact:true})).toBeVisible();
-  await captureBoth(websiteAccess.getByRole("button",{name:"Allow",exact:true}), "computer-permission-in-chat");
-  await websiteAccess.getByRole("button",{name:"Allow",exact:true}).click();
-  await expect(thread.getByText("Website sign-in")).toBeVisible({ timeout: 20_000 });
-  await thread.getByLabel("Sign-in method").selectOption("email");
-  const code = thread.getByLabel("Verification code", { exact: true });
-  await expect(code).toHaveAttribute("type", "password");
-  await captureBoth(code, "computer-sign-in");
-  await code.fill("fixture-otp-1234");
-  await thread.getByRole("button", { name: "Submit securely" }).click();
-  await expect(page.getByText("Report saved.")).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText("fixture-otp-1234")).toHaveCount(0);
-  await page.getByRole("button",{name:"Open computer",exact:true}).click();
-  await expect(pane).toBeVisible({timeout:30000});
-  await expect(computer).toBeVisible();
-  await expect(computer.getByRole("group",{name:"Website access",exact:true})).toHaveCount(0);
-  await expect(computer.getByRole("button",{name:"Submit securely"})).toHaveCount(0);
-  await expect(pane.getByAltText("Agent browser activity")).toBeVisible();
-  expect(await pane.getByAltText("Agent browser activity").evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
-  await captureBoth(pane.getByAltText("Agent browser activity"), "computer-browser");
-  if (desktop(testInfo)) {
-    await pane.getByRole("button", { name: "Expand computer pane" }).click();
-    await expect(pane).toHaveClass(/computer-expanded/);
-    await captureBoth(pane.getByAltText("Agent browser activity"), "computer-expanded");
-    await pane.getByRole("button", { name: "Restore computer pane" }).click();
-  }
-  await pane.getByRole("tab", { name: "Terminal" }).click();
-  await expect(pane.locator('[data-slot="terminal-block"]')).toContainText("report.csv");
-  await captureBoth(pane.locator('[data-slot="terminal-block"]').first(), "computer-terminal");
-  await computer.getByText("Workspace files", { exact: true }).click();
-  await computer.getByRole("button", { name: "Refresh files" }).click();
-  await expect(computer.locator('[data-slot="file-tree"]')).toContainText("report.csv");
-  await computer.locator('input[type="file"]').setInputFiles({ name: "owner.txt", mimeType: "text/plain", buffer: Buffer.from("fixture input") });
-  await computer.getByRole("button", { name: "Upload file" }).click();
-  await expect(computer.locator('[data-slot="file-tree"]')).toContainText("owner.txt");
-  await captureBoth(computer.locator('[data-slot="file-tree"]'), "computer-files");
-  await pane.getByRole("button", { name: desktop(testInfo) ? "Close" : "Back", exact: true }).click();
-  await expect(pane).toHaveCount(0);
-  await captureBoth(page.getByRole("button", { name: "Open computer", exact: true }), "computer-header");
-  await page.getByRole("button", { name: "Open computer", exact: true }).click();
+  // Two ways in, one panel: the header's computer icon and the step line's Open computer.
+  await expect(page.getByRole("button",{name:"Open computer",exact:true})).toHaveCount(2);
+  await page.getByRole("button",{name:"Open computer",exact:true,description:"Computer"}).click();
   await expect(pane).toBeVisible();
-  await pane.getByRole("button", { name: desktop(testInfo) ? "Close" : "Back", exact: true }).click();
-  await expect(thread.locator("[data-slot=aui_assistant-message-root]").getByRole("button", {name:"Open or download report.csv"})).toHaveCount(1);
-  await captureBoth(page.getByRole("button", { name: "Open or download report.csv" }), "computer-artifact");
-  await page.getByRole("button", { name: "Open or download report.csv" }).click();
-  await expect(page.getByText("coffee,42")).toBeVisible();
-  await page.reload();
-  await expect(page.getByRole("button", { name: "Open or download report.csv" })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText("fixture-otp-1234")).toHaveCount(0);
+  await expect(pane.getByRole("region",{name:"Hosted computer"})).toHaveCount(0);
+  await expect(pane.getByText(/OpenAI hosted computer/)).toHaveCount(0);
+  await expect(pane.getByLabel("Café computer",{exact:true})).toBeVisible();
+  await capture(page,"cafe-computer-panel",testInfo);
+  if (desktop(testInfo)) {
+    await pane.getByRole("button",{name:"Expand computer pane"}).click();
+    await expect(pane).toHaveClass(/computer-expanded/);
+    const box=await pane.boundingBox(), viewport=page.viewportSize();
+    // The panel's own Expand fills the window beside nothing (PR 163, F2).
+    expect(box.width).toBeGreaterThan(viewport.width*0.7);
+    expect(box.height).toBeGreaterThan(viewport.height*0.9);
+    await capture(page,"cafe-computer-expanded",testInfo);
+    await pane.getByRole("button",{name:"Restore computer pane"}).click();
+  }
+  await pane.getByRole("button",{name:"Take control",exact:true}).click();
+  await expect(pane.getByText(/You're in control/)).toBeVisible();
+  // Private control survives a look at another tab: the screen stays mounted and keeps checking in.
+  await pane.getByRole("tab",{name:"Terminal"}).click();
+  await pane.getByRole("tab",{name:"Screen"}).click();
+  await expect(pane.getByText(/You're in control/)).toBeVisible();
+  expect(actions.filter(type=>type==="take")).toHaveLength(1);
+  // Turning off shows its progress at once (PR 163, F3).
+  await pane.getByRole("button",{name:"Turn off computer"}).click();
+  await expect(pane.getByRole("button",{name:"Turning off…"})).toBeVisible();
+  await expect(pane.getByText("The café computer is off. Its sign-ins and files are kept.")).toBeVisible();
+  await pane.getByRole("tab",{name:"Terminal"}).click();
+  await expect(pane.locator('[data-slot="terminal-block"]')).toContainText("1588225");
+  await capture(page,"cafe-computer-terminal",testInfo);
+  await pane.getByRole("tab",{name:"Files"}).click();
+  await expect(pane.getByRole("button",{name:"Download report.csv"})).toBeVisible();
+  const download=page.waitForEvent("download");
+  await pane.getByRole("button",{name:"Download report.csv"}).click();
+  expect((await download).suggestedFilename()).toBe("report.csv");
+  await pane.locator('input[type="file"]').setInputFiles({ name: "owner.txt", mimeType: "text/plain", buffer: Buffer.from("fixture input") });
+  await pane.getByRole("button",{name:"Upload file"}).click();
+  await expect(pane.getByRole("button",{name:"Download uploads/owner.txt"})).toBeVisible();
+  await noHorizontalScroll(page);
+  await capture(page,"cafe-computer-files",testInfo);
+  expect(actions).toEqual(expect.arrayContaining(["view","take","stop","files","download","upload"]));
+  expect(actions).not.toContain("start");
+});
 
-  // Continue the same thread through a streamed widget and two native questions.
+test("a conversation continues through a streamed widget and two native questions", async ({ page }, testInfo) => {
+  await signIn(page);
+  await page.getByRole("textbox", { name: /Message Luna/ }).fill("Hello");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("I'll post what I find here, even if you close the app.",{exact:true})).toBeVisible({timeout:30000});
   const threadUrl = page.url();
   const send = async (message) => {
     await page.getByRole("textbox", { name: /Message Luna/ }).fill(message);
@@ -1585,18 +1610,6 @@ test("native hosted computer grants access, signs in privately, streams executio
   await expect(page.getByText(/I'll go ahead with/).last()).toContainText("Tuesday");
   await page.reload();
   await expect(page.getByText(/I'll go ahead with/).last()).toContainText("Tuesday");
-  const report = page.getByRole("button", { name: "Open or download report.csv" });
-  const earlier = page.getByRole("button", { name: "Load earlier messages" });
-  // A report can now be in an earlier turn. The saved owner decision should
-  // appear straight away, and the original report must still be reachable.
-  while (!(await report.count()) && await earlier.count()) {
-    await earlier.click();
-    await expect(page.getByRole("button", { name: "Loading earlier messages" })).toHaveCount(0);
-  }
-  await expect(report).toBeVisible();
-  await expect(report).toHaveCount(1);
-  await report.click();
-  await expect(page.getByText("coffee,42")).toBeVisible();
   expect(page.url()).toBe(threadUrl);
   await capture(page, "native-lifecycle-reopened", testInfo);
 });
@@ -1604,7 +1617,7 @@ test("native hosted computer grants access, signs in privately, streams executio
 // One real owner journey, exercised in Chromium desktop/mobile and WebKit.
 // Deliberate HTTP delay isolates presentation from provider execution latency.
 // The browser measures rendered DOM on animation frames, not Playwright poll time.
-test("native terminal stays in chat and browser activity opens its existing pane on request",async({page},testInfo)=>{
+test("café computer commands stay in chat and computer steps never open a viewer inline",async({page},testInfo)=>{
   await signIn(page);
   const pane=page.getByRole("complementary",{name:"Computer",exact:true});
   const input=page.locator(".aui-composer-root textarea");
@@ -1626,18 +1639,20 @@ test("native terminal stays in chat and browser activity opens its existing pane
   });
   await send("Fixture terminal only");
   await expect(page.getByText("Terminal-only report ready.",{exact:true})).toBeVisible({timeout:30000});
+  // A café computer command is a terminal step in chat, after the task too.
+  await expect(page.locator('[data-slot="terminal-block"]').last()).toContainText("synthetic");
   await expect(pane).toHaveCount(0);
   expect(opened).toHaveLength(0);
   await expect(page.getByRole("button",{name:"View computer activity",exact:true})).toHaveCount(0);
   await capture(page,"terminal-only-no-computer",testInfo);
   await send("Fixture browser only");
   await expect(page.getByText("Browser-only task ready.",{exact:true})).toBeVisible({timeout:30000});
+  // A computer step is one line in chat; the live computer is only in the panel, never inline.
+  await expect(page.getByText(/1 step on the café computer · synthetic\.example/)).toBeVisible();
+  await expect(page.locator("iframe.desktop-viewer")).toHaveCount(0);
   await expect(pane).toHaveCount(0);
   expect(opened).toHaveLength(0);
-  await page.getByRole("button",{name:"Open computer",exact:true}).click();
-  await expect(pane).toBeVisible({timeout:30000});
-  await expect(pane.getByText("Synthetic website",{exact:false}).first()).toBeVisible();
-  await capture(page,"browser-native-owner-open",testInfo);
+  await capture(page,"browser-step-in-chat",testInfo);
 });
 
 
@@ -2458,75 +2473,6 @@ test("native Interactables document: create, owner edit, employee update, reload
   await expect(page.locator(".document-workspace").last().getByRole("button",{name:"Edit draft",exact:true})).toBeEnabled();
   await capture(page,"interactable-restored",testInfo);
 });
-
-test("native on-demand hosted handoff keeps ordinary chat environment-free and reuses the authorized browser",async({page,request},testInfo)=>{
-  test.skip(process.env.AICAFE_NATIVE_ON_DEMAND_HOSTED!=="1","Staged native webhook acceptance");
-  test.setTimeout(150000);
-  const proof=async()=>{const response=await request.get(process.env.OWNER_APP_AGENTS.replace(/\/v1$/,"")+"/fixture/hosted-task-proof");expect(response.ok()).toBe(true);return response.json();};
-  const before=await proof();
-  await signIn(page);
-  const input=page.locator(".aui-composer-root textarea");
-  const send=async text=>{await input.fill(text);const button=page.locator(".aui-composer-root").getByRole("button",{name:"Send",exact:true});await expect(button).toBeEnabled();await button.click();};
-  await send("Fixture ordinary on-demand conversation "+testInfo.project.name);
-  await expect(page.getByText("I'll post what I find here, even if you close the app.",{exact:true})).toBeVisible({timeout:30000});
-  const newRoots=(await proof()).roots.filter(r=>!before.roots.some(old=>old.id===r.id));
-  expect(newRoots).toHaveLength(1);expect(newRoots[0].hosted).toBe(false);
-  const root=newRoots[0].id;
-  expect((await proof()).children).toHaveLength(before.children.length);
-  await expect(page.getByRole("button",{name:"Open computer",exact:true})).toHaveCount(0);
-  const rootUrl=page.url();
-  const fixtureBase=process.env.OWNER_APP_AGENTS.replace(/\/v1$/, "");
-  const armed=await request.post(fixtureBase+"/fixture/require-owner-disconnect",{data:{root}});
-  expect(armed.status()).toBe(204);
-  const handoffResponse=page.waitForResponse(response=>
-    response.request().method()==="POST"&&new URL(response.url()).pathname==="/api/managed-conversations/"+root);
-  await send("Fixture on-demand browser first");
-  // Wait until the application has accepted the native input, then disconnect
-  // the owner page before the fixture releases the signed provider webhook.
-  expect((await handoffResponse).status()).toBe(202);
-  await page.goto("about:blank");
-  const disconnected=await request.post(fixtureBase+"/fixture/owner-disconnected",{data:{root}});
-  expect(disconnected.status()).toBe(204);
-  await expect.poll(async()=> (await proof()).children.filter(c=>c.parent===root).length,{timeout:30000}).toBe(1);
-  expect((await proof()).ownerDisconnected).toContain(root);
-  await page.goto(rootUrl);
-  const pane=page.getByRole("complementary",{name:"Computer",exact:true});
-  const thread=page.locator(".aui-thread-root");
-  await expect(thread.getByText("https://reports.example.test")).toBeVisible({timeout:45000});
-  await expect(pane).toHaveCount(0);
-  const websiteAccess=thread.getByRole("group",{name:"Website access",exact:true});
-  await expect(websiteAccess).toHaveCount(1);
-  await expect(websiteAccess.getByRole("button",{name:"Don’t allow",exact:true})).toBeVisible();
-  await capture(page,"on-demand-native-origin-in-chat",testInfo);
-  await websiteAccess.getByRole("button",{name:"Allow",exact:true}).click();
-  await expect.poll(async()=> (await proof()).resultKeys.length,{timeout:30000}).toBe(before.resultKeys.length+1);
-  const afterFirst=await proof(),child=afterFirst.children.find(c=>c.parent===root);
-  expect(child).toBeTruthy();
-  await expect(page.getByText("Public report verified.",{exact:true})).toBeVisible({timeout:30000});
-  await send("Fixture on-demand browser again");
-  await expect.poll(async()=> (await proof()).resultKeys.length,{timeout:30000}).toBe(before.resultKeys.length+2);
-  const afterSecond=await proof();
-  expect(afterSecond.children.filter(c=>c.parent===root)).toEqual([{...child,turns:child.turns+1}]);
-  expect(afterSecond.rootCalls-before.rootCalls).toBe(2);
-  expect(new Set(afterSecond.inputKeys.slice(before.inputKeys.length)).size).toBe(2);
-  expect(new Set(afterSecond.resultKeys.slice(before.resultKeys.length)).size).toBe(2);
-  expect(afterSecond.roots.find(r=>r.id===root).hosted).toBe(false);
-  if(await pane.isVisible())await pane.getByRole("button",{name:desktop(testInfo)?"Close":"Back",exact:true}).click();
-  await expect(page.getByText("Reused the same browser session.",{exact:true})).toBeVisible({timeout:30000});
-  const acknowledgement = "I'll post what I find here, even if you close the app.";
-  const replies = thread.locator("[data-slot=aui_assistant-message-root]", {hasText:acknowledgement});
-  const previousReplies = await replies.count();
-  await send("Fixture ordinary follow-up");
-  await expect(page.getByText("Fixture ordinary follow-up",{exact:true})).toBeVisible();
-  await expect.poll(async()=> (await proof()).rootCalls).toBe(afterSecond.rootCalls);
-  expect((await proof()).children.filter(c=>c.parent===root)).toHaveLength(1);
-  await expect(replies).toHaveCount(previousReplies+1,{timeout:30000});
-  await expect(thread.locator("[data-slot=aui_assistant-message-root]").last().getByText(acknowledgement,{exact:true})).toBeVisible({timeout:30000});
-  await expect(page.getByRole("button",{name:"Stop",exact:true})).toHaveCount(0,{timeout:30000});
-  await expect(page.locator(".aui-composer-root").getByRole("button",{name:"Send",exact:true})).toBeVisible({timeout:30000});
-  await capture(page,"on-demand-parent-completed",testInfo);
-});
-
 
 test("Instagram uses the existing shared connection row and native owner callback",async({page},testInfo)=>{
   await signIn(page);
@@ -3468,7 +3414,6 @@ test("A failed source offers one private handoff and an owner can share only a v
     for(const id of ["first","retry"])history.items.push({id,turn_id,type:"mcp_call",status:"completed",
       name:"unavailable_resource",server_label:"fixture",failed:true});
     if (finishedComputerTurn) {
-      history.browserTurnId=turn_id;
       history.items.push({id:"older-computer-step",turn_id,type:"mcp_call",status:"completed",name:"computer",server_label:"aicafe",
         arguments:{action:"open",url:"https://fixture.test"},output:{content:[{type:"text",text:"Done. Chrome shows fixture.test."}]}});
     }
@@ -3486,12 +3431,16 @@ test("A failed source offers one private handoff and an owner can share only a v
   const help=page.locator(".source-help");
   await expect(help).toContainText("A tool failed");
   expect(actions).not.toContain("start");
-  await help.getByRole("button",{name:/Check a source/}).click();
-  await page.getByRole("textbox",{name:"Website address"}).fill("https://fixture.test");
-  await page.getByRole("button",{name:"Start privately"}).click();
-  await expect(page.getByText(/You’re in control|You're in control/)).toBeVisible();
+  // One entry point: the header's computer icon opens the Computer panel (no second inline browser).
+  await expect(help.getByRole("button",{name:/Check a source/})).toHaveCount(0);
+  const pane=page.getByRole("complementary",{name:"Computer",exact:true});
+  await page.getByRole("button",{name:"Open computer",exact:true}).click();
+  await pane.getByRole("textbox",{name:"Website address"}).fill("https://fixture.test");
+  await pane.getByRole("button",{name:"Start privately"}).click();
+  await expect(pane.getByText(/You’re in control|You're in control/)).toBeVisible();
   await noHorizontalScroll(page);
-  await page.getByRole("button",{name:"Turn off computer"}).click();
+  await pane.getByRole("button",{name:"Turn off computer"}).click();
+  await pane.getByRole("button",{name:desktop(testInfo)?"Close":"Back",exact:true}).click();
   await help.getByText("Share a verified fact with the team").click();
   await help.getByLabel("Subject").fill("Fixture delivery record");
   await help.getByLabel("Verified fact").fill("Received two crates");
@@ -3508,10 +3457,10 @@ test("A failed source offers one private handoff and an owner can share only a v
 
   finishedComputerTurn = true;
   await page.reload();
+  await expect(page.getByText(/1 step on the café computer/)).toBeVisible({timeout:30_000});
+  await page.getByText(/1 step on the café computer/).locator("..").getByRole("button",{name:"Open computer"}).click();
   const computer = page.getByLabel("Café computer", { exact: true });
   await expect(computer).toHaveCount(1, {timeout:30_000});
-  const show = computer.getByRole("button", {name:"Show computer"});
-  if (await show.isVisible()) await show.click();
   await computer.getByRole("textbox",{name:"Website address"}).fill("https://fixture.test");
   await computer.getByRole("button",{name:"Start privately"}).click();
   await expect(computer.getByText(/You're in control/)).toBeVisible();

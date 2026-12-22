@@ -11,7 +11,7 @@ export const desktopHandoffTool = {
   parameters: z.toJSONSchema(z.object({ reason: z.string().min(1), url: z.url({ protocol: /^https?$/ }).optional() }).strict()),
 };
 export type DesktopScope = {
-  businessId: string; ownerId: string; employeeId: string; sessionId: string; authorizationVersion: string;
+  businessId: string; ownerId: string; employeeId: string; sessionId: string; authorizationVersion?: string;
 };
 export function desktopUrl(value: string) {
   const url = URL.parse(value);
@@ -42,12 +42,34 @@ export const computerAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("close") }),
 ]);
 export type ComputerAction = z.infer<typeof computerAction>;
+// Code and files run on the same café computer, as its `tools` account, in one workspace folder
+// (docs/cafe-computer-plan.md, phase 2). Chat attachments are written to its uploads folder.
+export const shellTool = "shell";
+export const workspaceFolder = "/home/tools/workspace";
+export const uploadsFolder = workspaceFolder + "/uploads";
+export const shellLimit = { defaultSeconds: 120, maxSeconds: 240 };
+export const shellAction = z.object({
+  command: z.string().min(1),
+  folder: z.string().min(1).optional(),
+  timeout_seconds: z.number().int().min(1).max(shellLimit.maxSeconds).optional(),
+}).strict();
+export type ShellAction = z.infer<typeof shellAction>;
+// A workspace path: relative to the workspace folder (or the folder itself), no parent steps.
+export function workspacePath(value: string) {
+  const relative = value.startsWith(workspaceFolder + "/") ? value.slice(workspaceFolder.length + 1) : value === workspaceFolder ? "" : value;
+  const parts = relative.split("/").filter(part => part && part !== ".");
+  if (relative.startsWith("/") || parts.some(part => part === ".." || /[\\\x00]/.test(part))) return undefined;
+  return parts.join("/");
+}
+/** Original attachment bytes for the café computer's uploads folder. */
+export type WorkspaceFile = { path: string; data: string };
 // The owner drives the café computer directly through Screen Relay's viewer during control,
 // so the server handles only the control transitions.
 // How long the server waits for the computer. Switching between the two Chromes and turning off wait for a Chrome to
 // close (up to 30 seconds, CHROME_CLOSE_WAIT in desktop/browser.mjs), so they get longer than one Chrome step.
-export function desktopDeadline(type: string) {
-  return ["take", "reopen", "release", "stop"].includes(type) ? 60_000 : 20_000;
+export function desktopDeadline(type: string, seconds?: number) {
+  if (type === "shell") return ((seconds ?? shellLimit.defaultSeconds) + 15) * 1000;
+  return ["take", "reopen", "release", "stop"].includes(type) ? 60_000 : type === "write" || type === "upload" ? 40_000 : 20_000;
 }
 export const ownerDesktopAction = z.discriminatedUnion("type", [
   z.object({ type: z.literal("view"), lease: z.uuid().optional() }),
@@ -58,10 +80,12 @@ export const ownerDesktopAction = z.discriminatedUnion("type", [
   z.object({ type: z.literal("release"), lease: z.uuid() }),
   z.object({ type: z.literal("stop"), lease: z.uuid() }),
   z.object({ type: z.literal("forget") }),
+  z.object({ type: z.literal("files") }),
+  z.object({ type: z.literal("download"), path: z.string().min(1) }),
+  z.object({ type: z.literal("upload"), path: z.string().min(1), data: z.base64().max(4_100_000) }),
 ]);
 export type DesktopAction = { type: string; [key: string]: unknown };
 export type DesktopTools = {
-  ownerHandoff?: boolean;
   agent(action: DesktopAction): Promise<Record<string, unknown>>;
   owner(action: DesktopAction, sessionId: string): Promise<Record<string, unknown>>;
 };
@@ -84,7 +108,8 @@ export function vercelDesktop(scope: DesktopScope, secret: string, authorize: ()
   const name = desktopName(scope, secret);
   async function send(actor: "owner" | "agent", action: DesktopAction) {
     const reopen = actor === "owner" && action.type === "reopen";
-    const opening = reopen || actor === "agent" && action.type === "open";
+    // The employee's open, command or attachment, and the owner's upload, start the computer when it is off.
+    const opening = reopen || actor === "agent" && ["open", "shell", "write"].includes(action.type) || actor === "owner" && action.type === "upload";
     if (opening && action.url && !desktopUrl(String(action.url))) throw new DesktopFailure("Only web addresses (http or https) can be opened.");
     await authorize();
     const lookup = async () => {
@@ -107,9 +132,9 @@ export function vercelDesktop(scope: DesktopScope, secret: string, authorize: ()
       return { running: existing?.status === "running" && existing.persistent === true };
     }
     if (reopen && existing?.status === "running") throw new DesktopFailure("Already running.");
-    if (actor === "owner" && action.type === "view" && (!existing || existing.status === "stopped")) {
+    if (actor === "owner" && ["view", "files", "download"].includes(action.type) && (!existing || existing.status === "stopped")) {
       await authorize();
-      // The computer is off. Starting it again keeps its sign-ins; the waiting request supplies its page.
+      // The computer is off. Starting it again keeps its sign-ins and files; the waiting request supplies its page.
       return { expired: true };
     }
     const box = opening ? await provider.getOrCreate({
@@ -161,10 +186,19 @@ export function vercelDesktop(scope: DesktopScope, secret: string, authorize: ()
         await delay(500);
       }
     }
+    // A computer that is still starting answers with that state, never a failure the owner sees as a lost connection.
+    if (!opening && actor === "owner" && !await ready()) {
+      await authorize();
+      if (["view", "files"].includes(action.type)) return { starting: true };
+      throw new DesktopFailure("The café computer is still starting. Try again shortly.");
+    }
     await authorize();
-    const response = await request({ actor, action, session: scope.sessionId }, desktopDeadline(action.type));
+    const seconds = action.type === "shell" && typeof action.timeout_seconds === "number" ? action.timeout_seconds : undefined;
+    const response = await request({ actor, action, session: scope.sessionId }, desktopDeadline(action.type, seconds));
     if (response.status === 423) throw new DesktopFailure("The owner has private control. Browser input and screenshots are paused.");
     if (response.status === 429) throw new DesktopFailure("The café computer is in use in another conversation. Try again in a few minutes.");
+    if (response.status === 413) throw new DesktopFailure("The file is larger than 4 MB.");
+    if (response.status === 404) throw new DesktopFailure("No such file in the café computer's workspace.");
     if (!response.ok) throw new DesktopFailure("The browser changed or the action was refused. Its outcome is unconfirmed.");
     const result = await response.json() as Record<string, unknown>;
     await authorize();

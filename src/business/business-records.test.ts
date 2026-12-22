@@ -36,13 +36,8 @@ function fixtureOpenAI(options: ConstructorParameters<typeof OpenAI>[0], onCrede
   const original = options?.fetch;
   return new OpenAI({ ...options, fetch: async (request, init) => {
     const path = new URL(String(request)).pathname;
-    if (path === "/v1/agents/environments" && init?.method === "POST") {
-      const key = new Headers(init.headers).get("idempotency-key");
-      expect(key).toMatch(/^aicafe-env-[a-f0-9]{64}$/);
-      const body = JSON.parse(String(init.body));
-      expect(body.environment.type).toBe("openai_hosted");
-      return Response.json({ id: "env_" + key!.slice(-64), status: "pending" });
-    }
+    // No hosted environment is ever provisioned: sessions run without one (the café computer is the only computer).
+    if (path.startsWith("/v1/agents/environments")) throw new Error("Unexpected hosted environment request");
     if (path.includes("/vaults")) {
       const body = init?.body ? JSON.parse(String(init.body)) : {};
       if (init?.method === "GET") return Response.json({ data: [], has_more: false });
@@ -390,7 +385,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     let routineReadProbe: (() => Promise<void>) | undefined;
     let routineStatus = "active", routineDeleted = false, standingCreated = 0;
     const finishedRuns = new Set<string>(), deliveredTo = new Map<string, string>(), inputs = new Map<string, unknown>();
-    const standing = new Map<string, { id: string; status: string; target: { type: string; session_id: string; instructions: string }; metadata: Record<string,string>; type: string; expression: string; timezone: string; name: string }>();
+    const standing = new Map<string, { id: string; status: string; target: { type: string; session_id: string; instructions: string }; metadata: Record<string,string>; type: string; expression: string; timezone: string; name: string; run_at?: number }>();
     const noteReads: string[] = [];
     const privateNotes = new Map<string, { id: string; path: string; content: string; revision: number; updated_at: number }>();
     let noteReadProbe: (() => Promise<void>) | undefined;
@@ -438,10 +433,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         if (path === "/v1/agents" && method === "POST") return Response.json({ id: "native-agent-" + body.metadata.employee_id });
         if (path === "/v1/agents/sessions" && method === "POST") {
           const session = { id: "native-learning-session-" + (sessions.length + 1), status: "idle", metadata: body.metadata,
-            agent: { ...body.agent, id: body.agent_id }, environment: { ...body.environment, id: "fixture-environment" } };
-          expect(body.environment.environment_template_id).toBeUndefined();
+            agent: { ...body.agent, id: body.agent_id }, environment: body.environment };
+          // No provider environment: the café computer is the only computer (it starts with its input).
+          expect(body.environment).toEqual({ type: "none" });
+          expect(body.input).toBeTruthy();
           expect(body.agent.instructions).toContain("Café professional guidance");
-          expect(body.environment.container_size).toBe("small");
           expect(body.prompt_cache_options).toEqual({ ttl: "12h" });
           expect(body.spend_control).toEqual({ limit: 100 });
           expect(body.agent.instructions).toContain("Investigate verified outcomes");
@@ -455,7 +451,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         }
         const turnsMatch = /^\/v1\/agents\/sessions\/([^/]+)\/turns$/.exec(path);
         if (method === "GET" && turnsMatch) return Response.json({ data: finishedRuns.has(turnsMatch[1]) ? [{ id: "turn-" + turnsMatch[1], status: "completed" }] : [], has_more: false });
-        const invocationsMatch = /^\/v1\/agents\/automations\/(standing-(?:\d+|followup))\/invocations$/.exec(path);
+        const invocationsMatch = /^\/v1\/agents\/automations\/(standing-(?:\d+|followup|due))\/invocations$/.exec(path);
         if (method === "GET" && invocationsMatch) return Response.json({ data: deliveredTo.has(invocationsMatch[1]) ? [{ id: "delivery-" + invocationsMatch[1],
           automation_id: invocationsMatch[1], status: "completed", created_at: 1796518800, scheduled_at: 1796518800, session_id: deliveredTo.get(invocationsMatch[1]), source: { type: "automation" } }] : [], has_more: false });
         const routine = () => ({
@@ -479,10 +475,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           standing.set(auto.id, auto);
           return Response.json(auto);
         }
-        const standingMatch = /^\/v1\/agents\/automations\/(standing-(?:\d+|leftover|followup))(?:\/(pause|resume))?$/.exec(path);
+        const standingMatch = /^\/v1\/agents\/automations\/(standing-(?:\d+|leftover|followup|due))(?:\/(pause|resume))?$/.exec(path);
         if (standingMatch) {
           const auto = standing.get(standingMatch[1]);
           if (!auto) return Response.json({error:{message:"not found"}},{status:404});
+          // As OpenAI does: a one-time routine without a pending invocation resumes only with a future time.
+          if (standingMatch[2] === "resume" && auto.type === "once" && !((auto.run_at ?? 0) * 1000 > Date.now()) && !deliveredTo.has(auto.id))
+            return Response.json({error:{message:"One-time automations without a pending invocation require a future run_at",type:"invalid_request_error"}},{status:400});
           if (method === "POST" && standingMatch[2]) auto.status = standingMatch[2] === "pause" ? "paused" : "active";
           if (standingMatch[2] === "resume" && loseResume) {
             loseResume = false;
@@ -537,7 +536,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         throw Error("Unexpected native learning fixture route " + path);
       } });
     const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp", [], undefined, undefined,
-      {containerSize:"small",promptCacheTtl:"12h",spendLimitCents:100}), store, secret, undefined, true);
+      {promptCacheTtl:"12h",spendLimitCents:100}), store, secret, undefined, true);
     const profile = { name: "Native learning employee", role: "Operations", objectives: "Investigate verified outcomes", autonomous: true };
     for (let i = 0; i < ids.length; i++) await workforce.provision(i === 2 ? foreign : principal, ids[i], profile);
     // Daily standing work and the nightly learning review share each standing session.
@@ -561,7 +560,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(sessions).toHaveLength(3);
     expect(history(0)).not.toBe(history(1));
     expect(history(0)).not.toBe(history(2));
-    const start = (i: number, n: number) => workforce.createConversation(i === 2 ? foreign : principal, ids[i], "Synthetic owner question", "Private", false, "ca352000-0000-4000-8000-" + String(n).padStart(12,"0"));
+    const start = (i: number, n: number) => workforce.createConversation(i === 2 ? foreign : principal, ids[i], "Synthetic owner question", "Private", "ca352000-0000-4000-8000-" + String(n).padStart(12,"0"));
     peakVerifyReads = 0;
     const admission = vi.spyOn(ownerHttp,"authorized").mockResolvedValue({ owner: principal, workforce, business: async () => null });
     try {
@@ -585,7 +584,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query("select pg_advisory_lock(hashtextextended($1,0))", [lock]);
     try {
       const starts = await Promise.allSettled([start(0, 2),
-        second.createConversation(principal, ids[1], "Synthetic owner question", "Private", false, "ca352000-0000-4000-8000-000000000003")]);
+        second.createConversation(principal, ids[1], "Synthetic owner question", "Private", "ca352000-0000-4000-8000-000000000003")]);
       expect(starts.map(result => result.status)).toEqual(["fulfilled", "fulfilled"]);
       // Preserve creation order for the remaining fixture assertions.
       if (sessions[4].metadata.employee_id !== ids[0]) [sessions[4], sessions[5]] = [sessions[5], sessions[4]];
@@ -680,7 +679,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const receipts = await admin.query("select native_id from aicafe_workforce.work_requests where kind in ('memory','history') and recipient_id = any($1::uuid[])", [ids]);
     expect(receipts.rows).toHaveLength(resources.size);
     expect(new Set(receipts.rows.map(row => row.native_id)).size).toBe(resources.size);
-    await expect(workforce.createConversation(foreign, ids[0], "Denied", "Denied", false, "ca352000-0000-4000-8000-000000000099")).rejects.toMatchObject({status:404});
+    await expect(workforce.createConversation(foreign, ids[0], "Denied", "Denied", "ca352000-0000-4000-8000-000000000099")).rejects.toMatchObject({status:404});
     expect(sessions).toHaveLength(6);
     const auth = vi.spyOn(ownerHttp,"authorized").mockResolvedValue({ owner: principal, workforce, business: async () => null });
     try {
@@ -734,7 +733,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(originalLearning.status).toBe("active");
     expect(standing.size).toBe(6);
     expect(routineStatus).toBe("paused"); // separate follow-up not revived
-    sessions[0].environment = { type: "none" };
+    // A standing session made in OpenAI's retired hosted environment is replaced on the next owner activation.
+    sessions[0].environment = { type: "openai_hosted", network: { access: "enabled" } };
     sessions[0].agent.model = "legacy-model";
     await workforce.changeState(principal, ids[0], "paused");
     expect(routineStatus).toBe("paused");
@@ -744,7 +744,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(activated.work_session_id).toBe(sessions[6].id);
     expect(sessions[6].metadata).toMatchObject({ kind: "work", aicafe_predecessor: predecessor });
     expect(sessions[6].agent.model).toBe("fixture-model");
-    expect(sessions[6].environment).toMatchObject({ type: "openai_hosted" });
+    expect(sessions[6].environment).toEqual({ type: "none" });
     expect(memory(6)).toBe(priorMemory);
     expect(history(6)).toBe(priorHistory);
     expect(resources.size).toBe(6);
@@ -764,12 +764,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // An ordinary owner conversation uses the same employee's memory and history.
     const beforeShared = sessions.length;
     const sharedRequest = "ca352000-0000-4000-8000-000000000098";
-    await workforce.createConversation(principal, ids[0], "Synthetic business correction", "Shared", false, sharedRequest);
+    await workforce.createConversation(principal, ids[0], "Synthetic business correction", "Shared", sharedRequest);
     expect(sessions[beforeShared].metadata.aicafe_learning_scope).toBe("employee");
     expect(memory(beforeShared)).toBe(priorMemory);
     expect(sessions[beforeShared].agent.instructions).toContain(preference);
     expect(history(beforeShared)).toBe(history(6));
-    await workforce.createConversation(principal, ids[0], "Synthetic business correction", "Shared", false, sharedRequest);
+    await workforce.createConversation(principal, ids[0], "Synthetic business correction", "Shared", sharedRequest);
     expect(sessions).toHaveLength(beforeShared + 1);
     // A permanently failed native session with *current* hosted configuration
     // must not be reused. Explicit owner activation uses the same successor
@@ -820,6 +820,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // A one-time follow-up that already ran stays with the finished run.
     standing.set("standing-followup", { id: "standing-followup", name: "One-time follow-up", status: "completed", type: "once", expression: "2026-12-12T16:00:00Z", timezone: "UTC",
       target: { type: "existing_session", session_id: run, instructions: "Recheck" }, metadata: {} });
+    // A one-time follow-up that is due but was never delivered: the handover fence pauses it, and it runs on the successor.
+    standing.set("standing-due", { id: "standing-due", name: "Due follow-up", status: "active", type: "once", expression: "", timezone: "UTC", run_at: Math.floor(Date.now() / 1000) - 30,
+      target: { type: "existing_session", session_id: run, instructions: "Check the delivery" }, metadata: {} });
     const runRoutines = [...standing.values()].filter(auto => auto.target.session_id === run && auto.status !== "completed");
     await expect(workforce.renewStandingWork(run)).resolves.toBe(true);
     expect(sessions).toHaveLength(beforeDelegationTransition + 1); // nothing has run yet
@@ -831,13 +834,21 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // On the next café day, the first check closes it and hands over to a fresh idle session.
     const runDay = Math.floor(Date.now() / 1000) - 2 * 86_400;
     Object.assign(sessions.find(s => s.id === run)!, { created_at: runDay });
+    const statusBefore = new Map(runRoutines.map(auto => [auto.id, auto.status]));
     await expect(workforce.renewStandingWork(run)).resolves.toBe(true);
     expect(sessions).toHaveLength(beforeDelegationTransition + 2);
     const fresh = sessions.at(-1)!;
     expect(fresh.metadata).toMatchObject({ kind: "work", title: "Ongoing work", aicafe_predecessor: run });
-    expect(inputs.get(fresh.id)).toBeUndefined(); // created idle: no turn until the next job
+    // A session without a provider environment starts with input: only the handover notice, no standing work.
+    expect(inputs.get(fresh.id)).toMatch(/^This session takes over your standing work/);
     expect([...standing.values()].filter(auto => auto.target.session_id === fresh.id).map(auto => auto.id).sort())
       .toEqual(runRoutines.map(auto => auto.id).sort());
+    // The due one-time follow-up was never delivered, so it runs shortly on the successor instead of disappearing.
+    expect(standing.get("standing-due")).toMatchObject({ status: "active", target: { session_id: fresh.id } });
+    expect((standing.get("standing-due")?.run_at ?? 0) * 1000).toBeGreaterThan(Date.now());
+    // The routines fenced on the predecessor during the handover run again on the successor, as they were.
+    expect(new Map([...standing.values()].filter(auto => auto.target.session_id === fresh.id).map(auto => [auto.id, auto.status])))
+      .toEqual(statusBefore);
     expect([...standing.values()].filter(auto => auto.target.session_id === run).map(auto => auto.id)).toEqual(["standing-followup"]);
     expect([...standing.values()].filter(auto => auto.name === "Standing responsibilities" && auto.target.session_id === fresh.id)
       .map(auto => auto.target.instructions)).toEqual([expect.stringMatching(/asked of the owner once/)]);
@@ -890,7 +901,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(builtIn.target.instructions).toContain("Pending replies return on their own");
     expect(upgraded.metadata.aicafe_predecessor).toBe(fresh.id);
     expect(upgraded.metadata.aicafe_work_revision).toMatch(/^[0-9a-f]{64}$/);
-    expect(inputs.get(upgraded.id)).toBeUndefined();
+    expect(inputs.get(upgraded.id)).toMatch(/^This session takes over your standing work/);
+    // A routine the owner paused stays paused through the fence and the lost-move retry.
     expect(custom).toMatchObject({ status: "paused", target: { session_id: upgraded.id, instructions: "Owner-defined schedule" } });
     expect(await workforce.reconcileStandingRevisions(businessId)).toBe(true);
     expect(await workforce.reconcileStandingRevisions(businessId)).toBe(true);
@@ -928,7 +940,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await workforce.renewStandingWork(upgraded.id);
     const replacement = sessions.at(-1)!;
     expect(replacement.metadata.aicafe_predecessor).toBe(upgraded.id);
-    expect(inputs.get(replacement.id)).toBeUndefined();
+    expect(inputs.get(replacement.id)).toMatch(/^This session takes over your standing work/);
     expect(sessions).toHaveLength(beforeSessions + 2);
     expect(builtIn).toMatchObject({ status: "active", target: { session_id: replacement.id } });
     expect(edited.target).toMatchObject({ session_id: replacement.id, instructions: "My review instructions" });
@@ -949,7 +961,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await workforce.renewStandingWork(replacement.id);
     expect(sessions).toHaveLength(beforeSessions + 3);
     expect(builtIn.target.session_id).toBe(sessions.at(-1)!.id);
-    expect(inputs.get(sessions.at(-1)!.id)).toBeUndefined();
+    expect(inputs.get(sessions.at(-1)!.id)).toMatch(/^This session takes over your standing work/);
     // New conversations, including a meeting's first handoff, use the same
     // authorization and ranked startup snapshot. Crowd out unranked entries.
     const datedId = randomUUID();
@@ -961,7 +973,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         from generate_series(0,30) n`, [businessId,datedId,ids[0]]);
     try {
       const handoff = await workforce.createConversation(principal, ids[1], "How many drinks did we sell on January 14, 2026?",
-        "New conversation", false, randomUUID());
+        "New conversation", randomUUID());
       expect(sessions.find(s => s.id === handoff.id)?.agent.instructions).toContain(datedId);
     } finally {
       await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and contributor_id=$2 and source='Synthetic close'",
@@ -1869,7 +1881,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(token).toBe(tokens[0]);
     });
     const worker = new Workforce(new ManagedAgents(historyClient, "fixture-model", "https://fixture.test/mcp"), store, "fixture-secret");
-    const create = () => worker.createConversation(first, ids[0], "Review supplies", "Lifecycle", false, requestId);
+    const create = () => worker.createConversation(first, ids[0], "Review supplies", "Lifecycle", requestId);
     expect(await create()).toMatchObject({ id: nativeId });
     expect(await create()).toMatchObject({ id: nativeId });
     expect((await worker.conversationPage(first, { limit: 1 })).conversations).toMatchObject([{ id: nativeId }]);
@@ -2073,7 +2085,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const profile = { name: "Custom purchasing specialist", role: "Custom owner role", objectives: "Verify supplier terms", autonomous: false };
     await workforce.provision(principal, firstId, profile);
     await workforce.provision(principal, secondId, { ...profile, name: "Custom events specialist" });
-    const start = (id: string, request: string) => workforce.createConversation(principal, id, "Check terms", "Work", false, request);
+    const start = (id: string, request: string) => workforce.createConversation(principal, id, "Check terms", "Work", request);
     const firstRequest = "12345678-1234-4234-8234-123456789ac4";
     await expect(start(firstId, firstRequest)).rejects.toMatchObject({ status: 503 });
     expect(vaultCreates).toBe(1);
@@ -2089,7 +2101,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await expect(start(firstId, "12345678-1234-4234-8234-123456789ac7")).rejects.toMatchObject({ status: 404 });
   });
 
-  it("links one Google account, fences old consent, recovers the same environment and detaches recovered sessions", async () => {
+  it("links one Google account, fences old consent, recovers the same session and detaches recovered sessions", async () => {
     const principal = { businessId, userId: "12345678-1234-4234-8234-123456789af1" };
     const id = "12345678-1234-4234-8234-123456789af2";
     const googleLearningStores = new Map<string, { id: string; metadata: Record<string, string> }>();
@@ -2154,8 +2166,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       throw new Error("Unexpected Google fixture URL");
     });
     const vaults = new Map<string, any>(), credentials = new Map<string, any>(), sessions = new Map<string, any>();
-    const environments = new Map<string, string>(), messages = new Map<string, any[]>(), inputKeys = new Set<string>();
-    let environmentLost = true, sessionLost = false, initialMetadataLost = false;
+    const messages = new Map<string, any[]>(), inputKeys = new Set<string>();
+    let sessionLost = true;
     const publicTool = (tool: any) => tool.type === "mcp" && tool.transport?.headers
       ? { ...tool, transport: { type: tool.transport.type, server_url: tool.transport.server_url } } : tool;
     const client = new OpenAI({ apiKey: "fixture-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
@@ -2214,14 +2226,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           if (learningStore[2]) return Response.json(googleLearningStores.get(learningStore[2]));
           return Response.json({ data: [...googleLearningStores.values()].filter(store => store.id.startsWith(learningStore[1])), has_more: false });
         }
-        if (path === "/v1/agents/environments" && method === "POST") {
-          const key = new Headers(init?.headers).get("idempotency-key")!;
-          const parameters = JSON.stringify(body);
-          if (environments.has(key)) expect(parameters).toBe(environments.get(key));
-          else environments.set(key, parameters);
-          if (environmentLost) { environmentLost = false; return Response.json({ error: { message: "Environment acknowledgement lost" } }, { status: 503 }); }
-          return Response.json({ id: "env_" + key.slice(-64), status: "pending" });
-        }
         if (path === "/v1/agents/sessions") {
           if (method === "GET") {
             const filters = [...url.searchParams.entries()].flatMap(([key, value]) => {
@@ -2234,10 +2238,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           }
           const session = { id: "google-test-session-" + (sessions.size + 1), status: "idle", created_at: Math.floor(Date.now() / 1000),
             metadata: body.metadata, vault_ids: body.vault_ids ?? [], agent: { ...body.agent, id: body.agent_id, tools: body.agent.tools.map(publicTool) },
-            environment: { type: "openai_hosted", id: body.environment.environment_id }, required_actions: [] };
-          sessions.set(session.id, session); messages.set(session.id, []);
+            environment: body.environment, required_actions: [] };
+          // No provider environment: the session starts with its first input, with the current Google grant bound.
+          expect(body.environment).toEqual({ type: "none" });
+          sessions.set(session.id, session);
+          messages.set(session.id, (typeof body.input === "string" ? [{ role: "user", content: [{ type: "input_text", text: body.input }] }] : body.input)
+            .map((item: any) => ({ ...item, id: "native-first-input", type: "message", status: "completed" })));
           if (sessionLost) { sessionLost = false; return Response.json({ error: { message: "Session acknowledgement lost" } }, { status: 503 }); }
-          expect(body.input).toBeUndefined();
           return Response.json(session);
         }
         const sessionPath = path.match(/^\/v1\/agents\/sessions\/([^/]+)(?:\/(items|events|turns))?$/);
@@ -2261,10 +2268,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
             return new Response(null, { status: 202 });
           }
           if (method === "POST") {
-            if (initialMetadataLost && body.metadata?.aicafe_google_initial === "accepted") {
-              initialMetadataLost = false;
-              return Response.json({ error: { message: "Metadata acknowledgement lost" } }, { status: 503 });
-            }
             if (body.agent) session.agent = { ...session.agent, ...body.agent, ...(body.agent.tools ? { tools: body.agent.tools.map(publicTool) } : {}) };
             if (body.vault_ids) session.vault_ids = body.vault_ids;
             if (body.metadata) session.metadata = body.metadata;
@@ -2301,7 +2304,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       }
       throw new Error("Unexpected Instagram fixture route "+path);
     },"https://cafe.test/api/workspace/instagram/callback");
-    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, "disposable-google-secret", undefined, true, false, config,ig);
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, "disposable-google-secret", undefined, true, config,ig);
     const start = () => workforce.startGoogle(principal, "https://cafe.test");
     const complete = (consent: Awaited<ReturnType<typeof start>>) => workforce.completeGoogle(principal, consent.sealed, new URL(consent.url).searchParams.get("state")!, "fixture-code", "https://accounts.google.com");
     try {
@@ -2313,9 +2316,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await expect(complete(superseded)).rejects.toMatchObject({ status: 409 });
       expect(exchanges).toBe(0);
 
-      const begin = (requestId: string) => workforce.createConversation(principal, id, "Read my documents", "Google work", true, requestId);
+      const begin = (requestId: string) => workforce.createConversation(principal, id, "Read my documents", "Google work", requestId);
+      // A lost session acknowledgement leaves the dispatched receipt; the retry finds the same session.
       await expect(begin(request)).rejects.toMatchObject({ status: 502 });
-      expect(environments.size).toBe(1);
+      expect(sessions.size).toBe(1);
       expect(await complete(latest)).toMatchObject({ state: "connected", services: ["gmail", "drive", "calendar", "sheets", "docs"] });
       expect(exchanges).toBe(1);
       // The gmail.send grant is kept only as ciphertext, readable by the app role alone.
@@ -2329,9 +2333,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         await admin.query("reset role");
       }
       const first = await begin(request);
-      expect(environments.size).toBe(1);
-      expect(first.metadata.aicafe_google_initial).toBe("accepted");
-      expect(first.agent.tools.filter(t => t.type === "mcp" && t.server_label.startsWith("google_"))).toHaveLength(5);
+      expect(sessions.size).toBe(1);
+      expect(first.metadata.aicafe_google_initial).toBeUndefined();
+      // Created before Google was connected: the grant binds on this conversation's next owner turn.
+      expect(first.agent.tools.filter(t => t.type === "mcp" && t.server_label.startsWith("google_"))).toHaveLength(0);
       expect(messages.get(first.id)).toHaveLength(1);
       expect((await begin(request)).id).toBe(first.id);
       expect(messages.get(first.id)).toHaveLength(1);
@@ -2491,14 +2496,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(sessions.get(first.id).agent.tools.filter((t:any)=>t.server_label==="composio_instagram")).toHaveLength(0);
       expect(await workforce.instagramConnection({businessId,userId:otherOwner})).toMatchObject({state:"disconnected"});
 
-      // Lost empty hosted creation must attach the grant before any delegated/owner input.
-      const empty = () => workforce.createConversation(principal, id, undefined, "Hosted task", true, emptyRequest);
+      // A conversation started while Google is connected has the grant in its create request, with its first input,
+      // also when the provider's acknowledgement was lost.
+      const bound = () => workforce.createConversation(principal, id, "Read authorized documents", "Google reading", emptyRequest);
       sessionLost = true;
-      await expect(empty()).rejects.toMatchObject({ status: 502 });
-      const emptySession = await empty();
-      expect(emptySession.agent.tools.filter(t => t.type === "mcp" && t.server_label.startsWith("google_"))).toHaveLength(5);
-      await workforce.submitConversation(principal, id, emptySession.id, [{type:"input_text",text:"Read authorized documents"}], "fixture-empty-input");
-      expect(messages.get(emptySession.id)).toHaveLength(1);
+      await expect(bound()).rejects.toMatchObject({ status: 502 });
+      const boundSession = await bound();
+      expect(boundSession.agent.tools.filter(t => t.type === "mcp" && t.server_label.startsWith("google_"))).toHaveLength(5);
+      expect(messages.get(boundSession.id)).toHaveLength(1);
 
       // Pause detaches provider access and resume keeps the same session and receipt.
       await workforce.changeState(principal, id, "paused");
@@ -2511,10 +2516,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(sessions.get(first.id).agent.tools.some((t:any)=>t.server_label==="composio_instagram")).toBe(true);
 
       // Standing input is immutable across an employee profile rename even if
-      // the provider accepted the first input but metadata acknowledgement failed.
+      // the provider accepted the session and its first input but the acknowledgement was lost.
       await admin.query("update aicafe_workforce.employees set autonomous=true where id=$1", [id]);
-      initialMetadataLost = true;
-      await expect(workforce.changeState(principal, id, "active")).rejects.toMatchObject({ status: 503 });
+      sessionLost = true;
+      await expect(workforce.changeState(principal, id, "active")).rejects.toMatchObject({ status: 502 });
       const standing = [...sessions.values()].find(s => s.metadata.kind === "work");
       expect(messages.get(standing.id)).toHaveLength(1);
       await admin.query("update aicafe_workforce.employees set name='Renamed reader' where id=$1", [id]);
@@ -2899,7 +2904,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     })).rejects.toMatchObject({ status: 409 });
     expect(await workforce.conversations(other)).toMatchObject([{ id: `work-${colleague}`, employee: { id: colleague } }]);
     await expect(workforce.conversation(other, `work-${requester}`)).rejects.toMatchObject({ status: 404 });
-    await expect(workforce.createConversation(other, requester, "Review deliveries", "Deliveries", false, requestId))
+    await expect(workforce.createConversation(other, requester, "Review deliveries", "Deliveries", requestId))
       .rejects.toMatchObject({ status: 404 });
     const tools = (await workforce.tools(token))!;
     expect(await tools.coworkers()).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: colleague })]));
@@ -3219,7 +3224,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       fetch: async (request, init) => {
         if (init?.method === "GET") {
           expect(String(request)).toBe("https://fixture.test/v1/agents/sessions/native-session");
-          return Response.json({ id: "native-session", agent: { id: "native-buying-agent" },
+          return Response.json({ id: "native-session", environment: { type: "none" }, agent: { id: "native-buying-agent" },
             metadata: { business_id: foreign ? "another-business" : businessId, employee_id: id, kind: "conversation" },
             required_actions: pending ? [{ type: "mcp_approval_request", request_id: "native-approval", turn_id: "native-turn", request: { type: "mcp_tool_call", name: "save_lesson", server_label: "aicafe", arguments: {}, message: "Save a lesson?" } }] : [] });
         }
@@ -3261,7 +3266,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(decisions).toBe(2);
   });
 
-  it("does not dispatch a prepared native upload after its authority changes", async () => {
+  it("refuses chat attachments without the café computer, before any provider session", async () => {
     const id = "764473dd-a4c9-4d9c-b116-33c4d9280eda";
     await store.lock(id, async connection => {
       let employee = await store.reserve(connection, owner, id,
@@ -3269,38 +3274,20 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       employee = await store.providerReference(connection, employee, "agent_id", "upload-agent");
       await store.setState(connection, employee, "active");
     });
-    let lookupStarted!: () => void;
-    let releaseLookup!: () => void;
-    const started = new Promise<void>(resolve=>{lookupStarted=resolve});
-    const gate = new Promise<void>(resolve=>{releaseLookup=resolve});
-    let uploads = 0;
+    let calls = 0;
     const client = fixtureOpenAI({ apiKey:"disposable-key",baseURL:"https://fixture.test/v1",maxRetries:0,
-      fetch: async (request,init) => {
-        if (init?.method === "GET") {
-          lookupStarted();
-          await gate;
-          return Response.json({id:"native-upload",status:"idle",agent:{id:"upload-agent",model:"fixture-model"},
-            metadata:{business_id:businessId,employee_id:id,kind:"conversation",requester:owner.userId},
-            environment:{type:"openai_hosted",id:"env-upload"}});
-        }
-        uploads++;
-        return Response.json({path:"/workspace/test.txt",size_bytes:4});
-      }});
+      fetch: async () => { calls++; return Response.json({}); } });
     const workforce = new Workforce(new ManagedAgents(client,"fixture-model","https://fixture.test/mcp"),store, "disposable-secret");
-    const pending = workforce.uploadComputerFile(owner,id,"native-upload","/workspace/test.txt","dGVzdA==");
-    void pending.catch(()=>{});
+    const previous = process.env.AICAFE_DESKTOP_ACCOUNT;
+    delete process.env.AICAFE_DESKTOP_ACCOUNT;
     try {
-      await started;
-      await expect(admin.query("select id from aicafe_workforce.employees where id=$1 for update nowait",[id]))
-        .resolves.toMatchObject({rowCount:1});
-      await admin.query("update aicafe_workforce.employees set state='paused' where id=$1",[id]);
-      await admin.query("update aicafe_workforce.employees set state='active' where id=$1",[id]);
-      releaseLookup();
-      await expect(pending).rejects.toMatchObject({status:409});
-      expect(uploads).toBe(0);
+      // Attachments go to the café computer's uploads folder; there is no hosted environment to mount them in.
+      await expect(workforce.createConversation(owner, id, "Read this file", "Files", randomUUID(),
+        [{ path: "abc--test.txt", data: "dGVzdA==" }])).rejects.toMatchObject({ status: 409 });
+      expect(calls).toBe(0);
+      expect(workforce).not.toHaveProperty("uploadComputerFile");
     } finally {
-      releaseLookup();
-      await pending.catch(()=>{});
+      if (previous === undefined) delete process.env.AICAFE_DESKTOP_ACCOUNT; else process.env.AICAFE_DESKTOP_ACCOUNT = previous;
       await admin.query("update aicafe_workforce.employees set state='removed' where id=$1",[id]);
     }
   });
@@ -3318,6 +3305,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const client = fixtureOpenAI({
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
+        // A tool result first reads the session: one on the retired hosted computer is read-only.
+        if (init?.method === "GET") {
+          expect(String(request)).toBe("https://fixture.test/v1/agents/sessions/native-session");
+          return Response.json({ id: "native-session", status: "requires_action", environment: { type: "none" }, agent: { model: "fixture-model", tools: [] } });
+        }
         expect(String(request)).toBe("https://fixture.test/v1/agents/sessions/native-session/events");
         await admin.query("select 1 from public.memberships where user_id = $1 for update nowait", [owner.userId]);
         sent.push(JSON.parse(String(init?.body)).events[0]);
@@ -3364,7 +3356,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     });
     const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, "disposable-secret");
     try {
-      await expect(workforce.createConversation(owner, id, "Read inventory", "Inventory", false, id))
+      await expect(workforce.createConversation(owner, id, "Read inventory", "Inventory", id))
         .rejects.toMatchObject({ status: 403 });
       expect(await store.withConnection((connection) => store.workRequest(connection, request)))
         .toMatchObject({ dispatched: true, native_id: "accepted-over-revocation" });
@@ -3520,7 +3512,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const session = {
       id: "native-ongoing-" + operation, status: "in_progress", metadata: {} as Record<string, string>,
       agent: { id: "", model: "fixture-model", tools: [], instructions: "" },
-      environment: { type: "openai_hosted", network: { access: "enabled" } },
+      environment: { type: "none" },
     };
     let starts = 0;
     let indexed = false;
@@ -3621,12 +3613,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     });
     const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"),
       store, "disposable-secret");
-    const start = () => workforce.createConversation(owner, id, "Review the latest sales.", "Daily sales", false, requestId);
+    const start = () => workforce.createConversation(owner, id, "Review the latest sales.", "Daily sales", requestId);
 
     await expect(start()).rejects.toMatchObject({ status: 502 });
     if (operation === "retry") {
       await expect(start()).rejects.toMatchObject({ status: 409 });
-      await expect(workforce.createConversation(owner, id, "Different assignment.", "Daily sales", false, requestId))
+      await expect(workforce.createConversation(owner, id, "Different assignment.", "Daily sales", requestId))
         .rejects.toMatchObject({ status: 409 });
       indexed = true;
       const assertRevokedRetry = async () => {
@@ -3657,7 +3649,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const request = { businessId, kind, requesterId: kind === "peer" ? colleagueId : owner.userId, id };
     const standing = { id: `standing-${kind}`, status: "idle", metadata: { kind: "work", business_id: businessId, employee_id: id },
       agent: { id: `agent-${kind}`, model: "fixture-model", tools: [], instructions: workforceRuntime.professionalGuidance() },
-      environment: { type: "openai_hosted", network: { access: "enabled" } } };
+      environment: { type: "none" } };
     const hidden = { id: `unindexed-${kind}`, status: "in_progress",
       metadata: { kind, requester: request.requesterId, request: request.id } };
     await store.lock(id, async (connection) => {
@@ -3763,8 +3755,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           scopeUpdates.push(nativeId);
         }
         const agent={id:agentId,model:"fixture-model",tools:toolLists.get(nativeId)};
-        if(nativeId===sessionId)return Response.json({id:sessionId,status:"requires_action",agent,metadata:{kind,business_id:businessId,employee_id:id,requester:owner.userId,request:workRequestId,aicafe_predecessor:predecessor},required_actions:actions});
-        return Response.json({id:standing,status:"idle",agent,metadata:{kind:"work",business_id:businessId,employee_id:id,requester:owner.userId,request:id,...(archivedStanding?{aicafe_archived:"true"}:{})},required_actions:kind==="work"?actions:[]});
+        if(nativeId===sessionId)return Response.json({id:sessionId,status:"requires_action",environment:{type:"none"},agent,metadata:{kind,business_id:businessId,employee_id:id,requester:owner.userId,request:workRequestId,aicafe_predecessor:predecessor},required_actions:actions});
+        return Response.json({id:standing,status:"idle",environment:{type:"none"},agent,metadata:{kind:"work",business_id:businessId,employee_id:id,requester:owner.userId,request:id,...(archivedStanding?{aicafe_archived:"true"}:{})},required_actions:kind==="work"?actions:[]});
       }
       throw Error("Unexpected native route "+path);
     }});
@@ -4053,7 +4045,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const id = "33663333-2222-4333-8333-333333333336";
     const requestId = "33663333-2222-4333-8333-333333333337";
     const session = {
-      id: "native-delivery-terms", status: "idle", agent: { model: "fixture-model", tools: [] },
+      id: "native-delivery-terms", status: "idle", environment: { type: "none" }, agent: { model: "fixture-model", tools: [] },
       metadata: { kind: "work", business_id: businessId, employee_id: id },
     };
     await store.lock(id, async (connection) => {
@@ -4165,7 +4157,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
 
   it("resumes the exact standing routine after the default reminder changes without weakening normal receipt conflicts", async () => {
     const id = "33663333-2222-4333-8333-333333333340";
-    const session = { id:"native-standing-compat", status:"idle",
+    const session = { id:"native-standing-compat", status:"idle", environment:{type:"none"},
       agent:{id:"native-standing-compat-agent",model:"fixture-model",tools:[{...businessTool,credential_id:"fixture-credential"},{type:"web_search"}] as any[]},
       metadata:{kind:"work",business_id:businessId,employee_id:id,requester:owner.userId,request:id} };
     const standingRequest={businessId,kind:"work" as const,requesterId:owner.userId,id};
@@ -4602,7 +4594,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         if (path.endsWith("/sessions")) {
           starts.push(body);
           const session = { id: `session_${starts.length}`, status: "in_progress", metadata:body.metadata,
-            agent:{...body.agent,id:body.agent_id,model:"fixture-model"},environment:{type:"openai_hosted"} };
+            agent:{...body.agent,id:body.agent_id,model:"fixture-model"},environment:body.environment };
           const mcp=session.agent.tools.find((tool:any)=>tool.server_label==="aicafe");
           effectiveBindings.set(session.id,mcp.transport.headers["x-aicafe-presentation-scope"]);
           session.agent.tools=session.agent.tools.map((tool:any)=>tool.type==="mcp"?{...tool,transport:{type:"http",server_url:tool.transport.server_url}}:tool);
@@ -4641,7 +4633,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await workforce.provision(owner,requester,profile);
     await workforce.provision(owner,colleague,{name:"Ibrahim",role:"Packaging and waste investigator",objectives:assignment,autonomous:true});
     await workforce.edit(owner,requester,{...profile,objectives:assignment});
-    await workforce.createConversation(owner,requester,"How are things looking?","Owner conversation",false,chatId);
+    await workforce.createConversation(owner,requester,"How are things looking?","Owner conversation",chatId);
     const binding=(n:number)=>effectiveBindings.get("session_"+(n+1))!;
     // Older saved session has no configuration fingerprint and lost the
     // write-only header after an earlier tool-list update.

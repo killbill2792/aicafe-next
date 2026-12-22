@@ -9,7 +9,8 @@ import { ownerStaffRequest } from "./staff-http";
 import { configuredWorkforce, AccessError, employeeDisplay, referenceLabels, type Workforce } from "./workforce";
 import type { ReviewEntry } from "./workspace-contract";
 import type { Employee, Owner } from "../business/workforce-store";
-import type { Automation, HostedInputFile } from "../ai/managed-agents";
+import type { Automation } from "../ai/managed-agents";
+import type { WorkspaceFile } from "../integration/vercel-desktop";
 
 const text = z.string().trim().min(1);
 const uuid = z.uuid();
@@ -378,10 +379,10 @@ export async function workforceRequest(request: Request, path: string[]) {
     }
     if (operation === "conversations" && !child && request.method === "POST") {
       const schema = z.object({
-        requestId: uuid, title: text.max(512), input: z.union([text, conversationInputParts]).optional(), hosted: z.boolean().default(false),
+        requestId: uuid, title: text.max(512), input: z.union([text, conversationInputParts]),
       });
       let fields: z.infer<typeof schema>;
-      let files: HostedInputFile[] | undefined;
+      let files: WorkspaceFile[] | undefined;
       if (request.headers.get("content-type")?.startsWith("multipart/form-data")) {
         const form = await request.formData();
         const raw = form.get("message");
@@ -400,8 +401,9 @@ export async function workforceRequest(request: Request, path: string[]) {
         if (new TextEncoder().encode(String(raw)).length + documents.reduce((size, file) => size + file.size, 0) > 4_000_000) {
           throw new AccessError(413, "Combined attachments and message are limited to 4 MB.");
         }
+        // Written to the café computer's uploads folder under the same names (uploadsFolder in vercel-desktop).
         files = await Promise.all(documents.map(async file => ({
-          type: "inline" as const, path: "/workspace/" + file.name, data: Buffer.from(await file.arrayBuffer()).toString("base64"),
+          path: file.name, data: Buffer.from(await file.arrayBuffer()).toString("base64"),
         })));
       } else {
         fields = await input(request, schema);
@@ -416,7 +418,7 @@ export async function workforceRequest(request: Request, path: string[]) {
         if (since === undefined) previous = now;
       };
       mark("admission");
-      const session = await workforce.createConversation(owner, id, fields.input, fields.title, fields.hosted, fields.requestId, files, mark);
+      const session = await workforce.createConversation(owner, id, fields.input, fields.title, fields.requestId, files, mark);
       mark("confirmation");
       const response = json({ id: session.id, status: session.status }, 201);
       response.headers.set("Server-Timing", timings.join(", "));

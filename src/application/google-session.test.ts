@@ -6,7 +6,7 @@ import { ManagedAgents } from "../ai/managed-agents";
 it("updates the existing session's Google MCP and vault references without replacing other tools", async () => {
   const { googleTools, googleScopes, googleSessionTool, googleEndpoints } = await import("../integration/google-workspace");
   const tools = googleTools(googleScopes).map(p => googleSessionTool(p, "credential-" + p.service));
-  const native = { id: "session-1", status: "idle", vault_ids: ["business-vault"], agent: { tools: [
+  const native = { id: "session-1", status: "idle", environment: { type: "none" }, vault_ids: ["business-vault"], agent: { tools: [
     { type: "mcp", server_label: "aicafe", credential_id: "business-credential", transport: { type: "http", server_url: "https://cafe.test/api/employee-mcp" } },
     { type: "memory", store_id: "memory-1" }, { type: "history", store_id: "history-1" },
   ] } };
@@ -46,7 +46,7 @@ it("round-trips only the confirmed Google grant through model, learning and docu
   const { googleTools, googleScopes, googleSessionTool } = await import("../integration/google-workspace");
   const external = { vaultId: "google-vault", tools: googleTools(googleScopes).map(p => googleSessionTool(p, "credential-" + p.service)) };
   const scope = { header: "x-test-binding", value: "signed-receipt", external };
-  let native: any = { id: "session-1", status: "idle", vault_ids: ["business-vault", external.vaultId], metadata: {},
+  let native: any = { id: "session-1", status: "idle", environment: { type: "none" }, vault_ids: ["business-vault", external.vaultId], metadata: {},
     agent: { model: "old-model", tools: [{ type: "mcp", server_label: "aicafe", credential_id: "business-credential",
       transport: { type: "http", server_url: "https://cafe.test/api/employee-mcp" } }, ...external.tools] } };
   const requests: any[] = [];
@@ -90,7 +90,7 @@ it("uses one native session update for Google Vault and encrypted Composio heade
     transport:{type:"http" as const,server_url:endpoint,headers:{"x-api-key":"fixture-key"}},
     request_metadata:{aicafe_external_ref:"trs_test"},allowed_tools:["INSTAGRAM_GET_USER_INFO"]};
   const endpoints={...googleEndpoints,composio_instagram:endpoint};
-  let native:any={id:"native-session",status:"idle",vault_ids:["business-vault"],agent:{model:"old",tools:[
+  let native:any={id:"native-session",status:"idle",environment:{type:"none"},vault_ids:["business-vault"],agent:{model:"old",tools:[
     {type:"mcp",server_label:"aicafe",credential_id:"business-credential",transport:{type:"http",server_url:"https://cafe.test/api/employee-mcp"}},
     {type:"memory",store_id:"memory"},{type:"history",store_id:"history"}]}};
   const writes:any[]=[];

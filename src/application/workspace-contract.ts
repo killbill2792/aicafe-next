@@ -44,7 +44,6 @@ export type ConversationSummary = {
   employee: { id: string; name: string; role: string };
   kind: "work" | "conversation";
   /** Linked native execution session, scoped by the existing owner catalog. */
-  hostedParent?: string;
   status?: "idle" | "in_progress" | "requires_action" | "failed" | "budget_reached";
   /** What waits for the owner: native platform approvals from the authorized session listing, and open
    * owner requests read from the tail of saved history (docs/owner-requests.md). */

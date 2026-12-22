@@ -20,7 +20,6 @@ async function reconcileDelivery(workforce: Workforce, { delivery, kind, session
   if (!stopped || kind === "agent.session.created") return stopped;
   if (!await workforce.reconcileGoogleNativeSession(session)) return false;
   if (kind === "agent.session.in_progress") return true;
-  if (!await workforce.reconcileHostedTask(session)) return false;
   if (kind === "agent.session.action_required") return workforce.reconcileRoutineAction(session);
   if (kind === "agent.session.idle") {
     if (!await workforce.recordOwnerQuestions(session, true)) return false;

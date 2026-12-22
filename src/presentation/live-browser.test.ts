@@ -1,25 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { checkInEvery, computerSurface, nextCheck, site } from "./live-browser";
+import { checkInEvery, nextCheck, site, startingCheck, takeoverAction } from "./live-browser";
 
-const call = (id: string, turn: string, args: Record<string, unknown>) =>
-  ({ id, type: "mcp_call", server_label: "aicafe", name: "computer", turn_id: turn, status: "completed", arguments: args }) as never;
-
-describe("café computer controls in the chat", () => {
-  it("keep the controls on the latest turn with a computer step when a later turn only shares a screenshot", () => {
-    const items = [call("a", "t1", { action: "open", url: "https://shop.example" }), call("b", "t2", { action: "screenshot", share: true })];
-    expect(computerSurface(items, "t2")).toEqual({ latestTurn: "t1", fallback: false });
-  });
-
-  it("move the controls after the messages when only shared screenshots or no steps are loaded", () => {
-    expect(computerSurface([call("b", "t2", { action: "screenshot", share: true })], "t2")).toEqual({ latestTurn: undefined, fallback: true });
-    expect(computerSurface([], "t1")).toEqual({ latestTurn: undefined, fallback: true });
-    expect(computerSurface([], undefined)).toEqual({ latestTurn: undefined, fallback: false });
-  });
-
-  it("show the controls on the newest computer turn, once", () => {
-    const items = [call("a", "t1", { action: "click", x: 1, y: 1 }), call("c", "t3", { action: "screenshot" })];
-    expect(computerSurface(items, "t3")).toEqual({ latestTurn: "t3", fallback: false });
-  });
+describe("café computer controls in the Computer panel", () => {
   it("show the whole site address, keeping periods inside the host name", () => {
     expect(site("Done. Chrome shows shop.example/account.")).toBe("shop.example/account");
     expect(site("Screen 1280×800 pixels. Chrome shows www.google.com.")).toBe("www.google.com");
@@ -38,5 +20,19 @@ describe("café computer controls in the chat", () => {
     expect(nextCheck({ private: false, viewer: pass("watch", 120_000) }, false, now)).toBe(90_000);
     expect(nextCheck({ expired: true }, true, now)).toBeUndefined();
     expect(nextCheck({}, false, now)).toBeUndefined();
+    // A computer that is still starting is checked again shortly, never shown as a lost connection (PR 163, F7).
+    expect(nextCheck({ starting: true }, false, now)).toBe(startingCheck);
+    expect(startingCheck).toBeLessThan(checkInEvery);
+  });
+});
+
+describe("Take control pressed on a request in chat", () => {
+  it("waits while the café computer starts and takes control once it runs, so the request is never dropped", () => {
+    expect(takeoverAction({ starting: true })).toBeUndefined();
+    expect(takeoverAction({ starting: true, expired: true }, "https://fixture.test")).toBeUndefined();
+    expect(takeoverAction({ private: false })).toEqual({ type: "take" });
+    expect(takeoverAction({ expired: true }, "https://fixture.test")).toEqual({ type: "reopen", url: "https://fixture.test" });
+    expect(takeoverAction({ expired: true, restart: "https://site.test/page" }, "https://fixture.test")).toEqual({ type: "reopen", url: "https://site.test/page" });
+    expect(takeoverAction({ expired: true })).toBeUndefined();
   });
 });
