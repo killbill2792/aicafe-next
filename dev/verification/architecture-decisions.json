@@ -28975,6 +28975,10 @@
         {
           "path": "src/application/conversations.test.ts",
           "observation": "A standing session with an encrypted reading and database proof titled Ready. saved under the previous rule is read again through the owner catalog and shows Ongoing work."
+        },
+        {
+          "path": "src/application/workforce-reliability.test.ts",
+          "observation": "The two café-day tests failed on CI at 08:00 UTC, midnight in the café zone, because a session made a minute earlier fell on the previous café day. They now pin the clock to midday in the café zone; with the clock set just after midnight they failed before and pass now."
         }
       ],
       "changes": [
@@ -29008,6 +29012,14 @@
           "after": "7c581d69ffc47625de4646b0bef560a05ad4893e893f13c3f33c179a16a99343",
           "locations": [
             "src/application/conversations.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce-reliability.test.ts",
+          "before": "f607e6f09e4989ae6b98a1d886f08c3dc06765db263434b1bedd86eb74ed904b",
+          "after": "e1023d2dc1e55731b30559bd5c05915e8475de43da712570275377a24dc2b738",
+          "locations": [
+            "src/application/workforce-reliability.test.ts"
           ]
         },
         {
