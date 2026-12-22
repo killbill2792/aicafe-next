@@ -658,17 +658,23 @@ export class Workforce {
   }
 
   /** What a search means, so saved knowledge is found whatever words were used. Entries saved since the last search
-   * get their meaning in the same request, so there is nothing to schedule or fill in for a new café. `run` authorizes
-   * each short transaction; the provider is never called inside one. If it fails, the search still matches words. */
+   * get theirs first, all of them, because a ranking over part of the café would shift between pages: there is nothing
+   * to schedule or fill in for a new café. `run` authorizes each short transaction; the provider is never called inside
+   * one. If it fails, the search still matches words. */
   async searchMeaning(businessId: string, query: CafeKnowledgeQuery, run: <T>(read: (connection: WorkforceConnection) => Promise<T>) => Promise<T>) {
     const topic = searchTopic(query);
     if (!topic) return undefined;
     try {
-      const entries = await run(connection => this.store.entriesWithoutMeaning(businessId, connection));
-      const [meaning, ...saved] = await this.agents.meanings([topic, ...entries.map(entry => entry.text)]);
-      if (entries.length) await run(connection => this.store.saveMeanings(businessId,
-        entries.map((entry, i) => ({ id: entry.id, revision: entry.revision, meaning: saved[i] })), connection));
-      return meaning;
+      let meaning: number[] | undefined;
+      for (;;) {
+        const entries = await run(connection => this.store.entriesWithoutMeaning(businessId, connection));
+        if (meaning && !entries.length) return meaning;
+        const found = await this.agents.meanings([...(meaning ? [] : [topic]), ...entries.map(entry => entry.text)]);
+        meaning ??= found.shift()!;
+        if (!entries.length) return meaning;
+        await run(connection => this.store.saveMeanings(businessId,
+          entries.map((entry, i) => ({ id: entry.id, revision: entry.revision, meaning: found[i] })), connection));
+      }
     } catch (error) {
       console.error("Search by meaning unavailable", { business: businessId, error: error instanceof Error ? error.message.slice(0, 200) : "unknown" });
       return undefined;

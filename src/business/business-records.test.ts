@@ -113,17 +113,23 @@ it("orders entries that match every word by how well their text matches, before 
 });
 
 it("ranks a search by meaning, asks for that meaning outside every transaction, and still matches words without it", async () => {
-  let open = 0, saved: unknown;
+  let open = 0;
+  const saved: unknown[] = [];
+  // More entries than one request holds: all of them get their meaning before anything is ranked, so pages stay stable.
+  const batches = [[{ id: "a", revision: 2, text: "Garbage. Collected on Tuesday" }], [{ id: "b", revision: 1, text: "Older. Entry" }]];
   const connection = {} as Parameters<WorkforceStore["cafeKnowledge"]>[2];
   const run = async <T>(read: (c: typeof connection) => Promise<T>) => { open++; try { return await read(connection); } finally { open--; } };
   const asked: string[][] = [];
   const service = Object.assign(Object.create(Workforce.prototype) as Workforce, {
-    store: { entriesWithoutMeaning: async () => [{ id: "a", revision: 2, text: "Garbage. Collected on Tuesday" }],
-      saveMeanings: async (_: string, entries: unknown) => { expect(open).toBe(1); saved = entries; } },
-    agents: { meanings: async (texts: string[]) => { expect(open).toBe(0); asked.push(texts); return texts.map((_, i) => [i]); } } });
-  expect(await service.searchMeaning(businessId, { search: "trash day", otherNames: ["rubbish"] }, run)).toEqual([0]);
-  expect(asked).toEqual([["trash day rubbish", "Garbage. Collected on Tuesday"]]);
-  expect(saved).toEqual([{ id: "a", revision: 2, meaning: [1] }]);
+    store: { entriesWithoutMeaning: async () => batches[0] ?? [],
+      saveMeanings: async (_: string, entries: unknown) => { expect(open).toBe(1); saved.push(entries); batches.shift(); } },
+    agents: { meanings: async (texts: string[]) => { expect(open).toBe(0); asked.push(texts); return texts.map(text => [text.length]); } } });
+  expect(await service.searchMeaning(businessId, { search: "trash day", otherNames: ["rubbish"] }, run)).toEqual([17]);
+  expect(asked).toEqual([["trash day rubbish", "Garbage. Collected on Tuesday"], ["Older. Entry"]]);
+  expect(saved).toEqual([[{ id: "a", revision: 2, meaning: [29] }], [{ id: "b", revision: 1, meaning: [12] }]]);
+  // Once every entry has one, a search only asks about itself.
+  expect(await service.searchMeaning(businessId, { search: "trash day" }, run)).toEqual([9]);
+  expect(asked.splice(1)).toEqual([["Older. Entry"], ["trash day"]]);
   // Whatever a search states exactly is matched exactly, so its meaning is never asked for.
   for (const query of [{}, { subject: "Garbage" }, { subject: "Garbage", search: "trash day" }, { search: '"trash day"' }, { search: "trash -day" },
     { search: "2026-12-14" }, { search: "FOODON:00001244" }, { search: randomUUID() }])
