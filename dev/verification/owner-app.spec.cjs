@@ -1531,7 +1531,9 @@ test("the café computer is one Computer panel: live screen with Take control, c
   await expect(page.getByRole("button",{name:/Check a source in the shared browser/})).toHaveCount(0);
   const pane=page.getByRole("complementary",{name:"Computer",exact:true});
   await expect(pane).toHaveCount(0);
-  await page.getByRole("button",{name:"Open computer",exact:true}).click();
+  // Two ways in, one panel: the header's computer icon and the step line's Open computer.
+  await expect(page.getByRole("button",{name:"Open computer",exact:true})).toHaveCount(2);
+  await page.getByRole("button",{name:"Open computer",exact:true,description:"Computer"}).click();
   await expect(pane).toBeVisible();
   await expect(pane.getByRole("region",{name:"Hosted computer"})).toHaveCount(0);
   await expect(pane.getByText(/OpenAI hosted computer/)).toHaveCount(0);
