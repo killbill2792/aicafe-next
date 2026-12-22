@@ -26500,6 +26500,39 @@
           "after": "4861f593efc213b09da37f493b27a73a6a728f866eabdce08432c7e0269ab32e"
         }
       ]
+    },
+    {
+      "id": "cafe-computer-terminal-plan-20261222",
+      "title": "Plan: terminal, files and run record on the café computer; retire the OpenAI hosted workspace",
+      "owner": "integration",
+      "disposition": "non-material",
+      "rationale": "Documentation only. Records the goal, production findings and the work for another agent: no application code, dependency, schema, permission or provider call changes, and no change to ARCHITECTURE.md. The shell and files capability and the removal of the hosted path will be recorded as material decisions with the implementing change.",
+      "evidence": [
+        {
+          "path": "docs/cafe-computer-part2-terminal-plan.md",
+          "observation": "Finding F1 is a dated production run (Dec 22) of a hosted calculation with the command, exit code and output observed in the Computer panel; F2-F7 cite the code locations the implementer must change or delete."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/cafe-computer-part2-terminal-plan.md",
+          "before": null,
+          "after": "ad7bd310c1c18b9c059a970286cee8dbff6bedfa602657b34366928bcda92018",
+          "locations": [
+            "docs/cafe-computer-part2-terminal-plan.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:docs/cafe-computer-part2-terminal-plan.md",
+          "before": null,
+          "after": "ad7bd310c1c18b9c059a970286cee8dbff6bedfa602657b34366928bcda92018",
+          "locations": [
+            "docs/cafe-computer-part2-terminal-plan.md"
+          ],
+          "nonMaterialEligible": true
+        }
+      ]
     }
   ]
 }
