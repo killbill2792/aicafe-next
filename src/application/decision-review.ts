@@ -99,5 +99,7 @@ export function dailySummary(rows:CafeKnowledge[],day:string,date:Intl.DateTimeF
     }else continue;
     include(row);
   }
+  // A quiet day still has a brief: saved knowledge requires a non-empty lesson.
+  if(!lines.length)lines.push("Nothing new to report.");
   return {lesson:[...new Set(lines)].join(" "),basis:[...basis.values()].sort((a,b)=>a.id.localeCompare(b.id))};
 }

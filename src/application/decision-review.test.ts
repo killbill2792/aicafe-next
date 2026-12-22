@@ -76,6 +76,11 @@ describe("daily summary",()=>{
     expect(summary.lesson).toContain("Pickup · review due 2026-01-11.");
     expect(summary.basis).toContainEqual({id:"plan",revision:2});
   });
+  it("keeps a non-empty brief on a quiet day",()=>{
+    const summary=dailySummary([],"2026-01-05",date,"owner");
+    expect(summary.lesson).toBe("Nothing new to report.");
+    expect(summary.basis).toEqual([]);
+  });
   it("does not list a plan whose outcome is already recorded",()=>{
     const accepted={...plan,evidence:{...plan.evidence!,choice:{proposal:decision,response:"Yes",accepted:true,receipt:"r"}}};
     const finding={...record("finding",{basis:[decision],outcome:{decision,adoption:"observed",result:"met",comparison:"Owner reported 4 minutes."}}),
