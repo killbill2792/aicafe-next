@@ -14,7 +14,7 @@ import { emailApprovalId, emailFunctions, emailRequestToolName, parseEmailReques
 import { parseRoutineAction, parseRoutineRequest, routineApprovalId, routineFunctions, routineRequestToolName, routineToolName } from "./routines";
 import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
 import { ManagedAgents, RetiredSessionError, type AgentInput, type AgentSession, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
-import { evidenceNeighbors, knowledgeReferences, Membership, WorkforceStore, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery, type KnowledgeEvidence, type CafeKnowledgeInput, type KnowledgeVersion, type GrantedEmployee } from "../business/workforce-store";
+import { evidenceNeighbors, knowledgeReferences, Membership, WorkforceStore, widenable, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery, type KnowledgeEvidence, type CafeKnowledgeInput, type KnowledgeVersion, type GrantedEmployee } from "../business/workforce-store";
 import { connectLiveToast, localClock, sourceBusinessDay, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools, type Contribution } from "../integration/business-mcp";
 import { desktopAvailable, desktopError, desktopHandoffTool, ownerDesktopAction, vercelDesktop, type DesktopTools, type WorkspaceFile } from "../integration/vercel-desktop";
 import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleTools, googleSessionTool, canSendEmail, inspectGoogleEmail, reconcileGoogleEmail, sendGoogleEmail, revokeGoogleGrant, GoogleSendFailure, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
@@ -185,14 +185,14 @@ export function referenceLabels(search?: string) {
     typeof record !== "string" && record.concept_id && record.label ? [[record.concept_id, record.label]] : []));
 }
 
+const referenceText = ({ record }: ReferenceRecord) => typeof record === "string" ? record : Object.values(record).join(" ");
 export function universalReference(query: { search?: string; id?: string }) {
   if (!query.search && !query.id) throw new ToolFailure("Provide search words or an exact source identifier.");
   const words = query.search?.toLowerCase().split(/[^\p{L}\p{N}:]+/u).filter(Boolean) ?? [];
-  const matches = referenceRecords().filter(({ source, record }) => {
-    const text = typeof record === "string" ? record : Object.values(record).join(" ");
-    return (!query.id || (source.endsWith(".md") && source === query.id) || text.includes(query.id)) && words.every(word => text.toLowerCase().includes(word));
+  return referenceRecords().filter(entry => {
+    const text = referenceText(entry);
+    return (!query.id || (entry.source.endsWith(".md") && entry.source === query.id) || text.includes(query.id)) && words.every(word => text.toLowerCase().includes(word));
   });
-  return matches;
 }
 
 export const employeeDisplay = (e: Employee) => ({ id: e.id, name: e.name, role: e.role });
@@ -4850,7 +4850,14 @@ export class Workforce {
           description, content_type: image.type, data: image.data });
         return { imageId: id, shownToOwner: true, basedOn: [...(revises ? ["image " + revises] : []), ...(usePhotos ? ["owner photos"] : [])] };
       } } : {}),
-      reference: query => withCurrent(async () => universalReference(query)),
+      reference: query => withCurrent(async (_, connection) => {
+        const found = universalReference(query);
+        if (found.length || query.id || !query.search || !widenable(query.search)) return found;
+        const records = referenceRecords();
+        const related = await this.store.relatedTexts(records.map(referenceText), query.search, query.otherNames, connection,
+          query.pageSize, query.offset);
+        return related.map(position => ({ ...records[position], match: "related" as const }));
+      }),
       ...(toast ? { toast: {
         locations: async () => {
           const employee = await current();

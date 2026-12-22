@@ -535,6 +535,36 @@ it("native MCP app host discovers and reads the registered resource, with explic
  expect(await (await nativeMcpAppResponse(factory(),"stock","tools/call",{name:"refresh"})).json()).toMatchObject({content:[{type:"text",text:"Updated stock"}]});
 });
 
+it("passes an employee's other names for a thing into café and universal search, and returns related matches marked as such", async () => {
+  const discover = vi.fn(async (_query: object) => [{ id: "00000000-0000-4000-8000-0000000000b1", match: "related" }]);
+  const reference = vi.fn(async (_query: object) => [{ source: "programs.tsv", record: "Waste", match: "related" }]);
+  const unused = async () => { throw new Error("not used"); };
+  const tools = { releaseResponse: async (response: Response) => response, coworkers: async () => [], messageCoworker: unused,
+    profile: async () => ({}), knowledge: { discover, remember: unused, revise: unused }, reference } as unknown as EmployeeTools;
+  const client = new Client({ name: "search-test", version: "1.0.0" });
+  await client.connect(new StreamableHTTPClientTransport(new URL("https://fixture.test/mcp"), {
+    fetch: async (url, options) => {
+      const request = new Request(url, options);
+      return request.method === "POST" ? serveBusinessMcp(request, tools) : new Response(null, { status: 405 });
+    } }));
+  try {
+    for (const [name, backend] of [["cafe_knowledge", discover], ["universal_reference", reference]] as const) {
+      const listed = (await client.listTools()).tools.find(tool => tool.name === name);
+      expect(listed?.inputSchema.properties).toHaveProperty("otherNames");
+      const query = { search: "shift swap", otherNames: ["cover", "can't come in"] };
+      const found = await client.callTool({ name, arguments: query });
+      expect(backend).toHaveBeenLastCalledWith(query);
+      expect(JSON.stringify(found.content)).toContain("related");
+    }
+    const many = Array.from({ length: 40 }, (_, i) => "name " + i);
+    expect((await client.callTool({ name: "cafe_knowledge", arguments: { search: "shift swap", otherNames: many } })).isError).toBeFalsy();
+    expect(discover).toHaveBeenLastCalledWith({ search: "shift swap", otherNames: many });
+    // Other names widen a search; alone they would silently list everything.
+    expect((await client.callTool({ name: "cafe_knowledge", arguments: { otherNames: ["cover"] } })).isError).toBe(true);
+    expect(discover).toHaveBeenCalledTimes(2);
+  } finally { await client.close(); }
+});
+
 it("discovers MCP apps on chat open without compiling unused Toast validators", async () => {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   const releaseResponse = vi.fn(async (response: Response) => response);

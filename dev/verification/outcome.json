@@ -1,58 +1,80 @@
 {
-  "goal": "Can you go ahead and implement PR 163? Make sure to use only one path. We already have the existing paths. We just have to remove OpenAI for whatever hosted sessions it is using, and we use virtual computer for all of this. Can you go ahead and make that change? Do not create multiple paths or dual paths. If at all you are changing the existing path, remove the older one, so that only one virtual computer will be used for your employees and agents.",
-  "base": "dc10df4a5b86fbaca82aa5e71d8dd371c4dbffd7",
-  "prior": "5ebc8a7408ce09d85335c3986f437c6f04c08fcb",
-  "reason": "PR 165 gives a renewed standing session a handover notice as its first message, because the provider needs one, and the employee answers it with \"Ready.\" before any routine runs.",
-  "failure": "After merge, work titles and previews took that handover reply as the first finding, so the owner's sidebar listed five unread threads all named \"Ready.\" instead of Ongoing work or their real findings.",
-  "preserve": "Keep naming standing work by its first real finding, the latest-finding preview, the fence that pauses routines before the successor exists, and the handover notice itself.",
-  "retirement": "Nothing is added beside the existing title and preview rules: the one notice text moves to the conversation contract, the reply of its turn is excluded where findings are chosen, and saved catalog titles are keyed to that finding rule so titles saved under the old rule are read again once.",
-  "measure": "Unit tests show a renewed session with only the handover keeps the title Ongoing work and no preview, takes its title from the first routine finding afterwards, and a title saved before this change is not reused. After merge, the live sidebar shows no thread named Ready.",
-  "acceptance": "production",
-  "journeys": {
-    "primary": {
-      "expected": "A renewed standing session is titled Ongoing work, with no preview, until its first real finding names it.",
-      "negative": "src/application/conversations.test.ts::names a renewed standing session by its first finding, never by its handover reply",
-      "positive": "src/application/conversations.test.ts::bounds the open-request scan at the owner's latest message and reports a longer scan as unknown"
-    },
-    "conversation": {
-      "unaffected": "Owner conversations keep their title and two-message preview; only standing work skips the handover turn, and conversations never receive the handover notice."
-    },
-    "coworker": {
-      "unaffected": "Only the choice of a standing session's title and preview changes; this journey's records, tools and messages are untouched."
-    },
-    "deadlines": {
-      "unaffected": "Only the choice of a standing session's title and preview changes; this journey's records, tools and messages are untouched."
-    },
-    "existing-records": {
-      "expected": "A standing session whose title was saved under the older finding rule is read again, so a saved \"Ready.\" title does not survive the deploy.",
-      "negative": "src/application/conversations.test.ts::rereads a standing session whose saved title came from an older finding rule",
-      "positive": "src/application/conversations.test.ts::reuses only settled empty owner readings, with scoped encryption and fresh authority"
-    },
-    "knowledge": {
-      "unaffected": "Only the choice of a standing session's title and preview changes; this journey's records, tools and messages are untouched."
-    },
-    "meetings": {
-      "unaffected": "Only the choice of a standing session's title and preview changes; this journey's records, tools and messages are untouched."
-    },
-    "owner": {
-      "unaffected": "Only the choice of a standing session's title and preview changes; this journey's records, tools and messages are untouched."
-    },
-    "recovery": {
-      "unaffected": "Only the choice of a standing session's title and preview changes; this journey's records, tools and messages are untouched."
-    },
-    "routines": {
-      "unaffected": "Routine fencing, resumption and delivery are unchanged; only the label shown for the session that runs them changes."
-    },
-    "staff": {
-      "unaffected": "Only the choice of a standing session's title and preview changes; this journey's records, tools and messages are untouched."
-    },
-    "zero-staff": {
-      "unaffected": "Only the choice of a standing session's title and preview changes; this journey's records, tools and messages are untouched."
-    },
-    "verification": {
-      "expected": "The evidence gate still rejects missing journeys and accepts linked passing regressions for this change.",
-      "negative": "dev/verification/outcomes.test.cjs::reject missing journeys, missing tests, stale evidence and unsupported exclusions",
-      "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
-    }
+ "goal": "the search, every time it works, it doesn't work in the same way. So our agents are not able to search with the same relative keywords and all. So I think we have to create a safe broad search.",
+ "base": "8784ec1d326d6363b94e5906e58363010463b004",
+ "prior": "ff2cf88a09cf19bec3be18d098e613f8c300d0e4",
+ "reason": "Searches first asked for every word, and the Dec 15 change relaxed that only for a search naming one date, so a dated question could still find its day.",
+ "failure": "Employees word the same question differently each time. Over 15 days, 505 of 1,002 production searches returned nothing, and 150 of 334 pieces of work that searched never found anything.",
+ "preserve": "Full matches stay first and complete; quotes, negation, exact subjects, references, IDs, dates, café, role, time and retirement rules decide what can be seen before any ranking.",
+ "retirement": "The date-only related rule and its separate ranking are replaced by one ranking, used by café knowledge, universal reference and the knowledge a session opens with. No second search tool, index or service is added.",
+ "measure": "On 120 made-up facts with the real tool definition, an employee's first search found the right fact for 31 of 240 questions before and 193 after. After merge, compare the share of empty searches with 505 of 1,002.",
+ "acceptance": "production",
+ "journeys": {
+  "primary": {
+   "expected": "A search no entry fully matches returns the closest related subjects, marked as related and pageable, instead of nothing.",
+   "negative": "src/integration/business-mcp.test.ts::passes an employee's other names for a thing into café and universal search, and returns related matches marked as such",
+   "positive": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
+   "postgres": [
+    "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+   ]
+  },
+  "knowledge": {
+   "expected": "Café and universal knowledge are found by some of their words or by another name, within the same café, role, time and retirement rules.",
+   "negative": "src/integration/business-mcp.test.ts::passes an employee's other names for a thing into café and universal search, and returns related matches marked as such",
+   "positive": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
+   "postgres": [
+    "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+   ]
+  },
+  "existing-records": {
+   "expected": "Entries saved before this change are found the same way; nothing is migrated or rewritten.",
+   "negative": "src/integration/business-mcp.test.ts::passes an employee's other names for a thing into café and universal search, and returns related matches marked as such",
+   "positive": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
+   "postgres": [
+    "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+   ]
+  },
+  "connector": {
+   "unaffected": "Live vendor reads and their tools are unchanged; only the saved-knowledge and reference search inputs gain a field."
+  },
+  "verification": {
+   "expected": "The evidence gate still rejects missing journeys and accepts linked passing regressions for this change.",
+   "negative": "dev/verification/outcomes.test.cjs::reject missing journeys, missing tests, stale evidence and unsupported exclusions",
+   "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
+  },
+  "conversation": {
+   "unaffected": "Only how saved knowledge is matched and ordered changes; this journey's records, tools and messages are untouched."
+  },
+  "coworker": {
+   "unaffected": "Only how saved knowledge is matched and ordered changes; this journey's records, tools and messages are untouched."
+  },
+  "deadlines": {
+   "unaffected": "Only how saved knowledge is matched and ordered changes; this journey's records, tools and messages are untouched."
+  },
+  "meetings": {
+   "unaffected": "Only how saved knowledge is matched and ordered changes; this journey's records, tools and messages are untouched."
+  },
+  "owner": {
+   "unaffected": "Only how saved knowledge is matched and ordered changes; this journey's records, tools and messages are untouched."
+  },
+  "recovery": {
+   "unaffected": "Only how saved knowledge is matched and ordered changes; this journey's records, tools and messages are untouched."
+  },
+  "routines": {
+   "unaffected": "Only how saved knowledge is matched and ordered changes; this journey's records, tools and messages are untouched."
+  },
+  "staff": {
+   "unaffected": "Only how saved knowledge is matched and ordered changes; this journey's records, tools and messages are untouched."
+  },
+  "zero-staff": {
+   "unaffected": "Only how saved knowledge is matched and ordered changes; this journey's records, tools and messages are untouched."
+  },
+  "unmapped": {
+   "expected": "The café knowledge design document describes the search that the tests prove.",
+   "negative": "src/integration/business-mcp.test.ts::passes an employee's other names for a thing into café and universal search, and returns related matches marked as such",
+   "positive": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
+   "postgres": [
+    "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+   ]
   }
+ }
 }
