@@ -27469,8 +27469,8 @@
       "changes": [
         {
           "id": "architecture-proposal:ARCHITECTURE.md",
-          "before": "22f765a471637216e6487e69b8794bd37ac8da8fc23b58845e0dcf52e9088740",
-          "after": "9b94410155b92537e1e0ca820d37db008f7335ef06434730ac72d5640852e841",
+          "before": "17269c801fa14d412e4d4ac37881ac04d09e7d98275618d4f0549006eb51dcfe",
+          "after": "b54da799e9e96fc732b58480df17cc81c03701888d1c2fc68f16cf8e467d9d1a",
           "locations": [
             "ARCHITECTURE.md"
           ],
@@ -27505,8 +27505,8 @@
         },
         {
           "id": "artifact:ARCHITECTURE.md",
-          "before": "22f765a471637216e6487e69b8794bd37ac8da8fc23b58845e0dcf52e9088740",
-          "after": "9b94410155b92537e1e0ca820d37db008f7335ef06434730ac72d5640852e841",
+          "before": "17269c801fa14d412e4d4ac37881ac04d09e7d98275618d4f0549006eb51dcfe",
+          "after": "b54da799e9e96fc732b58480df17cc81c03701888d1c2fc68f16cf8e467d9d1a",
           "locations": [
             "ARCHITECTURE.md"
           ],
@@ -27541,8 +27541,8 @@
         },
         {
           "id": "artifact:dev/verification/feature-map.json",
-          "before": "e42efd1eef1f8319e4bc44e728921ee9aed744415d3ffffac14966e557003842",
-          "after": "3b23131e7a3cd1f21de914f0486d3ca8351310ef7f02149d3c55b9b86ab49896",
+          "before": "cf216bc5e6efc87e88709664c3b868bc86d14ec884a73394045e98c1b2be701b",
+          "after": "361042309aba26f53738b83b30dcd9461381b4df6ba6913f81a280875cba4780",
           "locations": [
             "dev/verification/feature-map.json"
           ],
@@ -27550,8 +27550,8 @@
         },
         {
           "id": "artifact:dev/verification/outcome.json",
-          "before": "dcdf5f3b8f4abf7f3d76e59b0164d28686cec4e5efe77bebd70ab102e577d22a",
-          "after": "dd2896b323171efe0c6b255a5eb096625fe973fedb33ae01c044e463dc5daa3c",
+          "before": "3793c3f3e94077df6c47049f5caab6f5c4eb061c943584f88d95e508e285714d",
+          "after": "c6e38e901fcd8ac79b78301657ca2e6650d2720f7bc32e1eff8aa89954219947",
           "locations": [
             "dev/verification/outcome.json"
           ],
@@ -27559,8 +27559,8 @@
         },
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
-          "before": "291e50a26c6dd66d156e63b2f5ef78549612d559f9233c8a549003358bd4c228",
-          "after": "b9101f26f3df0532958a5e16acff032758fa226361167645275d56961c03158f",
+          "before": "26eeab285f8cce8270698074409b2a166fef775ae8e751c1cdceaaab12f0fe5d",
+          "after": "43423f5a7d9ffc48705ff98e6c96067722c01de63d5ba42f31adc9cca6587a5c",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ],
@@ -27640,8 +27640,8 @@
         },
         {
           "id": "artifact:src/application/workforce-http.ts",
-          "before": "0aee91ef88d76871c53f943f6bcd22eacd0f47f87317ca237f88164926c333b4",
-          "after": "58e64647561637cfde08454916beea16ca7f97a9c6a6acb3af3a7d7c7cd4c6f2",
+          "before": "27188b20dae7b0b6db7699ace425ddd043d3aa5f4867c5b094d40a10b4001911",
+          "after": "86a9e55dd13c3e9b01065501029b803869b798d040c3f09035df86c7c897db73",
           "locations": [
             "src/application/workforce-http.ts"
           ],
@@ -27649,8 +27649,8 @@
         },
         {
           "id": "artifact:src/application/workforce.ts",
-          "before": "e39070625a2aba82dcd92b627a8710b2832920ef75881e100df854f3fcc7bba4",
-          "after": "da2de1fc7bd67e15c2e69cced414536444e2351791fd652d6a8b93b0af54afa7",
+          "before": "0d7844582b73e4e5bcdf3719d5e9a687341d2f9300436a462676439254ef20da",
+          "after": "6c2766b628f39e737635aa6b9d3f472652f8dba33e80ac88185a0d8b13242277",
           "locations": [
             "src/application/workforce.ts"
           ],
@@ -27658,8 +27658,8 @@
         },
         {
           "id": "artifact:src/application/workspace-contract.ts",
-          "before": "4c4a8e967c9b1543068c643736cbcf40860784c421e657f07b92868305c6691f",
-          "after": "2ca46f9ec0f26fc3edef54f6e6a8559f1122738e1679ecbbbf3140fd0abba10e",
+          "before": "8b4015d68311c6caf9398e9fdebaae606f27dc8c99dd1d6057d67a9a18adeb53",
+          "after": "04b5f756b9bf412390ca9eb083311101e3cd32b537a3bb56280c88a24c62c0e2",
           "locations": [
             "src/application/workspace-contract.ts"
           ],
@@ -27667,8 +27667,8 @@
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
-          "before": "fb710e92f9a8db184f753e3e5f9b6a8ac3f631e0b90d412df4ad0e72d09f055d",
-          "after": "0e367f0a71ee7b5f6b698ffc9c3102d021378192dd150573b1363762fec31440",
+          "before": "f7ccd5400193d76c39bc42be125037d2e7f0b29e3e9872cc546f55f1ad08e688",
+          "after": "b26dbe5db2b06aa0ef4303f5aece923c576a49d9b8f66e9cb0bb7410800f8cc2",
           "locations": [
             "src/business/business-records.test.ts"
           ],
@@ -27685,8 +27685,8 @@
         },
         {
           "id": "artifact:src/integration/business-mcp.ts",
-          "before": "d5a3398a0e9489c104722861f357819975e0bdfed316ee6395aaa0a8377c7d94",
-          "after": "56b90b5b93f8d6857fc8ac835cd29216d1b57de08098022c64b11be1bb6e5acf",
+          "before": "b378882987ce2e6ebe22a2bdd2cb198e93c422bf59f9bb72fd84aeb4adbbeb64",
+          "after": "7938bd1438033dc0e4b6193bf65098daf6c2628b512b9f4a832d684eeeac497f",
           "locations": [
             "src/integration/business-mcp.ts"
           ],
@@ -27946,8 +27946,8 @@
         },
         {
           "id": "cross-block-use:application->src/ai/managed-agents.ts",
-          "before": "f203d1c11a5a03a3f5afb8d694df653ce024d9bc6b244acb05842410d7d711d4",
-          "after": "ac7662492f4765ed7594c16e0444f6e624a334de0753f67028423fd19ffc3642",
+          "before": "8e48711d5a7338221c33f6b2e57309cb63626cb294a1702cfd145bedcf9e94b2",
+          "after": "2816a2f136794df229ffe02bb8028b7ca019ad9affbe02b554c6f474d51b91a2",
           "locations": [
             "src/application/conversation-contract.ts",
             "src/application/conversations.ts",
@@ -28005,11 +28005,11 @@
         },
         {
           "id": "cross-block-use:presentation->src/application/workspace-contract.ts",
-          "before": "e9412fb8e8e95a29c22869eb38f5cdde8ca2fe73673af613eedbf63b9d82d436",
-          "after": "e8dd491d46deb8ae46fe624a996f381e838c7e8b04bf04e63561d4e943313291",
+          "before": "a4c65c2c2479594e5bb027f3c9a2a813010cbaca1d1065657fb14617b9a7a096",
+          "after": "e0068b7ab9cd1243822424e8bdc1521b3fb668e00039a8d31e9eefebecdcccf1",
           "locations": [
+            "src/presentation/computer-panel.tsx",
             "src/presentation/conversation-runtime.tsx",
-            "src/presentation/hosted-computer.tsx",
             "src/presentation/live-browser.tsx",
             "src/presentation/managed-thread-list-adapter.ts",
             "src/presentation/meeting-audio.ts",
@@ -28249,8 +28249,8 @@
         },
         {
           "id": "native-capability-candidate:src/application/workforce.ts",
-          "before": "1a20ab339b3766073fba53911341b243a03ad5dc85dc325064228e169055c287",
-          "after": "05fda538502fcfd11440e4f811913a16c3483732c9f57cc2dc133164f28bd3fb",
+          "before": "2f3d40df362cd7a89d4544b4cae18fd4502c44ebe364a49d1bd4849d78edb190",
+          "after": "158c3c2cca056ea5475815fda5ecc2ce91dc0a7c49167c75f3e5a468cf8e6669",
           "locations": [
             "src/application/workforce.ts"
           ],
@@ -28321,8 +28321,8 @@
         },
         {
           "id": "public-interface:src/application/workspace-contract.ts",
-          "before": "8a7f17daae812b90fc247c48d449028053d49db7a9d78423bc967419101d878c",
-          "after": "8a0dc7dbadcced951bfcbd25900e20acf9ebf4a879f75eecf1a933856e55adfc",
+          "before": "04106c079018c5a4870bb9462ea5ba53c06705263422594c236b9cefc07799c9",
+          "after": "d51ebbdb0727250fb33160e5c4273e33fb8e6cb3561e14bf9bec65d260147179",
           "locations": [
             "src/application/workspace-contract.ts"
           ],
@@ -28339,8 +28339,8 @@
         },
         {
           "id": "public-interface:src/integration/business-mcp.ts",
-          "before": "17e55893b6d4cf287cfa73a77c2519939a3bc33db0b58a69c9d85870972a4c14",
-          "after": "c3e1b6657867ac87cba166cd36b3f86ccf1712d082f1ef09dc49004c33aabfba",
+          "before": "487569925c20bd08f40064a3d2b864bb0b82214ac5b2add60f4c015eeea85914",
+          "after": "453168b35a691b35239270b09b4765ade717a91651d2e9d598fdf1be51dbb7d5",
           "locations": [
             "src/integration/business-mcp.ts"
           ],
