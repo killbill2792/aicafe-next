@@ -1852,7 +1852,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await call(3, "cafe_knowledge", { subject: swap.subject, search: "zorbly emergency" })).toEqual([]);
     expect(await call(3, "cafe_knowledge", { search: "zorbly emergency", reference: { ...itemRef, scope: "other" } })).toEqual([]);
     expect((await call(3, "cafe_knowledge", { search: "zorbly emergency", asOf: "2001-01-01T00:00:00Z" }))).toEqual([]);
-    expect(await lookup(3, randomUUID())).toEqual([]);
+    for (const id of [randomUUID(), "FOODON:99999999"]) {
+      expect(await lookup(3, id)).toEqual([]);
+      expect(await lookup(3, id + " zorbly rota")).toEqual([]);
+      expect(await call(3, "cafe_knowledge", { search: id + " zorbly", otherNames: ["rota"] })).toEqual([]);
+      expect(await call(3, "universal_reference", { search: id + " waste" })).toEqual([]);
+    }
+    expect((await lookup(3, swap.id)).map((k: { id: string }) => k.id)).toEqual([swap.id]);
     // A rare word outranks common ones, and a retired entry still reads as retired.
     const common = Array.from({ length: 12 }, (_, i) => ({ ...swap, id: fixtureId(), subject: "crumblex note " + i,
       topic: "Crumblex station " + i, lesson: "Crumblex wipe down number " + i }));

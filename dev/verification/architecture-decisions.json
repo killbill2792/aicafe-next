@@ -29098,7 +29098,7 @@
       "evidence": [
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "Real PostgreSQL: a partial match is marked related and capped at eight; full matches stay unmarked and complete; other café, other role, exact subject, other reference scope, earlier time, quotes, negation and unknown IDs return nothing; retired entries stay marked retired."
+          "observation": "Real PostgreSQL: a partial match is marked related and capped at eight; full matches stay unmarked and complete; other café, other role, exact subject, other reference scope, earlier time, quotes, negation and a search naming an ID (alone or with ordinary words) are never widened; retired entries stay marked retired."
         },
         {
           "path": "src/integration/business-mcp.test.ts",
@@ -29117,7 +29117,7 @@
         {
           "id": "architecture-proposal:docs/cognitive-learning/cafe-knowledge-design.md",
           "before": "26f20bfd917076fc2bcf62f7b88122b15de1e63e815e2445a6212390d25637be",
-          "after": "a4a3713034b7f8476c9b81de863cadaee5ab794243e75bea561ddc0573ba7e44",
+          "after": "773012971db158d29199f82140ea656049993ed011407938cdf88f4452551cb1",
           "locations": [
             "docs/cognitive-learning/cafe-knowledge-design.md"
           ]
@@ -29133,7 +29133,7 @@
         {
           "id": "artifact:docs/cognitive-learning/cafe-knowledge-design.md",
           "before": "26f20bfd917076fc2bcf62f7b88122b15de1e63e815e2445a6212390d25637be",
-          "after": "a4a3713034b7f8476c9b81de863cadaee5ab794243e75bea561ddc0573ba7e44",
+          "after": "773012971db158d29199f82140ea656049993ed011407938cdf88f4452551cb1",
           "locations": [
             "docs/cognitive-learning/cafe-knowledge-design.md"
           ]
@@ -29141,7 +29141,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "f557f284f2fd67b1051df20a447c3c40da5eefc9f011a25e93294f12d835dc6a",
-          "after": "805bcc10107f2843953f2b8ce48639ba72851079f5708d83f461d23e6e3a62ea",
+          "after": "379c0cab0216f5c1658f06f5ba384665798f556855fce0a96ea748afe7b6e069",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -29149,7 +29149,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "e51f29f3f382172833df1f2ad6a1b1ec2fe71dc987ef561f7838daf38d6a452d",
-          "after": "c48796380f50a7390961644e3b6b93102e0a57d224db0042318c2ab665deed90",
+          "after": "fd1e227c82ca62c556792a08b84b92e721d0d77f0ccc335b49296f4ada20bad8",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -29157,7 +29157,7 @@
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "6dc72f2e9b27b9d32947fd96ac8ed0542562d7b1a832fb6d84433a2331932a4f",
-          "after": "52164fa2a0cd238c974fcd88c4f8a672e1f1b0afb003aa13b51173cff82f483d",
+          "after": "9c340a5eb4d1edfe1d2b009bb70c9dd90dfbc939fa741a8c84e5d248a1edf00c",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -29179,9 +29179,26 @@
           ]
         },
         {
+          "id": "cross-block-use:application->src/business/workforce-store.ts",
+          "before": "0213a17c3535e31181c7e90a6ea48e43aeb8381ee3681c1480deb2ed0cba2f02",
+          "after": "072d7e64718c8cceec7e68fa614166f0ea7013e6c192ebb08c570345bb2ccfe2",
+          "locations": [
+            "src/application/conversation-contract.ts",
+            "src/application/conversations.ts",
+            "src/application/decision-review.test.ts",
+            "src/application/decision-review.ts",
+            "src/application/follow-up.test.ts",
+            "src/application/follow-up.ts",
+            "src/application/managed-lifecycle.ts",
+            "src/application/staff-http.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "c990c0daa509a3906c4b8e18ed05789650e8697430ca9b083554232e5bf30aea",
-          "after": "c18b10531b34ab064d7c54021b4cc07cc9ce44ff6855621595511c9301aa84d6",
+          "after": "ff808268f0b4bb7f8805a54dc6ce53991854022e1ce5a5dfdc716e70b556164f",
           "locations": [
             "src/business/workforce-store.ts"
           ]

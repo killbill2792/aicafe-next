@@ -231,6 +231,12 @@ function calendarLabels(text: string) {
   });
 }
 
+/** The words that may widen a search which nothing fully matches. A quote, a negation or an identifier (a record
+ * UUID, or a source ID such as FOODON:00001244) states exactly what is wanted, so that search is never widened. */
+export function widenable(search: string) {
+  return /"|(?:^|\s)-\S|\b[a-z][\w.]*:\d/i.test(search) || search.match(knowledgeIdPattern) ? undefined : search.trim() || undefined;
+}
+
 function knowledgeSearch(search: string | undefined, opening: boolean) {
   if (!search) return {};
   // A UUID can start with eight decimal digits that resemble YYYYMMDD.
@@ -242,8 +248,8 @@ function knowledgeSearch(search: string | undefined, opening: boolean) {
   // other identifier that happens to contain the same short segment.
   const any = [...rest.matchAll(knowledgeIdPattern)].map(([id]) => '"'+id+'"')
     .concat(rest.replace(knowledgeIdPattern, " ").match(/[\p{L}\p{N}]+/gu) ?? []).join(" or ");
-  // Quotes and negation ask for precision, so only plain words can widen a search. An ID is never a word.
-  const words = opening || !/"|(?:^|\s)-\S/.test(search) ? rest.replace(knowledgeIdPattern, " ").trim() || undefined : undefined;
+  // An opening is a whole message to find context for, not a precise lookup.
+  const words = opening ? rest.replace(knowledgeIdPattern, " ").trim() || undefined : widenable(rest);
   if (!date) return { terms: opening ? any || undefined : search, words };
   const { iso, year, day, month } = date;
   const days = new Set([String(day), iso.slice(-2)]);
