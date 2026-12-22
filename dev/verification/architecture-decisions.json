@@ -26510,7 +26510,7 @@
         {
           "name": "OpenAI Agents API sessions with environment none, openai 7.77.0, checked 2026-12-22",
           "reference": "https://github.com/openai/openai-node/tree/v7.77.0/src/resources/beta/agents",
-          "result": "Used for every session. The SDK requires input when environment.type is none, so creation always carries the first message and the daily standing renewal sends one short continuation message. Native session history, memory, scheduling and MCP stay as they are."
+          "result": "Used for every session. The SDK requires input when environment.type is none, so creation always starts a turn. A standing renewal therefore fences the predecessor's active routines before creating the successor with only a handover notice, resumes exactly those routines after the move, and stops a successor whose handover fails (Codex P2 on 438dc38). Native session history, memory, scheduling and MCP stay as they are."
         },
         {
           "name": "OpenAI hosted environments, files and computer_use",
@@ -26574,6 +26574,10 @@
         {
           "path": "src/ai/managed-agents.test.ts",
           "observation": "A tool result or approval reads the session, then rechecks the owner's admission, then dispatches; a revoked owner is refused after the read and nothing is dispatched (Codex P1 on 6e30236)."
+        },
+        {
+          "path": "src/application/workforce-reliability.test.ts",
+          "observation": "A renewal pauses only the predecessor's active routines (marked) before the successor is created, leaves an owner-paused routine alone, and cancels a successor whose handover fails."
         }
       ],
       "changes": [
@@ -26607,7 +26611,7 @@
         {
           "id": "architecture-proposal:docs/native-vercel-desktop-pilot.md",
           "before": "a0d02e1a178f3e870d8f7999937c1c7e96c117caa37a73ccf0cd2b7df693a540",
-          "after": "12b38e401901435cd5f43d05ea0290fa761519ea2e51de7e8d2f1ea0469dfe90",
+          "after": "bc90492fb0b016f9cefd1dc5df5df13359ad6d3ae684925e5acf2ad74d71bddd",
           "locations": [
             "docs/native-vercel-desktop-pilot.md"
           ],
@@ -26661,7 +26665,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "dcdf5f3b8f4abf7f3d76e59b0164d28686cec4e5efe77bebd70ab102e577d22a",
-          "after": "6f45f0b5749e6eeac65499df21054ef075aad2a3260eac799bdcf6c060aae475",
+          "after": "3793c3f3e94077df6c47049f5caab6f5c4eb061c943584f88d95e508e285714d",
           "locations": [
             "dev/verification/outcome.json"
           ],
@@ -26715,7 +26719,7 @@
         {
           "id": "artifact:docs/native-vercel-desktop-pilot.md",
           "before": "a0d02e1a178f3e870d8f7999937c1c7e96c117caa37a73ccf0cd2b7df693a540",
-          "after": "12b38e401901435cd5f43d05ea0290fa761519ea2e51de7e8d2f1ea0469dfe90",
+          "after": "bc90492fb0b016f9cefd1dc5df5df13359ad6d3ae684925e5acf2ad74d71bddd",
           "locations": [
             "docs/native-vercel-desktop-pilot.md"
           ],
@@ -26805,7 +26809,7 @@
         {
           "id": "artifact:src/application/workforce-reliability.test.ts",
           "before": "69e464cc58295b25478bef5a16f168c07ae25c0d16ecb9e0d4c162a78377c52c",
-          "after": "5b4d97000e3577e80b62cc8c76df97888dc19b08a6754ae8973652c1786ed3be",
+          "after": "f607e6f09e4989ae6b98a1d886f08c3dc06765db263434b1bedd86eb74ed904b",
           "locations": [
             "src/application/workforce-reliability.test.ts"
           ],
@@ -26814,7 +26818,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "e39070625a2aba82dcd92b627a8710b2832920ef75881e100df854f3fcc7bba4",
-          "after": "1bcf2529edbddee31f8eb268b399d7a2a471f53474803137e9ce95cd0b7c9c95",
+          "after": "b01dae68175988ec040bc0be0d17bdeb0b5920b5c7feb5df1f46f3574b9e24b8",
           "locations": [
             "src/application/workforce.ts"
           ],
@@ -26832,7 +26836,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "fb710e92f9a8db184f753e3e5f9b6a8ac3f631e0b90d412df4ad0e72d09f055d",
-          "after": "f60b94ac58ab5ac0562e8c57f021d935a9240d44aba1745dff4865f615bf38cd",
+          "after": "22723e0d85e01716bd2fb48cb51cb45b867db55343840b2462b1ae4239b5d89f",
           "locations": [
             "src/business/business-records.test.ts"
           ],

@@ -828,14 +828,18 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // On the next café day, the first check closes it and hands over to a fresh idle session.
     const runDay = Math.floor(Date.now() / 1000) - 2 * 86_400;
     Object.assign(sessions.find(s => s.id === run)!, { created_at: runDay });
+    const statusBefore = new Map(runRoutines.map(auto => [auto.id, auto.status]));
     await expect(workforce.renewStandingWork(run)).resolves.toBe(true);
     expect(sessions).toHaveLength(beforeDelegationTransition + 2);
     const fresh = sessions.at(-1)!;
     expect(fresh.metadata).toMatchObject({ kind: "work", title: "Ongoing work", aicafe_predecessor: run });
-    // A session without a provider environment starts with input: the standing continuation.
-    expect(inputs.get(fresh.id)).toMatch(/^Continue your assigned standing responsibilities/);
+    // A session without a provider environment starts with input: only the handover notice, no standing work.
+    expect(inputs.get(fresh.id)).toMatch(/^This session takes over your standing work/);
     expect([...standing.values()].filter(auto => auto.target.session_id === fresh.id).map(auto => auto.id).sort())
       .toEqual(runRoutines.map(auto => auto.id).sort());
+    // The routines fenced on the predecessor during the handover run again on the successor, as they were.
+    expect(new Map([...standing.values()].filter(auto => auto.target.session_id === fresh.id).map(auto => [auto.id, auto.status])))
+      .toEqual(statusBefore);
     expect([...standing.values()].filter(auto => auto.target.session_id === run).map(auto => auto.id)).toEqual(["standing-followup"]);
     expect([...standing.values()].filter(auto => auto.name === "Standing responsibilities" && auto.target.session_id === fresh.id)
       .map(auto => auto.target.instructions)).toEqual([expect.stringMatching(/asked of the owner once/)]);
@@ -888,7 +892,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(builtIn.target.instructions).toContain("Pending replies return on their own");
     expect(upgraded.metadata.aicafe_predecessor).toBe(fresh.id);
     expect(upgraded.metadata.aicafe_work_revision).toMatch(/^[0-9a-f]{64}$/);
-    expect(inputs.get(upgraded.id)).toMatch(/^Continue your assigned standing responsibilities/);
+    expect(inputs.get(upgraded.id)).toMatch(/^This session takes over your standing work/);
+    // A routine the owner paused stays paused through the fence and the lost-move retry.
     expect(custom).toMatchObject({ status: "paused", target: { session_id: upgraded.id, instructions: "Owner-defined schedule" } });
     expect(await workforce.reconcileStandingRevisions(businessId)).toBe(true);
     expect(await workforce.reconcileStandingRevisions(businessId)).toBe(true);
@@ -926,7 +931,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await workforce.renewStandingWork(upgraded.id);
     const replacement = sessions.at(-1)!;
     expect(replacement.metadata.aicafe_predecessor).toBe(upgraded.id);
-    expect(inputs.get(replacement.id)).toMatch(/^Continue your assigned standing responsibilities/);
+    expect(inputs.get(replacement.id)).toMatch(/^This session takes over your standing work/);
     expect(sessions).toHaveLength(beforeSessions + 2);
     expect(builtIn).toMatchObject({ status: "active", target: { session_id: replacement.id } });
     expect(edited.target).toMatchObject({ session_id: replacement.id, instructions: "My review instructions" });
@@ -947,7 +952,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await workforce.renewStandingWork(replacement.id);
     expect(sessions).toHaveLength(beforeSessions + 3);
     expect(builtIn.target.session_id).toBe(sessions.at(-1)!.id);
-    expect(inputs.get(sessions.at(-1)!.id)).toMatch(/^Continue your assigned standing responsibilities/);
+    expect(inputs.get(sessions.at(-1)!.id)).toMatch(/^This session takes over your standing work/);
     // New conversations, including a meeting's first handoff, use the same
     // authorization and ranked startup snapshot. Crowd out unranked entries.
     const datedId = randomUUID();

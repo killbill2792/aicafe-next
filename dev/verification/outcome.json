@@ -58,9 +58,9 @@
       "positive": "src/integration/business-mcp.test.ts::publishes one computer tool with plain-sentence results and no owner controls over MCP"
     },
     "routines": {
-      "expected": "Standing work still on the hosted environment moves to an environment-free session at the next check, the same day, with its routines; new standing sessions are environment-free.",
+      "expected": "Standing work still on the hosted environment moves to an environment-free session at the next check, the same day, with its routines; a renewal fences the predecessor's active routines before the successor exists and stops a successor whose handover fails.",
       "negative": "src/application/workforce-reliability.test.ts::moves standing work still on OpenAI's retired hosted computer to an environment-free session at the next check, the same day",
-      "positive": "src/application/workforce-reliability.test.ts::keeps one standing work session per café day and closes it on the first check of the next day",
+      "positive": "src/application/workforce-reliability.test.ts::fences the predecessor's active routines before a successor exists, and stops a successor whose handover fails",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door"
       ]

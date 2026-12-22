@@ -30,7 +30,13 @@ function fixture() {
   const agents = {
     session: async () => session, routines: async function* () { yield* routines; }, hasCurrentEnvironment: () => true,
     submitToolResult: async (_id: string, call: { output: string }) => result(JSON.parse(call.output)),
-    resumeRoutine: vi.fn(), moveRoutine: vi.fn(), schedule: vi.fn(),
+    resumeRoutine: vi.fn(), moveRoutine: vi.fn(), schedule: vi.fn(), cancel: vi.fn(async () => undefined),
+    editRoutine: vi.fn(async (id: string, fields: { metadata?: Record<string, string> }) => {
+      const routine = routines.find(r => r.id === id)!;
+      if (fields.metadata) routine.metadata = fields.metadata as typeof routine.metadata;
+      return routine;
+    }),
+    pauseRoutine: vi.fn(async (id: string) => Object.assign(routines.find(r => r.id === id)!, { status: "paused" })),
   };
   const workforce = new Workforce(agents as never, store as never, "fixture", undefined, true);
   vi.spyOn(workforce, "reconcileColleagueMessages").mockResolvedValue(true);
@@ -123,6 +129,30 @@ it("moves standing work still on OpenAI's retired hosted computer to an environm
     .rejects.toThrow("renewed");
   expect(renewed).toHaveBeenCalledWith(expect.anything(), expect.anything(),
     expect.objectContaining({ title: "Ongoing work", predecessor: session.id }), expect.anything());
+});
+
+it("fences the predecessor's active routines before a successor exists, and stops a successor whose handover fails", async () => {
+  const { workforce, session, store, agents, routines } = fixture();
+  Object.assign(store, { cafeProfile: async () => ({ name: "Café", timezone: "America/Los_Angeles", currency: "USD" }) });
+  Object.assign(agents, { turns: async function* () { yield { status: "completed" }; }, hasCurrentEnvironment: () => true });
+  routines.push({ ...routines[0], id: "owner-paused", status: "paused", metadata: { aicafe_managed_routine: "true" } });
+  const order: string[] = [];
+  agents.pauseRoutine.mockImplementation(async (id: string) => { order.push("pause " + id); return Object.assign(routines.find(r => r.id === id)!, { status: "paused" }); });
+  vi.spyOn(workforce as never as { requestedSession: () => unknown }, "requestedSession").mockImplementation(async () => {
+    order.push("create");
+    return { ...session, id: "successor", status: "in_progress", metadata: { ...session.metadata, aicafe_predecessor: session.id } };
+  });
+  session.status = "idle";
+  Object.assign(session, { created_at: Math.floor(Date.now() / 1000) - 2 * 86_400 });
+  // The handover fails after the successor started its first turn.
+  Object.assign(store, { lock: async () => { throw new Error("handover lost"); } });
+  await expect(workforce.renewStandingWork(session.id)).rejects.toThrow("handover lost");
+  // Only the active routine was fenced, before the successor existed; the owner's paused routine was left alone.
+  expect(order).toEqual(["pause deadline", "create"]);
+  expect(routines.find(r => r.id === "deadline")!.metadata).toMatchObject({ aicafe_handover_paused: session.id });
+  expect(routines.find(r => r.id === "owner-paused")!.metadata).not.toHaveProperty("aicafe_handover_paused");
+  // The unbound successor is stopped, so no standing work runs outside the session that owns it.
+  expect(agents.cancel).toHaveBeenCalledWith("successor");
 });
 
 it("reuses only a peer's authenticated, active check for the same visible decision and time",async()=>{

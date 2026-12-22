@@ -226,6 +226,11 @@ const presentationRequest = z.object({ kind: z.enum(["work", "conversation", "pe
 const messageRequest = (message: ColleagueMessage): WorkRequest => ({ businessId: message.businessId, kind: "message", requesterId: message.senderId, id: message.requestId });
 export const desktopHandoffName = desktopHandoffTool.name;
 const standingContinuation = `Continue your assigned standing responsibilities using current evidence; what earlier work recorded is in your working context. Share material findings and verified outcomes.`;
+// The provider requires a first message for a session without an environment. A renewal's successor is not the
+// standing session until the handover binds it, so its first message carries no standing work: routines drive the work.
+const standingHandover = `This session takes over your standing work from the previous session. Your routines and colleague messages arrive here once the handover is complete. Reply only "Ready."`;
+// Marks a routine the handover paused on its predecessor, so only those are resumed on the successor (never one the owner paused).
+const handoverPause = "aicafe_handover_paused";
 
 /** The café computer (browser, commands and files) in a conversation or the employee's own work. Sessions made by the
  * retired OpenAI hosted task path (aicafe_hosted_parent) stay read-only history. */
@@ -1227,7 +1232,8 @@ export class Workforce {
 
   /** Standing work keeps one session per café day. Runs and colleague requests on the same local day
    * continue in it. On the first check after the café's day changes (the idle webhook or the per-minute
-   * revision check), an idle successor takes over: created without input (no turn, no tokens), with the
+   * revision check), a successor takes over: the predecessor's active routines are fenced first, and the successor is created
+   * with only a handover notice (OpenAI requires a first message without an environment), with the
    * working context loaded now in its instructions. The employee's routines move to it with the native
    * automation update and undelivered colleague messages follow it (reconcileColleagueMessages). The
    * finished day stays readable as "Ongoing work · <date>". A failed session is replaced at once. */
@@ -1293,15 +1299,27 @@ export class Workforce {
     }
     // A closed day keeps its date in the conversation list. A retry finds it already named.
     const title = started && session.metadata.title === "Ongoing work" ? "Ongoing work · " + started : undefined;
-    // A session without a provider environment starts with input (OpenAI requires it), so the successor begins
-    // with the same continuation an owner activation sends.
-    const successor = await this.requestedSession(request, employee, { title: "Ongoing work", input: standingContinuation,
+    // Fence the predecessor before the successor exists: creating a session without an environment starts a turn
+    // (OpenAI requires a first message), so no routine may wake the predecessor during the handover. Each active
+    // routine is marked, then paused natively; the move below resumes exactly these on the successor. A retry repeats
+    // the same idempotent steps, and a routine already moved has left this list.
+    if (!failed) {
+      for await (const routine of this.agents.routines(session.id)) {
+        if (routine.target.type !== "existing_session" || routine.target.session_id !== session.id || routine.status !== "active") continue;
+        await this.agents.editRoutine(routine.id, { metadata: { ...routine.metadata, [handoverPause]: session.id } });
+        const paused = await this.agents.pauseRoutine(routine.id);
+        if (paused.status !== "paused") throw conflict();
+      }
+    }
+    // The successor's first message is only the handover notice; standing work stays fenced until the pointer moves.
+    const successor = await this.requestedSession(request, employee, { title: "Ongoing work", input: standingHandover,
       digest: this.digest("standing work renewal:" + session.id), predecessor: session.id }, connection => this.verifyOwner(connection, owner));
     // Fence moves against concurrent edits, delivery and another renewal.
+    let bound = false;
     const updated = await this.store.lock(this.externalConfigured ? [employee.id, this.externalUse(owner)] : employee.id, async connection => {
       const current = await this.withOwnerAuthority(connection, owner, () => this.store.employee(owner, employee.id, connection));
       if (!ready(current)) throw conflict();
-      if (current.work_session_id === successor.id) return current;
+      if (current.work_session_id === successor.id) { bound = true; return current; }
       if (current.work_session_id !== session.id || current.row_version !== employee.row_version ||
           (await this.agents.session(session.id)).status !== session.status) throw conflict();
       this.verifyNativeSession(owner, employee, successor);
@@ -1352,12 +1370,15 @@ export class Workforce {
       return this.withOwnerAuthority(connection, owner, async () => {
         const checked = await this.store.employee(owner, employee.id, connection);
         if (!ready(checked) || checked.work_session_id !== session.id || checked.row_version !== current.row_version) throw conflict();
-        // Re-list the successor after a lost move or resume acknowledgement.
-        // Only routines moved from a verified failed-target pause are eligible.
-        if (failed) {
+        // Re-list the successor after a lost move or resume acknowledgement. Only routines moved from a verified
+        // failed-target pause, or paused by this handover's fence, are eligible; a routine the owner paused stays paused.
+        {
           for await (const moved of this.agents.routines(successor.id)) {
-            if (moved.target.type !== "existing_session" || moved.target.session_id !== successor.id ||
-                moved.type !== "periodic" || moved.status !== "paused" || moved.metadata?.aicafe_failed_target !== session.id) continue;
+            const fenced = moved.metadata?.[handoverPause] === session.id;
+            if (moved.target.type !== "existing_session" || moved.target.session_id !== successor.id || moved.status !== "paused" ||
+                !(fenced || (failed && moved.type === "periodic" && moved.metadata?.aicafe_failed_target === session.id))) continue;
+            // A one-time routine whose time passed during the fence has nothing left to deliver.
+            if (moved.type === "once" && !(moved.run_at * 1000 > Date.now())) continue;
             const binding = await this.confirmedSessionMcpScope({ ...checked, work_session_id: successor.id }, successor, connection);
             if (!binding) throw conflict();
             const resumed = await this.agents.resumeRoutine(moved.id, binding);
@@ -1371,10 +1392,20 @@ export class Workforce {
           const to: WorkRequest = { ...from, id: starterId(owner, key + successor.id) };
           if (!await this.store.workRequest(connection, to)) await this.store.moveRoutineReceipt(connection, from, to.id);
         }
-        return this.store.providerReference(connection, checked, "work_session_id", successor.id);
+        const result = await this.store.providerReference(connection, checked, "work_session_id", successor.id);
+        bound = true;
+        return result;
       });
+    }).catch(async (error: unknown) => {
+      // A handover that did not bind leaves the successor without standing work: stop its turn, so only the
+      // predecessor (which keeps its routines and pointer) acts until the retry.
+      if (!bound) await this.agents.cancel(successor.id).catch(() => undefined);
+      throw error;
     });
-    if (!updated) return false;
+    if (!updated) {
+      if (!bound) await this.agents.cancel(successor.id).catch(() => undefined);
+      return false;
+    }
     if (title) await this.agents.updateSessionMetadata(session.id, { ...session.metadata, title });
     return true;
   }
