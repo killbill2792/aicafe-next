@@ -29075,7 +29075,7 @@
       "evidence": [
         {
           "path": "docs/learning-loop-plan.md",
-          "observation": "States the goal, what each earlier PR built and what is missing, how the app ensures writing without prompt text, the results of 114 synthetic native sessions that tested the required form, what the production notebooks hold, the steps, acceptance tests with controls, and what was not verified."
+          "observation": "States the goal, what each earlier PR built and what is missing, how the app ensures writing without prompt text, the results of 216 synthetic native sessions that tested the required form, what the production notebooks hold, the steps, acceptance tests with controls, and what was not verified."
         },
         {
           "path": "docs/intelligence-layer-plan.md",
@@ -29095,7 +29095,7 @@
         {
           "id": "architecture-proposal:docs/learning-loop-plan.md",
           "before": null,
-          "after": "676adb91447a7440925d95e2368a81366b95376d480d65308eb7d0b4f1755aa6",
+          "after": "b35441e998555f43a2986e7ebaa867c466075caec9e2d57bf52b9aacfb34c9f6",
           "locations": [
             "docs/learning-loop-plan.md"
           ],
@@ -29113,7 +29113,7 @@
         {
           "id": "artifact:docs/learning-loop-plan.md",
           "before": null,
-          "after": "676adb91447a7440925d95e2368a81366b95376d480d65308eb7d0b4f1755aa6",
+          "after": "b35441e998555f43a2986e7ebaa867c466075caec9e2d57bf52b9aacfb34c9f6",
           "locations": [
             "docs/learning-loop-plan.md"
           ],

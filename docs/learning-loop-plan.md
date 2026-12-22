@@ -108,6 +108,17 @@ describes a nightly learning step. An employee corrected at 10 AM must not repea
 - **To check first in the build:** whether a chat that is already open sees a lesson learned elsewhere. Notes are loaded when a session
   starts.
 
+### Three limits on size
+
+Owner decision, December 22: learning must not add more context as it grows.
+
+1. **Pick notes by relevance, not by date.** The opening context shows the notes that match the job. Today it shows the newest ones, while shared
+   facts are already picked by relevance; notes join that path. Word matching missed the right note in 1 of 24 notebooks, so the opening also
+   lists the titles of the notes it leaves out (not tested yet), and the employee can still search its notebook.
+2. **Keep the form small.** It gets the role, the record of that one piece of work with long tool results cut, and the related notes. Not the
+   standing instructions and not the whole notebook.
+3. **Keep the existing limit of 12,000 characters** for the whole opening context. New lessons compete for that space; they never add to it.
+
 **What a form does not guarantee.** It guarantees an answer in the right shape, not a true one. In the test, one check in six said the
 action was carried out because sales were high. So "carried out" comes from the app's own record of what was sent or done, and is
 "unknown" without one. The app also checks what else it can:
@@ -139,12 +150,35 @@ Evidence: builds `dpl_6BFL4Ps2r3PeqoSjoP8abZGMmSvJ`, `dpl_3MdvtmASX9QNrdaG8ZWo2c
 | Later task, notes saved but not shown | 5 of 12 |
 | Later task, notes saved and shown | 12 of 12 (one caption sat exactly on the word limit) |
 | Rule changes later, first form design | 6 of 8. Marketing lost its older rules |
-| Rule changes later, with the design above | 12 of 12 |
+| Rule changes later, with the design above | 12 of 12. The two finance passes prove nothing: counting everything is also the default answer |
 | Nothing happened, or the system could not be read | "Nothing new" and "could not read", no invented lesson or number |
 
 What this does not show: the "nothing saved" row had no shared-knowledge tool, so it measures the value of a saved note, not how often
 production fails today. The tasks were small, with one clear rule each. Reviews that had to find the day's work in history took 18 to 56 seconds and
 two of four found it there, but the test used invented dates, so that is not a fair test of history. Passing the record avoids the question.
+
+### Second test: the small form and picking notes by relevance
+
+Build `dpl_GJpeMn9eZQ2oJgJ9tcLYfaUQyYej`, 102 sessions, all deleted. Same four kinds of work, three times each, starting from a notebook that already held 43
+notes: 40 unrelated ones and three long recent logs. The lesson was always the oldest note.
+
+| Question | Full form | Small form |
+|---|---|---|
+| Form matches the schema | 33 of 33 | 33 of 33 |
+| A changed rule replaces the old one, one note left, no unrelated note touched | 12 of 12 | 12 of 12 |
+| Several corrections in one message; a correction inside 60 other entries; nothing to learn | 9 of 9 | 9 of 9 |
+| Later task follows the rule, notes picked by relevance | 11 of 12 | 12 of 12 |
+| Later task follows the rule, newest notes shown (today's way) | not run | 3 of 12, all finance, where the default answer is also right |
+| Input tokens, median (longest record) | 13,376 (43,203) | 7,722 (14,320) |
+| Output tokens and seconds, median | 636, 9 s | 507, 9 s |
+| At list price, per form | $0.0017 | $0.0010 |
+
+- The one full-form miss was the picking, not the form: the note said "shift coverage", the owner asked who to call because someone "can't come in".
+- No daily figure ended up in a finance or supply note (12 notebooks).
+- About 7,400 of the small form's tokens look like OpenAI's own fixed part: the same amount was cached across unrelated sessions. Our part is a
+  few hundred. It cannot get much smaller on this API.
+- About 28 forms a day, the volume of the last 15 days, would cost about $0.03 a day with the small form and $0.05 with the full one, before any
+  Agents session fee, which the [price page](https://developers.openai.com/api/docs/pricing) does not list. Token usage was reported for 46 of the 66 forms.
 
 ## What the real notebooks hold (production, read only, December 22, 2026)
 
@@ -253,9 +287,10 @@ If a step does not beat today's behaviour, it is not kept.
 ## Not verified
 
 - Starting the form from the idle event, its delay, and its cost at real volume.
-- The form with real café data, a long record, many notes, or several corrections in one message. The test used short records.
+- The form with real café data. The longest test record had 63 entries; real ones can be longer.
+- Picking notes with the app's own database search. The test used a simple word match, and it was tuned on nothing.
 - Whether employees with the form do better over weeks. The test covered three days of one rule.
-- The full cost. A review used about 10,000 input tokens, mostly the standing instructions; dollars were not measured.
+- The real bill. Cost above is tokens times list price.
 - The notes' full text. Only names, headings and counts were read.
 - OpenAI's outcome evaluations were considered and not chosen: the evaluator cannot see the conversation, only files in a shared
   workspace, which these sessions do not use.
