@@ -69,25 +69,44 @@ filled-in form back, instead of hoping for a tool call. The app then saves the f
 | Run | When | What the form asks | Where the app saves it |
 |---|---|---|---|
 | **Result check** | The decision's check date (the existing scheduled review) | Amount, unit, period; how it was read; what could not be read | The result, on the decision |
-| **Learning review** | Nightly (the existing 02:30 routine) | For the day's work: how I did it, what I would change, what I still need to learn; lessons for the team; for each proposal saved without a measure, its measure or "not measurable" | Own notebook; shared playbooks as proposals; the measure on the proposal |
+| **Learning form** | When a piece of work ends (see "When the form runs") | For that work: what to do, how I did it, what I learned, what I still need to learn; lessons for the team; for each proposal saved without a measure, its measure or "not measurable" | Own notebook; shared playbooks as proposals; the measure on the proposal |
 | **Menu matching** | When a café starts, then for items that are new to work | Role on the menu, main ingredients, reference IDs, or "no match" | Shared fact with `conceptIds` |
 
-- **It is one behaviour for every employee and every kind of work.** The app builds the form from that day's record, so nothing in it
+- **It is one behaviour for every employee and every kind of work.** The app builds the form from the record of that work, so nothing in it
   names a role, a task or a provider.
-- **The learning review gets the day's record and the current notebook from the app, and no memory tool.** The app is the only writer.
+- **The learning form gets the record of that work and the current notebook from the app, and no memory tool.** The app is the only writer.
   With the memory tool attached, 3 of 4 employees that learned something also wrote their own copy.
 - **Every owner message needs an entry:** request, correction, preference or other, and what work it applies to. The fields are named after the
   messages, so none can be skipped.
 - **If a correction or preference is not used by any note, the app saves the owner's own words** with what they apply to. The app's
   step matters: in the test the employee left the correction out of its notebook in 5 of 6 first reviews. The employee still labels the
   message; it labelled every correction or changed rule properly in all 12 reviews.
-- **Evidence is chosen from a list** of that day's real message and read IDs, not typed.
+- **Evidence is chosen from a list** of that work's real message and read IDs, not typed.
 - **A note says which note it replaces,** so a changed rule replaces the old one instead of sitting beside it.
 - "Nothing new" and "could not read" are valid answers. A form that forces an answer produces filler.
 - Output format cannot be changed on an existing session, so these runs use a new session. They replace today's reminder text in the
   standing session; they do not run beside it. They must not appear as extra chats: the owner sees results, not runs.
-- No run for an employee that did nothing that day.
+- **Methods and lessons only.** Daily figures and job progress do not go in the notebook; they are already in history and the daily log. In the
+  test one note mixed the method with that day's sales figure.
 - The notebook is written with the native notes API, which the app already uses for meetings (`createNativeNote`), with a revision check.
+
+### When the form runs: at the moment, not at night
+
+Owner decision, December 22. In the Palantir pages cited below, feedback is saved with the decision and looked up on a later recommendation; none
+describes a nightly learning step. An employee corrected at 10 AM must not repeat the mistake until the next day.
+
+- **Trigger.** OpenAI already sends `agent.session.idle` when an employee finishes. The app receives it, queues it with retries, and uses it
+  to record owner questions and settle reviews (`managed-lifecycle.ts`, `recordOwnerQuestions`). The form starts there. No new queue,
+  schedule or route.
+- **Which work.** Work with an owner message, and scheduled work that used a tool. Not a message between employees: that is part of a job, and
+  the job's own end covers it. Code decides this from the saved items; no model is asked.
+- **Why not after everything.** Production, December 8 to 22: 745 pieces of work, 318 of them messages between employees. One form
+  each would mean a median of 30 and up to 156 forms a day. Waiting for ten quiet minutes barely helped (29 and 119).
+- **The 02:30 learning routine is removed** in the same change, so there is one path. Its other jobs move: due decisions are already checked by
+  their own scheduled review; a new note names the note it replaces; duplicate or stale shared facts are handled when a related
+  fact is saved, which has to be built and tested before the routine goes.
+- **To check first in the build:** whether a chat that is already open sees a lesson learned elsewhere. Notes are loaded when a session
+  starts.
 
 **What a form does not guarantee.** It guarantees an answer in the right shape, not a true one. In the test, one check in six said the
 action was carried out because sales were high. So "carried out" comes from the app's own record of what was sent or done, and is
@@ -127,7 +146,23 @@ What this does not show: the "nothing saved" row had no shared-knowledge tool, s
 production fails today. The tasks were small, with one clear rule each. Reviews that had to find the day's work in history took 18 to 56 seconds and
 two of four found it there, but the test used invented dates, so that is not a fair test of history. Passing the record avoids the question.
 
+## What the real notebooks hold (production, read only, December 22, 2026)
+
+All 535 sessions since December 8 were scanned, without printing note text. Builds `dpl_7qpnpEE8AQ8eYu6ma5RgDaqAzKPf`,
+`dpl_6JqBegsAr4qXXqbimrF67uWGZVfH`, `dpl_B8qrGRry1gQqU3NAhUW6Mvf4dKiY`.
+
+- **8 notes:** Luna 7, Leo 1, Maya, Olivia and Alex none. The last three saved shared knowledge in 79 of their sessions, so they do write, elsewhere.
+- **By names, headings and counts they are progress logs** of one job (a stock check, a week's staffing), not methods or lessons.
+- **Leo's one note is 16,349 characters.** The opening context holds 12,000 in total, so a log like this can push lessons out. Logs that exist are
+  left as they are; the form's notes are shown first.
+- Writing faded: 6 of 225 sessions wrote a note from December 14 on.
+
+So the notebook works and use is uneven. The 0 of 12 above is about writing a lesson after a correction, not about writing at all.
+
 ## What we implement, in order
+
+The numbers below are kept from the earlier version. **Build order: 3 (the notebook, with the form above), 1, 2, 4, 5.** The notebook goes first
+because its form is the part that was tested. Step 3's results note and playbook counts follow step 1, which supplies the results.
 
 ### 1. Results
 The result check above, for any POS. `reviewFinding()` and `validateBasis()` accept the employee's measurement when metric, unit
@@ -135,12 +170,12 @@ and period match and the idea was carried out. Because the run exists only for t
 Met means the target was reached, never that the idea caused it.
 
 ### 2. Decisions
-Every proposal gets a measure, target and date, from the employee or from the nightly form. The owner accepts it or edits the target and
+Every proposal gets a measure, target and date, from the employee or from the learning form. The owner accepts it or edits the target and
 dates first; today an edit is refused unless the unused `suggestion` field is present. Who must act is saved, and the message that tells them is linked. `evidence.suggestion` is removed: it is read in
 several places, written by none, and no stored entry has it (0 of 582, production, Dec 22).
 
 ### 3. The notebook and the team's playbooks
-- The nightly form fills the notebook: what to do, how I do it, what I learned, what I still need to learn. The app adds any owner
+- The learning form fills the notebook: what to do, how I do it, what I learned, what I still need to learn. The app adds any owner
   correction the form left out.
 - The app keeps **one** results note per notebook: what I suggested, what happened, what the owner declined or rated. One note
   that is updated, so results do not crowd out methods in the opening context.
@@ -203,7 +238,8 @@ Natural questions only, no "remember", no hint. Each test has a control café wi
 1. **A real case.** The samosa offer is checked Dec 25, and Leo has proposed repeating it in January. Pass: the January proposal changes
    because of the result. If staff were never told, it says "not carried out", not a lift.
 2. **Writing does not depend on choice.** Over the same set of working days, every due decision ends as met, missed, not
-   carried out or missing, and every working day ends with a completed form. Compare with today's reminder.
+   carried out or missing, and every piece of work that qualifies ends with a completed form or a visible "missing".
+   A correction is followed in the next task the same day. Compare with today's reminder.
 3. **An employee improves.** The same kind of task in a new session uses the method from its notebook and avoids the earlier mistake.
 4. **The team improves.** A second employee uses the lesson and its count.
 5. **Results show their source.** No reads in the run, no met or missed. An invented figure after an unrelated read is not caught when saved;
@@ -216,10 +252,11 @@ If a step does not beat today's behaviour, it is not kept.
 
 ## Not verified
 
-- The form with real café data, a long day's record, many notes, or several corrections in one message. The test used short records.
+- Starting the form from the idle event, its delay, and its cost at real volume.
+- The form with real café data, a long record, many notes, or several corrections in one message. The test used short records.
 - Whether employees with the form do better over weeks. The test covered three days of one rule.
 - The full cost. A review used about 10,000 input tokens, mostly the standing instructions; dollars were not measured.
-- What is in the notebooks today. The automated browser was stopped by Vercel's bot check, and it was not bypassed.
+- The notes' full text. Only names, headings and counts were read.
 - OpenAI's outcome evaluations were considered and not chosen: the evaluator cannot see the conversation, only files in a shared
   workspace, which these sessions do not use.
 - A yes typed as free text is not bound to a proposal. Only Accept and a bound option are.

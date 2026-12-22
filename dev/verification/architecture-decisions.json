@@ -29071,11 +29071,11 @@
       "title": "Plan: the learning loop from result to lesson to every café",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "Plan documents only. They add no runtime code, dependency, authority, service, protocol, schema, route, cron or public contract, and change no employee instruction. The steps (app-written events, structured-output runs for results and nightly learning, notebook and playbook results, menu matching, reviewed universal candidates, bounded search) are explicitly unbuilt; each will carry its own material decision.",
+      "rationale": "Plan documents only. They add no runtime code, dependency, authority, service, protocol, schema, route, cron or public contract, and change no employee instruction. The steps (app-written events, structured-output runs for results and learning when work ends, notebook and playbook results, menu matching, reviewed universal candidates, bounded search) are explicitly unbuilt; each will carry its own material decision.",
       "evidence": [
         {
           "path": "docs/learning-loop-plan.md",
-          "observation": "States the goal, what each earlier PR built and what is missing, how the app ensures writing without prompt text, the results of 114 synthetic native sessions that tested the required form, the steps, acceptance tests with controls, and what was not verified."
+          "observation": "States the goal, what each earlier PR built and what is missing, how the app ensures writing without prompt text, the results of 114 synthetic native sessions that tested the required form, what the production notebooks hold, the steps, acceptance tests with controls, and what was not verified."
         },
         {
           "path": "docs/intelligence-layer-plan.md",
@@ -29095,7 +29095,7 @@
         {
           "id": "architecture-proposal:docs/learning-loop-plan.md",
           "before": null,
-          "after": "b3abf83707c88a65be5926d8fbbd55e98acb54d29b73ac73169101913a8efe49",
+          "after": "676adb91447a7440925d95e2368a81366b95376d480d65308eb7d0b4f1755aa6",
           "locations": [
             "docs/learning-loop-plan.md"
           ],
@@ -29113,7 +29113,7 @@
         {
           "id": "artifact:docs/learning-loop-plan.md",
           "before": null,
-          "after": "b3abf83707c88a65be5926d8fbbd55e98acb54d29b73ac73169101913a8efe49",
+          "after": "676adb91447a7440925d95e2368a81366b95376d480d65308eb7d0b4f1755aa6",
           "locations": [
             "docs/learning-loop-plan.md"
           ],
