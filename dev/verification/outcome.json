@@ -3,9 +3,9 @@
   "base": "84cf128c2f9598da7a600541237ff20ae23a4e39",
   "prior": "3e2899e89a9eb968bf5a8f492f1f04020ea2c672",
   "reason": "The programs catalogue was a prose table with no identity, so the app could not list a responsibility or connect a result to it, and starter roles were free text the owner could overwrite.",
-  "failure": "The employee screen showed an editable role and objectives box, what happened was only inside one daily work thread, and looking up a method sent its text to the owner's browser.",
+  "failure": "The employee screen showed an editable role and objectives box, what happened was only inside one daily work thread, and looking up a method sent its text to the owner's browser. Each screen inside a profile was private state with its own Back button beside the header's, so two showed at once and the browser's Back skipped the profile.",
   "preserve": "One ongoing work session per employee per café day, every existing approval card, the café computer hand-off, owner-described employees with editable roles, owner names and looks, shared café knowledge with its revisions and role scope.",
-  "retirement": "The prose programs file and the per-role program lists in five manuals are replaced by one catalogue file. No table, column, tool, endpoint or card type is added.",
+  "retirement": "The prose programs file and the per-role program lists in five manuals are replaced by one catalogue file. No table, column, tool, endpoint or card type is added. The in-page Back button and its private screen state are replaced by the app's existing navigation.",
   "measure": "Record a program result over the real MCP transport and read it back by day through the owner request, refuse a starter role change, and drive the screen in the disposable owner app on desktop and mobile. After deploy confirm employees write daily program entries.",
   "acceptance": "production",
   "journeys": {

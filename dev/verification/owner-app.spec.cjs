@@ -1876,9 +1876,32 @@ test("a starter's responsibilities are read-only and each opens its results by d
   await expect(page.locator(".mgmt input, .mgmt textarea")).toHaveCount(0);
   await noHorizontalScroll(page);
   await capture(page,"responsibility-log",testInfo);
-  await page.getByRole("button",{name:"Back to Maya"}).click();
+  await page.emulateMedia({colorScheme:"dark"});
+  await capture(page,"responsibility-log-dark",testInfo);
+  await page.emulateMedia({colorScheme:"light"});
+  // One Back button, one level at a time. A reload and the browser's own Back agree with it.
+  const back = page.getByRole("button",{name:/^Back/});
+  await expect(back).toHaveCount(1);
+  await page.reload();
+  await expect(page.getByText(lesson)).toBeVisible();
+  await expect(back).toHaveAccessibleName("Back to Maya");
+  await back.click();
+  await expect(page.locator(".profile-hero h1")).toHaveText("Maya");
+  await expect(back).toHaveCount(1);
+  await expect(back).toHaveAccessibleName("Back to team");
   await page.getByRole("button",{name:/Running out of stock/}).click();
   await expect(page.getByText(/No results yet/)).toBeVisible();
+  await page.goBack();
+  await expect(page.locator(".profile-hero h1")).toHaveText("Maya");
+  for (const name of [/^Edit$/,/^Routines/,/^Learned from you/,/^Files/,/^Conversations/,/^Colleagues/,/In progress$/,/Needs you$/,/Finished$/]) {
+    await page.locator(".mgmt").getByRole("button",{name}).click();
+    await expect(page.locator(".sub-h h1")).toBeVisible();
+    await expect(back).toHaveCount(1);
+    await back.click();
+    await expect(page.locator(".profile-hero h1")).toHaveText("Maya");
+  }
+  await back.click();
+  await expect(page.getByRole("heading",{name:"Team",exact:true})).toBeVisible();
 });
 
 test("a failed native colleague call keeps the original failed-tool presentation", async ({page},testInfo) => {

@@ -28538,7 +28538,7 @@
           "result": "Not used, as already decided on Dec 10: they need a hosted environment for every chat. The existing universal_reference tool reads one program's method on demand."
         }
       ],
-      "ownership": "The versioned skills files own what each program is and how it is done. Application resolves a starter's fixed identity to its role and exposes only name and summary. Business keeps results in the existing revisioned cafe_knowledge table under its current café, owner and role scope. Presentation groups those records by day and stores nothing.",
+      "ownership": "The versioned skills files own what each program is and how it is done. Application resolves a starter's fixed identity to its role and exposes only name and summary. Business keeps results in the existing revisioned cafe_knowledge table under its current café, owner and role scope. Presentation groups those records by day and stores nothing. The app's one navigation authority owns which profile screen is open; the header holds the only Back button.",
       "capabilities": [
         "business-mcp",
         "business-auth-data-storage-sync",
@@ -28604,7 +28604,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "9aa8d785a713bc952e6af81fc833834da89e0c2e4ee9d1ca99c5a182c630361d",
-          "after": "56a35bf0a7000a72508f61689833822b4aaabb679814945cead6dea128524569",
+          "after": "ccc51c3e8a56a175e0b1a4ffc74dbb2667bc0fdae491a19d7971066fa6aa9d30",
           "locations": [
             "dev/verification/outcome.json"
           ],
@@ -28613,7 +28613,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "43423f5a7d9ffc48705ff98e6c96067722c01de63d5ba42f31adc9cca6587a5c",
-          "after": "9b1c43b1a0ffd99689b19ce9f97dc002d9cda0b0c9ed8d23588e598ea617dea1",
+          "after": "a5ea32c8626e4502fb8f25bc7870dc8d3ab68a87229d1bd93ff7e26e532ce5bf",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ],
@@ -28775,7 +28775,7 @@
         {
           "id": "artifact:src/presentation/team.test.tsx",
           "before": "d323bd1f56a36fd957d312bd1928fec860cbeb50ce70543d61388e11284016ff",
-          "after": "3a3e9f8a0474eac6766bf3d86e04e8e9994246d31fbfb41fb61462e87248e440",
+          "after": "44591b83cddafac012ee2252b740a140427d40b9f4524b77d38e43eb4781b1e4",
           "locations": [
             "src/presentation/team.test.tsx"
           ],
@@ -28784,9 +28784,27 @@
         {
           "id": "artifact:src/presentation/team.tsx",
           "before": "ab05f935b54ad6cdc2212e2074026382e6611d8caef9cadc2b6f25440359c70e",
-          "after": "fb9aa2aa3429ec19c445104398bf6b5100b922fd58f5edfbc8343b8cfc1083cf",
+          "after": "aef4450ee70d921d8bd9e31eea4c2a20629479bfd4cd9e63e5fc5b528e186b33",
           "locations": [
             "src/presentation/team.tsx"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/presentation/ui.tsx",
+          "before": "f5393c7b8aa1d9b61892f1ff8d95652e4dbe51eaa1c8f1f541709e687b3d0dd5",
+          "after": "d1be1f5d27edb7f365dffac9d8ef97c81661974487891c7d7e0d94c9c829256a",
+          "locations": [
+            "src/presentation/ui.tsx"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "c02e423f9b807664779710bbc73c700c0ee3b5d465fde20d0e59133aba1fb05e",
+          "after": "f9ff11e50196145fc2055ad8820f948af012a0d7624d6f276b00b5d7ed684269",
+          "locations": [
+            "src/presentation/workspace.tsx"
           ],
           "nonMaterialEligible": true
         },
@@ -28817,6 +28835,15 @@
           "after": "f6e9f7d300ae4b2dd1cd9b984d338506278d27674a8c28679fc2b74925f4f5ae",
           "locations": [
             "src/application/workspace-contract.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "2696e634cf04ef8cd1886fb5522e07456fc64be82304bdd20c0d66db5cb84184",
+          "after": "3e0a3641100b1eed9d2d2b0651aaa24a01b0b1f20a6cc99fc720825528298aea",
+          "locations": [
+            "src/presentation/workspace.tsx"
           ],
           "nonMaterialEligible": false
         },

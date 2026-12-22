@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { presentedDocuments, responsibilityDays } from "./team";
+import { hashToView, viewToHash } from "./ui";
 
 const call = (name: string, args: unknown) => ({ type: "mcp_call", server_label: "aicafe", name, arguments: args });
 
@@ -20,6 +21,12 @@ describe("documents an employee showed the owner", () => {
     expect(presentedDocuments(call("render_chart", { spec: {} }))).toEqual([]);
     expect(presentedDocuments({ ...call("render_spec", {}), server_label: "toast" })).toEqual([]);
   });
+});
+
+it("keeps a profile's inner screen in the app's own address, one level under the employee", () => {
+  const id = "c0431000-0000-4000-8000-000000000001";
+  for (const view of [{ name: "employee", id }, { name: "employee", id, section: "routines" }, { name: "employee", id, section: "AICAFE:waste" },
+    { name: "thread", id: "session_1" }, { name: "team" }] as const) expect(hashToView("#" + viewToHash(view))).toEqual(view);
 });
 
 describe("a responsibility's daily log", () => {
