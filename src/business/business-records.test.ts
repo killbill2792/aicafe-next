@@ -1852,6 +1852,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await call(3, "cafe_knowledge", { subject: swap.subject, search: "zorbly emergency" })).toEqual([]);
     expect(await call(3, "cafe_knowledge", { search: "zorbly emergency", reference: { ...itemRef, scope: "other" } })).toEqual([]);
     expect((await call(3, "cafe_knowledge", { search: "zorbly emergency", asOf: "2001-01-01T00:00:00Z" }))).toEqual([]);
+    // Dates are conditions too. Two of them, or either of two, never fall back to entries about neither day.
+    expect(await lookup(3, "zorbly emergency 2026-12-14 2026-12-15")).toEqual([]);
+    for (const dates of ["2026-12-14 or 2026-12-15", "Dec 14, 2026 or December 15, 2026"])
+      expect((await lookup(3, "zorbly emergency " + dates)).filter((k: { match?: string }) => k.match)).toEqual([]);
     for (const id of [randomUUID(), "FOODON:99999999"]) {
       expect(await lookup(3, id)).toEqual([]);
       expect(await lookup(3, id + " zorbly rota")).toEqual([]);

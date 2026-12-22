@@ -231,10 +231,12 @@ function calendarLabels(text: string) {
   });
 }
 
-/** The words that may widen a search which nothing fully matches. A quote, a negation or an identifier (a record
- * UUID, or a source ID such as FOODON:00001244) states exactly what is wanted, so that search is never widened. */
+/** The words that may widen a search which nothing fully matches. Whatever the search states exactly is a condition,
+ * not a hint: a quote, a negation, a calendar date, or an identifier (a record UUID, or a source ID such as
+ * FOODON:00001244). A search still holding one is never widened; a single date is taken out first and kept as a filter. */
 export function widenable(search: string) {
-  return /"|(?:^|\s)-\S|\b[a-z][\w.]*:\d/i.test(search) || search.match(knowledgeIdPattern) ? undefined : search.trim() || undefined;
+  const exact = /"|(?:^|\s)-\S|\b[a-z][\w.]*:\d/i.test(search) || search.match(knowledgeIdPattern) || calendarLabels(search).length;
+  return exact ? undefined : search.trim() || undefined;
 }
 
 function knowledgeSearch(search: string | undefined, opening: boolean) {
