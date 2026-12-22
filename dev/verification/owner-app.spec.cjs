@@ -966,8 +966,9 @@ test("adds an employee, changes their look and forgets a lesson", async ({ page 
   await page.getByRole("button", { name: /Colour #12A5C9/i }).click();
   await expect(page.locator(".look-prev small")).toContainText("Custom colour");
   await capture(page, "look-editor", testInfo);
+  // A reload keeps the owner on the screen they were editing.
   await page.reload();
-  await page.getByRole("button", { name: "Edit" }).click();
+  await expect(page.getByRole("heading", { name: "Name and look" })).toBeVisible();
   await expect(page.locator(".look-prev b")).toHaveText("Storage jar");
 
   const profileHold = await holdNextRequest(page, "**/api/workforce*", request => request.method() === "GET");
@@ -1839,6 +1840,71 @@ test("employee edits confirm a successful save and retain failed edits", async (
   await save.click();
   await expect(page.locator(".profile-hero h1")).toHaveText(original);
   await noHorizontalScroll(page);
+});
+
+test("a starter's responsibilities are read-only and each opens its results by day", async ({page},testInfo)=>{
+  const share = async (id, day, lesson, status) => {
+    const saved = page.waitForRequest(r=>r.url().includes("/api/workforce") && !!r.headers().authorization);
+    await page.reload();
+    const {authorization} = (await saved).headers();
+    const response = await page.request.post(url()+"/api/workforce/cafe-knowledge",{headers:{authorization},data:{
+      id:crypto.randomUUID(),subject:id+" "+day,topic:"Program result",lesson,source:"Fixture waste log",conceptIds:[id],effectiveFrom:day,status}});
+    expect(response.status()).toBe(201);
+  };
+  await signIn(page);
+  const day = desktop(testInfo) ? "2026-12-12" : "2026-12-13";
+  const lesson = "Found 10 wasted drinks, about $42. Most were remade lattes"+(desktop(testInfo)?".":" again.");
+  // The phone run records an estimate, which must not read as an established result.
+  await share("AICAFE:waste",day,lesson,desktop(testInfo)?"confirmed":"proposed");
+  const open = async () => {
+    if (!desktop(testInfo)) await page.getByRole("button",{name:/Open menu/}).click();
+    await page.locator(".rail .emp-item",{hasText:"Maya"}).click();
+  };
+  const log = "**/cafe-knowledge?search=AICAFE";
+  await page.route(log,route=>route.fulfill({status:500,json:{error:"Fixture read failure"}}));
+  await page.reload();
+  await open();
+  await expect(page.getByRole("button",{name:/Supplier prices/})).toBeVisible();
+  await expect(page.getByRole("button",{name:/Role and objectives/})).toHaveCount(0);
+  await capture(page,"responsibilities",testInfo);
+  await page.getByRole("button",{name:/Identifying waste/}).click();
+  await expect(page.getByRole("heading",{name:"Identifying waste"})).toBeVisible();
+  await expect(page.getByText("These results couldn't be loaded just now.")).toBeVisible();
+  await expect(page.getByText(/No results yet/)).toHaveCount(0);
+  await page.unroute(log);
+  await page.getByRole("button",{name:"Retry"}).click();
+  await expect(page.getByText(lesson)).toBeVisible();
+  await expect(page.locator(`time[datetime="${day}"]`)).toBeVisible();
+  await expect(page.locator(".g-row",{hasText:lesson}).getByText("Not confirmed yet")).toHaveCount(desktop(testInfo)?0:1);
+  await expect(page.locator(".mgmt input, .mgmt textarea")).toHaveCount(0);
+  await noHorizontalScroll(page);
+  await capture(page,"responsibility-log",testInfo);
+  await page.emulateMedia({colorScheme:"dark"});
+  await capture(page,"responsibility-log-dark",testInfo);
+  await page.emulateMedia({colorScheme:"light"});
+  // One Back button, one level at a time. A reload and the browser's own Back agree with it.
+  const back = page.getByRole("button",{name:/^Back/});
+  await expect(back).toHaveCount(1);
+  await page.reload();
+  await expect(page.getByText(lesson)).toBeVisible();
+  await expect(back).toHaveAccessibleName("Back to Maya");
+  await back.click();
+  await expect(page.locator(".profile-hero h1")).toHaveText("Maya");
+  await expect(back).toHaveCount(1);
+  await expect(back).toHaveAccessibleName("Back to team");
+  await page.getByRole("button",{name:/Running out of stock/}).click();
+  await expect(page.getByText(/No results yet/)).toBeVisible();
+  await page.goBack();
+  await expect(page.locator(".profile-hero h1")).toHaveText("Maya");
+  for (const name of [/^Edit$/,/^Routines/,/^Learned from you/,/^Files/,/^Conversations/,/^Colleagues/,/In progress$/,/Needs you$/,/Finished$/]) {
+    await page.locator(".mgmt").getByRole("button",{name}).click();
+    await expect(page.locator(".sub-h h1")).toBeVisible();
+    await expect(back).toHaveCount(1);
+    await back.click();
+    await expect(page.locator(".profile-hero h1")).toHaveText("Maya");
+  }
+  await back.click();
+  await expect(page.getByRole("heading",{name:"Team",exact:true})).toBeVisible();
 });
 
 test("a failed native colleague call keeps the original failed-tool presentation", async ({page},testInfo) => {

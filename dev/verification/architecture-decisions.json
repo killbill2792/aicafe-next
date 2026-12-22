@@ -28515,6 +28515,429 @@
           "nonMaterialEligible": false
         }
       ]
+    },
+    {
+      "id": "employee-responsibilities-20261222",
+      "title": "One catalogue of employee responsibilities, shown read-only with results by day from existing café knowledge",
+      "owner": "application",
+      "necessity": "AI Cafe needs to add and teach a responsibility once for every café, and owners need to see what each employee is responsible for and what it found, without the method. The programs were a prose table without identity, starter roles were owner-editable free text, and reading a method sent its text to the owner's browser.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Agents API session instructions, openai 7.77.0",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api",
+          "result": "Retain. The existing guidance in each session's instructions gains the list of program names. No second instruction source or agent is added."
+        },
+        {
+          "name": "OpenAI native memory and history",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
+          "result": "Retain for each employee's private notes. They are not readable by the owner screen or shared by the café, so results use the existing shared café knowledge."
+        },
+        {
+          "name": "OpenAI hosted Skills",
+          "reference": "https://developers.openai.com/api/docs/guides/tools-skills",
+          "result": "Not used, as already decided on Dec 10: they need a hosted environment for every chat. The existing universal_reference tool reads one program's method on demand."
+        }
+      ],
+      "ownership": "The versioned skills files own what each program is and how it is done. Application resolves a starter's fixed identity to its role and exposes only name and summary. Business keeps results in the existing revisioned cafe_knowledge table under its current café, owner and role scope. Presentation groups those records by day and stores nothing. The app's one navigation authority owns which profile screen is open; the header holds the only Back button.",
+      "capabilities": [
+        "business-mcp",
+        "business-auth-data-storage-sync",
+        "conversation-presentation"
+      ],
+      "replacementImpact": "The prose programs file and the per-role lists in the manuals are replaced by one file. The owner screen uses the existing cafe-knowledge request. No table, migration, tool, endpoint, scheduler, card or dependency is added. Approvals, the daily work session and the café computer hand-off are unchanged. Employees an owner describes keep their editable role.",
+      "authorization": "The owner approved implementation in the conversation on Dec 22: responsibilities set by AI Cafe and tied to each employee, methods not shown to owners, a very short summary per day for each responsibility, one daily chat per employee kept, and no second system. No deployment, database change or outbound action is included.",
+      "evidence": [
+        {
+          "path": "lib/luna/workforce/native-skills.test.ts",
+          "observation": "Every program is complete, belongs to a real role, is named in the startup guidance without its method, and returns that method through the existing reference lookup."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "On disposable PostgreSQL an employee records, revises and withdraws a program result over the real MCP transport and the owner request returns it by day. A starter role change is refused while a new name keeps the same responsibilities."
+        },
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "The owner's history shows that a method lookup happened without its arguments or text."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "The real app lists responsibilities, retries a failed read without calling it empty, and shows the dated result on desktop and mobile. Whether a live model writes the daily entry reliably is not proven here."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:ARCHITECTURE.md",
+          "before": "b54da799e9e96fc732b58480df17cc81c03701888d1c2fc68f16cf8e467d9d1a",
+          "after": "82f6b89e40f254728d1d7134d1dcfbc0727fc8969f91b0c51165de0f98395d6d",
+          "locations": [
+            "ARCHITECTURE.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "architecture-proposal:docs/product-outcomes-strategy.md",
+          "before": "7359352687aaea90a90de9fbd23305de3ebbf0c46b8b7c989ef22383afe0367b",
+          "after": "e1c01a23cf21c9c5e87adac2e6da551a298f30d244de4bad36398b515a25806b",
+          "locations": [
+            "docs/product-outcomes-strategy.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:AGENTS.md",
+          "before": "12b1080ceadb74a3343ab092033388b6d4fb96a80fb7d18c6bb3dcafa04c85e4",
+          "after": "c5352046b835930b5a12ce15d6d0880a2b223652043ffda21c2df8d9764d2225",
+          "locations": [
+            "AGENTS.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:ARCHITECTURE.md",
+          "before": "b54da799e9e96fc732b58480df17cc81c03701888d1c2fc68f16cf8e467d9d1a",
+          "after": "82f6b89e40f254728d1d7134d1dcfbc0727fc8969f91b0c51165de0f98395d6d",
+          "locations": [
+            "ARCHITECTURE.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "9aa8d785a713bc952e6af81fc833834da89e0c2e4ee9d1ca99c5a182c630361d",
+          "after": "4e69c34f4555605307ecff198b9001f7e196f1b464a25f9659a6a60ab69bd2cc",
+          "locations": [
+            "dev/verification/outcome.json"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "43423f5a7d9ffc48705ff98e6c96067722c01de63d5ba42f31adc9cca6587a5c",
+          "after": "f4118c8382e97343d4f13d32844ba5e5ef624f95fe3b1b0545990a223da32581",
+          "locations": [
+            "dev/verification/owner-app.spec.cjs"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:docs/product-outcomes-strategy.md",
+          "before": "7359352687aaea90a90de9fbd23305de3ebbf0c46b8b7c989ef22383afe0367b",
+          "after": "e1c01a23cf21c9c5e87adac2e6da551a298f30d244de4bad36398b515a25806b",
+          "locations": [
+            "docs/product-outcomes-strategy.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "19c472f0ff5efeab5355c3b30fd893375dc34230055c388b53cd2d0d346f4fd6",
+          "after": "4cb1bbf3245f08dc51952f17ab3fd5c9dd8dd1c09db5e730fb3124e08c313178",
+          "locations": [
+            "lib/luna/workforce/native-skills.test.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-finance/SKILL.md",
+          "before": "60a85ddabc4b9a31c223367c1f54131d60ec862a8a3fbc845159a4ba2f745752",
+          "after": "925d1e2162b453a90b801d6d15e53d96d42440a6e3de526d76867b256d9c8b02",
+          "locations": [
+            "skills/workforce/cafe-finance/SKILL.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-general-management/SKILL.md",
+          "before": "02140e1fa3ea38c4c6718a9cf468434a506f91fd3d4dc14839bc7d9a4efecc48",
+          "after": "3f707e7ab63857f72d353db28ea94cad8e0d20b4a6347509481dab6e0afe54cd",
+          "locations": [
+            "skills/workforce/cafe-general-management/SKILL.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-general-management/references/cafe-programs.md",
+          "before": "3d3ed7ea7dd528ccda80637d2471cc37d9053b1c8d935903c508cecf3a6fb3b3",
+          "after": null,
+          "locations": [
+            "skills/workforce/cafe-general-management/references/cafe-programs.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-general-management/references/cafe-programs.tsv",
+          "before": null,
+          "after": "502b25067e29e8392c2f86154c1e99a45cfe40b2dced92a8ac4d4c02eb5434ba",
+          "locations": [
+            "skills/workforce/cafe-general-management/references/cafe-programs.tsv"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-general-management/references/methods.md",
+          "before": "8aaaa72396b4e88b7c7e60190b3f8b3af4c3db0c5ad4beb3f7bb1dcc050bbbb8",
+          "after": "a24bd9d9c7ae8f992b823d8319df59a68bb15419f29bd6c5daf43383e6455536",
+          "locations": [
+            "skills/workforce/cafe-general-management/references/methods.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-operations/SKILL.md",
+          "before": "5f9e757b20a0d7b00436040d0427bddd779b76340138065d51784fa9f4b51771",
+          "after": "f75df394ead7ca5e75388c875f5b0fc285c2b3dfe45e3ff0687ef403013dfed1",
+          "locations": [
+            "skills/workforce/cafe-operations/SKILL.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-people-management/SKILL.md",
+          "before": "6807061c2b2e46e4dcdf65d642288b1396ecec694542ba3ae95bd56aea22cfaf",
+          "after": "ff51197a9e882ad23bf942283245cfd6092906bf65ebcfe10513cda9bbd00565",
+          "locations": [
+            "skills/workforce/cafe-people-management/SKILL.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-revenue-growth/SKILL.md",
+          "before": "8ba898371f8f63569fc157943e52bea7c0895fcf771a9380aac5aa2eeb84d20f",
+          "after": "a5ce5a1bc43572d17d2903f18431df0952b4bdb1c7427538f8fd49d5b9dd4c9e",
+          "locations": [
+            "skills/workforce/cafe-revenue-growth/SKILL.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "c89bc4d4f6f0460a88fc0191d39ac82e90867b7d593e88696f768252778a66ac",
+          "after": "be2d5fa5bc140ca801e9820ff618c15fc9cd3fc9f304f7d87d66d6d794c51cf8",
+          "locations": [
+            "src/application/conversations.test.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "2c1b05411817013d814d4cd208123be7c5e3b522b84a3a29f8bfae0955c62cc5",
+          "after": "aab575539da862c4a445ea88f1494a11172730de4b7bd8b5e9779563eba69393",
+          "locations": [
+            "src/application/conversations.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "86a9e55dd13c3e9b01065501029b803869b798d040c3f09035df86c7c897db73",
+          "after": "ac735cfc26a25091ae4372122241c62f7076bfc6a46b943c9066ca3d8915212c",
+          "locations": [
+            "src/application/workforce-http.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "6c2766b628f39e737635aa6b9d3f472652f8dba33e80ac88185a0d8b13242277",
+          "after": "1982eb23e59a414475182aeee04433a9d5ec806bb03cc056c3f9a1625ee7f916",
+          "locations": [
+            "src/application/workforce.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/application/workspace-contract.ts",
+          "before": "04b5f756b9bf412390ca9eb083311101e3cd32b537a3bb56280c88a24c62c0e2",
+          "after": "fcb6bf240db71882ddf021a206081a6cdf83315d9f7b411981867cfb3ebba180",
+          "locations": [
+            "src/application/workspace-contract.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "b26dbe5db2b06aa0ef4303f5aece923c576a49d9b8f66e9cb0bb7410800f8cc2",
+          "after": "e51f29f3f382172833df1f2ad6a1b1ec2fe71dc987ef561f7838daf38d6a452d",
+          "locations": [
+            "src/business/business-records.test.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "cf9c8e024d4c617f458a4940a428142c6a9a5e459415e6d4b19095fd6c89c0b5",
+          "after": "86221fdc47925e50fc93329825a59a035f75e40d5bc3910cd4b56f27f3b6a63e",
+          "locations": [
+            "src/presentation/design/system.css"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/presentation/team.test.tsx",
+          "before": "d323bd1f56a36fd957d312bd1928fec860cbeb50ce70543d61388e11284016ff",
+          "after": "4be0afd4d52f0faef45203e30fb9fd590a16bc473d24ff064daf0d9bd3fa9d2f",
+          "locations": [
+            "src/presentation/team.test.tsx"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/presentation/team.tsx",
+          "before": "ab05f935b54ad6cdc2212e2074026382e6611d8caef9cadc2b6f25440359c70e",
+          "after": "9e744c6eda4932939c0ca3cbbe262a4322173db0fdc352916e272e9071831fad",
+          "locations": [
+            "src/presentation/team.tsx"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/presentation/ui.tsx",
+          "before": "f5393c7b8aa1d9b61892f1ff8d95652e4dbe51eaa1c8f1f541709e687b3d0dd5",
+          "after": "d1be1f5d27edb7f365dffac9d8ef97c81661974487891c7d7e0d94c9c829256a",
+          "locations": [
+            "src/presentation/ui.tsx"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "c02e423f9b807664779710bbc73c700c0ee3b5d465fde20d0e59133aba1fb05e",
+          "after": "f9ff11e50196145fc2055ad8820f948af012a0d7624d6f276b00b5d7ed684269",
+          "locations": [
+            "src/presentation/workspace.tsx"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/workspace-contract.ts",
+          "before": "e0068b7ab9cd1243822424e8bdc1521b3fb668e00039a8d31e9eefebecdcccf1",
+          "after": "8afc8989e94f229919faf9fa8b9b1ddd9ca6829dc244414726040b7f51b982d0",
+          "locations": [
+            "src/presentation/computer-panel.tsx",
+            "src/presentation/conversation-runtime.tsx",
+            "src/presentation/live-browser.tsx",
+            "src/presentation/managed-thread-list-adapter.ts",
+            "src/presentation/meeting-audio.ts",
+            "src/presentation/meeting-call.ts",
+            "src/presentation/rich.tsx",
+            "src/presentation/team.tsx",
+            "src/presentation/thread.tsx",
+            "src/presentation/ui.tsx",
+            "src/presentation/work.tsx",
+            "src/presentation/workspace-data.tsx",
+            "src/presentation/workspace.tsx"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "public-interface:src/application/workspace-contract.ts",
+          "before": "d51ebbdb0727250fb33160e5c4273e33fb8e6cb3561e14bf9bec65d260147179",
+          "after": "f6e9f7d300ae4b2dd1cd9b984d338506278d27674a8c28679fc2b74925f4f5ae",
+          "locations": [
+            "src/application/workspace-contract.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "2696e634cf04ef8cd1886fb5522e07456fc64be82304bdd20c0d66db5cb84184",
+          "after": "3e0a3641100b1eed9d2d2b0651aaa24a01b0b1f20a6cc99fc720825528298aea",
+          "locations": [
+            "src/presentation/workspace.tsx"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "transport:src/presentation/team.tsx",
+          "before": null,
+          "after": "694b3467967746378aeeebd6b751eb871effffb98a67867685d341920317a407",
+          "locations": [
+            "src/presentation/team.tsx"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-finance/SKILL.md",
+          "before": "87bf1ef3655a45566b25bf18e9a6bdd42cb9d25b68be9842768285530fe719d0",
+          "after": "4d06da638d6fcbc37cac2ea255dc1fe41b4a91caaab256722fee855867e70ea0",
+          "locations": [
+            "skills/workforce/cafe-finance/SKILL.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-general-management/SKILL.md",
+          "before": "6758ea3fcabc15885e47b5174c9e49d3790b7bc27d91e528611e363c0aedde68",
+          "after": "c158cfee3d5ccc8f613da766d855b12ddc5ff705c2576536dd950e6627f1a8d4",
+          "locations": [
+            "skills/workforce/cafe-general-management/SKILL.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-general-management/references/cafe-programs.md",
+          "before": "bd7f9e2d6bf63a1eaf13f5d464b1c0f282aaf05ac318430b322b2067098c2658",
+          "after": null,
+          "locations": [
+            "skills/workforce/cafe-general-management/references/cafe-programs.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-general-management/references/cafe-programs.tsv",
+          "before": null,
+          "after": "65af66352a8ecf8d3287254c89f5d4ce23394768893752d568a6bbfb9899b6bf",
+          "locations": [
+            "skills/workforce/cafe-general-management/references/cafe-programs.tsv"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-general-management/references/methods.md",
+          "before": "3efe3479fdeecabed481031b2ef5249786f0ddc4c600d6e7c20b9447dccbea87",
+          "after": "5d065cdb91d7d0842a66f7ef2d43a7d58148a29a15c7de1150313b7779ebff68",
+          "locations": [
+            "skills/workforce/cafe-general-management/references/methods.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-operations/SKILL.md",
+          "before": "135503aa23083b9ce0a9b0e80f77e4b3ed7a9d39e353c9f66da4f178ba9ad53b",
+          "after": "4bd0f4ce719a672c5d8399cc18c3518ef918b7b83518375cc66c31b6da923b5d",
+          "locations": [
+            "skills/workforce/cafe-operations/SKILL.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-people-management/SKILL.md",
+          "before": "5e36e24d2e903f0128ab3548b4bd48fa3c9335c7098d9a6d675969bf03bf3646",
+          "after": "c45d338e47d4cc11ce89e2b4af2cfd2a20c047ef3833d66426b9a91351e969c8",
+          "locations": [
+            "skills/workforce/cafe-people-management/SKILL.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-revenue-growth/SKILL.md",
+          "before": "c1ceef19bad063e0976215204a1dfaa46692493ef91de40ad16d48dfc5ed622e",
+          "after": "6705d9ad436e1f80510354fd272f8c517418db5b23118c52a9d27e7ea556c5a2",
+          "locations": [
+            "skills/workforce/cafe-revenue-growth/SKILL.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "bd19a8e376819de08aea663b4eda07c4f911ecbd41cc05771a667ddf6e18806d",
+          "after": "08085c0156a4bd416c0adb44b4823894536ecb588cc425178f107a0de3b9a5f0",
+          "locations": [
+            "src/presentation/design/system.css"
+          ],
+          "nonMaterialEligible": true
+        }
+      ]
     }
   ]
 }
