@@ -29071,27 +29071,49 @@
       "title": "Plan: the learning loop from result to lesson to every café",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "A plan document only. It adds no runtime code, dependency, authority, service, protocol, schema, route, cron or public contract, and changes no employee instruction. Its steps (recording an accepted decision, results from the session's own live reads, lessons in private notes and shared playbooks, reviewed candidates for universal knowledge, bounded search, item roles beside FoodOn) are explicitly unbuilt; each will carry its own material decision.",
+      "rationale": "Plan documents only. They add no runtime code, dependency, authority, service, protocol, schema, route, cron or public contract, and change no employee instruction. The steps (app-written events, structured-output runs for results and nightly learning, notebook and playbook results, menu matching, reviewed universal candidates, bounded search) are explicitly unbuilt; each will carry its own material decision.",
       "evidence": [
         {
           "path": "docs/learning-loop-plan.md",
-          "observation": "States the goal, where each step of the loop stands in current code, the gaps, the plan by step, the food dictionary's limited part with local match results, acceptance tests with controls, and what was not verified."
+          "observation": "States the goal, what each earlier PR built and what is missing, how the app ensures writing without prompt text, the steps, acceptance tests with controls, and what was not verified."
+        },
+        {
+          "path": "docs/intelligence-layer-plan.md",
+          "observation": "Phase 7 links the learning loop so there is one plan."
         }
       ],
       "changes": [
         {
+          "id": "architecture-proposal:docs/intelligence-layer-plan.md",
+          "before": "942e384624bffaa029e8cd8f16ab7bdb92bdd8cc98628c9bc2c99708129f7ff5",
+          "after": "7cf70e93a4cfb3ea5b196a6c128e0fa1889f8204ec06f4c1263f4f8fa2cf610d",
+          "locations": [
+            "docs/intelligence-layer-plan.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
           "id": "architecture-proposal:docs/learning-loop-plan.md",
           "before": null,
-          "after": "a970dc59c4f3565619c266dfe1b44660d87364bc5ef4a332d7165f3b62e59418",
+          "after": "e9040f87c1233c50db98285f3ca9d1923644a0ca2669b35c1c59615f751586f7",
           "locations": [
             "docs/learning-loop-plan.md"
           ],
           "nonMaterialEligible": true
         },
         {
+          "id": "artifact:docs/intelligence-layer-plan.md",
+          "before": "942e384624bffaa029e8cd8f16ab7bdb92bdd8cc98628c9bc2c99708129f7ff5",
+          "after": "7cf70e93a4cfb3ea5b196a6c128e0fa1889f8204ec06f4c1263f4f8fa2cf610d",
+          "locations": [
+            "docs/intelligence-layer-plan.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
           "id": "artifact:docs/learning-loop-plan.md",
           "before": null,
-          "after": "a970dc59c4f3565619c266dfe1b44660d87364bc5ef4a332d7165f3b62e59418",
+          "after": "e9040f87c1233c50db98285f3ca9d1923644a0ca2669b35c1c59615f751586f7",
           "locations": [
             "docs/learning-loop-plan.md"
           ],

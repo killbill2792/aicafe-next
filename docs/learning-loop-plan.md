@@ -1,200 +1,188 @@
-# The learning loop: how employees get better at their jobs, and how one café's lesson helps the next
+# The learning loop (Phase 7 of the intelligence layer plan)
 
-Status: plan only. Nothing here is built. It replaces the earlier "connect the layers" version of this plan (PR #168)
-after the owner's direction on Dec 22. It continues [the intelligence layer plan](intelligence-layer-plan.md), whose own
-comparison already marked "outcome signals" and "way of working improves from outcomes" as missing.
+Status: plan only. Nothing here is built. This is the next phase of [the intelligence layer plan](intelligence-layer-plan.md),
+not a second plan. Phases 1–6 built the layers. This phase makes results flow back through them.
 
 ## Goal
 
-Five employees who get better at their jobs in this café, and a product that gets better for every café. Not five
-chatbots with memory. The layers are stages one lesson passes through, not separate stores:
+Five employees who get better at their jobs in this café, and a product that gets better for every café.
 
 > training (universal) → do the work → see the result → the employee improves (private) → the team improves (shared) →
 > every café improves (universal)
 
-| Layer | What it is for | Memory type |
+| Layer | What it holds | Who writes it |
 |---|---|---|
-| **Universal** | What works in cafés, when it does not, what result to expect; plus the common names that make cafés comparable | Semantic and procedural |
-| **Shared café** | What the whole team knows about this café: facts, decisions, results, proven ways of working | Semantic and procedural |
-| **Private notes** | Each employee's own notebook: what I learned, what I got wrong, what I still need to learn | Self-knowledge |
-| **History** | Each employee's own past work | Episodic |
-
-Private notes are the employee's, not notes about the owner. Owner corrections about the café belong in shared knowledge,
-as today.
+| **Universal** | What works in cafés, how to do it, what result to expect; common names that make cafés comparable | Us, as reviewed Git changes |
+| **Shared café** | What the whole team knows: facts, decisions, results, proven ways of working, where things are kept | Employees, the owner and the app |
+| **Private notes** | Each employee's own working notebook: what to do, how I do it, what I learned, what I still need to learn | That employee, and the app for its results |
+| **History** | Everything that employee did and said | OpenAI, automatically |
 
 ## Owner rules
 
-- Use what exists. No second path, no new table, no per-vendor code. Remove what a change replaces.
-- Universal knowledge is not loaded when a chat opens. Employees look it up when the work needs it.
-- Fix the mechanism, not the prompt. Where existing instruction text causes the problem, replace that text; do not add more.
-- POS data stays at the provider and is read through MCP tools. Toast for now.
+- **Do not solve this with prompt text.** The owner said so in #152. #89 measured it: knowledge was recalled 2 of 4 times
+  when employees chose to look, and 2 of 2 when the app loaded it. Writing needs the same treatment.
+- Use native capability and existing paths. No new memory, table or vendor-specific code. Remove what a change replaces.
+- The app never pulls, stores or interprets POS data (#166). Employees read it through MCP tools, whatever the POS.
+- Universal knowledge is looked up when needed, not loaded when a chat opens.
 - Nothing café-private becomes universal.
 
-## Where the loop stands (code, checked Dec 22 at `dc10df4`; #167 since then does not touch these parts)
+## What earlier PRs built, and what is missing
 
-One café, a test account, has about two weeks of data, so counts below show how the mechanism behaved, not how owners use it.
-
-| Step | Works today | Gap |
+| Layer | Built | Missing |
 |---|---|---|
-| **Training** | Role manuals are in every session. 14 programs (`cafe-programs.tsv`) with method and measure. `universal_reference` searches both. | No expected result, evidence strength or "when it fails". The search needs every word to match in one line. The files never change from experience. |
-| **Decide** | A decision can carry a metric, target, due date and period (`review`). The owner's Accept writes an owner-authored choice and schedules the review (`choosePlan`, `ensureReview`). | All of it is optional. An accepted offer was saved as prose, so there was nothing to accept, schedule or follow. `evidence.suggestion`, which would let the owner set the target while accepting, is read in several places and written by none. |
-| **Act** | Colleague and staff messages have receipts. | Nothing ties the action to the decision. No staff message about the accepted offer exists. |
-| **Result** | `reviewFinding()` compares a measurement with the target. | It counts only a measurement the **owner types**. `validateBasis()` rejects an employee's met or missed without one, although the learning guidance tells employees to check against live data. A measurement read through MCP is also rejected, because only other knowledge entries count as its source. |
-| **Employee improves** | Each employee has one native memory store, attached to every session and included in the opening context. | Our only direction is "keep what concerns only you in your own memory". The nightly review names facts, decisions, duplicates and playbooks, never the employee's own notes, mistakes or gaps. |
-| **Team improves** | Any employee can save a playbook; its role sees it first. | No count of whether it worked. Owner ratings (`conversation_feedback`) are read only to show the owner their own rating. |
-| **Every café improves** | Manuals and references are shared by all cafés. | No path from a proven café lesson to them. |
+| Universal | 83 FoodOn rows, activities and methods (#43, #92), 14 programs (#110, #169), `universal_reference` (#88) | #43 also asked to map the café's actual menu; no path does it. Nothing learned in a café can come back |
+| Shared | Facts, decisions, playbooks, trust labels, source map (#43, #88, #89, #92) | Results. Playbooks carry no record of whether they worked |
+| Private | One native notebook per employee, native default guidance, loaded at session start (#88, #89) | Nothing ensures that methods and lessons are written |
+| History | One native store per employee (#88) | Not tied to results |
+| Learning | Nightly review (#89), scheduled decision reviews (#152) | The review is a request in text; the employee may write nothing. A result counts only if the owner types it |
 
-Two more causes of noise in shared knowledge, both ours rather than the employees':
+**What was removed, and must not be rebuilt.** #152 made the app parse Toast pages and compare results by itself. #166 removed
+that at the owner's direction: it worked only for Toast, and had never saved a result in production. The removal left the
+gap this phase fills in a way that works for any POS.
 
-- The finance manual tells Leo to save every closed day's sales as shared knowledge. 91 of 106 live facts are dated
-  snapshots. They are marked confirmed, so they fill the opening context ahead of understanding.
-- Two days hold two different "confirmed" totals each. Nothing notices.
+**What stays as it is.** OpenAI's default guidance for the memory tool. #50 and #47 tested custom memory text; the native default
+was chosen, and this plan does not reintroduce custom text.
 
-## How others close the loop
+## How the app makes sure things are written
 
-- [Palantir](https://www.palantir.com/docs/foundry/ontology/core-concepts) models items, links and actions together. Its
-  [feedback pattern](https://www.palantir.com/docs/foundry/logic/faq) saves the recommendation, the reasoning, the human
-  feedback and the verified decision, then searches them before recommending again.
-- [A 2026 survey of agent memory](https://arxiv.org/abs/2605.06716) describes three stages: storage, reflection,
-  experience. Storing alone lets errors spread. We are mostly at storage.
-- [ACE](https://arxiv.org/html/2510.04618v3) keeps small playbook items with helpful and harmful counts, updated a piece at a time.
-- [CoMem](https://arxiv.org/html/2609.15009v1) shares a private lesson only after at least three uses with
-  above-average results. [ShareMem](https://arxiv.org/html/2609.32511v1) removes user-specific values first, and gains
-  most where local history is thin, which is a new café's situation.
+Three ways, strongest first. None depends on an employee remembering to save.
 
-The Palantir pages read describe each organization modelling its own business. None mentions a ready-made industry layer
-that improves across customers. That is the universal café layer's job, and our own to prove.
+### A. The app writes what it already knows
 
-## Plan
+No model is involved. These are events that already pass through the app.
 
-### 1. Record the decision when the owner says yes
-
-- The employee proposes how the idea is measured, because it knows the data: metric, unit, method, target, period and due
-  date, in the existing `review` field, resting on a measured baseline. Accept already works for such a proposal.
-- The gap is that a proposal without `review` saves silently and can never be accepted: `choosePlan` rejects it, and its `goal`
-  input holds only target, direction, due date and period, so the owner cannot supply the rest. Saving one returns that
-  fact, "the owner cannot accept this: it has no measure", in the tool result. Decisions that only record a preference or a
-  choice already made need no measure and are unaffected.
-- `goal` becomes the owner's edit of the target, date or period already in `review`. `evidence.suggestion`, which it depends on
-  today and nothing writes, is removed with its readers. No stored entry has it (0 of 582, production, Dec 22).
-- Acceptance stays an owner action with a receipt. An employee writing "the owner accepted" never counts as one.
-- The decision names who must act. The message that carries it to staff or a colleague is linked to the decision by its existing receipt.
-- **To settle first:** how a yes given in chat reaches the same Accept, without the employee asserting it.
-
-### 2. Bring the result back from live data
-
-- When an employee saves a measurement, the server reads that session's own successful read calls (`boundSession()`
-  already resolves the session) and stores them in the existing `evidence` column: server, tool, arguments, digest of the
-  output, item and turn IDs. Nothing is parsed, so it works for any provider.
-- Such a measurement is accepted as a source, and one with no such calls is still rejected. The receipt lists the reads
-  that came before the save; it does not prove which one supplied the figure, and is labelled that way.
-- `reviewFinding()` and `validateBasis()` accept it for met or missed when metric, unit and period match and the action is
-  known to have happened. It is shown as "measured by the employee", separate from "reported by the owner".
-- **What a receipt cannot do.** An employee could read something unrelated and then save an invented figure; the server
-  parses no provider data, so it cannot tell. The entry therefore shows its reads and says "not independently checked".
-  Because the reads keep their arguments, the figure can be recomputed by running them again. A result counts toward a
-  universal candidate only after such a recompute.
-- Not acted on is recorded as not acted on. Met means the target was reached, never that the offer caused it.
-
-### 3. Turn the result into a lesson
-
-- **Own notes.** The nightly review text is replaced so that it covers the employee's own notebook: what I got wrong, what
-  I learned, what I still need to learn. Same native memory store, same routine.
-- **Shared playbooks.** A decision that follows a playbook cites it as `basis`. The worked and failed counts are computed from
-  the outcomes of those decisions when the playbook is read, never written by an employee and never stored twice.
-- **Before advising again,** a search that finds an earlier decision returns its result and count with it.
-- **Owner ratings** and comments reach the employee they are about in the nightly review.
-- **Daily numbers** stay as the owner's daily log (#169) and stay searchable, so a day is not read twice. They stop
-  filling the opening context unless the question is about them. A second entry for the same program and day revises the first instead of standing beside it.
-
-### 4. Send proven lessons up
-
-- A playbook with enough recorded results, each recomputed from its listed reads, becomes a candidate. Café names, people, prices, recipes and customer details are removed.
-- The product owner approves each one. It then ships as today, as a reviewed Git change under `skills/workforce/`. Nothing is published automatically.
-- Each program or playbook gains: expected result, when it does not work, and evidence strength (published source, one
-  café, several cafés). A lesson stays "early" until several cafés repeat it.
-- Start with a read-only report of candidates. Build more only once more than one café is active.
-- Requires consent at sign-up, a way to opt out, and a minimum number of cafés before any combined figure is shown.
-
-### The food dictionary's part
-
-The dictionary is not the universal layer. It is how a lesson from one café finds the right item in another. It says what
-things are; playbooks say what works.
-
-Example: "offer a samosa with a drink" helps only cafés that sell samosas. "Offer a savoury snack with a hot drink" helps every café.
-
-Tested on the test café's own menu, matching locally:
-
-| | In our 83-row extract | In full FoodOn (28,684) |
+| Event | What the app saves | Today |
 |---|---|---|
-| 45 menu items | 4 | 6 |
+| Owner taps Accept, or picks an option bound to a proposal | The decision, target, check date, and the scheduled check | Built (`choosePlan`, `recordChoice`, `ensureReview`), only when the proposal has a measure |
+| Owner declines a proposal | The decline, on the decision | Built, only when the proposal has a measure |
+| Owner rates an answer or comments on it | The rating, for the employee it concerns | Stored, never reaches the employee |
+| A message or email is sent for a decision | Its receipt, linked to the decision | Receipts exist; the link does not |
+| Numbers were read for a check | Which tools were called, with what arguments, and a digest of the answers | Calls are visible to the app (`mcp-calls.ts`); not saved with a result |
+| A check ends | Met, missed, not carried out, or missing | Built for owner-typed numbers only (`reviewFinding`) |
+
+### B. A required form, where judgement is needed
+
+Only the employee can say what it read, how it did something, or what it learned. OpenAI lets a session require that its final
+answer matches a JSON Schema (`agent.text.format`, SDK 7.77.0). So the app starts a short, separate run and gets a
+filled-in form back, instead of hoping for a tool call. The app then saves the form through the existing writers.
+
+| Run | When | What the form asks | Where the app saves it |
+|---|---|---|---|
+| **Result check** | The decision's check date (the existing scheduled review) | Was it carried out; amount, unit, period; how it was read; what could not be read | The result, on the decision |
+| **Learning review** | Nightly (the existing 02:30 routine) | For the day's work: how I did it, what I would change, what I still need to learn; lessons for the team; for each proposal saved without a measure, its measure or "not measurable" | Own notebook; shared playbooks as proposals; the measure on the proposal |
+| **Menu matching** | When a café starts, then for items that are new to work | Role on the menu, main ingredients, reference IDs, or "no match" | Shared fact with `conceptIds` |
+
+- The run has the employee's own memory, history and tools, like any other session.
+- "Nothing new" and "could not read" are valid answers. A form that forces an answer produces filler.
+- Output format cannot be changed on an existing session, so these runs use a new session. They replace today's reminder text in the
+  standing session; they do not run beside it. They must not appear as extra chats: the owner sees results, not runs.
+- No run for an employee that did nothing that day.
+- The notebook is written with the native notes API, which the app already uses for meetings (`createNativeNote`), with a revision check.
+
+**What a form does not guarantee.** It guarantees an answer in the right shape, not a true one. So the app checks what it can:
+a result needs successful reads in that same run; a reference ID must exist in our files; a team lesson starts as "proposed".
+A result shows its reads and says "measured by the employee, not independently checked".
+
+### C. If it still does not arrive
+
+A failed run is retried once. After that the decision shows "result missing" to the owner in the existing review, and stays open.
+A missing result is never treated as success or failure.
+
+## What we implement, in order
+
+### 1. Results
+The result check above, for any POS. `reviewFinding()` and `validateBasis()` accept the employee's measurement when metric, unit
+and period match and the idea was carried out. Because the run exists only for this check, its reads belong to this check.
+Met means the target was reached, never that the idea caused it.
+
+### 2. Decisions
+Every proposal gets a measure, target and date, from the employee or from the nightly form. The owner accepts it or edits the target and
+dates first; today an edit is refused unless the unused `suggestion` field is present. Who must act is saved, and the message that tells them is linked. `evidence.suggestion` is removed: it is read in
+several places, written by none, and no stored entry has it (0 of 582, production, Dec 22).
+
+### 3. The notebook and the team's playbooks
+- The nightly form fills the notebook: what to do, how I do it, what I learned, what I still need to learn.
+- The app keeps **one** results note per notebook: what I suggested, what happened, what the owner declined or rated. One note
+  that is updated, so results do not crowd out methods in the opening context.
+- A playbook shows how often it worked and failed, computed from the decisions that cite it. Nobody types that count.
+- An employee that finds an earlier decision sees its result with it.
+- Daily numbers stay in the owner's daily log (#169) and stay searchable, but stop filling the opening context unless the question is about them.
+
+### 4. The food dictionary: making cafés comparable
+It is a translator, not the universal layer. Playbooks say what works; the dictionary finds the matching item elsewhere. "Offer a
+savoury snack with a hot drink" helps every café; "offer a samosa" helps only some.
+
+| Matched locally on the test café's menu | Our 83 rows | Full FoodOn (28,684) |
+|---|---|---|
+| 45 menu items, by name | 4 | 6 |
 | 33 ingredients and options | 8 | 23 |
 
-- **Names alone do not match a menu.** "Adeni Tea" is in no dictionary, but tea, evaporated milk and cardamom are. Match
-  a drink through its ingredients. An automatic name match also made a wrong link ("Beans" became food beans).
-- **FoodOn says what food is, not how a café sells it.** It has samosa, baklava and croissant, but files them under
-  prepared food, dessert and bread, with nothing useful in common. It has no latte or matcha. So a small second list
-  is needed for the item's role on the menu: hot drink, iced drink, savoury snack, sweet pastry, add-on, size.
-- **Who matches, and when.** The employee, using the existing `conceptIds` and links on a shared fact: best sellers when the café
-  starts, the rest the first time work touches them. Unsure means ask the owner once. No match keeps the café's own name.
-- **Never for allergens on its own.** A dictionary class is not this café's recipe. Safety answers need the recipe or a person.
-- **Size.** Extend the extract only with ingredients cafés actually use. Do not ship all of FoodOn.
+- So match by ingredients, not names, and add a short list of our own for the role on the menu: hot drink, iced drink, savoury
+  snack, sweet pastry, add-on, size. FoodOn files samosa, baklava and croissant in unrelated groups and has no latte or matcha.
+- Best sellers first. Unsure means ask the owner once. No match keeps the café's own name.
+- Never the only basis for an allergen answer. Add only ingredients cafés use, not all of FoodOn.
 
-### Search, needed by every step
+### 5. Lessons go up to universal
+- A playbook with enough results, each recomputed from its saved reads, becomes a candidate, reworded by role and
+  without names, people, prices, recipes or customers.
+- The product owner approves each one. It ships as a reviewed Git change under `skills/workforce/`, with its expected result, when
+  it does not work, and how strong the evidence is: published, one café, several cafés.
+- Starts as a read-only report. Combined figures need consent, an opt-out and a minimum number of cafés.
 
-7 of 11 mid-chat searches of shared knowledge returned nothing because every word must match. Replaying six, five had related entries.
+### Needed alongside
+- **Search.** 7 of 11 mid-chat searches found nothing because every word must match. Run the exact search first; only if it is empty,
+  run the existing any-word search, always with a page limit, because `cafe_knowledge` returns everything when `pageSize` is omitted.
+  The same for `universal_reference`.
+- **New café.** Sign-up page in the style of sign-in: name, email, password, café name, city and state, opening hours, time zone, sharing
+  choice. Schedules follow the café's own time zone; they are fixed to Los Angeles today. Separate PR.
 
-- Run the exact search as today. Only when it returns nothing, run the existing any-word ranked search.
-- **That fallback is always bounded.** `cafe_knowledge` returns the complete array when `pageSize` is omitted, and these
-  results do not pass through the opening context's size budget, so an unbounded any-word search could return the whole
-  corpus. The fallback applies its own page size when none is given and returns `nextOffset`.
-- `universal_reference` gets the same treatment. It has no paging today, so it needs a bound too.
+Each step is its own PR with its own decision record, tests and Codex review of the code.
 
-### Beside the loop
+## How this compares with Palantir
 
-- **New café.** A sign-up page in the style of sign-in: name, email, password, café name, city and state, opening hours, time zone
-  (prefilled, editable), and the sharing choice. No paid address service. Uses the existing `ensure_owner_onboarding_business`.
-  Schedules use the café's own zone; today new cafés default to Los Angeles and both daily schedules are fixed to it. Separate PR.
-- **"Needs a source check".** A rejected save, where nothing happened, is raised to the owner like an interrupted action. How to tell them apart generically is still open.
+| Palantir | Here |
+|---|---|
+| [Items, links and actions in one model](https://www.palantir.com/docs/foundry/ontology/core-concepts) | Records stay at the provider; `cafe_knowledge` links decision, action, reads and result (steps 1, 2) |
+| The platform records an action when it runs | The app writes the event itself (A) |
+| [Recommendation, reasoning, feedback and verified decision saved, then searched before advising again](https://www.palantir.com/docs/foundry/logic/faq) | Decision with its result, returned when an employee looks before advising (step 3) |
+| Each customer models its own business, in the pages read | Proven lessons return to every café (step 5). This is the part we add, and it is unproven until several cafés use it |
 
-## Order
+Also used: [storage, reflection, experience](https://arxiv.org/abs/2605.06716); [playbook items with helped and harmed counts](https://arxiv.org/html/2510.04618v3);
+[share only after repeated above-average use](https://arxiv.org/html/2609.15009v1); [remove private values before sharing](https://arxiv.org/html/2609.32511v1).
 
-1. Results from live data (2), because every later step depends on a result, and a proposal's baseline is itself such a measurement.
-2. Recording the decision (1).
-3. Lessons, the daily log and bounded search (3).
-4. The item-role list and matching best sellers.
-5. Candidates for universal (4), as a report.
+## Later, not in this phase: acting with less approval
 
-Sign-up is independent and can go in parallel. Each step is its own PR with its own material decision and tests.
+Per kind of task: suggest → act after approval → act alone within limits the owner sets → owner sees exceptions and a summary. Moving up needs a
+record of good results, which this phase creates, and the owner's own switch. Large spending, hiring, firing and legal matters stay
+with the owner. Learned material never grants permission.
 
 ## How we will know it works
 
-Natural questions only: no "remember", no hint of where the answer is. Each test has a control café without the knowledge.
+Natural questions only, no "remember", no hint. Each test has a control café without the knowledge.
 
-1. **The loop, on a real case.** The samosa offer ends Dec 24 and its check is due Dec 25. Leo has already proposed repeating it in
-   January. Pass: the result is recorded with its receipts, and the January proposal changes because of it. If staff were
-   never told, it must say the offer was not carried out, not report a lift.
-2. **An employee improves.** After a mistake, the employee's own notes name it, and the same kind of task in a new session avoids it.
-3. **The team improves.** A second employee, asked something similar, uses the lesson and its count.
-4. **Results show where they came from.** A measurement with no reads before it cannot become met or missed. An invented
-   figure saved after an unrelated read is not caught at save: it must show that read, stay marked "not independently
-   checked", fail a recompute and never reach a universal candidate.
-5. **Search stays bounded.** A broad search with no `pageSize` over a large café returns one page and `nextOffset`; an exact search returns what it does today.
-6. **The dictionary.** The lesson, stated by role, is applied to the right item on a second café's different menu, and an unknown item is left unmatched.
-7. **Privacy.** A candidate for universal contains no name, price, recipe or customer detail from the café.
+1. **A real case.** The samosa offer is checked Dec 25, and Leo has proposed repeating it in January. Pass: the January proposal changes
+   because of the result. If staff were never told, it says "not carried out", not a lift.
+2. **Writing does not depend on choice.** Over the same set of working days, every due decision ends as met, missed, not
+   carried out or missing, and every working day ends with a completed form. Compare with today's reminder.
+3. **An employee improves.** The same kind of task in a new session uses the method from its notebook and avoids the earlier mistake.
+4. **The team improves.** A second employee uses the lesson and its count.
+5. **Results show their source.** No reads in the run, no met or missed. An invented figure after an unrelated read is not caught when saved;
+   it stays "not independently checked", fails a recompute and never becomes a universal candidate.
+6. **Another POS.** The same check passes with a non-Toast MCP tool and no code change.
+7. **The dictionary.** A lesson stated by role reaches the right item on a second café's menu, and an unknown item stays unmatched.
+8. **Search stays bounded,** and a universal candidate contains no private detail.
 
-## Evidence kept from the first version of this plan
-
-- **Five roles, one natural question each** (Dec 22, production test account). Four sessions were read in full: all four
-  received shared knowledge at the start, one used `universal_reference`. Two had measurements rejected (Alex three times, Olivia twice) and saved plain facts instead.
-- **One decision end to end.** Alex saved three baselines that matched an independent recompute exactly, and a decision citing
-  them. The check date was prose plus a one-time routine, so the app's review step will not pick it up.
-- **The app already reads MCP calls** from a session's items (`src/application/mcp-calls.ts`), for any server.
+If a step does not beat today's behaviour, it is not kept.
 
 ## Not verified
 
-- What is in the employees' private notes. Vercel's bot check stopped the automated browser from signing in, and it was not bypassed.
-- The Dec 25 checks have not run.
-- The receipt design is not prototyped: whether scheduled runs carry the same bound session, and size limits for turns with many reads.
-- Whether a role list plus ingredients is enough to match a second real menu. Only one café's menu was tested.
-- Whether shared lessons improve results for cafés. The papers above measured software tasks, not cafés.
+- **The form has not been tried** with our tools, memory and history in one session. SDK types and OpenAI's configuration guide support it; the
+  guide does not say how strictly the schema is enforced. This is the first thing to test, before building on it.
+- Whether a scheduled automation can carry the format on its new session. The SDK accepts it; the guide does not mention it. Otherwise the app starts the run.
+- The cost of the extra sessions.
+- What is in the notebooks today. The automated browser was stopped by Vercel's bot check, and it was not bypassed.
+- OpenAI's outcome evaluations were considered and not chosen: the evaluator cannot see the conversation, only files in a shared
+  workspace, which these sessions do not use.
+- A yes typed as free text is not bound to a proposal. Only Accept and a bound option are.
+- Voice meetings describe private notes as what the owner tells the employee, which is narrower than the notebook here. Open.
+- One test café, about two weeks of data. The papers above measured software tasks, not cafés.
