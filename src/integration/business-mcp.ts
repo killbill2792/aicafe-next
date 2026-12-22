@@ -1,3 +1,6 @@
+export { addCalendarDays, localClock, sourceBusinessDay } from "./pos/toast/sourceDates";
+export { toastReadToolName };
+export { toastQuantities } from "./pos/toast/observations";
 import { Client } from "@modelcontextprotocol/client";
 import { McpServer, InMemoryTransport, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
 import type { Tool } from "@modelcontextprotocol/server";
@@ -30,13 +33,15 @@ export const toastReadResult = z.object({
   nextPageQuery: z.record(z.string(), z.string()).nullable().describe("Query for the next page, from the provider Link rel=next; null on the last page"),
   hasMore: z.boolean().describe("Whether another page follows"),
   paginationMode: z.enum(["fixed-page-link", "page-token"]).nullable(),
+  pageReceipt: z.string().optional(),
   payload: z.unknown().describe("The official Toast response body for this operation, unchanged"),
 });
 export type ToastReadResult = z.infer<typeof toastReadResult>;
 
 export type ToastLiveTools = {
   locations: () => Promise<unknown>;
-  read: (operation: string, input: ToastLiveInput) => Promise<ToastReadResult>;
+  sourceAccess?: (operation: string, restaurantId: string) => Promise<string>;
+  read: (operation: string, input: ToastLiveInput, onAccess?: (version: string) => void) => Promise<ToastReadResult>;
 };
 
 export async function connectLiveToast(businessId: string): Promise<ToastLiveTools> {
@@ -94,22 +99,50 @@ export const cafeKnowledgeInput = z.object({
   status: z.enum(["proposed", "confirmed", "contradicted"]).optional().describe("Default proposed. Use confirmed or contradicted only when live data or an observed outcome, cited in source, supports it"),
   role: z.string().min(1).optional().describe("For a playbook: the role it belongs to. Omit when it applies to everyone"),
 });
+const versionRef = z.object({ id: z.uuid().toLowerCase(), revision: z.number().int().positive() });
+const label = z.string().trim().min(1);
+const metric = { metric: label, unit: label };
+const contribution = cafeKnowledgeInput.extend({
+  basis: z.array(versionRef).optional().describe("Exact shared input revisions"),
+  measurement: z.object({
+    ...metric, amount: z.number(), method: label, period: label, grain: label, variant: label.optional(),
+    assumptions: label.optional(), limitations: label.optional(), coverage: z.enum(["complete","partial"]),
+    timezone: label.optional(), closeoutHour: z.number().int().min(0).max(23).optional(),
+    pages: z.array(label).optional().describe("Source page receipts in continuation order"),
+  }).optional(),
+  review: z.object({ ...metric, direction: z.enum(["at_least","at_most"]).optional(), target: z.number(), employeeId: z.uuid().toLowerCase(),
+    due: z.number().int().positive().describe("Unix seconds"), method: label,
+    period:z.object({from:z.iso.date(),through:z.iso.date()}).strict().optional(),
+    measurementSource:versionRef.optional() }).optional(),
+  outcome: z.object({ decision: versionRef, adoption: z.enum(["observed","unknown","unimplemented"]),
+    comparison: label, result: z.enum(["met","missed","inconclusive","unimplemented","unknown"]) }).optional(),
+});
+export type Contribution = z.infer<typeof contribution>;
 export const cafeKnowledgeQuery = z.object({
+  version: versionRef.optional().describe("Exact historical revision, including expired decisions"),
+  relatedTo: z.uuid().optional().describe("A café knowledge ID. Returns current related records by direct source citation, pinned input revision or specific scoped object. Discovery alone does not verify a claim. Use separately from search, subject or reference."),
   subject: z.string().min(1).optional(),
   search: z.string().min(1).optional(),
   reference: knowledgeReference.optional().describe("Exact source identity at either end of a recorded relationship; includes competing evidence for matched subjects."),
   asOf: z.iso.datetime({ offset: true }).optional(),
   pageSize: z.number().int().positive().optional().describe("Explicit page size; returns knowledge and nextOffset. Omit for the complete array."),
   offset: z.number().int().nonnegative().optional().describe("Continue with the previous nextOffset and identical filters."),
-});
+}).refine(q => !q.relatedTo || !(q.search || q.subject || q.reference),
+  "Use relatedTo separately from search, subject or reference.").refine(q => !q.version || Object.values(q).filter(v=>v!==undefined).length === 1,
+    "Use version separately from other queries.");
+const discovery = cafeKnowledgeQuery.safeExtend({
+  recheck: versionRef.extend({
+    against: z.enum(["recorded_calculation","live_source"]).optional(),
+  }).optional().describe("Recorded calculation verifies the saved arithmetic at its cutoff. Live source (default) re-reads dated windows and compares fingerprints."),
+}).refine(q => !q.recheck || Object.values(q).filter(v=>v!==undefined).length === 1, "Use recheck separately.");
 export const universalReferenceQuery = z.object({
   search: z.string().min(1).optional().describe("Words that must all appear in a record, such as a product, ingredient, process or activity"),
   id: z.string().min(1).optional().describe("Exact Markdown reference path from your guidance or a concept ID such as FOODON:00001244 including linked records"),
 });
 export type CafeKnowledgeTools = {
-  discover: (query: z.infer<typeof cafeKnowledgeQuery>) => Promise<unknown>;
-  remember: (id: string, value: z.infer<typeof cafeKnowledgeInput>, collect?: boolean) => Promise<unknown>;
-  revise: (id: string, revision: number, value?: z.infer<typeof cafeKnowledgeInput>) => Promise<unknown>;
+  discover: (query: z.infer<typeof discovery>) => Promise<unknown>;
+  remember: (id: string, value: Contribution, collect?: boolean) => Promise<unknown>;
+  revise: (id: string, revision: number, value?: Contribution) => Promise<unknown>;
 };
 
 
@@ -223,13 +256,16 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
       ? " The page tried to send data to " + [...new Set(held.map(h => String(h).split(" ").at(-1)?.replace(/^https?:\/\//, "")))].join(", ") + ". It was not sent."
       : "";
     server.registerTool(computerTool, {
-      description: "The café's computer: a Linux desktop with Google Chrome, shared by the café's employees and watched live by the owner. "
+      description: "The café's computer: a Linux desktop with Google Chrome, shared by the café's employees. "
         + "Sign-ins made on it stay between uses and conversations. "
         + "Actions: screenshot returns the screen and its size in pixels (share: true also shows it to the owner in chat); "
         + "open loads a web address in Chrome; click and double_click take x and y in pixels of the last screenshot; "
         + "type enters text into the focused field; key presses key combinations in order, such as ctrl+l, Enter or alt+Left; "
         + "scroll takes x, y and dx, dy steps; close turns the computer off. "
-        + "Data a page tries to send (form submissions, posts, purchases, deletes) is held and reported. The owner can allow it from a request_desktop_handoff card, after which the same send goes through for two minutes, or send it during private control.",
+        + "Data a page tries to send (form submissions, posts, purchases, deletes) is held and reported. "
+        + (desktop.ownerHandoff
+          ? "The owner can watch live and allow a send from a request_desktop_handoff card for two minutes, or send it during private control."
+          : "The owner views and controls the shared computer in an authorized conversation."),
       inputSchema: computerAction,
     }, async (args) => {
       const action = computerAction.parse(args);
@@ -260,7 +296,20 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
         const {outputSchema: _providerBodySchema,...nativeConfig}=config;
         server.registerTool(toastReadToolName(operation.endpoint), {
           ...nativeConfig, description:generated.description+toastResponseDescription(operation), annotations:{readOnlyHint:true},
-        },args=>result(()=>toast.read(operation.endpoint,nativeToastInput(operation,args as Record<string,unknown>))));
+        },args=>result(async()=>{
+          const page = await toast.read(operation.endpoint,nativeToastInput(operation,args as Record<string,unknown>));
+          if (!page.nextPageQuery) return page;
+          // Link parameters are strings. Return the generated tool's input keys
+          // and types so callers can pass the continuation back unchanged.
+          const nextPageQuery = Object.fromEntries(Object.entries(page.nextPageQuery).map(([key,value])=>{
+            const parameter = generated.mapper.find(m=>m.type==="query" && m.key===key);
+            const name = parameter?.inputKey ?? key;
+            const schema = generated.inputSchema.properties?.[name];
+            const integer = typeof schema === "object" && schema?.type === "integer";
+            return [name, integer && /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : value];
+          }));
+          return {...page,nextPageQuery};
+        }));
       }else{
         if(!TOAST_KITCHEN_SPEC_GAPS.has(operation.endpoint))throw new Error("Missing official Toast definition: "+operation.endpoint);
         const entity=operation.scope==="id";
@@ -276,19 +325,19 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
     const knowledge = tools.knowledge;
     server.registerTool("cafe_knowledge", {
       description: "Discover relevant café-owned knowledge directly, including owner corrections and competing evidence. A subject, search or reference lookup also returns matching retired entries, marked retired: true (withdrawn by their contributor or the owner). An entry whose effective_from is later than the effective time is an announced change that is not yet in effect. Optional subject, ranked lexical search including dated candidates, exact linked source reference and effective time. asOf selects the revision in effect, independently of a reporting date in search. For an explicit page, supply pageSize and continue with nextOffset until null; otherwise returns the complete array. Each page is independently authorized; concurrent corrections can change results. No colleague execution. Not current vendor records or action authority.",
-      inputSchema: cafeKnowledgeQuery,
+      inputSchema: discovery,
       annotations: { readOnlyHint: true },
     }, query => result(() => knowledge.discover(query)));
     server.registerTool("remember_cafe_knowledge", {
       description: "Contribute durable café-owned facts, verified reusable experience or source-backed mappings. Retain concise evidence references and applicable time; do not copy vendor records, private context or credentials. Stable ID permits exact retry.",
-      inputSchema: z.object({ id: z.uuid(), ...cafeKnowledgeInput.shape,
+      inputSchema: z.object({ id: z.uuid(), ...contribution.shape,
         collect: z.boolean().optional().describe("True reserves a single human observation, never a provider lookup. The current observation window requires an expiry. Subject, topic, concept IDs and scoped links identify the observation. A reservation sends no message."),
       }),
       annotations: { destructiveHint: false, idempotentHint: true },
     }, ({ id, collect, ...value }) => result(() => knowledge.remember(id, value, collect)));
     server.registerTool("revise_cafe_knowledge", {
       description: "Correct or retire your café contribution using its current revision. Corrections preserve prior evidence; owner corrections cannot be overwritten. A replacement is the complete new version; omitted optional fields take the same defaults as a new contribution. Omit replacement to retire.",
-      inputSchema: z.object({ id: z.uuid(), revision: z.number().int().positive(), replacement: cafeKnowledgeInput.optional() }),
+      inputSchema: z.object({ id: z.uuid(), revision: z.number().int().positive(), replacement: contribution.optional() }),
     }, ({ id, revision, replacement }) => result(() => knowledge.revise(id, revision, replacement)));
   }
   if (tools.reference) {

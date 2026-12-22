@@ -13,6 +13,16 @@ describe("native Toast live read transport",()=>{
     expect(toastReadPath("orders/v2/payments/{guid}",{restaurantId,entityId}).path).toBe("/orders/v2/payments/"+entityId);
     expect(toastReadPath("restaurants/v1/restaurants/{restaurantGUID}",{restaurantId}).path).toBe("/restaurants/v1/restaurants/"+restaurantId);
   });
+  it("encodes shift boundaries as UTC milliseconds without moving the interval",()=>{
+    const shifts=(query:Record<string,string>)=>new URL(toastReadPath("labor/v1/shifts",{restaurantId,query}).path,"https://toast.invalid").searchParams;
+    const range=shifts({startDate:"2026-12-31T23:00:00-08:00",endDate:"2027-01-01T09:00:00Z"});
+    expect(range.get("startDate")).toBe("2027-01-01T07:00:00.000Z");
+    expect(range.get("endDate")).toBe("2027-01-01T09:00:00.000Z");
+    expect(shifts({startDate:"2027-01-01T09:00:00.231+0130"}).get("startDate")).toBe("2027-01-01T07:30:00.231Z");
+    expect(shifts({shiftIds:entityId}).get("shiftIds")).toBe(entityId);
+    for(const endDate of ["2027-02-29T08:00:00Z","2027-01-01T09:00:00","2027-01-01T09:00:00.0001Z"])
+      expect(()=>shifts({endDate})).toThrow();
+  });
   it("uses Toast pageToken for configuration and kitchen APIs, and fixed page only for ordersBulk",()=>{
     expect(toastReadPath("config/v2/menuItems",{restaurantId,query:{pageToken:"opaque-next"}}).path)
       .toBe("/config/v2/menuItems?pageToken=opaque-next");

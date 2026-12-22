@@ -16,7 +16,7 @@ async function staffAccess(request: Request) {
 }
 
 /** What a chat shows: who wrote each message and its text, nothing of anyone's work. */
-const chat = (messages: StaffMessage[]) => messages.map(({ id, author, body, created_at, awaiting }) => ({ id, author, body, at: created_at, ...(awaiting ? { awaiting } : {}) }));
+const chat = (messages: StaffMessage[]) => messages.map(({ id, author, body, created_at, awaiting,reply_to }) => ({ id, author, body, at: created_at, ...(reply_to?{replyTo:reply_to}:{}), ...(awaiting ? { awaiting } : {}) }));
 const send = z.object({ id: z.uuid(), replyTo: z.uuid().optional(), text: z.string().trim().min(1).max(4000) });
 
 /** The staff screen: a staff member's plain-text chat with the general manager. */

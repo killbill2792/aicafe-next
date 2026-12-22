@@ -805,6 +805,21 @@ it("tracks successful computer use and close in the existing snapshot and stream
   expect(applyConversationEvent(saved, { type: "aicafe.session.snapshot", history: initial }).browserTurnId).toBeUndefined();
 });
 
+it("keeps the last usable card across a failed patch, duplicate snapshot and full recovery",()=>{
+  const card=(id:string,args:Record<string,unknown>,ok=true):ConversationItem=>({
+    type:"mcp_call",server_label:"aicafe",name:"render_spec",id,turn_id:"turn",status:"completed",
+    arguments:{title:"same",...args},output:{ok,version:1},
+  });
+  const root=card("first",{spec:{root:"fact",elements:{fact:{type:"Fact",props:{label:"Total",value:"4"}}}}});
+  const bad=card("bad",{patches:JSON.stringify({op:"remove",path:"/root"})},false);
+  const recovered=card("next",{spec:{root:"fact",elements:{fact:{type:"Fact",props:{label:"Total",value:"6"}}}}});
+  const parts=(items:ConversationItem[])=>toAssistantMessages({...initial,items}).flatMap(row=>row.role==="assistant" && typeof row.content!=="string"?row.content??[]:[])
+    .flatMap(p=>p.type==="tool-call"?[[p.toolCallId,p.toolName,p.isError??false]]:[]);
+  const prior=[["first","render_spec",false],["bad","presentation_error",true]];
+  expect(parts([root,bad,bad])).toEqual(prior);
+  expect(parts([root,bad,recovered,recovered])).toEqual([...prior,["next","render_spec",false]]);
+});
+
 it("shows a pending browser handoff only through its handoff card, never a second Allow or Deny", () => {
   const reply: ConversationItem = { id: "m1", type: "message", turn_id: "t1", status: "completed", role: "assistant",
     phase: "commentary", content: [{ type: "output_text", text: "Sign in to check your order." }] };

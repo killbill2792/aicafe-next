@@ -412,8 +412,8 @@ for (const { title, conversation, employee, ask, request, decision, outcome } of
     request: "Assign a Saturday staffing review.", decision: "Deny", outcome: "Understood, I won't assign that review." },
 ]) {
   test(`a native approval holds the employee until the owner ${title} it`, async ({ page }, testInfo) => {
-    test.skip(!desktop(testInfo));
     await signIn(page);
+    if (!desktop(testInfo)) await page.getByRole("button", {name:/Open menu/}).click();
     await page.locator(".conv-item", { hasText: conversation }).click();
     const composer = page.getByRole("textbox", { name: new RegExp("Message " + employee) });
     await composer.fill(ask);
@@ -427,11 +427,14 @@ for (const { title, conversation, employee, ask, request, decision, outcome } of
     // The owner reads the message to be sent on the card itself, as words, not as the call's input.
     const card = await ownerCard(page, "Messaging a colleague");
     await expect(card).toContainText("Review Saturday staffing");
+    await expect(card.locator('[data-slot="approval-card"]')).toHaveCount(1);
+    await noHorizontalScroll(page);
     await expect(page.locator('[data-slot="tool-fallback-args"]')).toHaveCount(0);
     // While it waits, the request is listed on Work as needing the owner.
     await page.goto(url() + "/#work");
     const waiting = page.locator("section[aria-label='Needs you'] .lrow", { hasText: "Assign a Saturday staffing review" });
     await expect(waiting).toContainText("Waiting for your approval to continue");
+    if (!desktop(testInfo)) await page.getByRole("button", {name:/Open menu/}).click();
     await page.locator(".conv-item", { hasText: conversation }).click();
     const receipt = page.waitForResponse(r => r.url().endsWith("/approvals") && r.request().method() === "POST");
     await page.getByRole("button", { name: decision, exact: true }).click();
@@ -448,8 +451,13 @@ for (const { title, conversation, employee, ask, request, decision, outcome } of
 // An employee's email is the owner's to send: Send sends it from the owner's Gmail, Discard drops it, and
 // without a Google connection that allows sending, Send says so on the card and nothing is sent.
 test("an employee's email shows as the email and is sent only by the owner's Send", async ({ page }, testInfo) => {
-  test.skip(!desktop(testInfo));
   await signIn(page);
+  // The sender shown while the card is open is bound to the approval.
+  // The actual server below has no Google grant and must refuse the send.
+  await page.route("**/api/workspace/google", route => route.fulfill({json:{
+    state:"connected",account:"orders@example.test",sends:true,sendBinding:"displayed-grant",services:["gmail"],
+  }}));
+  if (!desktop(testInfo)) await page.getByRole("button", {name:/Open menu/}).click();
   await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
   await page.getByRole("textbox", { name: /Message Luna/ }).fill("Email supplier@example.test that we can meet at 8 pm tomorrow.");
   await page.locator(".aui-composer-root").getByRole("button", { name: /^Send(?: direction)?$/ }).click();
@@ -457,12 +465,20 @@ test("an employee's email shows as the email and is sent only by the owner's Sen
   const send = card.getByRole("button", { name: "Send", exact: true });
   await expect(send).toBeVisible({ timeout: 20_000 });
   await expect(card).toContainText("Meeting tomorrow");
+  await expect(card).toContainText("From orders@example.test");
   await expect(card).toContainText("supplier@example.test");
   await expect(card).toContainText("We can meet at 8 pm tomorrow.");
   await expect(card.locator("[data-slot=tool-fallback-root]")).toHaveCount(0);
+  await noHorizontalScroll(page);
+  expect((await send.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  const label = await card.locator("dt").first().boundingBox();
+  const address = await card.locator("dd").first().boundingBox();
+  expect(address.x-label.x).toBeLessThanOrEqual(52);
   await capture(page, "gmail-email-card", testInfo);
   // The fixture café has not connected Google: Send explains, and the card stays open.
+  const attempt = page.waitForRequest(r=>r.url().endsWith("/approvals") && r.method()==="POST");
   await send.click();
+  expect((await attempt).postDataJSON()).toMatchObject({decision:"approve",sendBinding:"displayed-grant"});
   await expect(card.getByRole("alert")).toContainText("Connect Google in Connections", { timeout: 20_000 });
   await expect(send).toBeEnabled();
   const receipt = page.waitForResponse(r => r.url().endsWith("/approvals") && r.request().method() === "POST" && r.ok());
@@ -3320,4 +3336,232 @@ test("eight sessions can open the workspace and send two waves to all five emplo
     expect(creations).toEqual(Array(10).fill(201));
     expect(errors).toEqual([]);
   } finally { await Promise.all(contexts.map(c => c.close())); }
+});
+
+test("Work shows a saved plan in the shared approval card and records adoption separately", async ({ page }, testInfo) => {
+  await signIn(page);
+  const plan = {id: "ce6770c0-6456-4c09-8364-ac851c393c97", revision: 1, employeeId: "assigned",
+    proposal: "Try a second pickup shelf during the morning rush", method: "Compare pickup times over two similar weeks.",
+    metric: "Median wait", target: "4 minutes", direction: "at_most", source: "Pickup times · completed orders",
+    day: "2026-05-12", due: "2026-05-19T18:00:00Z", period:{from:"2026-05-12",through:"2026-05-18"},
+    actions: ["accept","decline"], state: "Needs approval",
+    basis: [], deliveries: [], adoption: "unknown"};
+  const actions = [];
+  await page.route("**/cafe-knowledge?brief=1", route => route.fulfill({json: {
+    plans: actions.length ? [] : [plan], timeZone: "UTC",
+    entries: actions.length ? [{...plan, revision: 2, state: "Review pending", actions: actions.length === 1 ? ["observed","unimplemented"] : [],
+      adoption: actions[1]?.action ?? "unknown", implementation: actions[1]?.note}] : [],
+  }}));
+  await page.route("**/cafe-knowledge/decision", route => {
+    actions.push(route.request().postDataJSON());
+    return route.fulfill({json:{id:plan.id,revision:2}});
+  });
+  await page.goto(url() + "/#work");
+  const card = page.locator('.plan-review [data-slot="approval-card"]');
+  await expect(card).toContainText("At most 4 minutes");
+  await expect(card).toContainText("separate permission");
+  await noHorizontalScroll(page);
+  await capture(page, "plan-approval", testInfo);
+  await card.getByRole("button",{name:"Approve plan"}).click();
+  await page.locator("summary",{hasText: "Review pending"}).click();
+  await card.getByRole("button",{name:"Applied",exact:true}).click();
+  await expect(page.getByRole("alert").filter({hasText:"Describe what happened"})).toBeVisible();
+  const note = "The shift lead confirmed the shelf was installed.";
+  await page.getByLabel("First day in practice (optional)").fill("2026-05-12");
+  await page.getByLabel("What happened?").fill(note);
+  await card.getByRole("button",{name:"Applied",exact:true}).click();
+  await expect(page.getByText("Owner report · Applied · " + note)).toBeVisible();
+  expect(actions).toEqual([{id:plan.id, revision:1, action:"accept"},
+    {id:plan.id, revision:2, action:"observed", note, adoptionDay:"2026-05-12"}]);
+});
+
+test("Work shows a saved plan suggestion privately and collects its review goal", async ({page},testInfo)=>{
+  await signIn(page);
+  const plan={id:"355476bd-9b7e-4c64-93f1-cd2a4e02ae86",revision:1,employeeId:"assigned",proposal:"Move the display nearer the register.",
+    method:"Matched closed weekdays",suggested:{unit:"units",baseline:7},metric:"Selection quantity",target:"",
+    state:"Private suggestion",source:"Till",day:"2026-05-12",actions:["accept","decline"],basis:[],deliveries:[],adoption:"unknown"};
+  const actions=[];
+  await page.route("**/cafe-knowledge?brief=1",route=>route.fulfill({json:{
+    timeZone:"America/Los_Angeles",plans:actions.length?[]:[plan],entries:[],observations:[
+      {id:"observed",employeeId:"assigned",revision:1,amount:7,unit:"units",day:plan.day,label:"Selection quantity",
+        period:"2026-05-11",status:"Closed",detail:"Two receipt pages",comparison:"No comparable closed period saved for the previous week."}],
+  }}));
+  await page.route("**/cafe-knowledge/decision",route=>{
+    actions.push(route.request().postDataJSON());
+    return route.fulfill({json:{id:plan.id,revision:2}});
+  });
+  await page.goto(url()+"/#work");
+  const card=page.locator('.plan-review [data-slot="approval-card"]');
+  await expect(card).toContainText("Baseline 7 units");
+  await page.getByRole("button",{name:"Approve plan"}).click();
+  await expect(page.locator(".plan-review [role=alert]")).toBeVisible();
+  expect(actions).toHaveLength(0);
+  await page.getByRole("combobox",{name:"Comparison"}).selectOption("at_least");
+  await page.getByLabel("Target (units)").fill("8");
+  const local=new Date(new Date().getFullYear()+1,3,10,12,30);
+  const input=local.getFullYear()+"-04-10T12:30";
+  const from=local.getFullYear()+"-04-03",through=local.getFullYear()+"-04-09";
+  await page.getByLabel("Review in your local time").fill(input);
+  await page.getByLabel("First trial day (optional)").fill(from);
+  await page.getByRole("button",{name:"Approve plan"}).click();
+  await expect(page.getByRole("alert").filter({hasText:"Choose both trial dates"})).toBeVisible();
+  expect(actions).toHaveLength(0);
+  await page.getByLabel("Last trial day (optional)").fill(through);
+  await expect(card).toContainText(from+" through "+through);
+  await noHorizontalScroll(page);
+  await capture(page,"suggestion",testInfo);
+  await page.getByRole("button",{name:"Approve plan"}).click();
+  await expect(card).toHaveCount(0);
+  expect(actions).toEqual([{id:plan.id,revision:1,action:"accept",goal:{direction:"at_least",target:8,
+    due:await page.evaluate(value=>Date.parse(value)/1000,input),period:{from,through}}}]);
+  await page.reload();
+  await page.locator("summary",{hasText:"7 units"}).click();
+  await expect(page.getByText("Two receipt pages")).toBeVisible();
+  await noHorizontalScroll(page);
+});
+
+test("an Instagram reply stays on the common card across reload and can be discarded",async({page},testInfo)=>{
+  await signIn(page);
+  await page.route("**/api/workforce/publication-preview",route=>route.fulfill({json:{
+    account:{id:"390",username:"fixture"},original:"Are you open?",binding:"verified-preview"}}));
+  if(!desktop(testInfo))await page.getByRole("button",{name:/Open menu/}).click();
+  await page.locator(".conv-item",{hasText:"Ready for Saturday's rush?"}).click();
+  await page.getByRole("textbox",{name:/Message Luna/}).fill("Draft an Instagram reply about hours.");
+  await page.locator(".aui-composer-root").getByRole("button",{name:/^Send(?: direction)?$/}).click();
+  const card=page.locator(".owner-request",{hasText:"wants to reply publicly"}).last();
+  await expect(card).toContainText("Are you open?",{timeout:20000});
+  await page.reload();
+  await expect(card).toContainText("@fixture",{timeout:20000});
+  await expect(card).toContainText("We are open today.");
+  await expect(card.getByRole("button",{name:"Reply now"})).toBeEnabled();
+  await noHorizontalScroll(page);
+  await capture(page,"instagram-reply",testInfo);
+  const response=page.waitForResponse(r=>r.url().endsWith("/approvals") && r.request().method()==="POST");
+  await card.getByRole("button",{name:"Discard"}).click();
+  expect((await response).ok()).toBe(true);
+  expect((await response).request().postDataJSON()).toMatchObject({decision:"deny",requestId:expect.stringMatching(/^publication:/)});
+});
+
+test("Work collects measured stock against the displayed revision",async({page},testInfo)=>{
+  await signIn(page);
+  const basis={id:"ae6770c0-6456-4c09-8364-ac851c393c97",revision:2};
+  let saved;
+  await page.route("**/cafe-knowledge?brief=1",route=>route.fulfill({json:{
+    timeZone:"UTC",entries:[],plans:[],observations:[{...basis,day:"2026-06-09",period:"June 8",label:"Cold brew",amount:21,
+      unit:"units",status:"Closed",detail:"Completed checks",followUps:[{kind:"inventory",title:"Stock and recipe",fields:[
+      {key:"unit",label:"Stock unit",type:"text",required:true},{key:"low",label:"Minimum use",type:"number",required:true},
+      {key:"high",label:"Maximum use",type:"number",required:true}]}]}],reports:saved?[saved]:[]}}));
+  await page.route("**/cafe-knowledge/report",route=>{
+    saved={...route.request().postDataJSON(),revision:1,summary:"Modeled use 42–63 oz"};
+    return route.fulfill({json:saved});
+  });
+  await page.goto(url()+"/#work");
+  await page.getByText("Cold brew",{exact:false}).first().click();
+  await page.getByText("Stock and recipe",{exact:true}).click();
+  const form=page.locator(".work-report form");
+  await form.getByLabel("Observed on").fill("2026-06-09");
+  await form.getByLabel("Source").fill("Physical count");
+  await form.getByLabel("Stock unit").fill("oz");
+  await form.getByLabel("Minimum use").fill("2");
+  await form.getByLabel("Maximum use").fill("3");
+  await noHorizontalScroll(page);
+  await capture(page,"inventory-observation",testInfo);
+  await form.getByRole("button",{name:"Share observation"}).click();
+  await expect(page.getByText("Stock and recipe · Revision 1")).toBeVisible();
+  expect(saved).toMatchObject({basis,kind:"inventory",values:{unit:"oz",low:2,high:3}});
+});
+
+test("A failed source offers one private handoff and an owner can share only a verified fact",async({page},testInfo)=>{
+  // Keep the mocked SSE response open like the native stream. Private
+  // browser control is gated on a connected conversation.
+  await page.addInitScript(()=>{
+    const original=window.fetch.bind(window);
+    window.fetch=async(input,options)=>{
+      const response=await original(input,options);
+      if(!response.headers.get("content-type")?.includes("text/event-stream") ||
+        !response.url.endsWith("/events"))return response;
+      const body=new Uint8Array(await response.arrayBuffer());
+      return new Response(new ReadableStream({start(controller){
+        controller.enqueue(body);
+        options?.signal?.addEventListener("abort",()=>controller.close(),{once:true});
+      }}),{headers:{"Content-Type":"text/event-stream"}});
+    };
+  });
+  await signIn(page);
+  let finishedComputerTurn = false;
+  await page.route("**/api/managed-conversations/*/events",async route=>{
+    const response=await route.fetch({url:route.request().url().replace(/\/events$/,"")});
+    const history=await response.json();
+    if(!history.items)return route.fulfill({response});
+    history.ownerBrowser=true;
+    history.kind="conversation";
+    history.status="idle";
+    const turn_id=history.latestTurn?.id??"missing";
+    for(const id of ["first","retry"])history.items.push({id,turn_id,type:"mcp_call",status:"completed",
+      name:"unavailable_resource",server_label:"fixture",failed:true});
+    if (finishedComputerTurn) {
+      history.browserTurnId=turn_id;
+      history.items.push({id:"older-computer-step",turn_id,type:"mcp_call",status:"completed",name:"computer",server_label:"aicafe",
+        arguments:{action:"open",url:"https://fixture.test"},output:{content:[{type:"text",text:"Done. Chrome shows fixture.test."}]}});
+    }
+    await route.fulfill({contentType:"text/event-stream",body:"data: "+JSON.stringify({type:"aicafe.session.snapshot",history})+"\n\n"});
+  });
+  const actions=[];
+  await page.route("**/api/managed-conversations/*/desktop",async route=>{
+    const {action}=route.request().postDataJSON();
+    actions.push(action.type);
+    return route.fulfill({json:action.type==="start"?{lease:crypto.randomUUID()}:action.type==="stop"?{stopped:true}:
+      action.lease?{private:true}:{expired:true}});
+  });
+  if(!desktop(testInfo))await page.getByRole("button",{name:/Open menu/}).click();
+  await page.locator(".conv-item",{hasText:"Ready for Saturday's rush?"}).click();
+  const help=page.locator(".source-help");
+  await expect(help).toContainText("A tool failed");
+  expect(actions).not.toContain("start");
+  await help.getByRole("button",{name:/Check a source/}).click();
+  await page.getByRole("textbox",{name:"Website address"}).fill("https://fixture.test");
+  await page.getByRole("button",{name:"Start privately"}).click();
+  await expect(page.getByText(/You’re in control|You're in control/)).toBeVisible();
+  await noHorizontalScroll(page);
+  await page.getByRole("button",{name:"Turn off computer"}).click();
+  await help.getByText("Share a verified fact with the team").click();
+  await help.getByLabel("Subject").fill("Fixture delivery record");
+  await help.getByLabel("Verified fact").fill("Received two crates");
+  await help.getByLabel("Source reference").fill("Receipt 24");
+  await help.getByLabel("Effective date").fill("2026-01-12");
+  await noHorizontalScroll(page);
+  const write=page.waitForResponse(r=>r.url().endsWith("/api/workforce/cafe-knowledge") && r.request().method()==="POST");
+  await help.getByRole("button",{name:"Share with team"}).click();
+  const saved=await write;
+  expect(saved.status()).toBe(201);
+  expect(JSON.stringify(saved.request().postDataJSON())).not.toContain("fixture.test");
+  await expect(help).toContainText("Shared with your team · Revision 1");
+  expect(actions.filter(a=>a==="start")).toHaveLength(1);
+
+  finishedComputerTurn = true;
+  await page.reload();
+  const computer = page.getByLabel("Café computer", { exact: true });
+  await expect(computer).toHaveCount(1, {timeout:30_000});
+  const show = computer.getByRole("button", {name:"Show computer"});
+  if (await show.isVisible()) await show.click();
+  await computer.getByRole("textbox",{name:"Website address"}).fill("https://fixture.test");
+  await computer.getByRole("button",{name:"Start privately"}).click();
+  await expect(computer.getByText(/You're in control/)).toBeVisible();
+  expect(actions.filter(a=>a==="start")).toHaveLength(2);
+  await computer.getByRole("button",{name:"Turn off computer"}).click();
+});
+
+test("A saved daily brief and one interrupted source survive reload",async({page})=>{
+  await signIn(page);
+  const day="2026-06-09";
+  await page.route("**/cafe-knowledge?brief=1",route=>route.fulfill({json:{
+    timeZone:"UTC",entries:[],plans:[],daily:[{day,summary:"Two hours uncovered.",stale:false}],
+    handoffs:[{id:"pending",revision:1,employee:"employee",source:"Stock count",session:"original"}]}}));
+  await page.goto(url()+"/#work");
+  for(const reload of [false,true]){
+    if(reload)await page.reload();
+    await expect(page.getByText("Two hours uncovered.")).toHaveCount(1);
+    await expect(page.getByRole("button",{name:"Open original work"})).toHaveCount(1);
+    await noHorizontalScroll(page);
+  }
 });

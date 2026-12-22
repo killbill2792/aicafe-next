@@ -325,7 +325,7 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   } satisfies EmployeeTools & { query: typeof archiveQuery };
   async function callToastWire(toast:EmployeeTools["toast"],operation:string,args?:ToastLiveInput){
     const name=operation==="locations"?"toast_locations":toastReadToolName(operation);
-    const wireArgs=args?{"Toast-Restaurant-External-ID":args.restaurantId,...(args.entityId?{guid:args.entityId}:{}),...Object.fromEntries(Object.entries(args.query??{}).map(([k,v])=>[k,k==="page"||k==="pageSize"?Number(v):v]))}:{};
+    const wireArgs=args?{"Toast-Restaurant-External-ID":args.restaurantId,...(args.entityId?{guid:args.entityId}:{}),...args.query}:{};
     const request=new Request("https://fixture.test/mcp",{
       method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json, text/event-stream"},
       body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:wireArgs}}),
@@ -369,18 +369,18 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   expect(orderDetail).not.toHaveProperty("directRead");
 
   const bulkInput:ToastLiveInput={
-    restaurantId,query:{businessDate:"20261201",page:"1",pageSize:"100"},
+    restaurantId,query:{businessDate:"20261201",page:1,pageSize:100},
   };
   const bulkFirstWire=await callToastWire(alderTools,"orders/v2/ordersBulk",bulkInput);
   expect(bulkFirstWire).not.toHaveProperty("structuredContent");
   const bulkFirst=JSON.parse(bulkFirstWire.content[0].text) as {
-    nextPageQuery:Record<string,string>|null;nextPageToken:string|null;hasMore:boolean;payload:unknown[];
+    nextPageQuery:Record<string,string|number>|null;nextPageToken:string|null;hasMore:boolean;payload:unknown[];
   };
   // A page larger than a direct call shows says so first, where a direct read still sees it.
   expect(Object.keys(bulkFirst)[0]).toBe("directRead");
   expect((bulkFirst as unknown as {directRead:string}).directRead).toMatch(/^This result is \d+ characters\..*reading the pages from a program\.$/);
   expect(bulkFirst).toMatchObject({
-    nextPageQuery:{businessDate:"20261201",page:"2",pageSize:"100"},
+    nextPageQuery:{businessDate:"20261201",page:2,pageSize:100},
     nextPageToken:null,hasMore:true,
   });
   expect(bulkFirst.payload).toHaveLength(100);
@@ -411,7 +411,7 @@ it("discovers and reads a café's live Toast resources through grant, token reco
   });
   expect(bulkSecondWire).not.toHaveProperty("structuredContent");
   const bulkSecond=JSON.parse(bulkSecondWire.content[0].text) as {
-    nextPageQuery:Record<string,string>|null;nextPageToken:string|null;hasMore:boolean;payload:unknown[];
+    nextPageQuery:Record<string,string|number>|null;nextPageToken:string|null;hasMore:boolean;payload:unknown[];
   };
   expect(bulkSecond.payload).toHaveLength(100);
   expect(bulkSecond).toMatchObject({nextPageQuery:null,nextPageToken:null,hasMore:false});
@@ -563,6 +563,9 @@ it("publishes one computer tool with plain-sentence results and no owner control
     const described = (await client.listTools()).tools.find(t => t.name === "computer")!;
     // Facts, not instructions to the model.
     expect(described.description).not.toMatch(/\b(must|should|always|never|ask the owner|only when)\b/i);
+    expect(described.description).not.toContain("request_desktop_handoff");
+    tools.desktop!.ownerHandoff = true;
+    expect((await client.listTools()).tools.find(t => t.name === "computer")?.description).toContain("request_desktop_handoff");
     const clicked = await client.callTool({ name: "computer", arguments: { action: "click", x: 300, y: 400 } });
     expect(agent).toHaveBeenCalledWith({ type: "click", x: 300, y: 400 });
     // Employees repeat what tools say, so results are plain sentences rather than raw fields.
@@ -610,6 +613,18 @@ it("returns only the matching native handoff result and rejects other owners", a
   expect(submitToolResult).toHaveBeenCalledWith("session", { turnId: "turn", callId: "call",
     output: JSON.stringify({ status: "control_returned" }) }, expect.any(String));
   expect(JSON.stringify(submitToolResult.mock.calls)).not.toContain("private");
+  const start={action:{type:"start",url:"https://fixture.test",text:"private"}};
+  await expect(workforce.desktopRequest(owner,"session",start)).rejects.toThrow();
+  Object.assign(session,{required_actions:[],status:"idle"});
+  await expect(workforce.desktopRequest({...owner,userId:"two"},"session",start)).rejects.toThrow();
+  await workforce.desktopRequest(owner,"session",start);
+  expect(control).toHaveBeenLastCalledWith({type:"reopen",url:"https://fixture.test"},"session");
+  expect(submitToolResult).toHaveBeenCalledTimes(1);
+  control.mockClear();
+  session.metadata.kind = "work";
+  await expect(workforce.desktopRequest(owner, "session", { action: { type: "view" } })).rejects.toThrow();
+  await expect(workforce.desktopRequest(owner, "session", start)).rejects.toThrow();
+  expect(control).not.toHaveBeenCalled();
 });
 
 it("answers the waiting request with the owner's Allow, so the employee repeats the held send", async () => {

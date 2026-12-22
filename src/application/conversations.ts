@@ -18,7 +18,7 @@ const submittedInput = z.object({
   content: conversationInputParts,
   documentTool: z.object({name:z.literal("update_document_draft"),description:z.string(),parameters:z.record(z.string(),z.json())}).optional(),
 });
-const approvalInput = z.object({ requestId: z.string().min(1), decision: z.enum(["approve", "deny", "cancel"]) });
+const approvalInput = z.object({ linkedPlan:z.object({id:z.uuid(),revision:z.int().positive()}).strict().optional(), sendBinding:z.string().optional(), requestId: z.string().min(1), decision: z.enum(["approve", "deny", "cancel"]) });
 const computerApprovalInput = z.object({
   requestId: z.string().min(1),
   response: z.union([
@@ -577,6 +577,7 @@ export async function conversationHistory(
   const visibleTurns = page?.hasEarlier ? new Set([...items.map(item => item.turn_id), latestTurn?.id]) : undefined;
   const visibleFiles = visibleTurns ? files.filter(file => visibleTurns.has(file.turnId)) : files;
   return { status, activeTurnId, latestTurn, ...browser, ...(kind ? { kind } : {}), ...(Object.keys(subagentTurns).length ? { subagentTurns } : {}), ...(mcpApps&&Object.keys(mcpApps).length?{mcpApps}:{}),
+    ...(desktopEnabled(session.metadata) ? {ownerBrowser:true} : {}),
     ...(!browser && page?.hasEarlier && desktopEnabled(session.metadata) ? { checkBrowser: true } : {}),
     ...(session.environment.type === "openai_hosted" ? { environment: { type: "openai_hosted" as const, desktop: session.environment.desktop?.enabled === true } } : {}), ...(executionError ? { executionError } : {}),
     ...(page ? { page: { ...page, ...(unpaired?.size ? { unpairedResultTurns: [...new Set([...unpaired.values()].map(result => result.turn))] } : {}) } } : {}),
@@ -1061,6 +1062,7 @@ export async function managedConversationRequest(request: Request, path: string[
         throw new AccessError(409, "This question is no longer waiting for an answer.");
       if (question && await workforce.ownerQuestionHeld(owner, employee.id, session.id, callId))
         throw new AccessError(409, "This question is on hold: the team already asked you about this. Answer the open question instead.");
+      if (question) await workforce.recordChoice(owner,employee.id,session.id,question,output);
       await workforce.submitToolResult(owner, employee.id, session.id, { callId, turnId, output: JSON.stringify(output) });
       // The answer is already delivered; a missed record only leaves older copies until they are scrapped.
       if (question) await workforce.settleOwnerQuestion(owner, employee.id, session.id, question).catch(error =>
@@ -1072,10 +1074,11 @@ export async function managedConversationRequest(request: Request, path: string[
       const decoded = approvalInput.safeParse(await request.json().catch(() => null));
       if (!decoded.success) throw new AccessError(400, "Send a valid approval decision.");
       const decide = decoded.data.requestId.startsWith("routine:") ? workforce.decideRoutineRequest.bind(workforce)
+        : decoded.data.requestId.startsWith("publication:") ? workforce.decidePublication.bind(workforce)
         : decoded.data.requestId.startsWith("email:") ? workforce.decideEmailRequest.bind(workforce) : undefined;
       if (decide) {
         await decide(owner, employee.id, session.id, decoded.data.requestId, decoded.data.decision,
-          async () => openOwnerRequests(await conversationHistory(workforce, session.id, request.signal)));
+          async () => openOwnerRequests(await conversationHistory(workforce, session.id, request.signal)),decoded.data.sendBinding,decoded.data.linkedPlan);
         return new Response(null, { status: 202, headers: noCache });
       }
       await workforce.answerApproval(owner, employee.id, session.id, decoded.data.requestId, decoded.data.decision);

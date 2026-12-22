@@ -746,7 +746,13 @@ fieldset.plain:disabled{opacity:.6}
 .computer-tabs button{display:inline-flex;align-items:center;gap:6px}
 .computer-tabs button[data-state="active"]{background:var(--surface);color:var(--fg);box-shadow:var(--elev-1)}
 .computer-tab-content{margin-top:12px;display:flex;flex-direction:column;gap:12px}
+.brief-summary{line-height:1.55;margin:8px 0 12px}
+.source-help .work-report[open]{width:100%;min-width:0}
+.source-help{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-block:12px;color:var(--fg-2);font-size:14px;line-height:1.5}
+.source-help .chip-btn,.live-browser .btn{white-space:normal;overflow-wrap:anywhere;max-width:100%;height:auto;min-height:44px}
 .live-browser{display:grid;gap:8px;max-width:100%;margin-block:12px;scroll-margin-bottom:150px}
+.live-browser .browser-entry{display:flex;flex-wrap:wrap;gap:8px;width:100%}
+.live-browser .browser-entry input{flex:1 1 12rem;min-width:0;min-height:44px;background:var(--raised);border-radius:10px;padding:10px 12px}
 .live-browser [data-slot="computer-use"]{max-width:none}
 .browser-heading{display:flex;gap:8px;align-items:center}
 .browser-heading{font-weight:550;font-size:14px}
@@ -799,10 +805,14 @@ fieldset.plain:disabled{opacity:.6}
 .email-draft [data-slot="approval-card"] > div:last-child { order: 3; }
 /* What waits on the owner is a card in the conversation, not a step in the working-steps group. */
 /* One card, read top to bottom with one 8px rhythm: who asks, the title, the facts, the controls. */
-.owner-request { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; max-width: 34rem; margin-block: 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.owner-request { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; max-width: 34rem; margin-block: 8px; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
 .owner-request > *, .owner-settled-body > *, .owner-request [data-slot^="tool-fallback-approval"] p, .owner-request [data-slot="approval-card"] p { margin: 0; }
 .owner-ask { font-size: 12px; color: var(--fg-2); }
 .owner-title { font-size: 15px; font-weight: 600; color: var(--fg); }
+.review-list summary { cursor: pointer; padding: 14px 0; }
+.review-list details { line-height: 1.5; }
+.review-list details[open] { padding-bottom: 12px; }
+.review-list details > p { margin: 0 0 10px; }
 .owner-details { display: grid; gap: 4px; margin: 0; padding: 8px 12px; border-radius: 12px; background: var(--raised); font-size: 13px; }
 .owner-details > div { display: grid; grid-template-columns: minmax(6rem, 1fr) 2fr; gap: 12px; }
 .owner-details dt { color: var(--fg-2); }
@@ -914,4 +924,25 @@ span.call-wave{width:30px;height:30px;background:var(--accent);color:var(--bg);b
 @media(max-width:355px){
   .call-controls .btn{padding:0 7px}
   .call-controls .btn:not([aria-label]) svg{display:none}
+}
+
+.review-goal { min-width: 0; margin: 0; border: 0; padding: 8px 0; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,13rem),1fr)); gap: 12px; }
+.review-goal legend { font-weight: 600; }
+.review-goal label { display: grid; gap: 6px; font-size: 14px; min-width: 0; }
+.review-goal .input { min-width: 0; min-height: 44px; width: 100%; }
+
+.work-report { margin-block: 12px; }
+.work-report form { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); margin-top: 12px; }
+.work-report form p { margin: 0; }
+.work-report form :is(p,button) { grid-column: 1/-1; justify-self: start; }
+.work-report label { display: grid; gap: 6px; align-content: end; min-width: 0; }
+.work-report :is(input,select) { width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; padding-inline: 10px; font: inherit; }
+.mail-authorization { display: flex; align-items: center; gap: 12px; padding: 12px 16px; line-height: 1.5; }
+.coverage-source { display: grid; grid-column: 1/-1; gap: 12px; min-width: 0; }
+.approval-link { margin: 0; padding-inline: 0; overflow-wrap: anywhere; min-width: 0; }
+.approval-link .chip-btn { white-space: normal; height: auto; min-height: 44px; padding-inline: 12px; }
+/* The computer and meeting buttons share the header with the profile. */
+@media (max-width:860px) {
+  .topbar.float .title-pill { position:static; transform:none; min-width:0; margin-inline:auto; }
+  .topbar.float .title-pill .mark { flex:none; }
 }

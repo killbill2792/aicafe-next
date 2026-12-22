@@ -160,3 +160,32 @@
     height: 0;
   }
 }
+
+@layer utilities {
+  /* Keep the Assistant UI approval layout consistent inside a thread and in Work. */
+  .aui-kit [data-slot="approval-card"] { width: 100%; min-width: 0; gap: 14px; overflow-wrap: anywhere; }
+  .aui-kit [data-slot="approval-card"] > div:first-child { align-items: flex-start; gap: 10px; }
+  .aui-kit [data-slot="approval-card"] > div:first-child > div { min-width: 0; gap: 3px; }
+  .aui-kit [data-slot="approval-card"] p { margin: 0; line-height: 1.5; }
+  .aui-kit [data-slot="approval-card"] p[id] { color: var(--fg); font-size: 14px; white-space: pre-wrap; }
+  .aui-kit [data-slot="approval-card"] > div:first-child p:first-child { font-size: 15px; font-weight: 600; line-height: 1.35; }
+  .aui-kit [data-slot="approval-card"] > dl { margin: 0; padding: 12px; gap: 8px; background: var(--raised); }
+  .aui-kit [data-slot="approval-card"] > dl > div { grid-template-columns: minmax(0,min(32%,9rem)) minmax(0,1fr); gap: 12px; font-size: 13px; line-height: 1.5; }
+  .aui-kit [data-slot="approval-card"] :is(dt,dd) { margin: 0; min-width: 0; font: inherit; }
+  .aui-kit [data-slot="approval-card"] dd { color: var(--fg); }
+  .aui-kit [data-slot="approval-card"] > div:last-child { gap: 8px; }
+  .aui-kit [data-slot="approval-card"] button { min-height: 44px; height: auto; white-space: normal; padding: 8px 16px; font-size: 14px; }
+  .aui-kit [data-slot="approval-card"] button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+  .plan-review { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; margin-block: 12px 20px; }
+  .plan-review textarea { display: block; width: 100%; margin-top: 8px; }
+  .plan-review [data-slot="approval-card"] { max-width: none; padding: 16px; border-color: var(--line); background: var(--surface); }
+  .email-draft:not(.expanded-labels) [data-slot="approval-card"] > dl > div { grid-template-columns: 2rem minmax(0,1fr); }
+  .email-draft [data-slot="approval-card"] > div:last-child { padding-top: 12px; border-top: 1px solid var(--line); }
+  .aui-kit [data-slot="approval-card"] button { scroll-margin-bottom: 10rem; }
+  @media (max-width: 40rem) {
+    .owner-request:not(.owner-settled):has([data-slot="approval-card"]) { gap: 8px; padding: 12px; }
+    .aui-kit [data-slot="approval-card"] { gap: 10px; }
+    .aui-kit [data-slot="approval-card"] > dl { padding: 10px; }
+    .email-draft [data-slot="approval-card"] > div:last-child { padding-top: 8px; }
+  }
+}

@@ -9,7 +9,7 @@
       "paths": [
         "public/meeting-mic.js"
       ],
-      "evidence": "Owner workspace on Assistant UI: shell, conversations with generative UI allowlist, Work, Team, profiles, Connections and Settings. Verified by dev/verification/owner-app.spec.cjs against the real application, disposable PostgreSQL and the Agents API emulator. The workspace groups due reminders and staff can choose which request to answer.",
+      "evidence": "Owner workspace on Assistant UI: shell, conversations with generative UI allowlist, Work, Team, profiles, Connections and Settings. Verified by dev/verification/owner-app.spec.cjs against the real application, disposable PostgreSQL and the Agents API emulator. The workspace groups due reminders and staff can choose which request to answer. Work groups review results by café day with original evidence on demand.",
       "journey": "Sign-in, home decisions, streamed conversation, rich results, reopen, routines, employee management and settings, team audio with local Silero detection, interruption, read-only preparation on partial speech, simultaneous speaker and reference choice, pending colleague results, audio-timed captions, live transcript and return to chat",
       "roots": [
         "src/presentation/"
@@ -24,7 +24,7 @@
         "next.config.ts",
         "postcss.config.mjs"
       ],
-      "evidence": "Shared Next.js runtime for authorized workforce, conversation and employee MCP endpoints. Regression cases cover reload, authorized cancellation, and native request recovery before and after dispatch. PR #11 owns the approved presentation. Signed lifecycle events and the existing revision check share failed-target recovery. Owner reminders use native turn dates. The authenticated meeting route issues ephemeral credentials, uses native assistant and user message roles to select from active employees and streams revocable audio for authorized owners with a configured speech endpoint. The workforce database enforces one call at a time and 30 minutes per café day. The meeting turn rechecks owner, employee and lease for delivery and shared knowledge writes.",
+      "evidence": "Shared Next.js runtime for authorized workforce, conversation and employee MCP endpoints. Regression cases cover reload, authorized cancellation, and native request recovery before and after dispatch. PR #11 owns the approved presentation. Signed lifecycle events and the existing revision check share failed-target recovery. Owner reminders use native turn dates. The authenticated meeting route issues ephemeral credentials, uses native assistant and user message roles to select from active employees and streams revocable audio for authorized owners with a configured speech endpoint. The workforce database enforces one call at a time and 30 minutes per café day. The meeting turn rechecks owner, employee and lease for delivery and shared knowledge writes. The disposable learning test places a cited supplier price alongside the recipe in the next employee session under context pressure.",
       "journey": "Sign-in and editable employee identity",
       "roots": [
         "app/",
@@ -48,7 +48,7 @@
       "block": "integration",
       "status": "active",
       "paths": [],
-      "evidence": "Official stateless MCP transport and revocable employee-scoped tools. Disposable PostgreSQL covers transient contention, redirected receipt replay, unrelated traffic and revocation. Colleague reply IDs and unchanged request admission are exercised by the PostgreSQL delivery fixture. Toast orderArchive and adapter tests exercise continuation through a short page, terminal completion and missing transport metadata. Shared browser tests exercise control isolation, MCP actions and native handback. Live provider acceptance remains pending.",
+      "evidence": "Official stateless MCP transport and revocable employee-scoped tools. Disposable PostgreSQL covers transient contention, redirected receipt replay, unrelated traffic and revocation. Colleague reply IDs and unchanged request admission are exercised by the PostgreSQL delivery fixture. Toast orderArchive and adapter tests exercise continuation through a short page, terminal completion and missing transport metadata. Shared browser tests exercise control isolation, MCP actions and native handback. Live provider acceptance remains pending. The existing knowledge tool enforces separate relatedTo, search and reference queries with authorized paging.",
       "journey": "Account linking, authorized business tools and effect receipts",
       "roots": [
         "src/integration/"
@@ -59,7 +59,7 @@
       "block": "business",
       "status": "active",
       "paths": [],
-      "evidence": "Existing Supabase Auth and business facts, application state and learned records, PostgreSQL privileges exercised on a disposable database. The existing staff chat and work receipts bind replies to each request, with per-account reminder admission tested under contention. business-records.test.ts covers ordinary dated searches, ranked startup, correction, role and location scope, competing observations and single collection. business-mcp.test.ts checks local closeout and multi-page units independently of transactions.",
+      "evidence": "Existing Supabase Auth and business facts, application state and learned records, PostgreSQL privileges exercised on a disposable database. The existing staff chat and work receipts bind replies to each request, with per-account reminder admission tested under contention. business-records.test.ts covers ordinary dated searches, ranked startup, correction, role and location scope, competing observations and single collection. business-mcp.test.ts checks local closeout and multi-page units independently of transactions. Source handoffs survive overlapped native turns and clear only when the same signed operation succeeds or the owner supplies evidence. Business record tests cover effective citations, competing claims, scoped endpoints, concept labels, cross-role exclusion, immutable calculation provenance, a changed input and a decision review.",
       "journey": "Authentication, historical business data and ongoing sync",
       "roots": [
         "src/business/"

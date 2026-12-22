@@ -1,69 +1,113 @@
 {
-  "goal": "When the owner closes the tab while holding private control of the café computer, control comes back to the employee about 30 seconds after the owner's tab stops checking in, using the existing lease, view and give-back, keeping the hand-back button and the 20-minute sign-in window as the maximum; if the employee is still stuck it asks the owner again through the existing take-over flow.",
-  "base": "c2fc21b42eee5b1e7067980ec14925d6d6dc1b8b",
-  "prior": "7c3bce72bbc8aabe1985b73b6bb31e251e22ca89",
-  "reason": "PR #158 ended private control only through the owner's give-back, Turn off computer or the sandbox's own time-out. The owner's tab renewed its control pass about every four and a half minutes, and nothing on the café computer noticed a tab that stopped asking.",
-  "failure": "Production test on Dec 21: sign-in, take control and give-back worked, but an owner who closed the tab while in control left the lease held, so every screen showed 'You're in control on another screen' and the employee was locked out until the computer timed out, at least the 20-minute sign-in window.",
-  "preserve": "Preserve the give-back button and its idempotent retry, private control (the employee cannot capture or act while the owner holds control, a stale lease gets nothing, no earlier viewer keeps watching), the reclaim from a reloaded page, the sign-in kept through every way control ends, the 20-minute sign-in window, held sends and one prompt per request.",
-  "retirement": "No path is retired: the lapse uses the existing give-back step, and the owner's tab checks in with the existing view action. A check-in no longer mints a new control pass each time; it keeps the current one while more than a minute is left.",
-  "measure": "In production: the owner takes control from a handoff card, closes the tab, and within about 40 seconds the employee's computer tool works again and another open screen shows the computer instead of 'You're in control on another screen'; with the tab left open the owner keeps control for the whole sign-in window.",
+  "goal": "go ahead and investigate why our employees arent using the existing intelligence layers and relationships. document the findings on PR 150, then implement the fixes end to end using existing paths and verify with real employees and i think asking or writing them in its instructins to implement this writting in prompt wouldnt be helpfu. we have to understand how palantir does this and we have to implemenrt such things and so agents wouldnt miss and we ocme back again and again to solve the same problem where we implement something and we didnt connect the capabiltiies.",
+  "base": "2c311533ae35edd35ac16358fcaa1fcd106a219e",
+  "prior": "77f494528a87cd676b77f243a2b5b3919059169e",
+  "reason": "The original reader preserved scoped reference identity and dated rankings. It placed all related records after text matches and required explicit structured links.",
+  "failure": "A synthetic invoice had 2,999 neighbors when only one was cited. The recorded private calculation yielded no reusable shared revision. The samosa trial had no eligible review window because the old evaluator shifted all fourteen baseline dates together.",
+  "preserve": "Use only authorized current revisions, retain competition and explicit as-of reads, preserve native private notes, pending questions, context size and reopen performance and preserve the current café computer’s Screen Relay control, saved sign-ins and existing handoff cards.",
+  "retirement": "Replace broad restaurant and category expansion with scoped discovery and pinned revisions. Extend the existing knowledge, native schedule and send receipts without a POS worker.",
+  "measure": "Compare original, unchanged and late-void source reads and exact revisions. Replay one option, the scheduled receipt, an unknown outcome and a brief on reload. Evaluate an explicitly approved seven-day trial against a fourteen-day baseline at the local closeout. Live autonomous publication remains unverified. Verify the same source handoff in the disposable owner app, then verify the deployed app through production read-only checks.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "With the owner's tab open and checking in, private control stays with the owner and the control pass is kept; when the tab stops checking in for 30 seconds, the café computer gives control back through the same give-back (sign-in kept, employee's Chrome back at the same site and path), a give-back that fails is retried, and a late give-back from the tab is answered as given back.",
-      "negative": "src/integration/vercel-desktop.test.ts::Owner's tab closed during private control gives control back once the owner's tab stops checking in, as a give-back does",
-      "positive": "src/integration/vercel-desktop.test.ts::Owner's tab closed during private control keeps the owner's screen connected while it checks in, and renews its pass before it runs out"
+      "expected": "One invoice survives 3,000 records. A published synthetic calculation is reusable and a late void marks its dependents.",
+      "negative": "src/business/business-records.test.ts::keeps a precise invoice ahead of restaurant, endpoint and classification noise",
+      "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
+    },
+    "knowledge": {
+      "expected": "Explicit concepts remain searchable. Only specific objects and direct citations support one-hop discovery. Pinned revisions retain their historical basis.",
+      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
+      "positive": "lib/luna/workforce/native-skills.test.ts::searches the versioned universal references with their source, including linked concepts",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
     },
     "conversation": {
-      "expected": "The screen holding control checks in every 10 seconds, also through a short outage; a screen that shows control on another screen keeps checking and shows the computer again once control comes back; other screens renew their pass shortly before it ends, and a computer that is off is not checked again.",
-      "negative": "src/presentation/live-browser.test.ts::café computer controls in the chat check in every 10 seconds while this screen holds control, keep checking while another screen holds it, and otherwise renew the pass before it ends",
-      "positive": "src/presentation/live-browser.test.ts::café computer controls in the chat show the controls on the newest computer turn, once"
+      "expected": "New work carries ranked evidence under the same size and privacy bounds.",
+      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
+      "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
+    },
+    "connector": {
+      "expected": "Authorized MCP search and related evidence use the same café and role boundaries.",
+      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
+      "positive": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
+    },
+    "owner": {
+      "expected": "A single option is bound to its proposal and a repeated Work read returns one inconclusive result.",
+      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
+      "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same environment and detaches recovered sessions"
+      ]
+    },
+    "coworker": {
+      "expected": "A colleague can use shared evidence while employee memory remains separate.",
+      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
+      "positive": "lib/luna/workforce/native-skills.test.ts::preserves explicitly configured native memory and history stores across fresh sessions",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
+    },
+    "existing-records": {
+      "expected": "Old source citations work without rewriting saved records. Current revisions supersede earlier links.",
+      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
+      "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
     },
     "routines": {
-      "unaffected": "Routines and standing work use the café computer through the same computer tool; a closed owner tab no longer keeps them locked out, and they still cannot ask the owner for a handoff."
+      "expected": "Replaying the same accepted version schedules one native review for its assigned employee.",
+      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
+      "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
+    },
+    "meetings": {
+      "expected": "Shared evidence assembled for new assignments remains within the same visibility rules.",
+      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
+      "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
     },
     "verification": {
       "expected": "Witness the route regression through application tests and preserve the evidence gate for unrelated changes.",
       "negative": "dev/verification/outcomes.test.cjs::reject missing journeys, missing tests, stale evidence and unsupported exclusions",
       "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
     },
-    "owner": {
-      "unaffected": "Owner questions, decisions and reminders read the same native items; this change does not touch them."
-    },
     "recovery": {
-      "unaffected": "Failed standing sessions are still replaced at once; stream recovery and send paths are unchanged."
-    },
-    "coworker": {
-      "unaffected": "Colleague messages still land on the employee's current standing session through the same request path."
-    },
-    "existing-records": {
-      "unaffected": "No schema or stored record changes."
-    },
-    "meetings": {
-      "unaffected": "Meeting turns, tools and accounting do not use the hosted computer or standing renewal."
+      "expected": "An exact correction retry returns the same revision. An accepted choice reconciles its original schedule. A prior-period fill reuses a valid saved date, outbound outreach is reserved across plans, and a lost source handoff acknowledgement is recovered without submitting twice.",
+      "negative": "src/business/business-records.test.ts::keeps a precise invoice ahead of restaurant, endpoint and classification noise",
+      "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
     },
     "deadlines": {
-      "unaffected": "Native deadlines and one-time follow-ups keep their existing targets and handling."
-    },
-    "knowledge": {
-      "unaffected": "Café knowledge and memory tools and their descriptions are unchanged."
+      "expected": "Early adjudication is refused and the accepted decision survives the proposal cutoff. The original samosa dates remain fixed across schedule delivery and the absolute target can be evaluated without asserting uplift.",
+      "negative": "src/application/decision-review.test.ts::scheduled evidence collection measures the approved seven-day samosa trial against an independent fourteen-day baseline",
+      "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
     },
     "staff": {
-      "unaffected": "Staff messaging, holds and replies are unchanged."
+      "unaffected": "Role visibility on shared evidence is checked in the reader. Staff communications and access are not changed."
     },
     "zero-staff": {
-      "unaffected": "Cafés with no staff use the same unchanged staff and standing paths."
-    },
-    "connector": {
-      "unaffected": "Google, Instagram and point-of-sale connectors are unchanged; the browser does not replace them."
-    },
-    "unmapped": {
-      "expected": "The café computer plan records the closed-tab give-back, its 30-second check-in, what the timer does not answer and the phone limit.",
-      "negative": "src/integration/vercel-desktop.test.ts::Owner's tab closed during private control ends a take-over that failed part-way and was left, retrying a give-back that fails",
-      "positive": "src/integration/vercel-desktop.test.ts::Owner's tab closed during private control gives control back once the owner's tab stops checking in, as a give-back does"
-    },
-    "computer": {
-      "unaffected": "The employee's one computer tool, its actions, Screen Relay input and the send hold are unchanged; the employee's actions are refused during control exactly as before and work again after any give-back."
+      "unaffected": "Evidence retrieval does not require staff assignments or trigger outreach."
     }
   }
 }

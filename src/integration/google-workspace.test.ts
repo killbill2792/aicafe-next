@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
-import { canSendEmail, googleRawEmail, googleScopes, googleTools, googleCredentialParams, googleSessionTool, revokeGoogleGrant, sendGoogleEmail, startGoogleConsent, exchangeGoogleConsent } from "./google-workspace";
+import { inspectGoogleEmail, reconcileGoogleEmail, canSendEmail, googleRawEmail, googleScopes, googleTools, googleCredentialParams, googleSessionTool, revokeGoogleGrant, sendGoogleEmail, startGoogleConsent, exchangeGoogleConsent } from "./google-workspace";
 
 const config = { clientId: "test-client", clientSecret: "test-secret", redirectUri: "https://cafe.test/google" };
 const metadata = {
@@ -124,6 +124,32 @@ describe("Gmail email the owner sends", () => {
     const injected = Buffer.from(googleRawEmail({ ...email, cc: [], subject: "Hi\r\nBcc: x@example.test" }), "base64url").toString();
     expect(injected).not.toMatch(/^Bcc:/m);
     expect(injected).not.toContain("Cc:");
+  });
+  it("holds a malformed success until a unique Sent header matches",async()=>{
+    const access=()=>Response.json({access_token:"test",scope:googleScopes.join(" ")});
+    const incomplete=vi.fn().mockResolvedValueOnce(access()).mockResolvedValueOnce(Response.json({}));
+    await expect(sendGoogleEmail(config,"refresh",email,incomplete)).rejects.toMatchObject({uncertain:true});
+    for(const header of ["unrelated","<"+"a".repeat(64)+"@aicafe.invalid>"]){
+      const check=vi.fn().mockResolvedValueOnce(access()).mockResolvedValueOnce(Response.json({messages:[{id:"found"}]}))
+        .mockResolvedValueOnce(Response.json({id:"found",labelIds:header==="unrelated"?["SENT"]:["INBOX"],
+          payload:{headers:[{name:"Message-ID",value:header}]}}));
+      expect(await reconcileGoogleEmail(config,"refresh","a".repeat(64),check)).toBeUndefined();
+    }
+    const noHeader=vi.fn().mockResolvedValueOnce(access()).mockResolvedValueOnce(Response.json({messages:[{id:"found"}]}))
+      .mockResolvedValueOnce(Response.json({id:"found",labelIds:["SENT"]}));
+    expect(await reconcileGoogleEmail(config,"refresh","a".repeat(64),noHeader)).toBeUndefined();
+  });
+  it("counts exact incoming Gmail replies once without exposing mail content",async()=>{
+    const key="a".repeat(64),value="<"+key+"@aicafe.invalid>";
+    const sent={id:"original",threadId:"thread",labelIds:["SENT"],payload:{headers:[{name:"Message-ID",value}]}};
+    const incoming={id:"reply",threadId:"thread",labelIds:["INBOX"],payload:{headers:[{name:"In-Reply-To",value}]}};
+    const check=vi.fn().mockResolvedValueOnce(Response.json({access_token:"test",scope:googleScopes.join(" ")}))
+      .mockResolvedValueOnce(Response.json(sent)).mockResolvedValueOnce(Response.json({id:"thread",messages:[
+        {id:sent.id,threadId:sent.threadId,labelIds:sent.labelIds},
+        incoming,incoming,{...incoming,id:"own",labelIds:["SENT"]},{...incoming,id:"draft",labelIds:["DRAFT"]},
+        {...incoming,id:"different",payload:{headers:[{name:"In-Reply-To",value:"<other>"}]}}]}));
+    expect(await inspectGoogleEmail(config,"refresh",key,"original",true,check)).toEqual({id:"original",replies:1});
+    expect(check.mock.calls[2][0]).toContain("threads/thread?format=metadata&metadataHeaders=In-Reply-To");
   });
   it("sends with a fresh access token and Gmail's messages.send, and never leaks provider replies", async () => {
     const fetchFn = vi.fn(async (url: string | URL | Request, init?: RequestInit) => String(url).startsWith("https://oauth2")

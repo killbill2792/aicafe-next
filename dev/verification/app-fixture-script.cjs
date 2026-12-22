@@ -111,7 +111,10 @@ function respond({ agent, session, input, answer, text, present, generated, reas
     ...task("Fixture delegated stock analysis"),
     text("assistant","Fixture progress commentary","commentary"),
     generated("employee_profile",{}, {name:"Fixture source stock"}),
-    generated("render_spec",{title:"fixture_bound_result",spec:{root:"fact",elements:{fact:{type:"Fact",props:{label:"Native bound result",value:{$state:"/tools/employee_profile/0/name"}}}}}}),
+    generated("render_spec",{title:"fixture_bound_result",spec:{root:"fact",elements:{fact:{type:"Fact",props:{label:"Previous bound result",value:{$state:"/tools/employee_profile/0/name"}}}}}},{ok:true,version:1}),
+    generated("render_spec",{title:"fixture_bound_result",patches:JSON.stringify({op:"remove",path:"/root"})},
+      {ok:false,version:1,issues:["Missing root"]}),
+    generated("render_spec",{title:"fixture_bound_result",spec:{root:"fact",elements:{fact:{type:"Fact",props:{label:"Native bound result",value:{$state:"/tools/employee_profile/0/name"}}}}}},{ok:true,version:1}),
     generated("render_spec",{title:"fixture_bound_result",patches:JSON.stringify({op:"replace",path:"/elements/fact/props/label",value:"Intermediate native bound result"})},{ok:true,title:"fixture_bound_result",version:2,elementCount:1,issues:[],feedback:""}),
     generated("render_spec",{title:"fixture_bound_result",patches:JSON.stringify({op:"replace",path:"/elements/fact/props/label",value:"Native bound result"})},{ok:true,title:"fixture_bound_result",version:3,elementCount:1,issues:[],feedback:""}),
     generated("render_spec",{title:"fixture_interactive_spec",spec:{root:"card",state:{reserve:false},elements:{card:{type:"Card",props:{title:"Order quantity"},children:["reserve","quantity","send"]},reserve:{type:"Checkbox",props:{label:"Include reserve",defaultChecked:{$bindState:"/reserve"}}},quantity:{type:"Fact",props:{label:"Calculated order",value:{$calc:"${/reserve} ? 15 : 10"}}},send:{type:"Button",props:{label:"Use order quantity"},on:{press:{action:"sendMessage",params:{text:{$calc:"${/reserve} ? 'Fixture spec quantity 15' : 'Fixture spec quantity 10'"}}}}}}}}),
@@ -164,6 +167,11 @@ function respond({ agent, session, input, answer, text, present, generated, reas
   }
   if (input === "We have 3 liters and need 12 liters") {
     return [text("assistant", "Reorder 9 liters of oat milk.")];
+  }
+  if(input==="Draft an Instagram reply about hours."){
+    return [text("assistant","Here’s a draft."),document("request_instagram",{accountId:"390",
+      validFrom:new Date(Date.now()-60000).toISOString(),expiresAt:new Date(Date.now()+3600000).toISOString(),
+      content:{type:"reply",mediaId:"391",commentId:"392",message:"We are open today."}})];
   }
   if (input === "Email supplier@example.test that we can meet at 8 pm tomorrow.") {
     if (!session.tools.some(tool => tool.type === "function" && tool.name === "send_email" && tool.async)) throw new Error("Expected the async owner email request");

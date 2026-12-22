@@ -4,7 +4,7 @@ import {z} from "zod";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {decryptToken,encryptToken} from "../security/tokenCrypto";
 
-export type ToastFailure = "invalid_host"|"authentication"|"authorization_changed"|"missing_permissions"|"missing_scope_or_location"|"unauthorized_location"|"rate_limited"|"timeout"|"unavailable"|"invalid_response"|"pagination_invalidated"|"not_configured"|"too_many_payments";
+export type ToastFailure = "invalid_request"|"invalid_host"|"authentication"|"authorization_changed"|"missing_permissions"|"missing_scope_or_location"|"unauthorized_location"|"rate_limited"|"timeout"|"unavailable"|"invalid_response"|"pagination_invalidated"|"not_configured"|"too_many_payments";
 export class ToastApiError extends Error {
   constructor(public readonly category:ToastFailure, public readonly status?:number, public readonly retryAt?:string, public readonly toastCode?:string, public readonly toastMessage?:string) {
     super("Toast request failed: "+category);
@@ -44,6 +44,7 @@ export function trustedToastOrigin(input:string,allowed=process.env.TOAST_ALLOWE
   return u.origin;
 }
 function failure(status:number,context:"authentication"|"restaurant"|"resource"="resource"):ToastApiError {
+  if(status===400&&context==="resource")return new ToastApiError("invalid_request",status);
   if(status===401)return new ToastApiError("authentication",status);
   if(status===403)return new ToastApiError(context==="restaurant"?"unauthorized_location":"missing_permissions",status);
   if(status===429)return new ToastApiError("rate_limited",status);
@@ -314,7 +315,7 @@ export function createToastClient(db:SupabaseClient,businessId:string) {
         const retryAt=toastRetryAt(res);
         await saveRetryAfter(retryAt, pinned);
         const ms=Date.parse(retryAt)-Date.now();
-        if(ms<=60000&&(!opts.deadlineAt||Date.now()+ms<opts.deadlineAt)){
+        if(attempt<4&&ms<=60000&&(!opts.deadlineAt||Date.now()+ms<opts.deadlineAt)){
           await wait(Math.max(0,ms));continue;
         }
         throw new ToastApiError("rate_limited",429,retryAt);

@@ -11,6 +11,8 @@ The owner asked for the computer agreed in PR #151: one Vercel computer per caf�
 - Take control gives the owner the desktop itself: mouse, keyboard, shortcuts, scrolling and paste go straight to the computer through the relay. Larger fills the window. Check the address bar before entering anything.
 - Give control back to {employee} lets the employee continue from the same address with the owner's sign-in. Turn off computer stops it and keeps its sign-ins. Erase sign-ins deletes the computer, its files and its saved snapshots.
 
+When a source connection is missing or a read fails, an authorized owner can open the same café computer in private control from an idle conversation, including after an earlier computer turn. Background work shows its recorded computer steps and links the owner to the employee’s chat for control. The owner can enter a web address or take over the computer if it is already running. Sharing a verified fact is a separate owner action that saves an explicit café knowledge revision. Browser content, sign-in details and screenshots are never copied into that form.
+
 ### How it is built (existing paths only)
 
 - **One computer per café.** The existing Vercel Sandbox, now `persistent: true`, is named from the café and the owner only. Every conversation and employee of that café uses the same computer; one conversation at a time drives it, and another waits until it has been idle for five minutes. Ordinary chat, profile and knowledge reads never start it.

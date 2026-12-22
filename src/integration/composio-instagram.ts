@@ -1,3 +1,4 @@
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { z } from "zod";
 import type { AgentToolParam } from "openai/resources/beta/agents";
 
@@ -19,6 +20,9 @@ export const instagramTools = [
   "INSTAGRAM_SEND_TEXT_MESSAGE", "INSTAGRAM_SEND_IMAGE", "INSTAGRAM_GET_IG_MEDIA_COMMENTS",
   "INSTAGRAM_GET_IG_COMMENT_REPLIES", "INSTAGRAM_POST_IG_COMMENT_REPLIES", "INSTAGRAM_POST_IG_USER_MENTIONS",
 ] as const;
+// The hosted session keeps its provider-verified toolkit. Only reads are
+// exposed to employees. Writes run through the current owner's approval.
+export const instagramReads=instagramTools.filter(name=>name.startsWith("INSTAGRAM_GET_") || name.startsWith("INSTAGRAM_LIST_"));
 const account = z.object({
   id: nativeId, user_id: z.string(), status: z.string(),
   toolkit: z.object({ slug: z.string() }),
@@ -148,7 +152,7 @@ export class ComposioInstagram {
     const tool:Extract<AgentToolParam,{type:"mcp"}>={
       type:"mcp",server_label:instagramLabel,connection_origin:"service",required:false,
       transport:{type:"http",server_url:u.toString(),headers:{"x-api-key":this.key}},
-      allowed_tools:[...instagramTools],
+      allowed_tools:[...instagramReads],
       request_metadata:{aicafe_external_ref:result.session_id},
     };
     return {id:result.session_id,endpoint:u.toString(),tool};
@@ -167,6 +171,84 @@ export class ComposioInstagram {
     const result=await this.request("/tool_router/session/"+nativeId.parse(id),"GET",runtimeSession);
     return this.verifiedSession(result,userId,accountId,id);
   }
+  get deliveryOrigin() {
+    return this.authorizationReady ? new URL(this.verifiedCallbackUrl!).origin : undefined;
+  }
+
+  // Connect only to the verified provider session. Never trust a returned
+  // redirect with the project key or retry a potentially accepted write.
+  async execute(sessionId:string,name:typeof instagramTools[number],args:Record<string,unknown>) {
+    const endpoint=instagramRuntimeEndpoint(sessionId);
+    const transport=new StreamableHTTPClientTransport(new URL(endpoint),{
+      requestInit:{headers:{"x-api-key":this.key},redirect:"error"},
+      fetch:async(url,init)=>{
+        if(String(url)!==endpoint)throw new InstagramProviderError("session-scope");
+        return this.fetchFn(url,{...init,redirect:"error",cache:"no-store"});
+      },
+    });
+    const client=new Client({name:"aicafe-owner",version:"1.0.0"});
+    try {
+      await client.connect(transport);
+      const result=await client.callTool({name,arguments:args});
+      if(result.isError)throw new InstagramProviderError("operation");
+      const parsed=z.object({structuredContent:z.unknown().optional(),content:z.array(z.unknown())}).parse(result);
+      const first=z.object({type:z.literal("text"),text:z.string()}).safeParse(parsed.content[0]);
+      const payload=parsed.structuredContent??(first.success?JSON.parse(first.data.text):undefined);
+      const envelope=z.object({successful:z.literal(true),data:z.unknown()}).parse(payload);
+      return z.record(z.string(),z.unknown()).parse(typeof envelope.data==="string"?JSON.parse(envelope.data):envelope.data);
+    } finally { await client.close().catch(()=>{}); }
+  }
+
+  async media(session:string,accountId:string,id:string) {
+    const response=await this.execute(session,"INSTAGRAM_GET_IG_MEDIA",{ig_media_id:id,fields:"id,owner,like_count"});
+    const media=z.object({id:z.literal(id),owner:z.object({id:z.literal(accountId)}),like_count:z.int().nonnegative().optional()}).safeParse(response);
+    if(!media.success)throw new InstagramProviderError("media-owner");
+    return media.data;
+  }
+
+  async engagement(session:string,account:{id:string;username:string},id:string) {
+    const media=await this.media(session,account.id,id);
+    const comments=await this.comments(session,id);
+    const durations:number[]=[];
+    let answered=0;
+    let unverifiedAnswers=0;
+    for(const comment of comments) {
+      const replies=await this.comments(session,comment.id,true);
+      const responses=replies.filter(r=>r.username===account.username);
+      const unknownAuthor=replies.some(r=>!r.username?.trim());
+      if(!responses.length) {
+        if(unknownAuthor)unverifiedAnswers++;
+        continue;
+      }
+      answered++;
+      // An unattributed reply could have been the account's first response.
+      if(unknownAuthor)continue;
+      const start=Date.parse(comment.timestamp??"");
+      const first=Math.min(...responses.map(r=>Date.parse(r.timestamp??"")));
+      if(Number.isFinite(first) && first>=start)durations.push(first-start);
+    }
+    return {likes:media.like_count,comments:comments.length,answered,
+      ...(unverifiedAnswers?{unverifiedAnswers}:{}),
+      averageMinutes:!unverifiedAnswers && answered && durations.length===answered?Math.round(durations.reduce((a,b)=>a+b,0)/answered/60000):undefined};
+  }
+
+  async comments(sessionId:string,mediaId:string,replies=false) {
+    const row=z.object({id:z.string(),text:z.string(),username:z.string().optional(),timestamp:z.string().optional()});
+    const comments=new Map<string,z.infer<typeof row>>();
+    const seen=new Set<string>();
+    let after:string|undefined;
+    do {
+      const page=await this.execute(sessionId,replies?"INSTAGRAM_GET_IG_COMMENT_REPLIES":"INSTAGRAM_GET_IG_MEDIA_COMMENTS",
+        {...(replies?{ig_comment_id:mediaId}:{ig_media_id:mediaId}),fields:replies?"id,text,username,timestamp":"id,text,timestamp",...(after?{after}:{})});
+      for(const item of row.array().parse(page.data))comments.set(item.id,item);
+      const paging=z.object({next:z.string().optional(),cursors:z.object({after:z.string().optional()}).optional()}).optional().parse(page.paging);
+      after=paging?.next?paging.cursors?.after:undefined;
+      if(paging?.next && (!after || seen.has(after)))throw new InstagramProviderError("pagination");
+      if(after)seen.add(after);
+    } while(after);
+    return [...comments.values()];
+  }
+
   async deleteRuntime(userId:string,accountId:string,id:string) {
     const existing=await this.runtime(userId,accountId,id).catch(e=>{
       if(e instanceof InstagramProviderError&&e.status===404)return undefined;

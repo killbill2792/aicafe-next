@@ -17,7 +17,7 @@ function fixture() {
   const store = {
     lock: locked, admitLock: locked, admitMessage: locked, transaction: locked, withConnection: (run: (c: object) => unknown) => run(connection),
     employee: async () => employee, ownerOfNativeEmployee: async () => owner, ownerAuthorized: async () => true,
-    ownerAuthorizationVersion: async () => "owner-v1", workRequest: async () => undefined,
+    ownerAuthorizationVersion: async () => "owner-v1", workRequest: async () => undefined, cafeKnowledge: async () => [],
     staffDelegate: vi.fn(async () => ({ business_id: owner.businessId, owner_id: owner.userId })),
     pendingStaff: async () => [{ id: "older", employee_session_id: "first" }, { id: "newer", employee_session_id: "second" }],
     addStaffMessage: vi.fn(async () => true), reserveColleagueMessage: vi.fn(async () => true),
@@ -34,10 +34,10 @@ function fixture() {
   };
   const workforce = new Workforce(agents as never, store as never, "fixture", undefined, true);
   vi.spyOn(workforce, "reconcileColleagueMessages").mockResolvedValue(true);
-  const timer = async (purpose?: string) => {
+  const timer = async (purpose?: string,instructions=schedule.instructions) => {
     session.status = "requires_action";
     session.required_actions = [{ type: "function_call", name: "manage_routine", call_id: "call", turn_id: "turn",
-      arguments: JSON.stringify({ action: { operation: "create", schedule: { ...schedule, purpose } } }) }];
+      arguments: JSON.stringify({ action: { operation: "create", schedule: { ...schedule, purpose, instructions } } }) }];
     expect(await workforce.reconcileRoutineAction(session.id)).toBe(true);
   };
   return { workforce, session, store, routines, agents, timer, result };
@@ -102,4 +102,32 @@ it("keeps one standing work session per café day and closes it on the first che
   Object.assign(session, { created_at: Math.floor(Date.now() / 1000) - 2 * 86_400 });
   await expect(workforce.renewStandingWork(session.id)).rejects.toThrow("renewed");
   expect(renewed).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ title: "Ongoing work" }), expect.anything());
+});
+
+it("reuses only a peer's authenticated, active check for the same visible decision and time",async()=>{
+  const {store,agents,timer,result,routines}=fixture();
+  const id=crypto.randomUUID(),request=crypto.randomUUID();
+  const peer={...employee,id:crypto.randomUUID(),work_session_id:"different-session"};
+  const routine={...routines[0],id:"peer-routine",name:"different wording",target:{type:"existing_session",
+    session_id:peer.work_session_id,instructions:"private text "+id},metadata:{aicafe_managed_routine:"true",
+    aicafe_request_digest:"receipt",aicafe_request_id:request}};
+  const visible={id,kind:"decision",role:null as string|null};
+  Object.assign(store,{
+    employees:async()=>[employee,peer],
+    cafeKnowledge:async()=>[visible],
+    workRequest:async(_c:unknown,r:{id:string})=>r.id===request?
+      {native_id:routine.id,recipient_id:peer.id,input_digest:"receipt"}:undefined,
+  });
+  Object.assign(agents,{routines:async function*(session:string){
+    if(session===peer.work_session_id)yield routine;
+    else yield* routines;
+  }});
+  await timer("scheduled_work","Review "+id);
+  expect(result).toHaveBeenLastCalledWith({status:"already_scheduled",decisionId:id,run_at:schedule.run_at});
+  expect(JSON.stringify(result.mock.calls)).not.toContain("private text");
+  expect(agents.schedule).not.toHaveBeenCalled();
+  // The caller's existing independent deadline is still the one returned
+  // for an unrelated request at that same instant.
+  await timer("scheduled_work");
+  expect(result).toHaveBeenLastCalledWith({status:"already_scheduled",routine:routines[0]});
 });

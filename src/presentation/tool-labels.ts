@@ -4,6 +4,7 @@
  * new internal tool never leaks its name to the screen.
  */
 const labels: Record<string, string> = {
+  presentation_error: "Couldn’t update the card",
   employee_profile: "Reading their own role",
   query_business: "Looking at the business records",
   employee_lessons: "Recalling what they've learned",
@@ -20,6 +21,7 @@ const labels: Record<string, string> = {
   prompt_user: "Asking you a question",
   manage_routine: "Managing a scheduled follow-up",
   request_routine: "Asking you to add a routine",
+  request_instagram: "Instagram approval",
   send_email: "Asking you to send an email",
   create_image: "Creating a picture",
   required_action: "Needs a step we can't show here",

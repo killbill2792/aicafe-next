@@ -3,6 +3,7 @@ import { expect, it, vi } from "vitest";
 import { renderGenerativeUI } from "@assistant-ui/generative-ui/react";
 import { employeeComponentSchemas } from "../application/generative-ui";
 import { generativeToolkit, ownerAnswers, ownerComponentLibrary } from "./rich";
+import { WorkspaceProvider, type Account } from "./workspace-data";
 import { NavContext, type Nav } from "./ui";
 
 it("renders every component employees are given, and nothing else", () => {
@@ -49,9 +50,14 @@ it("returns every action in a prompt to the employee as the owner's answer", () 
 it("shows an employee's email with Send and Discard, and says sent only on the send result", () => {
   const Card = generativeToolkit.send_email!.render as unknown as React.ComponentType<object>;
   const email = { to: ["a@example.test"], cc: ["b@example.test"], subject: "Menu", body: "Hi" };
-  const render = (props: object) => renderToStaticMarkup(<Card {...{ toolName: "send_email", args: email, status: { type: "complete" }, respondToApproval: vi.fn(), ...props }} />);
+  const render = (props: object) => renderToStaticMarkup(
+    <WorkspaceProvider account={{fetch:vi.fn()} as unknown as Account}>
+      <Card {...{ toolName: "send_email", args: email, status: { type: "complete" }, respondToApproval: vi.fn(), ...props }} />
+    </WorkspaceProvider>);
   const open = render({ approval: { id: "email:t:c" } });
-  for (const text of ["wants to send an email", "Menu", "a@example.test", "b@example.test", "Hi", ">Send<", ">Discard<"]) expect(open).toContain(text);
+  for (const text of ["wants to send an email", "Menu", "a@example.test", "b@example.test", "Hi", "Checking sender…", ">Discard<"]) expect(open).toContain(text);
+  // The browser test verifies Send once the current account check finishes.
+  expect(open).not.toContain(">Send<");
   // Pressing Send is not the email being sent.
   expect(render({ approval: { id: "email:t:c", approved: true } })).not.toContain("Email sent");
   const sent = render({ result: JSON.stringify({ status: "sent" }) });

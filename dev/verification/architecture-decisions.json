@@ -25712,6 +25712,794 @@
           "nonMaterialEligible": false
         }
       ]
+    },
+    {
+      "id": "connected-cafe-evidence-pr150",
+      "title": "Link published measurements, exact decision reviews and owner evidence using existing café authority",
+      "owner": "business",
+      "necessity": "A current price cited by a recipe was omitted under ordinary search pressure. Endpoint IDs and published concept labels were missing from text search. Serial lookups of up to twelve endpoints placed all matches before linked evidence. One cited invoice yielded 2,999 weak neighbors. Private programs left no receipt. Independent sessions scheduled the same business review.",
+      "capabilities": [
+        "business-auth-data-storage-sync",
+        "business-mcp",
+        "managed-sessions-and-history",
+        "conversation-presentation",
+        "managed-scheduling-and-recovery",
+        "managed-execution"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Agents API, openai 7.77.0, checked 2026-12-18",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
+          "result": "Retain native memory, history and session construction. Employee history cannot authorize another employee's notes or resolve a private café revision. Controlled employee runs show a missing price changes the result."
+        },
+        {
+          "name": "MCP server 2.5.0 and upstream 2.6.0, checked 2026-12-18",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/mcp",
+          "result": "Retain native MCP tool schema, scoped headers and HTTP transport. An optional relatedTo field exposes authorized links. The transport has no knowledge of the business revision or location identities."
+        },
+        {
+          "name": "PostgreSQL 17 text search, checked 2026-12-18",
+          "reference": "https://www.postgresql.org/docs/17/textsearch-controls.html",
+          "result": "Rank using existing native search with additional endpoint and vocabulary fields. Full text ranking alone misses directly cited records without lexical overlap. Join current scoped rows in the existing role-filtered snapshot."
+        },
+        {
+          "name": "Palantir Foundry link types, design comparison 2026-12-18",
+          "reference": "https://www.palantir.com/docs/foundry/object-link-types/create-link-type",
+          "result": "Apply stable identity and explicit link semantics at the existing business authority. No external ontology service or extra permissions needed."
+        },
+        {
+          "name": "OpenAI Agents sessions 7.77.0 and upstream 7.80.0, checked 2026-12-20",
+          "reference": "https://github.com/openai/openai-node/tree/v7.80.0/src/resources/beta/agents/sessions",
+          "result": "Native completed output and signed MCP items support settlement. A second model cannot attest the original arithmetic or recover private code output. Remove the extra matching session and keep the existing knowledge writer."
+        },
+        {
+          "name": "Toast ordersBulk and mcp-from-openapi 2.11.0, checked 2026-12-19",
+          "reference": "https://doc.toasttab.com/openapi/orders/operation/ordersBulkGet/",
+          "result": "The generated request mapper owns input keys and integer types. It does not convert Link response URL parameters to subsequent tool arguments. Use its schema at the existing MCP response boundary. Keep provider URLs, payloads, SDK input validation and opaque tokens intact."
+        },
+        {
+          "name": "Generative Frame 0.0.13, inspected 2026-12-19",
+          "reference": "https://github.com/assistant-ui/assistant-ui/tree/main/packages/generative-frame",
+          "result": "Native render_spec owns spec execution and replay. It has no signed business inputs or shared publication receipt. Three successful cards omitted the optional publication field in the live 86246f5 replay. Remove that field."
+        },
+        {
+          "name": "Assistant UI ApprovalCard, React 0.15.40 and upstream 0.15.43, checked 2026-12-20",
+          "reference": "https://github.com/assistant-ui/assistant-ui/blob/main/apps/docs/content/elements/approval-card.mdx",
+          "result": "Reuse the installed component and its action labels, states and details. Assistant UI owns the conversation response and questions. The application verifies the displayed grant and the exact decision revision."
+        },
+        {
+          "name": "OpenAI AutomationInvocation 7.77.0 and upstream 7.80.0, checked 2026-12-20",
+          "reference": "https://github.com/openai/openai-node/blob/v7.80.0/src/resources/beta/agents/automations/invocations.ts",
+          "result": "The scheduled invocation snapshot identifies its automation and receiving session. Completed delivery alone cannot establish execution, adoption or a measured business outcome. Reuse the existing idle webhook and request receipt."
+        },
+        {
+          "name": "Composio Instagram, MCP client 2.5.0, checked 2026-12-20",
+          "reference": "https://docs.composio.dev/toolkits/instagram.md",
+          "result": "Reuse Composio account verification, media creation and publishing, comments and replies through the installed MCP client. Restrict delegated session tools to provider reads. An application approval binds the public effect, timing and displayed account. The native comment reply read exposes username and timestamp. A simulated response can omit the username, so Work reports confirmed replies and preserves uncertainty in counts and timing. The disposable owner HTTP replay stores each metrics revision against the same approved publication receipt."
+        },
+        {
+          "name": "Gmail v1 Sent lookup, checked 2026-12-19",
+          "reference": "https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/list",
+          "result": "Gmail supports rfc822msgid and SENT label search with the existing read grant. Confirm an exact Message-ID via users.messages.get metadata, using only the existing send receipt and grant. An ambiguous outcome keeps its reservation."
+        },
+        {
+          "name": "Toast Labor shifts, checked 2026-12-20",
+          "reference": "https://doc.toasttab.com/openapi/labor/operation/shiftsGet/",
+          "result": "Keep the generated ISO-8601 query and secured client. Normalize timestamp instants for shifts on the wire per the Dec 18 provider trace. No additional call or model instruction."
+        },
+        {
+          "name": "Toast API rate-limit headers, checked 2026-12-20",
+          "reference": "https://doc.toasttab.com/doc/devguide/apiRateLimiting.html",
+          "result": "Toast supplies HTTP 429 and Retry-After. The generated request mapper has no retry outcome contract. The existing authorized client uses the same provider response and stored cooldown. Simulated retries show that the final HTTP status and retry time survive exhaustion without another wait or request."
+        },
+        {
+          "name": "Gmail thread metadata, checked 2026-12-20",
+          "reference": "https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.threads/get",
+          "result": "Gmail v1 supports metadataHeaders on the existing read grant and its discovery schema permits an omitted message payload. Match the exact Sent identity, then count incoming In-Reply-To matches even when the thread entry for the original Sent message has no selected header. Preserve the existing metadata-only read and the separate owner-approved Send path."
+        },
+        {
+          "name": "Generative Frame spec replay, checked 2026-12-20",
+          "reference": "https://www.npmjs.com/package/generative-frame",
+          "result": "The installed toolkit suppresses an earlier card for any later same-title render. Keep native repair history but project a rejected terminal edit through existing tool-error UI."
+        },
+        {
+          "name": "OpenAI Agents Automations, installed SDK 7.77.0 and current API reference checked 2026-12-20",
+          "reference": "https://developers.openai.com/api/reference/resources/beta/subresources/agents/subresources/automations/",
+          "result": "The native automation exposes scheduling and delivery state, and cannot represent the approved café trial dates, local closeout, comparison or adoption. The existing managed timer stays authoritative. The application stores the trial period and adoption date on their existing revisions."
+        },
+        {
+          "name": "OpenAI Managed Agents MCP history, installed openai 7.77.0",
+          "reference": "https://github.com/openai/openai-node/blob/v7.77.0/src/resources/beta/agents/agents.ts",
+          "result": "The installed AgentMcpCallItem exposes server label, name, arguments, item/turn IDs and terminal state. It has no failure-to-retry reference across items. The integration regression reproduces both erroneous recovery and lost checkpointed failures; reuse native history, the existing handoff record and its cursor, replacing the previous server-and-name key. Persist only a session- and grant-scoped operation signature. Use the existing MCP SDK result decoder across connectors so protocol success cannot hide an upstream tool error."
+        }
+      ],
+      "ownership": "Business owns grant-filtered immutable revisions. Integration owns signed page projections. Application owns arithmetic, correction, review and the existing settled history checkpoint. Managed Sessions owns employee execution and scheduling. Work renders the owner projection.",
+      "replacementImpact": "Retires broad endpoint expansion, serial reference lookup and the secondary matching session. Native scheduling, email receipts and private memory remain authoritative. Apply the additive RLS evidence migration before release. No backfill. Integration with current main keeps its persistent café computer and Screen Relay viewer. The owner source handoff uses the current authorized desktop adapter and existing café knowledge command. Authorized chats retain private restart after an earlier computer turn. The Work surface preserves recorded computer steps and links to the owner chat without offering controls unsupported by the scoped route.",
+      "authorization": "The owner requested #150 and #152 with unchanged employee prompts, approved verification with synthetic data, then requested merge and production testing. Production validation is read-only. Outbound business actions remain simulated in disposable tests.",
+      "evidence": [
+        {
+          "path": "tests/cognitive-learning/disposable-learning.cjs",
+          "observation": "Native recorded transport and real application routes exercise crowded cross-employee recall and a session-scoped profile refresh."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Removing test-only page conversion exposed a string continuation incompatible with the generated integer schema. The same wire response now drives page two directly. Signed continuation coverage also exercises a zero-padded page number."
+        },
+        {
+          "path": "src/application/generative-ui.ts",
+          "observation": "Historical presentation replay strips the retired optional envelope and never writes knowledge."
+        },
+        {
+          "path": "src/application/email.ts",
+          "observation": "Gmail uses the existing asynchronous owner request. Structured purchases and outreach bind to one recipient, approved plan, displayed grant and explicit confirmation."
+        },
+        {
+          "path": "src/application/publication.ts",
+          "observation": "An asynchronous native owner request carries exact content, approval window and optional decision revision. No changes to employee instructions."
+        },
+        {
+          "path": "src/application/follow-up.test.ts",
+          "observation": "Check different yields, uncertain stock, rounded pack sizes, missing costs, response vs attribution, assignment vs actual hours and order terms. The disposable Work HTTP replay corrects eight worked hours to ten against a nine-hour requirement. The existing owner report, finding and brief preserve both observations and expose only aggregate hours to a scoped peer."
+        },
+        {
+          "path": "src/application/staff-http.ts",
+          "observation": "Reuse the existing private staff thread and exact reply identity. No new delivery queue."
+        },
+        {
+          "path": "src/integration/composio-instagram.ts",
+          "observation": "Use the verified provider endpoint and maintained MCP client. Preserve read access while requiring the app approval for each public action."
+        },
+        {
+          "path": "src/integration/google-workspace.ts",
+          "observation": "Reuse the authenticated Gmail read grant and the exact Sent marker. The disposable receipt replay counts one matching direct reply after repeated checks on a thread whose original message has no payload. A Sent candidate without the original Message-ID still cannot confirm delivery."
+        },
+        {
+          "path": "supabase/migrations/20261225000000_owner_effects.sql",
+          "observation": "Extend the existing request kind check for owner-approved publication. Preserve existing receipt identity and access policy."
+        },
+        {
+          "path": "src/integration/pos/toast/client.ts",
+          "observation": "Report an HTTP 400 resource response as an invalid request without leaking a provider payload. When every authorized read attempt gets HTTP 429, return the final provider retry time. The client fixture verifies the existing cooldown and confirms no page or additional provider call is released."
+        },
+        {
+          "path": "src/integration/pos/toast/live-read.server.ts",
+          "observation": "Normalize exact zoned shifts instants to UTC milliseconds before generated serialization. No change to unrelated endpoint formats."
+        },
+        {
+          "path": "src/application/conversation-contract.ts",
+          "observation": "Derive a single source interruption from current-turn tool status without leaking provider content."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "Use the existing grant and cursor for deterministic capture. Pin each owner selection, source handoff, due invocation, reported correction and daily brief. Live regular source validation before material effects remains separate from historical arithmetic."
+        },
+        {
+          "path": "src/application/decision-review.ts",
+          "observation": "Historical comparison retains the baseline and links the exact later report. Repeated comparable outcomes may propose a playbook. Owner-only briefs group a local date."
+        },
+        {
+          "path": "src/application/decision-review.test.ts",
+          "observation": "Test conflicting measured outcomes, stale revisions, mixed locations, eligible checks, comparable windows and partial coverage."
+        },
+        {
+          "path": "src/application/follow-up.ts",
+          "observation": "Typed formulas supply the owner field definitions and calculations. Additional measurements retain an explicit source, period, unit, method and unverified coverage."
+        },
+        {
+          "path": "src/application/observed-results.ts",
+          "observation": "Deduplicate complete signed chains. Source labels and completed output narrow the set. Only connector inputs determine arithmetic. Unresolved failed calls retain no arguments."
+        },
+        {
+          "path": "src/application/workforce-http.ts",
+          "observation": "Project owner-specific handoffs, briefs, report definitions and eligible decision references. Expired plans cannot authorize new effects."
+        },
+        {
+          "path": "src/application/conversations.ts",
+          "observation": "Check the displayed account and exact revision at approval, including a plan selected by the owner."
+        },
+        {
+          "path": "src/application/workspace-contract.ts",
+          "observation": "Work uses server-derived field definitions and versioned report references. No second client-side formula table."
+        },
+        {
+          "path": "src/business/workforce-store.ts",
+          "observation": "RLS-scoped knowledge keeps private handoff and delivery records out of employee readers. Only historical dependencies may follow an expired accepted plan. Operational search excludes it. Later corrections propagate. Date parsing excludes UUIDs."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Disposable PostgreSQL covers the interrupted source and verified answer, replay, expiry, revised hours, no-read arithmetic and UUID lookup."
+        },
+        {
+          "path": "src/integration/pos/toast/observations.ts",
+          "observation": "Share the provider check parser and item-refund semantics. Net and refunded amounts are distinct from settlement."
+        },
+        {
+          "path": "src/integration/pos/toast/adapter.ts",
+          "observation": "Use the same check and currency validation for operational reports and evidence calculations."
+        },
+        {
+          "path": "src/integration/pos/toast/adapter.test.ts",
+          "observation": "Exercise net sale and partial refund calculations at the existing source adapter."
+        },
+        {
+          "path": "src/presentation/design/system.css",
+          "observation": "Keep mobile header controls in flow and the shared approval actions within the viewport."
+        },
+        {
+          "path": "src/presentation/rich.tsx",
+          "observation": "Reuse ApprovalCard for Gmail and Instagram. Only active accepted plans may be selected and the displayed reference travels with the owner action."
+        },
+        {
+          "path": "src/presentation/managed-conversation-adapter.ts",
+          "observation": "Bind a selected plan to the existing approval submission and retain the last valid card on a failed patch."
+        },
+        {
+          "path": "src/presentation/live-browser.tsx",
+          "observation": "The existing empty owner source form can resume one authorized thread with a verified revision. Browser content stays private."
+        },
+        {
+          "path": "src/presentation/work.tsx",
+          "observation": "Display saved briefs, interrupted work, decision evidence and editable versioned reports with separate observations for additional metrics."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "Real Next desktop and mobile coverage of Gmail, Instagram, owner handoff, stock, private proposals, reload and the saved daily brief."
+        },
+        {
+          "path": "docs/owner-requests.md",
+          "observation": "Explain distinct owner authority for private handoff, acceptance, dispatch and outcome."
+        },
+        {
+          "path": "docs/workforce-context-cost.md",
+          "observation": "Document retirement of the matching model, provider page accounting and controlled live evidence."
+        },
+        {
+          "path": "src/application/decision-review.test.ts",
+          "observation": "The original samosa regression returned no window at the December 25 closeout. The independent seven-day trial now evaluates against its absolute target, preserves the fourteen-day baseline and qualifies missing historical comparison and owner-reported evidence."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "The disposable owner and employee run keeps signed source provenance, reuses one valid dated projection, proves exact-input priority under competing evidence, reserves identical outreach across plans, and reconciles a lost handoff acknowledgement. The same disposable owner endpoint verifies that the period-cost form distinguishes signed net sales from the original check amount. A late refund revises the net sales, stales the original margin, and preserves the exact original result after the updated margin is saved. The existing stock report shows measured depletion as soon as all movements and counts are supplied. It requests non-sale use before computing a difference, carries the signed sales period, and keeps the earlier partial and corrected recipe revisions available to a scoped peer without more POS reads. Existing provider transport, grants, schedules, and receipt stores remain in place."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "An exact native failed automation receipt records an inconclusive review and a single nightly brief entry without a fresh provider pull. The recorded PostgreSQL test replays that failure alongside a successful review. The owner HTTP regression reproduced an early approval when the trial and baseline use different metrics. A verified POS clock now refuses 03:59 and permits 04:00. A trial can also pin an app-projected signed measurement source separately from the historical comparison. The exact version and current source grant bound the collection. The owner HTTP and signed MCP replay measured seven closed days after expiry, with one result and one brief. No new provider, schedule, prompt or store. A revised closed observation now enters the same comparison path as a new observation on an authenticated standing occurrence. The recorded PostgreSQL and MCP replay preserves the earlier revision, reads only the missing comparison day and does not repeat those reads on redelivery. The supplier fixture loses a simulated Gmail acknowledgement, reconciles the exact Sent header and delivers a changed-basis finding in the offline scheduled review. The app retains the exact decision link and only this non-measurement warning avoids inherited staleness from that link. A failed brief write rolls back the finding so the same native occurrence can retry. The existing application transaction owns both writes; the installed OpenAI SDK exposes occurrence state without a cross-store transaction. The same replay forces both finding and brief write conflicts. The existing idle worker leaves the delivery pending, then saves one finding and one brief on retry while keeping the verified original receipt. Its disposable test now signs the idle HTTP request, checks the real PGMQ delivery through the failed attempts, and checks one acknowledgement after success and duplicate ingress."
+        },
+        {
+          "path": "src/application/decision-review.test.ts",
+          "observation": "An approved repeat is linked to an exact original decision revision. Different employees can contribute to a single lesson for that action. Matching dates count once, contrary evidence remains pinned, and another café cannot establish the relationship. Native employee context and approval behavior stay unchanged."
+        },
+        {
+          "path": "docs/native-vercel-desktop-pilot.md",
+          "observation": "The owner-initiated source handoff keeps the current Screen Relay desktop and records only the owner’s explicit verified fact. The private handoff is issued through the existing owner route."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "The official tool-list transport describes the handoff only for owner conversations. Work cannot invoke the owner desktop route."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "A signed ongoing-work request at the same instant leaves the approved native review’s target instructions intact even if its record carries the generic managed flag."
+        },
+        {
+          "path": "src/presentation/live-browser.tsx",
+          "observation": "The latest Screen Relay lease check-ins and reconnect behavior coexist with private restart and verified source sharing in the owner conversation."
+        },
+        {
+          "path": "src/application/decision-review.test.ts",
+          "observation": "A signed closed window can record an explicitly reported zero and remains unreported when the answer gives no amount."
+        },
+        {
+          "path": "src/application/decision-review.test.ts",
+          "observation": "A complete chain follows the signed continuation across Toast's effective page-size parameter while the regression rejects a different query or account."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Delayed native history retains both signed revisions. The owner HTTP and PostgreSQL regression keeps the handoff open after an unrelated date succeeds or an exact external retry returns an MCP tool error, clears it on an exact retry despite argument encoding/order, and retains the failure if another turn starts or the save conflicts."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/native-vercel-desktop-pilot.md",
+          "before": "87adddbe7bb82fb4011445179a92b506a6a9ba935b17b358a317c536063ee4f2",
+          "after": "a0d02e1a178f3e870d8f7999937c1c7e96c117caa37a73ccf0cd2b7df693a540"
+        },
+        {
+          "id": "architecture-proposal:docs/owner-requests.md",
+          "before": "31ebcb49e75004f64945ba6f27c0c6bca9ce480acb54a5ea0b90ede7c3588b20",
+          "after": "7b81260b9c01a4687531fe102e32517d75d40990342075dee3e8d0a72cc0e397"
+        },
+        {
+          "id": "architecture-proposal:docs/workforce-context-cost.md",
+          "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
+          "after": "0fa208616a65cd7035912fcd24dcaa66b319c4f5b45e4777e2899fc4ebb81d6e"
+        },
+        {
+          "id": "artifact:dev/verification/CORRECTIONS.md",
+          "before": "577159e4fe2666858002435a57d195cb4571810236c501c0a19aa6acf9d3a50b",
+          "after": "4cdea2dfbf79c92491d000ededa07594a4ad34740d53401c16796eb3b2722c94"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture-script.cjs",
+          "before": "3150a0e16b74650b2528fac69e3559abd6a34970ebb0f20fc26df23c006bb156",
+          "after": "560f72315b4e917dcfe23c5a128261e306b401514047c5b547a991ae90df036f"
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "6e6fff4b0bcb64c2b8a05867d301f00dc93de37bd773b2a799613d1cc2ac3a6b",
+          "after": "fbdf70241d4cab9b72ce315a6c3e5fd69089479b20aad2de4c9b3ab4323297a3"
+        },
+        {
+          "id": "artifact:dev/verification/feature-map.json",
+          "before": "c7e39bd3eb175789474af83d5f82d7adc58569b663ee2967402353d261766ec5",
+          "after": "e42efd1eef1f8319e4bc44e728921ee9aed744415d3ffffac14966e557003842"
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "0ca1fc9e6268bf724316c86bde7f1678756c9c888da43e57e4d0fcda8e0691a2",
+          "after": "dcdf5f3b8f4abf7f3d76e59b0164d28686cec4e5efe77bebd70ab102e577d22a"
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "e535e1e38c545a19bd6c107a533cc5a69b21e3723a29d03177e23f30785a5e39",
+          "after": "291e50a26c6dd66d156e63b2f5ef78549612d559f9233c8a549003358bd4c228"
+        },
+        {
+          "id": "artifact:dev/verification/shared-browser.cjs",
+          "before": "bfa9d1f8cd71e13969435e3814ea744dabdd726d5ef38f0f731e121d3f13e3bb",
+          "after": "6ee2be0b98261958e3f90a725db51c3a2e3b19a200fb2d54003555ef0b29b751"
+        },
+        {
+          "id": "artifact:docs/native-vercel-desktop-pilot.md",
+          "before": "87adddbe7bb82fb4011445179a92b506a6a9ba935b17b358a317c536063ee4f2",
+          "after": "a0d02e1a178f3e870d8f7999937c1c7e96c117caa37a73ccf0cd2b7df693a540"
+        },
+        {
+          "id": "artifact:docs/owner-requests.md",
+          "before": "31ebcb49e75004f64945ba6f27c0c6bca9ce480acb54a5ea0b90ede7c3588b20",
+          "after": "7b81260b9c01a4687531fe102e32517d75d40990342075dee3e8d0a72cc0e397"
+        },
+        {
+          "id": "artifact:docs/workforce-context-cost.md",
+          "before": "ded7dcb16e2d88c825d5ea3cd30790d24f96fbdd3c7becd772e88dd9d12846ab",
+          "after": "0fa208616a65cd7035912fcd24dcaa66b319c4f5b45e4777e2899fc4ebb81d6e"
+        },
+        {
+          "id": "artifact:src/application/conversation-contract.ts",
+          "before": "c61e8f54ddd65c7bd8ea6e3fbadbfd907880e2adbd9a18317c23b94150e2aed5",
+          "after": "37c5bc16146adb40534038bd577d6b1a3425779f6f728e8d465a46ac0d809b72"
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "28c62c06b778b28646d9d39a8e0dd2b2979b8599f758ceb4eb41af2ef81dea05",
+          "after": "b89247dcb97ef4539bd1a649ed66b1452e23416e4b8a48bb2c1e3dcbd0a6e0a2"
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "e2c2b1f08770103940f9bf5a8ffcc45eb14f983686b9d2ebb7af32b460371e83",
+          "after": "6618926e53902e55f8424345249e726f2c0d5576a306258f08ad5446042a983b"
+        },
+        {
+          "id": "artifact:src/application/decision-review.test.ts",
+          "before": null,
+          "after": "a92b6708e5ebb6f5e3472a57ab3e5aa4c8dcba425bc030c3bd160aa2d219578a"
+        },
+        {
+          "id": "artifact:src/application/decision-review.ts",
+          "before": null,
+          "after": "9a781dda8eec1b3c73ebab0dbef1ecdcdd21e1a7891ad5a1b656b4dfcc83322b"
+        },
+        {
+          "id": "artifact:src/application/email.ts",
+          "before": "dbe4f56abfe88cb1bf4b5d98f195811b6402a6186a9be2c31264089b526eb7ff",
+          "after": "9c1da1dbdfdce45aef122a884ce94a121821e935266cdd2e5286bfb6be422050"
+        },
+        {
+          "id": "artifact:src/application/follow-up.test.ts",
+          "before": null,
+          "after": "bbfa5a1e00b329c96ad3ec50aaaf7276867054d95cb9b5b0c026f887a32ca779"
+        },
+        {
+          "id": "artifact:src/application/follow-up.ts",
+          "before": null,
+          "after": "89f17a4e99575698a2949c661256c788057df797be24f37238f90dc776061d03"
+        },
+        {
+          "id": "artifact:src/application/generative-ui.ts",
+          "before": "4fa63637a8bbfe8501ed396dec1f4cb71fec0390bd060036735f42c609619d3c",
+          "after": "a0723eee6d9b41f3c7bcf3c5d07c9333d1d7ab421b0bc327cd3296697c36a420"
+        },
+        {
+          "id": "artifact:src/application/google-session.test.ts",
+          "before": "5c3d7f9fa5d5dc139e807e026a3391fec714a3a25e99f83515c744bd3343082c",
+          "after": "b5bae36df6ff979a9d0afbdc9a7d4676c53943082d28e3118610365d1cdb408c"
+        },
+        {
+          "id": "artifact:src/application/observed-results.ts",
+          "before": null,
+          "after": "cd58313ec952719113cc8647acd3c9bba9e22f73f7c6b5e4d60b8c5f306f9e53"
+        },
+        {
+          "id": "artifact:src/application/publication.ts",
+          "before": null,
+          "after": "4d647785b80e0176f6440c2f44b8f8e9f9358ac2222722575119c6b9c93a22d5"
+        },
+        {
+          "id": "artifact:src/application/routines.ts",
+          "before": "0ae020415a36e213257875419e0c71c955fd548e7fd4521923ec7bf98a0e3141",
+          "after": "d4da13cec8f2f80b5934766fa141d66cc66d9cef6644e44ea93dbf1135523cf9"
+        },
+        {
+          "id": "artifact:src/application/staff-http.ts",
+          "before": "dd004c845c6677bc84292fe67e7cd05c0914e89a1c3fd3e06ab7e96fec6039f2",
+          "after": "c975e47ab580079d2ba011af67b0cf4e79933db8259891b89f1eae86431c4a64"
+        },
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "2d3cbc060a8791b510ab5a0c9b008a970bec20a3ef4d1a56919321a4b378f55e",
+          "after": "0aee91ef88d76871c53f943f6bcd22eacd0f47f87317ca237f88164926c333b4"
+        },
+        {
+          "id": "artifact:src/application/workforce-reliability.test.ts",
+          "before": "59c6cf1e8088fc36bd531878af06f05897e6d3c135650295aa23531475cc6e68",
+          "after": "69e464cc58295b25478bef5a16f168c07ae25c0d16ecb9e0d4c162a78377c52c"
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "25d12aabc661928c85a703056f5f5fc1f4564a4f395b1f49bed4f9b630c3d2ce",
+          "after": "e39070625a2aba82dcd92b627a8710b2832920ef75881e100df854f3fcc7bba4"
+        },
+        {
+          "id": "artifact:src/application/workspace-contract.ts",
+          "before": "b3e46855482d406d4dc3f3592f1d19b71807afd524e552d7a80a388735a620e3",
+          "after": "4c4a8e967c9b1543068c643736cbcf40860784c421e657f07b92868305c6691f"
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "87423c1ac926c24b60993735be6ac11661a085a40c77fe2d380ebede8d220c51",
+          "after": "fb710e92f9a8db184f753e3e5f9b6a8ac3f631e0b90d412df4ad0e72d09f055d"
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "c1ed04f13b96bb44d06f0cfb6bb39c5a1c2821ecbed42c4a6a660d0b74d28ea6",
+          "after": "07b29698dcebc8f729108078bc2c06d9dd18089f8c26c7c96275943894c7b7ee"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "b9dcfebaec712269eaeb946033fc02a0db7bd4ba1971ae650ea1d7adcfb46da0",
+          "after": "58aff30445016618d09cadbb3f2b71466ab1ffe42352fcb60ce6dd10d965e01c"
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "94509b215dc51a4e5a0563f7402fb64e29e6533fa6dadced973d23f69e98a679",
+          "after": "d5a3398a0e9489c104722861f357819975e0bdfed316ee6395aaa0a8377c7d94"
+        },
+        {
+          "id": "artifact:src/integration/composio-instagram.test.ts",
+          "before": "6d4345f94f690dc25e5fb2b14ff4afc8e9e3ae3e051353b144152e6e621d582f",
+          "after": "4e0fb228d1bf7ed9b28c60ca27b72b66a698fa2732fc6259b86f43dc85fbfb5a"
+        },
+        {
+          "id": "artifact:src/integration/composio-instagram.ts",
+          "before": "41327551cb1e260fc0ceff04a96f3382d5528a8081b5c012b9544facd0ec7a1c",
+          "after": "9b505837c752c2e740cdad22b3e252ef54032eae45d021677ec462811987c989"
+        },
+        {
+          "id": "artifact:src/integration/google-workspace.test.ts",
+          "before": "f78da46ad025d7a00b1c1fcf5107b86627af7c6f6330f7ce90d3a31f4609963d",
+          "after": "3a6846dd6344fa69c746855acd5654720af5ddc7d6109b6372d4aec0b37fbee6"
+        },
+        {
+          "id": "artifact:src/integration/google-workspace.ts",
+          "before": "8f711bcd6b6f3cf016c82c4fb4bc2e772623aa3fcbf3edcff39d80bfa8c06aa9",
+          "after": "2de55c97460c728a0ba7262ce2b86564d19468ddf9c1a9594fbfb3a3233931ed"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/adapter.test.ts",
+          "before": "7da072953a67a0bf44417cd61f8fd18ec5a1c89e8558dde8778f0b54400f74a5",
+          "after": "73f37bc56c069f1005d0f2b4ed818110ef441edeb067bea98304884b68b1828f"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/adapter.ts",
+          "before": "e33762130520a31a7955e7f85bb4f4536905d4519d1818db79ab64118d7c62b8",
+          "after": "4c2595377fa9d26020549868c61547a764f2ef751db8be6b35403fc05f7386a9"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/client.test.ts",
+          "before": "f07f0424ce3a3d8e11254fd603513e3fab663bd356b360976d4c516bbaa19d67",
+          "after": "568b508468f5f6e0db540721d6ea8a3333b081f5f282b9e7684d835d4589612a"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/client.ts",
+          "before": "f4404801c2fb27febdd4cb6ae1f941936f0f5029428bb31ccc7e7b7229f39861",
+          "after": "adc96c99cd4f2adfe8106a8f5c7a28cd95e8600fa6a67f3dc449a0e1040bc933"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/live-read.server.ts",
+          "before": "a274456b278cd6807e3b39da8825a0f46cd7942ad6cfaba0da22c70c07a3a739",
+          "after": "bd8ff37bb850f041943aa872051306bc57ec9da630ac8f5b970bf65af9dab484"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/live-read.test.ts",
+          "before": "f42fbfef6fadce0922a1b913dd8cccb693d44ad19e8c12f5226f104a490b79f8",
+          "after": "b3a46c282c3476a1a1323faf175a19b2f740202bcf1cec6e57577737ccca7cea"
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/observations.ts",
+          "before": null,
+          "after": "d26ee6f97673bc663c97b77ed6cda5b38ef3969e5d77362ea88c348583d7b880"
+        },
+        {
+          "id": "artifact:src/integration/vercel-desktop.ts",
+          "before": "adf2827a3af48485123f180c248a8aee602bc73e94f32831f97a92f2675aabeb",
+          "after": "3e47962ff391ea5fe67611d279d756af3b891c4c6ba3d28368d112dcd7db4b5e"
+        },
+        {
+          "id": "artifact:src/presentation/design/index.css",
+          "before": "dd8dd2f7333d3e8415017d95fc63a4309412665e72aff20cfe315f83c2a38c54",
+          "after": "54eebc7d2953ab4281417a508dd8fb113bd18b1e642088e694e45435984562df"
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "bffda1d77d943f6ec46b69653ec9264aec58d51088dd97c5f9d300a3dfcbef4f",
+          "after": "ab36e42d82ba76e60ef28556207db6efc006b3057d09930baaaa4c973bbd78fd"
+        },
+        {
+          "id": "artifact:src/presentation/live-browser.tsx",
+          "before": "4a29f543c952ac7d060c070443bd8f925b2218ba892fc67fee24a0af3cdf3a08",
+          "after": "d079a95752c6d9c59ee68f335674389be81687413d699ed30b66c716a0b48ef7"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "475dcab788352350a8c49e05419229f24ef64485cceccf2cacec04710e4f04bd",
+          "after": "7d49c44670708f319e00d21435b3abbd46453514a454a95f74fa249ca1c67f35"
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "6ecb573ce19d58e72541847308920a4d1989bbd089471ddedd6064dc37c7c174",
+          "after": "00a861e518a74da3453ab768aae67274053286305004396a84174c4f9f0aafb9"
+        },
+        {
+          "id": "artifact:src/presentation/rich.test.tsx",
+          "before": "b5feec55ec74f91b8adec2655668d4d4cc78221067a2a9322ae9bf9b83784401",
+          "after": "fc6b1e6f1d6230716ac3ebb4a6f4b85c64e5fa482bfdef4f850a5631cd26e21e"
+        },
+        {
+          "id": "artifact:src/presentation/rich.tsx",
+          "before": "481810f5d71dd1da689ff9e409ffafef9553ea799ce23f2485ee1c3d9b7bcd9c",
+          "after": "a80c2211dd7803cb339bf20c09393c19cd21ad30b7e18e6b19e46e39427f4447"
+        },
+        {
+          "id": "artifact:src/presentation/tool-labels.ts",
+          "before": "a2106ebe0d2a4c2f4ef24036d02a0079d426e497053a6eb3e0a4ae033f9a6164",
+          "after": "3ec3747a7eb4eec516371554a6d1c3029c11c8d1297a3bab27b772f11a511f26"
+        },
+        {
+          "id": "artifact:src/presentation/work.tsx",
+          "before": "61f4f104f5f50b5ea079fa0b0e31a7fbe144748d0bf68b9cb6653cbefa918754",
+          "after": "1acc390abd0ec8e4502d1073121cf90166fba0004d106b3ea62cc601e7e4d79d"
+        },
+        {
+          "id": "artifact:supabase/migrations/20261224000000_knowledge_evidence.sql",
+          "before": null,
+          "after": "f2d1afee3c02aab80b38d2b0d841d7c5eff4422928e16a1b7d81fc3a25e2ff4c"
+        },
+        {
+          "id": "artifact:supabase/migrations/20261225000000_owner_effects.sql",
+          "before": null,
+          "after": "2b5b597aefc31306cfb19fe4186dc43597382669fc1c2c0d2431c907fb98a7da"
+        },
+        {
+          "id": "artifact:tests/cognitive-learning/disposable-learning.cjs",
+          "before": "eb0e3fabe979ccfab68c017b8db6253fa18c56da003f60a5b9a8f9aa1d28be9b",
+          "after": "a3c7e2666599f111644b9bd3d24105abb72f8fbbc45bdc5acb97ba62de15298d"
+        },
+        {
+          "id": "cross-block-use:application->src/ai/managed-agents.ts",
+          "before": "3931817fcdf66dbbe3608daf19e7be026d255c596dd8de17d2543617f879569a",
+          "after": "f203d1c11a5a03a3f5afb8d694df653ce024d9bc6b244acb05842410d7d711d4"
+        },
+        {
+          "id": "cross-block-use:application->src/business/workforce-store.ts",
+          "before": "554b4a214ab28744e698687b06f726b83ada6a45bb238a4751dcdddbee153e87",
+          "after": "df69e9510967e9cfe52edd8c60c21d2c11f1ccfa42537f859dfbfa90915e5556"
+        },
+        {
+          "id": "cross-block-use:application->src/integration/business-mcp.ts",
+          "before": "6069081119af6e0312f4131b71b2698a8208edb04eefee36dad85bfe46aa1d7c",
+          "after": "17ad45ca2950784ce9bbf889664c04660b8fee44d9fcc778079815892209afff"
+        },
+        {
+          "id": "cross-block-use:application->src/integration/google-workspace.ts",
+          "before": "b1ff7990bfbe4079085bf301319be32cd437ca6e0a608b01c48cc9631bbff7af",
+          "after": "2168585360534b328e9284f6492b82955cb6d96e430e7b03a7501480ac480550"
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
+          "before": "91add70e19e7cac09bf07c64e64b9635df687e901a7ded94ea8b2ff0a83d5234",
+          "after": "d21401a13939ae8dcdeee984013343d88782b83a4d46236886e1ec3c069c7eb8"
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/workspace-contract.ts",
+          "before": "2fcf6561f1e80dd2b5290179b724a8aff40332e73739f13ce8338c5ff48f60d9",
+          "after": "e9412fb8e8e95a29c22869eb38f5cdde8ca2fe73673af613eedbf63b9d82d436"
+        },
+        {
+          "id": "external-interface:application:node:crypto",
+          "before": "7f6c82301466f19efbd4e4ecf9f4f56857aa023590e046e15f7a97a8e74f39a3",
+          "after": "442fcdb191adacce7bf59d5730f65727e2b52b6506c243e0bc76f1ca9d25c757"
+        },
+        {
+          "id": "external-interface:application:node:util",
+          "before": null,
+          "after": "a6a74bc9debe2c0dd26fd4e759596a3f1dae15ba888390035e4adb414320c3a8"
+        },
+        {
+          "id": "external-interface:application:vitest",
+          "before": "33713740a8756892c2358351c6dd520b608e283005ce5cd07bd6db6f0086536d",
+          "after": "e8c8bbfc1dfe5d63a34e1c740c47f3a11f7b5e21f8a96dba46eb14d79ce43863"
+        },
+        {
+          "id": "external-interface:application:zod",
+          "before": "db28b211670c94dfc0666931caa7830b241f24c767a264d7e8603974378c284d",
+          "after": "633d54d203aaee23fda4a99c1fe237c9b027c209e106804c608bad26a6a13767"
+        },
+        {
+          "id": "external-interface:integration:@modelcontextprotocol/client",
+          "before": "fd0361378620a3a94f7dd1885a8cf01c38254287bf4ddfc84372fc2e967a0acd",
+          "after": "3c8d112d441610b4af8b4a2375edc4da382552cf35f79d9f4272b5970d297f3e"
+        },
+        {
+          "id": "external-interface:integration:zod",
+          "before": "ff91202f939e138fbaf3eabc9b60d22e0531d0d1b7b513d30a3ef6285b5726f1",
+          "after": "4029ccca9e57a5e45cf12c23270f197fe46018b6e1c062e51c5babdec661a850"
+        },
+        {
+          "id": "external-interface:presentation:@assistant-ui/react",
+          "before": "4c1bb394fe9dcffa81d0102fdb5bbee20cf00bb9681d906f470c05dfd1fb3891",
+          "after": "ddd3f7efd32017ea0249096ee5a066ba5ffa52418f6340586d109ff3347d8f6a"
+        },
+        {
+          "id": "external-interface:presentation:lucide-react",
+          "before": "8a7a82bc0aaf522eb1872b26762dbaa52af9459783a6f9670ee6afe6e0da0890",
+          "after": "80d3b4751dd306134401d43437d1c69d3a02813ace34e49bff1df33f4bd76353"
+        },
+        {
+          "id": "native-capability-candidate:src/application/conversation-contract.ts",
+          "before": null,
+          "after": "81c66f20c49dbec84d4eced07ad8ac3d0473c645235b1a6b2f3eef0d32901c56"
+        },
+        {
+          "id": "native-capability-candidate:src/application/decision-review.test.ts",
+          "before": null,
+          "after": "55e59f773ddf13e076c978cca3c36275e0c7545e3c9a23003329116e1034ce85"
+        },
+        {
+          "id": "native-capability-candidate:src/application/observed-results.ts",
+          "before": null,
+          "after": "c52fb7f29e0ab65dc0e1234391a711ad6f23d394060dbad363d1b9f9e432a561"
+        },
+        {
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "ca238d3d49c25f17940c36057cd7b1f37f94aaf4170007fc7a3ab4de4367214b",
+          "after": "1a20ab339b3766073fba53911341b243a03ad5dc85dc325064228e169055c287"
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/managed-conversation-adapter.ts",
+          "before": "256b6a2699babc2283b7a78e655cd5486845a83c9e3f86aa42e686280bd12a6b",
+          "after": "551a63a6c49e23fc73bcfc52c1f71de507effc154dae29d696067cceef23829b"
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/work.tsx",
+          "before": "bfc3038d6ce81810ccf655586faf4106a8e81f79d682391bee2dd6bff8ee2aea",
+          "after": "dbdd9be1696ea28a9ce5b8ca4c9cb53ddd5541db2a4ebc8b15b28c77b3a3c574"
+        },
+        {
+          "id": "public-interface:src/application/conversation-contract.ts",
+          "before": "449eb20a11a1b2e00735a006a54cb251c33770b6b144252c0cdefb19cbb2c8d8",
+          "after": "392b38a088a3aa675dcfbdd03c14c022bde8a68e42d68f48a2c1fa56b6c75ddf"
+        },
+        {
+          "id": "public-interface:src/application/generative-ui.ts",
+          "before": "88305eff4f8581c0825a5fbc93f6a7bb715c74695bba62feebf6a955e7207685",
+          "after": "925bd80c9e7f2e2ab8ca8f8a903fe869dc953ad5450a8e15853d97e60d982a9d"
+        },
+        {
+          "id": "public-interface:src/application/workspace-contract.ts",
+          "before": "2a586d5dbc76ec1a7e36fe4269957ad6309db12f97e086b751b8d9d7264fd82a",
+          "after": "8a7f17daae812b90fc247c48d449028053d49db7a9d78423bc967419101d878c"
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "a46a153b229aa7b5303f36af736b26f6678a179b9a5555f8ed306e75058c00dd",
+          "after": "c7f9d7ffaac91df9a516563d0e296a04d4c91bf3a70f90a4b97abb5461603285"
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "24f0d2f3ff49c9b4a79f2a6efd29599fe1eff131be3146f94d875c1fd8d80e85",
+          "after": "17e55893b6d4cf287cfa73a77c2519939a3bc33db0b58a69c9d85870972a4c14"
+        },
+        {
+          "id": "public-interface:src/integration/composio-instagram.ts",
+          "before": "40b4c5eb4859e4e3129fb9700880e47c8f760d67fb7f3278476188604b29c2a8",
+          "after": "39af7f0be8a285be5992402e9cd718b1979c3a8e03ac073e1d16eed48b3a61f2"
+        },
+        {
+          "id": "public-interface:src/integration/google-workspace.ts",
+          "before": "019e1e8f70dd17920b432648a4ff03635a674c352a0194ba57c0f5e5cde23239",
+          "after": "933b59832ebf5dc59ee966f64ca0cb151d6bee256e1dd6a877b4c6c383a96758"
+        },
+        {
+          "id": "public-interface:src/integration/vercel-desktop.ts",
+          "before": "64d2b321f08397a22976da5da39d255b95e8401f351077415d4024da03346afd",
+          "after": "ced0565925b1947c74cf97084bc047b175579adb4126ba7eb02470b238636157"
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261224000000_knowledge_evidence.sql",
+          "before": null,
+          "after": "f2d1afee3c02aab80b38d2b0d841d7c5eff4422928e16a1b7d81fc3a25e2ff4c"
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261225000000_owner_effects.sql",
+          "before": null,
+          "after": "2b5b597aefc31306cfb19fe4186dc43597382669fc1c2c0d2431c907fb98a7da"
+        },
+        {
+          "id": "transport:src/application/workforce-http.ts",
+          "before": "64f59f5f717c9aa8d5b2ec5e2061b5210cf660c6bcdce8a5ef02e05cdf59fb69",
+          "after": "7733d6d3a0893bbbb0da687b01f295f063adee58469e703d5b077b3c6a0ac719"
+        },
+        {
+          "id": "transport:src/application/workforce.ts",
+          "before": "8ba2c7c372a4447ee58853f6d49de9c02767148f5a0eb142eee67685b21e1df9",
+          "after": "11c80ed7af49d9ade66269e67ab3f93cf604e9b83c9c268a7adb72ab65534421"
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "ac36ac9c567f20731992c5dd06e2b0561a55c989c9205d8a5488f0a44716ba4a",
+          "after": "6b7cdaeadc58ab5daa7d858b026093adfe16f2afce894c5ebc86f93b425812ac"
+        },
+        {
+          "id": "transport:src/integration/composio-instagram.ts",
+          "before": "b98a6a02e2e2142444df00c2b241293538c7a87d4488d13a8b475488dbd25ee5",
+          "after": "cfe39b31cad9e2e4342958c9286392a12aaab528822d16bf49595000a6b91c09"
+        },
+        {
+          "id": "transport:src/integration/pos/toast/client.test.ts",
+          "before": "9ece83cfe4ea731002833100004fc0ba7e58192126edef42b28b4f988068c1ac",
+          "after": "14e204098b047a7dbcc678f9e12948ed5e7085fa94273ff8f0e800e68985d712"
+        },
+        {
+          "id": "transport:src/integration/pos/toast/live-read.test.ts",
+          "before": null,
+          "after": "ffea309783dca38777fecfad3c9166655009f01977459e716cea8a3134201a6f"
+        },
+        {
+          "id": "transport:src/presentation/live-browser.tsx",
+          "before": "10efb487d1864fcf990180559b57b8368f59bbbd39a9f540d5e981ed9d65928a",
+          "after": "6f221019a7fec1876c54303f0b88023a9267728ab3c7a990d7f2cb55360e7bd1"
+        },
+        {
+          "id": "transport:src/presentation/rich.tsx",
+          "before": "772ea8e7f1ebe34150b57e1a324bf77ee43c71e14737a6fac219b33be00fdc2d",
+          "after": "86d0959120d1274cd81bad6060b21e41f531c47e1523bf63aa8984cdd36236d8"
+        },
+        {
+          "id": "transport:src/presentation/work.tsx",
+          "before": "ceedb4c3dd61e21f7090ffd1b09663a01bf5f59cb8931ec286fe5a5bce5299f3",
+          "after": "6c458d0e0f0529b90647ff34b50dc3b5082beb408d0fc52e7dfa733133b0aae3"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/index.css",
+          "before": "b947fcdb0cc91c0b16226e2ec3cc559156281644b7b0b00ddffe33f4384e2c91",
+          "after": "ec92642e09de53660ec4ab80f5ffde8870b65e4df85071a22e4955083d04cd66"
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "3799e6e18ed713ca1f9bfb4ed6fd8d22a117478d0cf01811da59625e0e53e2a5",
+          "after": "4861f593efc213b09da37f493b27a73a6a728f866eabdce08432c7e0269ab32e"
+        }
+      ]
     }
   ]
 }

@@ -54,7 +54,13 @@ export function toastReadPath(operationName:string,input:ToastLiveInput) {
       if((key==="page"||key==="pageSize")&&(!/^\d+$/.test(String(value))||Number(value)<1||(key==="pageSize"&&Number(value)>100)))
         throw new ToolFailure("Invalid Toast pagination parameter.");
       if(key==="pageToken"&&!value)throw new ToolFailure("Invalid Toast page token.");
-      args[parameter.inputKey]=value;
+      if(operation.endpoint==="labor/v1/shifts"&&(key==="startDate"||key==="endDate")){
+        // Shifts rejects otherwise equivalent ISO instants without UTC milliseconds.
+        const iso=String(value).replace(/([+-]\d\d)(\d\d)$/,"$1:$2").replace(/(\.\d{3})0+(?=Z|[+-])/,"$1");
+        if(!z.iso.datetime({offset:true}).safeParse(iso).success||/\.\d{4}/.test(iso)||!Number.isFinite(Date.parse(iso)))
+          throw new ToolFailure("Invalid Toast shift timestamp. A time zone and at most millisecond precision are required.");
+        args[parameter.inputKey]=new Date(iso).toISOString();
+      }else args[parameter.inputKey]=value;
     }
     for(const parameter of generated.mapper){
       if(parameter.type==="header")args[parameter.inputKey]=input.restaurantId;
@@ -112,7 +118,8 @@ export function configuredToastLiveRead(businessId:string):ToastLiveTools {
       }):[];
       return {locations,asOf:now.toISOString(),source:"Live Toast API"};
     },
-    read:async(operationName,input)=>{
+    sourceAccess:(operation,restaurantId)=>client.assertSourceAccess(restaurantId,...connectionPermissions(operation)),
+    read:async(operationName,input,onAccess)=>{
       const {operation,path}=toastReadPath(operationName,input);
       // The existing provider credential version/location fence is checked
       // before and after transport; the existing MCP release fence separately
@@ -128,6 +135,7 @@ export function configuredToastLiveRead(businessId:string):ToastLiveTools {
         });
         if(before!==await client.assertSourceAccess(input.restaurantId,...permissions))
           throw new ToolFailure("The Toast connection authorization changed.");
+        onAccess?.(before);
         const retained=retainProviderPayload(payload);
         const size=JSON.stringify(retained).length;
         return {...(size>DIRECT_READ_LIMIT?{directRead:"This result is "+size+" characters. A direct call shows only its first and last "+

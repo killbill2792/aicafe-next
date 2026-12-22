@@ -458,8 +458,25 @@ export function toAssistantMessages(
     }
   }
   const {replies, grouped} = coworkerExchanges(rootItems);
+  // The native renderer hides earlier calls with the same title. A
+  // rejected trailing patch must stay visible as an error without hiding
+  // the last valid card. A subsequent repair patch still needs its native
+  // base, including invalid intermediate edits. Never replay a tool here.
+  const repair=new Set<string>();
+  const errors=new Set<string>();
+  for(let i=rootItems.length-1;i>=0;i--){
+    const call=rootItems[i];
+    if(call.type!=="mcp_call" || call.server_label!=="aicafe" || call.name!=="render_spec")continue;
+    const title=call.arguments?.title;
+    if(typeof title!=="string")continue;
+    const invalid=call.output && typeof call.output==="object" && "ok" in call.output && call.output.ok===false;
+    if(call.failed || call.status==="incomplete" || (invalid && !repair.has(title)))errors.add(call.id);
+    else if(call.arguments?.spec)repair.delete(title);
+    else if(call.arguments?.patches && !invalid)repair.add(title);
+  }
   const seenTurns = new Set<string>();
   const rows: ThreadMessageLike[] = rootItems.flatMap(item => {
+    if(item.type==="mcp_call" && errors.has(item.id))item={...item,name:"presentation_error",failed:true};
     if (item.type === "message" && item.role === "user") return [userMessage(item, grouped.has(item.id), replies.get(item.id))];
     if (item.type === "function_call" && item.call_id && approvalCalls.has(item.call_id)) return [];
     const childItems = nested.get(item.id);
@@ -1387,7 +1404,7 @@ export function useManagedConversation(
     },
     // Owner questions return the owner's answers as the call's native result; native MCP approvals and routine
     // requests are decided in place. The runtime keeps the controls retryable on failure.
-    onRespondToToolApproval: async ({ approvalId, approved, answers }) => {
+    onRespondToToolApproval: async ({ approvalId, approved, answers, reason }) => {
       if (approvalId.startsWith("prompt:")) {
         const callId = approvalId.slice("prompt:".length);
         const call = history.items.find((item) => item.type === "function_call" && item.call_id === callId);
@@ -1397,7 +1414,9 @@ export function useManagedConversation(
       const response = await postAction(endpoint + "/approvals", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ requestId: approvalId, decision: approved ? "approve" : "deny" }),
+        body: JSON.stringify({
+          ...((approvalId.startsWith("email:") || approvalId.startsWith("publication:")) && approved && reason ? (reason.startsWith("{") ? JSON.parse(reason) : {sendBinding:reason}) : {}),
+          requestId:approvalId,decision:approved?"approve":"deny" }),
       });
       if (!response.ok) throw new Error((await response.json().catch(() => null) as { error?: string } | null)?.error ?? "The approval was not confirmed. Try again.");
       setAnsweredApprovals((answered) => ({ ...answered, [approvalId]: approved }));

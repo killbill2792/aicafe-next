@@ -116,7 +116,12 @@ export async function restorePresentationTools(items: AsyncIterable<AgentSession
       : raw;
     if (!saved || typeof saved !== "object" || !("ok" in saved) || typeof saved.ok !== "boolean") throw new Error("Unrecognized native presentation result");
     const tool = tools[item.name];
-    const args = z.fromJSONSchema(tool.inputSchema as Parameters<typeof z.fromJSONSchema>[0]).parse(typeof item.arguments === "string" ? JSON.parse(item.arguments) : item.arguments);
+    const input = typeof item.arguments === "string" ? JSON.parse(item.arguments) : item.arguments;
+    // Restore only native state. Shared measurements have their own committed
+    // revisions and must never be dispatched again from session history.
+    const native = item.name === "render_spec" && input && typeof input === "object" && !Array.isArray(input)
+      ? Object.fromEntries(Object.entries(input).filter(([key]) => key !== "cafeMeasurements")) : input;
+    const args = z.fromJSONSchema(tool.inputSchema as Parameters<typeof z.fromJSONSchema>[0]).parse(native);
     const replayed = await tool.execute(args as never);
     if (replayed.ok !== saved.ok || ("version" in saved && (!("version" in replayed) || replayed.version !== saved.version)))
       throw new Error("Native presentation history does not reconcile");

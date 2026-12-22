@@ -17,18 +17,7 @@ type Check={amount:number;taxAmount:number;paymentStatus:string;closedDate?:stri
     refund?:{refundAmount?:number|null;tipRefundAmount?:number|null}|null}[]};
 type Order={guid:string;server?:{guid:string}|null;openedBy?:{guid:string}|null;diningOption?:{name?:string|null}|null;source?:string|null;numberOfGuests?:number|null;closedDate?:string|null;createdInTestMode?:boolean|null;
   deleted?:boolean|null;voided?:boolean|null;modifiedDate?:string|null;checks:Check[]};
-const discount=z.object({nonTaxDiscountAmount:z.number().nullish()});
-const selection=z.object({salesCategory:z.object({name:z.string().nullish()}).nullish(),displayName:z.string().nullish(),item:z.object({guid:GUID}).nullish(),
-  quantity:z.number(),price:z.number(),voided:z.boolean().nullish(),
-  modifiers:z.array(z.object({displayName:z.string().nullish(),item:z.object({guid:GUID}).nullish()})).nullish(),
-  refundDetails:z.object({refundAmount:z.number().nullish()}).nullish(),
-  appliedDiscounts:z.array(discount).nullish()});
-const check=z.object({amount:z.number(),taxAmount:z.number(),paymentStatus:z.string(),
-  closedDate:z.string().nullish(),appliedDiscounts:z.array(discount).nullish(),
-  appliedServiceCharges:z.array(z.unknown()).nullish(),
-  selections:z.array(selection),payments:z.array(z.object({
-    tipAmount:z.number().nullish(),refundStatus:z.string().nullish(),
-    refund:z.object({refundAmount:z.number().nullish(),tipRefundAmount:z.number().nullish()}).nullish()}))});
+import {financialCheck as check,roundedCents} from "./observations";
 const ordersSchema=z.array(z.object({guid:GUID,server:z.object({guid:GUID}).nullish(),openedBy:z.object({guid:GUID}).nullish(),diningOption:z.object({name:z.string().nullish()}).nullish(),source:z.string().nullish(),numberOfGuests:z.number().int().min(0).max(32767).nullish(),closedDate:z.string().nullish(),
   createdInTestMode:z.boolean().nullish(),deleted:z.boolean().nullish(),voided:z.boolean().nullish(),modifiedDate:z.string().nullish(),
   checks:z.array(check)}));
@@ -142,10 +131,8 @@ function timestamp(value:string):string {
 }
 /** Toast financial values use decimal DOLLARS; canonical AI CAFE uses integer cents. */
 export function toastMoneyCents(value:number):number {
-  if(!Number.isFinite(value))throw new ToastApiError("invalid_response");
-  // Round half away from zero; sub-cent provider values must not abort a day.
-  const cents=Math.sign(value)*Math.round(Math.abs(value)*100+1e-9);
-  if(!Number.isSafeInteger(cents))throw new ToastApiError("invalid_response");
+  const cents=roundedCents(value);
+  if(cents===undefined)throw new ToastApiError("invalid_response");
   return cents;
 }
 const cents=(v:number|null|undefined)=>toastMoneyCents(v??0);

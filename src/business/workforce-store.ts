@@ -42,7 +42,7 @@ export type Employee = {
 export type Appearance = { kind?: string; color?: string | null };
 export type BusinessProfile = { name: string | null; timezone: string | null; currency: string | null };
 type VersionedEmployee = Employee & { row_version: string };
-type GrantedEmployee = Employee & { authorization_version: string };
+export type GrantedEmployee = Employee & { authorization_version: string };
 export type EmployeeProfile = Pick<Employee, "name" | "role" | "objectives" | "autonomous">;
 export type Lesson = {
   id: string;
@@ -57,10 +57,52 @@ export type Learning = Pick<Lesson, "topic" | "lesson" | "source">;
 /** Source identities reference evidence, never a permission or copied vendor row. */
 export type KnowledgeReference = { system: string; scope: string; kind: string; id: string };
 export type KnowledgeLink = { from: KnowledgeReference; relation: string; to: KnowledgeReference };
+export type KnowledgeVersion = { id: string; revision: number };
+export type ReviewPeriod = { from: string; through: string };
+export type SourceWindow = {
+  operation: string; restaurantId: string; query: Record<string,string>; observedAt: string;
+  pages: number; fingerprint: string; complete: boolean; account: string;
+  projectionFingerprint?: string;
+};
+export type KnowledgeEvidence = {
+  basis: KnowledgeVersion[];
+  windows?: SourceWindow[];
+  /** Application-generated at capture. Never accepted from an employee or owner write. */
+  contentDigest?: string;
+  eligibleChecks?: number;
+  lineSales?: {amount:number;currency:string};
+  variants?:{label:string;amount:number}[];
+  calculation?: { operation: "sum"; digits?:number; inputs: { labels: string[]; quantity: number }[] };
+  measurement?: {
+    metric: string; amount: number; unit: string; method: string; period: string; grain: string;
+    assumptions?: string; limitations?: string; coverage: "complete" | "partial"; variant?: string;
+    timezone?: string; closeoutHour?: number;
+  };
+  review?: { direction?: "at_least" | "at_most"; employeeId: string; due: number; method: string; target: number; unit: string; metric: string; period?: ReviewPeriod; measurementSource?: KnowledgeVersion };
+  /** App-only repeatable observation and private proposal metadata. */
+  projection?: {dimensions:string[]; field?:string; eligible?:string[]};
+  handoff?:{owner:string;employee:string;session:string;source:string;calls?:[string,string][];answer?:KnowledgeVersion;recovered?:true};
+  daily?:{owner:string;day:string};
+  learnedReview?:{owner:string;family:KnowledgeVersion};
+  suggestion?: {owner:string; employeeId:string; metric:string; unit:string; method:string};
+  /** Owner confirmation of implementation, independent of a plan or a provider send. */
+  implementation?: {decision: KnowledgeVersion; adoption: "observed" | "unimplemented"; day?: string};
+  changedSource?: KnowledgeVersion;
+  invocation?: string;
+  report?: {assignment?:string;kind:string;source:string;date:string;values:Record<string,string|number>};
+  mail?:{asOf:string;replies:number};
+  delivery?: {post?:string;metrics?:{asOf:string;likes?:number;comments:number;answered:number;unverifiedAnswers?:number;averageMinutes?:number};purpose?:"order"|"event"|"outreach";terms?:{packs:number;total:number;currency:string};channel?:"Instagram"; decision: KnowledgeVersion; state: "sent" | "discarded" | "unknown"; request: string};
+  choice?: { proposal: KnowledgeVersion; response: string; accepted: boolean; receipt: string };
+  outcome?: { decision: KnowledgeVersion; adoption: "observed" | "unknown" | "unimplemented";
+    comparison: string; result: "met" | "missed" | "inconclusive" | "unimplemented" | "unknown";
+    /** A scheduled finding that records the changed basis, without a measurement. */
+    basisChangedAtReview?: true };
+};
 export type CafeKnowledgeInput = Learning & {
   subject: string;
   conceptIds?: string[];
   links?: KnowledgeLink[];
+  evidence?: KnowledgeEvidence;
   effectiveFrom: string;
   effectiveUntil?: string;
   kind?: KnowledgeKind;
@@ -69,22 +111,113 @@ export type CafeKnowledgeInput = Learning & {
 };
 export type KnowledgeKind = "fact" | "decision" | "playbook" | "source";
 export type KnowledgeStatus = "proposed" | "confirmed" | "contradicted";
-export type CafeKnowledgeQuery = { subject?: string; search?: string; reference?: KnowledgeReference; asOf?: string; pageSize?: number; offset?: number };
+export type CafeKnowledgeQuery = { reviewHistory?:boolean; suggestionOwner?:string; brief?: boolean; ids?: string[]; relatedTo?: string; subject?: string; search?: string; reference?: KnowledgeReference; asOf?: string; pageSize?: number; offset?: number };
 type KnowledgeActor = { id: string; kind: "employee" | "owner" };
 export type CafeKnowledge = {
+  evidence?: KnowledgeEvidence; basis_changed?: boolean;
   id: string; revision: number; contributor_id: string; contributor_kind: KnowledgeActor["kind"];
   author_id: string; author: KnowledgeActor["kind"]; subject: string;
   topic: string; lesson: string; source: string; concept_ids: string[]; links: KnowledgeLink[];
   effective_from: string; effective_until: string | null; retired: boolean; recorded_at: string;
   kind: KnowledgeKind; status: KnowledgeStatus; role: string | null;
 };
-const knowledgeFields = "id,revision,contributor_id,contributor_kind,author_id,author,subject,topic,lesson,source,concept_ids,links,effective_from,effective_until,retired,recorded_at,kind,status,role";
+const knowledgeIdPattern = /\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b/gi;
+export function knowledgeReferences(text:string) {
+  return [...new Set(text.toLowerCase().match(knowledgeIdPattern)??[])];
+}
+
+/** One hop over a single, already authorized café snapshot. A citation is a
+ * discovery key, never an assertion about what a source proves. Do not join
+ * untyped vendor IDs, location names or dates across systems. */
+export function evidenceNeighbors<K extends CafeKnowledge>(records: K[], businessId: string) {
+  const active = new Map(records.filter(r => !r.retired).map(r => [r.id, r]));
+  const pinned = new Map<string, K[]>();
+  const byKey = new Map<string, K[]>();
+  const citations = new Map<string, Set<K>>();
+  const competing = new Map<string, K[]>();
+  const cite = (row: K, id: string) => {
+    const target = active.get(id.toLowerCase());
+    if (!target || target === row) return;
+    // Store the two directions separately from shared endpoint groups. Two
+    // decisions citing one fact are two hops apart, not direct neighbors.
+    for (const [from, to] of [[row, target], [target, row]]) {
+      const related = citations.get(from.id) ?? new Set<K>();
+      related.add(to);
+      citations.set(from.id, related);
+    }
+  };
+  const claim = (row: K) => JSON.stringify([row.subject, row.topic]);
+  const keys = new Map<string, string[]>();
+  for (const row of active.values()) {
+    const claims = competing.get(claim(row));
+    if (claims) claims.push(row);
+    else competing.set(claim(row), [row]);
+    const ids = new Set<string>();
+    const basis = row.evidence?.basis ?? [];
+    for (const ref of basis) {
+      const target = active.get(ref.id);
+      if (target && target.revision === ref.revision && target !== row) {
+        const inputs = pinned.get(row.id) ?? [];
+        inputs.push(target);
+        pinned.set(row.id, inputs);
+        cite(row, target.id);
+      }
+    }
+    // A prose mention cannot silently retarget a pinned historical basis.
+    const legacy = (id: string) => {
+      if (!basis.some(ref => ref.id === id.toLowerCase())) cite(row, id);
+    };
+    for (const [id] of row.source.matchAll(knowledgeIdPattern)) legacy(id);
+    for (const link of row.links) for (const ref of [link.from, link.to]) {
+      if (ref.system === "cafe-knowledge" && ref.scope === businessId) legacy(ref.id);
+      // Only concrete legacy objects are useful discovery neighbors. All
+      // other identities remain searchable through the exact reference query.
+      if (!/^(ingredient|menuitem|modifier|variant|supplieritem|invoiceline|recipeversion)$/.test(
+        ref.kind.toLowerCase().replace(/[-_ ]/g,""))) continue;
+      ids.add("endpoint:" + JSON.stringify([ref.system, ref.scope, ref.kind, ref.id]));
+    }
+    keys.set(row.id, [...ids]);
+    for (const key of ids) {
+      const group = byKey.get(key);
+      if (group) group.push(row);
+      else byKey.set(key, [row]);
+    }
+  }
+  // Expand each key and claim once even when many lexical hits share it.
+  return (id: string, visited = new Set<string>()) => {
+    const neighbors = new Set<K>();
+    const add = (record:K) => { if (record.id!==id) neighbors.add(record); };
+    for (const record of pinned.get(id) ?? []) add(record);
+    for (const record of citations.get(id) ?? []) add(record);
+    const addCompeting = (record:K) => {
+      const group = claim(record);
+      if (visited.has(group)) return;
+      visited.add(group);
+      for (const other of competing.get(group)!) add(other);
+    };
+    // Keep every actual citation ahead of competing claims. A shared
+    // subject must not hide a precise input to another lexical hit.
+    const direct=[...neighbors];
+    const discovery=new Set<K>();
+    for (const key of keys.get(id) ?? []) {
+      if (visited.has(key)) continue;
+      visited.add(key);
+      for (const record of byKey.get(key)!) discovery.add(record);
+    }
+    for (const record of direct) addCompeting(record);
+    for (const record of discovery) add(record);
+    for (const record of discovery) if (record.id!==id) addCompeting(record);
+    return [...neighbors];
+  };
+}
+
+const knowledgeFields = "id,revision,contributor_id,contributor_kind,author_id,author,subject,topic,lesson,source,concept_ids,links,effective_from,effective_until,retired,recorded_at,kind,status,role,evidence";
 /** The one set of defaults for a knowledge version, shared by first contributions and
  * replacements: owner statements are confirmed, employee contributions are proposals
  * unless they cite evidence for a status, and no role means the whole café. */
 const knowledgeVersion = (actor: KnowledgeActor, value: CafeKnowledgeInput) => [
   value.subject,value.topic,value.lesson,value.source,value.conceptIds ?? [],value.effectiveFrom,value.effectiveUntil ?? null,
-  JSON.stringify(value.links ?? []),value.kind ?? "fact",value.status ?? (actor.kind === "owner" ? "confirmed" : "proposed"),value.role ?? null];
+  JSON.stringify(value.links ?? []),value.kind ?? "fact",value.status ?? (actor.kind === "owner" ? "confirmed" : "proposed"),value.role ?? null, value.evidence ? JSON.stringify(value.evidence) : null];
 
 // Reporting dates are independent of revision validity and recording time.
 // Accept explicit calendar labels, never infer a locale for numeric dates.
@@ -114,11 +247,15 @@ function calendarLabels(text: string) {
 
 function knowledgeSearch(search: string | undefined, opening: boolean) {
   if (!search) return {};
-  const dates = calendarLabels(search);
+  // A UUID can start with eight decimal digits that resemble YYYYMMDD.
+  const dates = calendarLabels(search.replace(knowledgeIdPattern," "));
   // Preserve native quotes, negation, disjunctions and multi-period queries.
   const date = dates.length === 1 && (opening || !/"|(?:^|\s)-\S|\bor\b/i.test(search)) ? dates[0] : undefined;
   const rest = date ? search.replace(date.literal, " ") : search;
-  const any = (rest.match(/[\p{L}\p{N}]+/gu) ?? []).join(" or ");
+  // Keep identifiers whole. Splitting a UUID at hyphens would admit every
+  // other identifier that happens to contain the same short segment.
+  const any = [...rest.matchAll(knowledgeIdPattern)].map(([id]) => '"'+id+'"')
+    .concat(rest.replace(knowledgeIdPattern, " ").match(/[\p{L}\p{N}]+/gu) ?? []).join(" or ");
   if (!date) return { terms: opening ? any || undefined : search };
   const { iso, year, day, month } = date;
   const days = new Set([String(day), iso.slice(-2)]);
@@ -131,7 +268,7 @@ function knowledgeSearch(search: string | undefined, opening: boolean) {
   };
 }
 
-export type WorkRequest = { businessId: string; kind: "conversation" | "peer" | "routine" | "work" | "agent" | "vault" | "credential" | "memory" | "history" | "message" | "email"; requesterId: string; id: string };
+export type WorkRequest = { businessId: string; kind: "conversation" | "peer" | "routine" | "work" | "agent" | "vault" | "credential" | "memory" | "history" | "message" | "email" | "publication"; requesterId: string; id: string };
 type WorkReceipt = {
   kind: WorkRequest["kind"];
   requester_id: string;
@@ -1075,31 +1212,80 @@ export class WorkforceStore {
   }
 
   async cafeKnowledge(businessId: string, query: CafeKnowledgeQuery, connection: WorkforceConnection,
-    reader?: Pick<Employee, "role">, opening = false) {
+    reader?: Pick<Employee, "role">, opening = false, labels?: Readonly<Record<string, string>>) {
     const { terms, period, any } = knowledgeSearch(query.search, opening);
     await this.knowledgeScope(businessId, connection);
-    const rows = (await connection.query<CafeKnowledge & { competing_evidence: boolean; owner_evidence: boolean }>(
-      `with applicable as (
+    const snapshot = (await connection.query<CafeKnowledge & { competing_evidence: boolean; owner_evidence: boolean }>(
+      `with recursive applicable as (
         -- The revision in effect now. Without an explicit asOf, an entry not yet in effect (an announced
         -- change) is returned as its latest upcoming revision, effective_from in the future, so it can be
         -- planned for; an upcoming revision never displaces the one in effect.
         select distinct on (id) * from aicafe_workforce.cafe_knowledge
         where business_id=$1 and ($2::timestamptz is null or effective_from <= $2::timestamptz)
         order by id,(effective_from <= coalesce($2::timestamptz,transaction_timestamp())) desc,revision desc
-      ), active as (
-        select *,subject || ' ' || topic || ' ' || lesson || ' ' || source || ' ' || array_to_string(concept_ids,' ') ||
-          ' ' || jsonb_path_query_array(links, '$[*].relation')::text as document
+      ), traceable as (
+        select *, (effective_until is null or effective_until >
+          coalesce($2::timestamptz,transaction_timestamp()) or $17::boolean) as in_period,
+          subject || ' ' || topic || ' ' || lesson || ' ' || source || ' ' || array_to_string(concept_ids,' ') ||
+          ' ' || jsonb_path_query_array(links, '$[*].relation')::text || ' ' ||
+          jsonb_path_query_array(links, '$[*].from.id')::text || ' ' ||
+          jsonb_path_query_array(links, '$[*].to.id')::text ||
+          case when $13::jsonb is null or cardinality(concept_ids)=0 then '' else
+            ' ' || array_to_string(array(select $13::jsonb->>concept from unnest(concept_ids) concept),' ') end as document
         from applicable where
           -- A targeted lookup also returns matching retirements, so a retired proposition reads as
           -- retired rather than unknown and is not re-learned from older conversations.
           (not retired or $3::text is not null or $4::text is not null or $7::jsonb is not null or $8::text is not null) and
           ($10::text is null or role is null or lower(role)=lower($10)) and
-          (effective_until is null or effective_until > coalesce($2::timestamptz,transaction_timestamp()))
+          (not coalesce(evidence ? 'suggestion',false) or
+            ($10::text is null and evidence->'suggestion'->>'owner'=$16::text)) and
+          (not coalesce(evidence ? 'handoff',false) or
+            ($10::text is null and $15::boolean and evidence->'handoff'->>'owner'=$16::text)) and
+          (not coalesce(evidence ? 'daily',false) or
+            ($10::text is null and $15::boolean and evidence->'daily'->>'owner'=$16::text)) and
+          -- Retain the accepted choice in the dependency graph. A
+          -- completed review remains historical evidence after expiry.
+          -- Only active records participate in search and authorization.
+          (effective_until is null or effective_until > coalesce($2::timestamptz,transaction_timestamp()) or $17::boolean
+            or (kind='decision' and author='owner' and status='confirmed' and evidence->'choice'->>'accepted'='true'))
+      ), active as (
+        select * from traceable where in_period
+      ), dependencies as (
+        select a.id, b.id as input, b.revision,
+          a.evidence ?| array['outcome','projection','implementation','delivery','report'] as historical,
+          -- A scheduled warning is evidence that the review found a changed
+          -- basis. Preserve the exact decision revision without inheriting its
+          -- staleness. Measured findings and other inputs still inherit it.
+          coalesce(a.evidence->>'invocation' is not null
+            and a.evidence->'outcome'->>'basisChangedAtReview'='true'
+            and a.evidence->'outcome'->>'result'='inconclusive'
+            and not (a.evidence ? 'measurement')
+            and a.evidence->'outcome'->'decision' @> jsonb_build_object('id',b.id,'revision',b.revision),false) as reviewed_change
+        from traceable a
+        cross join lateral jsonb_to_recordset(a.evidence->'basis') as b(id uuid,revision integer)
+      ), changed(id) as (
+        select a.id from active flag join traceable a
+          on a.id=(flag.evidence->'changedSource'->>'id')::uuid
+          and a.revision=(flag.evidence->'changedSource'->>'revision')::integer
+        where not flag.retired and flag.evidence ? 'changedSource'
+        union
+        select d.id from dependencies d where not exists (
+          select from traceable a where (a.in_period or d.historical) and a.id=d.input and a.revision=d.revision and not a.retired
+          and a.status <> 'contradicted' and a.effective_from <= coalesce($2::timestamptz,transaction_timestamp()))
+        union
+        select d.id from dependencies d join changed c on c.id=d.input where not d.reviewed_change
       ), candidates as (
         select subject,topic,
-          ($4::text is null or to_tsvector('simple',document) @@ websearch_to_tsquery('simple',$4)
+          -- A reporting day named in prose cannot outweigh a verified
+          -- calculation which actually covers that day at this location.
+          ($8::text is not null and evidence is not null and evidence ? 'calculation' and evidence ? 'projection'
+            and not retired and status <> 'contradicted' and id not in (select id from changed)
+            and exists(select from jsonb_array_elements(evidence->'windows') w
+              where w->>'complete'='true' and to_tsvector('simple',w->'query'->>'businessDate')
+                @@ websearch_to_tsquery('simple',$8))) as observed_day,
+          ($4::text is null or id::text=lower($12) or to_tsvector('simple',document) @@ websearch_to_tsquery('simple',$4)
                             or to_tsvector('english',document) @@ websearch_to_tsquery('english',$4)) as precise,
-          case when $4::text is null then 0::real else
+          case when id::text=lower($12) then 1::real when $4::text is null then 0::real else
             greatest(ts_rank(to_tsvector('simple',document),websearch_to_tsquery('simple',coalesce($9,$4))),
                      ts_rank(to_tsvector('english',document),websearch_to_tsquery('english',coalesce($9,$4)))) end as relevance,
           ($9::text is not null and to_tsvector('english',subject || ' ' || topic)
@@ -1110,27 +1296,41 @@ export class WorkforceStore {
                             or links @> jsonb_build_array(jsonb_build_object('to',$7::jsonb))) and
           -- Prefer the reporting label to incidental dates in a comparison.
           -- Legacy undated subjects can still be found by the evidence body.
-          ($8::text is null or to_tsvector('simple',case when subject ~* $11 then subject else document end)
+          ($8::text is null or to_tsvector('simple',case
+            when evidence ? 'projection' then evidence->'measurement'->>'period'
+            when subject ~* $11 then subject else document end)
              @@ websearch_to_tsquery('simple',$8))
       ), matches as (
         -- A comparison in the body cannot displace the day's own subject.
         -- A partial match is discovery only, never a verified observation.
         select * from candidates where precise or (related and $3 is null
-          and not exists (select from candidates where precise))
+          and (observed_day or not exists (select from candidates where precise)))
       ), relevant as (
-        select subject,topic,bool_or(dated) as dated,max(relevance) as relevance
+        select subject,topic,bool_or(observed_day) as observed_day,bool_or(dated) as dated,max(relevance) as relevance
         from matches group by subject,topic
       )
-      select ${knowledgeFields},
+      select ${knowledgeFields}, id in (select id from changed) as basis_changed,
         count(*) filter (where not retired) over (partition by subject,topic) > 1 as competing_evidence,
         coalesce(bool_or(author='owner') filter (where not retired) over (partition by subject,topic),false) as owner_evidence
       from active join relevant using(subject,topic)
-      order by dated desc,relevance desc,retired,subject,topic,(author='owner') desc,id
+      where ($14::uuid[] is null or id=any($14))
+        and (not $15::boolean or evidence ?| array['daily','handoff','mail','report','review','choice','outcome','implementation','delivery','suggestion','projection'])
+      order by observed_day desc nulls last,dated desc,relevance desc,retired,subject,topic,(author='owner') desc,id
       limit $5::bigint offset $6::bigint`,
       [businessId, query.asOf ?? null, query.subject ?? null, terms ?? null,
-        query.pageSize === undefined ? null : query.pageSize + 1, query.offset ?? 0,
-        query.reference === undefined ? null : JSON.stringify(query.reference), period ?? null, any ?? null, reader?.role ?? null, subjectDate],
+        query.relatedTo || query.pageSize === undefined ? null : query.pageSize + 1, query.relatedTo ? 0 : query.offset ?? 0,
+        query.reference === undefined ? null : JSON.stringify(query.reference), period ?? null, any ?? null, reader?.role ?? null, subjectDate, query.search?.trim() ?? null, labels ? JSON.stringify(labels) : null, query.ids ?? null,query.brief ?? false,query.suggestionOwner ?? null,query.reviewHistory ?? false],
     )).rows;
+    for (const row of snapshot) {
+      if (!row.evidence) delete row.evidence;
+      if (!row.basis_changed) delete row.basis_changed;
+      else if (row.status === "confirmed") row.status = "proposed";
+    }
+    // Resolve against the same effective revisions before paging. Paginating
+    // the input instead would drop the anchor and its neighbors on later pages.
+    const rows = query.relatedTo
+      ? evidenceNeighbors(snapshot, businessId)(query.relatedTo.toLowerCase()).slice(query.offset ?? 0)
+      : snapshot;
     // Explicit opt-in pages preserve the legacy array for existing consumers. Window
     // evidence flags are evaluated before LIMIT; no hidden row cap or extra query.
     if (query.pageSize === undefined) return rows;
@@ -1180,13 +1380,45 @@ export class WorkforceStore {
     if (record) return { status: "assigned", collector: employee.name, record };
   }
 
+  /** Exact historical lookup, including expired decisions. A later role
+   * restriction or withdrawal cannot be bypassed with an old revision. */
+  async knowledgeVersion(business: string, ref: KnowledgeVersion, connection: WorkforceConnection, reader?: Pick<Employee,"role">, suggestionOwner?:string) {
+    await this.knowledgeScope(business,connection);
+    return (await connection.query<CafeKnowledge>(
+      `select ${knowledgeFields} from aicafe_workforce.cafe_knowledge k
+        where business_id=$1 and id=$2 and revision=$3 and not retired
+          and (not coalesce(k.evidence ? 'handoff',false) or
+            ($4::text is null and k.evidence->'handoff'->>'owner'=$5::text))
+          and (not coalesce(k.evidence ? 'daily',false) or
+            ($4::text is null and k.evidence->'daily'->>'owner'=$5::text))
+          and (not coalesce(k.evidence ? 'suggestion',false) or
+            ($4::text is null and k.evidence->'suggestion'->>'owner'=$5::text))
+          and ($4::text is null or not exists (
+            select from aicafe_workforce.cafe_knowledge v where v.business_id=k.business_id and v.id=k.id
+            and v.revision>=k.revision and (v.retired or lower(v.role)<>lower($4))))`,
+      [business,ref.id,ref.revision,reader?.role ?? null,suggestionOwner ?? null])).rows[0];
+  }
+
+  async lockOutcome(business: string, decision: KnowledgeVersion, connection: WorkforceConnection) {
+    await this.knowledgeScope(business, connection);
+    await connection.query("select pg_advisory_xact_lock(hashtextextended($1, 0))",
+      [JSON.stringify([business,"review",decision.id,decision.revision])]);
+  }
+
   async rememberCafeKnowledge(businessId: string, actor: KnowledgeActor, id: string, value: CafeKnowledgeInput, connection: WorkforceConnection) {
     await this.knowledgeScope(businessId, connection);
+    if (value.evidence?.outcome) {
+      const claimed = await connection.query(
+        `select 1 from aicafe_workforce.cafe_knowledge where business_id=$1 and id<>$2
+         and evidence->'outcome'->'decision'=$3::jsonb limit 1`,
+        [businessId,id,JSON.stringify(value.evidence.outcome.decision)]);
+      if (claimed.rowCount) return;
+    }
     const args = [businessId,id,actor.id,actor.kind,...knowledgeVersion(actor,value)];
     const inserted = await connection.query<CafeKnowledge>(
       `insert into aicafe_workforce.cafe_knowledge
-       (business_id,id,revision,contributor_id,contributor_kind,author_id,author,subject,topic,lesson,source,concept_ids,effective_from,effective_until,links,kind,status,role)
-       values ($1,$2,1,$3,$4,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15)
+       (business_id,id,revision,contributor_id,contributor_kind,author_id,author,subject,topic,lesson,source,concept_ids,effective_from,effective_until,links,kind,status,role,evidence)
+       values ($1,$2,1,$3,$4,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15,$16::jsonb)
        on conflict (business_id,id,revision) do nothing returning ${knowledgeFields}`, args);
     if (inserted.rows[0]) return inserted.rows[0];
     // Exact retry only; a changed or retired identity must never be resurrected.
@@ -1195,7 +1427,7 @@ export class WorkforceStore {
        where business_id=$1 and id=$2 and revision=1 and contributor_id=$3 and contributor_kind=$4
          and subject=$5 and topic=$6 and lesson=$7 and source=$8 and concept_ids=$9::text[]
          and effective_from=$10::timestamptz and effective_until is not distinct from $11::timestamptz
-         and links=$12::jsonb and kind=$13 and status=$14 and role is not distinct from $15
+         and links=$12::jsonb and kind=$13 and status=$14 and role is not distinct from $15 and evidence is not distinct from $16::jsonb
          and not exists (select 1 from aicafe_workforce.cafe_knowledge newer
            where newer.business_id=k.business_id and newer.id=k.id and newer.revision>k.revision)`, args)).rows[0];
   }
@@ -1206,21 +1438,40 @@ export class WorkforceStore {
     value: CafeKnowledgeInput | undefined, connection: WorkforceConnection) {
     await this.knowledgeScope(businessId, connection);
     const version = value
-      ? "$6,$7,$8,$9,$10::text[],$11::timestamptz,$12::timestamptz,false,$13::jsonb,$14,$15,$16"
-      : "subject,topic,lesson,source,concept_ids,transaction_timestamp(),null,true,links,kind,status,role";
+      ? "$6,$7,$8,$9,$10::text[],$11::timestamptz,$12::timestamptz,false,$13::jsonb,$14,$15,$16,$17::jsonb"
+      : "subject,topic,lesson,source,concept_ids,transaction_timestamp(),null,true,links,kind,status,role,evidence";
     // Immutable evidence revisions; the unique revision key resolves concurrent CAS writes.
-    return (await connection.query<CafeKnowledge>(
+    const args = [businessId,id,actor.id,actor.kind,revision,...(value ? knowledgeVersion(actor,value) : [])];
+    const inserted = (await connection.query<CafeKnowledge>(
       `insert into aicafe_workforce.cafe_knowledge
-       (business_id,id,revision,contributor_id,contributor_kind,author_id,author,subject,topic,lesson,source,concept_ids,effective_from,effective_until,retired,links,kind,status,role)
+       (business_id,id,revision,contributor_id,contributor_kind,author_id,author,subject,topic,lesson,source,concept_ids,effective_from,effective_until,retired,links,kind,status,role,evidence)
        select business_id,id,revision+1,contributor_id,contributor_kind,$3,$4,${version}
        from aicafe_workforce.cafe_knowledge k
        where business_id=$1 and id=$2 and revision=$5 and not retired
+         and (not coalesce(k.evidence ? 'daily',false) or
+           ($4='owner' and k.evidence->'daily'->>'owner'=($3::uuid)::text))
+         and (not coalesce(k.evidence ? 'handoff',false) or
+           ($4='owner' and k.evidence->'handoff'->>'owner'=($3::uuid)::text))
+         and (not coalesce(k.evidence ? 'suggestion',false) or
+           ($4='owner' and k.evidence->'suggestion'->>'owner'=($3::uuid)::text))
          and ($4='owner' or (author='employee' and contributor_kind='employee' and contributor_id=$3))
          and not exists (select 1 from aicafe_workforce.cafe_knowledge newer
            where newer.business_id=k.business_id and newer.id=k.id and newer.revision>k.revision)
        on conflict (business_id,id,revision) do nothing returning ${knowledgeFields}`,
-      [businessId,id,actor.id,actor.kind,revision,...(value ? knowledgeVersion(actor,value) : [])],
+      args,
     )).rows[0];
+    if (inserted || !value?.evidence || actor.kind !== "employee") return inserted;
+    // A lost correction response can be recovered only while the exact
+    // replacement is still the latest revision from the original contributor.
+    return (await connection.query<CafeKnowledge>(
+      `select ${knowledgeFields} from aicafe_workforce.cafe_knowledge k
+       where business_id=$1 and id=$2 and revision=$5::int+1 and not retired
+       and author_id=$3 and author=$4 and contributor_id=$3 and contributor_kind=$4
+       and subject=$6 and topic=$7 and lesson=$8 and source=$9 and concept_ids=$10::text[]
+       and effective_from=$11::timestamptz and effective_until is not distinct from $12::timestamptz
+       and links=$13::jsonb and kind=$14 and status=$15 and role is not distinct from $16 and evidence=$17::jsonb
+       and not exists (select from aicafe_workforce.cafe_knowledge newer
+           where newer.business_id=k.business_id and newer.id=k.id and newer.revision>k.revision)`,args)).rows[0];
   }
 
 
@@ -1249,6 +1500,19 @@ export class WorkforceStore {
          where business_id=$1 and staff_user_id=$2 order by created_at desc limit 200) recent order by created_at`,
         [businessId, staffUserId])).rows;
     }));
+  }
+
+  /** Verify an owner-selected request and its reply without copying either private message. */
+  async staffAssignment(businessId:string,member:string,request:string,connection:WorkforceConnection){
+    await connection.query("select set_config('aicafe.staff_business',$1,true)",[businessId]);
+    const rows=await connection.query<{reply:string|null}>(
+      `select r.id as reply from aicafe_workforce.staff_messages m
+         join aicafe_workforce.staff_members($1) s on s.user_id=m.staff_user_id
+         left join aicafe_workforce.staff_messages r on r.business_id=m.business_id
+           and r.staff_user_id=m.staff_user_id and r.author='staff' and r.reply_to=m.id
+       where m.business_id=$1 and m.staff_user_id=$2 and m.author='manager' and m.request and m.id=$3`,
+      [businessId,member,request]);
+    return rows.rowCount===1?rows.rows[0]:undefined;
   }
 
   async pendingStaff(businessId: string, connection: WorkforceConnection, since = 0, staffId?: string) {

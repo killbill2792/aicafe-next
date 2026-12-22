@@ -57,7 +57,7 @@ export type NativeTraceItem = Pick<NativeTrace, "type" | "id" | "turn_id"> & {
 } & Record<string, unknown>;
 
 /** Employee function tools that wait for the owner. See docs/owner-requests.md. */
-export const ownerRequestTools = ["prompt_user", "request_routine", "send_email"] as const;
+export const ownerRequestTools = ["prompt_user", "request_routine", "send_email", "request_instagram"] as const;
 export type OwnerRequestTool = typeof ownerRequestTools[number];
 
 /** The same question from the same employee, however many runs asked it: everything the owner decides on (title,
@@ -106,7 +106,10 @@ export const ownerQuestions = z.object({
   questions: z.array(z.object({
     id: words.describe("A short id for this question, unique within the call, such as \"stock_source\"."),
     prompt: words.describe("The question, as the owner reads it."),
-    options: z.array(z.object({ id: words, label: words, description: z.string().optional()
+    options: z.array(z.object({ id: words, label: words,
+      proposal: z.object({id:z.uuid().toLowerCase(),revision:z.number().int().positive()}).optional()
+        .describe("Exact decision version for a single choice whose label is the proposal lesson and description is its review method"),
+      description: z.string().optional()
       .describe("A short note on what this choice means.") })).optional()
       .describe("The choices, when the answer is one of a few. Omit for an open answer."),
     multiple: z.boolean().optional().describe("Whether the owner may choose more than one option."),
@@ -214,7 +217,22 @@ export function browserState(item: ConversationItem) {
   return { browserTurnId: item.turn_id, checkBrowser: undefined };
 }
 
+// Keep failed reads local to this turn. A successful retry clears the
+// failure for that tool. Never echo its input, error text or result.
+export function sourceInterrupted(history:ConversationHistory) {
+  const turn=history.latestTurn?.id ?? history.items.at(-1)?.turn_id;
+  const failed=new Set<string>();
+  for(const item of history.items) {
+    if(item.turn_id!==turn || item.type!=="mcp_call" || !item.name)continue;
+    const key=JSON.stringify([item.server_label,item.name]);
+    if(item.failed || item.status==="incomplete")failed.add(key);
+    else if(item.status==="completed")failed.delete(key);
+  }
+  return failed.size>0;
+}
+
 export type ConversationHistory = {
+  ownerBrowser?: boolean;
   browserTurnId?: string;
   checkBrowser?: boolean;
   status: "idle" | "in_progress" | "requires_action" | "failed" | "budget_reached";
@@ -264,16 +282,46 @@ export function isOwnerRequest(item: ConversationItem): item is OwnerPrompt {
 export function routineApprovalId(turnId: string, callId: string) {
   return "routine:" + turnId + ":" + callId;
 }
+export function publicationApprovalId(turn:string,call:string,args:Record<string,unknown>) {
+  return "publication:"+turn+":"+call+":"+uuidv5(JSON.stringify(args),uuidv5.URL);
+}
+const requiredLine=z.string().trim().min(1).regex(/^[^\r\n]+$/);
+const outreachFields={source:requiredLine,reason:requiredLine,previousContact:requiredLine,asOf:z.iso.date()};
+export const emailPurpose=z.discriminatedUnion("type",[
+  z.object({type:z.literal("order"),item:requiredLine,packs:z.int().positive(),packSize:requiredLine,
+    price:z.number().positive(),currency:z.string().regex(/^[A-Z]{3}$/),expiresAt:z.iso.datetime({offset:true})}).strict(),
+  z.object({type:z.literal("event"),...outreachFields}).strict(),
+  z.object({type:z.literal("outreach"),...outreachFields}).strict(),
+]);
+export type EmailPurpose=z.infer<typeof emailPurpose>;
+export function orderTerms(terms:Extract<EmailPurpose,{type:"order"}>){
+  if(!Intl.supportedValuesOf("currency").includes(terms.currency))return;
+  const digits=new Intl.NumberFormat("en",{style:"currency",currency:terms.currency}).resolvedOptions().maximumFractionDigits!;
+  const minor=Math.round(terms.price*10**digits);
+  if(minor/10**digits!==terms.price || !Number.isSafeInteger(terms.packs*minor))return;
+  return {packs:terms.packs,currency:terms.currency,total:terms.packs*minor/10**digits};
+}
+export function approvedText(body:string,purpose?:EmailPurpose) {
+  if(purpose?.type!=="order")return body.trim();
+  const terms=orderTerms(purpose);
+  if(!terms)return;
+  return body.trim()+"\n\nPurchase order · "+purpose.item+"\n"+purpose.packs+" packs ("+purpose.packSize+") × "+
+    purpose.price+" "+purpose.currency+" per pack. Maximum total "+terms.total+" "+terms.currency+". Valid until "+purpose.expiresAt+".";
+}
+
 export function emailApprovalId(turnId: string, callId: string, args: Record<string, unknown>) {
   // A change to any visible field invalidates the old decision. The ID is
   // a content version only. Current owner and native call checks still apply.
-  const version = uuidv5(JSON.stringify([args.to, args.cc, args.subject, args.body]), uuidv5.URL);
+  const version = uuidv5(JSON.stringify([args.to, args.cc, args.subject, args.body, ...(args.decision === undefined ? [] : [args.decision]), ...(args.purpose===undefined?[]:[args.purpose])]), uuidv5.URL);
   return "email:" + turnId + ":" + callId + ":" + version;
 }
 
 /** Owner requests decided with a yes or no use the approval card: a recurring routine (Add/Dismiss)
  * and an email (Send/Discard). Questions use the question card instead. */
 export function ownerRequestApproval(item: OwnerPrompt): ConversationApproval | undefined {
+  if (item.name === "request_instagram")
+    return {id:publicationApprovalId(item.turn_id,item.call_id,item.arguments),turnId:item.turn_id,
+      tool:item.name,server:"aicafe",message:"Instagram approval",arguments:item.arguments};
   if (item.name === "send_email") {
     const { to, subject } = item.arguments as Record<string, unknown>;
     if (!Array.isArray(to) || !to.length || typeof subject !== "string" || !subject.trim()) return;

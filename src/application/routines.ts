@@ -15,6 +15,8 @@ const operations = [
 // so it is an owner request (`request_routine`), not a blocking tool action.
 const routineAction = z.object({ action: z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("create"), schedule: once.extend({
+    decision: z.object({id:z.uuid().toLowerCase(),revision:z.number().int().positive()}).optional()
+      .describe("Shared decision review, identified by its accepted revision"),
     // Existing sessions were issued the schema without purpose. Preserve signed retries.
     // The resolver checks new ambiguous creates against unresolved requests.
     purpose: z.enum(["scheduled_work","reply_check"]).optional().describe(
