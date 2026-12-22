@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { questionKey, workFindingTitle, openOwnerRequests, ownerMessage, promptContext, promptQuestions, ownerRequestTools, ownerRequestApproval, type OwnerPrompt, type ConversationApproval, type ConversationHistory, type ConversationInput, type ConversationItem, type OwnerQuestionRecord } from "../application/conversation-contract";
+import { questionKey, workFindingTitle, handoverTurns, openOwnerRequests, ownerMessage, promptContext, promptQuestions, ownerRequestTools, ownerRequestApproval, type OwnerPrompt, type ConversationApproval, type ConversationHistory, type ConversationInput, type ConversationItem, type OwnerQuestionRecord } from "../application/conversation-contract";
 import {
   workspaceEndpoints as endpoints,
   type ConversationSummary, type EmployeeAppearance, type EmployeeSummary, type EmployeeTemplate,
@@ -1055,8 +1055,9 @@ function useWorkspaceState(account: Account) {
   const titleOf = useCallback((c: ConversationSummary) => {
     if (c.kind !== "work") return c.title ?? "Conversation";
     const items = state.histories[c.id]?.history.items ?? [];
+    const handover = handoverTurns(items);
     for (const item of items) {
-      const title = workFindingTitle(item);
+      const title = workFindingTitle(item, handover);
       if (title) return title;
     }
     return c.title ?? "Standing work";

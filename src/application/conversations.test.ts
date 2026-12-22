@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { AccessError, Workforce } from "./workforce";
 import { authorized } from "./http";
 import { prepareExistingCatalog, conversationHistory, openRequestsFromTail, projectColleagueMessages, managedConversationRequest } from "./conversations";
+import { conversationPreview, handoverTurns, standingHandover, workFindingTitle, type ConversationItem } from "./conversation-contract";
 
 vi.mock("./http", async (load) => ({
   ...await load<typeof import("./http")>(),
@@ -708,11 +710,68 @@ it("bounds the open-request scan at the owner's latest message and reports a lon
   expect(await openRequestsFromTail(reader([request, owner, ...filler(450)]), "s", "conversation", undefined, {})).toEqual([]);
 });
 
+it("names a renewed standing session by its first finding, never by its handover reply", async () => {
+  const message = (id: string, turn: string, role: "user" | "assistant", text: string) => ({ type: "message", id, turn_id: turn, role, phase: role === "assistant" ? "final_answer" : null, status: "completed",
+    content: [{ type: role === "user" ? "input_text" : "output_text", text }] });
+  const notice = message("notice", "handover", "user", standingHandover);
+  const ready = message("ready", "handover", "assistant", "Ready.");
+  const reader = (items: unknown[]) => ({ agents: { async *items() { yield* [...items].reverse(); } } }) as unknown as Parameters<typeof openRequestsFromTail>[0];
+  const fresh = { title: "Ongoing work" };
+  await openRequestsFromTail(reader([notice, ready]), "s", "work", undefined, fresh);
+  expect(fresh).toEqual({ title: "Ongoing work" });
+  const worked = { title: "Ongoing work" };
+  await openRequestsFromTail(reader([notice, ready, message("routine", "r", "user", "Run your routine."), message("found", "r", "assistant", "Oat milk runs out Friday. Details follow.")]), "s", "work", undefined, worked);
+  expect(worked).toEqual({ title: "Oat milk runs out Friday." });
+  expect(conversationPreview([notice, ready] as ConversationItem[], "work")).toEqual([]);
+  const items = [notice, ready, message("found", "r", "assistant", "Oat milk runs out Friday.")] as ConversationItem[];
+  const handover = handoverTurns(items);
+  expect(items.map(item => workFindingTitle(item, handover)).filter(Boolean)).toEqual(["Oat milk runs out Friday."]);
+});
+
 vi.mock("server-only", () => ({}));
 vi.mock("@vercel/functions", async load => {
   const functions = await load<typeof import("@vercel/functions")>();
   const cache = functions.getCache();
   return { ...functions, getCache: () => cache };
+});
+
+it("rereads a standing session whose saved title came from an older finding rule", async () => {
+  vi.stubEnv("TOKEN_ENCRYPTION_KEY", Buffer.alloc(32, 3).toString("base64"));
+  const { encryptToken } = await import("../integration/pos/security/tokenCrypto");
+  const { getCache } = await import("@vercel/functions");
+  const owner = { businessId: "renewed-biz", userId: "renewed-user" };
+  const row = { id: "renewed", employee: { id: "emp" }, kind: "work", status: "idle", lastActiveAt: 100, title: "Ongoing work", ownerActions: { approvals: [] as string[] } };
+  // A proof saved before handover turns were excluded: same owner and session, title "Ready.".
+  const hash = (parts: unknown[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+  const oldScope = hash(["empty-v1", owner.businessId, owner.userId]);
+  const oldKey = hash([oldScope, "emp", "renewed", "work", "idle", 100]);
+  const proof = encryptToken(JSON.stringify({ scope: oldScope, key: oldKey, title: "Ready.", expires: Date.now() + 86_400_000 }));
+  await getCache().set(oldScope, encryptToken(JSON.stringify({ scope: oldScope, entries: [[oldKey, "Ready."]] })));
+  let reads = 0;
+  const content = (text: string) => [{ type: "input_text", text }];
+  const workforce = {
+    agents: { async *items() {
+      reads++;
+      yield { type: "message", role: "assistant", turn_id: "handover", phase: "final_answer", status: "completed", content: [{ type: "output_text", text: "Ready." }] };
+      yield { type: "message", role: "user", turn_id: "handover", status: "completed", content: content(standingHandover) };
+    } },
+    workspaceActivity: async () => "revision",
+    withOwnerRead: async (_owner: unknown, read: () => unknown) => read(),
+    store: { idleReadings: async () => [{ proof }], saveIdleReadings: async () => {} },
+    async conversations(_: unknown, _signal: unknown, read: (row: unknown) => Promise<unknown>) {
+      const entry = { ...row };
+      return [{ ...entry, requests: await read(entry) }];
+    },
+    ownerQuestions: async () => [],
+  } as unknown as Workforce;
+  vi.mocked(authorized).mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof authorized>>);
+  try {
+    const response = await managedConversationRequest(new Request("https://example.test"), []);
+    expect(await response.json()).toMatchObject({ conversations: [{ title: "Ongoing work" }] });
+    expect(reads).toBe(1);
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
 
 it("reuses only settled empty owner readings, with scoped encryption and fresh authority", async () => {

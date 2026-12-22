@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { expect, it, vi, onTestFinished } from "vitest";
 import { generalManagerId, Workforce } from "./workforce";
 
 // Exercise the real admission paths on hosts without the PostgreSQL service.
@@ -96,6 +96,9 @@ it("routes a late answer by request ID and keeps an unrelated staff message on s
 });
 
 it("keeps one standing work session per café day and closes it on the first check of the next day", async () => {
+  // Midday in the café's zone: a session made a minute earlier is the same café day whenever CI runs.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-22T20:00:00Z") });
+  onTestFinished(() => { vi.useRealTimers(); });
   const { workforce, session, store, agents } = fixture();
   Object.assign(store, { cafeProfile: async () => ({ name: "Café", timezone: "America/Los_Angeles", currency: "USD" }) });
   Object.assign(agents, { turns: async function* () { yield { status: "completed" }; } });
@@ -111,6 +114,9 @@ it("keeps one standing work session per café day and closes it on the first che
 });
 
 it("moves standing work still on OpenAI's retired hosted computer to an environment-free session at the next check, the same day", async () => {
+  // Midday in the café's zone: a session made a minute earlier is the same café day whenever CI runs.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-22T20:00:00Z") });
+  onTestFinished(() => { vi.useRealTimers(); });
   const { workforce, session, store, agents } = fixture();
   Object.assign(store, { cafeProfile: async () => ({ name: "Café", timezone: "America/Los_Angeles", currency: "USD" }) });
   Object.assign(agents, { turns: async function* () { yield { status: "completed" }; },

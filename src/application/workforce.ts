@@ -1,4 +1,4 @@
-import {approvedText,orderTerms} from "./conversation-contract";
+import {approvedText,orderTerms,standingHandover} from "./conversation-contract";
 import {isDeepStrictEqual} from "node:util";
 import {calculateReport,type ReportInput,availableReports,ownerMeasurement} from "./follow-up";
 import { dailySummary,reviewDayCount,reviewFinding } from "./decision-review";
@@ -234,9 +234,6 @@ const presentationRequest = z.object({ kind: z.enum(["work", "conversation", "pe
 const messageRequest = (message: ColleagueMessage): WorkRequest => ({ businessId: message.businessId, kind: "message", requesterId: message.senderId, id: message.requestId });
 export const desktopHandoffName = desktopHandoffTool.name;
 const standingContinuation = `Continue your assigned standing responsibilities using current evidence; what earlier work recorded is in your working context. Share material findings and verified outcomes.`;
-// The provider requires a first message for a session without an environment. A renewal's successor is not the
-// standing session until the handover binds it, so its first message carries no standing work: routines drive the work.
-const standingHandover = `This session takes over your standing work from the previous session. Your routines and colleague messages arrive here once the handover is complete. Reply only "Ready."`;
 // Marks a routine the handover paused on its predecessor, so only those are resumed on the successor (never one the owner paused).
 const handoverPause = "aicafe_handover_paused";
 
