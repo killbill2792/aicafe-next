@@ -19,7 +19,7 @@
   },
   "knowledge": {
    "expected": "What the team should know is saved as a proposal through the café knowledge writer, and an entry that only repeats another of the same employee is retired.",
-   "negative": "src/application/learning.test.ts::the form about it drops only one of two entries that repeat each other, and never for one that is less certain or that fewer roles can read",
+   "negative": "src/application/learning.test.ts::the form about it drops only one of two entries that repeat each other, and never a confirmed one for one that is not",
    "positive": "src/application/learning.test.ts::the form about it accepts only the messages, reads and notes that were shown, and no missing owner message",
    "postgres": [
     "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"

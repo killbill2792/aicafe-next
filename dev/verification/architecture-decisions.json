@@ -29490,7 +29490,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "4e06e9d922b9cfb210eaf849d1dc5bd9edc3a46904b03c385f2fcdff17e43fa9",
-          "after": "e0af888e1616f474d5662fc9efbc993f60bb480103a8c03a2b6e1cc7b2e54ef9",
+          "after": "b8a431f311fc74d97fdd7bb02ef5aca2de40a185d0a3552e4e15f760634e18ee",
           "locations": [
             "dev/verification/outcome.json"
           ]
@@ -29530,7 +29530,7 @@
         {
           "id": "artifact:src/application/learning.test.ts",
           "before": null,
-          "after": "76cf82a36aaaec69d3476f45bb65c12d7f2ecd13d70dff6314985df7d393de24",
+          "after": "e759020e2aba4a45ed4e1a4a560cf4e9eea4709cfb5f9d4a053835488c1d87ed",
           "locations": [
             "src/application/learning.test.ts"
           ]
@@ -29538,7 +29538,7 @@
         {
           "id": "artifact:src/application/learning.ts",
           "before": null,
-          "after": "a24e0323b4bf4cc5ffb94bbc6ea7e3442c0a6e16c0f14b98c08659a166f4f08c",
+          "after": "671831f6fab74892ac3cd093abef1524d19a3e51d96b2a80289e9afa33af0ace",
           "locations": [
             "src/application/learning.ts"
           ]
@@ -29562,7 +29562,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "1053071815c1e5e222b40b400eb1f99437e3eb92bf1b8c3a3766a649d5c90ab6",
-          "after": "15865ddfae1d8f090684518ae4deb272a30466d750296c8fd56484ba295f435a",
+          "after": "343a5d6ad9b6bfeb016a4ce9c47d03584bbaa297695861fecda8201aefc3e623",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -29570,7 +29570,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "871d93eeb70aa4cd03a5ea73fd767a3368828474313f45dae4061b5403c63d28",
-          "after": "aab4ec527ae8b5943240427af74ff631722582a837f6056c1b171470490d9790",
+          "after": "1115027219ce8559969d951071c0da38df3ff80ec503fb6dfdc4623d519a73d6",
           "locations": [
             "src/business/business-records.test.ts"
           ]

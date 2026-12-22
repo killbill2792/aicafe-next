@@ -4572,7 +4572,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const sessions = new Map<string, Session>(), items = new Map<string, Record<string, unknown>[]>();
     const notes = new Map<string, { id: string; path: string; content: string; revision: number; updated_at: number }>();
     const stores = new Map<string, { id: string; metadata: Record<string, string> }>();
-    let made = 0, loseCreate = false, rejectCreate = false, failNote = false;
+    let made = 0, loseCreate = false, rejectCreate = false, failNote = false, forget = false;
     const forms = () => [...sessions.values()].filter(s => s.metadata.kind === "learning");
     const conflictReply = () => Response.json({ error: { message: "Memory revision changed.", type: "conflict_error" } }, { status: 409 });
     const client = fixtureOpenAI({ apiKey: "fixture-key", baseURL: "https://fixture.test/v1", maxRetries: 0, fetch: async (request, init) => {
@@ -4584,13 +4584,15 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           : Response.json({ data: [...notes.values()], has_more: false });
         if (failNote) { failNote = false; return Response.json({ error: { message: "unavailable" } }, { status: 503 }); }
         if (note[1]) {
-          const prior = notes.get(note[1])!;
+          if (forget) notes.delete(note[1]);
+          const prior = notes.get(note[1]);
+          if (!prior) return Response.json({ error: { message: "missing" } }, { status: 404 });
           if (prior.revision !== body.expected_revision) return conflictReply();
           notes.set(prior.id, { ...prior, content: body.content, revision: prior.revision + 1 });
           return Response.json(notes.get(prior.id));
         }
         if ([...notes.values()].some(existing => existing.path === body.path)) return conflictReply();
-        const saved = { id: "note-id-" + (notes.size + 1), path: body.path, content: body.content, revision: 1, updated_at: 1796518800 + notes.size };
+        const saved = { id: "note-id-" + (++step), path: body.path, content: body.content, revision: 1, updated_at: 1796518800 + notes.size };
         notes.set(saved.id, saved);
         return Response.json(saved);
       }
@@ -4748,19 +4750,34 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     answers(limited.form, { owner_messages: asked, shared: none(limited.shown), team: [{ kind: "fact", title: "Walk-in", lesson: "Withdrawn wording.", from: [], replaces: at }] });
     await expect(workforce.learn(limited.form.id)).resolves.toBe(true);
     expect((await latest()).map(row => row.lesson)).not.toContain("Withdrawn wording.");
-    // An entry with an end date or links carries more than the form shows, so the form is not given it.
+    // An entry with an end date, or one that only one role may read, carries more than the form shows, so the form is not given it.
     const seasonal = randomUUID();
     await change(connection => store.rememberCafeKnowledge(businessId, { kind: "employee", id }, seasonal,
       { ...input("Walk-in", "Walk-in seal checked at close and at noon until spring."), effectiveUntil: new Date(Date.now() + 86_400_000).toISOString() }, connection));
-    // One entry that becomes two keeps both for the same role.
-    const own = randomUUID();
-    await change(connection => store.rememberCafeKnowledge(businessId, { kind: "employee", id }, own, input("Walk-in", "Walk-in seal and floor checked at close.", "Kitchen porter"), connection));
+    await change(connection => store.rememberCafeKnowledge(businessId, { kind: "employee", id }, randomUUID(), input("Walk-in", "Walk-in seal checked at close by the porter.", "Kitchen porter"), connection));
+    // One entry can become two.
+    await change(connection => store.rememberCafeKnowledge(businessId, { kind: "employee", id }, randomUUID(), input("Walk-in", "Walk-in seal and floor checked at close."), connection));
     const split = await lately("t3c");
     expect(split.shown.map(entry => entry.lesson)).not.toContain("Walk-in seal checked at close and at noon until spring.");
+    expect(split.shown.map(entry => entry.lesson)).not.toContain("Walk-in seal checked at close by the porter.");
     const from = split.shown.find(entry => entry.lesson === "Walk-in seal and floor checked at close.")!.id;
     answers(split.form, { owner_messages: asked, shared: none(split.shown), team: ["Seal first.", "Floor second."].map(text => ({ kind: "fact", title: "Walk-in", lesson: text, from: [], replaces: from })) });
     await expect(workforce.learn(split.form.id)).resolves.toBe(true);
-    expect((await latest()).filter(row => ["Seal first.", "Floor second."].includes(row.lesson)).map(row => row.role)).toEqual(["Kitchen porter", "Kitchen porter"]);
+    expect((await latest()).filter(row => ["Seal first.", "Floor second."].includes(row.lesson))).toHaveLength(2);
+    // A note the owner forgets just as its replacement is saved stays gone, even in new words. What the owner said is still kept.
+    await work("talk", "conversation", says("t3d", "user", "Check the walk-in seal twice at close."), says("t3d", "assistant", "Will do."));
+    await workforce.learn("talk");
+    const last = forms()[0];
+    const given = (JSON.parse(last.input!.split("\n")[1]) as { id: string; note: string }[]).find(note => note.note.includes("photograph it"))!;
+    const size = notes.size;
+    forget = true;
+    answers(last, { owner_messages: { "owner-1": { kind: "correction", applies_to: "Every close" } }, shared: none(JSON.parse(last.input!.split("\n")[3]) as { id: string }[]),
+      notebook: [lesson({ note: "Check the seal twice, photograph it.", replaces: given.id })] });
+    await expect(workforce.learn(last.id)).resolves.toBe(true);
+    forget = false;
+    expect(notes.size).toBe(size);
+    expect([...notes.values()].map(note => note.content)).toContain("The owner's own words\nFor: Every close\nCheck the walk-in seal twice at close.");
+    expect([...notes.values()].map(note => note.content).join()).not.toContain("photograph");
     expect(forms()).toEqual([]);
 
     // A failed run is tried once more; then the owner can see that these notes are missing, and later work goes on.

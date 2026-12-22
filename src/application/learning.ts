@@ -74,8 +74,9 @@ export function workRecord(items: readonly AgentSessionItem[]) {
     }
     if (!item.type.endsWith("_call")) continue;
     const name = "name" in item && typeof item.name === "string" ? item.name : item.type;
-    // Reading its own notes, its history or a tool list is not work done; a question to the owner is recorded with its answer.
-    if (/^(notes|history)\.|^list_mcp_/.test(name) || name === promptUserName) continue;
+    // Reading notes, history, saved café knowledge or a tool list is not work done, and what is saved keeps its own readers;
+    // a question to the owner is recorded with its answer.
+    if (/^(notes|history)\.|^list_mcp_|^cafe_knowledge$/.test(name) || name === promptUserName) continue;
     const entry = { tool: name, ...("arguments" in item ? { args: cut(typeof item.arguments === "string" ? item.arguments : JSON.stringify(item.arguments ?? {}), shown) } : {}),
       ...("output" in item && item.output != null ? { result: cut(resultText(item.output), shown) }
         : "error" in item && item.error != null ? { result: "Failed: " + cut(JSON.stringify(item.error), shown) } : {}) };
@@ -153,17 +154,16 @@ const slug = (title: string) => title.toLowerCase().normalize("NFKD").replace(/[
 const noteText = (title: string, about: string, body: string) => [title.trim(), about.trim() && "For: " + about.trim(), body.trim()].filter(Boolean).join("\n");
 
 /** The notes to save. `key` names this one piece of work, so saving the same answer again finds the same paths.
- * A correction or preference no note was made from is kept in the owner's own words. A note forgotten since the form
- * was shown it (`gone`, by position) does not come back reworded. */
-export function learnedNotes(answer: LearningAnswer, record: readonly Entry[], key: string, gone: readonly number[] = []) {
+ * A correction or preference no saved note was made from is kept in the owner's own words. `lost` are the paths of notes
+ * that could not take the place of an older one. */
+export function learnedNotes(answer: LearningAnswer, record: readonly Entry[], key: string, lost: ReadonlySet<string> = new Set()) {
   const path = (title: string, part: string) =>
     learnedPath + [slug(title), createHash("sha256").update(key + "\n" + part).digest("hex").slice(0, 8)].filter(Boolean).join("-") + ".md";
-  const at = (note: LearningAnswer["notebook"][number]) => note.replaces ? Number(note.replaces.slice("note-".length)) - 1 : undefined;
-  const kept = (note: LearningAnswer["notebook"][number]) => note.note.trim() && !gone.includes(at(note) ?? -1);
-  const used = new Set(answer.notebook.flatMap(note => kept(note) ? note.from : []));
+  const notes = answer.notebook.map((note, i) => ({ ...note, path: path(note.title, "note-" + i) })).filter(note => note.note.trim() && !lost.has(note.path));
+  const used = new Set(notes.flatMap(note => note.from));
   return [
-    ...answer.notebook.flatMap((note, i) => kept(note) ? [{ path: path(note.title, "note-" + i), content: noteText(note.title, note.applies_to, note.note),
-      replaces: at(note) }] : []),
+    ...notes.map(note => ({ path: note.path, content: noteText(note.title, note.applies_to, note.note),
+      replaces: note.replaces ? Number(note.replaces.slice("note-".length)) - 1 : undefined })),
     ...record.flatMap(entry => {
       const label = answer.owner_messages[entry.id];
       if (!entry.owner || !label || used.has(entry.id) || !["correction", "preference"].includes(label.kind)) return [];
@@ -173,16 +173,15 @@ export function learnedNotes(answer: LearningAnswer, record: readonly Entry[], k
   ];
 }
 
-/** Which of the given shared entries only repeat another one, as they are now (undefined once changed or retired).
- * One of two that repeat each other stays. An entry is never dropped for one that is less certain or that fewer roles can read. */
-export function repeatedEntries(answer: LearningAnswer, now: readonly ({ status: string; role: string | null } | undefined)[]) {
+/** Which of the given shared entries only repeat another one, by their current status (undefined once changed or retired).
+ * One of two that repeat each other stays, and a confirmed entry is never dropped for one that is not. */
+export function repeatedEntries(answer: LearningAnswer, status: readonly (string | undefined)[]) {
   const at = (id: string) => Number(id.slice("shared-".length)) - 1;
   const repeated: { gone: number; kept: number }[] = [];
   for (const [id, { repeats }] of Object.entries(answer.shared)) {
     if (!repeats) continue;
-    const gone = at(id), kept = at(repeats), one = now[gone], other = now[kept];
-    if (!one || !other || repeated.some(pair => pair.gone === kept) || (one.status === "confirmed" && other.status !== "confirmed")
-      || (other.role && !one.role)) continue;
+    const gone = at(id), kept = at(repeats);
+    if (!status[gone] || !status[kept] || repeated.some(pair => pair.gone === kept) || (status[gone] === "confirmed" && status[kept] !== "confirmed")) continue;
     repeated.push({ gone, kept });
   }
   return repeated;

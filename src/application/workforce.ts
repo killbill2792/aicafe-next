@@ -2718,8 +2718,9 @@ export class Workforce {
     const query = { search: topic, pageSize: 20 };
     const meaning = await this.searchMeaning(owner.businessId, query, read => this.withOwnerRead(owner, read));
     const found = await this.withOwnerRead(owner, connection => this.store.cafeKnowledge(owner.businessId, query, connection, employee, false, undefined, meaning));
-    // The form shows an entry's title and text. One that carries more (evidence, an end or later start, links) keeps its own path.
-    const shared = (Array.isArray(found) ? found : found.knowledge).filter(entry => !entry.retired && !entry.evidence && !entry.effective_until
+    // The form shows an entry's title and text. One that carries more (a role that may read it, evidence, an end or later
+    // start, links) keeps its own path.
+    const shared = (Array.isArray(found) ? found : found.knowledge).filter(entry => !entry.retired && !entry.role && !entry.evidence && !entry.effective_until
       && new Date(entry.effective_from).getTime() <= Date.now() && !entry.links.length && !entry.concept_ids.length && entry.author === "employee"
       && entry.author_id === employee.id && (entry.kind === "fact" || entry.kind === "playbook")).slice(0, 5);
     return { notes, shared, shown: {
@@ -2761,18 +2762,24 @@ export class Workforce {
       await this.dispatchEmployee(connection, owner, employee.id);
       await run();
     });
-    const present = form.notes.length ? new Set((await this.agents.nativeNotes(memory)).map(note => note.id)) : new Set<string>();
-    const gone = form.notes.flatMap((note, i) => present.has(note.id) ? [] : [i]);
-    for (const note of learnedNotes(answer, record, form.id, gone)) {
-      const old = note.replaces === undefined ? undefined : form.notes[note.replaces];
-      if (old) {
-        try { await write(() => this.agents.reviseNativeNote(memory, old.id, old.revision, note.content)); continue; } catch (error) {
-          if (!(error instanceof OpenAI.ConflictError || error instanceof OpenAI.NotFoundError)) throw error;
-          // Saved by an earlier delivery, or changed since the form was shown it: what changed stays, and this one is added.
-          const current = await this.agents.readNativeNote(memory, old.id).catch(() => undefined);
-          if (current?.content === note.content) continue;
-        }
+    // A replacement is saved only in the note the form was shown. If that note was changed or forgotten meanwhile it stands
+    // so, and nothing reworded from it comes back.
+    const lost = new Set<string>(), saved = new Set<string>(), taken = new Set<number>();
+    for (const note of learnedNotes(answer, record, form.id)) {
+      if (note.replaces === undefined || taken.has(note.replaces)) continue;
+      const old = form.notes[note.replaces];
+      try { await write(() => this.agents.reviseNativeNote(memory, old.id, old.revision, note.content)); } catch (error) {
+        if (!(error instanceof OpenAI.ConflictError || error instanceof OpenAI.NotFoundError)) throw error;
+        const current = await this.agents.readNativeNote(memory, old.id)
+          .catch((missing: unknown) => { if (!(missing instanceof OpenAI.NotFoundError)) throw missing; });
+        // The same words are this note from an earlier delivery.
+        if (current?.content !== note.content) { lost.add(note.path); continue; }
       }
+      saved.add(note.path);
+      taken.add(note.replaces);
+    }
+    for (const note of learnedNotes(answer, record, form.id, lost)) {
+      if (saved.has(note.path)) continue;
       await write(() => this.agents.createNativeNote(memory, { path: note.path, content: note.content }, AbortSignal.timeout(20_000)))
         // The path names this form and this note, so a note already there is this one from an earlier delivery.
         .catch((error: unknown) => { if (!(error instanceof OpenAI.ConflictError)) throw error; });
@@ -2794,13 +2801,13 @@ export class Workforce {
         const old = same[at];
         if (at >= 0 && !old) continue;
         const value = { subject: lesson.title.trim(), topic: old?.topic ?? (lesson.kind === "playbook" ? "How we work" : "What we know"), lesson: lesson.lesson.trim(),
-          source: employee.role + "'s work", effectiveFrom: new Date(form.at).toISOString(), kind: lesson.kind, status: "proposed" as const, ...(old?.role ? { role: old.role } : {}) };
+          source: employee.role + "'s work", effectiveFrom: new Date(form.at).toISOString(), kind: lesson.kind, status: "proposed" as const };
         if (old && !replaced.has(at)) {
           await this.store.reviseCafeKnowledge(owner.businessId, actor, old.id, old.revision, value, connection);
           replaced.add(at);
         } else await this.store.rememberCafeKnowledge(owner.businessId, actor, uuidv5("team-" + i, form.id), value, connection);
       }
-      for (const { gone } of repeatedEntries(answer, same.map((row, i) => replaced.has(i) ? undefined : row)))
+      for (const { gone } of repeatedEntries(answer, same.map((row, i) => replaced.has(i) ? undefined : row?.status)))
         await this.store.reviseCafeKnowledge(owner.businessId, actor, same[gone]!.id, same[gone]!.revision, undefined, connection);
     });
   }

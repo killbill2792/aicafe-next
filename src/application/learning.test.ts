@@ -23,6 +23,7 @@ describe("the record of work that ended", () => {
       says("peer", "user", colleaguePrefix + "Can you check the milk?"), reads("peer", "inventory", "3 gallons"), says("peer", "assistant", "Three left."),
       says("owner", "user", "Order milk. Always round up to full cases."), says("owner", "assistant", "Looking", { phase: "commentary" }),
       item({ type: "mcp_call", turn_id: "owner", name: "notes.search", arguments: "{}", output: "[]" }),
+      item({ type: "mcp_call", turn_id: "owner", name: "cafe_knowledge", arguments: "{}", output: "For one role only" }),
       says("owner", "assistant", "Ordered 5 cases."),
     ]);
     expect(record.map(({ id, owner, tool, me, result }) => [id, owner ?? tool ?? me, result])).toEqual([
@@ -80,20 +81,17 @@ describe("the form about it", () => {
     expect(learnedNotes(answer({ notebook: [note({ from: ["read-1"] })] }), record, "form-1")).toEqual(kept);
     expect(learnedNotes(answer({ notebook: [note({ from: ["read-1"] })] }), record, "form-2")[0].path).not.toBe(kept[0].path);
     expect(learnedNotes(answer({ notebook: [note({ replaces: "note-1" })] }), record, "form-1")).toMatchObject([{ replaces: 0 }]);
-    // The note it would replace was forgotten meanwhile: that note stays gone, and the owner's correction is still kept.
-    expect(learnedNotes(answer({ notebook: [note({ replaces: "note-1" })] }), record, "form-1", [0]).map(entry => entry.content))
+    // The note it would replace changed or was forgotten meanwhile: that stands, and the owner's correction is still kept.
+    expect(learnedNotes(answer({ notebook: [note({ replaces: "note-1" })] }), record, "form-1", new Set([kept[0].path])).map(entry => entry.content))
       .toEqual(["The owner's own words\nFor: Every supply order\nRound up to full cases."]);
     expect(learnedNotes(answer({ status: "nothing_new", owner_messages: { "owner-1": { kind: "request", applies_to: "" } } }), record, "form-1")).toEqual([]);
   });
 
-  it("drops only one of two entries that repeat each other, and never for one that is less certain or that fewer roles can read", () => {
-    const entry = (status = "proposed", role: string | null = null) => ({ status, role });
+  it("drops only one of two entries that repeat each other, and never a confirmed one for one that is not", () => {
     const both = answer({ shared: { "shared-1": { repeats: "shared-2" }, "shared-2": { repeats: "shared-1" } } });
-    expect(repeatedEntries(both, [entry(), entry()])).toEqual([{ gone: 0, kept: 1 }]);
-    expect(repeatedEntries(both, [entry("confirmed"), entry()])).toEqual([{ gone: 1, kept: 0 }]);
-    expect(repeatedEntries(both, [entry(), undefined])).toEqual([]);
-    expect(repeatedEntries(both, [entry(), entry("proposed", "Barista")])).toEqual([{ gone: 1, kept: 0 }]);
-    expect(repeatedEntries(both, [entry("proposed", "Barista"), entry("proposed", "Barista")])).toEqual([{ gone: 0, kept: 1 }]);
+    expect(repeatedEntries(both, ["proposed", "proposed"])).toEqual([{ gone: 0, kept: 1 }]);
+    expect(repeatedEntries(both, ["confirmed", "proposed"])).toEqual([{ gone: 1, kept: 0 }]);
+    expect(repeatedEntries(both, ["proposed", undefined])).toEqual([]);
   });
 });
 
