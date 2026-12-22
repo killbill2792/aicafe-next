@@ -26500,6 +26500,75 @@
           "after": "4861f593efc213b09da37f493b27a73a6a728f866eabdce08432c7e0269ab32e"
         }
       ]
+    },
+    {
+      "id": "remove-app-toast-sync-plan-20261222",
+      "title": "Plan: retire the app's own Toast pull; POS data through MCP only",
+      "owner": "integration",
+      "disposition": "non-material",
+      "rationale": "Documentation and rule text only at this commit: the plan and the AGENTS.md, ARCHITECTURE.md and DEVELOPMENT.md rule changes. Code removal follows in this PR and updates this decision.",
+      "evidence": [
+        {
+          "path": "docs/remove-app-toast-sync-plan.md",
+          "observation": "The plan lists the scheduled pull, archive, parsing and evidence layer to remove, the MCP read path to keep, and the follow-up that needs owner approval for any table drop."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:ARCHITECTURE.md",
+          "before": "22f765a471637216e6487e69b8794bd37ac8da8fc23b58845e0dcf52e9088740",
+          "after": "9b94410155b92537e1e0ca820d37db008f7335ef06434730ac72d5640852e841",
+          "locations": [
+            "ARCHITECTURE.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "architecture-proposal:docs/remove-app-toast-sync-plan.md",
+          "before": null,
+          "after": "51413b1ba453b682250ea56b5b8f60e9023f4435c304115f071885c503659b17",
+          "locations": [
+            "docs/remove-app-toast-sync-plan.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:AGENTS.md",
+          "before": "064dbd8f72d35c13c40142e7105a134cd3f119dc0a7de6e8e2433e90766612ba",
+          "after": "12b1080ceadb74a3343ab092033388b6d4fb96a80fb7d18c6bb3dcafa04c85e4",
+          "locations": [
+            "AGENTS.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:ARCHITECTURE.md",
+          "before": "22f765a471637216e6487e69b8794bd37ac8da8fc23b58845e0dcf52e9088740",
+          "after": "9b94410155b92537e1e0ca820d37db008f7335ef06434730ac72d5640852e841",
+          "locations": [
+            "ARCHITECTURE.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:DEVELOPMENT.md",
+          "before": "acc0974b1324ec680686671aa9cb5438b3f60906a0fb6d9376a3596a1d00c4bc",
+          "after": "60ba87605a46e4ae070ed7e52d7f28b89d459b2fb1a009e05764a566fee99557",
+          "locations": [
+            "DEVELOPMENT.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:docs/remove-app-toast-sync-plan.md",
+          "before": null,
+          "after": "51413b1ba453b682250ea56b5b8f60e9023f4435c304115f071885c503659b17",
+          "locations": [
+            "docs/remove-app-toast-sync-plan.md"
+          ],
+          "nonMaterialEligible": true
+        }
+      ]
     }
   ]
 }
