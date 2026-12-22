@@ -4748,10 +4748,15 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     answers(limited.form, { owner_messages: asked, shared: none(limited.shown), team: [{ kind: "fact", title: "Walk-in", lesson: "Withdrawn wording.", from: [], replaces: at }] });
     await expect(workforce.learn(limited.form.id)).resolves.toBe(true);
     expect((await latest()).map(row => row.lesson)).not.toContain("Withdrawn wording.");
+    // An entry with an end date or links carries more than the form shows, so the form is not given it.
+    const seasonal = randomUUID();
+    await change(connection => store.rememberCafeKnowledge(businessId, { kind: "employee", id }, seasonal,
+      { ...input("Walk-in", "Walk-in seal checked at close and at noon until spring."), effectiveUntil: new Date(Date.now() + 86_400_000).toISOString() }, connection));
     // One entry that becomes two keeps both for the same role.
     const own = randomUUID();
     await change(connection => store.rememberCafeKnowledge(businessId, { kind: "employee", id }, own, input("Walk-in", "Walk-in seal and floor checked at close.", "Kitchen porter"), connection));
     const split = await lately("t3c");
+    expect(split.shown.map(entry => entry.lesson)).not.toContain("Walk-in seal checked at close and at noon until spring.");
     const from = split.shown.find(entry => entry.lesson === "Walk-in seal and floor checked at close.")!.id;
     answers(split.form, { owner_messages: asked, shared: none(split.shown), team: ["Seal first.", "Floor second."].map(text => ({ kind: "fact", title: "Walk-in", lesson: text, from: [], replaces: from })) });
     await expect(workforce.learn(split.form.id)).resolves.toBe(true);

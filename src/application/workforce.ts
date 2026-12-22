@@ -2718,8 +2718,9 @@ export class Workforce {
     const query = { search: topic, pageSize: 20 };
     const meaning = await this.searchMeaning(owner.businessId, query, read => this.withOwnerRead(owner, read));
     const found = await this.withOwnerRead(owner, connection => this.store.cafeKnowledge(owner.businessId, query, connection, employee, false, undefined, meaning));
-    // An entry with evidence is part of a decision or a measurement and keeps its own path.
-    const shared = (Array.isArray(found) ? found : found.knowledge).filter(entry => !entry.retired && !entry.evidence && entry.author === "employee"
+    // The form shows an entry's title and text. One that carries more (evidence, an end or later start, links) keeps its own path.
+    const shared = (Array.isArray(found) ? found : found.knowledge).filter(entry => !entry.retired && !entry.evidence && !entry.effective_until
+      && new Date(entry.effective_from).getTime() <= Date.now() && !entry.links.length && !entry.concept_ids.length && entry.author === "employee"
       && entry.author_id === employee.id && (entry.kind === "fact" || entry.kind === "playbook")).slice(0, 5);
     return { notes, shared, shown: {
       notes: notes.map(note => ({ id: note.id, revision: note.revision, whole: !isLog(note.content) })),
@@ -2781,25 +2782,26 @@ export class Workforce {
       await this.dispatchEmployee(connection, owner, employee.id);
       if (!await this.store.saveLearningState(owner, employee.id, sourceId, state, { learned: form.to, form: null }, connection)) throw conflict();
       const actor = { kind: "employee" as const, id: employee.id };
-      // The entries as they are now, under today's access rules: only one still as it was shown can be replaced or retired.
+      // The entries still as they were shown, under today's access rules. One that changed or was withdrawn meanwhile
+      // stands as it is now, and nothing written from it is shared.
       const found = form.shared.length ? await this.store.cafeKnowledge(owner.businessId, { ids: form.shared.map(entry => entry.id) }, connection, employee) : [];
       const rows = Array.isArray(found) ? found : found.knowledge;
-      const now = form.shared.map(entry => rows.find(row => row.id === entry.id));
-      const unchanged = now.map((row, i) => row?.revision === form.shared[i].revision ? row : undefined);
+      const same = form.shared.map(entry => rows.find(row => row.id === entry.id && row.revision === entry.revision));
+      const replaced = new Set<number>();
       for (const [i, lesson] of answer.team.entries()) {
         if (!lesson.lesson.trim() || !lesson.title.trim()) continue;
         const at = lesson.replaces ? Number(lesson.replaces.slice("shared-".length)) - 1 : -1;
-        const old = at >= 0 ? now[at] : undefined;
-        // It was withdrawn or limited to another role meanwhile, so nothing written from it is shared either.
+        const old = same[at];
         if (at >= 0 && !old) continue;
         const value = { subject: lesson.title.trim(), topic: old?.topic ?? (lesson.kind === "playbook" ? "How we work" : "What we know"), lesson: lesson.lesson.trim(),
           source: employee.role + "'s work", effectiveFrom: new Date(form.at).toISOString(), kind: lesson.kind, status: "proposed" as const, ...(old?.role ? { role: old.role } : {}) };
-        const same = unchanged[at];
-        if (same && await this.store.reviseCafeKnowledge(owner.businessId, actor, same.id, same.revision, value, connection)) { unchanged[at] = undefined; continue; }
-        await this.store.rememberCafeKnowledge(owner.businessId, actor, uuidv5("team-" + i, form.id), value, connection);
+        if (old && !replaced.has(at)) {
+          await this.store.reviseCafeKnowledge(owner.businessId, actor, old.id, old.revision, value, connection);
+          replaced.add(at);
+        } else await this.store.rememberCafeKnowledge(owner.businessId, actor, uuidv5("team-" + i, form.id), value, connection);
       }
-      for (const { gone } of repeatedEntries(answer, unchanged.map(row => row?.status)))
-        await this.store.reviseCafeKnowledge(owner.businessId, actor, unchanged[gone]!.id, unchanged[gone]!.revision, undefined, connection);
+      for (const { gone } of repeatedEntries(answer, same.map((row, i) => replaced.has(i) ? undefined : row)))
+        await this.store.reviseCafeKnowledge(owner.businessId, actor, same[gone]!.id, same[gone]!.revision, undefined, connection);
     });
   }
 

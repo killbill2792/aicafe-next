@@ -173,15 +173,16 @@ export function learnedNotes(answer: LearningAnswer, record: readonly Entry[], k
   ];
 }
 
-/** Which of the given shared entries only repeat another one, by their current status (undefined once changed or retired).
- * One of two that repeat each other stays, and a confirmed entry is never dropped for one that is not. */
-export function repeatedEntries(answer: LearningAnswer, status: readonly (string | undefined)[]) {
+/** Which of the given shared entries only repeat another one, as they are now (undefined once changed or retired).
+ * One of two that repeat each other stays. An entry is never dropped for one that is less certain or that fewer roles can read. */
+export function repeatedEntries(answer: LearningAnswer, now: readonly ({ status: string; role: string | null } | undefined)[]) {
   const at = (id: string) => Number(id.slice("shared-".length)) - 1;
   const repeated: { gone: number; kept: number }[] = [];
   for (const [id, { repeats }] of Object.entries(answer.shared)) {
     if (!repeats) continue;
-    const gone = at(id), kept = at(repeats);
-    if (!status[gone] || !status[kept] || repeated.some(pair => pair.gone === kept) || (status[gone] === "confirmed" && status[kept] !== "confirmed")) continue;
+    const gone = at(id), kept = at(repeats), one = now[gone], other = now[kept];
+    if (!one || !other || repeated.some(pair => pair.gone === kept) || (one.status === "confirmed" && other.status !== "confirmed")
+      || (other.role && !one.role)) continue;
     repeated.push({ gone, kept });
   }
   return repeated;

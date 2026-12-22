@@ -86,11 +86,14 @@ describe("the form about it", () => {
     expect(learnedNotes(answer({ status: "nothing_new", owner_messages: { "owner-1": { kind: "request", applies_to: "" } } }), record, "form-1")).toEqual([]);
   });
 
-  it("drops only one of two entries that repeat each other, and never a confirmed one for one that is not", () => {
+  it("drops only one of two entries that repeat each other, and never for one that is less certain or that fewer roles can read", () => {
+    const entry = (status = "proposed", role: string | null = null) => ({ status, role });
     const both = answer({ shared: { "shared-1": { repeats: "shared-2" }, "shared-2": { repeats: "shared-1" } } });
-    expect(repeatedEntries(both, ["proposed", "proposed"])).toEqual([{ gone: 0, kept: 1 }]);
-    expect(repeatedEntries(both, ["confirmed", "proposed"])).toEqual([{ gone: 1, kept: 0 }]);
-    expect(repeatedEntries(both, ["proposed", undefined])).toEqual([]);
+    expect(repeatedEntries(both, [entry(), entry()])).toEqual([{ gone: 0, kept: 1 }]);
+    expect(repeatedEntries(both, [entry("confirmed"), entry()])).toEqual([{ gone: 1, kept: 0 }]);
+    expect(repeatedEntries(both, [entry(), undefined])).toEqual([]);
+    expect(repeatedEntries(both, [entry(), entry("proposed", "Barista")])).toEqual([{ gone: 1, kept: 0 }]);
+    expect(repeatedEntries(both, [entry("proposed", "Barista"), entry("proposed", "Barista")])).toEqual([{ gone: 0, kept: 1 }]);
   });
 });
 
