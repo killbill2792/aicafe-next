@@ -28604,7 +28604,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "9aa8d785a713bc952e6af81fc833834da89e0c2e4ee9d1ca99c5a182c630361d",
-          "after": "ccc51c3e8a56a175e0b1a4ffc74dbb2667bc0fdae491a19d7971066fa6aa9d30",
+          "after": "4e69c34f4555605307ecff198b9001f7e196f1b464a25f9659a6a60ab69bd2cc",
           "locations": [
             "dev/verification/outcome.json"
           ],
@@ -28613,7 +28613,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "43423f5a7d9ffc48705ff98e6c96067722c01de63d5ba42f31adc9cca6587a5c",
-          "after": "a5ea32c8626e4502fb8f25bc7870dc8d3ab68a87229d1bd93ff7e26e532ce5bf",
+          "after": "e6701e8c4116dfda1d5d419813dd3a7c22ab9a981b010051c2bec9e5b85e1819",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ],
@@ -28631,7 +28631,7 @@
         {
           "id": "artifact:lib/luna/workforce/native-skills.test.ts",
           "before": "19c472f0ff5efeab5355c3b30fd893375dc34230055c388b53cd2d0d346f4fd6",
-          "after": "21346b2a95169ff2fecfd52045eb529fbb2a02ee86839007b3b00cf365bee3e6",
+          "after": "4cb1bbf3245f08dc51952f17ab3fd5c9dd8dd1c09db5e730fb3124e08c313178",
           "locations": [
             "lib/luna/workforce/native-skills.test.ts"
           ],
@@ -28649,7 +28649,7 @@
         {
           "id": "artifact:skills/workforce/cafe-general-management/SKILL.md",
           "before": "02140e1fa3ea38c4c6718a9cf468434a506f91fd3d4dc14839bc7d9a4efecc48",
-          "after": "ab4ccbaef03e6ca817c4daf3c474b5854dcc00df54413f2b12d0f2d0a77decc3",
+          "after": "3f707e7ab63857f72d353db28ea94cad8e0d20b4a6347509481dab6e0afe54cd",
           "locations": [
             "skills/workforce/cafe-general-management/SKILL.md"
           ],
@@ -28739,7 +28739,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "6c2766b628f39e737635aa6b9d3f472652f8dba33e80ac88185a0d8b13242277",
-          "after": "9763ef3c0265abcfedf243fa0231754f987e995fed9768a645542d824267c094",
+          "after": "1982eb23e59a414475182aeee04433a9d5ec806bb03cc056c3f9a1625ee7f916",
           "locations": [
             "src/application/workforce.ts"
           ],
@@ -28757,7 +28757,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "b26dbe5db2b06aa0ef4303f5aece923c576a49d9b8f66e9cb0bb7410800f8cc2",
-          "after": "5396801e2d476ad2e77c2606b032c651c5a7d86af27ff7d8c11874005d3e9660",
+          "after": "e51f29f3f382172833df1f2ad6a1b1ec2fe71dc987ef561f7838daf38d6a452d",
           "locations": [
             "src/business/business-records.test.ts"
           ],
@@ -28775,7 +28775,7 @@
         {
           "id": "artifact:src/presentation/team.test.tsx",
           "before": "d323bd1f56a36fd957d312bd1928fec860cbeb50ce70543d61388e11284016ff",
-          "after": "44591b83cddafac012ee2252b740a140427d40b9f4524b77d38e43eb4781b1e4",
+          "after": "4be0afd4d52f0faef45203e30fb9fd590a16bc473d24ff064daf0d9bd3fa9d2f",
           "locations": [
             "src/presentation/team.test.tsx"
           ],
@@ -28784,7 +28784,7 @@
         {
           "id": "artifact:src/presentation/team.tsx",
           "before": "ab05f935b54ad6cdc2212e2074026382e6611d8caef9cadc2b6f25440359c70e",
-          "after": "aef4450ee70d921d8bd9e31eea4c2a20629479bfd4cd9e63e5fc5b528e186b33",
+          "after": "9e744c6eda4932939c0ca3cbbe262a4322173db0fdc352916e272e9071831fad",
           "locations": [
             "src/presentation/team.tsx"
           ],
@@ -28868,7 +28868,7 @@
         {
           "id": "unclassified-artifact:skills/workforce/cafe-general-management/SKILL.md",
           "before": "6758ea3fcabc15885e47b5174c9e49d3790b7bc27d91e528611e363c0aedde68",
-          "after": "9854f4a53d2dd2a2a6e8943ecd9f64b1f90c7e3ac56f017e855667a184fcbd0b",
+          "after": "c158cfee3d5ccc8f613da766d855b12ddc5ff705c2576536dd950e6627f1a8d4",
           "locations": [
             "skills/workforce/cafe-general-management/SKILL.md"
           ],

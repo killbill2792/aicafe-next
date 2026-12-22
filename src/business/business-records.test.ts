@@ -2040,6 +2040,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(summary.responsibilities.map((r: { id: string }) => r.id)).toEqual(["AICAFE:supplier-prices", "AICAFE:waste", "AICAFE:stockouts"]);
       expect(summary).not.toHaveProperty("objectives");
       expect(await store.employee(principal, maya.id)).toMatchObject({ name: "Noor", role: maya.role, objectives: maya.objectives });
+      // A starter saved with another role, by an earlier edit or an earlier definition, takes the current one and keeps its name.
+      await admin.query("update aicafe_workforce.employees set role='Barista', objectives='Make coffee' where id=$1", [maya.id]);
+      editNative.mockClear();
+      await workforce.initializeStarterWorkforce(principal);
+      expect(await store.employee(principal, maya.id)).toMatchObject({ name: "Noor", role: maya.role, objectives: maya.objectives });
+      expect(editNative.mock.calls).toEqual([[maya.agent_id, "Noor", expect.stringContaining("Your role is " + maya.role + " (Noor)")]]);
+      await workforce.initializeStarterWorkforce(principal);
+      expect(editNative).toHaveBeenCalledTimes(1);
     } finally { ownerSession.mockRestore(); editNative.mockRestore(); }
     const alex = active.find((e) => e.name === "Alex")!;
     await admin.query("update aicafe_workforce.employees set state = 'removed' where id = $1", [alex.id]);

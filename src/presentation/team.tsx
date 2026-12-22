@@ -151,12 +151,12 @@ export function LookEditor({ employee, onChange }: { employee: EmployeeSummary; 
  * work counts: withdrawn or contradicted entries, and anything not yet in effect, are not results. */
 export function responsibilityDays(entries: ResponsibilityEntry[], id: string, timeZone: string, now = Date.now()) {
   const local = new Intl.DateTimeFormat("sv-SE", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+  // A plain date is saved as midnight UTC; it names that calendar day in any time zone.
+  const plain = (e: ResponsibilityEntry) => new Date(e.effective_from).toISOString().match(/^(.+)T00:00:00\.000Z$/)?.[1];
+  const dayOf = (e: ResponsibilityEntry) => plain(e) ?? local.format(new Date(e.effective_from));
+  const begun = (e: ResponsibilityEntry) => plain(e) ? dayOf(e) <= local.format(now) : Date.parse(e.effective_from) <= now;
   const days = Map.groupBy(entries.filter((e) => e.concept_ids.includes(id) && e.kind === "fact" && !e.retired
-    && e.status !== "contradicted" && Date.parse(e.effective_from) <= now), (e) => {
-    // A plain date is saved as midnight UTC; it names that calendar day in any time zone.
-    const at = new Date(e.effective_from).toISOString();
-    return at.endsWith("T00:00:00.000Z") ? at.slice(0, 10) : local.format(new Date(at));
-  });
+    && e.status !== "contradicted" && begun(e)), dayOf);
   return [...days].sort(([a], [b]) => b.localeCompare(a)).map(([day, results]) => ({ day, results }));
 }
 const dayLabel = (day: string, long = false) => new Date(day + "T00:00:00Z").toLocaleDateString(undefined,
@@ -303,7 +303,7 @@ export function Profile({ id, section }: { id: string; section?: string }) {
         {log && (dutyDays.length
           ? <><div className="cap">By day</div><div className="group">{(allDays ? dutyDays : dutyDays.slice(0, 14)).map(({ day, results }) => (
               <div className="g-row static" key={day}><span className="tt"><small><time dateTime={day}>{dayLabel(day, true)}</time></small>
-                {results.map((r) => <b key={r.id}>{r.lesson}{r.basis_changed && <small>The figures behind this have changed since.</small>}</b>)}</span></div>
+                {results.map((r) => <b key={r.id}>{r.lesson}{r.basis_changed ? <small>The figures behind this have changed since.</small> : r.status !== "confirmed" && <small>Not confirmed yet</small>}</b>)}</span></div>
             ))}</div>
             {!allDays && dutyDays.length > 14 && <button className="btn ghost" onClick={() => setAllDays(true)}>Show earlier days</button>}</>
           : <p className="foot">No results yet. {employee.name} adds a short line here on days this work finds or finishes something.</p>)}

@@ -1842,18 +1842,19 @@ test("employee edits confirm a successful save and retain failed edits", async (
 });
 
 test("a starter's responsibilities are read-only and each opens its results by day", async ({page},testInfo)=>{
-  const share = async (id, day, lesson) => {
+  const share = async (id, day, lesson, status) => {
     const saved = page.waitForRequest(r=>r.url().includes("/api/workforce") && !!r.headers().authorization);
     await page.reload();
     const {authorization} = (await saved).headers();
     const response = await page.request.post(url()+"/api/workforce/cafe-knowledge",{headers:{authorization},data:{
-      id:crypto.randomUUID(),subject:id+" "+day,topic:"Program result",lesson,source:"Fixture waste log",conceptIds:[id],effectiveFrom:day}});
+      id:crypto.randomUUID(),subject:id+" "+day,topic:"Program result",lesson,source:"Fixture waste log",conceptIds:[id],effectiveFrom:day,status}});
     expect(response.status()).toBe(201);
   };
   await signIn(page);
   const day = desktop(testInfo) ? "2026-12-12" : "2026-12-13";
   const lesson = "Found 10 wasted drinks, about $42. Most were remade lattes"+(desktop(testInfo)?".":" again.");
-  await share("AICAFE:waste",day,lesson);
+  // The phone run records an estimate, which must not read as an established result.
+  await share("AICAFE:waste",day,lesson,desktop(testInfo)?"confirmed":"proposed");
   const open = async () => {
     if (!desktop(testInfo)) await page.getByRole("button",{name:/Open menu/}).click();
     await page.locator(".rail .emp-item",{hasText:"Maya"}).click();
@@ -1873,6 +1874,7 @@ test("a starter's responsibilities are read-only and each opens its results by d
   await page.getByRole("button",{name:"Retry"}).click();
   await expect(page.getByText(lesson)).toBeVisible();
   await expect(page.locator(`time[datetime="${day}"]`)).toBeVisible();
+  await expect(page.locator(".g-row",{hasText:lesson}).getByText("Not confirmed yet")).toHaveCount(desktop(testInfo)?0:1);
   await expect(page.locator(".mgmt input, .mgmt textarea")).toHaveCount(0);
   await noHorizontalScroll(page);
   await capture(page,"responsibility-log",testInfo);

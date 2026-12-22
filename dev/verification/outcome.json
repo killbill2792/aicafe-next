@@ -59,11 +59,12 @@
       ]
     },
     "existing-records": {
-      "expected": "Saved knowledge without a program ID never appears as a responsibility result.",
+      "expected": "Saved knowledge without a program ID never appears as a responsibility result. A starter saved with an older or edited role takes the current one and keeps its name.",
       "negative": "src/presentation/team.test.tsx::a responsibility's daily log leaves out other responsibilities and anything that is not a current result",
       "positive": "src/presentation/team.test.tsx::a responsibility's daily log groups results by café day, newest first",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization initializes the editable starter roster once, retries incomplete native provisioning and preserves owner changes"
       ]
     },
     "routines": {
@@ -98,7 +99,7 @@
     "deadlines": {
       "expected": "A result dated by calendar day stays on that day in every café time zone, and one not yet in effect is left out.",
       "negative": "src/presentation/team.test.tsx::a responsibility's daily log leaves out other responsibilities and anything that is not a current result",
-      "positive": "src/presentation/team.test.tsx::a responsibility's daily log groups results by café day, newest first"
+      "positive": "src/presentation/team.test.tsx::a responsibility's daily log counts today's result from the start of the café's own day, not UTC's"
     },
     "staff": {
       "unaffected": "Staff access, screens and messages are not changed; the shared guidance adds that methods are not shared with staff."

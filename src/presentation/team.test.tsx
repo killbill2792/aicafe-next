@@ -38,6 +38,13 @@ describe("a responsibility's daily log", () => {
     expect(responsibilityDays([entry({}), late, entry({ id: "c" })], "AICAFE:waste", "America/Los_Angeles", now)
       .map(d => [d.day, d.results.map(r => r.id)])).toEqual([["2026-12-13", ["b"]], ["2026-12-12", ["a", "c"]]]);
   });
+  it("counts today's result from the start of the café's own day, not UTC's", () => {
+    const today = [entry({ effective_from: "2026-12-22T00:00:00.000Z" })];
+    const at = (time: string, zone: string) => responsibilityDays(today, "AICAFE:waste", zone, Date.parse(time)).map(d => d.day);
+    expect(at("2026-12-21T22:30:00Z", "Asia/Aden")).toEqual(["2026-12-22"]);
+    expect(at("2026-12-21T20:30:00Z", "Asia/Aden")).toEqual([]);
+    expect(at("2026-12-22T03:00:00Z", "America/Los_Angeles")).toEqual([]);
+  });
   it("leaves out other responsibilities and anything that is not a current result", () => {
     expect(responsibilityDays([entry({ concept_ids: ["AICAFE:stockouts"] }), entry({ retired: true }), entry({ status: "contradicted" }),
       entry({ kind: "decision" }), entry({ effective_from: "2026-12-25T00:00:00.000Z" })], "AICAFE:waste", "UTC", now)).toEqual([]);

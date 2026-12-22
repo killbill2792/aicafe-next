@@ -59,7 +59,7 @@ it("places the exact reviewed professional guidance files in every employee sess
     "cafe-experiential-learning/SKILL.md": "e4ac4f303b2a2ceb9a0f3b7658e35df1ee7aad51d4784067b5880a49efe7c4ef",
     "cafe-finance/SKILL.md": "e9533c0e013791588d5a2fad8f14ad03c384a7e814bd73dc1f36580e49915e6f",
     "cafe-finance/references/methods.md": "f7b8b541e981a1e3468408b52703575d1962ad1e85b7a72bd6faf1ce7d1d99bc",
-    "cafe-general-management/SKILL.md": "8d959957c624350c2656a8de5566109f90097714d2ffd6f4c57bae9331265aad",
+    "cafe-general-management/SKILL.md": "c81bdf6ab00d1e3d9bf1607f9bee8452ca285810b0b3dadb3ea1dfb35e3f1e0d",
     "cafe-general-management/references/methods.md": "e7c367860cfc86db9b98904903b2fcbf840f17f318297fd884ef3584bfcc4628",
     "cafe-general-management/references/cafe-programs.tsv": "5291e3b5593f28b600178e91d091908e108fb47b82c33cf05375c026a2129786",
     "cafe-operations/SKILL.md": "f1342b176f9ced1189eeb59f4f7b2ae4f16e3a0a06142c1e025e180cbef10257",

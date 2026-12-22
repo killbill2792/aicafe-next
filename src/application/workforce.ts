@@ -293,15 +293,16 @@ function starterId(owner: Owner, key: string) {
   return uuidv5(`aicafe:starter:${owner.userId.toLowerCase()}:${key}`, Buffer.from(owner.businessId.replaceAll("-", ""), "hex"));
 }
 
-/** The starter role an employee was created from. Its fixed identity survives a new name or look. */
+/** The role AI Cafe gives a starter employee. Its fixed identity survives a new name or look. */
 function starterRole(employee: Pick<Employee, "id" | "business_id" | "authorized_by">) {
   const owner = { businessId: employee.business_id, userId: employee.authorized_by };
-  return workforceRoster().find(template => starterId(owner, template.key) === employee.id.toLowerCase())?.title;
+  const template = workforceRoster().find(({ key }) => starterId(owner, key) === employee.id.toLowerCase());
+  return template && { role: template.title, objectives: template.responsibilities.join("\n") };
 }
 
 /** What the owner sees of a starter employee's responsibilities. Undefined for an employee the owner described. */
 export function responsibilities(employee: Pick<Employee, "id" | "business_id" | "authorized_by">) {
-  const title = starterRole(employee);
+  const title = starterRole(employee)?.role;
   return title && programs().filter(p => p.role === "Everyone" || p.role.split("|").includes(title))
     .map(({ concept_id, label, summary }) => ({ id: concept_id, label, summary }));
 }
@@ -453,13 +454,14 @@ export class Workforce {
 
   /** Connect the editable starter templates to existing native provisioning, once per owner workspace.
    * Reserve the whole initial roster atomically; retries reuse existing employee/dispatch receipts.
-   * An existing roster (including removed employees) is never replaced or re-seeded. */
+   * An existing roster (including removed employees) is never replaced or re-seeded. Its starters keep their
+   * names and take their role from the current templates, so what the owner reads is what the employee works from. */
   async initializeStarterWorkforce(owner: Owner) {
     const roster = workforceRoster().map((template) => ({
       id: starterId(owner, template.key),
       profile: { name: template.name, role: template.title, objectives: template.responsibilities.join("\n"), autonomous: true },
     }));
-    const pending = await this.store.lock(`starter:${owner.businessId}:${owner.userId}`, (connection) =>
+    const starters = await this.store.lock(`starter:${owner.businessId}:${owner.userId}`, (connection) =>
       this.withOwnerAuthority(connection, owner, async () => {
         const existing = await this.store.allEmployeeIds(owner, connection);
         if (!existing.length) {
@@ -467,10 +469,11 @@ export class Workforce {
             if (!await this.store.reserve(connection, owner, id, profile, this.digest(this.token(id)))) throw conflict();
           }
         }
-        const candidates: Employee[] = [];
-        for (const { id } of roster) {
+        const candidates: Employee[] = [], outdated: Employee[] = [];
+        for (const { id, profile } of roster) {
           const employee = await this.store.employee(owner, id, connection);
           if (!employee) continue;
+          if (employee.state !== "removed" && (employee.role !== profile.role || employee.objectives !== profile.objectives)) outdated.push(employee);
           if (employee.state === "provisioning" || (employee.state === "active" && employee.autonomous &&
               (!employee.work_session_id || (this.nativeLearning && !(await Promise.all(standingRoutines.map(async ({ key }) =>
                 (await this.store.workRequest(connection, {
@@ -478,13 +481,17 @@ export class Workforce {
                   id: starterId(owner, key + employee.work_session_id),
                 }))?.native_id))).every(Boolean))))) candidates.push(employee);
         }
-        return candidates;
+        return { candidates, outdated };
       }));
-    if (!pending) throw conflict();
+    if (!starters) throw conflict();
     // Use the existing native provisioning flow; it owns provider creation and recovery.
     // Provision the initial roster in order; later work still runs independently.
     let failed: unknown;
-    for (const employee of pending) {
+    for (const { id, name } of starters.outdated) {
+      try { await this.edit(owner, id, { name }); }
+      catch (error) { failed ??= error; }
+    }
+    for (const employee of starters.candidates) {
       try { await this.provision(owner, employee.id, employee); }
       catch (error) { failed ??= error; }
     }
@@ -822,8 +829,9 @@ export class Workforce {
     const result = await this.store.lock(id, (connection) => this.withOwnerAuthority(connection, owner, async () => {
       const employee = await this.store.employee(owner, id, connection);
       if (!employee || employee.state === "removed") throw missing();
-      const change = { name: edits.name, role: edits.role ?? employee.role, objectives: edits.objectives ?? employee.objectives };
-      if (starterRole(employee) && (change.role !== employee.role || change.objectives !== employee.objectives))
+      const set = starterRole(employee);
+      const change = { name: edits.name, ...(set ?? { role: edits.role ?? employee.role, objectives: edits.objectives ?? employee.objectives }) };
+      if (set && ((edits.role ?? set.role) !== set.role || (edits.objectives ?? set.objectives) !== set.objectives))
         throw new AccessError(403, "AI Cafe sets this employee's role and responsibilities. You can change the name and look.");
       if (employee.agent_id) await this.agents.editEmployee(employee.agent_id, change.name, this.responsibility(change));
       return this.store.edit(connection, employee, change);
