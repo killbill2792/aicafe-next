@@ -26972,7 +26972,7 @@
         {
           "id": "artifact:src/presentation/rich.tsx",
           "before": "a80c2211dd7803cb339bf20c09393c19cd21ad30b7e18e6b19e46e39427f4447",
-          "after": "529d13623b6e160ae2a9535db286f4774e98ada8f06507c4ecbc774ba155dbc8",
+          "after": "ce0a6173fe6270a793f66b6d23ecc388bc52640e7355b8c41ac2e7cb7db1525e",
           "locations": [
             "src/presentation/rich.tsx"
           ],

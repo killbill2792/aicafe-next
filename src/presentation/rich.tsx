@@ -525,7 +525,8 @@ export const generativeToolkit = defineToolkit({
       </div>;
     },
   }),
-  shell: { type: "backend", render: ShellPart },
+  // A command stays visible in chat as its own terminal step, not folded into the working steps.
+  shell: { type: "backend", display: "standalone", render: ShellPart },
   computer: { type: "backend", display: "standalone", render: ComputerPart },
   request_desktop_handoff: { type: "backend", display: "standalone", render: DesktopHandoffRequest },
   shared_browser_screenshot: { type: "backend", display: "standalone", render: ({ result }: ToolPart) => {
