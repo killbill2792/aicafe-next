@@ -1318,9 +1318,12 @@ export class WorkforceStore {
           ($4::text is null or id::text=lower($12) or to_tsvector('simple',document) @@ websearch_to_tsquery('simple',$4)
                             or to_tsvector('english',document) @@ websearch_to_tsquery('english',$4)) as precise,
           case when id::text=lower($12) then 'infinity'::real when $4::text is null then 0::real
-            when $9::text is not null then ${sharedScore} else
+            when $9::text is not null then ${sharedScore} else 0::real end as relevance,
+          -- Full matches share every word, so their shared score ties; how well the text matches orders them.
+          -- An opening is a whole message, ranked by the shared score alone.
+          ${opening ? "0::real" : `case when $4::text is null then 0::real else
             greatest(ts_rank(to_tsvector('simple',document),websearch_to_tsquery('simple',$4)),
-                     ts_rank(to_tsvector('english',document),websearch_to_tsquery('english',$4))) end as relevance,
+                     ts_rank(to_tsvector('english',document),websearch_to_tsquery('english',$4))) end`} as closeness,
           ($4::text is not null and cardinality(shared_words)>0) as related,
           ($8::text is not null and to_tsvector('simple',subject) @@ websearch_to_tsquery('simple',$8)) as dated
         from worded where ($3::text is null or subject=$3) and
@@ -1339,9 +1342,9 @@ export class WorkforceStore {
           and (observed_day or not exists (select from candidates where precise)))
       ), relevant as (
         select subject,topic,bool_or(observed_day) as observed_day,bool_or(dated) as dated,max(relevance) as relevance,
-          bool_or(precise) as precise from matches group by subject,topic
+          max(closeness) as closeness,bool_or(precise) as precise from matches group by subject,topic
         -- Full matches are complete. Subjects that only share some words are a short list to look through.
-        order by observed_day desc nulls last,dated desc,relevance desc,subject,topic
+        order by observed_day desc nulls last,dated desc,relevance desc,closeness desc,subject,topic
         limit case when exists(select from candidates where precise) then null else $19::bigint end
       )
       select ${knowledgeFields}, case when not relevant.precise then 'related' end as match, id in (select id from changed) as basis_changed,
@@ -1350,7 +1353,7 @@ export class WorkforceStore {
       from active join relevant using(subject,topic)
       where ($14::uuid[] is null or id=any($14))
         and (not $15::boolean or evidence ?| array['daily','handoff','mail','report','review','choice','outcome','implementation','delivery','suggestion','projection'])
-      order by observed_day desc nulls last,dated desc,relevance desc,retired,subject,topic,(author='owner') desc,id
+      order by observed_day desc nulls last,dated desc,relevance desc,closeness desc,retired,subject,topic,(author='owner') desc,id
       limit $5::bigint offset $6::bigint`,
       [businessId, query.asOf ?? null, query.subject ?? null, terms ?? null,
         query.relatedTo || query.pageSize === undefined ? null : query.pageSize + 1, query.relatedTo ? 0 : query.offset ?? 0,

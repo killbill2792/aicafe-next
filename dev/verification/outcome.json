@@ -1,17 +1,17 @@
 {
  "goal": "the search, every time it works, it doesn't work in the same way. So our agents are not able to search with the same relative keywords and all. So I think we have to create a safe broad search.",
- "base": "8784ec1d326d6363b94e5906e58363010463b004",
- "prior": "ff2cf88a09cf19bec3be18d098e613f8c300d0e4",
- "reason": "Searches first asked for every word, and the Dec 15 change relaxed that only for a search naming one date, so a dated question could still find its day.",
- "failure": "Employees word the same question differently each time. Over 15 days, 505 of 1,002 production searches returned nothing, and 150 of 334 pieces of work that searched never found anything.",
- "preserve": "Full matches stay first and complete; quotes, negation, exact subjects, references, IDs, dates, café, role, time and retirement rules decide what can be seen before any ranking.",
- "retirement": "The date-only related rule and its separate ranking are replaced by one ranking, used by café knowledge, universal reference and the knowledge a session opens with. No second search tool, index or service is added.",
- "measure": "On 120 made-up facts with the real tool definition, an employee's first search found the right fact for 31 of 240 questions before and 193 after. After merge, compare the share of empty searches with 505 of 1,002.",
+ "base": "10e5d7fbac79eedbb93a0ed668eb0d8736bb8f53",
+ "prior": "f9b99c432849a965871729699a09e869306ffbc1",
+ "reason": "The broad search ranks by how many of the words an entry shares, weighted by how rare they are, so a partial match is useful.",
+ "failure": "Entries that match every word all share the same words, so they tie and come out alphabetically. In production data the best entry for \"oat milk\" is 12th of 27 instead of first. Nothing is missing, but employees read the wrong entries first.",
+ "preserve": "Which entries a search returns, the related ranking, what an opening loads, and every café, role, time and retirement rule stay the same.",
+ "retirement": "No path is added: the previous text ranking returns as the tie-breaker inside the one ranking.",
+ "measure": "After merge, the read-only production check for \"oat milk\", \"milk delivery\", \"staff\" and \"waste\" returns the best text match first.",
  "acceptance": "production",
  "journeys": {
   "primary": {
-   "expected": "A search no entry fully matches returns the closest related subjects, marked as related and pageable, instead of nothing.",
-   "negative": "src/integration/business-mcp.test.ts::passes an employee's other names for a thing into café and universal search, and returns related matches marked as such",
+   "expected": "When several entries match every word, the one whose text matches best comes first.",
+   "negative": "src/business/business-records.test.ts::orders entries that match every word by how well their text matches, before the alphabet",
    "positive": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
    "postgres": [
     "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"

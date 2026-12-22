@@ -97,6 +97,21 @@ it("follows a direct café citation with competing claims but never a second hop
   expect(linked(revised.id,visited)[0]).toBe(alternative);
 });
 
+it("orders entries that match every word by how well their text matches, before the alphabet", async () => {
+  const statement = async (opening: boolean) => {
+    const query = vi.fn(async (_sql: string, _values?: unknown[]) => ({ rows: [] }));
+    const store: WorkforceStore = Object.create(WorkforceStore.prototype);
+    await store.cafeKnowledge(businessId, { search: "oat milk" }, { query } as unknown as Parameters<WorkforceStore["cafeKnowledge"]>[2], undefined, opening);
+    return query.mock.calls.map(([sql]) => sql).find(sql => sql.includes("aicafe_workforce.cafe_knowledge"))!;
+  };
+  const search = await statement(false);
+  expect(search).toMatch(/ts_rank\([^;]*as closeness/);
+  // Both the subjects chosen and the entries returned use it, ahead of the subject's name.
+  expect(search.match(/relevance desc,closeness desc,(?:retired,)?subject/g)).toHaveLength(2);
+  // A session opening is ranked by shared words alone and never pays for the text ranking.
+  expect(await statement(true)).not.toContain("ts_rank(");
+});
+
 describe("shared Supabase owner identity", () => {
   it("resolves a tenant from actual membership and rejects unauthorized selection", async () => {
     const otherUserId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
@@ -1836,6 +1851,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const full = await lookup(3, "zorbly rota");
     expect(full.map((k: { id: string }) => k.id)).toEqual([swap.id]);
     expect(full[0]).not.toHaveProperty("match");
+    // Every full match shares all the words, so how well the text matches decides their order, not the alphabet.
+    for (const [subject, topic, lesson] of [
+      ["aaa counter tidying", "Tidying", "Wipe the shelf. Move cups, trays, lids and cloths. The vexlom deliverer is mentioned once in this long passing note about other things"],
+      ["zzz vexlom deliverer", "Vexlom deliverer", "The vexlom deliverer comes on Thursday"]] as const)
+      await call(1, "remember_cafe_knowledge", { ...observation, id: fixtureId(), subject, topic, lesson, source: "Synthetic owner rule" });
+    expect((await lookup(3, "vexlom deliverer")).map((k: { subject: string }) => k.subject)).toEqual(["zzz vexlom deliverer", "aaa counter tidying"]);
     // Other names find it when the search shares no word with it, and never replace a full match.
     expect(await lookup(3, "quibbled")).toEqual([]);
     expect((await call(3, "cafe_knowledge", { search: "quibbled", otherNames: ["blorptime", "zorbly"] })))
