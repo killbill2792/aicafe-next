@@ -99,7 +99,7 @@ export type CafeKnowledgeQuery = { reviewHistory?:boolean; suggestionOwner?:stri
 /** The form run for one piece of work: `to` is the last item it covers. Positions in `notes` and `shared` are the ones
  * the form was shown, with the revisions it saw. No note text is kept here. */
 export type LearningForm = { id: string; to: string; attempt: number; at: number; session?: string;
-  notes: { id: string; revision: number; whole: boolean }[]; shared: { id: string; revision: number }[] };
+  notes: { id: string; revision: number; whole: boolean }[]; shared: { id: string; revision: number; whole: boolean }[] };
 export type LearningState = { learned: string | null; form: LearningForm | null };
 type KnowledgeActor = { id: string; kind: "employee" | "owner" };
 export type CafeKnowledge = {
@@ -701,8 +701,13 @@ export class WorkforceStore {
   }
 
   /** How far a session's work has been learned from, and the form being filled in about what came next. It is kept
-   * beside the question checkpoint: both follow the same saved history. */
+   * beside the question checkpoint: both follow the same saved history. Work that failed before it first settled has no
+   * checkpoint yet, so it starts here. */
   async learningState(owner: Owner, employeeId: string, sessionId: string, connection: WorkforceConnection) {
+    await connection.query(
+      `insert into aicafe_workforce.widget_interactions(business_id,owner_id,employee_id,session_id,tool_call_id,interaction)
+       values($1,$2,$3,$4,'history:questions','{"type":"history","learned":null}') on conflict do nothing`,
+      [owner.businessId, owner.userId, employeeId, sessionId]);
     return (await connection.query<LearningState>(
       `select case when interaction ? 'learned' then interaction->>'learned' else interaction->>'after' end as learned,
          nullif(interaction->'form','null'::jsonb) as form from aicafe_workforce.widget_interactions

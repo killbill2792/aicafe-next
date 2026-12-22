@@ -2653,8 +2653,7 @@ export class Workforce {
       const { employee, state } = await this.withEmployeeRead(owner, employee_id, async (employee, connection) =>
         ({ employee, state: await this.store.learningState(owner, employee_id, source.id, connection) }));
       if (!ready(employee)) return true;
-      if (filled && (state?.form?.id !== filled.metadata.request || (state.form.session ?? filled.id) !== filled.id)) return this.closeForm(filled.id);
-      if (!state) return true;
+      if (filled && (state.form?.id !== filled.metadata.request || (state.form.session ?? filled.id) !== filled.id)) return this.closeForm(filled.id);
       const unread = [];
       if (state.form || source.status === "idle" || source.status === "failed") {
         for await (const item of this.agents.items(source.id, undefined, "asc", state.learned ?? undefined)) {
@@ -2679,7 +2678,7 @@ export class Workforce {
       // The provider made this form but its reply was lost.
       if (session && !form.session) return await save({ learned: state.learned, form: { ...form, session: session.id } }) && this.learn(sessionId);
       if (session?.status === "in_progress") return true;
-      const answer = session?.status === "idle" ? await this.formAnswer(session.id, learningForm(record, form.notes, form.shared.length)) : undefined;
+      const answer = session?.status === "idle" ? await this.formAnswer(session.id, learningForm(record, form.notes, form.shared)) : undefined;
       if (answer === "running") return true;
       if (answer) {
         await this.keepLearned(owner, employee, source.id, state, answer, record);
@@ -2724,7 +2723,7 @@ export class Workforce {
       && entry.author_id === employee.id && (entry.kind === "fact" || entry.kind === "playbook")).slice(0, 5);
     return { notes, shared, shown: {
       notes: notes.map(note => ({ id: note.id, revision: note.revision, whole: !isLog(note.content) })),
-      shared: shared.map(entry => ({ id: entry.id, revision: entry.revision })),
+      shared: shared.map(entry => ({ id: entry.id, revision: entry.revision, whole: !isLog(entry.lesson) })),
     } };
   }
 
@@ -2735,7 +2734,7 @@ export class Workforce {
       const current = await this.dispatchEmployee(connection, owner, employee.id);
       return this.agents.createForm({ agentId: current.agent_id, instructions: learningInstructions(current),
         input: learningInput(record, related.notes, related.shared),
-        schema: z.toJSONSchema(learningForm(record, form.notes, form.shared.length)),
+        schema: z.toJSONSchema(learningForm(record, form.notes, form.shared)),
         metadata: { ...scope(current), kind: "learning", source: sourceId, request: form.id } });
     });
     return this.withEmployeeRead(owner, employee.id, (_employee, connection) =>

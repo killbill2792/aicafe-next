@@ -11,7 +11,7 @@ type Entry = { id: string; owner?: string; asked?: string; me?: string; tool?: s
 export type LearningNote = { id: string; path: string; content: string; revision: number; updated_at: number };
 
 const shown = 300, replyShown = 2_000, recordBudget = 24_000, entryLimit = 150;
-/** A longer note is a log: it is shown cut, so the form may not replace what it did not see. */
+/** Longer text is shown cut, so the form may not replace or retire it. A longer note is a log. */
 const noteShown = 1_500;
 export const isLog = (content: string) => content.length > noteShown;
 /** Where the app keeps what a form returned, apart from notes an employee or a meeting wrote. */
@@ -107,11 +107,11 @@ export const recordTopic = (record: readonly Entry[]) => cut([...record.filter(e
 
 /** The form for exactly this record. The provider holds the answer to this schema, so no owner message can be skipped
  * and nothing can cite a message, a read or a note that was not given. */
-export function learningForm(record: readonly Entry[], notes: readonly { whole: boolean }[], shared: number) {
+export function learningForm(record: readonly Entry[], notes: readonly { whole: boolean }[], shared: readonly { whole: boolean }[]) {
   const ids = record.map(entry => entry.id);
   const from = z.array(ids.length ? z.enum(ids) : z.string());
   const oneOf = (names: string[], description: string) => (names.length ? z.enum(names).nullable() : z.null()).describe(description);
-  const entries = Array.from({ length: shared }, (_, i) => "shared-" + (i + 1));
+  const entries = shared.map((_, i) => "shared-" + (i + 1)), seen = entries.filter((_, i) => shared[i].whole);
   return z.strictObject({
     status: z.enum(["learned", "nothing_new"]),
     reason: z.string(),
@@ -131,9 +131,9 @@ export function learningForm(record: readonly Entry[], notes: readonly { whole: 
     team: z.array(z.strictObject({
       kind: z.enum(["fact", "playbook"]), title: z.string(),
       lesson: z.string().describe("What stays true for later work. Figures from one day and one-time requests are already kept elsewhere"), from,
-      replaces: oneOf(entries, "The shared entry this one takes the place of, or null for a new entry"),
+      replaces: oneOf(seen, "The shared entry this one takes the place of, or null for a new entry"),
     })),
-    shared: z.strictObject(Object.fromEntries(entries.map(id => [id, z.strictObject({
+    shared: z.strictObject(Object.fromEntries(seen.map(id => [id, z.strictObject({
       repeats: oneOf(entries.filter(other => other !== id), "The other entry that already says everything this one says, or null"),
     })]))),
   });

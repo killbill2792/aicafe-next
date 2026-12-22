@@ -29467,7 +29467,7 @@
       "evidence": [
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "Real PostgreSQL with a stand-in provider: conversation and scheduled work, colleague messages, quiet turns, lost replies, simultaneous deliveries, partial failure, two failures, paused employee, deleted conversation and replaced or repeated entries."
+          "observation": "Real PostgreSQL with a stand-in provider: conversation and scheduled work, colleague messages, quiet turns, lost replies, simultaneous deliveries, partial failure, two failures, work that failed before it first settled, paused employee, deleted conversation and replaced or repeated entries."
         },
         {
           "path": "src/application/learning.test.ts",
@@ -29490,7 +29490,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "4e06e9d922b9cfb210eaf849d1dc5bd9edc3a46904b03c385f2fcdff17e43fa9",
-          "after": "b369cd10fcbd8d49f7ac216b536b1bed4e69678eb257c73451b35f5f2665aaf9",
+          "after": "b8a431f311fc74d97fdd7bb02ef5aca2de40a185d0a3552e4e15f760634e18ee",
           "locations": [
             "dev/verification/outcome.json"
           ]
@@ -29530,7 +29530,7 @@
         {
           "id": "artifact:src/application/learning.test.ts",
           "before": null,
-          "after": "4274a4d33e777262dc8127c17741e0fbb790123a6e38b17e9ac3a3e041aeda7c",
+          "after": "d1c79a6b2d78f57c7f2acd6c95eb1534cfe15b5e54e519ba7cb667d64a68ec09",
           "locations": [
             "src/application/learning.test.ts"
           ]
@@ -29538,7 +29538,7 @@
         {
           "id": "artifact:src/application/learning.ts",
           "before": null,
-          "after": "78998d639b8a747287671c4a52cd3e1b67e2edd269bc58964c8b84d33a882fb2",
+          "after": "24d9a0c46436e13ed688983a518d0f556d43d7762b802dae840982e27c36bc0d",
           "locations": [
             "src/application/learning.ts"
           ]
@@ -29546,7 +29546,7 @@
         {
           "id": "artifact:src/application/managed-lifecycle.ts",
           "before": "662b73bdba2aef75026d12f48d6cf433c182791f74c022bc45218ea83bd4df8c",
-          "after": "9a90828879fdd88039ef97836d8d777c3d9e477c4e492618773dbd2a7ced988b",
+          "after": "b243de60ee23cf18b002e7e6b8ecc57fc617fd0888ec0873e1af5a062bd8436a",
           "locations": [
             "src/application/managed-lifecycle.ts"
           ]
@@ -29562,7 +29562,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "1053071815c1e5e222b40b400eb1f99437e3eb92bf1b8c3a3766a649d5c90ab6",
-          "after": "178c040b4a0d12ef53e75999f04825d83b75af6b897ecea65ff84317857bb462",
+          "after": "7a4f716b207a4bd341d9f3ef2993a43893e3ca35195d60851cad4f307f1c9a39",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -29570,7 +29570,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "871d93eeb70aa4cd03a5ea73fd767a3368828474313f45dae4061b5403c63d28",
-          "after": "fba5724a9f1ba34c09ec70198604f56e868e278508e41ad6956e8ea47c12184f",
+          "after": "c2b1d0323dc81320294cce3bb04666c32558cbd797717f0d852fbf4e0ae29f23",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -29578,7 +29578,7 @@
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "95b9524fd69cabfabac8af63e7b85f430ac7a95ae2515247dcbf6abe4b831cc0",
-          "after": "a7b6556dd61e2406c0868235a4722d23f27990b5ed4a3942de6121344fd1cce2",
+          "after": "3c576b5851e1eecc58a528c5bf18299985d7e4d79b6d40f0a371edeb6c2bd9d8",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -29729,7 +29729,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "cd0fc087e85c45bdf2f9d89741e978afdfc3a5d13f612630d9c116fe07f2107e",
-          "after": "f9bac321f5c79f12b7316a89c797764cecc7fb27cd7e72718b36d0c3fa1c3e83",
+          "after": "4c1d3316401a251adc4f301b48663fabf1d29f785a9518c878a7554edcdd1d73",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -29737,7 +29737,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "91828d923798ea3c14f295246dc23852fe971234039215d65d3e0aa0d020a9a9",
-          "after": "912cc11c4665a84fd470ea41bafcee12cda7f72d39451a6f8615a70b70caa9a7",
+          "after": "9721c9ca1b715f71ca606627a9fb0d4ae54b7c94100952667502066acbea1b03",
           "locations": [
             "src/business/workforce-store.ts"
           ]

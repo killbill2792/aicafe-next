@@ -1,9 +1,10 @@
+import { drainSessionEvents } from "./managed-lifecycle";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { AgentSessionItem } from "../ai/managed-agents";
 import { colleaguePrefix, promptUserName, standingHandover, standingInputs } from "./conversation-contract";
 import { learnedNotes, learningForm, learningInput, recordTopic, repeatedEntries, workRecord, type LearningAnswer } from "./learning";
-import { workingContext } from "./workforce";
+import { workingContext, type Workforce } from "./workforce";
 
 let n = 0;
 const item = (value: Record<string, unknown>) => ({ id: "item-" + ++n, status: "completed", ...value }) as unknown as AgentSessionItem;
@@ -53,7 +54,7 @@ describe("the form about it", () => {
   const note = (value = {}) => ({ kind: "how_i_do_it", title: "Ordering milk", note: "Round up.", applies_to: "Any order", from: ["owner-1"], replaces: null, ...value }) as LearningAnswer["notebook"][number];
 
   it("accepts only the messages, reads and notes that were shown, and no missing owner message", () => {
-    const form = learningForm(record, [{ whole: true }, { whole: false }], 2);
+    const form = learningForm(record, [{ whole: true }, { whole: false }], [{ whole: true }, { whole: true }]);
     const shared = { "shared-1": { repeats: "shared-2" }, "shared-2": { repeats: null } };
     expect(form.safeParse(answer({ shared, notebook: [note({ replaces: "note-1" })] })).success).toBe(true);
     // A long log was shown cut, so it cannot be replaced.
@@ -61,6 +62,12 @@ describe("the form about it", () => {
     expect(form.safeParse(answer({ shared, notebook: [note({ from: ["owner-9"] })] })).success).toBe(false);
     expect(form.safeParse(answer({ shared: { ...shared, "shared-1": { repeats: "shared-1" } } })).success).toBe(false);
     expect(form.safeParse(answer({ shared, owner_messages: { "owner-1": { kind: "request", applies_to: "" } } })).success).toBe(false);
+    // The same holds for a long shared entry: it can be what another one repeats, never the one that goes.
+    const cut = learningForm(record, [], [{ whole: true }, { whole: false }]);
+    const team = (replaces: string) => [{ kind: "fact" as const, title: "Cases", lesson: "Round up.", from: [], replaces }];
+    expect(cut.safeParse(answer({ shared: { "shared-1": { repeats: "shared-2" } }, team: team("shared-1") })).success).toBe(true);
+    expect(cut.safeParse(answer({ shared: { "shared-1": { repeats: null } }, team: team("shared-2") })).success).toBe(false);
+    expect(cut.safeParse(answer({ shared })).success).toBe(false);
     const schema = JSON.stringify(z.toJSONSchema(form));
     expect(schema).not.toContain("$ref");
     expect(learningInput(record, [{ content: "x".repeat(9_000) }], []).length).toBeLessThan(2_000);
@@ -101,5 +108,22 @@ describe("notes in the opening context", () => {
     // Without a subject the order is the newest first, and notes that all fit are not listed again.
     expect(workingContext(notes.slice(0, 2), [], "Any role", 0)).toMatch(/n1\.md[\s\S]*n0\.md/);
     expect(workingContext(notes.slice(0, 2), [], "Any role", 0)).not.toContain("not shown");
+  });
+});
+
+describe("when learning fails", () => {
+  it("still lets the employee's next work go on, and asks for the delivery again", async () => {
+    for (const [learn, settled] of [[() => Promise.reject(Error("notes unavailable")), false], [() => Promise.resolve(true), true]] as const) {
+      const renewed: string[] = [], delays: number[] = [];
+      const workforce = {
+        store: { claimSessionEvents: async () => [{ receipt: 1, attempt: 1, payload: { delivery: "d1", kind: "agent.session.failed", session: "s1" } }],
+          finishSessionEvent: async (_receipt: number, _delivery: string, delay: number) => { delays.push(delay); } },
+        stopRevokedNativeSession: async () => true, reconcileGoogleNativeSession: async () => true,
+        learn, renewStandingWork: async (id: string) => { renewed.push(id); return true; },
+      } as unknown as Workforce;
+      expect(await drainSessionEvents(workforce)).toBe(settled);
+      expect(renewed).toEqual(["s1"]);
+      expect(delays[0] > 0).toBe(!settled);
+    }
   });
 });

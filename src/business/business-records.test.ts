@@ -4752,6 +4752,17 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await workforce.learn("earlier");
     expect(forms()[0].input).toContain("A new request");
     expect(forms()[0].input).not.toContain("An old request");
+    // Work that failed before it first settled has no checkpoint yet. It is learned from all the same.
+    items.set("broken", [says("b1", "user", "Keep the spare key in the office.")]);
+    sessions.set("broken", { ...sessions.get("earlier")!, id: "broken", status: "failed" });
+    await expect(workforce.learn("broken")).resolves.toBe(true);
+    const broken = forms().find(form => form.metadata.source === "broken")!;
+    expect(broken.input).toContain("Keep the spare key in the office.");
+    // Settling later keeps that checkpoint.
+    await store.withConnection(connection => store.saveQuestionHistoryCursor(principal, id, "broken", "later", connection));
+    expect(await store.withConnection(connection => store.learningState(principal, id, "broken", connection))).toMatchObject({ learned: null, form: { session: broken.id } });
+    sessions.delete("broken");
+    await expect(workforce.learn(broken.id)).resolves.toBe(true);
     // A paused employee starts nothing. A deleted conversation takes its form with it.
     await admin.query("update aicafe_workforce.employees set state='paused' where id=$1", [id]);
     await expect(workforce.learn("earlier")).resolves.toBe(true);

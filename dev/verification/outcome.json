@@ -51,8 +51,8 @@
    ]
   },
   "recovery": {
-   "expected": "Repeated, simultaneous and lost deliveries save each note and entry once. A run that fails twice is shown to the owner as missing.",
-   "negative": "src/application/learning.test.ts::the form about it keeps a correction no note was made from in the owner's own words, under names a repeated save finds again",
+   "expected": "Repeated, simultaneous and lost deliveries save each note and entry once. A run that fails twice is shown to the owner as missing. A learning failure never holds back the employee's next work.",
+   "negative": "src/application/learning.test.ts::when learning fails still lets the employee's next work go on, and asks for the delivery again",
    "positive": "src/application/learning.test.ts::the form about it accepts only the messages, reads and notes that were shown, and no missing owner message",
    "postgres": [
     "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"

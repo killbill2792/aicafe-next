@@ -25,9 +25,12 @@ async function reconcileDelivery(workforce: Workforce, { delivery, kind, session
     if (!await workforce.recordOwnerQuestions(session, true)) return false;
     if (!await workforce.reconcileColleagueMessages({ targetSessionId: session })) return false;
   }
-  // Learning never holds back the employee's next work: a delivery that must be repeated repeats both.
-  const [learned, renewed] = [await workforce.learn(session), await workforce.renewStandingWork(session)];
-  return learned && renewed;
+  // Learning never holds back the employee's next work: if it fails, that work still goes on and the delivery is repeated.
+  const learned = await workforce.learn(session).catch((error: unknown) => {
+    console.warn("aicafe.learning.retry", { error: error instanceof Error ? error.message.slice(0, 200) : "unknown" });
+    return false;
+  });
+  return await workforce.renewStandingWork(session) && learned;
 }
 
 // The POST runs this after durable acceptance. Cron can reclaim an expired
