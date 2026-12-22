@@ -966,8 +966,9 @@ test("adds an employee, changes their look and forgets a lesson", async ({ page 
   await page.getByRole("button", { name: /Colour #12A5C9/i }).click();
   await expect(page.locator(".look-prev small")).toContainText("Custom colour");
   await capture(page, "look-editor", testInfo);
+  // A reload keeps the owner on the screen they were editing.
   await page.reload();
-  await page.getByRole("button", { name: "Edit" }).click();
+  await expect(page.getByRole("heading", { name: "Name and look" })).toBeVisible();
   await expect(page.locator(".look-prev b")).toHaveText("Storage jar");
 
   const profileHold = await holdNextRequest(page, "**/api/workforce*", request => request.method() === "GET");
