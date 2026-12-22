@@ -7,7 +7,7 @@ import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/ma
 import { AccessError, desktopEnabled, desktopHandoffName, requiredActions, type Workforce, type EvidenceDelivery } from "./workforce";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { nativeToolResult, retiredPresentTool } from "./generative-ui";
-import { conversationPreview, conversationKind, colleaguePrefix, openOwnerRequests, isOwnerRequest, workFindingTitle, isHandoverInput, ownerMessage, pendingPreview } from "./conversation-contract";
+import { conversationPreview, conversationKind, colleaguePrefix, openOwnerRequests, isOwnerRequest, workFindingTitle, isHandoverInput, findingRule, ownerMessage, pendingPreview } from "./conversation-contract";
 import type {
   ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
   ConversationMessage, ConversationTurn, NativeTraceItem, NativeExecutionError, OwnerPrompt,
@@ -240,7 +240,8 @@ const idleProof = z.object({ scope: z.string(), key: z.string(), title: z.string
 /** Both cache layers require an exact match against the fresh native index.
  * No open actions or raw session identifiers are stored in the proof. */
 async function emptyOwnerReadings(workforce: Workforce, owner: Owner) {
-  const scope = fingerprint(["empty-v1", owner.businessId, owner.userId]);
+  // A saved reading holds a title, so it is valid only under the finding rule that chose it.
+  const scope = fingerprint(["empty-v1", findingRule, owner.businessId, owner.userId]);
   const known = new Map<string, string | null>();
   const crypto = process.env.TOKEN_ENCRYPTION_KEY
     ? await import("../integration/pos/security/tokenCrypto").catch(() => undefined) : undefined;

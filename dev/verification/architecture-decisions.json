@@ -27445,7 +27445,7 @@
         "conversation-presentation",
         "managed-scheduling-and-recovery"
       ],
-      "replacementImpact": "The notice text moves from workforce.ts to conversation-contract.ts; nothing is added beside the existing title and preview rules. The server catalog title (descending history read) undoes a title taken from a handover turn when it reaches that turn's notice, the owner app title skips handover turns, and the latest-finding preview leaves out handover replies, including the early preview of a newest turn. A renewed session shows Ongoing work and no preview until its first real finding. The notice bubble and reply stay readable in the thread.",
+      "replacementImpact": "The notice text moves from workforce.ts to conversation-contract.ts; nothing is added beside the existing title and preview rules. The server catalog title (descending history read) undoes a title taken from a handover turn when it reaches that turn's notice, the owner app title skips handover turns, and the latest-finding preview leaves out handover replies, including the early preview of a newest turn. A renewed session shows Ongoing work and no preview until its first real finding. The notice bubble and reply stay readable in the thread. Saved catalog titles are keyed to the finding rule named in the contract, so a title saved under the previous rule (such as Ready.) is read again once after deploy instead of being reused for up to seven days (Codex P2 on a821c79).",
       "authorization": "Owner request in the project chat, Dec 22, 2026: implement PR 163 with one path, and fix Codex findings at their root cause rather than with patches. Merging this follow-up waits for the owner's yes after a clean Codex review.",
       "evidence": [
         {
@@ -27455,13 +27455,17 @@
         {
           "path": "src/application/conversation-contract.ts",
           "observation": "Live production check on Dec 22, 2026 after the PR 165 deploy: five work threads titled Ready. each opened with the handover notice and the reply Ready."
+        },
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "A standing session with an encrypted reading and database proof titled Ready. saved under the previous rule is read again through the owner catalog and shows Ongoing work."
         }
       ],
       "changes": [
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "3793c3f3e94077df6c47049f5caab6f5c4eb061c943584f88d95e508e285714d",
-          "after": "1282f1594e203c960854b11c26ba52c0632e5402e6e67bb60a7d0383d1d0a999",
+          "after": "1541ee391771c22c870d577c51fe610aa9f1687d3458eb4e412ace23332d91b3",
           "locations": [
             "dev/verification/outcome.json"
           ]
@@ -27469,7 +27473,7 @@
         {
           "id": "artifact:src/application/conversation-contract.ts",
           "before": "c46417a19954b27d720a36e114e61e73398af473b11671e5cccf461f65c005c8",
-          "after": "95cf94e82e4a8b0dcf207545efa39f6f7a6e11079749ac29ae44c2082a5c8171",
+          "after": "c079d3b1770276de9b1fd7f7fa5a6c6a742ce3f173ef7b22319f7f39c50220a4",
           "locations": [
             "src/application/conversation-contract.ts"
           ]
@@ -27477,7 +27481,7 @@
         {
           "id": "artifact:src/application/conversations.test.ts",
           "before": "c89bc4d4f6f0460a88fc0191d39ac82e90867b7d593e88696f768252778a66ac",
-          "after": "1c8ab4588ebd60f1f333a81c80d63f05d109c129e334624d30c0d9b233425263",
+          "after": "c0683a24ae82cae769d8d482b3360156e15c173fcab7fd6883c7b887f42245fc",
           "locations": [
             "src/application/conversations.test.ts"
           ]
@@ -27485,7 +27489,7 @@
         {
           "id": "artifact:src/application/conversations.ts",
           "before": "2c1b05411817013d814d4cd208123be7c5e3b522b84a3a29f8bfae0955c62cc5",
-          "after": "78ddc5a9c242211ccb1ae2526e7cdb1b89ee7c4609c5c79c1dec1ce4c2952e98",
+          "after": "091287dbe76563764786bfe8ed6054445c149b66320aeb56ca92e73397d996fe",
           "locations": [
             "src/application/conversations.ts"
           ]
@@ -27527,7 +27531,7 @@
         {
           "id": "public-interface:src/application/conversation-contract.ts",
           "before": "619330abe5d88527a51e4be3aa41ac2019ab2a864db57362becc839e03b81f4a",
-          "after": "b2715a4f7dce764c2c5d1cc6b89fd8d5296931a1df0ee08b5c869d2c8bc21641",
+          "after": "1f63f654690185c0a88178d42692d0ac0cee89e1820a7a1ec9e6dabd97a730cf",
           "locations": [
             "src/application/conversation-contract.ts"
           ]

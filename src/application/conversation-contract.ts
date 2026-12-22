@@ -424,6 +424,9 @@ export function handoverTurns(items: readonly ConversationItem[]) {
   return new Set(items.flatMap(item => item.type === "message" && isHandoverInput(item) ? [item.turn_id] : []));
 }
 
+/** Names the rule below. Saved catalog titles carry it, so change it whenever the rule changes or an old title survives. */
+export const findingRule = "handover-v1";
+
 /** A short label for the first visible finding in standing work. */
 export function workFindingTitle(item: ConversationItem, handover?: ReadonlySet<string>) {
   if (item.type !== "message" || item.role !== "assistant" || item.phase === "commentary" || item.status === "in_progress") return;

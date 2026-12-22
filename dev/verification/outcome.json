@@ -5,8 +5,8 @@
   "reason": "PR 165 gives a renewed standing session a handover notice as its first message, because the provider needs one, and the employee answers it with \"Ready.\" before any routine runs.",
   "failure": "After merge, work titles and previews took that handover reply as the first finding, so the owner's sidebar listed five unread threads all named \"Ready.\" instead of Ongoing work or their real findings.",
   "preserve": "Keep naming standing work by its first real finding, the latest-finding preview, the fence that pauses routines before the successor exists, and the handover notice itself.",
-  "retirement": "Nothing is added beside the existing title and preview rules: the one notice text moves to the conversation contract, and the reply of its turn is excluded where findings are chosen.",
-  "measure": "Unit tests show a renewed session with only the handover keeps the title Ongoing work and no preview, and takes its title from the first routine finding afterwards. After merge, the live sidebar shows no thread named Ready.",
+  "retirement": "Nothing is added beside the existing title and preview rules: the one notice text moves to the conversation contract, the reply of its turn is excluded where findings are chosen, and saved catalog titles are keyed to that finding rule so titles saved under the old rule are read again once.",
+  "measure": "Unit tests show a renewed session with only the handover keeps the title Ongoing work and no preview, takes its title from the first routine finding afterwards, and a title saved before this change is not reused. After merge, the live sidebar shows no thread named Ready.",
   "acceptance": "production",
   "journeys": {
     "primary": {
@@ -24,7 +24,9 @@
       "unaffected": "Only the choice of a standing session's title and preview changes; this journey's records, tools and messages are untouched."
     },
     "existing-records": {
-      "unaffected": "Only the choice of a standing session's title and preview changes; this journey's records, tools and messages are untouched."
+      "expected": "A standing session whose title was saved under the older finding rule is read again, so a saved \"Ready.\" title does not survive the deploy.",
+      "negative": "src/application/conversations.test.ts::rereads a standing session whose saved title came from an older finding rule",
+      "positive": "src/application/conversations.test.ts::reuses only settled empty owner readings, with scoped encryption and fresh authority"
     },
     "knowledge": {
       "unaffected": "Only the choice of a standing session's title and preview changes; this journey's records, tools and messages are untouched."
@@ -46,6 +48,11 @@
     },
     "zero-staff": {
       "unaffected": "Only the choice of a standing session's title and preview changes; this journey's records, tools and messages are untouched."
+    },
+    "verification": {
+      "expected": "The evidence gate still rejects missing journeys and accepts linked passing regressions for this change.",
+      "negative": "dev/verification/outcomes.test.cjs::reject missing journeys, missing tests, stale evidence and unsupported exclusions",
+      "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
     }
   }
 }
