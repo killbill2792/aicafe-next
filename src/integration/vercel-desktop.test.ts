@@ -3,8 +3,8 @@ import { mkdtempSync, readFileSync, symlinkSync, writeFileSync, existsSync, mkdi
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { computerAction, desktopAvailable, desktopDeadline, desktopName, desktopRetention, desktopUrl, signInWait, vercelDesktop } from "./vercel-desktop";
-import { CAFE, CARRY_SCRIPT, CHROME_CLOSE_WAIT, OWNER, OWNER_PROFILE, PROFILE, cafeMachine, desktopController, employeePolicy, ownerPolicy, pngSize, relayGrants, setupScript } from "./desktop/browser.mjs";
+import { computerAction, desktopAvailable, desktopDeadline, desktopName, desktopRetention, desktopUrl, shellAction, shellLimit, signInWait, uploadsFolder, vercelDesktop, workspaceFolder, workspacePath } from "./vercel-desktop";
+import { CAFE, CARRY_SCRIPT, CHROME_CLOSE_WAIT, OWNER, OWNER_PROFILE, OUTPUT_LIMIT, PROFILE, SHELL_SCRIPT, TOOLS, WORKSPACE, cafeMachine, desktopController, employeePolicy, inWorkspace, ownerPolicy, pngSize, relayGrants, setupScript } from "./desktop/browser.mjs";
 
 const site = "https://shop.example";
 const scope = { businessId: "cafe-a", ownerId: "owner-a", employeeId: "employee-a", sessionId: "session-a", authorizationVersion: "v1" };
@@ -679,5 +679,132 @@ describe("Café computer accounts", () => {
     expect(stuck.calls.some(c => c.includes("pkill -KILL -u " + OWNER))).toBe(false);
     expect(stuck.calls.some(c => c.includes("pkill -CONT"))).toBe(false);
     expect(stuck.calls.some(c => c.includes("realpath") || c.includes("rm -rf -- " + OWNER_PROFILE))).toBe(false);
+  });
+});
+
+describe("Café computer commands and files (one computer, no OpenAI hosted environment)", () => {
+  it("names one workspace on both sides and refuses paths outside it", () => {
+    expect(WORKSPACE).toBe(workspaceFolder);
+    expect(uploadsFolder).toBe(workspaceFolder + "/uploads");
+    for (const [value, expected] of [["notes/a.txt", WORKSPACE + "/notes/a.txt"], [WORKSPACE + "/b.csv", WORKSPACE + "/b.csv"], [WORKSPACE, WORKSPACE], ["./c", WORKSPACE + "/c"]] as const)
+      expect(inWorkspace(value)).toBe(expected);
+    for (const value of ["../etc/passwd", "/etc/passwd", "a/../../b", WORKSPACE + "/../cafe", "a\\b"]) {
+      expect(inWorkspace(value)).toBeUndefined();
+      expect(workspacePath(value)).toBeUndefined();
+    }
+    expect(workspacePath(WORKSPACE + "/uploads/x.pdf")).toBe("uploads/x.pdf");
+  });
+  it("sets up the tools account without admin rights, with its own workspace", () => {
+    const script = setupScript("ubuntu");
+    expect(script).toContain("useradd -m -s /bin/bash " + TOOLS);
+    expect(script).toContain("chmod 750 /home/" + CAFE + " /home/" + OWNER + " /home/" + TOOLS);
+    expect(script).toContain("install -d -o " + TOOLS + " -g " + TOOLS + " -m 750 " + WORKSPACE + " " + WORKSPACE + "/uploads");
+    expect(script).not.toMatch(/NOPASSWD|ALL=/);
+  });
+  it("accepts a command with a bounded time limit and gives the server time to wait for it", () => {
+    expect(shellAction.safeParse({ command: "ls" }).success).toBe(true);
+    expect(shellAction.safeParse({ command: "ls", timeout_seconds: shellLimit.maxSeconds + 1 }).success).toBe(false);
+    expect(shellAction.safeParse({ command: "" }).success).toBe(false);
+    expect(desktopDeadline("shell")).toBe((shellLimit.defaultSeconds + 15) * 1000);
+    expect(desktopDeadline("shell", 30)).toBe(45_000);
+  });
+  // The script runs on the café computer (Linux, bash), so it is run as it is only on Linux.
+  it.runIf(process.platform === "linux")("runs a command in its folder with no input, all output in its log, and the command's exit code", () => {
+    const dir = mkdtempSync(join(tmpdir(), "shell-"));
+    const run = (folder: string, command: string) => {
+      const log = join(dir, ".shell", "run.log");
+      let code = 0;
+      try { execFileSync("bash", ["-c", SHELL_SCRIPT, "aicafe-shell", folder, command, log], { stdio: "ignore" }); }
+      catch (error) { code = (error as { status: number }).status; }
+      return { code, output: readFileSync(log, "utf8") };
+    };
+    mkdirSync(join(dir, "reports"));
+    expect(run(join(dir, "reports"), "pwd; echo err >&2; read x || echo no-input")).toEqual({ code: 0, output: join(dir, "reports") + "\nerr\nno-input\n" });
+    expect(run(dir, "exit 3").code).toBe(3);
+    expect(run(join(dir, "missing"), "echo never")).toMatchObject({ code: 1 });
+  });
+  it("runs commands as the tools account, ends them at their time limit and keeps a long output in the workspace", async () => {
+    const exec = vi.fn(async () => 0);
+    const outputs: Record<string, string> = {};
+    let size = 12;
+    const run = vi.fn((cmd: string, args: string[]) => {
+      const tail = args.slice(args.indexOf("--") + 1);
+      if (tail[0] === "stat") return String(size);
+      if (tail[0] === "cat") return "hello world\n";
+      if (tail[0] === "head" || tail[0] === "tail") return outputs[tail[0]] = tail[0] + "-part";
+      return "";
+    });
+    const m = cafeMachine({ run, start: vi.fn(), exec, relay: "relay", publicUrl: "https://sb-relay.vercel.run", state: "/s", sessionFile: "/s.json",
+      launch: vi.fn(), worker: "ubuntu" } as never);
+    const short = await m.shell("echo hello world", WORKSPACE, 30);
+    const args = exec.mock.calls[0]! as unknown as [string, string[]];
+    expect(args[0]).toBe("sudo");
+    expect(args[1].slice(0, 9)).toEqual(["-n", "-u", TOOLS, "-H", "--", "timeout", "-k", "5", "30"]);
+    expect(args[1]).toContain("echo hello world");
+    expect(short).toMatchObject({ exitCode: 0, cwd: WORKSPACE, output: "hello world\n" });
+    expect(short).not.toHaveProperty("savedOutput");
+    expect(run).toHaveBeenCalledWith("sudo", expect.arrayContaining(["rm", "-f"]));
+    size = OUTPUT_LIMIT + 1;
+    exec.mockResolvedValueOnce(124);
+    const long = await m.shell("yes", WORKSPACE, 5);
+    expect(long).toMatchObject({ exitCode: 124, timedOut: true, outputBytes: OUTPUT_LIMIT + 1, output: "head-part\n…\ntail-part" });
+    expect(String((long as { savedOutput?: string }).savedOutput)).toMatch(new RegExp("^" + WORKSPACE + "/\\.shell/.+\\.log$"));
+  });
+  it("serves commands and files outside the screen queue, refuses commands during private control, and writes attachments only to uploads", async () => {
+    const f = await fixture();
+    const shell = vi.fn(async () => ({ exitCode: 0, durationMs: 1, cwd: WORKSPACE, output: "ok" }));
+    const write = vi.fn(), read = vi.fn(() => Buffer.from("csv")), files = vi.fn(() => ({ files: [{ path: "a.csv", size: 3, modified: 1 }] }));
+    Object.assign(f.machine, { shell, write, read, files });
+    expect(await f.agent({ type: "shell", command: "ls", folder: "reports", timeout_seconds: 9 })).toMatchObject({ exitCode: 0 });
+    expect(shell).toHaveBeenCalledWith("ls", WORKSPACE + "/reports", 9);
+    await expect(f.agent({ type: "shell", command: "cat x", folder: "../cafe" })).rejects.toThrow();
+    // A long command does not hold up the screen: the computer answers screenshots while it runs.
+    let finish!: () => void;
+    shell.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ exitCode: 0, durationMs: 1, cwd: WORKSPACE, output: "" }); }));
+    const running = f.agent({ type: "shell", command: "sleep 60" });
+    expect(await f.agent({ type: "screenshot" })).toMatchObject({ width: 1280 });
+    finish();
+    await running;
+    expect(await f.owner({ type: "files" })).toEqual({ files: [{ path: "a.csv", size: 3, modified: 1 }] });
+    expect(await f.owner({ type: "download", path: "a.csv" })).toEqual({ path: WORKSPACE + "/a.csv", data: Buffer.from("csv").toString("base64") });
+    await expect(f.owner({ type: "download", path: "../../etc/passwd" })).rejects.toThrow();
+    expect(await f.owner({ type: "upload", path: "uploads/menu.pdf", data: "JVBERg==" })).toEqual({ path: WORKSPACE + "/uploads/menu.pdf" });
+    expect(write).toHaveBeenLastCalledWith(WORKSPACE + "/uploads/menu.pdf", Buffer.from("JVBERg==", "base64"));
+    expect(await f.agent({ type: "write", files: [{ path: "abc--note.txt", data: "aGk=" }] })).toEqual({ written: [WORKSPACE + "/uploads/abc--note.txt"] });
+    await expect(f.agent({ type: "write", files: [{ path: "../x", data: "aGk=" }] })).rejects.toThrow();
+    await f.owner({ type: "take" });
+    await expect(f.agent({ type: "shell", command: "ls" })).rejects.toThrow("private control");
+    expect(shell).toHaveBeenCalledTimes(2);
+  });
+  it("starts the computer for a command or an upload, shows a stopped computer's files as off, and a starting computer as starting", async () => {
+    const f = await fixture();
+    Object.assign(f.machine, { shell: vi.fn(async () => ({ exitCode: 0 })), files: vi.fn(() => ({ files: [] })), write: vi.fn() });
+    f.box.status = "stopped";
+    expect(await f.owner({ type: "files" })).toEqual({ expired: true });
+    expect(await f.owner({ type: "download", path: "a.csv" })).toEqual({ expired: true });
+    expect(f.provider.getOrCreate).not.toHaveBeenCalled();
+    f.provider.getOrCreate.mockImplementation(async () => { f.box.status = "running"; return f.box; });
+    await f.agent({ type: "shell", command: "ls" });
+    expect(f.provider.getOrCreate).toHaveBeenCalledTimes(1);
+    f.box.status = "stopped";
+    await f.owner({ type: "upload", path: "uploads/a.txt", data: "aGk=" });
+    expect(f.provider.getOrCreate).toHaveBeenCalledTimes(2);
+    // The VM is up but its controller is still starting (PR 163, F7): a state, not a lost connection.
+    f.fetcher.mockImplementation(async () => new Response("starting"));
+    expect(await f.owner({ type: "view" })).toEqual({ starting: true });
+    expect(await f.owner({ type: "files" })).toEqual({ starting: true });
+    await expect(f.owner({ type: "take" })).rejects.toThrow("still starting");
+  });
+  it("pauses the employee's commands with its other programs while the owner has control, and resumes them on give-back", async () => {
+    const f = machine();
+    await f.m.boot();
+    await f.m.employee();
+    f.calls.length = 0;
+    await f.m.toOwner(site);
+    expect(f.calls).toContain("sudo -n pkill -STOP -u " + TOOLS);
+    expect(f.calls).toContain("ps -u " + CAFE + "," + TOOLS + " -o stat=");
+    f.calls.length = 0;
+    await f.m.toEmployee();
+    expect(f.calls).toContain("sudo -n pkill -CONT -u " + TOOLS);
   });
 });

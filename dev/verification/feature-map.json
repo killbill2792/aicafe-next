@@ -242,7 +242,7 @@
       "outputs": "Browser actions and screenshots, owner-only private control and native action status",
       "identity": "Existing signed MCP receipt and current membership; server-derived named sandbox and Vercel OIDC",
       "errors": "Sanitized provider status; no provider token, URL or secret-bearing command output in model history",
-      "replacementImpact": "Integration owns the browser. Existing native hosted tasks and approvals continue independently."
+      "replacementImpact": "Integration owns the café computer: the browser, and since PR 163 the employee's commands and workspace files (shell tool, tools account). OpenAI hosted environments, hosted tasks and hosted computer approvals are retired."
     },
     {
       "to": "src/integration/desktop-viewer.ts",

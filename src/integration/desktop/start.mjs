@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { userInfo } from "node:os";
 import { chromium } from "playwright-core";
 import { createClient } from "screen-relay";
@@ -14,10 +14,17 @@ if (!token || !/^https:\/\/[a-z0-9-]+\.vercel\.run$/.test(relayUrl ?? "")) throw
 delete process.env.DESKTOP_TOKEN;
 const home = process.env.HOME ?? "/vercel";
 const run = (cmd, args, options = {}) => execFileSync(cmd, args, {
-  encoding: "utf8", stdio: ["pipe", "pipe", "inherit"], input: options.input, env: { ...process.env, ...options.env },
+  encoding: options.encoding ?? "utf8", stdio: ["pipe", "pipe", "inherit"], input: options.input, env: { ...process.env, ...options.env },
+  maxBuffer: 16 * 1024 * 1024,
+});
+// A long-running command (the employee's) without blocking the controller; resolves with its exit code.
+const exec = (cmd, args) => new Promise(resolve => {
+  const child = spawn(cmd, args, { stdio: "ignore" });
+  child.on("error", () => resolve(127));
+  child.on("close", code => resolve(code ?? 1));
 });
 const machine = cafeMachine({
-  run, start: startDetached, relay: "node_modules/.bin/screen-relay", publicUrl: relayUrl, worker: userInfo().username,
+  run, start: startDetached, exec, relay: "node_modules/.bin/screen-relay", publicUrl: relayUrl, worker: userInfo().username,
   state: process.cwd(), sessionFile: home + "/.local/state/screen-relay/default/session.json",
   // The employee's Chrome: Playwright's control pipe for the send hold, Chrome's own sandbox on,
   // service workers blocked (they would bypass the request routes).

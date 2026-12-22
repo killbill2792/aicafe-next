@@ -7,9 +7,9 @@ import {
   type ThreadMessageLike, type ThreadMessage, unstable_getInteractableSnapshots, unstable_formatInteractableSnapshot, type Unstable_InteractableSnapshotEntry,
 } from "@assistant-ui/react";
 import { EventSourceParserStream } from "eventsource-parser/stream";
-import { HostedDocumentAttachmentAdapter, hostedDocumentFiles } from "./document-attachment";
+import { WorkspaceDocumentAttachmentAdapter, workspaceDocumentFiles, fileBase64 } from "./document-attachment";
 import {
-  browserState, readQuote, conversationPreview, openOwnerRequests, ownerRequestApproval, promptQuestions, promptDecision, promptResult, pendingPreview, isBrowserPresentationTool, type FrontendDocumentTool, type ComputerApprovalResponse, type WorkspaceFilePage, type ConversationColleagueMessage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
+  readQuote, conversationPreview, openOwnerRequests, ownerRequestApproval, promptQuestions, promptDecision, promptResult, pendingPreview, isBrowserPresentationTool, type FrontendDocumentTool, type ConversationColleagueMessage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
 } from "../application/conversation-contract";
 
 
@@ -92,15 +92,8 @@ export function applyConversationEvent(history: ConversationHistory, event: Reco
       if (recoverySnapshot && saved.status === "idle" && history.status === "idle" &&
           saved.items.some(item => item.type === "mcp_call" && item.name === "show_widget") &&
           JSON.stringify(saved) === JSON.stringify(history)) return history;
-      if (!saved.environment && !continuingTurn) return saved;
+      if (!continuingTurn) return saved;
       const previousItems = new Map(history.items.map(item => [item.id, item]));
-      // OpenAI may omit screenshot bytes from history. Preserve only images already
-      // received by this authorized, mounted session; never persist them in storage.
-      const environment = saved.environment && {
-        ...saved.environment,
-        status: saved.environment.status ?? history.environment?.status,
-        resetCount: saved.environment.resetCount ?? history.environment?.resetCount,
-      };
       // Direct native recovery observed a live message absent from items.list.
       // Keep only its mounted active-turn text preview, not a fabricated saved value.
       const unpublished = continuingTurn ? history.items.flatMap(item =>
@@ -112,13 +105,8 @@ export function applyConversationEvent(history: ConversationHistory, event: Reco
               : part) }]
           : []) : [];
       return { ...saved,
-        ...(environment ? { environment } : {}),
         items: [...saved.items.map(item => {
           const previous = previousItems.get(item.id);
-          if (saved.environment && item.type === "computer_use_call" && !item.screenshot &&
-            previous?.type === "computer_use_call" && typeof previous.screenshot === "string") {
-            return { ...item, screenshot: previous.screenshot };
-          }
           if (continuingTurn && item.type === "message" && item.role === "assistant" &&
             item.turn_id === saved.activeTurnId && item.status === "in_progress" &&
             previous?.type === "message" && previous.role === "assistant" &&
@@ -136,16 +124,6 @@ export function applyConversationEvent(history: ConversationHistory, event: Reco
           return item;
         }), ...unpublished] };
     }
-    case "agent.session.environment.reset":
-      return history.environment ? { ...history, environment: { ...history.environment, resetCount: event.resetCount, status: "pending" } } : history;
-    case "aicafe.environment.status":
-      return history.environment ? { ...history, environment: { ...history.environment, status: event.status } } : history;
-    case "agent.output.command_execution_output.delta": {
-      const existing = history.items.find(item => item.id === event.item_id);
-      if (existing && (existing.type !== "command_execution" || existing.status !== "in_progress")) return history;
-      const item = existing ?? { type: "command_execution" as const, id: event.item_id, turn_id: event.turn_id, status: "in_progress" as const, output: undefined };
-      return { ...history, items: upsert(history.items, { ...item, output: (typeof item.output === "string" ? item.output : "") + event.delta }) };
-    }
     case "agent.session.turn.item.added": {
       const item = event.item;
       if (item.type === "function_call_output") return { ...history, items: history.items.map(call =>
@@ -159,10 +137,10 @@ export function applyConversationEvent(history: ConversationHistory, event: Reco
         }
         return history;
       }
-      return { ...history, ...browserState(item), items: upsert(history.items, item) };
+      return { ...history, items: upsert(history.items, item) };
     }
     case "agent.session.turn.item.done":
-      return { ...history, ...browserState(event.item), items: upsert(history.items, event.item) };
+      return { ...history, items: upsert(history.items, event.item) };
     case "agent.session.turn.output_text.delta":
     case "aicafe.session.saved_text":
     case "agent.session.turn.output_text.done": {
@@ -215,7 +193,7 @@ export function applyConversationEvent(history: ConversationHistory, event: Reco
       // A stream error does not establish the turn outcome; recover saved state.
       return history;
     case "agent.session.environment.failed":
-      return { ...history, executionError: event.error, ...(history.environment ? { environment: { ...history.environment, status: "failed" } } : {}) };
+      return { ...history, executionError: event.error };
     case "agent.session.requires_action":
       return { ...history, status: "requires_action", approvals: event.approvals, unsupportedActions: event.unsupportedActions };
     case "agent.session.budget_reached":
@@ -512,7 +490,7 @@ export function toAssistantMessages(
     const handoff = approval.id.startsWith("desktop:");
     const call = handoff ? rootItems.find(item => item.type === "function_call" && item.call_id === approval.id.slice("desktop:".length)) : undefined;
     const handoffArgs = call && "arguments" in call ? (() => { try { return typeof call.arguments === "string" ? JSON.parse(call.arguments) : call.arguments; } catch { return {}; } })() : {};
-    appendAction(approval.turnId, approval.computerRequest ? undefined : {
+    appendAction(approval.turnId, {
       type:"tool-call",toolCallId:"approval:"+approval.id,
       toolName:handoff?"request_desktop_handoff":approval.server&&approval.server!=="aicafe"&&approval.tool?approval.server+"/"+approval.tool:approval.tool??"approval",
       args:(handoff?handoffArgs??{}:approval.arguments??{}) as never,...(!handoff&&!approval.arguments?{argsText:""}:{}),
@@ -694,7 +672,7 @@ export function retryConversationInput(fetchAuthorized: BrowserFetch, endpoint: 
 function composerAdapters() {
   const browser = typeof window !== "undefined";
   return {
-    attachments: new CompositeAttachmentAdapter([new SimpleImageAttachmentAdapter(), new HostedDocumentAttachmentAdapter()]),
+    attachments: new CompositeAttachmentAdapter([new SimpleImageAttachmentAdapter(), new WorkspaceDocumentAttachmentAdapter()]),
     ...(browser && "speechSynthesis" in window ? { speech: new WebSpeechSynthesisAdapter() } : {}),
     ...(browser && WebSpeechDictationAdapter.isSupported() ? { dictation: new WebSpeechDictationAdapter() } : {}),
   };
@@ -1277,27 +1255,6 @@ export function useManagedConversation(
       if (!response.ok) throw new Error("Browser unavailable");
       return response.json();
     },
-    answerComputerApproval: async (requestId: string, response: ComputerApprovalResponse) => {
-      const result = await postAction(endpoint + "/computer-approval", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId, response }),
-      });
-      if (!result.ok) throw new Error("The response was not confirmed. Check the current request before retrying.");
-    },
-    computerStatus: async (signal?: AbortSignal): Promise<{ status: string }> => {
-      const result = await fetchAuthorized(endpoint + "/environment", { signal });
-      if (!result.ok) throw new Error("Computer status unavailable.");
-      return result.json();
-    },
-    listComputerFiles: async (page?: string, signal?: AbortSignal): Promise<WorkspaceFilePage> => {
-      const result = await fetchAuthorized(endpoint + "/files" + (page ? "?page=" + encodeURIComponent(page) : ""), { signal });
-      if (!result.ok) throw new Error("Workspace files are unavailable.");
-      return result.json();
-    },
-    uploadComputerFile: async (file: File) => {
-      const body = new FormData(); body.set("file", file);
-      const result = await fetchAuthorized(endpoint + "/files", { method: "POST", body });
-      if (!result.ok) throw new Error("Upload was not confirmed. Refresh the workspace before retrying.");
-    },
   };
 
   // The native external store renders the host message array. Keep the local
@@ -1329,7 +1286,8 @@ export function useManagedConversation(
     // Never expose a session-wide cancel for an unacknowledged submission.
     isRunning: submitting || (!!pending && !nativeUserArrived) || (!!id && nativeTurnRunning(history)),
     extras,
-    isDisabled: options.disabled,
+    // A conversation on OpenAI's retired computer is read-only; the thread says how to continue.
+    isDisabled: options.disabled || !!history.retired,
     isSendDisabled: (!!id && !connected) || submitting || (!!pending && !nativeUserArrived),
     activeRunId: history.activeTurnId,
     // Use Assistant UI's own frontend invocation tracker. Only the exact
@@ -1350,7 +1308,7 @@ export function useManagedConversation(
     },
     onNew: async (message) => {
       const content = conversationInput(message);
-      const files = hostedDocumentFiles(message.attachments);
+      const files = workspaceDocumentFiles(message.attachments);
       if (!content.length) return;
       // Only ordinary text needs this host projection. The native composer
       // already projects attachments in preparation/in transit.
@@ -1364,11 +1322,12 @@ export function useManagedConversation(
           if (!options.start) throw new MessageNotSentError("Choose a conversation first.");
           await options.start(content, files.length ? files : undefined);
         } else {
-          // Native environment upload must finish before the agent is told the path.
+          // The file reaches the café computer's uploads folder before the employee is told its path.
           for (const file of files) {
-            const body = new FormData(); body.set("file", file);
-            const result = await fetchAuthorized(endpoint + "/files", { method: "POST", body });
-            if (!result.ok) throw new MessageNotSentError("The original file could not be mounted. Upload documents between turns and retry.");
+            const result = await fetchAuthorized(endpoint + "/desktop", { method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action: { type: "upload", path: "uploads/" + file.name, data: await fileBase64(file) } }) });
+            const saved = result.ok ? await result.json().catch(() => undefined) as { path?: string } | undefined : undefined;
+            if (!saved?.path) throw new MessageNotSentError("The file could not be saved on the café computer. Start the computer and retry.");
           }
           await send(content);
         }

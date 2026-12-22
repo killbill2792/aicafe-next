@@ -480,12 +480,11 @@ it("closes a quiet native event stream before the Vercel invocation deadline", a
 });
 
 
-it("projects native hosted execution and credential-free approval metadata without exposing submitted secrets", async () => {
+it("opens a session of the retired hosted environment read-only: steps without content, credential-free sign-in records, its files", async () => {
   const base = { turn_id: "turn", status: "completed" };
   const workforce = { agents: {
     session: async () => ({ status: "requires_action", environment: { type: "openai_hosted", desktop: { enabled: true } }, required_actions: [
       { type: "computer_use_approval_request", request_id: "origin", turn_id: "turn", request: { type: "browser_origin_access", origin: "https://example.test", reason: "Read reports" } },
-      { type: "computer_use_approval_request", request_id: "signin", turn_id: "turn", request: { type: "browser_authentication", credential_origin: "https://example.test", fields: [{ id: "password", label: "Password", type: "password", required: true }], options: [], reason: null } },
     ] }),
     async *items() {
       yield { ...base, id: "cmd", type: "command_execution", command: "ls /workspace", cwd: "/workspace", output: "report.csv", exit_code: 0, duration_ms: 1 };
@@ -496,14 +495,40 @@ it("projects native hosted execution and credential-free approval metadata witho
     async *artifacts() { yield { id: "file", turn_id: "turn", path: "/workspace/outputs/report.csv", size_bytes: 10 }; },
   } } as unknown as Parameters<typeof conversationHistory>[0];
   const history = await conversationHistory(workforce, "native");
-  expect(history.environment).toMatchObject({ desktop: true });
-  expect(history.items[0]).toMatchObject({ command: "ls /workspace", output: "report.csv" });
-  expect(history.items[1]).toMatchObject({ screenshot: "data:image/jpeg;base64,AA==" });
-  expect(history.approvals).toHaveLength(2);
-  expect(history.unsupportedActions).toBe(0);
+  expect(history).not.toHaveProperty("environment");
+  // Read-only: no Computer panel and no new input for a session of the retired hosted computer.
+  expect(history.retired).toBe(true);
+  expect(history).not.toHaveProperty("ownerBrowser");
+  expect(history.items[0]).toMatchObject({ type: "command_execution", exit_code: 0 });
+  expect(history.items[0]).not.toHaveProperty("command");
+  expect(history.items[1]).not.toHaveProperty("screenshot");
+  // The retired hosted browser's requests are never answered here.
+  expect(history.approvals).toHaveLength(0);
+  expect(history.unsupportedActions).toBe(1);
   expect(history.artifacts).toMatchObject([{ id: "file", name: "report.csv", size: 10 }]);
   expect(history.items[2]).toMatchObject({request_id:"signin",approvalAction:"submit"});
   expect(JSON.stringify(history)).not.toContain("private-secret");
+  expect(JSON.stringify(history.items)).not.toContain("ls /workspace");
+});
+
+it("shows a café computer command as a terminal step: command, folder, exit code, duration and output", async () => {
+  const workforce = { agents: {
+    session: async () => ({ id: "s", status: "idle", environment: { type: "none" } }),
+    async *items() {
+      yield { type: "mcp_call", id: "run", turn_id: "turn", status: "completed", name: "shell", server_label: "aicafe",
+        arguments: JSON.stringify({ command: "python3 -c 'print(42925*37)'", folder: "reports" }),
+        output: JSON.stringify({ content: [{ type: "text", text: "Exit code 0.\n1588225\n" }],
+          structuredContent: { exitCode: 0, durationMs: 41, cwd: "/home/tools/workspace/reports" } }) };
+      yield { type: "mcp_call", id: "running", turn_id: "turn", status: "in_progress", name: "shell", server_label: "aicafe",
+        arguments: JSON.stringify({ command: "sleep 5" }) };
+    },
+    async *turns() {},
+  } } as unknown as Parameters<typeof conversationHistory>[0];
+  const { items } = await conversationHistory(workforce, "s");
+  expect(items[0]).toMatchObject({ name: "shell", command: "python3 -c 'print(42925*37)'", cwd: "/home/tools/workspace/reports",
+    exit_code: 0, duration_ms: 41, output: "Exit code 0.\n1588225\n", failed: false });
+  expect(items[1]).toMatchObject({ name: "shell", command: "sleep 5", status: "in_progress" });
+  expect(items[1]).not.toHaveProperty("output");
 });
 
 it("accepts only bounded, matching widget interaction snapshots on the owner route",async()=>{
@@ -536,36 +561,6 @@ it("claims an owner question's reminder once for the account on the same per-too
   expect((await send(reminder(1,"call_7"))).status).toBe(400);
   expect(remindOwnerQuestion).toHaveBeenCalledTimes(2);
   expect(saveWidgetInteraction).not.toHaveBeenCalled();
-});
-
-it.each([false, true])("keeps a queued native screenshot when saved history lacks bytes (selected view %s)", async selected => {
-  const session = { id: "browser-race", status: "idle", environment: { type: "openai_hosted", desktop: { enabled: true } } };
-  const owner = { businessId: "fixture-business", userId: "fixture-owner" };
-  const employee = { id: "fixture-employee" };
-  const item = { id: "browser", type: "computer_use_call", turn_id: "turn", status: "completed", title: "Browser activity" };
-  const image_url = "data:image/jpeg;base64,AA==";
-  const workforce = {
-    readConversation: async (_owner: unknown, _id: string, read: (session: unknown, employee: unknown) => unknown) => read(session, employee),
-    withEmployeeRead: async (_owner: unknown, _id: string, read: () => unknown) => read(),
-    withEmployeeEvidence: async (_owner: unknown, _id: string, read: (employee: unknown, readPeer: () => Promise<undefined>) => Promise<unknown>, emit?: (value: unknown) => void) => { const value = await read(employee, async () => undefined); emit?.(value); return value; },
-    agents: {
-      session: async () => session,
-      async *items() { yield { ...item, output: null }; },
-      async *turns() {},
-      async *artifacts() {},
-      async *subscribe() { yield { type: "agent.session.turn.item.done", item: { ...item, output: { type: "computer_screenshot", image_url } } }; },
-    },
-  } as unknown as Awaited<ReturnType<typeof authorized>>["workforce"];
-  vi.mocked(authorized).mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof authorized>>);
-  const response = await managedConversationRequest(new Request("https://example.test/events", {
-    headers: selected ? { "X-AICafe-Stream": "active", "X-AICafe-History": "recent" } : {},
-  }), [session.id, "events"]);
-  const frames = (await response.text()).trim().split("\n\n").map((frame) => JSON.parse(frame.slice(6)));
-  expect(frames).toMatchObject([
-    { type: "aicafe.session.snapshot", history: { items: [{ id: "browser", status: "completed" }] } },
-    { type: "agent.session.turn.item.done", item: { id: "browser", screenshot: image_url } },
-    ...(selected ? [{ type: "aicafe.stream.idle" }] : []),
-  ]);
 });
 
 it("keeps observing a root turn that starts during an idle snapshot", async () => {
@@ -1216,8 +1211,7 @@ it("only publishes successful explicitly shared browser images from our server",
     },
     async *turns() {},
   } } as unknown as Parameters<typeof conversationHistory>[0];
-  const { items, browserTurnId } = await conversationHistory(workforce, "s");
-  expect(browserTurnId).toBe("turn");
+  const { items } = await conversationHistory(workforce, "s");
   expect(items).toHaveLength(8);
   expect(items.find(item => item.id === "legacy")).toMatchObject({ name: "computer", output: { screenshot: "data:image/jpeg;base64,ZGVm" } });
   expect(JSON.stringify(items)).not.toContain("Z2hp");

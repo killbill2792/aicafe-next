@@ -105,7 +105,7 @@ export function TeamMeeting() {
     setState({ captions: [], team: active, listening: false, muted: false, status: "Connecting…" });
     try {
       const thread = view.name === "thread" ? data.conversations.find(c =>
-        c.id === view.id && c.kind === "conversation" && !c.hostedParent) : undefined;
+        c.id === view.id && c.kind === "conversation") : undefined;
       const current = new MeetingCall(account.fetch, data, change => {
         if (call.current === current) setState(s => s && { ...s, ...change });
       }, thread);

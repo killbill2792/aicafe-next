@@ -165,30 +165,12 @@ const now = () => Math.floor(Date.now() / 1000);
 
 function emulator() {
   const agents = new Map(), sessions = new Map(), automations = new Map(), vaults = new Map(), credentials = new Map();
-  const environments = new Map(), environmentKeys = new Map();
   // Test-only provider emulation; the application calls the pinned native SDK.
   const memoryStores = new Map(), historyStores = new Map();
   const subscribers = new Map();
   let sessionPages = 0, itemPages = 0;
   const reconnectProofs = new Map();
   let webhook;
-  let loseEnvironmentAcknowledgement=false, heldHostedInput;
-  const holdNextHostedInput=()=>{
-    let release;
-    const gate={entered:false,wait:new Promise(resolve=>{release=resolve;}),release:()=>release()};
-    heldHostedInput=gate;
-    return gate;
-  };
-  const handoffProof = { rootCalls:0, inputKeys:[], resultKeys:[], deliveries:[], childIds:[], ownerDisconnectRequired:[], ownerDisconnected:[] };
-  const ownerDisconnectRequired = new Set(), ownerDisconnected = new Set(), ownerDisconnectWaiters = new Map();
-  const waitForOwnerDisconnect = root => {
-    if (!ownerDisconnectRequired.has(root) || ownerDisconnected.has(root)) return Promise.resolve();
-    return new Promise(resolve => {
-      const waiters = ownerDisconnectWaiters.get(root) ?? [];
-      waiters.push(resolve);
-      ownerDisconnectWaiters.set(root, waiters);
-    });
-  };
   const signDelivery=(sessionId,type)=>{
     const webhookId=id("evt"), timestamp=String(now());
     const payload=JSON.stringify({id:webhookId,object:"event",type,created_at:Number(timestamp),data:{id:sessionId}});
@@ -197,22 +179,6 @@ function emulator() {
   };
   const emit = (sessionId, event) => {
     for (const res of subscribers.get(sessionId) ?? []) res.write(`data: ${JSON.stringify(event)}\n\n`);
-    const session=sessions.get(sessionId);
-    if(process.env.AICAFE_NATIVE_ON_DEMAND_HOSTED!=="1" || !webhook || !session || !(session.metadata.aicafe_hosted_parent || session.tools.some(t=>t.name==="run_hosted_task")))return;
-    const type=event.type==="agent.session.requires_action"?"agent.session.action_required":event.type==="agent.session.idle"?"agent.session.idle":null;
-    if(!type)return;
-    const replay=signDelivery(sessionId,type);
-    const rootId=session.metadata.aicafe_hosted_parent || sessionId;
-    const deliver=async(attempt=0)=>{
-      try{
-        await waitForOwnerDisconnect(rootId);
-        const res=await replay();
-        handoffProof.deliveries.push({type,sessionId,status:res.status});
-        if(!res.ok&&attempt<4)setTimeout(()=>void deliver(attempt+1),500);
-      }catch{if(attempt<4)setTimeout(()=>void deliver(attempt+1),500);}
-    };
-    // Exercise native signed webhook delivery without a connected client.
-    setTimeout(()=>void deliver(),20);
   };
   const sessionView = (s) => ({
     id: s.id, object: "agent.session", agent: { id: s.agentId, model: s.model, instructions: s.instructions ?? null, tools: s.tools.map((tool) => {
@@ -220,7 +186,7 @@ function emulator() {
       const { authorization, headers, ...transport } = tool.transport;
       return { ...tool, transport };
     }) }, created_at: s.created, last_active_at: s.active,
-    environment: s.hosted ? { type: "openai_hosted", id: s.environmentId, network: { access: "enabled" } } : { type: "none" }, error: null, metadata: s.metadata, required_actions: s.required ?? [],
+    environment: { type: "none" }, error: null, metadata: s.metadata, required_actions: s.required ?? [],
     spend_control: { consumed: null, limit: null }, status: s.status, usage: null, vault_ids: s.vaultIds,
   });
   const text = (turn, role, value, phase = null) => ({ type: "message", id: id("msg"), turn_id: turn, role, status: "completed", content: [{ type: role === "user" ? "input_text" : "output_text", text: value }], phase });
@@ -419,25 +385,6 @@ function emulator() {
     const body = req.method === "GET" || req.method === "DELETE" ? {} : await new Promise((resolve) => { let s = ""; req.on("data", (c) => s += c); req.on("end", () => resolve(s ? JSON.parse(s) : {})); });
     const send = (status, value) => { res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(value)); };
     const list = (data) => send(200, { object: "list", data, has_more: false, first_id: data[0]?.id ?? null, last_id: data.at(-1)?.id ?? null });
-    if(p==="/fixture/hosted-task-proof"&&req.method==="GET")return send(200,{
-      ...handoffProof,roots:[...sessions.values()].filter(s=>s.tools.some(t=>t.name==="run_hosted_task")).map(s=>({id:s.id,hosted:s.hosted})),
-      children:[...sessions.values()].filter(s=>s.metadata.aicafe_hosted_parent).map(s=>({id:s.id,parent:s.metadata.aicafe_hosted_parent,environment:s.environmentId,turns:s.turns.length}))
-    });
-    if(p==="/fixture/require-owner-disconnect"&&req.method==="POST"){
-      const root=body.root;
-      if(typeof root!=="string"||!sessions.has(root)||!sessions.get(root).tools.some(t=>t.name==="run_hosted_task"))
-        return send(404,{error:{message:"Unknown hosted-task root"}});
-      ownerDisconnectRequired.add(root);handoffProof.ownerDisconnectRequired.push(root);
-      return send(204);
-    }
-    if(p==="/fixture/owner-disconnected"&&req.method==="POST"){
-      const root=body.root;
-      if(!ownerDisconnectRequired.has(root))return send(409,{error:{message:"Disconnect barrier was not armed"}});
-      ownerDisconnected.add(root);handoffProof.ownerDisconnected.push(root);
-      for(const resolve of ownerDisconnectWaiters.get(root)??[])resolve();
-      ownerDisconnectWaiters.delete(root);
-      return send(204);
-    }
     if (p === "/fixture/reconnect-proof" && req.method === "GET") {
       const proof = reconnectProofs.get(url.searchParams.get("label"));
       return proof ? send(200, proof) : send(404, { error: "Unknown fixture replay" });
@@ -531,28 +478,10 @@ function emulator() {
     }
     if (p === "/agents" && req.method === "POST") { const a = { id: id("agent"), object: "agent", ...body }; agents.set(a.id, a); return send(200, a); }
     if ((m = p.match(/^\/agents\/(agent_[a-f0-9]+)$/))) { const a = agents.get(m[1]); if (!a) return send(404, { error: { message: "No agent" } }); Object.assign(a, body); return send(200, a); }
-    if (p === "/agents/environments" && req.method === "POST") {
-      const key = req.headers["idempotency-key"], configuration = body.environment;
-      if (!key || configuration?.type !== "openai_hosted" || configuration.environment_template_id ||
-          configuration.desktop !== undefined || configuration.network?.access !== "enabled")
-        return send(400, {error:{message:"Expected native scoped standalone environment configuration"}});
-      const earlier = environmentKeys.get(key);
-      if (earlier) {
-        const saved = environments.get(earlier);
-        if (JSON.stringify(saved.configuration) !== JSON.stringify(configuration) || JSON.stringify(saved.vaultIds) !== JSON.stringify(body.vault_ids ?? [])) return send(409, {error:{message:"Conflicting environment receipt"}});
-        return send(200,{id:earlier,status:"ready"});
-      }
-      const envId=id("env");
-      environments.set(envId,{configuration,vaultIds:body.vault_ids ?? []});
-      environmentKeys.set(key,envId);
-      if(loseEnvironmentAcknowledgement){
-        loseEnvironmentAcknowledgement=false;
-        return send(503,{error:{message:"Synthetic lost environment acknowledgement"}});
-      }
-      return send(200,{id:envId,status:"ready"});
-    }
+    // OpenAI's hosted environment is retired here: the café computer (business MCP) is the only computer.
+    if (p.startsWith("/agents/environments")) return send(400, { error: { message: "Hosted environments are not used" } });
     if (p === "/agents/sessions" && req.method === "POST") {
-      const s = { id: id("sess"), agentId: body.agent_id, model: body.agent?.model ?? agents.get(body.agent_id)?.model, vaultIds: body.vault_ids ?? [], hosted: body.environment?.type === "openai_hosted", metadata: body.metadata ?? {}, tools: body.agent?.tools ?? agents.get(body.agent_id)?.tools ?? [], created: now(), active: now(), status: "idle", items: [], turns: [] };
+      const s = { id: id("sess"), agentId: body.agent_id, model: body.agent?.model ?? agents.get(body.agent_id)?.model, vaultIds: body.vault_ids ?? [], metadata: body.metadata ?? {}, tools: body.agent?.tools ?? agents.get(body.agent_id)?.tools ?? [], created: now(), active: now(), status: "idle", items: [], turns: [] };
       const mcp = s.tools.find(t => t.type === "mcp" && t.server_label === "aicafe");
       const credential = credentials.get(mcp?.credential_id);
       if (mcp?.transport.authorization || !credential || !s.vaultIds.includes(credential.vault_id) ||
@@ -561,16 +490,12 @@ function emulator() {
           credential.metadata.business_id !== s.metadata.business_id) {
         return send(400, { error: { message: "MCP credentials must come from the scoped session Vault" } });
       }
-      // The shared live browser (business MCP) is the only computer: no provider computer.
-      // An environment-free chat keeps the deferred delegate for code and file work.
-      if (s.tools.some(t=>t.type==="computer_use"))
-        return send(400,{error:{message:"Expected no provider computer"}});
-      if (!s.hosted && (body.environment.type!=="none" || !s.tools.some(t=>t.name==="run_hosted_task"&&t.defer_loading)))
-        return send(400,{error:{message:"Expected native no-environment root and deferred hosted tool"}});
-      const prepared=body.environment.environment_id ? environments.get(body.environment.environment_id) : undefined;
-      if (s.hosted && !prepared) return send(400,{error:{message:"Expected standalone native environment attachment"}});
-      if (prepared && JSON.stringify(prepared.vaultIds) !== JSON.stringify(s.vaultIds)) return send(400,{error:{message:"session vault_ids must match the prewarmed environment vault_ids"}});
-      const environment = prepared?.configuration;
+      // The café computer (business MCP computer and shell tools) is the only computer: no provider computer,
+      // no hosted environment, no hosted task delegate. The provider requires input without an environment.
+      if (s.tools.some(t=>t.type==="computer_use"||t.name==="run_hosted_task"))
+        return send(400,{error:{message:"Expected no provider computer or hosted task"}});
+      if (body.environment?.type!=="none" || Object.keys(body.environment).length!==1 || body.input==null || body.input==="")
+        return send(400,{error:{message:"Expected an environment-free session with its initial input"}});
       const memory = s.tools.filter(tool => tool.type === "memory");
       const history = s.tools.filter(tool => tool.type === "history");
       const scope = s.metadata.aicafe_learning_scope;
@@ -584,28 +509,11 @@ function emulator() {
           historyMeta?.business_id !== s.metadata.business_id || historyMeta?.employee_id !== s.metadata.employee_id || historyMeta?.scope !== "cafe")
         return send(400, {error:{message:"Expected scoped native memory and history"}});
       s.instructions = body.agent?.instructions;
-      if (s.hosted) {
-        if (environment.desktop !== undefined || environment.network?.access !== "enabled" || s.model !== "gpt-6-luna") {
-          return send(400, { error: { message: "Expected native Luna hosted file and code configuration" } });
-        }
-        s.environmentId = body.environment.environment_id; s.files = (environment.files ?? []).map(file => ({ environment_id: s.environmentId, object: "agent.environment.file", path: file.path, size_bytes: Buffer.from(file.data, "base64").length }));
-      }
       sessions.set(s.id, s);
       const messages = typeof body.input === "string"
         ? [userInput("t0", body.input)]
         : (body.input ?? []).map(message => userInput("t0", message.content));
       const input = inputText(messages);
-      if(s.metadata.aicafe_hosted_parent&&!messages.length){handoffProof.childIds.push(s.id);return send(200,sessionView(s));}
-      // A provider-contract fixture only: the actual application does not recognize this task string.
-      if (s.hosted && input.includes("Computer acceptance")) {
-        const turn = id("turn");
-        s.items.push(...messages.map(message => ({ ...message, turn_id: turn })), text(turn, "assistant", "Opening the requested report site.", "commentary"));
-        s.turns.push({ id: turn, status: "waiting", subagent_id: null });
-        s.required = [{ type: "computer_use_approval_request", request_id: id("req"), turn_id: turn,
-          request: { type: "browser_origin_access", origin: "https://reports.example.test", reason: "Read reports" } }];
-        s.status = "requires_action";
-        return send(200, sessionView(s));
-      }
       s.turns.push({ id: "t0", status: "completed", subagent_id: null });
       const proactive = s.metadata.kind === "work";
       if (!proactive) s.items.push(...messages);
@@ -622,16 +530,6 @@ function emulator() {
       const limit = Number(url.searchParams.get("limit")) || matches.length || 1;
       const data = matches.slice(start, start + limit).map(sessionView);
       return send(200, { object: "list", data, has_more: start + limit < matches.length, first_id: data[0]?.id ?? null, last_id: data.at(-1)?.id ?? null });
-    }
-    if ((m = p.match(/^\/agents\/environments\/(env_[a-f0-9]+)(?:\/(files))?$/))) {
-      const session = [...sessions.values()].find(s => s.environmentId === m[1]);
-      if (!session) return send(404, { error: { message: "No such environment" } });
-      if (!m[2]) return send(200, { id: session.environmentId, status: "connected" });
-      if (req.method === "GET") return send(200, { data: session.files, has_more: false, next: null });
-      if (body.type !== "inline" || !body.path.startsWith("/workspace/")) return send(400, { error: { message: "Invalid file upload" } });
-      const file = { environment_id: session.environmentId, object: "agent.environment.file", path: body.path, size_bytes: Buffer.from(body.data, "base64").length };
-      session.files = [...session.files.filter(existing => existing.path !== file.path), file];
-      return send(200, file);
     }
     if ((m = p.match(/^\/agents\/sessions\/(sess_[a-f0-9]+)(?:\/(.*))?$/))) {
       const s = sessions.get(m[1]);
@@ -696,59 +594,6 @@ function emulator() {
             s.status = "idle"; s.required = []; s.holdOpen = false; emit(s.id, { type: "agent.session.idle" });
             continue;
           }
-          if (event.type === "agent.session.input.computer_use_approval_request_result") {
-            const asked = (s.required ?? []).find(action => action.request_id === event.request_id);
-            if (!s.hosted || !asked || asked.request.type !== event.response.type) return send(409, { error: { message: "No matching computer request" } });
-            const turn = asked.turn_id;
-            if (event.response.type === "browser_origin_access" && event.response.decision === "approve") {
-              if(s.metadata.aicafe_hosted_parent && !s.privateSignIn){
-                s.browserApproved=true;s.required=[];
-                const observed={type:"computer_use_call",id:id("cu"),turn_id:turn,title:"Public reports tab",status:"completed",output:null};
-                s.items.push(observed,text(turn,"assistant","Public report verified.","final_answer"));
-                s.turns.at(-1).status="completed";s.status="idle";
-                emit(s.id,{type:"agent.session.turn.item.done",item:observed});emit(s.id,{type:"agent.session.idle"});continue;
-              }
-              s.required = [{ type: "computer_use_approval_request", request_id: id("req"), turn_id: turn,
-                request: { type: "browser_authentication", credential_origin: "https://reports.example.test",
-                  reason: "Verify your account", fields: [{ id: "code", label: "Verification code", required: true, type: "text" }],
-                  options: [{ id: "email", label: "Email code", field_ids: ["code"] }] } }];
-              emit(s.id, { type: "agent.session.requires_action", session: sessionView(s) });
-              continue;
-            }
-            if (event.response.type === "browser_authentication" && event.response.action === "submit") {
-              if (event.response.selected_option !== "email" || event.response.fields?.length !== 1 ||
-                  event.response.fields[0].field_id !== "code" || event.response.fields[0].value !== "fixture-otp-1234") {
-                return send(400, { error: { message: "Invalid fixture sign-in response" } });
-              }
-              s.required = []; s.status = "in_progress"; s.turns.at(-1).status = "in_progress";
-              emit(s.id, { type: "agent.session.turn.in_progress", turn_id: turn, turn: { id: turn, subagent_id: null } });
-              const command = { type: "command_execution", id: id("cmd"), turn_id: turn, command: "ls /workspace/outputs", cwd: "/workspace", duration_ms: null, exit_code: null, output: null, status: "in_progress" };
-              emit(s.id, { type: "agent.session.turn.item.added", item: command });
-              const browser = { type: "computer_use_call", id: id("browser"), turn_id: turn, title: "Reports", output: { type: "computer_screenshot", image_url: fs.existsSync(path.join(root, ".next/owner-computer-browser-fixture.jpg")) ? "data:image/jpeg;base64," + fs.readFileSync(path.join(root, ".next/owner-computer-browser-fixture.jpg")).toString("base64") : "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAMABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD3+iiigD//2Q==" }, status: "completed" };
-              setTimeout(() => {
-                emit(s.id, { type: "agent.output.command_execution_output.delta", item_id: command.id, turn_id: turn, delta: "report.csv" });
-                const done = { ...command, status: "completed", exit_code: 0, duration_ms: 10, output: "report.csv" };
-                s.items.push(done, browser);
-                emit(s.id, { type: "agent.session.turn.item.done", item: done });
-                emit(s.id, { type: "agent.session.turn.item.done", item: browser });
-                const content = "item,total\ncoffee,42\n";
-                const path = "/workspace/outputs/report.csv";
-                s.artifacts = [{ id: id("artifact"), turn_id: turn, path, size_bytes: Buffer.byteLength(content), content }];
-                s.files.push({ environment_id: s.environmentId, object: "agent.environment.file", path, size_bytes: Buffer.byteLength(content) });
-                if(s.metadata.aicafe_hosted_parent)s.browserApproved=true;
-                const reply = text(turn, "assistant", "Report saved.",s.metadata.aicafe_hosted_parent?"final_answer":null);
-                s.items.push(reply); emit(s.id, { type: "agent.session.turn.item.done", item: reply });
-                s.turns.at(-1).status = "completed"; s.status = "idle";
-                emit(s.id, { type: "agent.session.idle" });
-              }, 300);
-              continue;
-            }
-            s.required = []; s.turns.at(-1).status = "completed"; s.status = "idle";
-            const refused = text(turn, "assistant", "Computer access declined.");
-            s.items.push(refused); emit(s.id, { type: "agent.session.turn.item.done", item: refused });
-            emit(s.id, { type: "agent.session.idle" });
-            continue;
-          }
           if (event.type === "agent.session.input.mcp_approval_request_result") {
             const asked = (s.required ?? []).find((action) => action.request_id === event.request_id);
             if (!asked) return send(400, { error: { message: "No such approval request" } });
@@ -777,14 +622,6 @@ function emulator() {
               continue;
             }
             if(["preview_widget","document_draft","update_document_draft"].includes(call.name)){emit(s.id,{type:"agent.session.turn.item.added",item:result});continue;}
-            if(call.name==="run_hosted_task"){
-              if(!nativeKey)return send(400,{error:{message:"Expected native result idempotency"}});
-              (s.handoffKeys??=new Set()).add(nativeKey);handoffProof.resultKeys.push(nativeKey);
-              emit(s.id,{type:"agent.session.turn.item.added",item:result});
-              const answer=text(event.turn_id,"assistant",output.answer||output.error||output.status,"final_answer");
-              s.items.push(answer);emit(s.id,{type:"agent.session.turn.item.done",item:answer});
-              s.turns.at(-1).status="completed";s.status="idle";emit(s.id,{type:"agent.session.idle"});continue;
-            }
             completeTurn(s, "", { stream: true, answer: { callId: event.call_id, output } });
             if (late) result.turn_id = s.turns.at(-1).id;
             continue;
@@ -793,44 +630,6 @@ function emulator() {
           const input = inputText(messages);
           if (s.onBrowserTurn) {
             s.onBrowserTurn({ input, messages, emit, sessionView });
-            continue;
-          }
-          if(!s.hosted&&s.tools.some(t=>t.name==="run_hosted_task")&&input.startsWith("Fixture on-demand browser")){
-            const turn=id("turn");const call={type:"function_call",id:id("fc"),call_id:id("call"),turn_id:turn,name:"run_hosted_task",status:"completed",arguments:JSON.stringify({task:input})};
-            s.items.push(...messages.map(m=>({...m,turn_id:turn})),call);s.turns.push({id:turn,status:"waiting",subagent_id:null});
-            s.status="requires_action";s.required=[{type:"function_call",name:call.name,call_id:call.call_id,turn_id:turn,arguments:call.arguments}];
-            handoffProof.rootCalls++;emit(s.id,{type:"agent.session.turn.item.done",item:call});emit(s.id,{type:"agent.session.requires_action",session:sessionView(s)});continue;
-          }
-          if(s.metadata.aicafe_hosted_parent&&input.startsWith("Delegated native task (")){
-            if(!nativeKey)return send(400,{error:{message:"Expected native child idempotency"}});
-            const gate=heldHostedInput;
-            const held=gate&&(!gate.entered||(gate.key===nativeKey&&gate.sessionId===s.id))?gate:undefined;
-            if(held){
-              if(held.entered){
-                // A concurrent retry of the same native input must share its pending acceptance.
-                await held.wait;
-                if(s.handoffKeys?.has(nativeKey))continue;
-                throw Error("Held native input was not accepted");
-              }
-              held.entered=true;held.key=nativeKey;held.sessionId=s.id;
-              await held.wait;heldHostedInput=undefined;
-            }
-            (s.handoffKeys??=new Set()).add(nativeKey);handoffProof.inputKeys.push(nativeKey);
-            s.privateSignIn=input.includes("Fixture on-demand browser private");
-            const turn=id("turn");s.items.push(...messages.map(m=>({...m,turn_id:turn})));s.turns.push({id:turn,status:held?"in_progress":"waiting",subagent_id:null});
-            if(held){
-              s.status="in_progress";s.required=[];
-              emit(s.id,{type:"agent.session.turn.in_progress",turn_id:turn,turn:{id:turn,subagent_id:null}});
-              continue;
-            }
-            if(!s.browserApproved){
-              s.status="requires_action";s.required=[{type:"computer_use_approval_request",request_id:id("req"),turn_id:turn,request:{type:"browser_origin_access",origin:"https://reports.example.test",reason:"Read reports"}}];
-              emit(s.id,{type:"agent.session.requires_action",session:sessionView(s)});
-            }else{
-              const observed={type:"computer_use_call",id:id("cu"),turn_id:turn,title:"Existing reports tab",status:"completed",output:null};
-              s.items.push(observed,text(turn,"assistant","Reused the same browser session.","final_answer"));s.turns.at(-1).status="completed";s.status="idle";
-              emit(s.id,{type:"agent.session.turn.item.done",item:observed});emit(s.id,{type:"agent.session.idle"});
-            }
             continue;
           }
           if (input.startsWith("UI native reconnect proof ")) {
@@ -880,9 +679,8 @@ function emulator() {
     send(404, { error: { message: "Emulator route not implemented: " + req.method + " " + p } });
   };
   return { handler, sessions, automations, agents, vaults, credentials, memoryStores, historyStores,
-    signDelivery, holdNextHostedInput,
+    signDelivery,
     loseNextEnvironmentAck:()=>{loseEnvironmentAcknowledgement=true;},
-    environmentCount:()=>environments.size,
     setWebhook:(url,secret)=>{webhook={url,secret};} };
 }
 
@@ -1084,133 +882,7 @@ async function verifyEmployeeMcp(app) {
   }
 }
 
-// Same application and disposable database as the staged owner journey.
-// Run after the browser tests because the final membership revocation is destructive to this fixture.
-async function verifyHostedTaskSecurity(app,{bearer,ids}) {
-  const assert=require("node:assert/strict");
-  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-  const log=(name,extra={})=>console.log("Hosted task security: "+JSON.stringify({name,...extra}));
-  async function until(fn,label){for(let i=0;i<100;i++){const v=await fn();if(v)return v;await sleep(200)}throw Error("Timeout: "+label);}
-  const api=app.agents.api;
-  const call=async(path,body,auth=bearer)=>fetch(app.url+path,{method:body===undefined?"GET":"POST",headers:{"content-type":"application/json",...(auth?{authorization:"Bearer "+auth}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
-  const route=id=>"/api/managed-conversations/"+id;
-  const create=async title=>{const r=await call("/api/workforce/"+ids.Luna+"/conversations",{requestId:crypto.randomUUID(),title,input:"Fixture ordinary on-demand conversation security",hosted:false});assert.equal(r.status,201,await r.clone().text());const {id}=await r.json();await until(()=>api.sessions.get(id)?.status==="idle","root idle");assert.equal(api.sessions.get(id).hosted,false);return id;};
-  const send=async (id,task="Fixture on-demand browser first")=>{const r=await call(route(id),{key:crypto.randomUUID(),content:[{type:"input_text",text:task}]});assert.equal(r.status,202,await r.clone().text());return until(()=>[...api.sessions.values()].find(s=>s.metadata.aicafe_hosted_parent===id&&s.required?.length),"child approval");};
-  const hook=(sessionId,type="agent.session.action_required",bad=false)=>{const replay=api.signDelivery(sessionId,type);return ()=>replay(bad);};
-  const proof=()=>fetch(app.agents.url.replace(/\/v1$/,"")+"/fixture/hosted-task-proof").then(r=>r.json());
-  // Environment create may succeed while its acknowledgement is lost. The
-  // session receipt must stay reserved, and the native key must resume it.
-  const nativeCount=api.environmentCount(), sessionCount=api.sessions.size;
-  const recoveredRequest={requestId:crypto.randomUUID(),title:"Lost native environment acknowledgement",input:"Fixture ordinary recovery",hosted:true};
-  const createPath="/api/workforce/"+ids.Luna+"/conversations";
-  api.loseNextEnvironmentAck();
-  assert.equal((await call(createPath,recoveredRequest)).status,502);
-  assert.equal(api.environmentCount(),nativeCount+1);
-  assert.equal(api.sessions.size,sessionCount);
-  const reserved=(await app.pg.db.query("select dispatched,native_id from aicafe_workforce.work_requests where business_id=$1 and request_id=$2",[businessId,recoveredRequest.requestId])).rows[0];
-  assert.deepEqual(reserved,{dispatched:false,native_id:null});
-  const recovered=await call(createPath,recoveredRequest);
-  assert.equal(recovered.status,201,await recovered.clone().text());
-  assert.equal(api.environmentCount(),nativeCount+1);
-  assert.equal(api.sessions.size,sessionCount+1);
-  const created=await recovered.json();
-  const replayed=await call(createPath,recoveredRequest);
-  assert.equal(replayed.status,201);assert.equal((await replayed.json()).id,created.id);
-  log("lost environment acknowledgement recovered with same native key, one session");
-  // Hold acceptance of the already-sent native child input until the parent
-  // cancellation and its idle webhook have both completed. The child starts
-  // silently in progress, so only post-dispatch reconciliation can stop it.
-  const racingRoot=await create("Cancellation during native POST");
-  const gate=api.holdNextHostedInput();
-  const raceProof=await proof();
-  try{
-    const sent=await call(route(racingRoot),{key:crypto.randomUUID(),content:[{type:"input_text",text:"Fixture on-demand browser race"}]});
-    assert.equal(sent.status,202);
-    await until(()=>gate.entered,"native POST entered before cancellation");
-    const racingChild=[...api.sessions.values()].find(s=>s.metadata.aicafe_hosted_parent===racingRoot);
-    assert(racingChild);assert.equal(racingChild.status,"idle");
-    const idleDeliveries=()=>proof().then(p=>p.deliveries.filter(d=>d.sessionId===racingRoot&&d.type==="agent.session.idle"&&d.status===204).length);
-    const beforeIdle=await idleDeliveries();
-    assert.equal((await call(route(racingRoot)+"/cancel",{})).status,202);
-    await until(async()=>await idleDeliveries()>beforeIdle,"parent idle webhook acknowledged before child acceptance");
-    assert.equal(racingChild.status,"idle");
-    gate.release();
-    await until(()=>racingChild.status==="idle"&&racingChild.turns.at(-1)?.status==="cancelled","post-dispatch native cancellation");
-    assert.equal((await proof()).resultKeys.length,raceProof.resultKeys.length);
-    log("cancellation races native input acceptance; post-dispatch child cancelled");
-  }finally{gate.release();}
-  const root=await create("Security replay probe");
-  const longTask="Fixture on-demand browser first\n"+"Detailed source material. ".repeat(1500)+"END-OF-SOURCE";
-  assert(longTask.length>32000);
-  const hostedTool=api.sessions.get(root).tools.find(t=>t.name==="run_hosted_task");
-  assert(hostedTool);assert.equal(hostedTool.parameters.properties.task.maxLength,undefined);
-  const child=await send(root,longTask);
-  assert(child.items.some(item=>item.type==="message"&&item.role==="user"&&item.content.some(part=>part.type==="input_text"&&part.text.endsWith("\n"+longTask))));
-  log("Long hosted task accepted intact without arbitrary character cap");
-  const before=await proof();assert.equal(before.children.filter(c=>c.parent===root).length,1);
-  const invalid=await hook(root,"agent.session.action_required",true)();assert.equal(invalid.status,401);log("invalid webhook signature rejected");
-  const approval={requestId:child.required[0].request_id,response:{type:"browser_origin_access",decision:"approve"}};
-  const unauthorized=await call(route(child.id)+"/computer-approval",approval,null);assert.equal(unauthorized.status,401);
-  const invalidBearer=await call(route(child.id)+"/computer-approval",approval,"invalid");assert.equal(invalidBearer.status,401);
-  assert.equal(child.status,"requires_action");log("unauthenticated approval rejected");
-  const replay=hook(root);
-  const duplicates=await Promise.all([replay(),replay(),replay()]);
-  assert(duplicates.every(r=>r.status===204));const after=await proof();
-  assert.equal(after.children.filter(c=>c.parent===root).length,1);assert.equal(after.inputKeys.length,before.inputKeys.length);
-  log("duplicate pending webhook does not dispatch twice");
-  const valid=await call(route(child.id)+"/computer-approval",approval);assert.equal(valid.status,202,await valid.clone().text());
-  await until(()=>api.sessions.get(root).status==="idle","root settled");
-  const complete=await proof();assert.equal(complete.resultKeys.length,before.resultKeys.length+1);
-  const late=hook(child.id,"agent.session.idle");assert.equal((await late()).status,204);assert.equal((await late()).status,204);
-  assert.equal((await proof()).resultKeys.length,complete.resultKeys.length);
-  const stale=await call(route(child.id)+"/computer-approval",approval);assert.equal(stale.status,409);
-  log("duplicate terminal webhook and stale approval rejected");
-  const cancelRoot=await create("Cancellation probe"), cancelChild=await send(cancelRoot);
-  assert.equal((await call(route(cancelRoot)+"/cancel",{})).status,202);
-  await until(()=>cancelChild.status==="idle"&&cancelChild.turns.at(-1).status==="cancelled","delegated child cancellation");
-  const cancelled=await proof();assert.equal(cancelled.resultKeys.length,complete.resultKeys.length);
-  assert.equal((await hook(cancelChild.id,"agent.session.idle")()).status,204);
-  assert.equal((await proof()).resultKeys.length,cancelled.resultKeys.length);
-  log("cancelled parent cancels native child; no stale result");
-  const privateRoot=await create("Private browser probe"),privateChild=await send(privateRoot,"Fixture on-demand browser private");
-  const origin={requestId:privateChild.required[0].request_id,response:{type:"browser_origin_access",decision:"approve"}};
-  assert.equal((await call(route(privateRoot)+"/computer-approval",origin)).status,409);
-  assert.equal((await call(route(privateChild.id)+"/computer-approval",origin)).status,202);
-  await until(()=>privateChild.required?.[0]?.request.type==="browser_authentication","delegated native authentication");
-  const authentication={requestId:privateChild.required[0].request_id,response:{type:"browser_authentication",action:"submit",selected_option:"email",fields:[{field_id:"code",value:"fixture-otp-1234"}]}};
-  assert.equal((await call(route(privateChild.id)+"/computer-approval",{...authentication,response:{...authentication.response,selected_option:"wrong"}})).status,400);
-  assert.equal((await call(route(privateChild.id)+"/computer-approval",authentication,null)).status,401);
-  assert.equal((await call(route(privateChild.id)+"/computer-approval",authentication)).status,202);
-  await until(()=>api.sessions.get(privateRoot).status==="idle"&&privateChild.artifacts?.length,"delegated native artifact");
-  const artifact=await call(route(privateChild.id)+"/artifacts/"+privateChild.artifacts[0].id);
-  assert.equal(artifact.status,200);assert.equal(await artifact.text(),"item,total\ncoffee,42\n");
-  assert.equal((await call(route(privateChild.id)+"/artifacts/"+privateChild.artifacts[0].id,undefined,null)).status,401);
-  assert(!JSON.stringify([privateChild.items,api.sessions.get(privateRoot).items]).includes("fixture-otp-1234"));
-  log("delegated sign-in and authorized artifact delivery");
-  const afterPrivate=await proof();
-  assert.equal(afterPrivate.resultKeys.length,cancelled.resultKeys.length+1);
-  const revokedRoot=await create("Revocation probe"),revokedChild=await send(revokedRoot);
-  const req={requestId:revokedChild.required[0].request_id,response:{type:"browser_origin_access",decision:"approve"}};
-  await app.pg.db.query("update public.memberships set can_see_profit=false where business_id=$1",[businessId]);
-  const rejected=await call(route(revokedChild.id)+"/computer-approval",req);assert([401,403,404,409].includes(rejected.status),String(rejected.status));
-  const revoke=hook(revokedChild.id);
-  let settled=false;
-  for(let i=0;i<5;i++){
-    const response=await revoke();
-    log("revocation diagnostic",{attempt:i+1,http:response.status,root:api.sessions.get(revokedRoot).status,child:revokedChild.status,learning:revokedChild.tools.filter(t=>["memory","history"].includes(t.type)).map(t=>t.type),workforce:[...api.sessions.values()].filter(s=>s.metadata.employee_id===ids.Luna).map(s=>({kind:s.metadata.kind,state:s.status,learning:s.tools.filter(t=>["memory","history"].includes(t.type)).length}))});
-    if(response.status===204){settled=true;break;}
-    assert.equal(response.status,503);
-    await sleep(400);
-  }
-  assert(settled,"Revocation webhook did not settle");
-  await until(()=>revokedChild.status==="idle"&&revokedChild.turns.at(-1).status==="cancelled","revoked child cancellation");
-  assert.equal((await proof()).resultKeys.length,afterPrivate.resultKeys.length);
-  assert([...api.sessions.values()].filter(s=>s.metadata.employee_id===ids.Luna).every(s=>s.status==="idle"&&!s.tools.some(t=>["memory","history"].includes(t.type))));
-  log("revoked owner denied and signed lifecycle cancels delegated child");
-  log("PASS");
-}
-
-module.exports = { startApp, seed, verifyEmployeeMcp, verifyHostedTaskSecurity, ownerEmail, ownerPassword, businessId };
+module.exports = { startApp, seed, verifyEmployeeMcp, ownerEmail, ownerPassword, businessId };
 
 if (require.main === module) {
   (async () => {

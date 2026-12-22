@@ -10,7 +10,7 @@ const employee = { id: generalManagerId(owner), state: "active", autonomous: tru
 const schedule = { name: "Open", instructions: "Open shop", type: "once", run_at: 2000000000 };
 
 function fixture() {
-  const session = { id: "standing", status: "failed", agent: { id: employee.agent_id }, required_actions: [] as unknown[],
+  const session = { id: "standing", status: "failed", environment: { type: "none" }, agent: { id: employee.agent_id }, required_actions: [] as unknown[],
     metadata: { kind: "work", requester: owner.userId, business_id: owner.businessId, employee_id: employee.id } };
   const connection = {};
   const locked = (_key: unknown, run: (c: object) => unknown) => run(connection);
@@ -28,9 +28,15 @@ function fixture() {
   const target = { type: "existing_session", session_id: session.id, instructions: schedule.instructions };
   const routines = [{ ...schedule, target, status: "active", id: "deadline", metadata: { aicafe_managed_routine: "true" } }];
   const agents = {
-    session: async () => session, routines: async function* () { yield* routines; },
+    session: async () => session, routines: async function* () { yield* routines; }, hasCurrentEnvironment: () => true,
     submitToolResult: async (_id: string, call: { output: string }) => result(JSON.parse(call.output)),
-    resumeRoutine: vi.fn(), moveRoutine: vi.fn(), schedule: vi.fn(),
+    resumeRoutine: vi.fn(), moveRoutine: vi.fn(), schedule: vi.fn(), cancel: vi.fn(async () => undefined),
+    editRoutine: vi.fn(async (id: string, fields: { metadata?: Record<string, string> }) => {
+      const routine = routines.find(r => r.id === id)!;
+      if (fields.metadata) routine.metadata = fields.metadata as typeof routine.metadata;
+      return routine;
+    }),
+    pauseRoutine: vi.fn(async (id: string) => Object.assign(routines.find(r => r.id === id)!, { status: "paused" })),
   };
   const workforce = new Workforce(agents as never, store as never, "fixture", undefined, true);
   vi.spyOn(workforce, "reconcileColleagueMessages").mockResolvedValue(true);
@@ -102,6 +108,51 @@ it("keeps one standing work session per café day and closes it on the first che
   Object.assign(session, { created_at: Math.floor(Date.now() / 1000) - 2 * 86_400 });
   await expect(workforce.renewStandingWork(session.id)).rejects.toThrow("renewed");
   expect(renewed).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ title: "Ongoing work" }), expect.anything());
+});
+
+it("moves standing work still on OpenAI's retired hosted computer to an environment-free session at the next check, the same day", async () => {
+  const { workforce, session, store, agents } = fixture();
+  Object.assign(store, { cafeProfile: async () => ({ name: "Café", timezone: "America/Los_Angeles", currency: "USD" }) });
+  Object.assign(agents, { turns: async function* () { yield { status: "completed" }; },
+    hasCurrentEnvironment: (s: { environment?: { type: string } }) => s.environment?.type === "none" });
+  const renewed = vi.spyOn(workforce as never as { requestedSession: () => unknown }, "requestedSession")
+    .mockRejectedValue(new Error("renewed"));
+  session.status = "idle";
+  Object.assign(session, { created_at: Math.floor(Date.now() / 1000) - 60 });
+  // A current session from today stays.
+  expect(await workforce.renewStandingWork(session.id)).toBe(true);
+  expect(renewed).not.toHaveBeenCalled();
+  // The same session on the retired hosted environment is replaced now, by the idle check and the per-minute check.
+  Object.assign(session, { environment: { type: "openai_hosted" } });
+  await expect(workforce.renewStandingWork(session.id)).rejects.toThrow("renewed");
+  await expect(workforce.renewStandingWork(session.id, { owner, employeeId: employee.id }))
+    .rejects.toThrow("renewed");
+  expect(renewed).toHaveBeenCalledWith(expect.anything(), expect.anything(),
+    expect.objectContaining({ title: "Ongoing work", predecessor: session.id }), expect.anything());
+});
+
+it("fences the predecessor's active routines before a successor exists, and stops a successor whose handover fails", async () => {
+  const { workforce, session, store, agents, routines } = fixture();
+  Object.assign(store, { cafeProfile: async () => ({ name: "Café", timezone: "America/Los_Angeles", currency: "USD" }) });
+  Object.assign(agents, { turns: async function* () { yield { status: "completed" }; }, hasCurrentEnvironment: () => true });
+  routines.push({ ...routines[0], id: "owner-paused", status: "paused", metadata: { aicafe_managed_routine: "true" } });
+  const order: string[] = [];
+  agents.pauseRoutine.mockImplementation(async (id: string) => { order.push("pause " + id); return Object.assign(routines.find(r => r.id === id)!, { status: "paused" }); });
+  vi.spyOn(workforce as never as { requestedSession: () => unknown }, "requestedSession").mockImplementation(async () => {
+    order.push("create");
+    return { ...session, id: "successor", status: "in_progress", metadata: { ...session.metadata, aicafe_predecessor: session.id } };
+  });
+  session.status = "idle";
+  Object.assign(session, { created_at: Math.floor(Date.now() / 1000) - 2 * 86_400 });
+  // The handover fails after the successor started its first turn.
+  Object.assign(store, { lock: async () => { throw new Error("handover lost"); } });
+  await expect(workforce.renewStandingWork(session.id)).rejects.toThrow("handover lost");
+  // Only the active routine was fenced, before the successor existed; the owner's paused routine was left alone.
+  expect(order).toEqual(["pause deadline", "create"]);
+  expect(routines.find(r => r.id === "deadline")!.metadata).toMatchObject({ aicafe_handover_paused: session.id });
+  expect(routines.find(r => r.id === "owner-paused")!.metadata).not.toHaveProperty("aicafe_handover_paused");
+  // The unbound successor is stopped, so no standing work runs outside the session that owns it.
+  expect(agents.cancel).toHaveBeenCalledWith("successor");
 });
 
 it("reuses only a peer's authenticated, active check for the same visible decision and time",async()=>{

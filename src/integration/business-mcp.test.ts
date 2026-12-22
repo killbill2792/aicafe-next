@@ -559,13 +559,15 @@ it("publishes one computer tool with plain-sentence results and no owner control
     const listed = (await client.listTools()).tools.map(t => t.name);
     // One computer tool, as in the industry's computer-use tools; the owner's controls never reach the model.
     expect(listed.filter(name => /desktop|computer|browser/.test(name))).toEqual(["computer"]);
+    // Commands and files run on the same café computer: one shell tool beside it, no OpenAI hosted task.
+    expect(listed).toContain("shell");
+    expect(listed).not.toContain("run_hosted_task");
     expect(await businessMcpAppCatalog(tools)).not.toHaveProperty("computer");
     const described = (await client.listTools()).tools.find(t => t.name === "computer")!;
     // Facts, not instructions to the model.
     expect(described.description).not.toMatch(/\b(must|should|always|never|ask the owner|only when)\b/i);
-    expect(described.description).not.toContain("request_desktop_handoff");
-    tools.desktop!.ownerHandoff = true;
-    expect((await client.listTools()).tools.find(t => t.name === "computer")?.description).toContain("request_desktop_handoff");
+    // The owner's help is a request_desktop_handoff card, in conversations and Ongoing work alike.
+    expect(described.description).toContain("request_desktop_handoff");
     const clicked = await client.callTool({ name: "computer", arguments: { action: "click", x: 300, y: 400 } });
     expect(agent).toHaveBeenCalledWith({ type: "click", x: 300, y: 400 });
     // Employees repeat what tools say, so results are plain sentences rather than raw fields.
@@ -611,7 +613,7 @@ it("returns only the matching native handoff result and rejects other owners", a
   expect(control).not.toHaveBeenCalled();
   await workforce.desktopRequest(owner, "session", input);
   expect(submitToolResult).toHaveBeenCalledWith("session", { turnId: "turn", callId: "call",
-    output: JSON.stringify({ status: "control_returned" }) }, expect.any(String));
+    output: JSON.stringify({ status: "control_returned" }) }, expect.any(String), expect.any(Function));
   expect(JSON.stringify(submitToolResult.mock.calls)).not.toContain("private");
   const start={action:{type:"start",url:"https://fixture.test",text:"private"}};
   await expect(workforce.desktopRequest(owner,"session",start)).rejects.toThrow();
@@ -621,10 +623,48 @@ it("returns only the matching native handoff result and rejects other owners", a
   expect(control).toHaveBeenLastCalledWith({type:"reopen",url:"https://fixture.test"},"session");
   expect(submitToolResult).toHaveBeenCalledTimes(1);
   control.mockClear();
+  // The employee's Ongoing work uses the same computer and handover (PR 163, F4).
   session.metadata.kind = "work";
+  await workforce.desktopRequest(owner, "session", { action: { type: "view" } });
+  expect(control).toHaveBeenLastCalledWith({ type: "view" }, "session");
+  control.mockClear();
+  Object.assign(session.metadata, { aicafe_archived: "true" });
   await expect(workforce.desktopRequest(owner, "session", { action: { type: "view" } })).rejects.toThrow();
-  await expect(workforce.desktopRequest(owner, "session", start)).rejects.toThrow();
+  Object.assign(session.metadata, { aicafe_archived: undefined, kind: "peer" });
+  await expect(workforce.desktopRequest(owner, "session", { action: { type: "view" } })).rejects.toThrow();
   expect(control).not.toHaveBeenCalled();
+});
+
+it("runs a command on the café computer and reports exit code, duration and output; a non-zero exit is a result", async () => {
+  const agent = vi.fn(async (): Promise<Record<string, unknown>> => ({ exitCode: 0, durationMs: 12, cwd: "/home/tools/workspace", output: "1588225\n" }));
+  const tools: EmployeeTools = { desktop: { agent, owner: vi.fn() }, releaseResponse: async r => r, profile: async () => ({}),
+    coworkers: async () => [], messageCoworker: async () => ({}) };
+  const client = new Client({ name: "shell-test", version: "1.0" });
+  await client.connect(new StreamableHTTPClientTransport(new URL("https://fixture.test/mcp"), {
+    fetch: async (url, init) => serveBusinessMcp(new Request(url, init), tools),
+  }));
+  try {
+    const described = (await client.listTools()).tools.find(t => t.name === "shell")!;
+    expect(described.description).not.toMatch(/\b(must|should|always|never|ask the owner|only when)\b/i);
+    expect(described.description).toContain("/home/tools/workspace/uploads");
+    const ran = await client.callTool({ name: "shell", arguments: { command: "python3 -c 'print(42925*37)'", timeout_seconds: 30 } });
+    expect(agent).toHaveBeenCalledWith({ type: "shell", command: "python3 -c 'print(42925*37)'", timeout_seconds: 30 });
+    expect(ran.isError).toBeFalsy();
+    expect(ran.content).toEqual([{ type: "text", text: "Exit code 0.\n1588225\n" }]);
+    expect(ran.structuredContent).toEqual({ exitCode: 0, durationMs: 12, cwd: "/home/tools/workspace" });
+    agent.mockResolvedValueOnce({ exitCode: 2, durationMs: 3, cwd: "/home/tools/workspace", output: "x".repeat(10) + "\n…\n",
+      outputBytes: 50_000, savedOutput: "/home/tools/workspace/.shell/a.log" });
+    const long = await client.callTool({ name: "shell", arguments: { command: "make" } });
+    expect(long.isError).toBeFalsy();
+    expect((long.content as { text: string }[])[0].text).toContain("Exit code 2.\nOutput shortened; the whole output (50000 bytes) is in /home/tools/workspace/.shell/a.log.");
+    agent.mockRejectedValueOnce(new Error("private detail"));
+    const failed = await client.callTool({ name: "shell", arguments: { command: "ls" } });
+    expect(failed.isError).toBe(true);
+    expect(JSON.stringify(failed.content)).not.toContain("private detail");
+    agent.mockClear();
+    expect((await client.callTool({ name: "shell", arguments: { command: "ls", timeout_seconds: 9999 } })).isError).toBe(true);
+    expect(agent).not.toHaveBeenCalled();
+  } finally { await client.close(); }
 });
 
 it("answers the waiting request with the owner's Allow, so the employee repeats the held send", async () => {
@@ -648,5 +688,5 @@ it("answers the waiting request with the owner's Allow, so the employee repeats 
   expect(await workforce.desktopRequest(owner, "session", { callId: "call", action: { type: "allow" } })).toEqual({ allowed: true });
   expect(control).toHaveBeenCalledWith({ type: "allow" }, "session");
   expect(submitToolResult).toHaveBeenCalledWith("session", { turnId: "turn", callId: "call",
-    output: JSON.stringify({ status: "allowed" }) }, expect.any(String));
+    output: JSON.stringify({ status: "allowed" }) }, expect.any(String), expect.any(Function));
 });

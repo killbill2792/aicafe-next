@@ -3,10 +3,11 @@
 import { TextMessagePartProvider, defineToolkit, unstable_interactableTool, useAuiState } from "@assistant-ui/react";
 import { Component, useEffect, useState, type ReactNode } from "react";
 import { Chart } from "diagrammatic/spec";
-import { Camera, ShieldCheck, CalendarClock, CheckIcon, ChevronDownIcon, Mail, MinusIcon, Monitor, XIcon } from "lucide-react";
+import { Camera, ShieldCheck, CalendarClock, CheckIcon, ChevronDownIcon, Mail, MinusIcon, XIcon } from "lucide-react";
 import { CoworkerCard, CoworkerExchange, type CoworkerReceipt } from "./assistant-ui/elements/coworker-card";
 import { ApprovalCard } from "./assistant-ui/elements/approval-card";
 import { ComputerPart, DesktopHandoff } from "./live-browser";
+import { ShellPart } from "./computer-panel";
 import { MarkdownText } from "./assistant-ui/elements/markdown-text";
 import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
 import { toolLabel } from "./tool-labels";
@@ -297,24 +298,17 @@ function CoworkerMessageReceipt(props:PresentProps) {
   </>;
 }
 
-function ComputerActivityLink() {
-  const id = useAuiState(s => s.threadListItem.remoteId);
-  const { openPanel } = useNav();
-  return <button type="button" className="chip-btn" disabled={!id} onClick={() => { if (id) openPanel({ kind: "computer", conversationId: id }); }}><Monitor size={16} />View computer activity</button>;
-}
-
 /** The employee asks for the owner's help on the café computer (sign in, send what was held). Waiting, it is an
  * owner card holding the live computer with Take control; settled, one line saying what happened. */
 const DesktopHandoffRequest: import("@assistant-ui/react").ToolCallMessagePartComponent = ({ args, result, approval }) => {
   const waiting = !!approval && approval.approved === undefined && approval.resolution === undefined;
   const reason = typeof (args as { reason?: unknown })?.reason === "string" ? (args as { reason: string }).reason : approval?.prompt;
-  const restart = typeof (args as { url?: unknown })?.url === "string" ? (args as { url: string }).url : undefined;
   const output = typeof result === "string" ? (() => { try { return JSON.parse(result) as { status?: string }; } catch { return undefined; } })() : result as { status?: string } | undefined;
   const settled: Settled | undefined = waiting ? undefined : output?.status === "control_returned" ? { outcome: "done", line: "You gave the computer back" }
     : output?.status === "allowed" ? { outcome: "done", line: "You allowed it" }
     : { outcome: "closed", line: "Computer request closed" };
   return <OwnerCard ask="needs your help on the computer" settled={settled}>
-    {waiting && approval ? <DesktopHandoff callId={approval.id.slice("desktop:".length)} reason={reason} restart={restart} /> : reason ? <p>{reason}</p> : null}
+    {waiting && approval ? <DesktopHandoff callId={approval.id.slice("desktop:".length)} reason={reason} /> : reason ? <p>{reason}</p> : null}
   </OwnerCard>;
 };
 
@@ -531,7 +525,8 @@ export const generativeToolkit = defineToolkit({
       </div>;
     },
   }),
-  computer_use_call: { type: "backend", render: ComputerActivityLink },
+  // A command stays visible in chat as its own terminal step, not folded into the working steps.
+  shell: { type: "backend", display: "standalone", render: ShellPart },
   computer: { type: "backend", display: "standalone", render: ComputerPart },
   request_desktop_handoff: { type: "backend", display: "standalone", render: DesktopHandoffRequest },
   shared_browser_screenshot: { type: "backend", display: "standalone", render: ({ result }: ToolPart) => {
