@@ -508,6 +508,8 @@ html{scrollbar-color:var(--line-strong) transparent}
 .g-row{display:flex;align-items:center;gap:14px;width:100%;min-height:56px;padding:8px 16px;text-align:left;font-size:16px;position:relative;color:var(--fg);transition:background-color .15s var(--ease)}
 .g-row + .g-row::before{content:"";position:absolute;top:0;left:50px;right:0;height:1px;background:var(--line)}
 .g-row:not(.static):hover{background:var(--fill)}
+/* Tailwind's own .static utility would otherwise unanchor the divider above. */
+.g-row.static{position:relative!important}
 .g-row > svg.i{color:var(--fg-2)}
 .g-row .v{margin-left:auto;color:var(--fg-3);display:flex;align-items:center;gap:6px;font-size:15px;white-space:nowrap}
 .g-row .tt{flex:1;min-width:0}.g-row .tt b{font-weight:500;display:block}.g-row .tt small{display:block;color:var(--fg-3);font-size:12.5px}

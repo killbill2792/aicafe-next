@@ -7,7 +7,7 @@ import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/ma
 import { AccessError, desktopEnabled, desktopHandoffName, requiredActions, type Workforce, type EvidenceDelivery } from "./workforce";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { nativeToolResult, retiredPresentTool } from "./generative-ui";
-import { conversationPreview, conversationKind, colleaguePrefix, openOwnerRequests, isOwnerRequest, workFindingTitle, ownerMessage, pendingPreview } from "./conversation-contract";
+import { conversationPreview, conversationKind, colleaguePrefix, openOwnerRequests, isOwnerRequest, workFindingTitle, isHandoverInput, findingRule, ownerMessage, pendingPreview } from "./conversation-contract";
 import type {
   ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
   ConversationMessage, ConversationTurn, NativeTraceItem, NativeExecutionError, OwnerPrompt,
@@ -103,7 +103,8 @@ function visibleItem(item: AgentSessionItem, index?: number): ConversationItem |
     case "mcp_call": {
       const { name, server_label } = item;
       // Other providers' content stays with the provider.
-      if (server_label !== "aicafe") return { ...native, name, server_label, failed: item.error != null };
+      // Neither is what an employee looked up in AI Cafe's own methods: the owner reads the result of the work.
+      if (server_label !== "aicafe" || name === "universal_reference") return { ...native, name, server_label, failed: item.error != null };
       const args = object(parsed(item.arguments));
       const legacy = server_label === "aicafe" && name === retiredPresentTool && legacyPresentation.safeParse(args);
       if (legacy && legacy.success) {
@@ -240,7 +241,8 @@ const idleProof = z.object({ scope: z.string(), key: z.string(), title: z.string
 /** Both cache layers require an exact match against the fresh native index.
  * No open actions or raw session identifiers are stored in the proof. */
 async function emptyOwnerReadings(workforce: Workforce, owner: Owner) {
-  const scope = fingerprint(["empty-v1", owner.businessId, owner.userId]);
+  // A saved reading holds a title, so it is valid only under the finding rule that chose it.
+  const scope = fingerprint(["empty-v1", findingRule, owner.businessId, owner.userId]);
   const known = new Map<string, string | null>();
   const crypto = process.env.TOKEN_ENCRYPTION_KEY
     ? await import("../integration/pos/security/tokenCrypto").catch(() => undefined) : undefined;
@@ -372,16 +374,28 @@ export async function openRequestsFromTail(workforce: Workforce, sessionId: stri
   const tail: OwnerPrompt[] = [];
   const answered = new Set<string>();
   let read = 0;
+  // The earliest finding names standing work. Descending traversal sees a turn's reply before its input, so a title
+  // taken from a handover turn is undone when that turn's notice arrives.
+  let titleTurn: string | undefined;
+  let beforeTurn: string | undefined;
   for await (const item of workforce.agents.items(sessionId, signal, "desc")) {
     if (++read > 400 && !catalog) return undefined;
     if (item.type === "function_call_output") {
       if (item.status !== "in_progress") answered.add(item.call_id);
       continue;
     }
+    if (catalog && kind === "work" && isHandoverInput(item)) {
+      if (titleTurn === item.turn_id) [catalog.title, titleTurn] = [beforeTurn, undefined];
+      continue;
+    }
     // Descending traversal leaves the earliest finding. Never retain its full message.
     if (catalog && kind === "work" && item.type === "message" && item.role === "assistant") {
       const message = visibleItem(item, read);
-      if (message) catalog.title = workFindingTitle(message) ?? catalog.title;
+      const title = message && workFindingTitle(message);
+      if (title && message) {
+        if (titleTurn !== message.turn_id) beforeTurn = catalog.title;
+        [catalog.title, titleTurn] = [title, message.turn_id];
+      }
       continue;
     }
     if (item.type !== "function_call" && !(kind === "conversation" && item.type === "message" && item.role === "user")) continue;
@@ -455,7 +469,8 @@ export async function conversationHistory(
         if (showText && newest && session.status === "idle" && !session.required_actions?.length) {
           const turn = (await newest).value;
           const answer = items.find(row => row.type === "message" && row.role === "assistant" && row.phase === "final_answer");
-          if (turn && !turn.subagent_id && turn.status === "completed" && answer && answer.turn_id === turn.id) {
+          const handover = items.some(row => row.turn_id === turn?.id && isHandoverInput(row));
+          if (turn && !turn.subagent_id && turn.status === "completed" && answer && answer.turn_id === turn.id && !handover) {
             const message = visibleItem(answer);
             const text = conversationPreview(message ? [message] : [], conversationKind(session.metadata?.kind));
             if (text.length) {

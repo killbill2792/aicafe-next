@@ -1,3 +1,5 @@
+import { workspaceEndpoints } from "../application/workspace-contract";
+import { responsibilityDays } from "../presentation/team";
 import {v5 as uuidv5} from "uuid";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import OpenAI from "openai";
@@ -1708,6 +1710,21 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const read=await workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge?"+params),["cafe-knowledge"]);
       expect(read.status).toBe(200);
       expect(await read.json()).toMatchObject({knowledge:[{id:ownerFacts[0].id,links:ownerFacts[0].links}]});
+      // An employee's daily result for a program is an ordinary shared fact with that program's concept ID.
+      const result={id:"c0432000-0000-4000-8000-0000000000a1",subject:"Identifying waste 2026-01-05",topic:"Program result",
+        lesson:"Found 10 wasted drinks, about $42.",source:"Synthetic waste log",conceptIds:["AICAFE:waste"],effectiveFrom:"2026-01-05"};
+      const recorded=await call(3,"remember_cafe_knowledge",result);
+      expect(recorded).toMatchObject({id:result.id,revision:1});
+      const log=async()=>(await (await workforceRequest(new Request("https://fixture.test"+workspaceEndpoints.responsibilityLog),
+        ["cafe-knowledge"])).json()).knowledge.filter((r:{concept_ids:string[]})=>r.concept_ids.includes("AICAFE:waste"));
+      expect(responsibilityDays(await log(),"AICAFE:waste","America/Los_Angeles")).toEqual([
+        {day:"2026-01-05",results:[expect.objectContaining({id:result.id,lesson:result.lesson})]}]);
+      const {id:_id,...again}=result;
+      await call(3,"revise_cafe_knowledge",{id:result.id,revision:1,replacement:{...again,lesson:"Found 12 wasted drinks, about $50."}});
+      expect(responsibilityDays(await log(),"AICAFE:waste","America/Los_Angeles").map(d=>d.results.map(r=>r.lesson)))
+        .toEqual([["Found 12 wasted drinks, about $50."]]);
+      await call(3,"revise_cafe_knowledge",{id:result.id,revision:2});
+      expect(responsibilityDays(await log(),"AICAFE:waste","America/Los_Angeles")).toEqual([]);
     } finally { factsAuthorization.mockRestore(); }
     // A relationship's meaning must be discoverable even when its words are
     // absent from subject/topic/lesson/source. Native lexical recall and exact
@@ -2005,6 +2022,33 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const active = await store.employees(principal);
     expect(new Set(active.map((e) => e.agent_id)).size).toBe(5);
     expect(active.every((e) => e.state === "active" && e.work_session_id)).toBe(true);
+    // AI Cafe sets a starter's role; the owner names them. Their responsibilities follow the role, not the name.
+    const maya = active.find((e) => e.name === "Maya")!;
+    const editNative = vi.spyOn(workforce.agents, "editEmployee").mockResolvedValue(undefined as never);
+    const ownerSession = vi.spyOn(ownerHttp, "authorized").mockResolvedValue({ workforce, owner: principal } as never);
+    const patch = (body: object) => workforceRequest(new Request("https://fixture.test/api/workforce/" + maya.id, {
+      method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }), [maya.id]);
+    try {
+      expect((await patch({ name: "Noor", role: "Barista", objectives: "Make coffee" })).status).toBe(403);
+      expect((await patch({ name: "Noor", objectives: "Make coffee" })).status).toBe(403);
+      expect(editNative).not.toHaveBeenCalled();
+      const renamed = await patch({ name: "Noor" });
+      expect(renamed.status).toBe(200);
+      const summary = await renamed.json();
+      expect(summary).toMatchObject({ name: "Noor", role: maya.role,
+        responsibilities: expect.arrayContaining([{ id: "AICAFE:waste", label: "Identifying waste", summary: expect.any(String) }]) });
+      expect(summary.responsibilities.map((r: { id: string }) => r.id)).toEqual(["AICAFE:supplier-prices", "AICAFE:waste", "AICAFE:stockouts"]);
+      expect(summary).not.toHaveProperty("objectives");
+      expect(await store.employee(principal, maya.id)).toMatchObject({ name: "Noor", role: maya.role, objectives: maya.objectives });
+      // A starter saved with another role, by an earlier edit or an earlier definition, takes the current one and keeps its name.
+      await admin.query("update aicafe_workforce.employees set role='Barista', objectives='Make coffee' where id=$1", [maya.id]);
+      editNative.mockClear();
+      await workforce.initializeStarterWorkforce(principal);
+      expect(await store.employee(principal, maya.id)).toMatchObject({ name: "Noor", role: maya.role, objectives: maya.objectives });
+      expect(editNative.mock.calls).toEqual([[maya.agent_id, "Noor", expect.stringContaining("Your role is " + maya.role + " (Noor)")]]);
+      await workforce.initializeStarterWorkforce(principal);
+      expect(editNative).toHaveBeenCalledTimes(1);
+    } finally { ownerSession.mockRestore(); editNative.mockRestore(); }
     const alex = active.find((e) => e.name === "Alex")!;
     await admin.query("update aicafe_workforce.employees set state = 'removed' where id = $1", [alex.id]);
     await admin.query("update aicafe_workforce.employees set state = 'paused', name = 'New name' where id = $1", [luna.id]);
@@ -4632,7 +4676,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const profile = {name:"Noor",role:"Ferry demand coordinator",objectives:"Investigate the new ferry timetable.",autonomous:true};
     await workforce.provision(owner,requester,profile);
     await workforce.provision(owner,colleague,{name:"Ibrahim",role:"Packaging and waste investigator",objectives:assignment,autonomous:true});
-    await workforce.edit(owner,requester,{...profile,objectives:assignment});
+    // This employee holds the general manager's fixed identity, whose role only AI Cafe sets.
+    await admin.query("update aicafe_workforce.employees set objectives=$1 where id=$2",[assignment,requester]);
     await workforce.createConversation(owner,requester,"How are things looking?","Owner conversation",chatId);
     const binding=(n:number)=>effectiveBindings.get("session_"+(n+1))!;
     // Older saved session has no configuration fingerprint and lost the

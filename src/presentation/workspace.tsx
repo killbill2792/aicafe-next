@@ -379,7 +379,8 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
               <Icon n={isThread ? "left" : "menu"} />{isThread && unread ? <span className="badge">{unread}</span> : null}
             </button></Dialog.Trigger>
             {collapsed && <button className="icon-btn only-desktop" aria-label="Expand sidebar" onClick={() => setCollapsed(false)}><Icon n="panel" /></button>}
-            {view.name === "employee" && <button className="icon-btn round" aria-label="Back to team" onClick={() => go({ name: "team" })}><Icon n="left" /></button>}
+            {view.name === "employee" && <button className="icon-btn round" aria-label={"Back to " + (view.section ? data.employees.find((e) => e.id === view.id)?.name ?? "employee" : "team")}
+              onClick={() => go(view.section ? { name: "employee", id: view.id } : { name: "team" })}><Icon n="left" /></button>}
             {isThread && threadEmployee
               ? <button className="title-pill" onClick={() => go({ name: "employee", id: threadEmployee.id })} aria-label={`${threadEmployee.name}, ${threadEmployee.role}. Open profile`}><EmployeeMark employee={threadEmployee} size={34} /><b>{threadEmployee.name}</b></button>
               : <div className="title" />}
@@ -395,7 +396,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
           )}
           {view.name === "work" && <Work />}
           {view.name === "team" && <Team />}
-          {view.name === "employee" && <Profile key={view.id} id={view.id} />}
+          {view.name === "employee" && <Profile key={view.id} id={view.id} section={view.section} />}
           {view.name === "connections" && <Connections google={google} instagram={instagram} />}
         </main>
         </CanvasSplitThread>
