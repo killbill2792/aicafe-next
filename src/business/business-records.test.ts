@@ -1109,8 +1109,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         metadata:{kind:"conversation",business_id:businessId,employee_id:ids[0],requester:first.userId}});
       vi.spyOn(agents,"session").mockImplementation(id=>Promise.resolve(session(id)) as never);
       let history:unknown[] = [];
+      // Native history resumes after the committed cursor, so a later delivery reads only the new items.
       vi.spyOn(agents,"items").mockImplementation((_id,_signal,_order,after) =>
-        (async function*(){ if (!after) yield* history; })() as never);
+        (async function*(){
+          const cursor=history.findIndex(item=>typeof item==="object" && item && "id" in item && item.id===after);
+          yield* history.slice(cursor+1);
+        })() as never);
       const createSession = vi.spyOn(agents,"createSession");
       const complete = (items:unknown[],id:string=randomUUID()) => {
         history=items;
@@ -1155,71 +1159,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       account="verified-v1";
       await complete([a,b,{...final,content:[{type:"output_text",text:"72 unrelated guesses."}]}]);
       expect(await call(1,"cafe_knowledge",{search:"Orange"})).toEqual([]);
-      const id = randomUUID();
-      // An idle event overtaken by the next live turn cannot consume its
-      // pages before the answer arrives.
-      expect(await complete([a,b,{...final,status:"in_progress"}],id)).toBe(false);
-      // An interrupted commit must leave neither a revision nor a cursor.
-      const cursor = vi.spyOn(store,"saveQuestionHistoryCursor").mockRejectedValueOnce(Error("interrupted"));
-      try {
-        await expect(complete([a,a,b,final],id)).rejects.toThrow("interrupted");
-        expect(await call(1,"cafe_knowledge",{search:"Orange"})).toEqual([]);
-      } finally { cursor.mockRestore(); }
-      await complete([a,a,b,final],id);
-      await complete([a,a,b,final],id);
-      expect(createSession).not.toHaveBeenCalled();
-      const found = await call(1,"cafe_knowledge",{search:"Orange"});
-      expect(found).toMatchObject([{revision:1,contributor_id:ids[0],author_id:ids[0],status:"proposed",
-        evidence:{windows:[{restaurantId:restaurant,pages:2,complete:true}],measurement:{amount:7,coverage:"partial"}}}]);
-      expect(found[0].links).toEqual([{from:{system:"cafe-knowledge",scope:businessId,kind:"measurement",id:found[0].id},
-        relation:"measures",to:{system:"toast",scope:restaurant,kind:"menuItem",id:tea}}]);
-      expect(JSON.stringify(found)).not.toContain("private");
-      const verify = (i:number) => call(i,"cafe_knowledge",{recheck:{
-        id:found[0].id,revision:found[0].revision,against:"recorded_calculation",
-      }});
-      expect(await verify(1)).toMatchObject({
-        status:"verified",total:7,liveSourceChecked:false,version:{id:found[0].id,revision:1},
-        calculation:{operation:"sum",inputs:expect.arrayContaining([
-          {labels:["Tea","Lime"],quantity:3},{labels:["Tea","Orange"],quantity:4},
-        ])},
-      });
-      expect(await verify(2)).toEqual([]);
-      expect(await call(1,"cafe_knowledge",{recheck:{id:found[0].id,revision:1}}))
-        .toMatchObject({against:"recorded_calculation",total:7,liveSourceChecked:false});
-      expect(await call(1,"cafe_knowledge",{recheck:{id:found[0].id,revision:1,against:"live_source"}}))
-        .toMatchObject({liveComparison:"unavailable_at_original_partial_day_cutoff",liveSourceChecked:false,total:7});
-      account="changed";
-      expect(await verify(1)).toMatchObject({status:"unavailable",liveSourceChecked:false});
-      account="verified-v1";
-      expect(reads).toBe(0);
-      expect(await call(2,"cafe_knowledge",{search:found[0].id})).toEqual([]);
-      // Same input and dimensions, now described in parts in a later turn.
-      const parts = [a,b,{...final,content:[{type:"output_text",text:"Citrus teas: 3 lime and 4 orange."}]}]
-        .map(item=>({...item,id:randomUUID(),turn_id:"later"}));
-      await complete(parts);
-      expect(await call(1,"cafe_knowledge",{search:"Orange"})).toEqual(found);
-      await complete([a,b,{...a,id:randomUUID(),name:"remember_cafe_knowledge",output:{
-        content:[{type:"text",text:JSON.stringify(found[0])}]}},final]);
-      await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2",[businessId,found[0].id]);
-      await complete([a,b,{...final,content:[{type:"output_text",text:"Only private guesses."}]}]);
-      expect(await call(1,"cafe_knowledge",{search:"Orange"})).toEqual([]);
-      await complete(parts);
-      expect(await call(1,"cafe_knowledge",{search:"Orange"})).toMatchObject([{
-        id:found[0].id, revision:1, evidence:found[0].evidence,
-      }]);
-      await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2",[businessId,found[0].id]);
-      const lookup=store.cafeProfile.bind(store);
-      vi.spyOn(store,"cafeProfile").mockImplementationOnce(async (...args)=>{
-        await store.lock(ids[0], async connection => {
-          const employee = (await store.employee(first,ids[0],connection))!;
-          await store.setState(connection,await store.setState(connection,employee,"paused"),"active");
-        });
-        return lookup(...args);
-      });
-      await complete([a,b,final]);
-      await complete([a,b,final]);
-      expect(await call(1,"cafe_knowledge",{search:"Orange"})).toEqual([]);
-      expect(bulkReads).toBe(2);
       // Neither the proposal nor the follow-up result uses an employee write.
       // Fresh signed evidence, an owner decision and an authentic occurrence
       // are each necessary. An ordinary reader never triggers another pull.
@@ -1251,392 +1190,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           id:"daily-native",type:"periodic",metadata:{aicafe_request_id:dailyId,aicafe_request_digest:"daily-digest"},
           target:{type:"existing_session",session_id:work}}}} as never);
       try {
-        await complete([await page(1),await page(2),{...final,content:[{type:"output_text",text:"7 teas. "+proposal+" "+alternative}]}],work);
-        const view=await brief();
-        expect(view.plans).toHaveLength(2);
-        const plan=view.plans.find((v:{proposal:string})=>v.proposal===proposal);
-        const other=view.plans.find((v:{proposal:string})=>v.proposal===alternative);
-        const ref={id:plan.id,revision:1};
-        expect(plan.suggested).toEqual({baseline:7,unit:"units"});
-        expect(await call(1,"cafe_knowledge",{version:ref})).toEqual([]);
-        expect(await call(1,"cafe_knowledge",{search:"display"})).toEqual([]);
-        expect(await call(1,"cafe_knowledge",{search:"Orange"})).toEqual(expect.arrayContaining([
-          expect.objectContaining({id:plan.basis[0].id})]));
-        // A prior estimate can mention the requested cutoff and have an
-        // explicit date in its subject without actually covering the day.
-        await service.withOwnerRead(first,c=>store.rememberCafeKnowledge(businessId,{kind:"owner",id:first.userId},
-          randomUUID(),{subject:"Tea on November 8, 2026",source:"Owner estimate",topic:"Tea",
-            lesson:"Tea comparison for November 8, 2026 excludes that day.",effectiveFrom:"2026-01-01"},c));
-        const opening=await service.withOwnerRead(first,c=>store.cafeKnowledge(businessId,
-          {search:"How many teas did we sell through November 8, 2026?"},c,{role:"Finance"},true));
-        expect((Array.isArray(opening)?opening:opening.knowledge)[0]?.id).toBe(plan.basis[0].id);
-        expect(bulkReads).toBe(6);
-        expect(view.observations.find((r:{id:string})=>r.id===plan.basis[0].id).comparison).toContain("-2 units");
-        const record=(values:Record<string,number|string>,revision=0)=>workforceRequest(new Request(
-          "https://fixture.test/api/workforce/cafe-knowledge/report",{method:"POST",body:JSON.stringify({
-            basis:plan.basis[0],revision,kind:"inventory",source:"Physical count",date:"2026-11-08",values})}),["cafe-knowledge","report"]);
-        const usage={unit:"oz",low:3,high:4};
-        const partial=await (await record(usage)).json();
-        expect(partial).toMatchObject({revision:1,summary:expect.stringContaining("21–28 oz")});
-        expect(await (await record(usage)).json()).toEqual(partial);
-        const stockCount={...usage,opening:40,received:4,moves:-2,closing:14};
-        const counted={...stockCount,other:2};
-        expect((await record(counted)).status).toBe(409);
-        const depletion=await (await record(stockCount,1)).json();
-        expect(depletion).toMatchObject({id:partial.id,revision:2,summary:expect.stringContaining(
-          "Depletion 28 oz. Unexplained difference and losses unknown. Record known non-sale use in oz.")});
-        expect(await (await record(counted,2)).json()).toMatchObject({revision:3,summary:expect.stringContaining("difference -2–5")});
-        expect(await (await record({...counted,low:2},3)).json()).toMatchObject({revision:4,summary:expect.stringContaining("14–28 oz")});
-        expect((await brief()).reports).toMatchObject([{revision:4}]);
-        expect(await call(1,"cafe_knowledge",{version:{id:partial.id,revision:1}})).toMatchObject([{lesson:partial.summary}]);
-        expect(await call(1,"cafe_knowledge",{version:{id:depletion.id,revision:2}})).toMatchObject([{lesson:depletion.summary,
-          evidence:{basis:[plan.basis[0]]}}]);
-        expect(bulkReads).toBe(6);
-        expect(view.observations.find((r:{id:string})=>r.id===plan.basis[0].id).comparison).toContain("-2 units");
-        const due=Math.floor(Date.now()/1000)+14*86400;
-        const period={from:"2026-11-15",through:"2026-11-15"};
-        const goal={target:8,direction:"at_least" as const,due,period};
-        const decide=(body:object)=>workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge/decision",{
-          method:"POST",body:JSON.stringify(body),
-        }),["cafe-knowledge","decision"]);
-        expect((await decide({...ref,action:"accept",goal:{...goal,period:{...period,from:"2026-11-16"}}})).status).toBe(400);
-        unrelatedChange=true;
-        const approval=await decide({...ref,action:"accept",goal});
-        expect(approval.status).toBe(200);
-        expect(await approval.json()).toEqual({...ref,revision:2});
-        expect((await decide({...ref,action:"accept",goal})).status).toBe(200);
-        expect(schedule).toHaveBeenCalledTimes(1);
-        expect(bulkReads).toBe(8);
-        expect(await call(1,"cafe_knowledge",{search:ref.id})).toMatchObject([{revision:2,lesson:proposal}]);
-        // A second employee with no structured decision argument sees
-        // only the approved reference and reuses the assigned review.
-        const peerWork="peer-ongoing";
-        await admin.query("update aicafe_workforce.employees set autonomous=true,work_session_id=$2 where id=$1",[ids[1],peerWork]);
-        const originalSession=vi.mocked(agents.session).getMockImplementation()!;
-        const submit=vi.spyOn(agents,"submitToolResult").mockResolvedValue(undefined as never);
-        const routines=vi.spyOn(agents,"routines").mockImplementation(async function*(){} as never);
-        const peerCall=async(action:unknown)=>{
-          vi.mocked(agents.session).mockImplementation(native=>native!==peerWork ? originalSession(native) :
-            Promise.resolve({id:peerWork,status:"requires_action",agent:{id:"knowledge-fixture-"+ids[1]},
-              metadata:{kind:"work",business_id:businessId,employee_id:ids[1],requester:first.userId},
-              required_actions:[{type:"function_call",name:"manage_routine",turn_id:"peer-turn",call_id:randomUUID(),
-                arguments:JSON.stringify({action})}]}) as never);
-          await service.reconcileRoutineAction(peerWork);
-          return JSON.parse(String(submit.mock.calls.at(-1)![1].output));
-        };
-        try {
-          const team=await peerCall({operation:"list"});
-          expect(team.teamReviews).toEqual([{decision:{id:plan.id,revision:2},due,employeeId:ids[0]}]);
-          const reply=await peerCall({operation:"create",schedule:{type:"once",name:"Separate wording",run_at:due,
-            instructions:"Measure decision "+plan.id,purpose:"scheduled_work"}});
-          expect(reply).toEqual({status:"review_reserved",decision:{id:plan.id,revision:2}});
-          expect(schedule).toHaveBeenCalledTimes(1);
-        } finally {
-          vi.mocked(agents.session).mockImplementation(originalSession);
-          submit.mockRestore();routines.mockRestore();
-          await admin.query("update aicafe_workforce.employees set autonomous=false,work_session_id=null where id=$1",[ids[1]]);
-        }
-        expect((await decide({...ref,revision:2,action:"observed",note:"Display moved.",adoptionDay:period.from})).status).toBe(200);
-        const scheduled=await schedule.mock.results[0].value;
-        latest.mockResolvedValue({id:"capture-event",automation_id:scheduled.id,scheduled_at:due,session_id:work,
-          status:"completed",source:{type:"automation",automation:scheduled}} as never);
-        vi.useFakeTimers({toFake:["Date"]});
-        // The operational fact expired five hours before review. The
-        // ordinary reader must not revive it to settle the historical check.
-        await admin.query("update aicafe_workforce.cafe_knowledge set effective_until=to_timestamp($3) where business_id=$1 and id=$2 and revision=2",
-          [businessId,plan.id,due-5*3600]);
-        vi.setSystemTime(due*1000);
-        expect(await call(1,"cafe_knowledge",{search:plan.id,asOf:new Date().toISOString()})).toEqual([]);
-        await complete([],work);
-        await complete([],work);
-        expect((await brief()).entries).toMatchObject([{id:plan.id,period,
-          actual:expect.stringContaining("20261115"),comparison:expect.stringContaining("Reported 9 units")}]);
-        expect((await brief()).daily.filter((d:{summary:string})=>d.summary.includes("against a target"))).toHaveLength(1);
-        const shift=(worked:number,revision:number)=>service.saveReport(first,{
-          basis:{id:plan.id,revision:2},revision,kind:"coverage",source:"Time sheet",date:"2026-11-09",
-          values:{required:9,assigned:9,accepted:8,worked}});
-        await shift(7,0);
-        expect((await brief()).entries[0].comparison).toContain("2 hours uncovered");
-        await shift(8,1);
-        const shifted=(await brief()).entries;
-        expect(shifted).toHaveLength(1);
-        expect(shifted[0].comparison).toContain("1 hour uncovered");
-        expect(shifted[0].comparison).not.toContain("2 hours uncovered");
-        const revisedBrief=(await brief()).daily.filter((d:{summary:string})=>d.summary.includes("against a target"));
-        expect(revisedBrief).toMatchObject([{stale:false,summary:expect.stringContaining("1 hour uncovered")}]);
-        expect(revisedBrief[0].summary).not.toContain("2 hours uncovered");
-        expect(shifted[0].linkable).toBe(false);
-        // A completed finding remains useful after expiry. Corrections
-        // must still flow through the historical choice to its result.
-        const peerFinding=async()=> (await call(1,"cafe_knowledge",{search:"Time sheet or uncovered",asOf:new Date().toISOString()}))
-          .find((r:{evidence?:{outcome?:unknown}})=>r.evidence?.outcome);
-        const finding=await peerFinding();
-        expect(finding).toMatchObject({revision:3,lesson:expect.stringContaining("1 hour uncovered")});
-        expect(finding.basis_changed).toBeUndefined();
-        const correctHours=()=>workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge/report",{
-          method:"POST",body:JSON.stringify({basis:{id:plan.id,revision:2},revision:2,kind:"coverage",
-            source:"Time sheet",date:"2026-11-09",values:{required:9,assigned:9,accepted:8,worked:10}}),
-        }),["cafe-knowledge","report"]);
-        const correctedHours=await correctHours();
-        expect(correctedHours.status).toBe(200);
-        const coverage=await correctedHours.json();
-        expect(coverage).toMatchObject({revision:3,summary:expect.stringContaining("10 hours worked. 1 hour above the requirement.")});
-        expect(await (await correctHours()).json()).toEqual(coverage);
-        const afterHours=await brief();
-        expect(afterHours.entries).toMatchObject([{id:plan.id,comparison:expect.stringContaining("1 hour above the requirement")}]);
-        expect(afterHours.daily.filter((d:{summary:string})=>d.summary.includes("against a target"))).toMatchObject([
-          {stale:false,summary:expect.stringContaining("10 hours worked")}]);
-        expect(await call(1,"cafe_knowledge",{version:{id:finding.id,revision:3}})).toMatchObject([
-          {lesson:expect.stringContaining("1 hour uncovered")}]);
-        expect(await call(1,"cafe_knowledge",{version:{id:finding.id,revision:4}})).toMatchObject([
-          {lesson:expect.stringContaining("1 hour above the requirement")}]);
-        await admin.query("update aicafe_workforce.cafe_knowledge set effective_until=null where business_id=$1 and id=$2 and revision=2",[businessId,plan.id]);
-        expect(await call(1,"cafe_knowledge",{relatedTo:ref.id,asOf:new Date().toISOString()})).toEqual(expect.arrayContaining([
-          expect.objectContaining({evidence:expect.objectContaining({outcome:expect.objectContaining({result:"met"})})})]));
-        expect(bulkReads).toBe(12);
-        vi.useRealTimers();
-        const prior=await service.comparePeriod(first,plan.basis[0]);
-        expect(await service.comparePeriod(first,plan.basis[0])).toEqual(prior);
-        expect(bulkReads).toBe(12);
-        expect((await brief()).observations.find((r:{id:string})=>r.id===plan.basis[0].id).comparison).toContain("-2 units");
-        // One of the comparison days is already durably available.
-        await complete([await page(1,"20261123"),await page(2,"20261123"),await page(1,"20261124"),await page(2,"20261124"),
-          {...final,content:[{type:"output_text",text:"18 teas."}]}]);
-        await complete([await page(1,"20261116"),await page(2,"20261116"),
-          {...final,content:[{type:"output_text",text:"9 teas."}]}]);
-        const measured=(await brief()).observations;
-        const previousDay=measured.find((r:{period:string})=>r.period==="20261116 through 20261116");
-        const currentPeriod=measured.find((r:{period:string})=>r.period==="20261123 through 20261124");
-        const currentRef={id:currentPeriod.id,revision:currentPeriod.revision};
-        const beforeMissing=bulkReads;
-        const filled=await service.comparePeriod(first,currentRef);
-        expect(await service.comparePeriod(first,currentRef)).toEqual(filled);
-        expect(bulkReads-beforeMissing).toBe(2);
-        expect(await call(1,"cafe_knowledge",{version:filled})).toMatchObject([{evidence:{
-          basis:[{id:previousDay.id,revision:previousDay.revision}],measurement:{amount:18,period:"20261116 through 20261117"},
-        }}]);
-        changedPriorDay=true;
-        await complete([await page(1,"20261116"),await page(2,"20261116"),
-          {...final,content:[{type:"output_text",text:"10 teas."}]}]);
-        const revisedComparison=await service.comparePeriod(first,currentRef);
-        expect(revisedComparison).toEqual({id:filled.id,revision:filled.revision+1});
-        expect(await call(1,"cafe_knowledge",{version:revisedComparison})).toMatchObject([{evidence:{
-          basis:[{id:previousDay.id,revision:previousDay.revision+1}],measurement:{amount:19,period:"20261116 through 20261117"},
-        }}]);
-        corrected=true;
-        await expect(service.planAction(first,{id:other.id,revision:1},"accept",undefined,goal)).rejects.toThrow(/source changed/);
-        expect(schedule).toHaveBeenCalledTimes(1);
-        expect(await call(1,"cafe_knowledge",{search:ref.id})).toMatchObject([{basis_changed:true}]);
-        const original=plan.basis[0];
-        await complete([await page(1),await page(2),{...final,content:[{type:"output_text",text:"9 teas."}]}]);
-        expect(await call(1,"cafe_knowledge",{search:original.id})).toMatchObject([{revision:2,evidence:{measurement:{amount:9}}}]);
-        expect(await call(1,"cafe_knowledge",{version:original})).toMatchObject([{revision:1,evidence:{measurement:{amount:7}}}]);
-        expect(await call(1,"cafe_knowledge",{search:ref.id})).toMatchObject([{basis_changed:true}]);
-        await admin.query("update aicafe_workforce.cafe_knowledge set effective_until=to_timestamp($3) where business_id=$1 and id=$2 and revision=2",
-          [businessId,plan.id,due-5*3600]);
-        expect(await call(1,"cafe_knowledge",{search:finding.id,asOf:new Date(due*1000).toISOString()}))
-          .toMatchObject([{basis_changed:true}]);
-
-        // A trial can target a different metric while relying on the same
-        // verified café location and business-day cutoff as its baseline.
-        const closeout=new Date();
-        closeout.setUTCDate(closeout.getUTCDate()+2);
-        closeout.setUTCHours(4,0,0,0);
-        const lastDay=new Date(closeout.getTime()-86_400_000).toISOString().slice(0,10);
-        const cutoff=closeout.getTime()/1000;
-        const proposeTrial=async(reviewDue:number)=>{
-          const ref={id:randomUUID(),revision:1};
-          expect(await call(0,"remember_cafe_knowledge",{id:ref.id,kind:"decision",subject:"Tea pairing",
-            topic:"Trial",lesson:"Offer a paired item",source:"Closed sales",effectiveFrom:"2026-11-25",basis:[currentRef],
-            review:{metric:"Paired units",unit:"units",target:3,method:"Measure paired sales",due:reviewDue,
-              employeeId:ids[0],direction:"at_least",period:{from:lastDay,through:lastDay}}})).toMatchObject(ref);
-          return ref;
-        };
-        expect((await decide({...await proposeTrial(cutoff-60),action:"accept"})).status).toBe(400);
-        expect(schedule).toHaveBeenCalledTimes(1);
-        expect((await decide({...await proposeTrial(cutoff),action:"accept"})).status).toBe(200);
-        expect(schedule).toHaveBeenLastCalledWith(work,expect.objectContaining({type:"once",run_at:cutoff}),expect.any(String),undefined);
-
-        const failedRef={id:randomUUID(),revision:1};
-        const failureDue=Math.floor(Date.now()/1000)+3600;
-        expect(await call(0,"remember_cafe_knowledge",{id:failedRef.id,kind:"decision",subject:"Tea counter",
-          topic:"Sales following a change",lesson:"Try a different display",source:"Closed two-day sales",effectiveFrom:"2026-11-25",
-          basis:[currentRef],review:{metric:"Selection quantity",unit:"units",target:20,method:"Count sold tea",due:failureDue,
-            employeeId:ids[0],direction:"at_least"}})).toMatchObject(failedRef);
-        await service.planAction(first,failedRef,"accept");
-        const failedSchedule=await schedule.mock.results.at(-1)!.value;
-        latest.mockResolvedValue({id:"undelivered-review",status:"failed",automation_id:failedSchedule.id,scheduled_at:failureDue,
-          session_id:null,source:{type:"automation",automation:failedSchedule}} as never);
-        vi.useFakeTimers({toFake:["Date"]});
-        vi.setSystemTime(failureDue*1000);
-        const readsBeforeFailure=bulkReads;
-        await complete([],work);
-        await complete([],work);
-        expect(bulkReads).toBe(readsBeforeFailure);
-        const failedBrief=await brief();
-        expect(failedBrief.entries.filter((entry:{id:string})=>entry.id===failedRef.id)).toMatchObject([{
-          comparison:"The scheduled review could not be delivered. No measurement was made.",adoption:"unknown",
-        }]);
-        expect(failedBrief.daily.filter((entry:{summary:string})=>entry.summary.includes("No measurement was made"))).toHaveLength(1);
-
-        // The baseline has check counts only. A single independently
-        // verified sale defines the paired metric without supplying uplift.
-        pairedTrial=true;
-        originalCurrency=(await store.cafeProfile(businessId))?.currency;
-        await admin.query("update public.businesses set currency='USD' where id=$1",[businessId]);
-        vi.setSystemTime(new Date("2026-12-18T08:00:00-08:00"));
-        const salePages=async(dates:string[])=>Promise.all(dates.flatMap(date=>[page(1,date),page(2,date)]));
-        const answer=(text:string)=>({...final,content:[{type:"output_text",text}]});
-        await complete([...await salePages(Array.from({length:14},(_,i)=>String(20261203+i))),answer("42 closed checks.")]);
-        await complete([...await salePages(["20261217"]),answer("We sold 4 Samosa on 2 eligible checks with Coffee.")]);
-        const observations=(await brief()).observations as {id:string;revision:number;label:string;period:string;amount:number}[];
-        const refFor=(item:typeof observations[number])=>({id:item.id,revision:item.revision});
-        const baseline=refFor(observations.find(row=>row.label==="Check count" && row.amount===42)!);
-        const sample=refFor(observations.find(row=>row.label.includes("Samosa on checks containing Coffee") && row.amount===4)!);
-        const trial={id:randomUUID(),revision:1};
-        const reviewDue=Date.parse("2026-12-25T09:00:00-08:00")/1000;
-        const trialProposal={kind:"decision",subject:"Samosa pairing",topic:"Week-long trial",lesson:"Offer a samosa with drinks.",
-          source:"Closed checks and a verified sale",effectiveFrom:"2026-12-18T08:00:00-08:00",basis:[baseline,sample],review:{
-            metric:"Selection quantity",unit:"units",employeeId:ids[0],method:"Measure samosas on checks with Coffee.",
-            period:{from:"2026-12-18",through:"2026-12-24"},target:94,direction:"at_least",due:reviewDue,measurementSource:sample,
-          }};
-        expect(await call(0,"remember_cafe_knowledge",{id:randomUUID(),...trialProposal,basis:[baseline]})).toHaveProperty("error");
-        expect(await call(0,"remember_cafe_knowledge",{id:trial.id,...trialProposal})).toMatchObject({
-          ...trial,evidence:{review:{measurementSource:sample}},
-        });
-        const countAtApproval=schedule.mock.calls.length;
-        expect((await decide({...trial,action:"accept"})).status).toBe(200);
-        expect((await decide({...trial,action:"accept"})).status).toBe(200);
-        expect(schedule).toHaveBeenCalledTimes(countAtApproval+1);
-        const scheduleTrial=await schedule.mock.results.at(-1)!.value;
-        await admin.query("update aicafe_workforce.cafe_knowledge set effective_until=to_timestamp($3) where business_id=$1 and id=$2 and revision=2",
-          [businessId,trial.id,reviewDue-3*3600]);
-        vi.setSystemTime(reviewDue*1000);
-        expect((await decide({...trial,revision:2,action:"observed",note:"The café tried the offer.",adoptionDay:"2026-12-18"})).status).toBe(200);
-        latest.mockResolvedValue({id:"samosa-closed",automation_id:scheduleTrial.id,scheduled_at:reviewDue,session_id:work,
-          status:"completed",source:{type:"automation",automation:scheduleTrial}} as never);
-        await complete([],work);
-        const readsAfterTrial=bulkReads;
-        await complete([],work);
-        expect(bulkReads).toBe(readsAfterTrial);
-        const trialBrief=await brief();
-        const result=trialBrief.entries.filter((row:{id:string})=>row.id===trial.id);
-        expect(result).toMatchObject([{comparison:expect.stringContaining("Reported 96 units against a target of at least 94 units. Historical comparison unavailable.")}]);
-        expect(result[0].comparison).toContain("14 eligible checks, 502.08 USD in recorded line sales");
-        expect(result[0].comparison).not.toContain("Baseline");
-        const trialEntries=(snapshot:typeof trialBrief)=>snapshot.daily.filter((row:{summary:string})=>row.summary.includes("Reported 96 units"));
-        expect(trialEntries(trialBrief)).toHaveLength(1);
-        expect(trialEntries(await brief())).toEqual(trialEntries(trialBrief));
-        const outcomes=(await call(1,"cafe_knowledge",{relatedTo:trial.id})) as CafeKnowledge[];
-        const outcome=outcomes.find(row=>row.evidence?.invocation==="samosa-closed");
-        expect(outcome).toMatchObject({revision:1,evidence:{outcome:{result:"met"}}});
-        const actual=outcome!.evidence!.basis.at(-1);
-        expect(await call(1,"cafe_knowledge",{version:actual})).toMatchObject([{evidence:{
-          windows:Array.from({length:7},(_,i)=>({query:{businessDate:String(20261218+i)},complete:true})),
-          measurement:{amount:96,coverage:"complete"},eligibleChecks:14,lineSales:{amount:502.08,currency:"USD"},
-        }}]);
-
-        const financePeriod=`${financeDay} through ${financeDay}`;
-        await complete([await page(1,financeDay),answer("Recorded check amounts were 100 USD. Net sales after 8 USD in item refunds were 92 USD.")]);
-        const net=(await brief()).observations.find((row:{period:string;amount:number})=>row.period===financePeriod && row.amount===92);
-        expect(net).toMatchObject({unit:"USD",followUps:expect.arrayContaining([expect.objectContaining({kind:"margin",fields:expect.arrayContaining([
-          expect.objectContaining({key:"adjustments",label:expect.stringContaining("exclude item refunds already counted")}),
-        ])})])});
-        const costs=(basis:{id:string;revision:number},revision:number)=>workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge/report",{
-          method:"POST",body:JSON.stringify({basis,revision,kind:"margin",date:"2026-12-02",
-            source:"Owner cost record",values:{adjustments:-1,costs:15}}),
-        }),["cafe-knowledge","report"]);
-        const netVersion={id:net.id,revision:net.revision};
-        const costReport=await costs(netVersion,0);
-        expect(costReport.ok).toBe(true);
-        const recordedMargin=await costReport.json();
-        expect(recordedMargin.summary).toContain("Recorded margin 76 USD");
-        expect(recordedMargin.summary).toContain("92 USD in sales after recorded item refunds for "+financePeriod);
-        expect(await call(1,"cafe_knowledge",{version:{id:recordedMargin.id,revision:1}})).toMatchObject([
-          {lesson:recordedMargin.summary,evidence:{basis:[netVersion]}},
-        ]);
-        financeRefund=10;
-        vi.setSystemTime((reviewDue+60)*1000);
-        await complete([await page(1,financeDay),answer("Recorded check amounts were 100 USD. Net sales were 90 USD after 10 USD in item refunds.")]);
-        const afterRefund=await brief();
-        expect(afterRefund.observations.find((row:{id:string})=>row.id===net.id)).toMatchObject({revision:2,amount:90});
-        expect(afterRefund.reports.find((row:{id:string})=>row.id===recordedMargin.id)).toMatchObject({revision:1,stale:true});
-        expect((await costs(netVersion,1)).status).toBe(409);
-        const revisedNet={id:net.id,revision:2};
-        expect(await (await costs(revisedNet,1)).json()).toMatchObject({id:recordedMargin.id,revision:2,
-          summary:expect.stringContaining("Recorded margin 74 USD")});
-        expect(await call(1,"cafe_knowledge",{version:{id:recordedMargin.id,revision:1}})).toMatchObject([{lesson:recordedMargin.summary}]);
-
-        // A later standing run can correct a day first saved during an
-        // ordinary conversation. The corrected revision needs its comparison.
-        pairedTrial=false;
-        const observationDay="20261127";
-        const workObservation=async(total:number)=>[...await salePages([observationDay]),{...answer(`${total} teas.`),id:randomUUID()}];
-        await complete(await workObservation(9));
-        const entry=async()=>(await brief()).observations.find((row:{period:string})=>row.period===`${observationDay} through ${observationDay}`);
-        const uncorrected=await entry();
-        expect(uncorrected).toMatchObject({revision:1,amount:9,canCompare:true});
-        correctedStandingDay=true;
-        const correctionAt=reviewDue+3600;
-        vi.setSystemTime(correctionAt*1000);
-        latest.mockResolvedValue({id:"corrected-standing-day",status:"completed",
-          scheduled_at:correctionAt,automation_id:"daily-native",session_id:work,source:{type:"automation",automation:{
-            id:"daily-native",type:"periodic",metadata:{aicafe_request_id:dailyId,aicafe_request_digest:"daily-digest"},
-            target:{type:"existing_session",session_id:work}}}} as never);
-        vi.mocked(agents.items).mockImplementation((_id,_signal,_order,after)=>(async function*(){
-          const cursor=history.findIndex(item=>typeof item==="object" && item && "id" in item && item.id===after);
-          yield* history.slice(cursor+1);
-        })() as never);
-        const readsBeforeCorrection=bulkReads;
-        const correctedHistory=await workObservation(10);
-        await complete(correctedHistory,work);
-        expect(await entry()).toMatchObject({id:uncorrected.id,revision:2,amount:10});
-        expect(bulkReads-readsBeforeCorrection).toBe(4);
-        const correctedDay=await entry();
-        expect(correctedDay).toMatchObject({comparison:expect.stringContaining("+1 units")});
-        expect(await call(1,"cafe_knowledge",{version:{id:uncorrected.id,revision:1}})).toMatchObject([
-          {evidence:{measurement:{amount:9}}},
-        ]);
-        expect(await call(1,"cafe_knowledge",{version:correctedDay.previous})).toMatchObject([
-          {evidence:{measurement:{amount:9,period:"20261120 through 20261120"}}},
-        ]);
-        await complete(correctedHistory,work);
-        expect(bulkReads-readsBeforeCorrection).toBe(4);
-        expect(await entry()).toEqual(correctedDay);
-
-        const emptyPeriod=emptyDay+" through "+emptyDay;
-        const emptyObservations=async()=> (await brief()).observations.filter((row:{period:string})=>row.period===emptyPeriod);
-        await complete([await page(1,emptyDay),answer("No sales total reported.")]);
-        expect(await emptyObservations()).toEqual([]);
-        await complete([await page(1,emptyDay),answer("0 checks and 0 USD in net sales.")]);
-        const zeroChecks=(await emptyObservations()).find((row:{label:string})=>row.label==="Check count");
-        expect(zeroChecks).toMatchObject({revision:1,amount:0,unit:"checks",status:"Closed"});
-        const readsBeforeReuse=bulkReads;
-        expect(await call(1,"cafe_knowledge",{version:{id:zeroChecks.id,revision:1}})).toMatchObject([
-          {evidence:{measurement:{amount:0,unit:"checks",coverage:"complete"}}},
-        ]);
-        expect(bulkReads).toBe(readsBeforeReuse);
-
-        // A delayed webhook can deliver both finished turns in one read.
-        const capturedTurn=async(turn_id:string,total:number)=>[
-          ...await salePages([batchedDay]),answer(`${total} teas.`),
-        ].map(item=>({...item,id:randomUUID(),turn_id}));
-        const beforeEdit=await capturedTurn("before-edit",7);
-        batchedUnits=3;
-        vi.setSystemTime(Date.now()+60_000);
-        const afterEdit=await capturedTurn("after-edit",6);
-        const batchId=randomUUID();
-        await complete([...beforeEdit,...afterEdit],batchId);
-        const revised=(await brief()).observations.find((row:{period:string})=>row.period===batchedDay+" through "+batchedDay);
-        expect(revised).toMatchObject({revision:2,amount:6});
-        expect(await call(1,"cafe_knowledge",{version:{id:revised.id,revision:1}})).toMatchObject([
-          {evidence:{measurement:{amount:7}}},
-        ]);
-        await complete([...beforeEdit,...afterEdit],batchId);
-        expect(await call(1,"cafe_knowledge",{version:{id:revised.id,revision:2}})).toMatchObject([
-          {evidence:{measurement:{amount:6}}},
-        ]);
-
         // Recovery requires the exact failed operation. Neither the tool name
         // nor the server alone identifies which location and day succeeded.
         const recoveryId=randomUUID();
@@ -1695,51 +1248,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       }
     }
     {
-      // No preloaded calculation. Recorded employee program over the real MCP transport.
-      const bulk = (query:object) => call(0,"toast_orders_v2_ordersbulk",{
-        "Toast-Restaurant-External-ID":restaurant,...query});
-      const subject = "Synthetic oat-marked sales";
-      expect(await call(1,"cafe_knowledge",{subject})).toEqual([]);
-      const calculate = async () => {
-        const firstPage = await bulk({businessDate:"20261216",page:1});
-        const pages = [firstPage,await bulk(firstPage.nextPageQuery)];
-        for (const page of pages) expect(page).toHaveProperty("pageReceipt");
-        const units = pages.flatMap(p=>p.payload).reduce((n,row)=>n+(row.voided?0:row.quantity),0);
-        return {subject,topic:"Sold units",lesson:units+" drinks",source:"Dated sales",
-          status:"confirmed",effectiveFrom:"2026-01-01",measurement:{amount:units,metric:"sold",unit:"drinks",
-            method:"Sum quantities excluding voids",grain:"day",period:"20261216",coverage:"complete",
-            pages:pages.map(p=>p.pageReceipt)}};
-      };
-      const observation = await calculate();
-      const sale = "63520203-79ed-4a63-9ded-804d0fb38a4b", partial = randomUUID(), estimate = randomUUID();
+      // Employees write proposals through the MCP tool; the app reads no POS data itself.
       const write = (i:number,id:string,data:object) => call(i,"remember_cafe_knowledge",{id,...data});
-      const clipped = {...observation,measurement:{...observation.measurement,pages:observation.measurement.pages.slice(0,1)}};
-      expect(await write(0,partial,clipped)).toMatchObject({status:"proposed",evidence:{measurement:{coverage:"partial"}}});
-      expect(await write(1,sale,observation)).toHaveProperty("error");
-      expect(await write(2,sale,observation)).toHaveProperty("error");
-      expect(await write(0,sale,{...observation,measurement:{...observation.measurement,pages:[...observation.measurement.pages].reverse()}})).toHaveProperty("error");
-      account = "replaced";
-      expect(await write(0,sale,observation)).toHaveProperty("error");
-      account = "verified-v1";
-      const saved = await write(0,sale,observation);
-      expect(saved).toMatchObject({id:sale,revision:1,status:"proposed",evidence:{
-        windows:[{restaurantId:restaurant,pages:2,complete:true}],measurement:{amount:892,unit:"drinks"}}});
-      expect(JSON.stringify(saved)).not.toContain("payload-only");
-      expect(await write(0,sale,observation)).toEqual(saved);
-      expect(await call(1,"cafe_knowledge",{search:sale})).toEqual(expect.arrayContaining([expect.objectContaining({id:sale,evidence:saved.evidence})]));
-      expect(await call(2,"cafe_knowledge",{search:sale})).toEqual([]);
-      expect(reads).toBe(2);
-      expect(await call(0,"revise_cafe_knowledge",{id:sale,revision:1,replacement:clipped})).toHaveProperty("error");
-      const modeled = {subject:"Theoretical use",topic:"Ounces",lesson:"4448–4452 fl oz, waste unknown",
-        basis:[{id:sale,revision:1}],effectiveFrom:"2026-01-01",source:"Synthetic test",status:"confirmed",
-        measurement:{metric:"use",amount:4448,unit:"fl oz",grain:"day",period:"20261216",coverage:"partial",
-          method:"889 × 5 + 2 × 1 + 1",assumptions:"5 fl oz or 1 fl oz; ambiguous modifier"}};
-      expect(await write(1,estimate,modeled)).toMatchObject({revision:1,status:"proposed"});
-      expect(await call(1,"cafe_knowledge",{relatedTo:estimate})).toEqual(expect.arrayContaining([expect.objectContaining({id:sale})]));
-      expect(await call(1,"cafe_knowledge",{recheck:{id:sale,revision:1,against:"recorded_calculation"}}))
-        .toMatchObject({status:"unavailable",liveSourceChecked:false});
-      const check = () => call(1,"cafe_knowledge",{recheck:{id:sale,revision:1}});
-      expect(await check()).toMatchObject({checks:[{status:"unchanged"}]});
+      // A trial is judged against an exact baseline the employee recorded first.
+      const baseline = randomUUID();
+      expect(await write(1,baseline,{subject:"Paired units baseline",topic:"Weekly trial",lesson:"90 pairs a week",
+        effectiveFrom:"2026-01-01",source:"Owner statement",status:"confirmed"})).toMatchObject({id:baseline,revision:1});
+      const modeled = {subject:"Trial plan",topic:"Weekly trial",lesson:"Modeled plan",basis:[{id:baseline,revision:1}],
+        effectiveFrom:"2026-01-01",source:"Synthetic test",status:"confirmed"};
       // The owner picks the second of three independent proposals. The clock
       // advances beyond the original validity without moving the review earlier.
       const proposals = [randomUUID(),randomUUID(),randomUUID()];
@@ -1748,9 +1264,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const method = "Compare paired units over comparable weeks";
       const review = {metric:"paired units",unit:"pairs",employeeId:ids[1],due,method,target:94};
       for (const [i,id] of proposals.entries()) {
-        expect(await write(1,id,{...modeled,measurement:undefined,subject:labels[i],topic:"Weekly trial",
-          kind:"decision",lesson:labels[i],review,effectiveUntil:new Date((due-600)*1000).toISOString()}))
-          .toMatchObject({id,revision:1,status:"proposed"});
+        const written=await write(1,id,{...modeled,measurement:undefined,subject:labels[i],topic:"Weekly trial",
+          kind:"decision",lesson:labels[i],review,effectiveUntil:new Date((due-600)*1000).toISOString()});
+        expect(written).toMatchObject({id,revision:1,status:"proposed"});
       }
       const choose = (optionIds:string[]) => workforce.recordChoice(first,ids[1],"trial-chat",{
         call_id:"trial-choice",turn_id:"trial-turn",arguments:{questions:[{id:"choice",prompt:"Which trial?",
@@ -1850,20 +1366,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         await admin.query("update aicafe_workforce.employees set autonomous=false,work_session_id=null where id=$1",[ids[1]]);
         await admin.query(`delete from aicafe_workforce.cafe_knowledge where business_id=$1 and
           (id=any($2::uuid[]) or evidence->'implementation'->'decision'->>'id'=$3 or evidence->'outcome'->'decision'->>'id'=$3)`,
-          [businessId,[...proposals,resultId],accepted]);
+          [businessId,[...proposals,baseline,resultId],accepted]);
       }
-      lateVoid = true;
-      expect(await check()).toMatchObject({checks:[{status:"changed"}]});
-      expect(await call(1,"cafe_knowledge",{search:estimate})).toMatchObject([{basis_changed:true}]);
-      const correctedSales = await calculate();
-      expect(await call(0,"revise_cafe_knowledge",{id:sale,revision:1,replacement:correctedSales}))
-        .toMatchObject({revision:2,evidence:{measurement:{amount:891}}});
-      expect(await call(0,"revise_cafe_knowledge",{id:sale,revision:1,replacement:correctedSales})).toMatchObject({revision:2});
-      expect(await call(1,"cafe_knowledge",{search:estimate})).toMatchObject([{basis_changed:true,evidence:{basis:[{id:sale,revision:1}]}}]);
-      expect(await call(1,"cafe_knowledge",{relatedTo:estimate})).toEqual([]);
-      expect(await write(1,randomUUID(),modeled)).toHaveProperty("error");
-      expect(await call(1,"cafe_knowledge",{version:{id:sale,revision:1}})).toMatchObject([{evidence:{measurement:{amount:892}}}]);
-      await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=any($2::uuid[])",[businessId,[sale,estimate,partial]]);
     }
     const itemRef={system:"toast",scope:restaurant,kind:"menuItem",id:"c0433000-0000-4000-8000-000000000002"};
     const modifierRef={system:"toast",scope:restaurant,kind:"modifier",id:"c0433000-0000-4000-8000-000000000003"};

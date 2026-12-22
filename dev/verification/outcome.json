@@ -1,103 +1,118 @@
 {
-  "goal": "Can you go ahead and implement PR 163? Make sure to use only one path. We already have the existing paths. We just have to remove OpenAI for whatever hosted sessions it is using, and we use virtual computer for all of this. Can you go ahead and make that change? Do not create multiple paths or dual paths. If at all you are changing the existing path, remove the older one, so that only one virtual computer will be used for your employees and agents.",
-  "base": "8f3d034f70706897d10e26e7e5c860ae6ffc91d1",
-  "prior": "7edc41a440a2e62661576763880cbe95bee99c0c",
-  "reason": "PR 156 removed the provider's hosted computer_use tool from new sessions but kept OpenAI hosted environments for explicit hosted chats, standing work, peer work and uploads, and kept run_hosted_task for code and files, so employees still had a second computer.",
-  "failure": "Employees ran code and files in an OpenAI hosted session the owner could not watch or take over, while browsing ran on the café computer; the owner saw two computers in two places, and chat attachments went to the hosted environment.",
-  "preserve": "Keep the café computer's Screen Relay control, saved sign-ins, take-over, give-back, the closed-tab give-back, handoff requests and the café knowledge save. Keep sessions created earlier readable, native memory and history per employee, and Google and vault binding.",
-  "retirement": "Delete run_hosted_task, hosted environment preparation, container size, hosted files and uploads, hosted computer approvals, the hosted-parent link, environment events, two settings, the hosted computer panel, the inline café computer viewer and the on-demand hosted CI suite. Existing hosted sessions are read-only and hosted standing work moves off at the next check, so no fallback remains.",
-  "measure": "Fixture and unit tests show every session is created environment-free, commands and files run as the tools account on the café computer and show in chat and the Computer panel. After merge, check production read-only: the deploy is live, the Computer panel shows the café computer, and a minimal employee command runs on it with no hosted environment.",
+  "goal": "Remove the app's own Toast sync, archive and parsing so employees reach POS data only through granted MCP tools, and delete every path that exists only to serve it, as the owner directed on Dec 22.",
+  "base": "d6e1c91cce7310395bc7cc8633b60eea8617c51d",
+  "prior": "fa81c2fc04c98a56dfd410456d0f1560f35eaa3c",
+  "reason": "Toast was copied into the app while moving between systems. Employees now read live through the MCP tools, and the app's copy, scheduled pull and Toast-shaped evidence cannot serve a café on another POS.",
+  "failure": "A cron pulled Toast every minute into an archive nobody read, the app re-parsed Toast pages after each turn, and the Work screen, reviews and learned-review loop depended on Toast-only evidence that no production row carried.",
+  "preserve": "Live-read MCP tools with their credential, token lease and rate budget, owner decisions and acceptance, owner-reported reviews, the interrupted-source handoff and its exact-operation recovery, role-scoped café knowledge, private notes and the café computer.",
+  "retirement": "Delete the pos-sources cron and vercel.json entry, source sync, archive, adapters, credential handoff, completedObservations, ObservedResults, the evidence layer, comparePeriod, the Work figures list and compare action. Keep a generic MCP-call tracker. No table or data is dropped.",
+  "measure": "Replay owner-reported reviews, the interrupted-source handoff and recovery, role-scoped reads and the offered report forms in the recorded suites and the disposable owner app. After deploy confirm Vercel lists only the managed-lifecycle cron and that no new external_* or toast_* rows appear.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "Every new session is created with environment none and its first message; code and files run on the café computer as the tools account.",
-      "negative": "src/ai/managed-agents.test.ts::creates every session without a provider environment: the café computer is the only computer",
-      "positive": "src/integration/business-mcp.test.ts::runs a command on the café computer and reports exit code, duration and output; a non-zero exit is a result",
+      "expected": "A review compares only the owner's reported measurement for the same metric, unit and period and stays inconclusive otherwise, with no POS read by the app.",
+      "negative": "src/application/decision-review.test.ts::decision review stays inconclusive without one matching owner report",
+      "positive": "src/application/decision-review.test.ts::decision review records an unimplemented plan and a changed basis without a measurement",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization refuses chat attachments without the café computer, before any provider session"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
+    },
+    "knowledge": {
+      "expected": "Explicit concepts remain searchable. Only specific objects and direct citations support one-hop discovery. Pinned revisions retain their historical basis.",
+      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
+      "positive": "lib/luna/workforce/native-skills.test.ts::searches the versioned universal references with their source, including linked concepts",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
       ]
     },
     "conversation": {
-      "expected": "A café computer command shows in chat as a terminal step; attachments are written to the café computer's uploads folder. A conversation on the retired hosted computer shows as read-only.",
-      "negative": "src/application/conversations.test.ts::shows a café computer command as a terminal step: command, folder, exit code, duration and output",
-      "positive": "src/presentation/managed-conversation-adapter.test.ts::passes original document bytes to the café computer's uploads folder, not extracted text in the prompt",
+      "expected": "New work carries ranked evidence under the same size and privacy bounds.",
+      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
+      "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization refuses chat attachments without the café computer, before any provider session"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
       ]
     },
     "connector": {
-      "expected": "The business MCP publishes computer and shell with the same receipt and grant checks; Google and vault tools bind in the one create request.",
-      "negative": "src/integration/business-mcp.test.ts::publishes one computer tool with plain-sentence results and no owner controls over MCP",
-      "positive": "src/ai/managed-agents.test.ts::binds the business vault in the one session create request, with no environment request",
+      "expected": "Authorized MCP search and related evidence use the same café and role boundaries.",
+      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
+      "positive": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
       ]
     },
     "owner": {
-      "expected": "The owner watches, takes control and gives back in the Computer panel; commands pause during private control.",
-      "negative": "src/integration/vercel-desktop.test.ts::Café computer commands and files (one computer, no OpenAI hosted environment) pauses the employee's commands with its other programs while the owner has control, and resumes them on give-back",
-      "positive": "src/presentation/live-browser.test.ts::café computer controls in the Computer panel check in every 10 seconds while this screen holds control, keep checking while another screen holds it, and otherwise renew the pass before it ends"
-    },
-    "coworker": {
-      "expected": "Peer work runs on the same café computer with the same refusals during private control and no hosted environment.",
-      "negative": "src/integration/vercel-desktop.test.ts::Café computer commands and files (one computer, no OpenAI hosted environment) serves commands and files outside the screen queue, refuses commands during private control, and writes attachments only to uploads",
-      "positive": "src/integration/business-mcp.test.ts::runs a command on the café computer and reports exit code, duration and output; a non-zero exit is a result",
+      "expected": "An owner decision binds to its proposal and a repeated Work read returns one inconclusive result without the removed figures list.",
+      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
+      "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door"
-      ]
-    },
-    "existing-records": {
-      "expected": "Sessions created on the retired hosted environment are read-only: history and files open, and no message, answer, approval or routine reaches them; older environment-free chats lose the hosted-task delegate before running again.",
-      "negative": "src/ai/managed-agents.test.ts::never runs a session of OpenAI's retired hosted computer: no message, answer, approval or routine reaches it",
-      "positive": "src/application/conversations.test.ts::opens a session of the retired hosted environment read-only: steps without content, credential-free sign-in records, its files"
-    },
-    "knowledge": {
-      "expected": "Café knowledge and its save are unchanged; workspace paths stay inside the workspace.",
-      "negative": "src/integration/vercel-desktop.test.ts::Café computer commands and files (one computer, no OpenAI hosted environment) names one workspace on both sides and refuses paths outside it",
-      "positive": "src/integration/business-mcp.test.ts::publishes one computer tool with plain-sentence results and no owner controls over MCP"
-    },
-    "routines": {
-      "expected": "Standing work still on the hosted environment moves to an environment-free session at the next check, the same day, with its routines; a renewal fences the predecessor's active routines before the successor exists and stops a successor whose handover fails.",
-      "negative": "src/application/workforce-reliability.test.ts::moves standing work still on OpenAI's retired hosted computer to an environment-free session at the next check, the same day",
-      "positive": "src/application/workforce-reliability.test.ts::fences the predecessor's active routines before a successor exists, and stops a successor whose handover fails",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door"
-      ]
-    },
-    "meetings": {
-      "expected": "Meetings hand work to the same environment-free sessions; tool lists hold no hosted task.",
-      "negative": "src/integration/business-mcp.test.ts::publishes one computer tool with plain-sentence results and no owner controls over MCP",
-      "positive": "src/ai/managed-agents.test.ts::creates every session without a provider environment: the café computer is the only computer"
-    },
-    "recovery": {
-      "expected": "A command started while the computer is starting or stopped waits for it or reports it plainly; a lost create recovers without a hosted environment.",
-      "negative": "src/integration/vercel-desktop.test.ts::Café computer commands and files (one computer, no OpenAI hosted environment) starts the computer for a command or an upload, shows a stopped computer's files as off, and a starting computer as starting",
-      "positive": "src/ai/managed-agents.test.ts::binds the business vault in the one session create request, with no environment request",
-      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating",
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
       ]
     },
-    "deadlines": {
-      "expected": "Commands have a time limit of 120 seconds by default and 240 at most, and are ended at it.",
-      "negative": "src/integration/vercel-desktop.test.ts::Café computer commands and files (one computer, no OpenAI hosted environment) runs commands as the tools account, ends them at their time limit and keeps a long output in the workspace",
-      "positive": "src/integration/vercel-desktop.test.ts::Café computer commands and files (one computer, no OpenAI hosted environment) accepts a command with a bounded time limit and gives the server time to wait for it"
+    "coworker": {
+      "expected": "A colleague can use shared evidence while employee memory remains separate.",
+      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
+      "positive": "lib/luna/workforce/native-skills.test.ts::preserves explicitly configured native memory and history stores across fresh sessions",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
     },
-    "staff": {
-      "unaffected": "Staff roles, communications and access are not changed; only where employee commands run changes."
+    "existing-records": {
+      "expected": "Old source citations work without rewriting saved records. Current revisions supersede earlier links.",
+      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
+      "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
     },
-    "zero-staff": {
-      "unaffected": "No staff assignment is needed or created; sessions and the café computer behave the same without staff."
+    "routines": {
+      "expected": "Replaying the same accepted version schedules one native review for its assigned employee.",
+      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
+      "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
     },
-    "unmapped": {
-      "expected": "ARCHITECTURE.md records the one café computer path; the code matches it.",
-      "negative": "src/ai/managed-agents.test.ts::creates every session without a provider environment: the café computer is the only computer",
-      "positive": "src/integration/business-mcp.test.ts::runs a command on the café computer and reports exit code, duration and output; a non-zero exit is a result"
+    "meetings": {
+      "expected": "Shared evidence assembled for new assignments remains within the same visibility rules.",
+      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
+      "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
     },
     "verification": {
-      "expected": "The evidence gate still rejects missing journeys and accepts linked passing regressions for this change.",
+      "expected": "Witness the route regression through application tests and preserve the evidence gate for unrelated changes.",
       "negative": "dev/verification/outcomes.test.cjs::reject missing journeys, missing tests, stale evidence and unsupported exclusions",
       "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
+    },
+    "recovery": {
+      "expected": "An interrupted source handoff still opens, survives other operations and clears only when the exact operation succeeds, with no POS parsing.",
+      "negative": "src/business/business-records.test.ts::keeps a precise invoice ahead of restaurant, endpoint and classification noise",
+      "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
+    },
+    "deadlines": {
+      "expected": "A plan still records unimplemented or basis-changed outcomes without a measurement, and the trial's closing day is checked against the café's own timezone.",
+      "negative": "src/application/decision-review.test.ts::decision review records an unimplemented plan and a changed basis without a measurement",
+      "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
+    },
+    "staff": {
+      "unaffected": "Role visibility on shared evidence is checked in the reader. Staff communications and access are not changed."
+    },
+    "zero-staff": {
+      "unaffected": "Evidence retrieval does not require staff assignments or trigger outreach."
+    },
+    "unmapped": {
+      "expected": "The retired cron, sync and archive paths leave no import behind and the remaining report forms depend only on saved records.",
+      "negative": "src/application/follow-up.test.ts::report forms offers only the forms the saved record supports",
+      "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee"
     }
   }
 }

@@ -27422,6 +27422,1099 @@
           "nonMaterialEligible": true
         }
       ]
+    },
+    {
+      "id": "remove-app-toast-sync-plan-20261222",
+      "title": "Retire the app's own Toast pull; POS data reaches employees only through granted MCP tools",
+      "owner": "integration",
+      "necessity": "A scheduled job pulled Toast every minute into an app-owned archive (390 checkpoint completions a day), and the app re-parsed Toast pages after every turn to build Toast-shaped evidence. Employees already read POS data live through the granted MCP tools, so the second path duplicated reads, held vendor-specific tables, and could not serve a café on another POS system.",
+      "capabilities": [
+        "business-mcp",
+        "business-auth-data-storage-sync",
+        "managed-scheduling-and-recovery"
+      ],
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Agents API MCP tools, openai 7.77.0, checked 2026-12-22",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/mcp",
+          "result": "Retain. Employees call the granted MCP read tools natively and the completed items carry each call's result. The app needs no copy of the provider data to answer or to review a decision."
+        },
+        {
+          "name": "Vercel Cron, checked 2026-12-22",
+          "reference": "https://vercel.com/docs/cron-jobs",
+          "result": "The POS pull cron is removed. The managed-lifecycle cron remains the single scheduled job."
+        }
+      ],
+      "ownership": "Integration keeps the live-read MCP tools with their credential, token lease and rate budget. Application keeps employee decisions, owner acceptance, reviews that compare the owner's reported measurement, and the MCP-call failure handoff. Business keeps the revisioned café knowledge table. Nothing in the app reads, parses, archives or schedules POS data.",
+      "replacementImpact": "One POS path: employees read through MCP tools, so another POS provider needs only its own MCP server and no app tables. The Work figures list and compare action, the learned-review loop and automatic evidence re-reads depended on Toast-only evidence that no production row carried, and are removed. No table or data is dropped and no migration is added; the unused toast_* and external_* tables are a follow-up that needs owner approval.",
+      "authorization": "The owner directed removal of the Toast sync, scheduled runs and Toast-specific app code (conversation, Dec 22), the AGENTS.md and ARCHITECTURE.md rule change, and one singular path. No outbound business action, deployment or database change is included.",
+      "evidence": [
+        {
+          "path": "docs/remove-app-toast-sync-plan.md",
+          "observation": "Lists what is removed (cron, source sync, archive, adapters, credential handoff, app-side parsing and evidence layer, Work figures list and compare) and what stays (live-read MCP tools), plus the rule changes and the follow-up that needs approval."
+        },
+        {
+          "path": "src/application/mcp-calls.ts",
+          "observation": "The generic MCP failure and recovery tracker is kept from the former observed-results module and reads no provider data."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Disposable PostgreSQL still covers the interrupted source handoff, exact-operation recovery, owner decisions and review scheduling over the real MCP transport."
+        },
+        {
+          "path": "src/application/decision-review.test.ts",
+          "observation": "Reviews compare the owner's reported measurement for the same metric, unit and period and stay inconclusive otherwise."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:ARCHITECTURE.md",
+          "before": "17269c801fa14d412e4d4ac37881ac04d09e7d98275618d4f0549006eb51dcfe",
+          "after": "b54da799e9e96fc732b58480df17cc81c03701888d1c2fc68f16cf8e467d9d1a",
+          "locations": [
+            "ARCHITECTURE.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "architecture-proposal:docs/pos-source-cutover.md",
+          "before": "fb9860bdf0e1a3e3948a56c3c3342db9427791da2f492a86ae30106e66c0111c",
+          "after": "a818134a47abede9601438878235c44d594bfd763d1a4fb66dc24043bc364d0a",
+          "locations": [
+            "docs/pos-source-cutover.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "architecture-proposal:docs/remove-app-toast-sync-plan.md",
+          "before": null,
+          "after": "ae356a45895c53200b37d66613fbebd03d5b8f7fc48a665455abab5923d7404e",
+          "locations": [
+            "docs/remove-app-toast-sync-plan.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:AGENTS.md",
+          "before": "064dbd8f72d35c13c40142e7105a134cd3f119dc0a7de6e8e2433e90766612ba",
+          "after": "12b1080ceadb74a3343ab092033388b6d4fb96a80fb7d18c6bb3dcafa04c85e4",
+          "locations": [
+            "AGENTS.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:ARCHITECTURE.md",
+          "before": "17269c801fa14d412e4d4ac37881ac04d09e7d98275618d4f0549006eb51dcfe",
+          "after": "b54da799e9e96fc732b58480df17cc81c03701888d1c2fc68f16cf8e467d9d1a",
+          "locations": [
+            "ARCHITECTURE.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:DEVELOPMENT.md",
+          "before": "acc0974b1324ec680686671aa9cb5438b3f60906a0fb6d9376a3596a1d00c4bc",
+          "after": "60ba87605a46e4ae070ed7e52d7f28b89d459b2fb1a009e05764a566fee99557",
+          "locations": [
+            "DEVELOPMENT.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:app/api/cron/pos-sources/route.test.ts",
+          "before": "2f8d52ddaf71202915d31eb3ce836b52c37dcfe5cd340529b94fd19b5445b9ce",
+          "after": null,
+          "locations": [
+            "app/api/cron/pos-sources/route.test.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:app/api/cron/pos-sources/route.ts",
+          "before": "5d3506ace88967c438ed3eaf54daaf842fcb13e2bd46a1adaebe5bfaf92e57a1",
+          "after": null,
+          "locations": [
+            "app/api/cron/pos-sources/route.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:dev/verification/feature-map.json",
+          "before": "cf216bc5e6efc87e88709664c3b868bc86d14ec884a73394045e98c1b2be701b",
+          "after": "361042309aba26f53738b83b30dcd9461381b4df6ba6913f81a280875cba4780",
+          "locations": [
+            "dev/verification/feature-map.json"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "3793c3f3e94077df6c47049f5caab6f5c4eb061c943584f88d95e508e285714d",
+          "after": "9aa8d785a713bc952e6af81fc833834da89e0c2e4ee9d1ca99c5a182c630361d",
+          "locations": [
+            "dev/verification/outcome.json"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "26eeab285f8cce8270698074409b2a166fef775ae8e751c1cdceaaab12f0fe5d",
+          "after": "43423f5a7d9ffc48705ff98e6c96067722c01de63d5ba42f31adc9cca6587a5c",
+          "locations": [
+            "dev/verification/owner-app.spec.cjs"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:docs/pos-source-cutover.md",
+          "before": "fb9860bdf0e1a3e3948a56c3c3342db9427791da2f492a86ae30106e66c0111c",
+          "after": "a818134a47abede9601438878235c44d594bfd763d1a4fb66dc24043bc364d0a",
+          "locations": [
+            "docs/pos-source-cutover.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:docs/remove-app-toast-sync-plan.md",
+          "before": null,
+          "after": "ae356a45895c53200b37d66613fbebd03d5b8f7fc48a665455abab5923d7404e",
+          "locations": [
+            "docs/remove-app-toast-sync-plan.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/application/decision-review.test.ts",
+          "before": "a92b6708e5ebb6f5e3472a57ab3e5aa4c8dcba425bc030c3bd160aa2d219578a",
+          "after": "dca74e179e55c3c92a6b6955c9118fbd3a9768f3dfce54bbb1f01c7c9fdf017b",
+          "locations": [
+            "src/application/decision-review.test.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/application/decision-review.ts",
+          "before": "9a781dda8eec1b3c73ebab0dbef1ecdcdd21e1a7891ad5a1b656b4dfcc83322b",
+          "after": "45fc712f29fbc08dbf65831dc20083c82ae0d6609210a674b821ae714ea16ddf",
+          "locations": [
+            "src/application/decision-review.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/application/follow-up.test.ts",
+          "before": "bbfa5a1e00b329c96ad3ec50aaaf7276867054d95cb9b5b0c026f887a32ca779",
+          "after": "3ce99ff2cb130eca4c93b2990bd3bdb5c3a7a774c00f77cc8338e9f6d9e64320",
+          "locations": [
+            "src/application/follow-up.test.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/application/follow-up.ts",
+          "before": "89f17a4e99575698a2949c661256c788057df797be24f37238f90dc776061d03",
+          "after": "393922be53da815e72ef624d3a1eb43f4c3020bb4454b89542a52af4d94d96a9",
+          "locations": [
+            "src/application/follow-up.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/application/mcp-calls.ts",
+          "before": null,
+          "after": "6b587404980d04dddd0bcbedc979b5722d6bb892c35a4867e0326c9d918cf1e1",
+          "locations": [
+            "src/application/mcp-calls.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/application/observed-results.ts",
+          "before": "cd58313ec952719113cc8647acd3c9bba9e22f73f7c6b5e4d60b8c5f306f9e53",
+          "after": null,
+          "locations": [
+            "src/application/observed-results.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "27188b20dae7b0b6db7699ace425ddd043d3aa5f4867c5b094d40a10b4001911",
+          "after": "86a9e55dd13c3e9b01065501029b803869b798d040c3f09035df86c7c897db73",
+          "locations": [
+            "src/application/workforce-http.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "0d7844582b73e4e5bcdf3719d5e9a687341d2f9300436a462676439254ef20da",
+          "after": "6c2766b628f39e737635aa6b9d3f472652f8dba33e80ac88185a0d8b13242277",
+          "locations": [
+            "src/application/workforce.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/application/workspace-contract.ts",
+          "before": "8b4015d68311c6caf9398e9fdebaae606f27dc8c99dd1d6057d67a9a18adeb53",
+          "after": "04b5f756b9bf412390ca9eb083311101e3cd32b537a3bb56280c88a24c62c0e2",
+          "locations": [
+            "src/application/workspace-contract.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "f7ccd5400193d76c39bc42be125037d2e7f0b29e3e9872cc546f55f1ad08e688",
+          "after": "b26dbe5db2b06aa0ef4303f5aece923c576a49d9b8f66e9cb0bb7410800f8cc2",
+          "locations": [
+            "src/business/business-records.test.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "07b29698dcebc8f729108078bc2c06d9dd18089f8c26c7c96275943894c7b7ee",
+          "after": "6dc72f2e9b27b9d32947fd96ac8ed0542562d7b1a832fb6d84433a2331932a4f",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "b378882987ce2e6ebe22a2bdd2cb198e93c422bf59f9bb72fd84aeb4adbbeb64",
+          "after": "7938bd1438033dc0e4b6193bf65098daf6c2628b512b9f4a832d684eeeac497f",
+          "locations": [
+            "src/integration/business-mcp.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/pos/externalData/archive.server.ts",
+          "before": "3096b46ec120710dfe41ad4834706a75272c9f5fa0500f7d50bb8a2cb34ec617",
+          "after": null,
+          "locations": [
+            "src/integration/pos/externalData/archive.server.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/pos/externalData/archive.test.ts",
+          "before": "2ff46804be57a99114c94c883536b6b48e803bb31cf4ce457414b1266d516a88",
+          "after": null,
+          "locations": [
+            "src/integration/pos/externalData/archive.test.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/pos/externalData/pages.ts",
+          "before": "bd363abb747872298a266f8633437d25a592951fd90591768097c383cb05a8c1",
+          "after": null,
+          "locations": [
+            "src/integration/pos/externalData/pages.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/pos/source-sync.ts",
+          "before": "6703a37e886abe4a1eab6b2bbe4acb2f9255b16f12cd91b88cbe7d0c53a52535",
+          "after": null,
+          "locations": [
+            "src/integration/pos/source-sync.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/adapter.test.ts",
+          "before": "73f37bc56c069f1005d0f2b4ed818110ef441edeb067bea98304884b68b1828f",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/adapter.test.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/adapter.ts",
+          "before": "4c2595377fa9d26020549868c61547a764f2ef751db8be6b35403fc05f7386a9",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/adapter.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/configArchive.server.ts",
+          "before": "ff4e4b50ff1aeff6bc7bcabbf1d9b622e21656feab95587664c1485e71f0dd34",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/configArchive.server.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/credentialHandoff.server.ts",
+          "before": "79f3623ecf455b96a0e4f9c1d842edbe337fa2e1ca6ab2282df0860251395baf",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/credentialHandoff.server.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/credentialHandoff.test.ts",
+          "before": "4deb60b70f93101107c13b7baf56e21b0fe8a183fb11ae6b931ff2bdc1fa85a7",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/credentialHandoff.test.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/observations.ts",
+          "before": "d26ee6f97673bc663c97b77ed6cda5b38ef3969e5d77362ea88c348583d7b880",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/observations.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/operationalArchive.server.ts",
+          "before": "8bf0f7be224040f928ffb1fba4ab659d4e93c1632d7fc419086a4c35a51a3764",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/operationalArchive.server.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/orderArchive.server.ts",
+          "before": "ab5ccddcf96dfa7e3b74b0c361fa0ba4aaf6e93c8d01bdbc723e0d8ff5613d06",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/orderArchive.server.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/orderArchive.test.ts",
+          "before": "32bf8e99562c2286855dae945f53bd374f368a4be0c0df41a5be962e708b2ee1",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/orderArchive.test.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/paymentArchive.server.ts",
+          "before": "f769f3ffd89ab59bdb2fb7735f9d77f3a88bcc2427f284e534c3b99c8bec539f",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/paymentArchive.server.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/readAllPages.test.ts",
+          "before": "128a5a5a67b4fc9f49a6787c5d9caee9fd7a9dcaa57fad903b7f7fbc5b3cba81",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/readAllPages.test.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/readAllPages.ts",
+          "before": "94ab9ca5cb2f734075a210ad05edcb1118efdd9f075cd515e0a65b5e7c6014b9",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/readAllPages.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/redact.ts",
+          "before": "4b4304b0b4d8dae3f1771ce05e14ce1f113a8f6abd4d5e6a59fb905f126bba7c",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/redact.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/restaurantInfo.ts",
+          "before": "44f0a28004262a2db6406b529661386713f9099cb37955a39c4bca9251ebe517",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/restaurantInfo.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/sourceSync.server.ts",
+          "before": "459e170366230d3a0620817cf01616e3bf97e9ab514a250a888140b8250b42dc",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/sourceSync.server.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/sourceSync.test.ts",
+          "before": "e304ad282cae4e1c9fba929e56a3ac030eb1ba41a0cb181066da5c3efbf86eef",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/sourceSync.test.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/stableOrder.test.ts",
+          "before": "f2bfe9f1f75b7737c46664b5ba665b06785a7c737f36f560c3a7e52df158d630",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/stableOrder.test.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/stableOrder.ts",
+          "before": "892653df29d3641bcb01c44a32fb376d2b863f1d9657033c41ab36fded0cdd56",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/stableOrder.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/webhookSignature.test.ts",
+          "before": "8ba2ee0872415d0655b93615fb9add403845d417b8c2a291ad284936e84c46f0",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/webhookSignature.test.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/pos/toast/webhookSignature.ts",
+          "before": "24bc7a359b34e709e80100c661575fa9869a3a09a0d7a4f9bc78cdc8cf59053d",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/webhookSignature.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/integration/pos/types.ts",
+          "before": "1746b09ded1b83ffacc6c78e5a6ad565df4098bf3446cfd19b398c7690575dac",
+          "after": null,
+          "locations": [
+            "src/integration/pos/types.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/presentation/work.tsx",
+          "before": "1acc390abd0ec8e4502d1073121cf90166fba0004d106b3ea62cc601e7e4d79d",
+          "after": "36ab160540dcf195ed66629c512cc76d3a20d7c101aea981ae92545c90a7c24d",
+          "locations": [
+            "src/presentation/work.tsx"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:vercel.json",
+          "before": "f9bed45d1690eae26d3e45fd95693f20da996c5f969a381aa06d39b05ca798cf",
+          "after": "ac7334637813a4ca51d4af67da656d22c0c661435e0b8049651fc3d8bce67635",
+          "locations": [
+            "vercel.json"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "contract:application->src/integration/pos/source-sync.ts",
+          "before": "9dc3ee396dc5f7bbb63f907cbc6560711311d1f9ff4fd1a1da8f52fc899c71eb",
+          "after": null,
+          "locations": [
+            "dev/verification/feature-map.json"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "cross-block-use:application->src/ai/managed-agents.ts",
+          "before": "8e48711d5a7338221c33f6b2e57309cb63626cb294a1702cfd145bedcf9e94b2",
+          "after": "2816a2f136794df229ffe02bb8028b7ca019ad9affbe02b554c6f474d51b91a2",
+          "locations": [
+            "src/application/conversation-contract.ts",
+            "src/application/conversations.ts",
+            "src/application/generative-ui.test.ts",
+            "src/application/generative-ui.ts",
+            "src/application/google-session.test.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/observed-results.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "cross-block-use:application->src/business/workforce-store.ts",
+          "before": "df69e9510967e9cfe52edd8c60c21d2c11f1ccfa42537f859dfbfa90915e5556",
+          "after": "0213a17c3535e31181c7e90a6ea48e43aeb8381ee3681c1480deb2ed0cba2f02",
+          "locations": [
+            "src/application/conversation-contract.ts",
+            "src/application/conversations.ts",
+            "src/application/decision-review.test.ts",
+            "src/application/decision-review.ts",
+            "src/application/follow-up.test.ts",
+            "src/application/follow-up.ts",
+            "src/application/managed-lifecycle.ts",
+            "src/application/observed-results.ts",
+            "src/application/staff-http.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "cross-block-use:application->src/integration/business-mcp.ts",
+          "before": "17ad45ca2950784ce9bbf889664c04660b8fee44d9fcc778079815892209afff",
+          "after": "4ecd56637f956c265f718c26245eed4fbbfbb961909b1c7a9cb8a711ec33dcd7",
+          "locations": [
+            "app/api/employee-mcp/route.ts",
+            "src/application/decision-review.ts",
+            "src/application/meeting.ts",
+            "src/application/observed-results.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "cross-block-use:application->src/integration/pos/source-sync.ts",
+          "before": "6d4ae11d4942a35bf2fbe9b0239300507b9bb38c6e2549999edd3d5cf8a97a81",
+          "after": null,
+          "locations": [
+            "app/api/cron/pos-sources/route.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/workspace-contract.ts",
+          "before": "a4c65c2c2479594e5bb027f3c9a2a813010cbaca1d1065657fb14617b9a7a096",
+          "after": "e0068b7ab9cd1243822424e8bdc1521b3fb668e00039a8d31e9eefebecdcccf1",
+          "locations": [
+            "src/presentation/computer-panel.tsx",
+            "src/presentation/conversation-runtime.tsx",
+            "src/presentation/live-browser.tsx",
+            "src/presentation/managed-thread-list-adapter.ts",
+            "src/presentation/meeting-audio.ts",
+            "src/presentation/meeting-call.ts",
+            "src/presentation/rich.tsx",
+            "src/presentation/team.tsx",
+            "src/presentation/thread.tsx",
+            "src/presentation/ui.tsx",
+            "src/presentation/work.tsx",
+            "src/presentation/workspace-data.tsx",
+            "src/presentation/workspace.tsx"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "endpoint:app/api/cron/pos-sources/route.ts",
+          "before": "35640f438db55f4300b2b635464c1e8018de7fca422c50458b68e9a4cc4ec315",
+          "after": null,
+          "locations": [
+            "app/api/cron/pos-sources/route.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "external-interface:application:node:crypto",
+          "before": "442fcdb191adacce7bf59d5730f65727e2b52b6506c243e0bc76f1ca9d25c757",
+          "after": "1c685c48300cf21c8fb8e48ff5c186f7790c0b4371281eb9a8a0693bc8fc5ee1",
+          "locations": [
+            "app/api/cron/pos-sources/route.ts",
+            "src/application/conversations.ts",
+            "src/application/decision-review.test.ts",
+            "src/application/managed-lifecycle.ts",
+            "src/application/observed-results.ts",
+            "src/application/workforce.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "external-interface:application:vitest",
+          "before": "e8c8bbfc1dfe5d63a34e1c740c47f3a11f7b5e21f8a96dba46eb14d79ce43863",
+          "after": "229c7d99fe87634247bea58f20ffaaf2e1a2f3c96ed6a5b889317cf05408a8e4",
+          "locations": [
+            "app/api/cron/pos-sources/route.test.ts",
+            "app/api/employee-mcp/route.test.ts",
+            "src/application/decision-review.test.ts",
+            "src/application/diagrammatic.test.ts",
+            "src/application/follow-up.test.ts",
+            "src/application/generative-ui.test.ts",
+            "src/application/google-session.test.ts",
+            "src/application/staff-http.test.ts",
+            "src/application/workforce-reliability.test.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "external-interface:application:zod",
+          "before": "633d54d203aaee23fda4a99c1fe237c9b027c209e106804c608bad26a6a13767",
+          "after": "33f410d6cb92daabe51190809a816bf3f4f9338184a44003c7ad023374adb783",
+          "locations": [
+            "src/application/conversation-contract.ts",
+            "src/application/conversations.ts",
+            "src/application/decision-review.ts",
+            "src/application/email.ts",
+            "src/application/follow-up.ts",
+            "src/application/generative-ui.test.ts",
+            "src/application/generative-ui.ts",
+            "src/application/google-http.ts",
+            "src/application/http.ts",
+            "src/application/instagram-http.ts",
+            "src/application/managed-lifecycle.ts",
+            "src/application/meeting.ts",
+            "src/application/observed-results.ts",
+            "src/application/publication.ts",
+            "src/application/routines.ts",
+            "src/application/staff-http.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "external-interface:integration:@supabase/supabase-js",
+          "before": "0191801afe936170e4ab7cdf0a57a1a75335131038af5e33a2ec08ff02182233",
+          "after": "7f40fe6bf8daf9f20b76f510d31dbfd678630dcbf722561024103d09e1dc6161",
+          "locations": [
+            "src/integration/pos/externalData/archive.server.ts",
+            "src/integration/pos/externalData/archive.test.ts",
+            "src/integration/pos/source-sync.ts",
+            "src/integration/pos/toast/adapter.test.ts",
+            "src/integration/pos/toast/adapter.ts",
+            "src/integration/pos/toast/client.test.ts",
+            "src/integration/pos/toast/client.ts",
+            "src/integration/pos/toast/configArchive.server.ts",
+            "src/integration/pos/toast/credentialHandoff.server.ts",
+            "src/integration/pos/toast/credentialHandoff.test.ts",
+            "src/integration/pos/toast/live-read.server.ts",
+            "src/integration/pos/toast/operationalArchive.server.ts",
+            "src/integration/pos/toast/orderArchive.server.ts",
+            "src/integration/pos/toast/orderArchive.test.ts",
+            "src/integration/pos/toast/paymentArchive.server.ts",
+            "src/integration/pos/toast/restaurantInfo.ts",
+            "src/integration/pos/toast/sourceSync.server.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "external-interface:integration:node:crypto",
+          "before": "f5920f6523298c27d59aed09d86dbd715580efb8506c5a04177ac9cc2c445c1a",
+          "after": "977ef6c2ae55b5fe21cc9434536b1e1270cc3eed671cf557436da36768f40830",
+          "locations": [
+            "src/integration/desktop/browser.mjs",
+            "src/integration/google-workspace.test.ts",
+            "src/integration/pos/security/tokenCrypto.ts",
+            "src/integration/pos/toast/client.ts",
+            "src/integration/pos/toast/credentialHandoff.server.ts",
+            "src/integration/pos/toast/credentialHandoff.test.ts",
+            "src/integration/pos/toast/operationalArchive.server.ts",
+            "src/integration/pos/toast/redact.ts",
+            "src/integration/pos/toast/stableOrder.test.ts",
+            "src/integration/pos/toast/webhookSignature.test.ts",
+            "src/integration/pos/toast/webhookSignature.ts",
+            "src/integration/vercel-desktop.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "external-interface:integration:server-only",
+          "before": "981515cbb6f4d4dc9099facf88b464c25d59802bde8d8c910c601b272ffaec61",
+          "after": "7dbb0b7cea7195c9211c9453fb20566ceaa322f2bbf6b083545d214382105d0d",
+          "locations": [
+            "src/integration/pos/externalData/archive.server.ts",
+            "src/integration/pos/security/tokenCrypto.ts",
+            "src/integration/pos/source-sync.ts",
+            "src/integration/pos/toast/adapter.ts",
+            "src/integration/pos/toast/client.ts",
+            "src/integration/pos/toast/configArchive.server.ts",
+            "src/integration/pos/toast/credentialHandoff.server.ts",
+            "src/integration/pos/toast/live-read.server.ts",
+            "src/integration/pos/toast/operationalArchive.server.ts",
+            "src/integration/pos/toast/orderArchive.server.ts",
+            "src/integration/pos/toast/paymentArchive.server.ts",
+            "src/integration/pos/toast/restaurantInfo.ts",
+            "src/integration/pos/toast/sourceSync.server.ts",
+            "src/integration/pos/toast/webhookSignature.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "external-interface:integration:vitest",
+          "before": "e0dd22e1a55cf9b2ef8c4ae00ae465a2af9c1c9680a463afbe422feda94d6393",
+          "after": "75858c95a605fae6be3bb2a2f614176b52cda80be178d04036eb0c6dc453bf11",
+          "locations": [
+            "src/integration/composio-instagram.test.ts",
+            "src/integration/desktop-viewer.test.ts",
+            "src/integration/google-workspace.test.ts",
+            "src/integration/pos/externalData/archive.test.ts",
+            "src/integration/pos/externalData/retainPayload.test.ts",
+            "src/integration/pos/security/tokenCrypto.test.ts",
+            "src/integration/pos/toast/adapter.test.ts",
+            "src/integration/pos/toast/client.test.ts",
+            "src/integration/pos/toast/credentialHandoff.test.ts",
+            "src/integration/pos/toast/live-read.test.ts",
+            "src/integration/pos/toast/orderArchive.test.ts",
+            "src/integration/pos/toast/readAllPages.test.ts",
+            "src/integration/pos/toast/sourceSync.test.ts",
+            "src/integration/pos/toast/stableOrder.test.ts",
+            "src/integration/pos/toast/webhookSignature.test.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "external-interface:integration:zod",
+          "before": "4029ccca9e57a5e45cf12c23270f197fe46018b6e1c062e51c5babdec661a850",
+          "after": "58c375d513d1b792064d441ba66c742c735643cd11decb1610d712dbf5b058a3",
+          "locations": [
+            "src/integration/business-mcp.ts",
+            "src/integration/composio-instagram.ts",
+            "src/integration/google-workspace.ts",
+            "src/integration/pos/toast/adapter.ts",
+            "src/integration/pos/toast/client.test.ts",
+            "src/integration/pos/toast/client.ts",
+            "src/integration/pos/toast/configArchive.server.ts",
+            "src/integration/pos/toast/live-read.server.ts",
+            "src/integration/pos/toast/observations.ts",
+            "src/integration/pos/toast/operationalArchive.server.ts",
+            "src/integration/pos/toast/orderArchive.server.ts",
+            "src/integration/pos/toast/paymentArchive.server.ts",
+            "src/integration/pos/toast/webhookSignature.ts",
+            "src/integration/vercel-desktop.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "framework-entrypoint:app/api/cron/pos-sources/route.ts",
+          "before": "a6fefb5d0a9a2b5399c31e332e7a9ff86b0df13d149c8274f0bb7c2bddd475e2",
+          "after": null,
+          "locations": [
+            "app/api/cron/pos-sources/route.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "native-capability-candidate:app/api/cron/pos-sources/route.ts",
+          "before": "93272c3db818c7420aabebc72583617a96ba1ff6fbf00b43714837ce063b63f0",
+          "after": null,
+          "locations": [
+            "app/api/cron/pos-sources/route.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "native-capability-candidate:src/application/decision-review.test.ts",
+          "before": "55e59f773ddf13e076c978cca3c36275e0c7545e3c9a23003329116e1034ce85",
+          "after": null,
+          "locations": [
+            "src/application/decision-review.test.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "native-capability-candidate:src/application/mcp-calls.ts",
+          "before": null,
+          "after": "55e916495cc26dc35832fa831d97e441131e7202a3f315c043a5a5ef97a6cb4e",
+          "locations": [
+            "src/application/mcp-calls.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "native-capability-candidate:src/application/observed-results.ts",
+          "before": "c52fb7f29e0ab65dc0e1234391a711ad6f23d394060dbad363d1b9f9e432a561",
+          "after": null,
+          "locations": [
+            "src/application/observed-results.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "2f3d40df362cd7a89d4544b4cae18fd4502c44ebe364a49d1bd4849d78edb190",
+          "after": "158c3c2cca056ea5475815fda5ecc2ce91dc0a7c49167c75f3e5a468cf8e6669",
+          "locations": [
+            "src/application/workforce.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "native-capability-candidate:src/integration/pos/toast/credentialHandoff.server.ts",
+          "before": "ef5416400569ea41bcdc7c7bfcb9f19f66ec782c73f802437b4f9205c1a22636",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/credentialHandoff.server.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "native-capability-candidate:src/integration/pos/toast/operationalArchive.server.ts",
+          "before": "9510583390ac9395229b3f4da4291050485b2c2c4c158c4a193d93e765cc381e",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/operationalArchive.server.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "native-capability-candidate:src/integration/pos/toast/redact.ts",
+          "before": "fa117279f652b3d0c55ad478b3741317062b5f0e01322a39035ebbda6ed35beb",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/redact.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "native-capability-candidate:src/integration/pos/toast/restaurantInfo.ts",
+          "before": "7b757ce403b49aa6a0b3d6d426ef17d93bf49dd765d5e9154eb0d92a38fcd90e",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/restaurantInfo.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "native-capability-candidate:src/integration/pos/toast/stableOrder.test.ts",
+          "before": "70419038bf6f5337d668ec91e851ea33f3e9e34d907fd5420e40f90359bd07fa",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/stableOrder.test.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "native-capability-candidate:src/integration/pos/toast/webhookSignature.test.ts",
+          "before": "f32ed028fe481008e75539a307d189f62118799c94987676f1492c11b12cdde4",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/webhookSignature.test.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "native-capability-candidate:src/integration/pos/toast/webhookSignature.ts",
+          "before": "acc584a33ac24683906b9bf67a365829fea21182e4e2cd919b6ce7b1b71851a2",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/webhookSignature.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "public-interface:src/application/workspace-contract.ts",
+          "before": "04106c079018c5a4870bb9462ea5ba53c06705263422594c236b9cefc07799c9",
+          "after": "d51ebbdb0727250fb33160e5c4273e33fb8e6cb3561e14bf9bec65d260147179",
+          "locations": [
+            "src/application/workspace-contract.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "c7f9d7ffaac91df9a516563d0e296a04d4c91bf3a70f90a4b97abb5461603285",
+          "after": "c990c0daa509a3906c4b8e18ed05789650e8697430ca9b083554232e5bf30aea",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "487569925c20bd08f40064a3d2b864bb0b82214ac5b2add60f4c015eeea85914",
+          "after": "453168b35a691b35239270b09b4765ade717a91651d2e9d598fdf1be51dbb7d5",
+          "locations": [
+            "src/integration/business-mcp.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "public-interface:src/integration/pos/source-sync.ts",
+          "before": "35042151090d3c71bc224d667d196deaa021ecec41edd2d045d45bc6a8a24a2f",
+          "after": null,
+          "locations": [
+            "src/integration/pos/source-sync.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "runtime-env:application:AICAFE_POS_SOURCE_SYNC_ENABLED",
+          "before": "fea15bf108d9e1da3962ff2f146b7950e216f6e6a37e8bfc332b8111e45afcee",
+          "after": null,
+          "locations": [
+            "app/api/cron/pos-sources/route.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "runtime-env:application:CRON_SECRET",
+          "before": "c3b9f3cb80698c4731ed62009905e7718ec0db0571858221c43934bd74818279",
+          "after": "8ce80adfd323f3896da0f7e4751745e6d0b8e073063ffed83feb20e0a26c3167",
+          "locations": [
+            "app/api/cron/pos-sources/route.ts",
+            "src/application/managed-lifecycle.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "runtime-env:integration:NEXT_PUBLIC_SUPABASE_URL",
+          "before": "647830fb3a75d8eef43480a77c5f2a9e0ac3278ab34136824ce5e7d827e05a4c",
+          "after": "2d9a07eb69672950bd9f0630d95c458f330e4b816a66f8f4a6f26ddc8c940fc1",
+          "locations": [
+            "src/integration/pos/source-sync.ts",
+            "src/integration/pos/toast/live-read.server.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "runtime-env:integration:SUPABASE_SERVICE_ROLE",
+          "before": "51a02c757fd6947a170cdad3eb26f30c170a6bbc3665c6283ed523ef651e4333",
+          "after": "0eb5ae7bd67472c6c5d0484583bc14894bda20e69370fb3ddb2cb32a8bfedeb2",
+          "locations": [
+            "src/integration/pos/source-sync.ts",
+            "src/integration/pos/toast/live-read.server.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "runtime-env:integration:TOKEN_ENCRYPTION_KEY",
+          "before": "18ff2342dc37e41bcaf50d04fb2af6f25bfba80356dd4a8376692248214f375d",
+          "after": "0b10008aeaeeaf46076dff1a757b3efc4f4e02320497ceeefa3c791b5b4ec1c1",
+          "locations": [
+            "src/integration/pos/security/tokenCrypto.test.ts",
+            "src/integration/pos/security/tokenCrypto.ts",
+            "src/integration/pos/source-sync.ts",
+            "src/integration/pos/toast/live-read.server.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "service-or-data-config:vercel.json",
+          "before": "f9bed45d1690eae26d3e45fd95693f20da996c5f969a381aa06d39b05ca798cf",
+          "after": "ac7334637813a4ca51d4af67da656d22c0c661435e0b8049651fc3d8bce67635",
+          "locations": [
+            "vercel.json"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "transport:app/api/cron/pos-sources/route.test.ts",
+          "before": "a0da432932dd7bdf9b11f7d26e1263cc8bd40089b7845dd51480d93a2daf41b3",
+          "after": null,
+          "locations": [
+            "app/api/cron/pos-sources/route.test.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "transport:src/integration/pos/externalData/archive.server.ts",
+          "before": "94af614ea937abd9f661d920e38429308c2049e1b656c1ab7cf7dc127917b0ee",
+          "after": null,
+          "locations": [
+            "src/integration/pos/externalData/archive.server.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "transport:src/integration/pos/source-sync.ts",
+          "before": "e3bb96fb48a26835490875a1816233e49b3ced1c1592b377f2ed2c179d3d547e",
+          "after": null,
+          "locations": [
+            "src/integration/pos/source-sync.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "transport:src/integration/pos/toast/adapter.test.ts",
+          "before": "f6270cb90bcac5971aaa2d5dfdd1c5220ff1d4b5d47c0d0c991a69ac203bb15a",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/adapter.test.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "transport:src/integration/pos/toast/adapter.ts",
+          "before": "62e705eeb143a4f44a40dc4292c7299b3be98e61bc951af720bd8cdf06d3a95f",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/adapter.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "transport:src/integration/pos/toast/configArchive.server.ts",
+          "before": "641a5378812f6576b154c3781e9e25a31410e276de941bc938d8ee738043032b",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/configArchive.server.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "transport:src/integration/pos/toast/operationalArchive.server.ts",
+          "before": "9f6012668a47d89b306b5853f3588279e12f03404c0520e3f8f17fd631bd7a17",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/operationalArchive.server.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "transport:src/integration/pos/toast/orderArchive.test.ts",
+          "before": "abe2faad0cc7c807ea93c8b3c0cf456090cf6c83fc34e7f0f454cbea3f8bf395",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/orderArchive.test.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "transport:src/integration/pos/toast/paymentArchive.server.ts",
+          "before": "ddce1b1a1b9fdd13587fa9923204bd58d83f1fdad43c2834b55237e95ae1e303",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/paymentArchive.server.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "transport:src/integration/pos/toast/sourceSync.server.ts",
+          "before": "9cf0548da54d5622c26cbe38daa6bf9c1cdb6252d39c652abf227381c203923f",
+          "after": null,
+          "locations": [
+            "src/integration/pos/toast/sourceSync.server.ts"
+          ],
+          "nonMaterialEligible": false
+        },
+        {
+          "id": "transport:src/presentation/work.tsx",
+          "before": "6c458d0e0f0529b90647ff34b50dc3b5082beb408d0fc52e7dfa733133b0aae3",
+          "after": "f54d6763127f66e8a2e46db8484f73e89d465ef8a190b56fc85465264486feb3",
+          "locations": [
+            "src/presentation/work.tsx"
+          ],
+          "nonMaterialEligible": false
+        }
+      ]
     }
   ]
 }
