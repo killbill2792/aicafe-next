@@ -28518,21 +28518,21 @@
     },
     {
       "id": "mcp-call-receipts-plan-20261222",
-      "title": "Plan: record where a figure came from through the MCP calls the app already reads",
+      "title": "Plan: connect universal, shared and live knowledge for every role and every café",
       "owner": "development",
       "disposition": "non-material",
-      "rationale": "A plan document only. It adds no runtime code, dependency, authority, service, protocol, schema, route, cron or public contract, and changes no employee instruction. The proposal it records (a receipt attached from the existing history read) is explicitly not built and needs the owner's decision before any implementation, which will carry its own material decision.",
+      "rationale": "A plan document only. It adds no runtime code, dependency, authority, service, protocol, schema, route, cron or public contract, and changes no employee instruction. Its proposals (existing any-word search used throughout, universal records in the existing opening context, onboarding a café without a developer, receipts at save time) are explicitly not built and need the owner's decision; each will carry its own material decision.",
       "evidence": [
         {
           "path": "docs/mcp-call-receipts-plan.md",
-          "observation": "Records the Dec 22 live production run (server-side trace, independent recompute of the three saved figures), six findings with their code and database evidence, a proposal marked unbuilt, four open owner decisions, and what was not verified."
+          "observation": "Records two Dec 22 live production runs (all five roles; one decision end to end), nine findings with code and database evidence, what a new café gets automatically, proposals marked unbuilt, and what was not verified."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:docs/mcp-call-receipts-plan.md",
           "before": null,
-          "after": "4036c00a176a419795e48672334bcfc6511d2f41363d912275684562713026ff",
+          "after": "c379b63348a27397908fac42255095829103373439824cfb0d2ccd014e668c82",
           "locations": [
             "docs/mcp-call-receipts-plan.md"
           ],
@@ -28541,7 +28541,7 @@
         {
           "id": "artifact:docs/mcp-call-receipts-plan.md",
           "before": null,
-          "after": "4036c00a176a419795e48672334bcfc6511d2f41363d912275684562713026ff",
+          "after": "c379b63348a27397908fac42255095829103373439824cfb0d2ccd014e668c82",
           "locations": [
             "docs/mcp-call-receipts-plan.md"
           ],
