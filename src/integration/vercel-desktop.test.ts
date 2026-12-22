@@ -748,7 +748,7 @@ describe("Café computer commands and files (one computer, no OpenAI hosted envi
     exec.mockResolvedValueOnce(124);
     const long = await m.shell("yes", WORKSPACE, 5);
     expect(long).toMatchObject({ exitCode: 124, timedOut: true, outputBytes: OUTPUT_LIMIT + 1, output: "head-part\n…\ntail-part" });
-    expect(String(long.savedOutput)).toMatch(new RegExp("^" + WORKSPACE + "/\\.shell/.+\\.log$"));
+    expect(String((long as { savedOutput?: string }).savedOutput)).toMatch(new RegExp("^" + WORKSPACE + "/\\.shell/.+\\.log$"));
   });
   it("serves commands and files outside the screen queue, refuses commands during private control, and writes attachments only to uploads", async () => {
     const f = await fixture();
