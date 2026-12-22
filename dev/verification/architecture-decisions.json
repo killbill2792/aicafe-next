@@ -28515,6 +28515,39 @@
           "nonMaterialEligible": false
         }
       ]
+    },
+    {
+      "id": "mcp-call-receipts-plan-20261222",
+      "title": "Plan: record where a figure came from through the MCP calls the app already reads",
+      "owner": "development",
+      "disposition": "non-material",
+      "rationale": "A plan document only. It adds no runtime code, dependency, authority, service, protocol, schema, route, cron or public contract, and changes no employee instruction. The proposal it records (a receipt attached from the existing history read) is explicitly not built and needs the owner's decision before any implementation, which will carry its own material decision.",
+      "evidence": [
+        {
+          "path": "docs/mcp-call-receipts-plan.md",
+          "observation": "Records the Dec 22 live production run (server-side trace, independent recompute of the three saved figures), six findings with their code and database evidence, a proposal marked unbuilt, four open owner decisions, and what was not verified."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/mcp-call-receipts-plan.md",
+          "before": null,
+          "after": "4036c00a176a419795e48672334bcfc6511d2f41363d912275684562713026ff",
+          "locations": [
+            "docs/mcp-call-receipts-plan.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:docs/mcp-call-receipts-plan.md",
+          "before": null,
+          "after": "4036c00a176a419795e48672334bcfc6511d2f41363d912275684562713026ff",
+          "locations": [
+            "docs/mcp-call-receipts-plan.md"
+          ],
+          "nonMaterialEligible": true
+        }
+      ]
     }
   ]
 }
