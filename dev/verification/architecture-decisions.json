@@ -26500,6 +26500,39 @@
           "after": "4861f593efc213b09da37f493b27a73a6a728f866eabdce08432c7e0269ab32e"
         }
       ]
+    },
+    {
+      "id": "cafe-computer-panel-plan-20261222",
+      "title": "Plan: one Computer side panel and owner-control fixes for the café computer",
+      "owner": "integration",
+      "disposition": "non-material",
+      "rationale": "Documentation only. Records the goal, production findings and the work for another agent: no application code, dependency, schema, permission or provider call changes, and no change to ARCHITECTURE.md. The decision it prepares (reuse the existing Computer panel for the Vercel desktop, retire the inline viewer) will be recorded with the implementing change.",
+      "evidence": [
+        {
+          "path": "docs/cafe-computer-part1-panel-plan.md",
+          "observation": "Findings F1-F8 are dated production observations from Dec 21-22 with measurements; the plan lists each item with the existing path to reuse and the path to delete."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/cafe-computer-part1-panel-plan.md",
+          "before": null,
+          "after": "64524b2ef4efb2824ac32bf297ae965d9037ac1ebefa91120273b4dd8efa136e",
+          "locations": [
+            "docs/cafe-computer-part1-panel-plan.md"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:docs/cafe-computer-part1-panel-plan.md",
+          "before": null,
+          "after": "64524b2ef4efb2824ac32bf297ae965d9037ac1ebefa91120273b4dd8efa136e",
+          "locations": [
+            "docs/cafe-computer-part1-panel-plan.md"
+          ],
+          "nonMaterialEligible": true
+        }
+      ]
     }
   ]
 }
