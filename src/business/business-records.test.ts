@@ -4,8 +4,8 @@ import {v5 as uuidv5} from "uuid";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import OpenAI from "openai";
 import { ManagedAgents } from "../ai/managed-agents";
-import { Workforce, cafeDay } from "../application/workforce";
-import { emailApprovalId, publicationApprovalId } from "../application/conversation-contract";
+import { Workforce, cafeDay, priorLearningReminder, starterId } from "../application/workforce";
+import { colleaguePrefix, emailApprovalId, publicationApprovalId, standingHandover } from "../application/conversation-contract";
 import * as workforceRuntime from "../application/workforce";
 import { drainSessionEvents, managedLifecycleRequest } from "../application/managed-lifecycle";
 import { managedConversationRequest } from "../application/conversations";
@@ -517,7 +517,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         if (method === "POST" && path === "/v1/agents/automations") {
           expect(body.type).toBe("periodic");
           expect(body.target.type).toBe("existing_session");
-          expect(body.target.instructions).toMatch(body.name === "Learning review" ? /decisions whose expected result is now due/ : /asked of the owner once/);
+          expect(body.target.instructions).toMatch(/asked of the owner once/);
           expect(body.target.instructions).not.toContain("subagents");
           const auto = { ...body, id: "standing-" + (++standingCreated), status: "active" };
           standing.set(auto.id, auto);
@@ -587,12 +587,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       {promptCacheTtl:"12h",spendLimitCents:100}), store, secret, undefined, true);
     const profile = { name: "Native learning employee", role: "Operations", objectives: "Investigate verified outcomes", autonomous: true };
     for (let i = 0; i < ids.length; i++) await workforce.provision(i === 2 ? foreign : principal, ids[i], profile);
-    // Daily standing work and the nightly learning review share each standing session.
-    expect(standing.size).toBe(6);
+    // One routine for each standing session: what is learned is kept when work ends, not by a nightly review.
+    expect(standing.size).toBe(3);
     expect(new Set([...standing.values()].map(auto=>auto.target.session_id)).size).toBe(3);
-    expect([...standing.values()].filter(auto=>auto.name==="Learning review")).toHaveLength(3);
     await workforce.provision(principal, ids[0], profile);
-    expect(standing.size).toBe(6);
+    expect(standing.size).toBe(3);
     expect(sessions).toHaveLength(3);
     const memory = (i: number) => sessions[i].agent.tools.find(tool => tool.type === "memory")!.store_id;
     const history = (i: number) => sessions[i].agent.tools.find(tool => tool.type === "history")!.store_id;
@@ -764,11 +763,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // pause/activation path with a legacy standing session and one existing routine.
     const predecessor = sessions[0].id;
     const priorMemory = memory(0), priorHistory = history(0);
-    const originalStanding = [...standing.values()].find(auto=>auto.target.session_id===predecessor && auto.name!=="Learning review")!;
-    const originalLearning = [...standing.values()].find(auto=>auto.target.session_id===predecessor && auto.name==="Learning review")!;
+    const originalStanding = [...standing.values()].find(auto=>auto.target.session_id===predecessor)!;
     await workforce.changeState(principal, ids[0], "paused");
     expect(originalStanding.status).toBe("paused");
-    expect(originalLearning.status).toBe("paused");
     // A legacy session that still carries the retired café-wide store is
     // reconciled to the employee's own memory on activation.
     sessions[0].metadata.aicafe_learning_scope = "cafe";
@@ -778,8 +775,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(memory(0)).toBe(priorMemory);
     expect(sessions[0].agent.tools.find(tool => tool.type === "memory")!.instructions).toBeUndefined();
     expect(originalStanding.status).toBe("active");
-    expect(originalLearning.status).toBe("active");
-    expect(standing.size).toBe(6);
+    expect(standing.size).toBe(3);
     expect(routineStatus).toBe("paused"); // separate follow-up not revived
     // A standing session made in OpenAI's retired hosted environment is replaced on the next owner activation.
     sessions[0].environment = { type: "openai_hosted", network: { access: "enabled" } };
@@ -799,9 +795,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(sessions[0].id).toBe(predecessor);
     // The predecessor stays readable; its routines can never run again, so they are deleted.
     expect(standing.has(originalStanding.id)).toBe(false);
-    expect(standing.has(originalLearning.id)).toBe(false);
     expect(routineDeleted).toBe(true);
-    expect([...standing.values()].filter(auto => auto.target.session_id === sessions[6].id).map(auto => auto.status)).toEqual(["active", "active"]);
+    expect([...standing.values()].filter(auto => auto.target.session_id === sessions[6].id).map(auto => auto.status)).toEqual(["active"]);
     // An interrupted cleanup or an older retired session is retried by the next owner activation.
     const leftover = { id: "standing-leftover", type: "periodic", name: "Standing responsibilities", status: "paused", metadata: {}, expression: "0 9 * * *", timezone: "America/Los_Angeles",
       target: { type: "existing_session", session_id: predecessor, instructions: "Review unresolved commitments" } };
@@ -844,7 +839,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // still have the retired immutable native subagent configuration.
     const oldDelegate = sessions[1];
     const oldDelegateMemory = memory(1), oldDelegateHistory = history(1);
-    const oldDelegateRoutine = [...standing.values()].find(auto => auto.target.session_id === oldDelegate.id && auto.name !== "Learning review")!;
+    const oldDelegateRoutine = [...standing.values()].find(auto => auto.target.session_id === oldDelegate.id)!;
     oldDelegate.agent.multi_agent.enabled = true;
     const beforeDelegationTransition = sessions.length;
     await workforce.changeState(principal, ids[1], "paused");
@@ -860,7 +855,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(oldDelegate.agent.multi_agent.enabled).toBe(true);
     expect(oldDelegateRoutine.status).toBe("paused");
     expect([...standing.values()].filter(auto => auto.target.session_id === successor.id && auto.status === "active").map(auto => auto.name).sort())
-      .toEqual(["Learning review", "Standing responsibilities"]);
+      .toEqual(["Standing responsibilities"]);
     expect((await workforce.changeState(principal, ids[1], "active")).work_session_id).toBe(successor.id);
     expect(sessions).toHaveLength(beforeDelegationTransition + 1);
     // Each finished run hands over to a fresh idle session; the routines move with it.
@@ -883,7 +878,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const runDay = Math.floor(Date.now() / 1000) - 2 * 86_400;
     Object.assign(sessions.find(s => s.id === run)!, { created_at: runDay });
     const statusBefore = new Map(runRoutines.map(auto => [auto.id, auto.status]));
+    // The former nightly review is removed at the handover.
+    const nightly = (id: string, session: string, instructions: string) => ({ id, name: "Learning review", status: "active", type: "periodic", expression: "30 2 * * *", timezone: "America/Los_Angeles",
+      target: { type: "existing_session", session_id: session, instructions }, metadata: { aicafe_request_id: starterId(principal, "learning-routine:" + session) } });
+    standing.set("standing-9001", nightly("standing-9001", run, priorLearningReminder));
     await expect(workforce.renewStandingWork(run)).resolves.toBe(true);
+    expect(standing.has("standing-9001")).toBe(false);
     expect(sessions).toHaveLength(beforeDelegationTransition + 2);
     const fresh = sessions.at(-1)!;
     expect(fresh.metadata).toMatchObject({ kind: "work", title: "Ongoing work", aicafe_predecessor: run });
@@ -933,8 +933,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const custom = { ...runRoutines[0], metadata: {}, id: "standing-9999", status: "paused",
       target: { type: "existing_session", session_id: fresh.id, instructions: "Owner-defined schedule" } };
     standing.set(custom.id, custom);
-    const edited = runRoutines.find(r => r.name === "Learning review")!;
-    edited.target.instructions = "My review instructions";
+    // An owner who rewrote the review keeps it.
+    const edited = nightly("standing-9002", fresh.id, "My review instructions");
+    standing.set(edited.id, edited);
     const builtIn = runRoutines.find(r => r.name === "Standing responsibilities")!;
     builtIn.target.instructions = "Carry out your delegated responsibilities for this run using current evidence. Something only a person can settle is asked of the owner once and then rests with them, not rechecked. Act or notify the owner when something material warrants attention; otherwise remain quiet.";
     const beforeUpgrade = live();
@@ -4561,6 +4562,205 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect((await Promise.all([1,2].map(() => run(c => store.claimReminders(owner, due, c, at))))).sort()).toEqual([0,25]);
     expect(await run(c => store.claimReminders(owner, due, c, at))).toBe(0);
     expect(await run(c => store.claimReminders(owner, due.map(q => ({ ...q, count: 3 })), c, now + 12 * 3600000))).toBe(0);
+  });
+
+  it("keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role", async () => {
+    const principal = { businessId, userId: "ca360000-0000-4000-8000-000000000001" };
+    const id = "ca361000-0000-4000-8000-000000000001", agent = "native-agent-" + id;
+    await admin.query("insert into public.memberships values ($1,$2,'owner',true)", [businessId, principal.userId]);
+    type Session = { id: string; status: string; metadata: Record<string, string>; agent: Record<string, unknown> & { id: string }; input?: string };
+    const sessions = new Map<string, Session>(), items = new Map<string, Record<string, unknown>[]>();
+    const notes = new Map<string, { id: string; path: string; content: string; revision: number; updated_at: number }>();
+    const stores = new Map<string, { id: string; metadata: Record<string, string> }>();
+    let made = 0, loseCreate = false, rejectCreate = false, failNote = false;
+    const forms = () => [...sessions.values()].filter(s => s.metadata.kind === "learning");
+    const conflictReply = () => Response.json({ error: { message: "Memory revision changed.", type: "conflict_error" } }, { status: 409 });
+    const client = fixtureOpenAI({ apiKey: "fixture-key", baseURL: "https://fixture.test/v1", maxRetries: 0, fetch: async (request, init) => {
+      const url = new URL(String(request)), path = url.pathname, method = init?.method ?? "GET";
+      const body = init?.body ? JSON.parse(String(init.body)) : {};
+      const note = /memory_stores\/[^/]+\/notes(?:\/([^/]+))?$/.exec(path);
+      if (note) {
+        if (method === "GET") return note[1] ? notes.has(note[1]) ? Response.json(notes.get(note[1])) : Response.json({ error: { message: "missing" } }, { status: 404 })
+          : Response.json({ data: [...notes.values()], has_more: false });
+        if (failNote) { failNote = false; return Response.json({ error: { message: "unavailable" } }, { status: 503 }); }
+        if (note[1]) {
+          const prior = notes.get(note[1])!;
+          if (prior.revision !== body.expected_revision) return conflictReply();
+          notes.set(prior.id, { ...prior, content: body.content, revision: prior.revision + 1 });
+          return Response.json(notes.get(prior.id));
+        }
+        if ([...notes.values()].some(existing => existing.path === body.path)) return conflictReply();
+        const saved = { id: "note-id-" + (notes.size + 1), path: body.path, content: body.content, revision: 1, updated_at: 1796518800 + notes.size };
+        notes.set(saved.id, saved);
+        return Response.json(saved);
+      }
+      const store = /\/(memory_stores|history_stores)(?:\/([^/]+))?$/.exec(path);
+      if (store) {
+        if (method === "POST") { const value = { id: store[1] + "_l" + (stores.size + 1), metadata: body.metadata }; stores.set(value.id, value); return Response.json(value); }
+        return Response.json(store[2] ? stores.get(store[2]) : { data: [...stores.values()].filter(v => v.id.startsWith(store[1])), has_more: false });
+      }
+      if (path === "/v1/agents/sessions" && method === "POST") {
+        if (rejectCreate) return Response.json({ error: { message: "rejected" } }, { status: 400 });
+        const session = { id: "learning-run-" + (++made), status: "in_progress", metadata: body.metadata, agent: { ...body.agent, id: body.agent_id }, input: body.input };
+        sessions.set(session.id, session);
+        if (loseCreate) { loseCreate = false; return Response.json({ error: { message: "lost" } }, { status: 503 }); }
+        return Response.json(session);
+      }
+      if (path === "/v1/agents/sessions") return Response.json({ has_more: false, data: [...sessions.values()].filter(s =>
+        [...url.searchParams].every(([key, value]) => !key.startsWith("metadata[") || s.metadata[key.slice(9, -1)] === value)) });
+      const read = /^\/v1\/agents\/sessions\/([^/]+)(?:\/(items|turns))?$/.exec(path);
+      if (read) {
+        const session = sessions.get(read[1]);
+        if (!session) return Response.json({ error: { message: "missing" } }, { status: 404 });
+        if (method === "DELETE") { sessions.delete(session.id); return Response.json({ id: session.id, deleted: true }); }
+        if (!read[2]) return Response.json(session);
+        if (read[2] === "turns") return Response.json({ data: [{ id: "turn", status: session.status === "in_progress" ? "in_progress" : "completed" }], has_more: false });
+        const all = items.get(session.id) ?? [], after = url.searchParams.get("after");
+        const rest = after ? all.slice(all.findIndex(entry => entry.id === after) + 1) : all;
+        return Response.json({ data: url.searchParams.get("order") === "desc" ? [...rest].reverse() : rest, has_more: false });
+      }
+      // Without meaning, the closest notes are found by the words they share.
+      if (path === "/v1/embeddings") return Response.json({ error: { message: "unavailable" } }, { status: 403 });
+      throw Error("Unexpected learning fixture route " + method + " " + path);
+    } });
+    const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp", [], undefined, undefined, {}), store, "learning-fixture", undefined, true);
+    const grant = createHash("sha256").update(id + "." + createHmac("sha256", "learning-fixture").update(id).digest("base64url")).digest("hex");
+    await store.lock(id, connection => store.reserve(connection, principal, id, { name: "Rowan", role: "Kitchen porter", objectives: "Keep the back of house ready", autonomous: true }, grant));
+    await admin.query("update aicafe_workforce.employees set state='active',agent_id=$2 where id=$1", [id, agent]);
+    let step = 0;
+    const says = (turn_id: string, role: string, text: string) => ({ id: "li-" + (++step), type: "message", role, turn_id, status: "completed", phase: null,
+      content: [{ type: role === "user" ? "input_text" : "output_text", text }] });
+    const work = async (sessionId: string, kind: string, ...said: Record<string, unknown>[]) => {
+      if (!sessions.has(sessionId)) sessions.set(sessionId, { id: sessionId, status: "idle", agent: { id: agent }, metadata: { business_id: businessId, employee_id: id, kind, requester: principal.userId, request: randomUUID() } });
+      const all = items.get(sessionId) ?? [];
+      items.set(sessionId, [...all, ...said]);
+      await store.withConnection(connection => store.saveQuestionHistoryCursor(principal, id, sessionId, String(said.at(-1)!.id), connection));
+    };
+    const answers = (form: Session, value: Record<string, unknown>) => {
+      form.status = "idle";
+      items.set(form.id, [says("form", "assistant", JSON.stringify({ status: "learned", reason: "", notebook: [], team: [], shared: {}, owner_messages: {}, ...value }))]);
+    };
+    const lesson = (value: Record<string, unknown>) => ({ kind: "how_i_do_it", title: "Closing the walk-in", note: "Check the seal, then log it.", applies_to: "Every close", from: ["owner-1"], replaces: null, ...value });
+    const current = async () => (await admin.query(`select distinct on (id) id,subject,lesson,status,retired,author_id from aicafe_workforce.cafe_knowledge
+      where business_id=$1 and author_id=$2 order by id,revision desc`, [businessId, id])).rows;
+
+    // Work the owner took part in starts one short run: this employee, no tools, a fixed answer shape, and nothing the app lists as a chat.
+    await work("talk", "conversation", says("t1", "user", "Always check the walk-in seal at close."), says("t1", "assistant", "Done, and the seal is fine."));
+    await expect(workforce.learn("talk")).resolves.toBe(true);
+    await expect(workforce.learn("talk")).resolves.toBe(true);
+    expect(forms()).toHaveLength(1);
+    const first = forms()[0];
+    expect(first.agent).toMatchObject({ id: agent, tools: [], text: { format: { type: "json_schema" } } });
+    expect(first.agent.instructions).toBe("You are a cafe's Kitchen porter (Rowan). Complete the form about the work that just ended.");
+    expect(first.metadata).not.toHaveProperty("requester");
+    expect(first.input).toContain("Always check the walk-in seal");
+    // More is said while the form is filled in. A provider failure half way repeats without a second copy.
+    await work("talk", "conversation", says("t2", "user", "Thanks"));
+    answers(first, { owner_messages: { "owner-1": { kind: "preference", applies_to: "Every close" } },
+      notebook: [lesson({ from: ["reply-1"] })], team: [{ kind: "fact", title: "Walk-in", lesson: "The walk-in seal is checked at close.", from: ["owner-1"], replaces: null }] });
+    failNote = true;
+    await expect(workforce.learn(first.id)).rejects.toThrow();
+    expect(await current()).toEqual([]);
+    await expect(workforce.learn(first.id)).resolves.toBe(true);
+    expect(sessions.has(first.id)).toBe(false);
+    expect([...notes.values()].map(note => note.content)).toEqual(["Closing the walk-in\nFor: Every close\nCheck the seal, then log it.",
+      "The owner's own words\nFor: Every close\nAlways check the walk-in seal at close."]);
+    expect(await current()).toMatchObject([{ subject: "Walk-in", status: "proposed", retired: false }]);
+    // The next form covers only what was said since. It replaces the note and the shared entry it was shown.
+    const second = forms()[0];
+    expect(second.input).toContain('"owner":"Thanks"');
+    expect(second.input!.split("Record of the work that just ended:")[1]).not.toContain("walk-in seal at close.");
+    expect(second.input!.split("Record of the work that just ended:")[0]).not.toContain("Always check");
+    answers(second, { status: "nothing_new", owner_messages: { "owner-1": { kind: "other", applies_to: "" } } });
+    await expect(workforce.learn(second.id)).resolves.toBe(true);
+    expect(notes.size).toBe(2);
+    expect(forms()).toEqual([]);
+
+    // A routine nobody wrote to counts when a tool was used. A colleague's message and a quiet run do not.
+    await work("standing", "work", says("w1", "user", standingHandover), says("w1", "assistant", "Ready."), says("w2", "assistant", "Nothing needed."),
+      says("w3", "user", colleaguePrefix + "Is the walk-in cold?"), { id: "li-" + (++step), type: "mcp_call", turn_id: "w3", name: "readings", arguments: "{}", output: "3C", status: "completed" });
+    await expect(workforce.learn("standing")).resolves.toBe(true);
+    expect(forms()).toEqual([]);
+    await work("standing", "work", { id: "li-" + (++step), type: "mcp_call", turn_id: "w4", name: "readings", arguments: "{}", output: "walk-in seal checked at close, every close", status: "completed" },
+      says("w4", "assistant", "The walk-in seal is checked at close."));
+    // The provider made the run but its reply was lost: the same run is used.
+    loseCreate = true;
+    await expect(workforce.learn("standing")).rejects.toThrow();
+    await expect(workforce.learn("standing")).resolves.toBe(true);
+    expect(forms()).toHaveLength(1);
+    const third = forms()[0];
+    const shown = JSON.parse(third.input!.split("\n")[1]) as { id: string; note: string }[];
+    const old = shown.find(note => note.note.startsWith("Closing the walk-in"))!;
+    expect(third.input).toContain("Related shared entries you wrote:");
+    answers(third, { shared: { "shared-1": { repeats: null } }, notebook: [lesson({ note: "Check the seal, log it, photograph it.", from: ["read-1"], replaces: old.id })],
+      team: [{ kind: "fact", title: "Walk-in", lesson: "The walk-in seal is checked and photographed at close.", from: ["read-1"], replaces: "shared-1" }] });
+    // Two deliveries at once save it once.
+    expect(await Promise.all([workforce.learn(third.id), workforce.learn(third.id)])).toContain(true);
+    await workforce.learn("standing");
+    expect(notes.size).toBe(2);
+    expect([...notes.values()].filter(note => note.content.includes("photograph"))).toMatchObject([{ revision: 2 }]);
+    expect(await current()).toMatchObject([{ lesson: "The walk-in seal is checked and photographed at close.", retired: false }]);
+    expect(forms()).toEqual([]);
+
+    // Repeats of the employee's own shared entries are retired with the same form.
+    await store.withConnection(connection => store.transaction(connection, async () => {
+      await store.rememberCafeKnowledge(businessId, { kind: "employee", id }, randomUUID(), { subject: "Walk-in", topic: "What we know", lesson: "Walk-in seal checked at close.",
+        source: "Rowan", effectiveFrom: new Date().toISOString(), kind: "fact", status: "proposed" }, connection);
+    }));
+    await work("talk", "conversation", says("t3", "user", "Is the walk-in seal checked at close?"), says("t3", "assistant", "Yes."));
+    await workforce.learn("talk");
+    const fourth = forms()[0];
+    const entries = JSON.parse(fourth.input!.split("\n")[3]) as { id: string; lesson: string }[];
+    expect(entries).toHaveLength(2);
+    const fuller = entries.find(entry => entry.lesson.includes("photographed"))!.id, brief = entries.find(entry => !entry.lesson.includes("photographed"))!.id;
+    answers(fourth, { owner_messages: { "owner-1": { kind: "request", applies_to: "" } }, shared: { [brief]: { repeats: fuller }, [fuller]: { repeats: null } } });
+    await expect(workforce.learn(fourth.id)).resolves.toBe(true);
+    expect((await current()).filter(row => !row.retired).map(row => row.lesson)).toEqual(["The walk-in seal is checked and photographed at close."]);
+
+    // A failed run is tried once more; then the owner can see that these notes are missing, and later work goes on.
+    await work("talk", "conversation", says("t4", "user", "Use the blue cloths for glass."), says("t4", "assistant", "Will do."));
+    await workforce.learn("talk");
+    forms()[0].status = "failed";
+    const failed = forms()[0].id;
+    await expect(workforce.learn(failed)).resolves.toBe(true);
+    expect(forms()).toHaveLength(1);
+    expect(forms()[0].id).not.toBe(failed);
+    forms()[0].status = "idle";
+    items.set(forms()[0].id, [says("form", "assistant", "not the form")]);
+    expect(await workforce.missedLearning(principal, id)).toEqual([]);
+    await expect(workforce.learn(forms()[0].id)).resolves.toBe(true);
+    expect(await workforce.missedLearning(principal, id)).toMatchObject([{ sessionId: "talk" }]);
+    expect(forms()).toEqual([]);
+    // A run the provider refuses is not repeated for ever.
+    await work("talk", "conversation", says("t5", "user", "And the green ones for floors."), says("t5", "assistant", "Yes."));
+    rejectCreate = true;
+    await expect(workforce.learn("talk")).rejects.toThrow();
+    await expect(workforce.learn("talk")).resolves.toBe(false);
+    const age = () => admin.query("update aicafe_workforce.widget_interactions set interaction=jsonb_set(interaction,'{form,at}','1') where session_id='talk' and interaction->'form'<>'null'");
+    await age();
+    await expect(workforce.learn("talk")).rejects.toThrow();
+    await age();
+    await expect(workforce.learn("talk")).resolves.toBe(true);
+    await expect(workforce.learn("talk")).resolves.toBe(true);
+    rejectCreate = false;
+
+    // History read before the app kept what employees learn is not learned from again.
+    await admin.query(`insert into aicafe_workforce.widget_interactions(business_id,owner_id,employee_id,session_id,tool_call_id,interaction)
+      values($1,$2,$3,'earlier','history:questions','{"type":"history","after":"old-item"}')`, [businessId, principal.userId, id]);
+    items.set("earlier", [{ ...says("e1", "user", "An old request"), id: "old-item" }]);
+    await work("earlier", "conversation", says("e2", "user", "A new request"), says("e2", "assistant", "Done."));
+    await workforce.learn("earlier");
+    expect(forms()[0].input).toContain("A new request");
+    expect(forms()[0].input).not.toContain("An old request");
+    // A paused employee starts nothing. A deleted conversation takes its form with it.
+    await admin.query("update aicafe_workforce.employees set state='paused' where id=$1", [id]);
+    await expect(workforce.learn("earlier")).resolves.toBe(true);
+    await admin.query("update aicafe_workforce.employees set state='active' where id=$1", [id]);
+    sessions.delete("earlier");
+    await expect(workforce.learn(forms()[0].id)).resolves.toBe(true);
+    expect(forms()).toEqual([]);
+    expect(notes.size).toBe(2);
+    await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and author_id=$2", [businessId, id]);
   });
 
   it("keeps the owner's question follow-up on the account, apart from widget state, for every device", async () => {

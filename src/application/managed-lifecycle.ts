@@ -25,7 +25,9 @@ async function reconcileDelivery(workforce: Workforce, { delivery, kind, session
     if (!await workforce.recordOwnerQuestions(session, true)) return false;
     if (!await workforce.reconcileColleagueMessages({ targetSessionId: session })) return false;
   }
-  return workforce.renewStandingWork(session);
+  // Learning never holds back the employee's next work: a delivery that must be repeated repeats both.
+  const [learned, renewed] = [await workforce.learn(session), await workforce.renewStandingWork(session)];
+  return learned && renewed;
 }
 
 // The POST runs this after durable acceptance. Cron can reclaim an expired

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ownerQuestions } from "./conversation-contract";
+import { ownerQuestions, promptUserName } from "./conversation-contract";
 import { toJSONSchema } from "assistant-stream";
 import { defaultGenerativeUILibrary, type GenerativeUILibrary } from "@assistant-ui/generative-ui/react";
 
@@ -33,7 +33,7 @@ export const retiredPresentTool = "present";
  * questions use Assistant UI's question shape (`ownerQuestions`), and the owner's answer returns as the call's
  * native tool result (docs/owner-requests.md). */
 export const promptUserTool = {
-  name: "prompt_user",
+  name: promptUserName,
   description: "Ask the owner one or more questions in your conversation with them, such as missing information, where something is kept, "
     + "a choice between options, or a connection they need to set up. The owner sees one card: your title, the facts you list as details, "
     + "then each question with the choices you give. They can answer in their own words or dismiss it. You keep working meanwhile; their answer arrives later as this tool's result: "

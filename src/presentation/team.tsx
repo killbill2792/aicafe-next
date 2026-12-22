@@ -179,6 +179,7 @@ export function Profile({ id, section }: { id: string; section?: string }) {
   const [confirm, setConfirm] = useState(false);
   const [lessons, setLessons] = useState<LessonSummary[] | null>(null);
   const [lessonsFailed, setLessonsFailed] = useState(false);
+  const [missed, setMissed] = useState<{ sessionId: string; at: number }[]>([]);
   const [form, setForm] = useState({ name: "", role: "", objectives: "" });
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState("");
@@ -199,7 +200,7 @@ export function Profile({ id, section }: { id: string; section?: string }) {
   }, [sub, section]);
   useEffect(() => { if (employee) setForm({ name: employee.name, role: employee.role, objectives: employee.objectives ?? "" }); }, [employee?.id, employee?.name, employee?.role, employee?.objectives]); // eslint-disable-line react-hooks/exhaustive-deps
   // A failed read is not an empty list: it says so and offers a retry instead of claiming nothing was learned.
-  const loadLessons = () => { setLessons(null); setLessonsFailed(false); data.lessons(id).then((l) => setLessons(l.lessons)).catch(() => setLessonsFailed(true)); };
+  const loadLessons = () => { setLessons(null); setLessonsFailed(false); data.lessons(id).then((l) => { setLessons(l.lessons); setMissed(l.missed); }).catch(() => setLessonsFailed(true)); };
   const { setFilesEmployee, request, activity: changed } = data;
   const hasDuties = !!employee?.responsibilities;
   const [logRead, setLogRead] = useState(0);
@@ -349,6 +350,9 @@ export function Profile({ id, section }: { id: string; section?: string }) {
         ? <ul className="row-list">{routines.map((r) => <li key={r.id}><button className="lrow" style={{ gridTemplateColumns: "20px minmax(0,1fr) auto" }} onClick={() => { nav.go({ name: "work" }); nav.openPanel({ kind: "routine", employeeId: id, routineId: r.id }); }}><StatusIcon s={r.status === "paused" ? "paused" : "routine"} /><span className="tt"><b>{r.name}</b><small>{r.status === "completed" ? "Schedule completed · review delivery" : describeSchedule(r)}</small></span><span className="side">{r.created_by?.type === "agent" || r.set_up_by_employee ? "Set up by " + employee.name : "Set up by you"}</span></button></li>)}</ul>
         : <p className="foot">{employee.autonomous ? `${employee.name} hasn't set up any routines yet.` : `${employee.name} works when given an assignment and doesn't run routines.`}</p>)}
       {sub === "learned" && lessonsFailed && <p className="foot" role="status">What {employee.name} has learned couldn&apos;t be loaded just now. <button className="link" onClick={loadLessons}>Retry</button></p>}
+      {sub === "learned" && !lessonsFailed && missed.map((m) => (
+        <p className="foot" role="status" key={m.sessionId}>{employee.name}&apos;s notes from work on {new Date(m.at).toLocaleDateString(undefined, { month: "short", day: "numeric" })} couldn&apos;t be saved. <button className="link" onClick={() => nav.go({ name: "thread", id: m.sessionId })}>Open that work</button></p>
+      ))}
       {sub === "learned" && !lessonsFailed && (lessons === null ? <div className="skeleton" style={{ height: 120 }} /> : lessons.length
         ? <div className="group">{lessons.map((l) => (
             <div className="g-row static" key={l.id}><Icon n="check" /><span className="tt"><b>{l.lesson}</b><small>{l.topic} · {l.source}{l.scope ? (l.scope === "cafe" ? " · shared café" : " · private employee") : ""}{l.author === "owner" ? " · your correction" : ""}</small></span>

@@ -1,0 +1,105 @@
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import type { AgentSessionItem } from "../ai/managed-agents";
+import { colleaguePrefix, promptUserName, standingHandover, standingInputs } from "./conversation-contract";
+import { learnedNotes, learningForm, learningInput, recordTopic, repeatedEntries, workRecord, type LearningAnswer } from "./learning";
+import { workingContext } from "./workforce";
+
+let n = 0;
+const item = (value: Record<string, unknown>) => ({ id: "item-" + ++n, status: "completed", ...value }) as unknown as AgentSessionItem;
+const says = (turn_id: string, role: "user" | "assistant", text: string, more = {}) =>
+  item({ type: "message", role, turn_id, content: [{ type: role === "user" ? "input_text" : "output_text", text }], ...more });
+const reads = (turn_id: string, name: string, result: string) =>
+  item({ type: "mcp_call", turn_id, name, arguments: "{\"day\":\"2026-01-05\"}", output: { content: [{ type: "text", text: result }] } });
+
+describe("the record of work that ended", () => {
+  it("covers every role's owner conversation and tool-using routine, and never a colleague's message or the app's own notice", () => {
+    const { record, to } = workRecord([
+      says("handover", "user", standingHandover), says("handover", "assistant", "Ready."),
+      // A routine's delivery is not a saved message: its turn starts with the employee's own work.
+      reads("routine", "sales_summary", "Net 210"), says("routine", "assistant", "Sales are normal."),
+      says("quiet", "assistant", "Nothing to do."),
+      says("peer", "user", colleaguePrefix + "Can you check the milk?"), reads("peer", "inventory", "3 gallons"), says("peer", "assistant", "Three left."),
+      says("owner", "user", "Order milk. Always round up to full cases."), says("owner", "assistant", "Looking", { phase: "commentary" }),
+      item({ type: "mcp_call", turn_id: "owner", name: "notes.search", arguments: "{}", output: "[]" }),
+      says("owner", "assistant", "Ordered 5 cases."),
+    ]);
+    expect(record.map(({ id, owner, tool, me, result }) => [id, owner ?? tool ?? me, result])).toEqual([
+      ["read-1", "sales_summary", "Net 210"], ["reply-1", "Sales are normal.", undefined],
+      ["owner-1", "Order milk. Always round up to full cases.", undefined], ["reply-2", "Ordered 5 cases.", undefined]]);
+    expect(to).toBe("item-" + n);
+    for (const text of standingInputs) expect(workRecord([says("start", "user", text), says("start", "assistant", "Ready.")]).record).toEqual([]);
+  });
+
+  it("records an answered question as the owner's words, stops before unfinished work, and keeps every owner word in a long job", () => {
+    const asked = item({ type: "function_call", turn_id: "a", name: promptUserName, call_id: "q", arguments: "{}" });
+    const answered = item({ type: "function_call_output", turn_id: "b", call_id: "q", output: JSON.stringify({ answers: { one: { question: "Which supplier?", chosen: ["Bay Dairy"], text: "for milk" } } }) });
+    expect(workRecord([asked, answered]).record).toEqual([{ id: "owner-1", asked: "Which supplier?", owner: "Bay Dairy; for milk" }]);
+    expect(workRecord([item({ type: "function_call_output", turn_id: "b", call_id: "q", output: JSON.stringify({ dismissed: true }) })]).record).toEqual([]);
+    const done = says("c", "user", "Hello");
+    expect(workRecord([done, says("c", "assistant", "partial", { status: "in_progress" }), says("c", "assistant", "later")])).toMatchObject({ to: done.id, record: [{ owner: "Hello" }] });
+    const long = workRecord([says("d", "user", "First rule"), ...Array.from({ length: 60 }, (_, i) => says("d", "assistant", i + " ".padEnd(1_900, "x"))), says("d", "user", "Last rule")]).record;
+    expect(long.filter(entry => entry.owner).map(entry => entry.owner)).toEqual(["First rule", "Last rule"]);
+    expect(long.at(-2)!.me).toMatch(/^59/);
+    expect(JSON.stringify(long).length).toBeLessThan(30_000);
+    expect(recordTopic(long)).not.toMatch(/\d|"/);
+  });
+});
+
+describe("the form about it", () => {
+  const record = [{ id: "owner-1", owner: "Round up to full cases." }, { id: "owner-2", owner: "Thanks" }, { id: "read-1", tool: "inventory" }];
+  const answer = (value: Partial<LearningAnswer>) => ({ status: "learned", reason: "", notebook: [], team: [], shared: {},
+    owner_messages: { "owner-1": { kind: "correction", applies_to: "Every supply order" }, "owner-2": { kind: "other", applies_to: "" } }, ...value }) as LearningAnswer;
+  const note = (value = {}) => ({ kind: "how_i_do_it", title: "Ordering milk", note: "Round up.", applies_to: "Any order", from: ["owner-1"], replaces: null, ...value }) as LearningAnswer["notebook"][number];
+
+  it("accepts only the messages, reads and notes that were shown, and no missing owner message", () => {
+    const form = learningForm(record, [{ whole: true }, { whole: false }], 2);
+    const shared = { "shared-1": { repeats: "shared-2" }, "shared-2": { repeats: null } };
+    expect(form.safeParse(answer({ shared, notebook: [note({ replaces: "note-1" })] })).success).toBe(true);
+    // A long log was shown cut, so it cannot be replaced.
+    expect(form.safeParse(answer({ shared, notebook: [note({ replaces: "note-2" })] })).success).toBe(false);
+    expect(form.safeParse(answer({ shared, notebook: [note({ from: ["owner-9"] })] })).success).toBe(false);
+    expect(form.safeParse(answer({ shared: { ...shared, "shared-1": { repeats: "shared-1" } } })).success).toBe(false);
+    expect(form.safeParse(answer({ shared, owner_messages: { "owner-1": { kind: "request", applies_to: "" } } })).success).toBe(false);
+    const schema = JSON.stringify(z.toJSONSchema(form));
+    expect(schema).not.toContain("$ref");
+    expect(learningInput(record, [{ content: "x".repeat(9_000) }], []).length).toBeLessThan(2_000);
+  });
+
+  it("keeps a correction no note was made from in the owner's own words, under names a repeated save finds again", () => {
+    const kept = learnedNotes(answer({ notebook: [note({ from: ["read-1"] })] }), record, "form-1");
+    expect(kept.map(entry => entry.content)).toEqual(["Ordering milk\nFor: Any order\nRound up.", "The owner's own words\nFor: Every supply order\nRound up to full cases."]);
+    expect(kept[0].path).toMatch(/^learned\/ordering-milk-[0-9a-f]{8}\.md$/);
+    expect(learnedNotes(answer({ notebook: [note({ from: ["read-1"] })] }), record, "form-1")).toEqual(kept);
+    expect(learnedNotes(answer({ notebook: [note({ from: ["read-1"] })] }), record, "form-2")[0].path).not.toBe(kept[0].path);
+    expect(learnedNotes(answer({ notebook: [note({ replaces: "note-1" })] }), record, "form-1")).toMatchObject([{ replaces: 0 }]);
+    expect(learnedNotes(answer({ status: "nothing_new", owner_messages: { "owner-1": { kind: "request", applies_to: "" } } }), record, "form-1")).toEqual([]);
+  });
+
+  it("drops only one of two entries that repeat each other, and never a confirmed one for one that is not", () => {
+    const both = answer({ shared: { "shared-1": { repeats: "shared-2" }, "shared-2": { repeats: "shared-1" } } });
+    expect(repeatedEntries(both, ["proposed", "proposed"])).toEqual([{ gone: 0, kept: 1 }]);
+    expect(repeatedEntries(both, ["confirmed", "proposed"])).toEqual([{ gone: 1, kept: 0 }]);
+    expect(repeatedEntries(both, ["proposed", undefined])).toEqual([]);
+  });
+});
+
+describe("notes in the opening context", () => {
+  const lesson = (i: number) => ({ path: `learned/n${i}.md`, content: `Lesson ${i}\nFor: job ${i}\n${"x".repeat(700)}`, updated_at: 1_000 + i });
+  const notes = [...Array.from({ length: 30 }, (_, i) => lesson(i)), { path: "progress/log.md", content: "log ".repeat(4_000), updated_at: 9_000 }];
+
+  it("shows the notes closest to the work before newer ones and logs, names the others, and stays within the same size", () => {
+    const opening = workingContext(notes, [], "Any role", 0, 12_000, [], [], [], ["learned/n3.md", "learned/n7.md"]);
+    expect(opening.length).toBeLessThanOrEqual(12_000);
+    const shown = [...opening.matchAll(/^- your note (\S+)/gm)].map(match => match[1]);
+    expect(shown.slice(0, 3)).toEqual(["learned/n3.md", "learned/n7.md", "learned/n29.md"]);
+    expect(shown).not.toContain("progress/log.md");
+    const named = opening.split("\n").find(line => line.startsWith("(Your notes not shown: "))!;
+    expect(named.length).toBeLessThanOrEqual(600);
+    expect(named).toContain("Lesson 1;");
+    expect(named).not.toContain("Lesson 3;");
+    // Without a subject the order is the newest first, and notes that all fit are not listed again.
+    expect(workingContext(notes.slice(0, 2), [], "Any role", 0)).toMatch(/n1\.md[\s\S]*n0\.md/);
+    expect(workingContext(notes.slice(0, 2), [], "Any role", 0)).not.toContain("not shown");
+  });
+});

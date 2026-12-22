@@ -96,6 +96,11 @@ export type CafeKnowledgeInput = Learning & {
 export type KnowledgeKind = "fact" | "decision" | "playbook" | "source";
 export type KnowledgeStatus = "proposed" | "confirmed" | "contradicted";
 export type CafeKnowledgeQuery = { reviewHistory?:boolean; suggestionOwner?:string; brief?: boolean; ids?: string[]; relatedTo?: string; subject?: string; search?: string; otherNames?: string[]; reference?: KnowledgeReference; asOf?: string; pageSize?: number; offset?: number };
+/** The form run for one piece of work: `to` is the last item it covers. Positions in `notes` and `shared` are the ones
+ * the form was shown, with the revisions it saw. No note text is kept here. */
+export type LearningForm = { id: string; to: string; attempt: number; at: number; session?: string;
+  notes: { id: string; revision: number; whole: boolean }[]; shared: { id: string; revision: number }[] };
+export type LearningState = { learned: string | null; form: LearningForm | null };
 type KnowledgeActor = { id: string; kind: "employee" | "owner" };
 export type CafeKnowledge = {
   evidence?: KnowledgeEvidence; basis_changed?: boolean;
@@ -687,10 +692,42 @@ export class WorkforceStore {
 
   async saveQuestionHistoryCursor(owner: Owner, employeeId: string, sessionId: string, after: string, connection: WorkforceConnection) {
     await connection.query(
-      `insert into aicafe_workforce.widget_interactions(business_id,owner_id,employee_id,session_id,tool_call_id,interaction)
-       values($1,$2,$3,$4,'history:questions',jsonb_build_object('type','history','after',$5::text))
-       on conflict(business_id,owner_id,employee_id,session_id,tool_call_id) do update set interaction=excluded.interaction,updated_at=now()`,
+      `insert into aicafe_workforce.widget_interactions as w(business_id,owner_id,employee_id,session_id,tool_call_id,interaction)
+       values($1,$2,$3,$4,'history:questions',jsonb_build_object('type','history','after',$5::text,'learned',null))
+       on conflict(business_id,owner_id,employee_id,session_id,tool_call_id) do update set
+         -- History read before the app kept what employees learn is not learned from again.
+         interaction=jsonb_build_object('learned',w.interaction->'after') || w.interaction || jsonb_build_object('after',$5::text),updated_at=now()`,
       [owner.businessId, owner.userId, employeeId, sessionId, after]);
+  }
+
+  /** How far a session's work has been learned from, and the form being filled in about what came next. It is kept
+   * beside the question checkpoint: both follow the same saved history. */
+  async learningState(owner: Owner, employeeId: string, sessionId: string, connection: WorkforceConnection) {
+    return (await connection.query<LearningState>(
+      `select case when interaction ? 'learned' then interaction->>'learned' else interaction->>'after' end as learned,
+         nullif(interaction->'form','null'::jsonb) as form from aicafe_workforce.widget_interactions
+       where business_id=$1 and owner_id=$2 and employee_id=$3 and session_id=$4 and tool_call_id='history:questions'`,
+      [owner.businessId, owner.userId, employeeId, sessionId])).rows[0];
+  }
+
+  /** False when another delivery has moved on since `prior` was read. */
+  async saveLearningState(owner: Owner, employeeId: string, sessionId: string, prior: LearningState,
+    next: LearningState & { missed?: number }, connection: WorkforceConnection) {
+    return (await connection.query(
+      `update aicafe_workforce.widget_interactions set interaction=interaction || $7::jsonb, updated_at=now()
+       where business_id=$1 and owner_id=$2 and employee_id=$3 and session_id=$4 and tool_call_id='history:questions'
+         and (case when interaction ? 'learned' then interaction->>'learned' else interaction->>'after' end) is not distinct from $5
+         and nullif(interaction->'form','null'::jsonb) is not distinct from $6::jsonb`,
+      [owner.businessId, owner.userId, employeeId, sessionId, prior.learned, prior.form && JSON.stringify(prior.form), JSON.stringify(next)])).rowCount === 1;
+  }
+
+  /** Recent work whose notes could not be written after a second try. */
+  async missedLearning(owner: Owner, employeeId: string, connection: WorkforceConnection) {
+    return (await connection.query<{ sessionId: string; at: number }>(
+      `select session_id as "sessionId", (interaction->>'missed')::float8 as at from aicafe_workforce.widget_interactions
+       where business_id=$1 and owner_id=$2 and employee_id=$3 and tool_call_id='history:questions'
+         and (interaction->>'missed')::float8 > extract(epoch from now()-interval '7 days')*1000 order by at desc`,
+      [owner.businessId, owner.userId, employeeId])).rows;
   }
 
   /** Whether a question is held: a repeat while the team already waits on the owner, which is never shown or answered. */
