@@ -6,7 +6,7 @@ import { cafeKnowledgeInput, cafeKnowledgeQuery } from "../integration/business-
 import { workforceRoster } from "../../lib/luna/workforce/roster";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { ownerStaffRequest } from "./staff-http";
-import { configuredWorkforce, AccessError, employeeDisplay, referenceLabels, type Workforce } from "./workforce";
+import { configuredWorkforce, AccessError, employeeDisplay, referenceLabels, responsibilities, type Workforce } from "./workforce";
 import type { ReviewEntry } from "./workspace-contract";
 import type { Employee, Owner } from "../business/workforce-store";
 import type { Automation } from "../ai/managed-agents";
@@ -29,7 +29,7 @@ async function input<T>(request: Request, schema: z.ZodType<T>) {
 
 const employeeSummary = (employee: Employee) => ({
   ...employeeDisplay(employee),
-  objectives: employee.objectives,
+  ...(responsibilities(employee) ? { responsibilities: responsibilities(employee) } : { objectives: employee.objectives }),
   state: employee.state,
   autonomous: employee.autonomous,
   conversationId: employee.work_session_id,
@@ -362,7 +362,7 @@ export async function workforceRequest(request: Request, path: string[]) {
       return await workforce.withEmployeeRead(owner, id, async (current) => json(employeeSummary(current)));
     }
     if (!operation && request.method === "PATCH") return json(employeeSummary(
-      await workforce.edit(owner, id, await input(request, profile)),
+      await workforce.edit(owner, id, await input(request, profile.partial({ role: true, objectives: true }))),
     ));
     if (operation === "renew" && !child && request.method === "POST") {
       const { sessionId } = await input(request, z.object({ sessionId: text.max(256) }));

@@ -1,2 +1,6 @@
 - Understand the business model, customer promise, cash constraints, risk exposure, and the owner's intended outcomes. Use colleague expertise where needed; check results independently and clarify competing objectives.
 - Knowledge sources: [SBA plan your business](https://www.sba.gov/counseling/plan-your-business/), [manage your business](https://www.sba.gov/counseling/manage-your-business/).
+- Tag what a program sells: a named POS discount or button per offer, outreach or post (set up by the owner where the app cannot write to the POS), so each order is traceable.
+- Keep a comparison: hold back part of a customer list, or compare promoted items and days with similar ones in the same weeks. Attributed orders alone overstate the effect.
+- Report contribution after discounts and costs, not only sales.
+- Time returned: count work finished without the owner from native run records, times a stated typical number of minutes per task.

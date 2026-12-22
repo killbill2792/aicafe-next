@@ -3,8 +3,9 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, sep } from "node:path";
 import { expect, it } from "vitest";
 import { ManagedAgents } from "../../../src/ai/managed-agents";
-import { professionalGuidance, universalReference, workingContext, workingContextHeader } from "../../../src/application/workforce";
+import { professionalGuidance, programs, universalReference, workingContext, workingContextHeader } from "../../../src/application/workforce";
 import { createHash } from "node:crypto";
+import { workforceRoster } from "./roster";
 
 
 // Native memory/history transport compatibility only: provider execution and
@@ -56,19 +57,19 @@ it("preserves explicitly configured native memory and history stores across fres
 it("places the exact reviewed professional guidance files in every employee session's instructions", () => {
   const hashes: Record<string,string> = {
     "cafe-experiential-learning/SKILL.md": "e4ac4f303b2a2ceb9a0f3b7658e35df1ee7aad51d4784067b5880a49efe7c4ef",
-    "cafe-finance/SKILL.md": "c243199eda2042252994dec6140d506695c1f2404f40d8879a3b895f36bda64a",
+    "cafe-finance/SKILL.md": "e9533c0e013791588d5a2fad8f14ad03c384a7e814bd73dc1f36580e49915e6f",
     "cafe-finance/references/methods.md": "f7b8b541e981a1e3468408b52703575d1962ad1e85b7a72bd6faf1ce7d1d99bc",
-    "cafe-general-management/SKILL.md": "338e51f3ca87f19af922ec6cd9bb707ba864505c9427244a60506b1977daba60",
-    "cafe-general-management/references/methods.md": "d643c2db39bb3e396cbbf34e107d67e4a1ce942ee747a85673fa16b6476d94b7",
-    "cafe-general-management/references/cafe-programs.md": "064e23b939adb5d0571794f670228b589847c8a753d7f11db2d59c5f2c0b37a3",
-    "cafe-operations/SKILL.md": "a0646efb6b05136829b85cb5d80cd39acddeac825c10a4ecfaf6920f612185f7",
+    "cafe-general-management/SKILL.md": "c81bdf6ab00d1e3d9bf1607f9bee8452ca285810b0b3dadb3ea1dfb35e3f1e0d",
+    "cafe-general-management/references/methods.md": "e7c367860cfc86db9b98904903b2fcbf840f17f318297fd884ef3584bfcc4628",
+    "cafe-general-management/references/cafe-programs.tsv": "5291e3b5593f28b600178e91d091908e108fb47b82c33cf05375c026a2129786",
+    "cafe-operations/SKILL.md": "f1342b176f9ced1189eeb59f4f7b2ae4f16e3a0a06142c1e025e180cbef10257",
     "cafe-operations/references/methods.md": "22e827cbccd6e41853366bd9d94c8134698c7606e6954bc0bb503022eb5d07bb",
     "cafe-operations/references/cafe-activities-and-methods.md": "7b1336c86a2fc8d416a658121eb2794fb3999d4de2b326bdf34d557fedeb8cf1",
     "cafe-operations/references/foodon-source.md": "e6661f7057bf58f3f7a6ada8c14dd672bf41281f65610c5ab9bd4ac512bb1253",
     "cafe-operations/references/foodon-v2025-02-01.tsv": "262098d4b2b783c1c96c2ad0adb01433571d0bd50a4c4a98769bceabe92c0d23",
-    "cafe-people-management/SKILL.md": "66a8774d1ecfe7c357710284098dd3723b82175ab8f6e76917a525faefa99bd5",
+    "cafe-people-management/SKILL.md": "37ecf9eb20d3bc4a71912cff0e9e5cd9cefaf52556b7ef556950eb237e7fef67",
     "cafe-people-management/references/methods.md": "c6a92c63c4dd7fbe05e1f4b370288ea052202b3e90e0f61329853130961c9430",
-    "cafe-revenue-growth/SKILL.md": "1b879681e8174d8b2f8df697774ba73db8eba89de1cf4f9752517b74f763b9a7",
+    "cafe-revenue-growth/SKILL.md": "84a1dcbe5ffec0f76eb53bf67e257ab623272880784b26d6c0048181d89e412a",
     "cafe-revenue-growth/references/methods.md": "57e788d5bbcca7135b8b48745d4ce9a968ec56c40a7fde07c696a740c8325ac7",
   };
   const root = "skills/workforce/";
@@ -202,4 +203,23 @@ it("keeps safety, café evidence and commitments at startup and retrieves detail
   }
   expect(universalReference({ id: "skills/workforce/../../package.json" })).toEqual([]);
   expect(universalReference({ id: "skills/workforce/cafe-operations/references/foodon-v2025-02-01.tsv" })).toEqual([]);
+});
+
+it("gives employees each program's name at startup and its method on lookup, from one catalogue", () => {
+  const guidance = professionalGuidance();
+  const titles = workforceRoster().map(role => role.title);
+  const all = programs();
+  expect(new Set(all.map(p => p.concept_id)).size).toBe(all.length);
+  for (const program of all) {
+    expect(Object.keys(program)).toEqual(["concept_id", "label", "role", "summary", "start", "measure", "needs", "method"]);
+    expect(Object.values(program).every(value => value.trim())).toBe(true);
+    // Every program ID is found by the owner's responsibility log, which searches for the shared prefix.
+    expect(program.concept_id).toMatch(/^AICAFE:[a-z-]+$/);
+    for (const role of program.role.split("|")) expect(["Everyone", ...titles]).toContain(role);
+    expect(guidance).toContain(`- ${program.concept_id} ${program.label} (`);
+    expect(guidance).not.toContain(program.method);
+    expect(program.summary).not.toBe(program.method);
+    expect(universalReference({ id: program.concept_id }).map(({ record }) => record)).toEqual([program]);
+  }
+  for (const title of titles) expect(all.some(p => p.role === title)).toBe(true);
 });

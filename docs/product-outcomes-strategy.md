@@ -17,13 +17,17 @@ The product is sold on four outcomes. Each one has a number, a baseline, a sourc
 The monthly "what we saved you" card is Leo's routine reading these four numbers. It is the thing the owner pays for.
 
 ## Programs: what every café gets out of the box
-The product (not each owner) defines a catalogue of programs: responsibilities with an outcome and a measure. It lives in Git at `skills/workforce/cafe-general-management/references/cafe-programs.md`, searchable by every employee through `universal_reference`, and each role's guidance names its programs.
+The product (not each owner) defines a catalogue of programs: responsibilities with an outcome and a measure. It lives in Git at `skills/workforce/cafe-general-management/references/cafe-programs.tsv`, one row per program, read by every employee through `universal_reference`. Every employee starts with the list of names; the method is looked up when the work is done.
 
 How it works, using only existing native pieces:
 - Product level (AI Cafe decides for all cafés): add or improve a program in the catalogue and deploy. No per-café setup.
 - "Runs" programs start within the employee's delegated authority and only report or ask (snapshot, cash watch, waste estimate, staffing).
 - "Offered" programs publish, contact customers or need a connection (posts, outreach, win-back, loyalty wallet card). The employee proposes each once with the existing question card; the owner says yes or no.
 - The owner's choice is a `decision` in `cafe_knowledge`; an accepted program runs as a native routine; the café's own adaptations become `playbook` entries. No new table, settings page or card type.
+- The owner's side (Dec 22 owner decision): the employee screen lists each starter's responsibilities, read-only, from the row's `label` and `summary`. The method, measure and needs are never sent to the owner's browser. Each opens a short log by day.
+- The log is not a second store: a result is an ordinary `cafe_knowledge` fact carrying the program's ID in `conceptIds`, one per program per day, written by the employee in its existing daily work session.
+- To add or teach a responsibility: add or edit its row (`role` is a starter title, several joined by `|`, or `Everyone`), update the file hash in `lib/luna/workforce/native-skills.test.ts`, deploy. New chats use it at once; standing work reads the current method on lookup and lists a new program from the next café day.
+- With no connection for a system, the employee uses the café computer; the existing hand-off card carries sign-ins and the owner's Allow for each send.
 - A program added later (for example a loyalty wallet card) reaches every café the same way: each employee sees it in the catalogue and offers it once.
 - The owner can still ask for anything not in the catalogue, and stop or change any program.
 

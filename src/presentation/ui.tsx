@@ -10,7 +10,8 @@ export type View =
   | { name: "thread"; id: string }
   | { name: "work" }
   | { name: "team" }
-  | { name: "employee"; id: string }
+  /** `section` is a screen inside the profile, such as "routines" or a responsibility's ID. */
+  | { name: "employee"; id: string; section?: string }
   | { name: "connections" };
 
 export type Panel =
@@ -44,7 +45,7 @@ export function useNav() {
 export function viewToHash(view: View) {
   switch (view.name) {
     case "thread": return "thread-" + view.id;
-    case "employee": return "employee-" + view.id;
+    case "employee": return "employee-" + view.id + (view.section ? "/" + view.section : "");
     case "home": return "home";
     default: return view.name;
   }
@@ -52,8 +53,9 @@ export function viewToHash(view: View) {
 export function hashToView(hash: string): View {
   const h = hash.replace(/^#/, "");
   if (h.startsWith("google-consent?") || h.startsWith("instagram-consent?")) return { name: "connections" };
-  const m = h.match(/^(thread|employee)-(.+)$/);
-  if (m) return m[1] === "thread" ? { name: "thread", id: decodeURIComponent(m[2]) } : { name: "employee", id: decodeURIComponent(m[2]) };
+  const m = h.match(/^(?:thread-(.+)|employee-([^/]+)(?:\/(.+))?)$/);
+  if (m) return m[1] ? { name: "thread", id: decodeURIComponent(m[1]) }
+    : { name: "employee", id: decodeURIComponent(m[2]), ...(m[3] ? { section: decodeURIComponent(m[3]) } : {}) };
   if (h === "work" || h === "team" || h === "connections") return { name: h };
   return { name: "home" };
 }
