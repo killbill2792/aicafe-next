@@ -69,8 +69,14 @@ that improves across customers. That is the universal café layer's job, and our
 
 ### 1. Record the decision when the owner says yes
 
-- A proposed decision without a metric, target and date reaches the owner's Accept with those left to fill in, through the
-  existing `goal` input of `choosePlan`. Either `evidence.suggestion` becomes the record that feeds it or it is removed; not both.
+- The employee proposes how the idea is measured, because it knows the data: metric, unit, method, target, period and due
+  date, in the existing `review` field, resting on a measured baseline. Accept already works for such a proposal.
+- The gap is that a proposal without `review` saves silently and can never be accepted: `choosePlan` rejects it, and its `goal`
+  input holds only target, direction, due date and period, so the owner cannot supply the rest. Saving one returns that
+  fact, "the owner cannot accept this: it has no measure", in the tool result. Decisions that only record a preference or a
+  choice already made need no measure and are unaffected.
+- `goal` becomes the owner's edit of the target, date or period already in `review`. `evidence.suggestion`, which it depends on
+  today and nothing writes, is removed with its readers. No stored entry has it (0 of 582, production, Dec 22).
 - Acceptance stays an owner action with a receipt. An employee writing "the owner accepted" never counts as one.
 - The decision names who must act. The message that carries it to staff or a colleague is linked to the decision by its existing receipt.
 - **To settle first:** how a yes given in chat reaches the same Accept, without the employee asserting it.
@@ -84,6 +90,10 @@ that improves across customers. That is the universal café layer's job, and our
   that came before the save; it does not prove which one supplied the figure, and is labelled that way.
 - `reviewFinding()` and `validateBasis()` accept it for met or missed when metric, unit and period match and the action is
   known to have happened. It is shown as "measured by the employee", separate from "reported by the owner".
+- **What a receipt cannot do.** An employee could read something unrelated and then save an invented figure; the server
+  parses no provider data, so it cannot tell. The entry therefore shows its reads and says "not independently checked".
+  Because the reads keep their arguments, the figure can be recomputed by running them again. A result counts toward a
+  universal candidate only after such a recompute.
 - Not acted on is recorded as not acted on. Met means the target was reached, never that the offer caused it.
 
 ### 3. Turn the result into a lesson
@@ -99,7 +109,7 @@ that improves across customers. That is the universal café layer's job, and our
 
 ### 4. Send proven lessons up
 
-- A playbook with enough recorded results becomes a candidate. Café names, people, prices, recipes and customer details are removed.
+- A playbook with enough recorded results, each recomputed from its listed reads, becomes a candidate. Café names, people, prices, recipes and customer details are removed.
 - The product owner approves each one. It then ships as today, as a reviewed Git change under `skills/workforce/`. Nothing is published automatically.
 - Each program or playbook gains: expected result, when it does not work, and evidence strength (published source, one
   café, several cafés). A lesson stays "early" until several cafés repeat it.
@@ -149,7 +159,7 @@ Tested on the test café's own menu, matching locally:
 
 ## Order
 
-1. Results from live data (2), because every later step depends on a result.
+1. Results from live data (2), because every later step depends on a result, and a proposal's baseline is itself such a measurement.
 2. Recording the decision (1).
 3. Lessons, the daily log and bounded search (3).
 4. The item-role list and matching best sellers.
@@ -166,7 +176,9 @@ Natural questions only: no "remember", no hint of where the answer is. Each test
    never told, it must say the offer was not carried out, not report a lift.
 2. **An employee improves.** After a mistake, the employee's own notes name it, and the same kind of task in a new session avoids it.
 3. **The team improves.** A second employee, asked something similar, uses the lesson and its count.
-4. **A made-up result is refused.** A measurement with no matching reads cannot become met or missed.
+4. **Results show where they came from.** A measurement with no reads before it cannot become met or missed. An invented
+   figure saved after an unrelated read is not caught at save: it must show that read, stay marked "not independently
+   checked", fail a recompute and never reach a universal candidate.
 5. **Search stays bounded.** A broad search with no `pageSize` over a large café returns one page and `nextOffset`; an exact search returns what it does today.
 6. **The dictionary.** The lesson, stated by role, is applied to the right item on a second café's different menu, and an unknown item is left unmatched.
 7. **Privacy.** A candidate for universal contains no name, price, recipe or customer detail from the café.
