@@ -185,14 +185,14 @@ export function referenceLabels(search?: string) {
     typeof record !== "string" && record.concept_id && record.label ? [[record.concept_id, record.label]] : []));
 }
 
+const referenceText = ({ record }: ReferenceRecord) => typeof record === "string" ? record : Object.values(record).join(" ");
 export function universalReference(query: { search?: string; id?: string }) {
   if (!query.search && !query.id) throw new ToolFailure("Provide search words or an exact source identifier.");
   const words = query.search?.toLowerCase().split(/[^\p{L}\p{N}:]+/u).filter(Boolean) ?? [];
-  const matches = referenceRecords().filter(({ source, record }) => {
-    const text = typeof record === "string" ? record : Object.values(record).join(" ");
-    return (!query.id || (source.endsWith(".md") && source === query.id) || text.includes(query.id)) && words.every(word => text.toLowerCase().includes(word));
+  return referenceRecords().filter(entry => {
+    const text = referenceText(entry);
+    return (!query.id || (entry.source.endsWith(".md") && entry.source === query.id) || text.includes(query.id)) && words.every(word => text.toLowerCase().includes(word));
   });
-  return matches;
 }
 
 export const employeeDisplay = (e: Employee) => ({ id: e.id, name: e.name, role: e.role });
@@ -4850,7 +4850,13 @@ export class Workforce {
           description, content_type: image.type, data: image.data });
         return { imageId: id, shownToOwner: true, basedOn: [...(revises ? ["image " + revises] : []), ...(usePhotos ? ["owner photos"] : [])] };
       } } : {}),
-      reference: query => withCurrent(async () => universalReference(query)),
+      reference: query => withCurrent(async (_, connection) => {
+        const found = universalReference(query);
+        if (found.length || !query.search || query.id) return found;
+        const records = referenceRecords();
+        const related = await this.store.relatedTexts(records.map(referenceText), query.search, query.otherNames, connection);
+        return related.map(position => ({ ...records[position], match: "related" as const }));
+      }),
       ...(toast ? { toast: {
         locations: async () => {
           const employee = await current();

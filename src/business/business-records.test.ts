@@ -1825,6 +1825,54 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await claimAt(3, itemRef)).toMatchObject({ status: "verified", evidence: [{ lesson: "16 cups" }] });
     await call(3,"remember_cafe_knowledge",{...counted,id:fixtureId(),kind:"decision",lesson:"Count disputed"});
     expect(await claimAt(1, itemRef)).toMatchObject({status:"competing"});
+    // Colleagues do not search with the words an entry was saved with. A search no entry fully matches
+    // returns a short list sharing some of the words, marked as related rather than as an answer.
+    const swap = { ...observation, id: fixtureId(), subject: "shift swaps", topic: "Zorbly rota change",
+      lesson: "Text the group before noon and Olivia confirms the replacement", source: "Synthetic owner rule" };
+    await call(1, "remember_cafe_knowledge", swap);
+    const related = await lookup(3, "zorbly emergency barista phone list");
+    expect(related[0]).toMatchObject({ id: swap.id, match: "related" });
+    expect(new Set(related.map((k: { subject: string; topic: string }) => k.subject + "|" + k.topic)).size).toBeLessThanOrEqual(8);
+    const full = await lookup(3, "zorbly rota");
+    expect(full.map((k: { id: string }) => k.id)).toEqual([swap.id]);
+    expect(full[0]).not.toHaveProperty("match");
+    // Other names find it when the search shares no word with it, and never replace a full match.
+    expect(await lookup(3, "quibbled")).toEqual([]);
+    expect((await call(3, "cafe_knowledge", { search: "quibbled", otherNames: ["blorptime", "zorbly"] })))
+      .toMatchObject([{ id: swap.id, match: "related" }]);
+    expect((await call(3, "cafe_knowledge", { search: "zorbly rota", otherNames: ["meter"] })).map((k: { id: string }) => k.id)).toEqual([swap.id]);
+    expect(await call(3, "cafe_knowledge", { otherNames: ["zorbly"] })).toHaveProperty("error");
+    // Precision, tenant, role, subject, reference and time still decide what can be seen at all.
+    expect(await lookup(3, '"zorbly emergency"')).toEqual([]);
+    expect(await lookup(3, "zorbly emergency -rota")).toEqual([]);
+    expect((await lookup(2, "zorbly emergency barista")).some((k: { id: string }) => k.id === swap.id)).toBe(false);
+    const hidden = { ...swap, id: fixtureId(), topic: "Zorbly pay", role: "Finance", lesson: "Restricted" };
+    await call(1, "remember_cafe_knowledge", hidden);
+    expect((await lookup(3, "zorbly emergency barista")).some((k: { id: string }) => k.id === hidden.id)).toBe(false);
+    expect(await call(3, "cafe_knowledge", { subject: swap.subject, search: "zorbly emergency" })).toEqual([]);
+    expect(await call(3, "cafe_knowledge", { search: "zorbly emergency", reference: { ...itemRef, scope: "other" } })).toEqual([]);
+    expect((await call(3, "cafe_knowledge", { search: "zorbly emergency", asOf: "2001-01-01T00:00:00Z" }))).toEqual([]);
+    expect(await lookup(3, randomUUID())).toEqual([]);
+    // A rare word outranks common ones, and a retired entry still reads as retired.
+    const common = Array.from({ length: 12 }, (_, i) => ({ ...swap, id: fixtureId(), subject: "crumblex note " + i,
+      topic: "Crumblex station " + i, lesson: "Crumblex wipe down number " + i }));
+    for (const entry of common) await call(1, "remember_cafe_knowledge", entry);
+    const ranked = await lookup(3, "crumblex wipe zorbly missingword");
+    expect(ranked).toHaveLength(8);
+    expect((await call(3, "cafe_knowledge", { search: "crumblex zorbly missingword", pageSize: 3 })).knowledge).toHaveLength(3);
+    expect((await lookup(3, "crumblex zorbly missingword"))[0]).toMatchObject({ id: swap.id });
+    await call(1, "revise_cafe_knowledge", { id: swap.id, revision: 1 });
+    expect((await lookup(3, "zorbly emergency barista")).find((k: { id: string }) => k.id === swap.id)).toMatchObject({ retired: true, match: "related" });
+    // The universal layer answers the same way, through the same ranking.
+    const waste = await call(3, "universal_reference", { search: "waste" });
+    expect(waste.length).toBeGreaterThan(0);
+    expect(waste[0]).not.toHaveProperty("match");
+    const looser = await call(3, "universal_reference", { search: "waste quibbledword" });
+    expect(looser.length).toBeGreaterThan(0);
+    expect(looser.length).toBeLessThanOrEqual(8);
+    expect(looser.every((r: { match?: string }) => r.match === "related")).toBe(true);
+    expect(await call(3, "universal_reference", { search: "quibbledword" })).toEqual([]);
+    expect((await call(3, "universal_reference", { search: "quibbledword", otherNames: ["waste"] })).length).toBeGreaterThan(0);
     expect(await store.staffMembers(businessId)).toEqual([]);
     expect(await admin.query("select count(*)::int n from aicafe_workforce.staff_messages where business_id=$1",[businessId]))
       .toMatchObject({rows:[{n:0}]});

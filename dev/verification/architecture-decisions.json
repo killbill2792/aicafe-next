@@ -29065,6 +29065,144 @@
           ]
         }
       ]
+    },
+    {
+      "id": "safe-broad-search-20261222",
+      "title": "One search that finds saved knowledge by some of its words or another name",
+      "owner": "business",
+      "necessity": "A read-only audit of 15 days of production sessions found 505 of 1,002 café knowledge searches empty; 150 of 334 pieces of work that searched never found anything. Employees word the same need differently, and a search required every word unless it named one date.",
+      "nativeAlternatives": [
+        {
+          "name": "PostgreSQL full text search (websearch_to_tsquery, ts_rank), PostgreSQL 17",
+          "reference": "https://www.postgresql.org/docs/17/textsearch-controls.html",
+          "result": "Kept for matching, stemming and stop words. ts_rank alone ignores how rare a word is: with other names it put the right fact in the first eight for 47 of 60 differently worded questions, against 55 of 60 when rare words count more, so the score sums rare shared words over the same lexemes."
+        },
+        {
+          "name": "OpenAI embeddings (text-embedding-3-small) with pgvector",
+          "reference": "https://platform.openai.com/docs/guides/embeddings",
+          "result": "Not available: the project received 403, no access to the model, on Dec 22, 2026. Would also need a stored vector per entry. Can be compared later if access is given."
+        },
+        {
+          "name": "OpenAI native history.search and vector store file search",
+          "reference": "https://platform.openai.com/docs/guides/tools-file-search",
+          "result": "history.search covers an employee's own sessions, not café records, and stays as is. A vector store would copy café knowledge outside the database that enforces café, role, time, correction and retirement rules."
+        }
+      ],
+      "ownership": "Business owns the ranking beside the café knowledge read; every scope rule is applied before ranking, in the same statement. Application passes the public reference texts to the same ranking. No new store, index, service or tool.",
+      "capabilities": [
+        "business-auth-data-storage-sync",
+        "business-mcp"
+      ],
+      "replacementImpact": "The date-only related rule and its ts_rank ordering are replaced. cafe_knowledge and universal_reference gain optional otherNames; a partial match carries match: related and is limited to eight subjects. Owner HTTP search uses the same read. Callers that list, page, read by ID, subject or reference are unchanged. No migration.",
+      "authorization": "Owner request in the project chat, Dec 22, 2026: create a safe broad search, built in its own PR with a Codex review; merging waits for the owner's yes.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Real PostgreSQL: a partial match is marked related and capped at eight; full matches stay unmarked and complete; other café, other role, exact subject, other reference scope, earlier time, quotes, negation and unknown IDs return nothing; retired entries stay marked retired."
+        },
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "Both tools publish otherNames over MCP, pass it through unchanged and refuse it without a search."
+        },
+        {
+          "path": "src/business/workforce-store.ts",
+          "observation": "Timed on synthetic entries against the previous query: 129-161 ms against 160-228 ms at 600 entries; at 5,000 entries 1.3 s for a search (1.2-1.6 s before) and 1.7 s for a session opening (6.2 s before)."
+        },
+        {
+          "path": "docs/cognitive-learning/cafe-knowledge-design.md",
+          "observation": "With the real tool definition and no search instructions, the first search found the right made-up fact for 193 of 240 questions, 31 before. The weak case is a question with entirely different words: 29 of 60."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/cognitive-learning/cafe-knowledge-design.md",
+          "before": "26f20bfd917076fc2bcf62f7b88122b15de1e63e815e2445a6212390d25637be",
+          "after": "a4a3713034b7f8476c9b81de863cadaee5ab794243e75bea561ddc0573ba7e44",
+          "locations": [
+            "docs/cognitive-learning/cafe-knowledge-design.md"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "85dad789fe9294c3837c45e5ea1fda7e581f84eb5e3bb0086e48d8e865f0c6f3",
+          "after": "ef16a7fb7cf3193dd5146b272303d3efb737a9b0549379f170a7ea3a1a4d88ba",
+          "locations": [
+            "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:docs/cognitive-learning/cafe-knowledge-design.md",
+          "before": "26f20bfd917076fc2bcf62f7b88122b15de1e63e815e2445a6212390d25637be",
+          "after": "a4a3713034b7f8476c9b81de863cadaee5ab794243e75bea561ddc0573ba7e44",
+          "locations": [
+            "docs/cognitive-learning/cafe-knowledge-design.md"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "f557f284f2fd67b1051df20a447c3c40da5eefc9f011a25e93294f12d835dc6a",
+          "after": "805bcc10107f2843953f2b8ce48639ba72851079f5708d83f461d23e6e3a62ea",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "e51f29f3f382172833df1f2ad6a1b1ec2fe71dc987ef561f7838daf38d6a452d",
+          "after": "c48796380f50a7390961644e3b6b93102e0a57d224db0042318c2ab665deed90",
+          "locations": [
+            "src/business/business-records.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "6dc72f2e9b27b9d32947fd96ac8ed0542562d7b1a832fb6d84433a2331932a4f",
+          "after": "52164fa2a0cd238c974fcd88c4f8a672e1f1b0afb003aa13b51173cff82f483d",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "aaf32aa4ddfa3ce95a07068cd8f59e927a1e59cd19856beca392467aae7f31ce",
+          "after": "0baf30aa895e572f5938c63011ee79dbf1568f0a5ec41aea5e102a2d70afd7cc",
+          "locations": [
+            "src/integration/business-mcp.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "7938bd1438033dc0e4b6193bf65098daf6c2628b512b9f4a832d684eeeac497f",
+          "after": "be7269fb2e5e4608e11c6250ab84581395fbd4e494a59f0d0be9b2fa5489cc2b",
+          "locations": [
+            "src/integration/business-mcp.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "c990c0daa509a3906c4b8e18ed05789650e8697430ca9b083554232e5bf30aea",
+          "after": "c18b10531b34ab064d7c54021b4cc07cc9ce44ff6855621595511c9301aa84d6",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "453168b35a691b35239270b09b4765ade717a91651d2e9d598fdf1be51dbb7d5",
+          "after": "17e1c1828aea7dea5b6afba9347c3f3870b4af876d4b42760066e975198f9b46",
+          "locations": [
+            "src/integration/business-mcp.ts"
+          ]
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "6b7cdaeadc58ab5daa7d858b026093adfe16f2afce894c5ebc86f93b425812ac",
+          "after": "55fcbfc5da9ee676aef9d4056d931ec1eb1d14f6f7c4e37e3c7a989c38f797a1",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        }
+      ]
     }
   ]
 }

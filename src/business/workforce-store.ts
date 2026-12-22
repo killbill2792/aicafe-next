@@ -95,10 +95,12 @@ export type CafeKnowledgeInput = Learning & {
 };
 export type KnowledgeKind = "fact" | "decision" | "playbook" | "source";
 export type KnowledgeStatus = "proposed" | "confirmed" | "contradicted";
-export type CafeKnowledgeQuery = { reviewHistory?:boolean; suggestionOwner?:string; brief?: boolean; ids?: string[]; relatedTo?: string; subject?: string; search?: string; reference?: KnowledgeReference; asOf?: string; pageSize?: number; offset?: number };
+export type CafeKnowledgeQuery = { reviewHistory?:boolean; suggestionOwner?:string; brief?: boolean; ids?: string[]; relatedTo?: string; subject?: string; search?: string; otherNames?: string[]; reference?: KnowledgeReference; asOf?: string; pageSize?: number; offset?: number };
 type KnowledgeActor = { id: string; kind: "employee" | "owner" };
 export type CafeKnowledge = {
   evidence?: KnowledgeEvidence; basis_changed?: boolean;
+  /** Only on a search result that shares some of the words, never on a full match. */
+  match?: "related";
   id: string; revision: number; contributor_id: string; contributor_kind: KnowledgeActor["kind"];
   author_id: string; author: KnowledgeActor["kind"]; subject: string;
   topic: string; lesson: string; source: string; concept_ids: string[]; links: KnowledgeLink[];
@@ -240,7 +242,9 @@ function knowledgeSearch(search: string | undefined, opening: boolean) {
   // other identifier that happens to contain the same short segment.
   const any = [...rest.matchAll(knowledgeIdPattern)].map(([id]) => '"'+id+'"')
     .concat(rest.replace(knowledgeIdPattern, " ").match(/[\p{L}\p{N}]+/gu) ?? []).join(" or ");
-  if (!date) return { terms: opening ? any || undefined : search };
+  // Quotes and negation ask for precision, so only plain words can widen a search. An ID is never a word.
+  const words = opening || !/"|(?:^|\s)-\S/.test(search) ? rest.replace(knowledgeIdPattern, " ").trim() || undefined : undefined;
+  if (!date) return { terms: opening ? any || undefined : search, words };
   const { iso, year, day, month } = date;
   const days = new Set([String(day), iso.slice(-2)]);
   const labels = [iso, iso.replaceAll("-", ""), ...months[month - 1].flatMap(name =>
@@ -248,9 +252,31 @@ function knowledgeSearch(search: string | undefined, opening: boolean) {
   return {
     period: labels.map(label => '"'+label+'"').join(" or "),
     terms: any ? rest : undefined,
-    any: any || undefined,
+    words,
   };
 }
+
+/** How many subjects a search returns when no entry matches every word. */
+const relatedLimit = 8;
+
+/** One ranking for saved text at every layer: `worded` adds to `documents` (id, document) the words each shares with
+ * the search, and `sharedScore` totals them. A rare word counts more than a common one, and the searcher's own words
+ * (parameter `words`) count twice as much as other names for the same thing (parameter `names`). A number alone does
+ * not make two texts related. */
+const sharedWords = (documents: string, words: number, names: number) => `asked as materialized (
+        select word, max(weight) as weight from (
+          select unnest(tsvector_to_array(to_tsvector('english',$${words}::text))) as word, 1.0 as weight
+          union all select unnest(tsvector_to_array(to_tsvector('english',$${names}::text))), 0.5 where $${words}::text is not null
+        ) w where word ~ '[[:alpha:]]' group by word
+      ), worded as materialized (
+        select *, case when $${words}::text is null then '{}' else array(
+          select word from unnest(tsvector_to_array(to_tsvector('english',document))) as t(word)
+          where word in (select word from asked)) end as shared_words from ${documents}
+      ), rarity as materialized (
+        select word, weight*ln(1+(select count(*) from worded)::numeric/count(*)) as worth
+        from asked join (select unnest(shared_words) as word from worded) used using(word) group by word,weight
+      )`;
+const sharedScore = "coalesce((select sum(worth) from rarity where word=any(shared_words)),0)::real";
 
 export type WorkRequest = { businessId: string; kind: "conversation" | "peer" | "routine" | "work" | "agent" | "vault" | "credential" | "memory" | "history" | "message" | "email" | "publication"; requesterId: string; id: string };
 type WorkReceipt = {
@@ -1195,9 +1221,19 @@ export class WorkforceStore {
     await connection.query("select set_config('aicafe.knowledge_business',$1,true)", [businessId]);
   }
 
+  /** The same ranking for texts kept outside the database. Returns their positions, closest first. */
+  async relatedTexts(texts: string[], search: string, otherNames: string[] | undefined, connection: WorkforceConnection) {
+    return (await connection.query<{ position: number }>(
+      `with corpus as (
+        select (position-1)::integer as id, document from unnest($1::text[]) with ordinality as t(document,position)
+      ), ${sharedWords("corpus", 2, 3)}
+      select id as position from worded where cardinality(shared_words)>0 order by ${sharedScore} desc,id limit ${relatedLimit}`,
+      [texts, search, otherNames?.join(" ") ?? null])).rows.map(row => row.position);
+  }
+
   async cafeKnowledge(businessId: string, query: CafeKnowledgeQuery, connection: WorkforceConnection,
     reader?: Pick<Employee, "role">, opening = false, labels?: Readonly<Record<string, string>>) {
-    const { terms, period, any } = knowledgeSearch(query.search, opening);
+    const { terms, period, words } = knowledgeSearch(query.search, opening);
     await this.knowledgeScope(businessId, connection);
     const snapshot = (await connection.query<CafeKnowledge & { competing_evidence: boolean; owner_evidence: boolean }>(
       `with recursive applicable as (
@@ -1258,7 +1294,7 @@ export class WorkforceStore {
           and a.status <> 'contradicted' and a.effective_from <= coalesce($2::timestamptz,transaction_timestamp()))
         union
         select d.id from dependencies d join changed c on c.id=d.input where not d.reviewed_change
-      ), candidates as (
+      ), ${sharedWords("active", 9, 18)}, candidates as (
         select subject,topic,
           -- A reporting day named in prose cannot outweigh a verified
           -- calculation which actually covers that day at this location.
@@ -1269,13 +1305,13 @@ export class WorkforceStore {
                 @@ websearch_to_tsquery('simple',$8))) as observed_day,
           ($4::text is null or id::text=lower($12) or to_tsvector('simple',document) @@ websearch_to_tsquery('simple',$4)
                             or to_tsvector('english',document) @@ websearch_to_tsquery('english',$4)) as precise,
-          case when id::text=lower($12) then 1::real when $4::text is null then 0::real else
-            greatest(ts_rank(to_tsvector('simple',document),websearch_to_tsquery('simple',coalesce($9,$4))),
-                     ts_rank(to_tsvector('english',document),websearch_to_tsquery('english',coalesce($9,$4)))) end as relevance,
-          ($9::text is not null and to_tsvector('english',subject || ' ' || topic)
-             @@ websearch_to_tsquery('english',$9)) as related,
+          case when id::text=lower($12) then 'infinity'::real when $4::text is null then 0::real
+            when $9::text is not null then ${sharedScore} else
+            greatest(ts_rank(to_tsvector('simple',document),websearch_to_tsquery('simple',$4)),
+                     ts_rank(to_tsvector('english',document),websearch_to_tsquery('english',$4))) end as relevance,
+          ($4::text is not null and cardinality(shared_words)>0) as related,
           ($8::text is not null and to_tsvector('simple',subject) @@ websearch_to_tsquery('simple',$8)) as dated
-        from active where ($3::text is null or subject=$3) and
+        from worded where ($3::text is null or subject=$3) and
           ($7::jsonb is null or links @> jsonb_build_array(jsonb_build_object('from',$7::jsonb))
                             or links @> jsonb_build_array(jsonb_build_object('to',$7::jsonb))) and
           -- Prefer the reporting label to incidental dates in a comparison.
@@ -1290,10 +1326,13 @@ export class WorkforceStore {
         select * from candidates where precise or (related and $3 is null
           and (observed_day or not exists (select from candidates where precise)))
       ), relevant as (
-        select subject,topic,bool_or(observed_day) as observed_day,bool_or(dated) as dated,max(relevance) as relevance
-        from matches group by subject,topic
+        select subject,topic,bool_or(observed_day) as observed_day,bool_or(dated) as dated,max(relevance) as relevance,
+          bool_or(precise) as precise from matches group by subject,topic
+        -- Full matches are complete. Subjects that only share some words are a short list to look through.
+        order by observed_day desc nulls last,dated desc,relevance desc,subject,topic
+        limit case when exists(select from candidates where precise) then null else ${relatedLimit} end
       )
-      select ${knowledgeFields}, id in (select id from changed) as basis_changed,
+      select ${knowledgeFields}, case when not relevant.precise then 'related' end as match, id in (select id from changed) as basis_changed,
         count(*) filter (where not retired) over (partition by subject,topic) > 1 as competing_evidence,
         coalesce(bool_or(author='owner') filter (where not retired) over (partition by subject,topic),false) as owner_evidence
       from active join relevant using(subject,topic)
@@ -1303,9 +1342,10 @@ export class WorkforceStore {
       limit $5::bigint offset $6::bigint`,
       [businessId, query.asOf ?? null, query.subject ?? null, terms ?? null,
         query.relatedTo || query.pageSize === undefined ? null : query.pageSize + 1, query.relatedTo ? 0 : query.offset ?? 0,
-        query.reference === undefined ? null : JSON.stringify(query.reference), period ?? null, any ?? null, reader?.role ?? null, subjectDate, query.search?.trim() ?? null, labels ? JSON.stringify(labels) : null, query.ids ?? null,query.brief ?? false,query.suggestionOwner ?? null,query.reviewHistory ?? false],
+        query.reference === undefined ? null : JSON.stringify(query.reference), period ?? null, words ?? null, reader?.role ?? null, subjectDate, query.search?.trim() ?? null, labels ? JSON.stringify(labels) : null, query.ids ?? null,query.brief ?? false,query.suggestionOwner ?? null,query.reviewHistory ?? false,query.otherNames?.join(" ") ?? null],
     )).rows;
     for (const row of snapshot) {
+      if (!row.match) delete row.match;
       if (!row.evidence) delete row.evidence;
       if (!row.basis_changed) delete row.basis_changed;
       else if (row.status === "confirmed") row.status = "proposed";
