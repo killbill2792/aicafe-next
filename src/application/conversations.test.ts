@@ -654,6 +654,22 @@ it("attributes only exact delivered native colleague items and correlates replie
   expect(items[3]).not.toHaveProperty("colleague");
 });
 
+it("shows the owner that an employee looked something up without sending AI Cafe's method to the browser", async () => {
+  const call = { type: "mcp_call", turn_id: "turn", server_label: "aicafe", status: "completed" };
+  const workforce = { agents: {
+    session: async () => ({ id: "s", status: "idle", environment: { type: "none" }, required_actions: [] }),
+    async *items() {
+      yield { ...call, id: "method", name: "universal_reference", arguments: '{"id":"AICAFE:waste"}', output: '{"content":[{"type":"text","text":"private method"}]}' };
+      yield { ...call, id: "profile", name: "employee_profile", arguments: "{}", output: '{"content":[{"type":"text","text":"{\\"name\\":\\"Maya\\"}"}]}' };
+    },
+    async *turns() {},
+  } } as unknown as Workforce;
+  const { items } = await conversationHistory(workforce, "s");
+  expect(items).toEqual([{ ...call, id: "method", name: "universal_reference", failed: false },
+    expect.objectContaining({ id: "profile", output: { name: "Maya" } })]);
+  expect(JSON.stringify(items)).not.toMatch(/private method|AICAFE/);
+});
+
 it("keeps Google content with Google: no Gmail call or approval arguments reach the owner's history", async () => {
   const workforce = {
     agents: {

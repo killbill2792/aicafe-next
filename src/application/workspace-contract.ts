@@ -27,11 +27,22 @@ export type ReviewEntry = {
 
 export type EmployeeAppearance = { kind?: string; color?: string | null };
 
+export type Responsibility = { id: string; label: string; summary: string };
+
+/** The part of a café knowledge record the responsibility log reads. */
+export type ResponsibilityEntry = {
+  id: string; revision: number; kind: string; status: string; lesson: string; concept_ids: string[];
+  effective_from: string; retired: boolean; basis_changed?: boolean;
+};
+
 export type EmployeeSummary = {
   id: string;
   name: string;
   role: string;
-  objectives: string;
+  /** Set by AI Cafe for the starter roles: what the employee does, never how. */
+  responsibilities?: Responsibility[];
+  /** Only for an employee the owner described themselves. */
+  objectives?: string;
   state: "provisioning" | "active" | "paused" | "removed";
   autonomous: boolean;
   conversationId: string | null;
@@ -122,6 +133,8 @@ export const workspaceEndpoints = {
   instagram: "/api/workspace/instagram",
   employees: "/api/workforce",
   knowledge:"/api/workforce/cafe-knowledge",
+  /** Café knowledge that carries a program ID; every program ID starts with AICAFE. */
+  responsibilityLog:"/api/workforce/cafe-knowledge?search=AICAFE",
   resumeSource:"/api/workforce/cafe-knowledge/resume",
   report:"/api/workforce/cafe-knowledge/report",
   plan: "/api/workforce/cafe-knowledge/decision",

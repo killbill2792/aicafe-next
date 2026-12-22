@@ -1841,6 +1841,46 @@ test("employee edits confirm a successful save and retain failed edits", async (
   await noHorizontalScroll(page);
 });
 
+test("a starter's responsibilities are read-only and each opens its results by day", async ({page},testInfo)=>{
+  const share = async (id, day, lesson) => {
+    const saved = page.waitForRequest(r=>r.url().includes("/api/workforce") && !!r.headers().authorization);
+    await page.reload();
+    const {authorization} = (await saved).headers();
+    const response = await page.request.post(url()+"/api/workforce/cafe-knowledge",{headers:{authorization},data:{
+      id:crypto.randomUUID(),subject:id+" "+day,topic:"Program result",lesson,source:"Fixture waste log",conceptIds:[id],effectiveFrom:day}});
+    expect(response.status()).toBe(201);
+  };
+  await signIn(page);
+  const day = desktop(testInfo) ? "2026-12-12" : "2026-12-13";
+  const lesson = "Found 10 wasted drinks, about $42. Most were remade lattes"+(desktop(testInfo)?".":" again.");
+  await share("AICAFE:waste",day,lesson);
+  const open = async () => {
+    if (!desktop(testInfo)) await page.getByRole("button",{name:/Open menu/}).click();
+    await page.locator(".rail .emp-item",{hasText:"Maya"}).click();
+  };
+  const log = "**/cafe-knowledge?search=AICAFE";
+  await page.route(log,route=>route.fulfill({status:500,json:{error:"Fixture read failure"}}));
+  await page.reload();
+  await open();
+  await expect(page.getByRole("button",{name:/Supplier prices/})).toBeVisible();
+  await expect(page.getByRole("button",{name:/Role and objectives/})).toHaveCount(0);
+  await capture(page,"responsibilities",testInfo);
+  await page.getByRole("button",{name:/Identifying waste/}).click();
+  await expect(page.getByRole("heading",{name:"Identifying waste"})).toBeVisible();
+  await expect(page.getByText("These results couldn't be loaded just now.")).toBeVisible();
+  await expect(page.getByText(/No results yet/)).toHaveCount(0);
+  await page.unroute(log);
+  await page.getByRole("button",{name:"Retry"}).click();
+  await expect(page.getByText(lesson)).toBeVisible();
+  await expect(page.locator(`time[datetime="${day}"]`)).toBeVisible();
+  await expect(page.locator(".mgmt input, .mgmt textarea")).toHaveCount(0);
+  await noHorizontalScroll(page);
+  await capture(page,"responsibility-log",testInfo);
+  await page.getByRole("button",{name:"Back to Maya"}).click();
+  await page.getByRole("button",{name:/Running out of stock/}).click();
+  await expect(page.getByText(/No results yet/)).toBeVisible();
+});
+
 test("a failed native colleague call keeps the original failed-tool presentation", async ({page},testInfo) => {
   await signIn(page);
   const composer=page.locator(".aui-composer-root textarea");

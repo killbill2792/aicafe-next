@@ -1,83 +1,83 @@
 {
-  "goal": "Remove the app's own Toast sync, archive and parsing so employees reach POS data only through granted MCP tools, and delete every path that exists only to serve it, as the owner directed on Dec 22.",
-  "base": "d6e1c91cce7310395bc7cc8633b60eea8617c51d",
-  "prior": "fa81c2fc04c98a56dfd410456d0f1560f35eaa3c",
-  "reason": "Toast was copied into the app while moving between systems. Employees now read live through the MCP tools, and the app's copy, scheduled pull and Toast-shaped evidence cannot serve a café on another POS.",
-  "failure": "A cron pulled Toast every minute into an archive nobody read, the app re-parsed Toast pages after each turn, and the Work screen, reviews and learned-review loop depended on Toast-only evidence that no production row carried.",
-  "preserve": "Live-read MCP tools with their credential, token lease and rate budget, owner decisions and acceptance, owner-reported reviews, the interrupted-source handoff and its exact-operation recovery, role-scoped café knowledge, private notes and the café computer.",
-  "retirement": "Delete the pos-sources cron and vercel.json entry, source sync, archive, adapters, credential handoff, completedObservations, ObservedResults, the evidence layer, comparePeriod, the Work figures list and compare action. Keep a generic MCP-call tracker. No table or data is dropped.",
-  "measure": "Replay owner-reported reviews, the interrupted-source handoff and recovery, role-scoped reads and the offered report forms in the recorded suites and the disposable owner app. After deploy confirm Vercel lists only the managed-lifecycle cron and that no new external_* or toast_* rows appear.",
+  "goal": "Give every AI employee a proper system of responsibilities that AI Cafe adds and teaches once for all cafés, shown to owners read-only on the employee screen with a very short summary per day of what each one found, without showing how it is done and without a second system.",
+  "base": "84cf128c2f9598da7a600541237ff20ae23a4e39",
+  "prior": "3e2899e89a9eb968bf5a8f492f1f04020ea2c672",
+  "reason": "The programs catalogue was a prose table with no identity, so the app could not list a responsibility or connect a result to it, and starter roles were free text the owner could overwrite.",
+  "failure": "The employee screen showed an editable role and objectives box, what happened was only inside one daily work thread, and looking up a method sent its text to the owner's browser.",
+  "preserve": "One ongoing work session per employee per café day, every existing approval card, the café computer hand-off, owner-described employees with editable roles, owner names and looks, shared café knowledge with its revisions and role scope.",
+  "retirement": "The prose programs file and the per-role program lists in five manuals are replaced by one catalogue file. No table, column, tool, endpoint or card type is added.",
+  "measure": "Record a program result over the real MCP transport and read it back by day through the owner request, refuse a starter role change, and drive the screen in the disposable owner app on desktop and mobile. After deploy confirm employees write daily program entries.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "A review compares only the owner's reported measurement for the same metric, unit and period and stays inconclusive otherwise, with no POS read by the app.",
-      "negative": "src/application/decision-review.test.ts::decision review stays inconclusive without one matching owner report",
-      "positive": "src/application/decision-review.test.ts::decision review records an unimplemented plan and a changed basis without a measurement",
+      "expected": "Each starter lists its own responsibilities read-only, and a result an employee records appears under its responsibility on the right day.",
+      "negative": "src/presentation/team.test.tsx::a responsibility's daily log leaves out other responsibilities and anything that is not a current result",
+      "positive": "src/presentation/team.test.tsx::a responsibility's daily log groups results by café day, newest first",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization initializes the editable starter roster once, retries incomplete native provisioning and preserves owner changes"
       ]
     },
     "knowledge": {
-      "expected": "Explicit concepts remain searchable. Only specific objects and direct citations support one-hop discovery. Pinned revisions retain their historical basis.",
-      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
-      "positive": "lib/luna/workforce/native-skills.test.ts::searches the versioned universal references with their source, including linked concepts",
+      "expected": "A program result is an ordinary shared fact found by its program ID; a withdrawn one is no longer a result.",
+      "negative": "src/presentation/team.test.tsx::a responsibility's daily log leaves out other responsibilities and anything that is not a current result",
+      "positive": "lib/luna/workforce/native-skills.test.ts::gives employees each program's name at startup and its method on lookup, from one catalogue",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
       ]
     },
     "conversation": {
-      "expected": "New work carries ranked evidence under the same size and privacy bounds.",
-      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
-      "positive": "lib/luna/workforce/native-skills.test.ts::auto-loads own notes and role-applicable café knowledge as the tool's own records, trusted first and within budget",
+      "expected": "The owner sees that a step happened, without the method text; other tool results are unchanged.",
+      "negative": "src/application/conversations.test.ts::shows the owner that an employee looked something up without sending AI Cafe's method to the browser",
+      "positive": "lib/luna/workforce/native-skills.test.ts::gives employees each program's name at startup and its method on lookup, from one catalogue",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
       ]
     },
     "connector": {
-      "expected": "Authorized MCP search and related evidence use the same café and role boundaries.",
-      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
-      "positive": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
+      "expected": "Employees look up one program's current method through the existing reference tool.",
+      "negative": "src/application/conversations.test.ts::shows the owner that an employee looked something up without sending AI Cafe's method to the browser",
+      "positive": "lib/luna/workforce/native-skills.test.ts::gives employees each program's name at startup and its method on lookup, from one catalogue",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
       ]
     },
     "owner": {
-      "expected": "An owner decision binds to its proposal and a repeated Work read returns one inconclusive result without the removed figures list.",
-      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
-      "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "expected": "The owner renames a starter but cannot change its role or responsibilities, in the app or by request.",
+      "negative": "src/presentation/team.test.tsx::a responsibility's daily log leaves out other responsibilities and anything that is not a current result",
+      "positive": "src/presentation/team.test.tsx::a responsibility's daily log groups results by café day, newest first",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization initializes the editable starter roster once, retries incomplete native provisioning and preserves owner changes"
       ]
     },
     "coworker": {
-      "expected": "A colleague can use shared evidence while employee memory remains separate.",
-      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
-      "positive": "lib/luna/workforce/native-skills.test.ts::preserves explicitly configured native memory and history stores across fresh sessions",
+      "expected": "Every employee starts with the same list of programs and who holds each.",
+      "negative": "src/application/conversations.test.ts::shows the owner that an employee looked something up without sending AI Cafe's method to the browser",
+      "positive": "lib/luna/workforce/native-skills.test.ts::gives employees each program's name at startup and its method on lookup, from one catalogue",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
       ]
     },
     "existing-records": {
-      "expected": "Old source citations work without rewriting saved records. Current revisions supersede earlier links.",
-      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
-      "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "expected": "Saved knowledge without a program ID never appears as a responsibility result.",
+      "negative": "src/presentation/team.test.tsx::a responsibility's daily log leaves out other responsibilities and anything that is not a current result",
+      "positive": "src/presentation/team.test.tsx::a responsibility's daily log groups results by café day, newest first",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
       ]
     },
     "routines": {
-      "expected": "Replaying the same accepted version schedules one native review for its assigned employee.",
-      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
-      "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "expected": "Standing work keeps its schedule and daily session; only the guidance it starts with lists the programs.",
+      "negative": "src/application/conversations.test.ts::shows the owner that an employee looked something up without sending AI Cafe's method to the browser",
+      "positive": "lib/luna/workforce/native-skills.test.ts::gives employees each program's name at startup and its method on lookup, from one catalogue",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization initializes the editable starter roster once, retries incomplete native provisioning and preserves owner changes"
       ]
     },
     "meetings": {
-      "expected": "Shared evidence assembled for new assignments remains within the same visibility rules.",
-      "negative": "src/business/business-records.test.ts::follows a direct café citation with competing claims but never a second hop",
-      "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "expected": "Meeting employees read the same guidance and shared results.",
+      "negative": "src/application/conversations.test.ts::shows the owner that an employee looked something up without sending AI Cafe's method to the browser",
+      "positive": "lib/luna/workforce/native-skills.test.ts::gives employees each program's name at startup and its method on lookup, from one catalogue",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
       ]
@@ -88,31 +88,28 @@
       "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
     },
     "recovery": {
-      "expected": "An interrupted source handoff still opens, survives other operations and clears only when the exact operation succeeds, with no POS parsing.",
-      "negative": "src/business/business-records.test.ts::keeps a precise invoice ahead of restaurant, endpoint and classification noise",
-      "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
+      "expected": "A failed read of the log offers a retry and is never shown as an empty log; retried provisioning keeps one starter identity.",
+      "negative": "src/presentation/team.test.tsx::a responsibility's daily log leaves out other responsibilities and anything that is not a current result",
+      "positive": "src/presentation/team.test.tsx::a responsibility's daily log groups results by café day, newest first",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization initializes the editable starter roster once, retries incomplete native provisioning and preserves owner changes"
       ]
     },
     "deadlines": {
-      "expected": "A plan still records unimplemented or basis-changed outcomes without a measurement, and the trial's closing day is checked against the café's own timezone.",
-      "negative": "src/application/decision-review.test.ts::decision review records an unimplemented plan and a changed basis without a measurement",
-      "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
-      ]
+      "expected": "A result dated by calendar day stays on that day in every café time zone, and one not yet in effect is left out.",
+      "negative": "src/presentation/team.test.tsx::a responsibility's daily log leaves out other responsibilities and anything that is not a current result",
+      "positive": "src/presentation/team.test.tsx::a responsibility's daily log groups results by café day, newest first"
     },
     "staff": {
-      "unaffected": "Role visibility on shared evidence is checked in the reader. Staff communications and access are not changed."
+      "unaffected": "Staff access, screens and messages are not changed; the shared guidance adds that methods are not shared with staff."
     },
     "zero-staff": {
-      "unaffected": "Evidence retrieval does not require staff assignments or trigger outreach."
+      "unaffected": "The catalogue and log do not need staff and send nothing to anyone."
     },
     "unmapped": {
-      "expected": "The retired cron, sync and archive paths leave no import behind and the remaining report forms depend only on saved records.",
-      "negative": "src/application/follow-up.test.ts::report forms offers only the forms the saved record supports",
-      "positive": "lib/luna/workforce/native-skills.test.ts::rechecks a ranked date against the final shared snapshot before handing it to another employee"
+      "expected": "The retired programs file leaves no reference behind and every catalogue row is complete and assigned to a real role.",
+      "negative": "src/presentation/team.test.tsx::a responsibility's daily log leaves out other responsibilities and anything that is not a current result",
+      "positive": "lib/luna/workforce/native-skills.test.ts::gives employees each program's name at startup and its method on lookup, from one catalogue"
     }
   }
 }

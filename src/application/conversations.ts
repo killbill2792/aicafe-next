@@ -103,7 +103,8 @@ function visibleItem(item: AgentSessionItem, index?: number): ConversationItem |
     case "mcp_call": {
       const { name, server_label } = item;
       // Other providers' content stays with the provider.
-      if (server_label !== "aicafe") return { ...native, name, server_label, failed: item.error != null };
+      // Neither is what an employee looked up in AI Cafe's own methods: the owner reads the result of the work.
+      if (server_label !== "aicafe" || name === "universal_reference") return { ...native, name, server_label, failed: item.error != null };
       const args = object(parsed(item.arguments));
       const legacy = server_label === "aicafe" && name === retiredPresentTool && legacyPresentation.safeParse(args);
       if (legacy && legacy.success) {

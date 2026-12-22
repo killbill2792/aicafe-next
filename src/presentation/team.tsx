@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState, type CSSProperties } from "react";
-import type { EmployeeSummary, EmployeeTemplate, LessonSummary } from "../application/workspace-contract";
+import { workspaceEndpoints } from "../application/workspace-contract";
+import type { EmployeeSummary, EmployeeTemplate, LessonSummary, ResponsibilityEntry } from "../application/workspace-contract";
 import { avatarFamilies, avatarKinds, customColours, Mark, resolveLook, type AvatarFamily } from "./avatar";
 import { Icon, StatusIcon } from "./icons";
 import { failed, describeSchedule, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
@@ -146,7 +147,23 @@ export function LookEditor({ employee, onChange }: { employee: EmployeeSummary; 
   );
 }
 
-type Sub = "look" | "brief" | "routines" | "learned" | "files" | "history" | "team" | "active" | "needs" | "finished";
+/** One responsibility's results by café day, newest first. Only what an employee recorded as a finding of that
+ * work counts: withdrawn or contradicted entries, and anything not yet in effect, are not results. */
+export function responsibilityDays(entries: ResponsibilityEntry[], id: string, timeZone: string, now = Date.now()) {
+  const local = new Intl.DateTimeFormat("sv-SE", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+  const days = Map.groupBy(entries.filter((e) => e.concept_ids.includes(id) && e.kind === "fact" && !e.retired
+    && e.status !== "contradicted" && Date.parse(e.effective_from) <= now), (e) => {
+    // A plain date is saved as midnight UTC; it names that calendar day in any time zone.
+    const at = new Date(e.effective_from).toISOString();
+    return at.endsWith("T00:00:00.000Z") ? at.slice(0, 10) : local.format(new Date(at));
+  });
+  return [...days].sort(([a], [b]) => b.localeCompare(a)).map(([day, results]) => ({ day, results }));
+}
+const dayLabel = (day: string, long = false) => new Date(day + "T00:00:00Z").toLocaleDateString(undefined,
+  { timeZone: "UTC", day: "numeric", month: long ? "long" : "short", ...(long ? { weekday: "short" } : {}),
+    ...(day.slice(0, 4) !== String(new Date().getFullYear()) ? { year: "numeric" } : {}) });
+
+type Sub = "duty" | "look" | "brief" | "routines" | "learned" | "files" | "history" | "team" | "active" | "needs" | "finished";
 
 export function Profile({ id }: { id: string }) {
   const data = useWorkspace();
@@ -160,6 +177,9 @@ export function Profile({ id }: { id: string }) {
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState("");
   const [editError, setEditError] = useState("");
+  const [duty, setDuty] = useState<string | null>(null);
+  const [log, setLog] = useState<ResponsibilityEntry[] | null | undefined>();
+  const [allDays, setAllDays] = useState(false);
   const [lookStatus, setLookStatus] = useState<"idle" | "saving" | "saved">("idle");
   useEffect(() => {
     if (sub || !saved) return;
@@ -171,10 +191,21 @@ export function Profile({ id }: { id: string }) {
     setEditError("");
     setLookStatus("idle");
   }, [sub]);
-  useEffect(() => { if (employee) setForm({ name: employee.name, role: employee.role, objectives: employee.objectives }); }, [employee?.id, employee?.name, employee?.role, employee?.objectives]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (employee) setForm({ name: employee.name, role: employee.role, objectives: employee.objectives ?? "" }); }, [employee?.id, employee?.name, employee?.role, employee?.objectives]); // eslint-disable-line react-hooks/exhaustive-deps
   // A failed read is not an empty list: it says so and offers a retry instead of claiming nothing was learned.
   const loadLessons = () => { setLessons(null); setLessonsFailed(false); data.lessons(id).then((l) => setLessons(l.lessons)).catch(() => setLessonsFailed(true)); };
-  const { setFilesEmployee } = data;
+  const { setFilesEmployee, request, activity: changed } = data;
+  const hasDuties = !!employee?.responsibilities;
+  const [logRead, setLogRead] = useState(0);
+  useEffect(() => {
+    if (!hasDuties) return;
+    const controller = new AbortController();
+    request<{ knowledge: ResponsibilityEntry[] }>(workspaceEndpoints.responsibilityLog, { signal: controller.signal })
+      .then((r) => { if (!controller.signal.aborted) setLog(r.knowledge); })
+      // A failed read is not an empty log.
+      .catch(() => { if (!controller.signal.aborted) setLog(null); });
+    return () => controller.abort();
+  }, [request, hasDuties, changed, logRead]);
   useEffect(() => {
     if (sub !== "files") return;
     setFilesEmployee(id);
@@ -251,18 +282,33 @@ export function Profile({ id }: { id: string }) {
   const list = (items: typeof conversations, empty: string) => items.length
     ? <ul className="row-list">{items.map((c) => <li key={c.id}><button className="lrow" style={{ gridTemplateColumns: "20px minmax(0,1fr) auto" }} onClick={() => nav.go({ name: "thread", id: c.id })}><Icon n="compose" sm /><span className="tt"><b>{data.titleOf(c)}</b><small>{c.kind === "work" ? "Standing work" : "Conversation"}</small></span><span className="side">{relativeTime(c.lastActiveAt)}</span></button></li>)}</ul>
     : unread ? null : <p className="foot">{empty}</p>;
-  const titles: Record<Sub, string> = { look: "Name and look", brief: "Role and objectives", routines: "Routines", learned: "Learned from you", files: "Files", history: "Conversations", team: "Works with", active: "In progress", needs: "Needs you", finished: "Finished this week" };
+  const timeZone = data.business?.timezone ?? "UTC";
+  const shown = employee.responsibilities?.find((r) => r.id === duty);
+  const dutyDays = shown && log ? responsibilityDays(log, shown.id, timeZone) : [];
+  const titles: Record<Sub, string> = { duty: shown?.label ?? "Responsibility", look: "Name and look", brief: "Role and objectives", routines: "Routines", learned: "Learned from you", files: "Files", history: "Conversations", team: "Works with", active: "In progress", needs: "Needs you", finished: "Finished this week" };
 
-  const unchanged = form.name === employee.name && form.role === employee.role && form.objectives === employee.objectives;
+  const unchanged = form.name === employee.name && form.role === employee.role && form.objectives === (employee.objectives ?? "");
   if (sub) return (
     <div className="scroll"><div className="col mgmt" style={{ ...style, maxWidth: 640 }}>
       <div className="sub-h"><button className="round" aria-label={"Back to " + employee.name} onClick={() => setSub(null)}><Icon n="left" /></button><EmployeeMark employee={employee} size={28} /><h1>{titles[sub]}</h1></div>
+      {sub === "duty" && shown && <>
+        <p className="foot">{shown.summary}</p>
+        {log === undefined && <div className="skeleton" style={{ height: 120 }} />}
+        {log === null && <p className="foot" role="status">These results couldn&apos;t be loaded just now. <button className="link" onClick={() => { setLog(undefined); setLogRead((n) => n + 1); }}>Retry</button></p>}
+        {log && (dutyDays.length
+          ? <><div className="cap">By day</div><div className="group">{(allDays ? dutyDays : dutyDays.slice(0, 14)).map(({ day, results }) => (
+              <div className="g-row static" key={day}><span className="tt"><small><time dateTime={day}>{dayLabel(day, true)}</time></small>
+                {results.map((r) => <b key={r.id}>{r.lesson}{r.basis_changed && <small>The figures behind this have changed since.</small>}</b>)}</span></div>
+            ))}</div>
+            {!allDays && dutyDays.length > 14 && <button className="btn ghost" onClick={() => setAllDays(true)}>Show earlier days</button>}</>
+          : <p className="foot">No results yet. {employee.name} adds a short line here on days this work finds or finishes something.</p>)}
+      </>}
       {(sub === "look" || sub === "brief") && (
         <form onInput={() => setEditError("")} onSubmit={async (e) => {
           e.preventDefault();
           if (busy) return;
           setEditError("");
-          if (await run("Profile saved", () => data.saveEmployee(id, base, { method: "PATCH", json: form }))) {
+          if (await run("Profile saved", () => data.saveEmployee(id, base, { method: "PATCH", json: employee.responsibilities ? { name: form.name } : form }))) {
             setSub(null);
           }
         }}>
@@ -337,7 +383,12 @@ export function Profile({ id }: { id: string }) {
       </div>
       <div className="cap">Responsibilities</div>
       <div className="group">
-        <Row ic="doc" label="Role and objectives" value={employee.role} onClick={() => setSub("brief")} />
+        {employee.responsibilities?.map((r) => {
+          const latest = log ? responsibilityDays(log, r.id, timeZone)[0]?.day : undefined;
+          return <button className="g-row" key={r.id} onClick={() => { setDuty(r.id); setAllDays(false); setSub("duty"); }}><Icon n="doc" />
+            <span className="tt"><b>{r.label}</b><small>{r.summary}</small></span>
+            <span className="v">{latest && <span className="vt">{dayLabel(latest)}</span>}<Icon n="right" sm /></span></button>;
+        }) ?? <Row ic="doc" label="Role and objectives" value={employee.role} onClick={() => setSub("brief")} />}
         <Row ic="repeat" label="Routines" value={!employee.autonomous ? "Off" : routineCertainty === "refreshing" && !routines.length ? "…" : routineCertainty === "unavailable" ? "Unavailable" : `${routines.filter((r) => r.status === "active").length} on`} onClick={() => setSub("routines")} />
       </div>
       <p className="foot">{employee.autonomous ? `${employee.name} works independently on delegated responsibilities. New recurring commitments are proposed for your decision.` : `${employee.name} works when given an assignment.`}</p>
