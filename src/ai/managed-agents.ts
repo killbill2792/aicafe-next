@@ -658,8 +658,10 @@ export class ManagedAgents {
     });
   }
 
-  async answerApproval(sessionId: string, requestId: string, decision: "approve" | "deny" | "cancel") {
+  async answerApproval(sessionId: string, requestId: string, decision: "approve" | "deny" | "cancel", revalidate?: () => Promise<void>) {
     await this.currentSession(sessionId);
+    // The session read is a remote lookup: recheck the owner's admission right before dispatch, as steer does.
+    await revalidate?.();
     return this.api.sessions.events.create(sessionId, {
       events: [{ type: "agent.session.input.mcp_approval_request_result", request_id: requestId,
         response: { type: "mcp_tool_call", decision } }],
@@ -667,8 +669,10 @@ export class ManagedAgents {
   }
 
   /** Returns the owner's answer to a native function call; an async call's result reaches the running session. */
-  async submitToolResult(sessionId: string, result: { callId: string; turnId: string; output: string }, key?: string) {
+  async submitToolResult(sessionId: string, result: { callId: string; turnId: string; output: string }, key?: string, revalidate?: () => Promise<void>) {
     await this.currentSession(sessionId);
+    // The session read is a remote lookup: recheck the admission right before dispatch, as steer does.
+    await revalidate?.();
     return this.api.sessions.events.create(sessionId, {
       ...(key ? { "Idempotency-Key": key } : {}),
       events: [{ type: "agent.session.input.tool_result", call_id: result.callId, turn_id: result.turnId, success: true, output: result.output }],

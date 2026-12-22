@@ -26570,6 +26570,10 @@
         {
           "path": "src/application/workforce-reliability.test.ts",
           "observation": "Standing work on the hosted environment is replaced the same café day at the idle check and the per-minute check, while a current session from today stays."
+        },
+        {
+          "path": "src/ai/managed-agents.test.ts",
+          "observation": "A tool result or approval reads the session, then rechecks the owner's admission, then dispatches; a revoked owner is refused after the read and nothing is dispatched (Codex P1 on 6e30236)."
         }
       ],
       "changes": [
@@ -26729,7 +26733,7 @@
         {
           "id": "artifact:src/ai/managed-agents.test.ts",
           "before": "02440d39142564caa755b1afb558e9fe59d709e692e022e3a466cf6a6943c6ab",
-          "after": "fd7748f93c25203c27f7ce00f77682272aa77e845a4753ae919216369406283c",
+          "after": "72842854ca38eb19907482b68abe0b4d7051e843130cd0b93ca15830c1e8a6e6",
           "locations": [
             "src/ai/managed-agents.test.ts"
           ],
@@ -26738,7 +26742,7 @@
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": "43f427230de7cfdf31ee16ce231503ebcbb35ec8907fa4f3cce542838fefd1f9",
-          "after": "fe851aa606b686c2f38c64c5206a664ae0d87f0b046ba5cc4974cf91aabc6024",
+          "after": "89bb52c9e74ac392f8aa960b4ce6424049d99142e39e2283028126b47ee66f02",
           "locations": [
             "src/ai/managed-agents.ts"
           ],
@@ -26810,7 +26814,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "e39070625a2aba82dcd92b627a8710b2832920ef75881e100df854f3fcc7bba4",
-          "after": "e915a35c405ac06735502b9bca0bfc9b0ae4c9b49f08aa112d0e6b7589518531",
+          "after": "1bcf2529edbddee31f8eb268b399d7a2a471f53474803137e9ce95cd0b7c9c95",
           "locations": [
             "src/application/workforce.ts"
           ],
@@ -26837,7 +26841,7 @@
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
           "before": "58aff30445016618d09cadbb3f2b71466ab1ffe42352fcb60ce6dd10d965e01c",
-          "after": "cae2b3938a49082b345e4b253cba9579e2ecb4016fa0b40aa12d6e4db9dc78aa",
+          "after": "aaf32aa4ddfa3ce95a07068cd8f59e927a1e59cd19856beca392467aae7f31ce",
           "locations": [
             "src/integration/business-mcp.test.ts"
           ],
@@ -27314,7 +27318,7 @@
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "1c344e7865b006c9eed63d4376e5dcfdf282ad60e0142d1a18021e256b8e5c96",
-          "after": "085a5af794b3688da798b0bc1c49e4e55baaa1c3196d293bb4c7fe46baf2eb49",
+          "after": "88c0b4d3bb1a0c669acf52a3e29935b59d0550d21ab179a949fd4897e9fe9384",
           "locations": [
             "src/ai/managed-agents.ts"
           ],

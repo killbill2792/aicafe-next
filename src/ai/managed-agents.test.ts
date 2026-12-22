@@ -553,6 +553,26 @@ it("never runs a session of OpenAI's retired hosted computer: no message, answer
   expect(sent).toEqual(["/v1/agents/sessions/hosted/events"]);
 });
 
+it("rechecks the owner's admission after the session read and right before an answer or approval is dispatched", async () => {
+  const order: string[] = [];
+  const client = new OpenAI({ apiKey: "fixture", baseURL: "https://fixture.test/v1", maxRetries: 0, fetch: async (_request, init) => {
+    order.push(init?.method === "GET" ? "read" : "dispatch");
+    return init?.method === "GET"
+      ? Response.json({ id: "chat", status: "requires_action", environment: { type: "none" }, agent: { model: "gpt-6-luna", tools: [] } })
+      : new Response(null, { status: 202 });
+  } });
+  const agents = new ManagedAgents(client, "gpt-6-luna", "https://fixture.test/mcp");
+  const revalidate = async () => { order.push("revalidate"); };
+  await agents.submitToolResult("chat", { callId: "call", turnId: "turn", output: "{}" }, undefined, revalidate);
+  await agents.answerApproval("chat", "approval", "approve", revalidate);
+  expect(order).toEqual(["read", "revalidate", "dispatch", "read", "revalidate", "dispatch"]);
+  // A revoked owner is refused after the read: nothing is dispatched.
+  order.length = 0;
+  const revoked = async () => { order.push("revalidate"); throw new Error("revoked"); };
+  await expect(agents.answerApproval("chat", "approval", "approve", revoked)).rejects.toThrow("revoked");
+  expect(order).toEqual(["read", "revalidate"]);
+});
+
 it("removes the retired hosted-task delegate from an older environment-free chat before it runs again", async () => {
   const writes: Array<{ path: string; body: any }> = [];
   const delegate = { type: "function", name: "run_hosted_task", description: "Run in a hosted workspace.", parameters: { type: "object" }, defer_loading: true };

@@ -4109,7 +4109,7 @@ export class Workforce {
 
   /** Answers an employee's `prompt_user` call under the same authority as owner input. */
   submitToolResult(owner: Owner, employeeId: string, sessionId: string, result: { callId: string; turnId: string; output: string }) {
-    return this.submitOwnerInput(owner, employeeId, sessionId, () => this.agents.submitToolResult(sessionId, result));
+    return this.submitOwnerInput(owner, employeeId, sessionId, (_employee, revalidate) => this.agents.submitToolResult(sessionId, result, undefined, revalidate));
   }
 
   /** Native MCP approvals carry a decision only. */
@@ -4124,7 +4124,7 @@ export class Workforce {
         throw new AccessError(409, "This approval is no longer waiting.");
       }
       await revalidate();
-      return this.agents.answerApproval(sessionId, requestId, decision);
+      return this.agents.answerApproval(sessionId, requestId, decision, revalidate);
     });
   }
 
@@ -4466,7 +4466,7 @@ export class Workforce {
           await revalidate();
           await this.agents.submitToolResult(id, { callId: pending.call_id, turnId: pending.turn_id,
             output: JSON.stringify({ status: result.allowed ? "allowed" : result.released ? "control_returned" : "cancelled" }) },
-            this.digest("desktop-result:" + id + ":" + pending.call_id));
+            this.digest("desktop-result:" + id + ":" + pending.call_id), revalidate);
         });
       }
       return result;

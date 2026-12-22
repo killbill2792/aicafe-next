@@ -613,7 +613,7 @@ it("returns only the matching native handoff result and rejects other owners", a
   expect(control).not.toHaveBeenCalled();
   await workforce.desktopRequest(owner, "session", input);
   expect(submitToolResult).toHaveBeenCalledWith("session", { turnId: "turn", callId: "call",
-    output: JSON.stringify({ status: "control_returned" }) }, expect.any(String));
+    output: JSON.stringify({ status: "control_returned" }) }, expect.any(String), expect.any(Function));
   expect(JSON.stringify(submitToolResult.mock.calls)).not.toContain("private");
   const start={action:{type:"start",url:"https://fixture.test",text:"private"}};
   await expect(workforce.desktopRequest(owner,"session",start)).rejects.toThrow();
@@ -688,5 +688,5 @@ it("answers the waiting request with the owner's Allow, so the employee repeats 
   expect(await workforce.desktopRequest(owner, "session", { callId: "call", action: { type: "allow" } })).toEqual({ allowed: true });
   expect(control).toHaveBeenCalledWith({ type: "allow" }, "session");
   expect(submitToolResult).toHaveBeenCalledWith("session", { turnId: "turn", callId: "call",
-    output: JSON.stringify({ status: "allowed" }) }, expect.any(String));
+    output: JSON.stringify({ status: "allowed" }) }, expect.any(String), expect.any(Function));
 });
