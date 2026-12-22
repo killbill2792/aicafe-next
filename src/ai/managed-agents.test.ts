@@ -686,3 +686,19 @@ it("uses only current pre-read employee note revisions in chat and never carries
   await agents.nativeNotes("a");
   expect(reads.slice(-2)).toEqual(["a/same", "a/changed"]);
 });
+
+it("keeps every text it asks the meaning of within the model's token limit, so one long entry cannot fail the rest", async () => {
+  let input: string[] = [];
+  const client = new OpenAI({ apiKey: "synthetic", baseURL: "https://fixture.test/v1", fetch: async (_url, init) => {
+    ({ input } = JSON.parse(String(init?.body)) as { input: string[] });
+    const item = (index: number) => ({ object: "embedding", index, embedding: Buffer.from(new Float32Array([index]).buffer).toString("base64") });
+    return Response.json({ object: "list", model: "fixture", data: input.map((_, index) => item(index)).reverse() });
+  } });
+  const short = "Oat milk arrives on Tuesday", long = "a" + "ቡና".repeat(4000);
+  expect(await new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp").meanings([short, long])).toEqual([[0], [1]]);
+  expect(input[0]).toBe(short);
+  // No token is shorter than a byte, so 8,192 bytes can never be more than 8,192 tokens.
+  expect(Buffer.byteLength(input[1])).toBeLessThanOrEqual(8192);
+  expect(input[1].length).toBeGreaterThan(2000);
+  expect(long.startsWith(input[1])).toBe(true);
+});

@@ -97,6 +97,51 @@ it("follows a direct café citation with competing claims but never a second hop
   expect(linked(revised.id,visited)[0]).toBe(alternative);
 });
 
+it("orders entries that match every word by how well their text matches, before the alphabet", async () => {
+  const statement = async (opening: boolean) => {
+    const query = vi.fn(async (_sql: string, _values?: unknown[]) => ({ rows: [] }));
+    const store: WorkforceStore = Object.create(WorkforceStore.prototype);
+    await store.cafeKnowledge(businessId, { search: "oat milk" }, { query } as unknown as Parameters<WorkforceStore["cafeKnowledge"]>[2], undefined, opening);
+    return query.mock.calls.map(([sql]) => sql).find(sql => sql.includes("aicafe_workforce.cafe_knowledge"))!;
+  };
+  const search = await statement(false);
+  expect(search).toMatch(/ts_rank\([^;]*as closeness/);
+  // Both the subjects chosen and the entries returned use it, ahead of the subject's name.
+  expect(search.match(/relevance desc,closeness desc,(?:retired,)?subject/g)).toHaveLength(2);
+  // A session opening is ranked by shared words alone and never pays for the text ranking.
+  expect(await statement(true)).not.toContain("ts_rank(");
+});
+
+it("ranks a search by meaning, asks for that meaning outside every transaction, and still matches words without it", async () => {
+  let open = 0;
+  const saved: unknown[] = [];
+  // More entries than one request holds: all of them get their meaning before anything is ranked, so pages stay stable.
+  const batches = [[{ id: "a", revision: 2, text: "Garbage. Collected on Tuesday" }], [{ id: "b", revision: 1, text: "Older. Entry" }]];
+  const connection = {} as Parameters<WorkforceStore["cafeKnowledge"]>[2];
+  const run = async <T>(read: (c: typeof connection) => Promise<T>) => { open++; try { return await read(connection); } finally { open--; } };
+  const asked: string[][] = [];
+  const service = Object.assign(Object.create(Workforce.prototype) as Workforce, {
+    store: { entriesWithoutMeaning: async () => batches[0] ?? [],
+      saveMeanings: async (_: string, entries: unknown) => { expect(open).toBe(1); saved.push(entries); batches.shift(); } },
+    agents: { meanings: async (texts: string[]) => { expect(open).toBe(0); asked.push(texts); return texts.map(text => [text.length]); } } });
+  expect(await service.searchMeaning(businessId, { search: "trash day", otherNames: ["rubbish"] }, run)).toEqual([17]);
+  expect(asked).toEqual([["trash day rubbish", "Garbage. Collected on Tuesday"], ["Older. Entry"]]);
+  expect(saved).toEqual([[{ id: "a", revision: 2, meaning: [29] }], [{ id: "b", revision: 1, meaning: [12] }]]);
+  // Once every entry has one, a search only asks about itself.
+  expect(await service.searchMeaning(businessId, { search: "trash day" }, run)).toEqual([9]);
+  expect(asked.splice(1)).toEqual([["Older. Entry"], ["trash day"]]);
+  // Whatever a search states exactly is matched exactly, so its meaning is never asked for.
+  for (const query of [{}, { subject: "Garbage" }, { subject: "Garbage", search: "trash day" }, { search: '"trash day"' }, { search: "trash -day" },
+    { search: "2026-12-14" }, { search: "FOODON:00001244" }, { search: randomUUID() }])
+    expect(await service.searchMeaning(businessId, query, run)).toBeUndefined();
+  expect(asked).toHaveLength(1);
+  const failed = vi.spyOn(console, "error").mockImplementation(() => {});
+  (service as unknown as { agents: object }).agents = { meanings: async () => { throw Error("403"); } };
+  expect(await service.searchMeaning(businessId, { search: "trash day" }, run)).toBeUndefined();
+  expect(failed).toHaveBeenCalledOnce();
+  failed.mockRestore();
+});
+
 describe("shared Supabase owner identity", () => {
   it("resolves a tenant from actual membership and rejects unauthorized selection", async () => {
     const otherUserId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
@@ -257,6 +302,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261223000000_meeting_time.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261224000000_knowledge_evidence.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261225000000_owner_effects.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261226000000_cafe_knowledge_meaning.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -1008,8 +1054,22 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     };
     await Promise.all([addEmployee(0), addEmployee(1), addEmployee(2)]);
     let nativeRequests = 0;
+    // The embedding model: texts naming the same thing get the same direction. Undefined while the provider refuses it.
+    let sameThing: RegExp[] | undefined;
+    const embedded: string[] = [];
     const client = new OpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1",
-      fetch: async () => { nativeRequests++; throw Error("Knowledge discovery must not execute a colleague"); } });
+      fetch: async (url, init) => {
+        if (String(url).endsWith("/embeddings")) {
+          if (!sameThing) return Response.json({ error: { message: "no access to model" } }, { status: 403 });
+          const { input } = JSON.parse(String(init?.body)) as { input: string[] };
+          embedded.push(...input);
+          return Response.json({ object: "list", model: "fixture", data: input.map((text, index) => {
+            const vector = new Float32Array(1536).fill(0.01);
+            sameThing!.forEach((thing, i) => { if (thing.test(text)) vector[i] = 1; });
+            return { object: "embedding", index, embedding: Buffer.from(vector.buffer).toString("base64") };
+          }) });
+        }
+        nativeRequests++; throw Error("Knowledge discovery must not execute a colleague"); } });
     let reads = 0, account = "verified-v1", lateVoid = false;
     const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp"), store, secret, async () => ({
       locations: async () => [], sourceAccess: async () => account,
@@ -1836,6 +1896,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const full = await lookup(3, "zorbly rota");
     expect(full.map((k: { id: string }) => k.id)).toEqual([swap.id]);
     expect(full[0]).not.toHaveProperty("match");
+    // Every full match shares all the words, so how well the text matches decides their order, not the alphabet.
+    for (const [subject, topic, lesson] of [
+      ["aaa counter tidying", "Tidying", "Wipe the shelf. Move cups, trays, lids and cloths. The vexlom deliverer is mentioned once in this long passing note about other things"],
+      ["zzz vexlom deliverer", "Vexlom deliverer", "The vexlom deliverer comes on Thursday"]] as const)
+      await call(1, "remember_cafe_knowledge", { ...observation, id: fixtureId(), subject, topic, lesson, source: "Synthetic owner rule" });
+    expect((await lookup(3, "vexlom deliverer")).map((k: { subject: string }) => k.subject)).toEqual(["zzz vexlom deliverer", "aaa counter tidying"]);
     // Other names find it when the search shares no word with it, and never replace a full match.
     expect(await lookup(3, "quibbled")).toEqual([]);
     expect((await call(3, "cafe_knowledge", { search: "quibbled", otherNames: ["blorptime", "zorbly"] })))
@@ -1863,6 +1929,80 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await call(3, "universal_reference", { search: id + " waste" })).toEqual([]);
     }
     expect((await lookup(3, swap.id)).map((k: { id: string }) => k.id)).toEqual([swap.id]);
+    // With an embedding model, an entry is found by what it means although the search shares no word with it.
+    const bins = { ...observation, id: fixtureId(), subject: "vorpal bins", topic: "Refuse pickup",
+      lesson: "Refuse is picked up on Tuesday", source: "Synthetic owner rule" };
+    const passing = { ...observation, id: fixtureId(), subject: "aaa vorpal sign", topic: "Sign",
+      lesson: "The vorpal sign hangs by the door", source: "Synthetic owner rule" };
+    const payroll = { ...bins, id: fixtureId(), topic: "Refuse pay", role: "Finance", lesson: "Refuse overtime rate" };
+    for (const entry of [bins, passing, payroll]) await call(1, "remember_cafe_knowledge", entry);
+    expect(await lookup(3, "quibbled garbage")).toEqual([]);
+    sameThing = [/refuse|garbage/i];
+    const found = (rows: { id: string }[]) => rows.map(row => row.id);
+    // The first search fills in every entry's meaning; later ones only ask about themselves.
+    let meant = await lookup(3, "quibbled garbage");
+    expect(meant[0]).toMatchObject({ id: bins.id, match: "related" });
+    expect(found(meant)).not.toContain(payroll.id);
+    expect(new Set(meant.map((k: { subject: string; topic: string }) => k.subject + "|" + k.topic)).size).toBe(8);
+    expect(embedded.length).toBeGreaterThan(20);
+    embedded.length = 0;
+    meant = await call(3, "cafe_knowledge", { search: "quibbled", otherNames: ["garbage"] });
+    expect(meant[0]).toMatchObject({ id: bins.id });
+    expect(embedded).toEqual(["quibbled garbage"]);
+    // Entries matching every word still come first and unmarked, the closest in meaning ahead of the alphabet.
+    meant = await lookup(3, "vorpal");
+    expect(found(meant.filter((k: { match?: string }) => !k.match)).sort()).toEqual([bins.id, passing.id].sort());
+    expect(meant.slice(0, 2).every((k: { match?: string }) => !k.match)).toBe(true);
+    expect(meant.slice(2).every((k: { match?: string }) => k.match === "related")).toBe(true);
+    sameThing = [/refuse|garbage|vorpal$/i];
+    expect(found(await lookup(3, "vorpal")).slice(0, 2)).toEqual([bins.id, passing.id]);
+    // Pages reach every entry once, and exact, tenant, role, reference and time conditions are applied before meaning.
+    const paged: string[] = [];
+    for (let offset: number | null = 0; offset !== null;) {
+      const page = await call(3, "cafe_knowledge", { search: "quibbled garbage", pageSize: 40, offset });
+      paged.push(...found(page.knowledge));
+      offset = page.nextOffset;
+    }
+    expect(new Set(paged).size).toBe(paged.length);
+    expect(paged[0]).toBe(bins.id);
+    expect(paged).not.toContain(payroll.id);
+    expect(found(await lookup(1, "quibbled garbage"))).toContain(payroll.id);
+    expect(found(await lookup(2, "quibbled garbage"))).not.toContain(bins.id);
+    expect(await lookup(3, '"quibbled garbage"')).toEqual([]);
+    expect(await call(3, "cafe_knowledge", { search: "quibbled garbage", reference: { ...itemRef, scope: "other" } })).toEqual([]);
+    expect(await call(3, "cafe_knowledge", { search: "quibbled garbage", asOf: "2001-01-01T00:00:00Z" })).toEqual([]);
+    expect(await lookup(3, "quibbled garbage 2026-12-14 2026-12-15")).toEqual([]);
+    // A correction is a new revision with its own meaning; the replaced one no longer finds the entry.
+    await call(1, "revise_cafe_knowledge", { id: bins.id, revision: 1, replacement: { ...observation, subject: bins.subject, topic: "Blinds",
+      lesson: "Close the blinds at noon", source: "Synthetic owner rule" } });
+    embedded.length = 0;
+    expect((await lookup(3, "quibbled garbage"))[0]?.id).not.toBe(bins.id);
+    expect(embedded).toEqual(["quibbled garbage", "vorpal bins. Blinds. Close the blinds at noon"]);
+    expect((await call(3, "cafe_knowledge", { search: "quibbled garbage", asOf: new Date().toISOString() })).length).toBeGreaterThan(0);
+    // A day named in the search stays a filter, and entries only related to that day never displace a full match.
+    const priced = { ...observation, id: fixtureId(), subject: "zzz pricing", topic: "Pricing", lesson: "Frumple costs 4 since 2026-11-03", source: "Synthetic invoice" };
+    const sameDay = Array.from({ length: 9 }, (_, i) => ({ ...observation, id: fixtureId(), subject: "note " + i + ":2026-11-03", topic: "Day note " + i,
+      lesson: "Refuse note " + i, source: "Synthetic note" }));
+    for (const entry of [priced, ...sameDay]) await call(1, "remember_cafe_knowledge", entry);
+    sameThing = [/refuse|garbage|frumple costs$/i];
+    const thatDay = await lookup(3, "frumple costs 2026-11-03");
+    expect(thatDay[0]).toMatchObject({ id: priced.id });
+    expect(thatDay[0]).not.toHaveProperty("match");
+    expect(thatDay).toHaveLength(8);
+    expect(thatDay.slice(1).every((k: { id: string; match?: string }) => k.match && sameDay.some(entry => entry.id === k.id))).toBe(true);
+    // The stored meanings obey the same café boundary as the entries, and the app can only add to them.
+    await store.withConnection(async c => {
+      expect((await c.query("select count(*)::int n from aicafe_workforce.cafe_knowledge_meaning")).rows).toEqual([{ n: 0 }]);
+      await c.query("begin");
+      try {
+        await c.query("select set_config('aicafe.knowledge_business',$1,true)", [otherBusiness]);
+        const seen = await c.query("select distinct business_id from aicafe_workforce.cafe_knowledge_meaning");
+        expect(seen.rows).toEqual([{ business_id: otherBusiness }]);
+      } finally { await c.query("rollback"); }
+      await expect(c.query("delete from aicafe_workforce.cafe_knowledge_meaning")).rejects.toMatchObject({ code: "42501" });
+    });
+    sameThing = undefined;
+    expect(await lookup(3, "quibbled garbage")).toEqual([]);
     // A rare word outranks common ones, and a retired entry still reads as retired.
     const common = Array.from({ length: 12 }, (_, i) => ({ ...swap, id: fixtureId(), subject: "crumblex note " + i,
       topic: "Crumblex station " + i, lesson: "Crumblex wipe down number " + i }));

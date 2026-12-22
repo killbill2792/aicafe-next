@@ -323,12 +323,13 @@ export async function workforceRequest(request: Request, path: string[]) {
           offset: params.has("offset") ? Number(params.get("offset")) : undefined,
         });
         if (!parsed.success) throw new AccessError(400, "The request fields are invalid.");
+        const meaning = await workforce.searchMeaning(owner.businessId, parsed.data, read => workforce.withOwnerRead(owner, read));
         return await workforce.withOwnerRead(owner, async connection => {
           if (parsed.data.version) {
             const row = await workforce.store.knowledgeVersion(owner.businessId,parsed.data.version,connection);
             return json({knowledge:row ? [row] : []});
           }
-          const discovered = await workforce.store.cafeKnowledge(owner.businessId, parsed.data, connection, undefined, false, referenceLabels(parsed.data.search));
+          const discovered = await workforce.store.cafeKnowledge(owner.businessId, parsed.data, connection, undefined, false, referenceLabels(parsed.data.search), meaning);
           return json(Array.isArray(discovered) ? { knowledge: discovered } : discovered);
         });
       }

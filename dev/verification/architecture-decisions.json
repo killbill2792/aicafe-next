@@ -29220,6 +29220,214 @@
           ]
         }
       ]
+    },
+    {
+      "id": "search-by-meaning-20261222",
+      "title": "Café knowledge search ranks by meaning",
+      "owner": "business",
+      "necessity": "safe-broad-search-20261222 matched shared words and left embeddings out because the OpenAI project had no access to an embedding model. A read-only check on real entries after that merge found 3 of 10 differently worded searches without other names. The owner asked for the search to be resolved before merging, and enabled the model on Dec 22, 2026.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI embeddings (text-embedding-3-small)",
+          "reference": "https://platform.openai.com/docs/guides/embeddings",
+          "result": "Used. On 240 made-up facts and 240 questions through the real tool definition, the right fact was in the first eight for 229; 54 of 60 when the question used entirely different words."
+        },
+        {
+          "name": "pgvector on Supabase",
+          "reference": "https://supabase.com/docs/guides/ai/vector-columns",
+          "result": "Used for storage and distance, so café, role, time and retirement rules apply in the same query before ranking."
+        },
+        {
+          "name": "Supabase built-in gte-small in an Edge Function",
+          "reference": "https://supabase.com/docs/guides/functions/ai-models",
+          "result": "Measured and not used: 223 of 240 and 48 of 60. English only, 512 tokens, and a separate service to run."
+        },
+        {
+          "name": "OpenAI file search and vector stores",
+          "reference": "https://developers.openai.com/api/docs/guides/retrieval",
+          "result": "Not used: a second copy of every entry outside the database, where role, effective time, retirement and competing evidence rules would have to be kept in step."
+        },
+        {
+          "name": "Shared words fused with meaning (reciprocal rank fusion)",
+          "reference": "https://supabase.com/docs/guides/ai/hybrid-search",
+          "result": "Measured and not used: 226 of 240, fewer than meaning alone. Full word matches still come first."
+        }
+      ],
+      "ownership": "Business owns the vector beside the entry it is derived from and the one search statement. AI Runtime owns the provider call. Application calls the provider outside every transaction and passes the vector in. No new service, job, tool or instruction.",
+      "capabilities": [
+        "business-auth-data-storage-sync"
+      ],
+      "replacementImpact": "Employee and owner searches return entries matching every word, then the closest in meaning up to eight subjects, marked related. Searches stating something exactly, openings, universal reference and tool inputs are unchanged. Additive migration: one table and the vector extension. Before it is applied, or while the provider fails, searches match words as before.",
+      "authorization": "Owner requests in the project chat, Dec 22, 2026: do not merge without resolving the search, and the embedding model allowed. Merging and applying the migration wait for the owner's yes.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Real PostgreSQL with pgvector and a stand-in model: an entry sharing no word with the search is found first; full matches stay first and unmarked; paging, role, café, date, quote and revision rules hold; the app role can neither read another café's vectors nor delete any."
+        },
+        {
+          "path": "src/application/workforce.ts",
+          "observation": "The provider is never called inside a transaction, and its failure leaves the word search (portable regression)."
+        },
+        {
+          "path": "src/business/workforce-store.ts",
+          "observation": "Made-up entries, one machine: 68-114 ms by meaning against 159-278 ms by words at 600 entries; 2.5-2.8 s against 3.6-4.2 s at 5,000 with fresh planner statistics."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/cognitive-learning/cafe-knowledge-design.md",
+          "before": "494febb2c9ea4b7f47e9c6e5821c0ce47bfcdd712017f5e5d5729ae59ab0fe35",
+          "after": "b32833b1383d7d49f5b3ecaebe8117ead72433e10bde799c38b07ed46241b12e",
+          "locations": [
+            "docs/cognitive-learning/cafe-knowledge-design.md"
+          ]
+        },
+        {
+          "id": "artifact:.github/workflows/development-verification.yml",
+          "before": "2339b135e58af404e1e51f496913c09e0d10130df2382a4ceb564a6df56feae5",
+          "after": "623698304dd7c51aa9b76f20010112c6d528de6b4cdda7655d5a55f8e834f0de",
+          "locations": [
+            ".github/workflows/development-verification.yml"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "6bf8faff425e24e407543f26b8d9d15fcac3aee78a3ca5fce68761ee2492e9ee",
+          "after": "4e06e9d922b9cfb210eaf849d1dc5bd9edc3a46904b03c385f2fcdff17e43fa9",
+          "locations": [
+            "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:docs/cognitive-learning/cafe-knowledge-design.md",
+          "before": "494febb2c9ea4b7f47e9c6e5821c0ce47bfcdd712017f5e5d5729ae59ab0fe35",
+          "after": "b32833b1383d7d49f5b3ecaebe8117ead72433e10bde799c38b07ed46241b12e",
+          "locations": [
+            "docs/cognitive-learning/cafe-knowledge-design.md"
+          ]
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.test.ts",
+          "before": "72842854ca38eb19907482b68abe0b4d7051e843130cd0b93ca15830c1e8a6e6",
+          "after": "c038f598847eff6637b7de771ca94bea85e376e7386b75bfe7a48c99bacd74bd",
+          "locations": [
+            "src/ai/managed-agents.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "89bb52c9e74ac392f8aa960b4ce6424049d99142e39e2283028126b47ee66f02",
+          "after": "163a3520a65f4ba4efd1b0816d39176ea7d5d9d917013bc74b061f137572286c",
+          "locations": [
+            "src/ai/managed-agents.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "ac735cfc26a25091ae4372122241c62f7076bfc6a46b943c9066ca3d8915212c",
+          "after": "0ae7ea8e751342b6fe3a26d366ef2f94e031299688f51494e9ba3b5b255ff568",
+          "locations": [
+            "src/application/workforce-http.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "4c903bf3eca6429dd47fe1ecc495c8955a1ea2bf0e6941a2f977efebe67e6336",
+          "after": "1053071815c1e5e222b40b400eb1f99437e3eb92bf1b8c3a3766a649d5c90ab6",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "bd9271b54ef14d732e325d6d48cc9a3549ba871efb11f9a60c99efb3d11f3f7a",
+          "after": "871d93eeb70aa4cd03a5ea73fd767a3368828474313f45dae4061b5403c63d28",
+          "locations": [
+            "src/business/business-records.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "a3269fb35fa451cc2c43a8f41dd8514745cdbe41245cb77420b6b4d6601ef82c",
+          "after": "95b9524fd69cabfabac8af63e7b85f430ac7a95ae2515247dcbf6abe4b831cc0",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "dd55ae645fc3ac43b5d90ed1f5b666f3c520c2a7958b12ef741a861fddf2c546",
+          "after": "deb70d0d9aabfb6734203a277e4849f1c5a786a12c7bf16193fcbbf45708ba0e",
+          "locations": [
+            "src/integration/business-mcp.ts"
+          ]
+        },
+        {
+          "id": "artifact:supabase/migrations/20261226000000_cafe_knowledge_meaning.sql",
+          "before": null,
+          "after": "413343336bc7e2834886a109705d3f527d84b85dd567033553bc4bd1c685caa3",
+          "locations": [
+            "supabase/migrations/20261226000000_cafe_knowledge_meaning.sql"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/business/workforce-store.ts",
+          "before": "072d7e64718c8cceec7e68fa614166f0ea7013e6c192ebb08c570345bb2ccfe2",
+          "after": "1a04fbfec9f9ad7d2c9abcb51e0f3facb811d3196322bbccb2ea04fce05f5df9",
+          "locations": [
+            "src/application/conversation-contract.ts",
+            "src/application/conversations.ts",
+            "src/application/decision-review.test.ts",
+            "src/application/decision-review.ts",
+            "src/application/follow-up.test.ts",
+            "src/application/follow-up.ts",
+            "src/application/managed-lifecycle.ts",
+            "src/application/staff-http.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "88c0b4d3bb1a0c669acf52a3e29935b59d0550d21ab179a949fd4897e9fe9384",
+          "after": "f25f821d42f8fd561524588826f595aa5ca30b3551fe712b7d29a6fbdadc1ed5",
+          "locations": [
+            "src/ai/managed-agents.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "74eea83a313862828917c2feaf6636f9bd72aaaf8750cdea7abe34de91e4ea4b",
+          "after": "cd0fc087e85c45bdf2f9d89741e978afdfc3a5d13f612630d9c116fe07f2107e",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "05ce71459de65b60e7bf169c290a8fe62c3563dfea757a83230e4b439f67c1bb",
+          "after": "3411ef0a3e372e4b478f4ea814dde1683e9ad779ce5cccfdebdc06df005f94a9",
+          "locations": [
+            "src/integration/business-mcp.ts"
+          ]
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261226000000_cafe_knowledge_meaning.sql",
+          "before": null,
+          "after": "413343336bc7e2834886a109705d3f527d84b85dd567033553bc4bd1c685caa3",
+          "locations": [
+            "supabase/migrations/20261226000000_cafe_knowledge_meaning.sql"
+          ]
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "06b812b43f2b244165e7c997c1aa06d38a9ded05dd7bde2347a5a569c2b5d0f1",
+          "after": "91828d923798ea3c14f295246dc23852fe971234039215d65d3e0aa0d020a9a9",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        }
+      ]
     }
   ]
 }

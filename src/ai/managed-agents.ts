@@ -62,6 +62,10 @@ const message = (input: AgentInput): AgentSessionInputMessageParam => ({
   content: input,
 });
 
+/** Turns a text into numbers that are close together when two texts mean the same thing. Saved vectors are only
+ * comparable within one model: changing it means clearing aicafe_workforce.cafe_knowledge_meaning. */
+const meaningModel = "text-embedding-3-small";
+
 /** The image model enabled on the café's OpenAI project. */
 const imageModel = "gpt-image-2.6-flare";
 
@@ -474,6 +478,15 @@ export class ManagedAgents {
   }
 
   /** OpenAI's image API (Agents have no hosted image tool). References are photos or a prior image to build on. */
+  /** One vector per text, in order. A search waits for this, so it is given up quickly. The model refuses a whole
+   * request when one text is over 8,192 tokens. No token is shorter than a byte, so a long text is cut by bytes. */
+  async meanings(texts: string[]) {
+    const input = texts.map(text => Buffer.byteLength(text) <= 8000 ? text
+      : Buffer.from(text).subarray(0, 8000).toString().replace(/\uFFFD+$/, ""));
+    const result = await this.client.embeddings.create({ model: meaningModel, input }, { timeout: 10_000, maxRetries: 1 });
+    return result.data.sort((a, b) => a.index - b.index).map(item => item.embedding);
+  }
+
   async createImage(prompt: string, size: "1024x1024" | "1024x1536" | "1536x1024", references: { data: Buffer; type: string }[]) {
     const common = { model: imageModel, prompt, size, output_format: "jpeg" as const, output_compression: 85, n: 1 };
     const result = references.length
