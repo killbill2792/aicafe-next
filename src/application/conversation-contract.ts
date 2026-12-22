@@ -350,8 +350,9 @@ export function conversationKind(kind: unknown) {
  * finding until the complete authorized view can explain who initiated it. */
 export function conversationPreview(items: ConversationItem[], kind: ConversationHistory["kind"]) {
   if (!conversationKind(kind)) return [];
+  const handover = handoverTurns(items);
   return items.filter((item): item is ConversationMessage =>
-    item.type === "message" && item.status === "completed" && !item.colleague &&
+    item.type === "message" && item.status === "completed" && !item.colleague && !handover.has(item.turn_id) &&
     (item.role === "assistant" || (kind === "conversation" && ownerMessage(item))) &&
     item.phase !== "commentary" && item.content.length > 0 && item.content.every(part =>
       (part.type === "output_text" || (kind === "conversation" && part.type === "input_text")) &&
@@ -409,9 +410,24 @@ export type ConversationFeedback = { messageId: string; rating: "positive" | "ne
 // latest native interaction snapshot per tool call.
 export type { WidgetInteraction, WidgetSnapshot } from "../business/workforce-store";
 
+// The provider requires a first message for a session without an environment. A renewal's successor is not the
+// standing session until the handover binds it, so its first message carries no standing work: routines drive the work.
+export const standingHandover = `This session takes over your standing work from the previous session. Your routines and colleague messages arrive here once the handover is complete. Reply only "Ready."`;
+
+/** The successor's handover notice. Its turn is protocol between sessions, so its reply is never a finding. */
+export function isHandoverInput(item: { type: string; role?: string; content?: readonly { type: string; text?: string }[] }) {
+  return item.type === "message" && item.role === "user" && !!item.content?.some(part => part.type === "input_text" && part.text === standingHandover);
+}
+
+/** Turns of the listed items that answer a handover notice. */
+export function handoverTurns(items: readonly ConversationItem[]) {
+  return new Set(items.flatMap(item => item.type === "message" && isHandoverInput(item) ? [item.turn_id] : []));
+}
+
 /** A short label for the first visible finding in standing work. */
-export function workFindingTitle(item: ConversationItem) {
+export function workFindingTitle(item: ConversationItem, handover?: ReadonlySet<string>) {
   if (item.type !== "message" || item.role !== "assistant" || item.phase === "commentary" || item.status === "in_progress") return;
+  if (handover?.has(item.turn_id)) return;
   const text = item.content.map((p) => p.type === "output_text" ? p.text : "").join(" ")
     .replace(/[*_`#>|]/g, "").replace(/\s+/g, " ").trim();
   const sentence = text.split(/(?<=[.!?])\s/)[0] ?? "";

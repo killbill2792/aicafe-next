@@ -27422,6 +27422,117 @@
           "nonMaterialEligible": true
         }
       ]
+    },
+    {
+      "id": "handover-turn-not-a-finding-20261222",
+      "title": "A standing handover turn never names or previews ongoing work",
+      "owner": "application",
+      "necessity": "After PR 165 merged on Dec 22, 2026, the live owner sidebar listed five unread ongoing-work threads named \"Ready.\". A renewed standing session must open with a message because the provider requires one, and its handover notice asks the employee to reply \"Ready.\". Work titles and previews take the first and latest employee message as a finding, so they took that reply. The owner asked for the PR 163 change with one path and root-cause fixes, not patches.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI Agents API sessions with environment none, openai 7.77.0, checked 2026-12-22",
+          "reference": "https://github.com/openai/openai-node/tree/v7.77.0/src/resources/beta/agents",
+          "result": "Kept. Creation without an environment requires input and starts a turn, so the handover notice stays; the SDK has no hidden or system first message to use instead."
+        },
+        {
+          "name": "Native session history turns",
+          "reference": "https://github.com/openai/openai-node/tree/v7.77.0/src/resources/beta/agents",
+          "result": "Used: each history item carries its turn id, so the turn whose input is the handover notice is known and its reply is skipped where findings are chosen, with no stored flag or new record."
+        }
+      ],
+      "ownership": "Application owns the handover notice, now exported once from the conversation contract that both the server catalog and the owner app read, with the rule that its turn is protocol and never a finding. Workforce still sends it when creating a successor.",
+      "capabilities": [
+        "conversation-presentation",
+        "managed-scheduling-and-recovery"
+      ],
+      "replacementImpact": "The notice text moves from workforce.ts to conversation-contract.ts; nothing is added beside the existing title and preview rules. The server catalog title (descending history read) undoes a title taken from a handover turn when it reaches that turn's notice, the owner app title skips handover turns, and the latest-finding preview leaves out handover replies, including the early preview of a newest turn. A renewed session shows Ongoing work and no preview until its first real finding. The notice bubble and reply stay readable in the thread.",
+      "authorization": "Owner request in the project chat, Dec 22, 2026: implement PR 163 with one path, and fix Codex findings at their root cause rather than with patches. Merging this follow-up waits for the owner's yes after a clean Codex review.",
+      "evidence": [
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "A session with only the handover notice and its reply keeps the title Ongoing work and has no preview; after a routine finding it is titled by that finding, and the owner-app title helper skips the handover turn."
+        },
+        {
+          "path": "src/application/conversation-contract.ts",
+          "observation": "Live production check on Dec 22, 2026 after the PR 165 deploy: five work threads titled Ready. each opened with the handover notice and the reply Ready."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "3793c3f3e94077df6c47049f5caab6f5c4eb061c943584f88d95e508e285714d",
+          "after": "1282f1594e203c960854b11c26ba52c0632e5402e6e67bb60a7d0383d1d0a999",
+          "locations": [
+            "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversation-contract.ts",
+          "before": "c46417a19954b27d720a36e114e61e73398af473b11671e5cccf461f65c005c8",
+          "after": "95cf94e82e4a8b0dcf207545efa39f6f7a6e11079749ac29ae44c2082a5c8171",
+          "locations": [
+            "src/application/conversation-contract.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "c89bc4d4f6f0460a88fc0191d39ac82e90867b7d593e88696f768252778a66ac",
+          "after": "1c8ab4588ebd60f1f333a81c80d63f05d109c129e334624d30c0d9b233425263",
+          "locations": [
+            "src/application/conversations.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "2c1b05411817013d814d4cd208123be7c5e3b522b84a3a29f8bfae0955c62cc5",
+          "after": "78ddc5a9c242211ccb1ae2526e7cdb1b89ee7c4609c5c79c1dec1ce4c2952e98",
+          "locations": [
+            "src/application/conversations.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "0d7844582b73e4e5bcdf3719d5e9a687341d2f9300436a462676439254ef20da",
+          "after": "2b1529d3a54ef0c06c23d46815a7e0ac587963b388e003d4fc842bd641b9e752",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.tsx",
+          "before": "aff62301644e8b0ab0853d59a719c7015532a300305c2a3cf7a734e324b318b1",
+          "after": "09f7affa4fca6b0ad7048ee0edff873b7a2e0ec758a978ef4ca39b7d7df1214f",
+          "locations": [
+            "src/presentation/workspace-data.tsx"
+          ]
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
+          "before": "35c2333e7a292c85201feb834a3d9b8e11683aa10adf6ecc8f10edb047644817",
+          "after": "d2b2cc47fc7098bca4f320dd643bfa1f4cb3ef4ae9a24d224d6b24c1745be0a3",
+          "locations": [
+            "src/presentation/assistant-ui/elements/coworker-card.tsx",
+            "src/presentation/computer-panel.tsx",
+            "src/presentation/conversation-runtime.tsx",
+            "src/presentation/home.tsx",
+            "src/presentation/live-browser.tsx",
+            "src/presentation/managed-conversation-adapter.ts",
+            "src/presentation/managed-thread-list-adapter.ts",
+            "src/presentation/meeting-call.ts",
+            "src/presentation/rich.tsx",
+            "src/presentation/thread.tsx",
+            "src/presentation/workspace-data.tsx"
+          ]
+        },
+        {
+          "id": "public-interface:src/application/conversation-contract.ts",
+          "before": "619330abe5d88527a51e4be3aa41ac2019ab2a864db57362becc839e03b81f4a",
+          "after": "b2715a4f7dce764c2c5d1cc6b89fd8d5296931a1df0ee08b5c869d2c8bc21641",
+          "locations": [
+            "src/application/conversation-contract.ts"
+          ]
+        }
+      ]
     }
   ]
 }

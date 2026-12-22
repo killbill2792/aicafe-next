@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 import { AccessError, Workforce } from "./workforce";
 import { authorized } from "./http";
 import { prepareExistingCatalog, conversationHistory, openRequestsFromTail, projectColleagueMessages, managedConversationRequest } from "./conversations";
+import { conversationPreview, handoverTurns, standingHandover, workFindingTitle, type ConversationItem } from "./conversation-contract";
 
 vi.mock("./http", async (load) => ({
   ...await load<typeof import("./http")>(),
@@ -690,6 +691,24 @@ it("bounds the open-request scan at the owner's latest message and reports a lon
   expect(await openRequestsFromTail(reader([request, ...filler(450)]), "s", "work", undefined, {})).toMatchObject([{ call_id: "ask" }]);
   expect(await openRequestsFromTail(reader([request, ...filler(450), result]), "s", "work", undefined, {})).toEqual([]);
   expect(await openRequestsFromTail(reader([request, owner, ...filler(450)]), "s", "conversation", undefined, {})).toEqual([]);
+});
+
+it("names a renewed standing session by its first finding, never by its handover reply", async () => {
+  const message = (id: string, turn: string, role: "user" | "assistant", text: string) => ({ type: "message", id, turn_id: turn, role, phase: role === "assistant" ? "final_answer" : null, status: "completed",
+    content: [{ type: role === "user" ? "input_text" : "output_text", text }] });
+  const notice = message("notice", "handover", "user", standingHandover);
+  const ready = message("ready", "handover", "assistant", "Ready.");
+  const reader = (items: unknown[]) => ({ agents: { async *items() { yield* [...items].reverse(); } } }) as unknown as Parameters<typeof openRequestsFromTail>[0];
+  const fresh = { title: "Ongoing work" };
+  await openRequestsFromTail(reader([notice, ready]), "s", "work", undefined, fresh);
+  expect(fresh).toEqual({ title: "Ongoing work" });
+  const worked = { title: "Ongoing work" };
+  await openRequestsFromTail(reader([notice, ready, message("routine", "r", "user", "Run your routine."), message("found", "r", "assistant", "Oat milk runs out Friday. Details follow.")]), "s", "work", undefined, worked);
+  expect(worked).toEqual({ title: "Oat milk runs out Friday." });
+  expect(conversationPreview([notice, ready] as ConversationItem[], "work")).toEqual([]);
+  const items = [notice, ready, message("found", "r", "assistant", "Oat milk runs out Friday.")] as ConversationItem[];
+  const handover = handoverTurns(items);
+  expect(items.map(item => workFindingTitle(item, handover)).filter(Boolean)).toEqual(["Oat milk runs out Friday."]);
 });
 
 vi.mock("server-only", () => ({}));
