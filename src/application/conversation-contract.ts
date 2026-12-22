@@ -223,6 +223,8 @@ export function sourceInterrupted(history:ConversationHistory) {
 export type ConversationHistory = {
   /** The café computer (Computer panel) is available in this conversation or Ongoing work thread. */
   ownerBrowser?: boolean;
+  /** The session ran on OpenAI's retired hosted computer: its history is readable and it takes no new input. */
+  retired?: boolean;
   status: "idle" | "in_progress" | "requires_action" | "failed" | "budget_reached";
   activeTurnId?: string;
   latestTurn?: ConversationTurn;

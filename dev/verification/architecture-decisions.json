@@ -26536,7 +26536,7 @@
         "shared-browser",
         "conversation-presentation"
       ],
-      "replacementImpact": "Removed: run_hosted_task and the hosted-task reconciler, hosted environment preparation and container size, hosted file listing and upload, hosted computer approvals, the hosted-parent link, the environment and command-delta events, the AICAFE_NATIVE_ON_DEMAND_HOSTED and AICAFE_NATIVE_CONTAINER_SIZE settings, the hosted computer panel, the inline café computer viewer with Larger and Show computer, the Check a source button and the on-demand hosted CI suite. Added on the existing café computer: the shell tool (120 seconds by default, 240 at most, output capped at 20,000 characters with the full output saved), workspace files for the owner, chat attachments saved to uploads, a starting state while the worker comes up, tools processes paused during private control and killed at boot. The Computer panel is the one owner view. Sessions created earlier keep their tools and history; a hosted standing session is replaced at the owner's next activation. Production needs the café computer worker restarted to pick up the shell and files actions, and the two retired settings removed from Vercel; neither is done by this change.",
+      "replacementImpact": "Removed: run_hosted_task and the hosted-task reconciler, hosted environment preparation and container size, hosted file listing and upload, hosted computer approvals, the hosted-parent link, the environment and command-delta events, the AICAFE_NATIVE_ON_DEMAND_HOSTED and AICAFE_NATIVE_CONTAINER_SIZE settings, the hosted computer panel, the inline café computer viewer with Larger and Show computer, the Check a source button and the on-demand hosted CI suite. Added on the existing café computer: the shell tool (120 seconds by default, 240 at most, output capped at 20,000 characters with the full output saved), workspace files for the owner, chat attachments saved to uploads, a starting state while the worker comes up, tools processes paused during private control and killed at boot. The Computer panel is the one owner view. Sessions created on the hosted environment are read-only: the provider adapter's one gate refuses every message, tool result, approval and routine for them (cancel still works), their history and files stay readable and the chat says so. Hosted standing work moves to an environment-free successor at the next check (idle webhook or per-minute revision check) with its routines and undelivered colleague messages. Older environment-free chats lose the run_hosted_task delegate before running again (Codex P1 on 5908b2b). Production needs the café computer worker restarted to pick up the shell and files actions, and the two retired settings removed from Vercel; neither is done by this change.",
       "authorization": "Owner request in the project chat, Dec 22, 2026: implement PR 163 with only one path, remove OpenAI hosted sessions and use the virtual computer for all employee and agent work, with no dual or fallback paths. Merge and production changes wait for the owner's yes after a Codex review.",
       "evidence": [
         {
@@ -26558,13 +26558,25 @@
         {
           "path": "dev/verification/owner-app.spec.cjs",
           "observation": "Owner journeys (run in CI): the café computer is one Computer panel with Screen, Terminal and Files; commands stay in chat as terminal blocks; computer steps are one line and never open a viewer inline."
+        },
+        {
+          "path": "tests/cognitive-learning/disposable-learning.cjs",
+          "observation": "Disposable learning acceptance with real PostgreSQL and the recorded SDK transport: every new session is environment none, with per-employee memory and history unchanged; passed locally."
+        },
+        {
+          "path": "src/ai/managed-agents.test.ts",
+          "observation": "A session on the hosted environment, or with the provider computer tool, gets no message, tool result, approval or routine (no provider write at all), while cancel still works; an older environment-free chat has run_hosted_task removed before its next message and is not continued mid-turn."
+        },
+        {
+          "path": "src/application/workforce-reliability.test.ts",
+          "observation": "Standing work on the hosted environment is replaced the same café day at the idle check and the per-minute check, while a current session from today stays."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:ARCHITECTURE.md",
           "before": "22f765a471637216e6487e69b8794bd37ac8da8fc23b58845e0dcf52e9088740",
-          "after": "f4e80c7899f492ed0cad3ddcc858da64b8a8177e26fa4354b6faadf70c129f21",
+          "after": "17269c801fa14d412e4d4ac37881ac04d09e7d98275618d4f0549006eb51dcfe",
           "locations": [
             "ARCHITECTURE.md"
           ],
@@ -26582,7 +26594,7 @@
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
           "before": "047d9bd2e1e115289f3c2492a9fd8612b46b7ed95b167859962a9271bd3b1d3e",
-          "after": "f535262cb59abfe3b8d1cbf1412d55dce95cdc58b5b66c91e81b21917b58be94",
+          "after": "79b06553952cc692563fead32d948eb8f92f1ca21c53c388aa01ca3333013ccd",
           "locations": [
             "docs/managed-workforce.md"
           ],
@@ -26591,7 +26603,7 @@
         {
           "id": "architecture-proposal:docs/native-vercel-desktop-pilot.md",
           "before": "a0d02e1a178f3e870d8f7999937c1c7e96c117caa37a73ccf0cd2b7df693a540",
-          "after": "5488386eecbedca89259bbb7944c6f7e2bb5f93de59ab22301cce558afe48866",
+          "after": "12b38e401901435cd5f43d05ea0290fa761519ea2e51de7e8d2f1ea0469dfe90",
           "locations": [
             "docs/native-vercel-desktop-pilot.md"
           ],
@@ -26609,7 +26621,7 @@
         {
           "id": "artifact:ARCHITECTURE.md",
           "before": "22f765a471637216e6487e69b8794bd37ac8da8fc23b58845e0dcf52e9088740",
-          "after": "f4e80c7899f492ed0cad3ddcc858da64b8a8177e26fa4354b6faadf70c129f21",
+          "after": "17269c801fa14d412e4d4ac37881ac04d09e7d98275618d4f0549006eb51dcfe",
           "locations": [
             "ARCHITECTURE.md"
           ],
@@ -26639,6 +26651,15 @@
           "after": "cf216bc5e6efc87e88709664c3b868bc86d14ec884a73394045e98c1b2be701b",
           "locations": [
             "dev/verification/feature-map.json"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "dcdf5f3b8f4abf7f3d76e59b0164d28686cec4e5efe77bebd70ab102e577d22a",
+          "after": "6f45f0b5749e6eeac65499df21054ef075aad2a3260eac799bdcf6c060aae475",
+          "locations": [
+            "dev/verification/outcome.json"
           ],
           "nonMaterialEligible": true
         },
@@ -26681,7 +26702,7 @@
         {
           "id": "artifact:docs/managed-workforce.md",
           "before": "047d9bd2e1e115289f3c2492a9fd8612b46b7ed95b167859962a9271bd3b1d3e",
-          "after": "f535262cb59abfe3b8d1cbf1412d55dce95cdc58b5b66c91e81b21917b58be94",
+          "after": "79b06553952cc692563fead32d948eb8f92f1ca21c53c388aa01ca3333013ccd",
           "locations": [
             "docs/managed-workforce.md"
           ],
@@ -26690,7 +26711,7 @@
         {
           "id": "artifact:docs/native-vercel-desktop-pilot.md",
           "before": "a0d02e1a178f3e870d8f7999937c1c7e96c117caa37a73ccf0cd2b7df693a540",
-          "after": "5488386eecbedca89259bbb7944c6f7e2bb5f93de59ab22301cce558afe48866",
+          "after": "12b38e401901435cd5f43d05ea0290fa761519ea2e51de7e8d2f1ea0469dfe90",
           "locations": [
             "docs/native-vercel-desktop-pilot.md"
           ],
@@ -26708,7 +26729,7 @@
         {
           "id": "artifact:src/ai/managed-agents.test.ts",
           "before": "02440d39142564caa755b1afb558e9fe59d709e692e022e3a466cf6a6943c6ab",
-          "after": "2d45ff774106ffa9ad552c8b6db5f4a5c7736e3a85b30a061a3cc2c1ea01fea4",
+          "after": "fd7748f93c25203c27f7ce00f77682272aa77e845a4753ae919216369406283c",
           "locations": [
             "src/ai/managed-agents.test.ts"
           ],
@@ -26717,7 +26738,7 @@
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": "43f427230de7cfdf31ee16ce231503ebcbb35ec8907fa4f3cce542838fefd1f9",
-          "after": "5cdd87a0679f733b882a02be5772d9fa8afd53551e3808ea0951033d1b92f350",
+          "after": "fe851aa606b686c2f38c64c5206a664ae0d87f0b046ba5cc4974cf91aabc6024",
           "locations": [
             "src/ai/managed-agents.ts"
           ],
@@ -26726,7 +26747,7 @@
         {
           "id": "artifact:src/application/conversation-contract.ts",
           "before": "37c5bc16146adb40534038bd577d6b1a3425779f6f728e8d465a46ac0d809b72",
-          "after": "861b08a2fc1b5aa3bf0037431f5396d7a28d6ff48552cf930aad891e9a403d66",
+          "after": "c46417a19954b27d720a36e114e61e73398af473b11671e5cccf461f65c005c8",
           "locations": [
             "src/application/conversation-contract.ts"
           ],
@@ -26735,7 +26756,7 @@
         {
           "id": "artifact:src/application/conversations.test.ts",
           "before": "b89247dcb97ef4539bd1a649ed66b1452e23416e4b8a48bb2c1e3dcbd0a6e0a2",
-          "after": "ffb792002c2178180942c7aa777059396a6228f1c6ddf2debbc5039ae882307a",
+          "after": "c89bc4d4f6f0460a88fc0191d39ac82e90867b7d593e88696f768252778a66ac",
           "locations": [
             "src/application/conversations.test.ts"
           ],
@@ -26744,9 +26765,18 @@
         {
           "id": "artifact:src/application/conversations.ts",
           "before": "6618926e53902e55f8424345249e726f2c0d5576a306258f08ad5446042a983b",
-          "after": "ba991fe50a27e1c7204fcdb1d7dd8d5afc8331eaafb324dc98b15c42631596a0",
+          "after": "2c1b05411817013d814d4cd208123be7c5e3b522b84a3a29f8bfae0955c62cc5",
           "locations": [
             "src/application/conversations.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
+          "id": "artifact:src/application/google-session.test.ts",
+          "before": "b5bae36df6ff979a9d0afbdc9a7d4676c53943082d28e3118610365d1cdb408c",
+          "after": "156fa1372a551e9f95cdb8913b16f51200d65a242efe522f352400a7e3d9084b",
+          "locations": [
+            "src/application/google-session.test.ts"
           ],
           "nonMaterialEligible": true
         },
@@ -26769,9 +26799,18 @@
           "nonMaterialEligible": true
         },
         {
+          "id": "artifact:src/application/workforce-reliability.test.ts",
+          "before": "69e464cc58295b25478bef5a16f168c07ae25c0d16ecb9e0d4c162a78377c52c",
+          "after": "5b4d97000e3577e80b62cc8c76df97888dc19b08a6754ae8973652c1786ed3be",
+          "locations": [
+            "src/application/workforce-reliability.test.ts"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
           "id": "artifact:src/application/workforce.ts",
           "before": "e39070625a2aba82dcd92b627a8710b2832920ef75881e100df854f3fcc7bba4",
-          "after": "946e3d3759ae091e9df68897a72ae8265cffc926661b3901a7d7da7066bb48bf",
+          "after": "e915a35c405ac06735502b9bca0bfc9b0ae4c9b49f08aa112d0e6b7589518531",
           "locations": [
             "src/application/workforce.ts"
           ],
@@ -26789,7 +26828,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "fb710e92f9a8db184f753e3e5f9b6a8ac3f631e0b90d412df4ad0e72d09f055d",
-          "after": "c2c00d847ae350d9fa94dc2feb1671d3f8f47608693027d15fac20d004839df7",
+          "after": "f60b94ac58ab5ac0562e8c57f021d935a9240d44aba1745dff4865f615bf38cd",
           "locations": [
             "src/business/business-records.test.ts"
           ],
@@ -26915,7 +26954,7 @@
         {
           "id": "artifact:src/presentation/managed-conversation-adapter.ts",
           "before": "00a861e518a74da3453ab768aae67274053286305004396a84174c4f9f0aafb9",
-          "after": "239d3ce388e655d7d885e59edb8a6bf36d015539c452683a552fc2297b403793",
+          "after": "bd01f0bb5ac3aadba0f4b667af2a590bb31125b6423fc5b46d4868441013b898",
           "locations": [
             "src/presentation/managed-conversation-adapter.ts"
           ],
@@ -26942,7 +26981,7 @@
         {
           "id": "artifact:src/presentation/thread.tsx",
           "before": "53c8fe54192f2cb888df4739e1f64c06f39b90e02dfaaab1dad5ac6f25dc819b",
-          "after": "a4ee08ba88ba082598eb31c1adb136bab7506ee7c9fa34e325721d689a885fa9",
+          "after": "4d03dd4fb6435f86e0a636bdb6bd59b890058852c5e58f5ed6227ac3ab0afc72",
           "locations": [
             "src/presentation/thread.tsx"
           ],
@@ -26976,6 +27015,15 @@
           "nonMaterialEligible": true
         },
         {
+          "id": "artifact:tests/cognitive-learning/disposable-learning.cjs",
+          "before": "a3c7e2666599f111644b9bd3d24105abb72f8fbbc45bdc5acb97ba62de15298d",
+          "after": "e068db05e7cc97406740cac6b0186af56425c64e8cc65f2e23bc9ad86cd5542e",
+          "locations": [
+            "tests/cognitive-learning/disposable-learning.cjs"
+          ],
+          "nonMaterialEligible": true
+        },
+        {
           "id": "contract:application->src/integration/vercel-desktop.ts",
           "before": "395aefc19002ddde5845d9f50b5f0740d3b44f10a24f65c29f7de873565e30ee",
           "after": "ce35cba48220e0fcb57abc24b890f81c63626676712048f9d89d821c6ab6348c",
@@ -26987,7 +27035,7 @@
         {
           "id": "cross-block-use:application->src/ai/managed-agents.ts",
           "before": "f203d1c11a5a03a3f5afb8d694df653ce024d9bc6b244acb05842410d7d711d4",
-          "after": "0040216936c4d547e42e6a1120af970302144cd86df5ad2694b35d26898ba7f4",
+          "after": "8e48711d5a7338221c33f6b2e57309cb63626cb294a1702cfd145bedcf9e94b2",
           "locations": [
             "src/application/conversation-contract.ts",
             "src/application/conversations.ts",
@@ -27266,7 +27314,7 @@
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "1c344e7865b006c9eed63d4376e5dcfdf282ad60e0142d1a18021e256b8e5c96",
-          "after": "a588cd1fa4d5a46fea1e2eb524721a098252978e9014e50c81c1da014df1e275",
+          "after": "085a5af794b3688da798b0bc1c49e4e55baaa1c3196d293bb4c7fe46baf2eb49",
           "locations": [
             "src/ai/managed-agents.ts"
           ],
@@ -27275,7 +27323,7 @@
         {
           "id": "public-interface:src/application/conversation-contract.ts",
           "before": "392b38a088a3aa675dcfbdd03c14c022bde8a68e42d68f48a2c1fa56b6c75ddf",
-          "after": "fe5f9333a5ece5e3a049af614577c7149a4ffefca996888508fe3e765d364b05",
+          "after": "619330abe5d88527a51e4be3aa41ac2019ab2a864db57362becc839e03b81f4a",
           "locations": [
             "src/application/conversation-contract.ts"
           ],

@@ -65,6 +65,20 @@ const message = (input: AgentInput): AgentSessionInputMessageParam => ({
 /** The image model enabled on the café's OpenAI project. */
 const imageModel = "gpt-image-2.6-flare";
 
+/** OpenAI's hosted computer is retired (PR 163): a session is current only without a provider environment. */
+function currentEnvironment(session: AgentSession) {
+  return session.environment?.type === "none" && !session.agent.tools?.some(tool => tool.type === "computer_use");
+}
+/** The hosted-task delegate that environment-free chats carried before the café computer ran code and files. */
+const retiredFunction = (tool: { type: string; name?: string }) => tool.type === "function" && tool.name === "run_hosted_task";
+
+/** A session on OpenAI's retired hosted computer stays readable but never runs again. */
+export class RetiredSessionError extends Error {
+  constructor() {
+    super("This conversation used OpenAI's retired computer, so it's read-only now. Start a new conversation to continue on the café computer.");
+  }
+}
+
 export class ManagedAgents {
   private readonly api;
 
@@ -478,14 +492,22 @@ export class ManagedAgents {
   /** A session's environment cannot be changed by the native session update API. Only a session without a
    * provider environment is current: the café computer replaced OpenAI's hosted environment. */
   hasCurrentEnvironment(session: AgentSession) {
-    return session.environment?.type === "none" && !session.agent.tools?.some(tool => tool.type === "computer_use");
+    return currentEnvironment(session);
+  }
+
+  /** The one gate for every input that would make a session run: a session on OpenAI's retired hosted computer
+   * is read-only (its history stays readable), so nothing executes there beside the café computer. */
+  private async currentSession(sessionId: string) {
+    const session = await this.session(sessionId);
+    if (!currentEnvironment(session)) throw new RetiredSessionError();
+    return session;
   }
 
   /** Saved-agent changes do not propagate to existing native sessions.
    * Reconcile only the provider's mutable configuration, never replace history.
    */
   async ensureSessionModel(sessionId: string, scope?: SessionMcpScope, revalidate?: () => Promise<void>) {
-    const session = await this.session(sessionId);
+    const session = await this.currentSession(sessionId);
     const modelChanged = session.agent.model !== this.model;
     // Do not replace an outstanding function contract mid-turn. A later idle
     // session will take the current upstream frontend function definitions.
@@ -501,6 +523,10 @@ export class ManagedAgents {
       throw new Error("Cannot safely preserve the session's MCP tool configuration.");
     const unrestricted = Array.isArray(currentTools) && currentTools.some(tool => tool.type === "automations");
     if (unrestricted && !idle) throw new Error("Pause and reconcile the older unrestricted automation grant before continuing.");
+    // An environment-free session made before the café computer took over code and files can still carry the
+    // retired hosted-task delegate. It is removed before the session runs again, never left callable.
+    const retiredDelegate = Array.isArray(currentTools) && currentTools.some(retiredFunction);
+    if (retiredDelegate && !idle) throw new Error("Stop the earlier turn before continuing on the café computer.");
     const functions = [...this.functionTools, ...(this.sessionOptions.sessionFunctions?.(session.metadata ?? {}) ?? [])];
     const needsFunctions = idle && Array.isArray(currentTools) && functions.some(configured => {
       const current = currentTools.find(tool => tool.type === "function" && tool.name === configured.name);
@@ -513,14 +539,15 @@ export class ManagedAgents {
     // contract changes; validate the returned function rather than assuming
     // the provider serializes its internal discovery mechanism.
     const needsScope = !!scope && !this.hasSessionMcpScope(session, scope);
-    if (!modelChanged && !needsFunctions && !unrestricted && !needsScope) return session;
-    const tools = needsFunctions || unrestricted || needsScope
-      ? this.withSessionMcpScope(needsFunctions || unrestricted ? this.withFunctionTools(currentTools, functions) : this.withNativeDiscovery(currentTools), scope) : undefined;
+    if (!modelChanged && !needsFunctions && !unrestricted && !needsScope && !retiredDelegate) return session;
+    const kept = retiredDelegate ? currentTools.filter(tool => !retiredFunction(tool)) : currentTools;
+    const tools = needsFunctions || unrestricted || needsScope || retiredDelegate
+      ? this.withSessionMcpScope(needsFunctions || unrestricted || retiredDelegate ? this.withFunctionTools(kept, functions) : this.withNativeDiscovery(kept), scope) : undefined;
     await revalidate?.();
     const updated = await this.api.sessions.update(sessionId, {
       agent: { ...(modelChanged ? { model: this.model } : {}), ...(tools ? { tools } : {}) },
     }, { maxRetries: 0 });
-    if (updated.agent.model !== this.model || (scope && !this.hasSessionMcpScope(updated, scope)) || (tools && (updated.agent.tools.some(tool => tool.type === "automations") || ((needsFunctions || unrestricted) && !functions.every(configured => updated.agent.tools.some(tool =>
+    if (updated.agent.model !== this.model || (scope && !this.hasSessionMcpScope(updated, scope)) || (tools && (updated.agent.tools.some(tool => tool.type === "automations" || retiredFunction(tool)) || ((needsFunctions || unrestricted || retiredDelegate) && !functions.every(configured => updated.agent.tools.some(tool =>
       tool.type === "function" && tool.name === configured.name && tool.description === configured.description
       && !!tool.defer_loading === !!configured.defer_loading && !!tool.async === !!configured.async
       && isDeepStrictEqual(tool.parameters, configured.parameters)))))))
@@ -631,7 +658,8 @@ export class ManagedAgents {
     });
   }
 
-  answerApproval(sessionId: string, requestId: string, decision: "approve" | "deny" | "cancel") {
+  async answerApproval(sessionId: string, requestId: string, decision: "approve" | "deny" | "cancel") {
+    await this.currentSession(sessionId);
     return this.api.sessions.events.create(sessionId, {
       events: [{ type: "agent.session.input.mcp_approval_request_result", request_id: requestId,
         response: { type: "mcp_tool_call", decision } }],
@@ -639,7 +667,8 @@ export class ManagedAgents {
   }
 
   /** Returns the owner's answer to a native function call; an async call's result reaches the running session. */
-  submitToolResult(sessionId: string, result: { callId: string; turnId: string; output: string }, key?: string) {
+  async submitToolResult(sessionId: string, result: { callId: string; turnId: string; output: string }, key?: string) {
+    await this.currentSession(sessionId);
     return this.api.sessions.events.create(sessionId, {
       ...(key ? { "Idempotency-Key": key } : {}),
       events: [{ type: "agent.session.input.tool_result", call_id: result.callId, turn_id: result.turnId, success: true, output: result.output }],

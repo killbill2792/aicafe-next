@@ -1,7 +1,7 @@
 import OpenAI from "openai";
 import type { ChatCompletionMessageParam, ChatCompletionTool } from "openai/resources/chat/completions";
 import { expect, it } from "vitest";
-import { ManagedAgents } from "./managed-agents";
+import { ManagedAgents, RetiredSessionError } from "./managed-agents";
 
 it("delivers a fragmented browser frame and the following status through the native session stream, then detaches", async () => {
   const image = "data:image/jpeg;base64," + "A".repeat(256 * 1024);
@@ -121,7 +121,7 @@ it("uses native session authorization, automations and input idempotency", async
       const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : {};
       calls.push({ path, method, headers, body });
       if (method === "GET") return Response.json(path.includes("/sessions/")
-        ? { id: "session-id", agent: { model: "configured-model" } }
+        ? { id: "session-id", environment: { type: "none" }, agent: { model: "configured-model" } }
         : { model: "configured-model", tools: [...calls[0].body.tools as unknown[], connector] });
       if (path.endsWith("/events")) return new Response(null, { status: 202 });
       return Response.json({ id: path.split("/").at(-1), status: "active" });
@@ -144,7 +144,9 @@ it("uses native session authorization, automations and input idempotency", async
   expect(calls.every(({ headers }) => headers.get("openai-beta") === "agents=v1")).toBe(true);
   expect(calls.map(({ path }) => path)).toEqual([
     "/v1/agents", "/v1/agents/agent-id", "/v1/agents/sessions", "/v1/agents/sessions/session-id", "/v1/agents/automations",
-    "/v1/agents/sessions/session-id", "/v1/agents/sessions/session-id/events", "/v1/agents/sessions/session-id/events", "/v1/agents/sessions/session-id/events",
+    // Every input that makes a session run reads it first: a session on the retired hosted computer is read-only.
+    "/v1/agents/sessions/session-id", "/v1/agents/sessions/session-id/events", "/v1/agents/sessions/session-id/events",
+    "/v1/agents/sessions/session-id", "/v1/agents/sessions/session-id/events",
   ]);
   expect(calls[0].body).toMatchObject({ name: "Luna", model: "configured-model", multi_agent: { enabled: false } });
   expect(calls[0].body.tools).toEqual(expect.arrayContaining([{ type: "web_search" }]));
@@ -164,7 +166,7 @@ it("uses native session authorization, automations and input idempotency", async
   expect(calls[6].headers.get("idempotency-key")).toBe("input-key");
   expect(calls[6].body).toMatchObject({ events: [{ type: "agent.session.input.message" }] });
   expect(calls[7].body).toMatchObject({ events: [{ type: "agent.session.input.cancel" }] });
-  expect(calls[8].body).toEqual({ events: [{ type: "agent.session.input.mcp_approval_request_result",
+  expect(calls[9].body).toEqual({ events: [{ type: "agent.session.input.mcp_approval_request_result",
     request_id: "native-approval", response: { type: "mcp_tool_call", decision: "deny" } }] });
 });
 
@@ -176,7 +178,7 @@ it("continues one native session with only new messages and never resends transc
     fetch: async (request, init) => {
       const path = new URL(String(request)).pathname;
       if (init?.method === "GET" && path.endsWith("/" + sessionId))
-        return Response.json({ id: sessionId, status: "idle", agent: { model: "configured-model", tools: [] } });
+        return Response.json({ id: sessionId, status: "idle", environment: { type: "none" }, agent: { model: "configured-model", tools: [] } });
       if (init?.method === "POST" && path.endsWith("/events")) {
         events.push(JSON.parse(String(init.body)));
         return new Response(null, { status: 202 });
@@ -216,7 +218,7 @@ it("uses SDK retries for safe reads and keyed messages but never repeats an unce
       if (number === 1) return Response.json({ error: { message: "Provider acknowledgement unavailable" } }, {
         status: 503, headers: { "retry-after-ms": "1" },
       });
-      return path.endsWith("/events") ? new Response(null, { status: 202 }) : Response.json({ id: "existing-session", agent: { model: "configured-model" } });
+      return path.endsWith("/events") ? new Response(null, { status: 202 }) : Response.json({ id: "existing-session", environment: { type: "none" }, agent: { model: "configured-model" } });
     },
   });
   const agents = new ManagedAgents(client, "configured-model", "https://cafe.test/api/employee-mcp");
@@ -236,7 +238,9 @@ it("saves Assistant UI's prompt_user as a blocking native function tool and retu
   const bodies: Array<Record<string, unknown>> = [];
   const api = new OpenAI({
     apiKey: "test-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
-    fetch: async (_request, init) => {
+    fetch: async (request, init) => {
+      if (init?.method === "GET" && String(request).includes("/sessions/"))
+        return Response.json({ id: "session-id", status: "requires_action", environment: { type: "none" }, agent: { model: "configured-model", tools: [] } });
       if (init?.method === "GET") return Response.json({ model: "configured-model", tools: [
         { type: "mcp", server_label: "aicafe", transport: { type: "http", server_url: "https://cafe.test/api/employee-mcp" } },
         { type: "web_search" },
@@ -367,7 +371,7 @@ it("pins Luna on a new native session and reconciles an existing saved agent and
       }
       if (path === "/v1/agents/sessions/session-1") {
         if (method === "POST") sessionModel = body.agent.model;
-        return Response.json({ id: "session-1", agent: { model: sessionModel } });
+        return Response.json({ id: "session-1", environment: { type: "none" }, agent: { model: sessionModel } });
       }
       if (path.endsWith("/events")) return new Response(null, { status: 202 });
       return Response.json({ id: "new-session", agent: { model: body.agent.model } });
@@ -482,9 +486,9 @@ it("reconciles stale saved instructions and idle session function discovery with
   const oldFunction = { type: "function", name: "prompt_user", description: "Old definition", async: false, defer_loading: false, parameters: { type: "object" } };
   const currentFunction = { ...oldFunction, description: "Current native definition", defer_loading: true, type: "function" as const };
   const unrelated = [{ type: "web_search" }, { type: "automations" }, { type: "memory", store_id: "private-native" },
-    { type: "history", store_id: "history-native" }, { type: "computer_use", include_screenshots: true }];
+    { type: "history", store_id: "history-native" }];
   const original = { model: "old-model", instructions: "Use PostgreSQL for memory.", tools: [mcp, oldFunction, { type: "automations" }], multi_agent: { enabled: true } };
-  const session = { id: "session", status: "idle", agent: { model: "old-model", tools: [credentialMcp, oldFunction, ...unrelated] } };
+  const session = { id: "session", status: "idle", environment: { type: "none" }, agent: { model: "old-model", tools: [credentialMcp, oldFunction, ...unrelated] } };
   const writes: Array<{ path: string; body: Record<string, unknown> }> = [];
   const client = new OpenAI({ apiKey: "fixture", baseURL: "https://fixture.test/v1", maxRetries: 0, fetch: async (request, init) => {
     const path = new URL(String(request)).pathname;
@@ -518,11 +522,60 @@ it("does not send a new steering message to an active turn using the previous mo
   const client = new OpenAI({apiKey:"fixture",baseURL:"https://fixture.test/v1",maxRetries:0,fetch:async (_request,init)=>{
     requests++;
     expect(init?.method).toBe("GET");
-    return Response.json({id:"legacy",status:"in_progress",agent:{model:"old-model",tools:[]}});
+    return Response.json({id:"legacy",status:"in_progress",environment:{type:"none"},agent:{model:"old-model",tools:[]}});
   }});
   const agents = new ManagedAgents(client,"gpt-6-luna","https://fixture.test/mcp");
   await expect(agents.steer("legacy",[{type:"input_text",text:"Continue"}],"fixture-key")).rejects.toThrow("Stop the previous model");
   expect(requests).toBe(1);
+});
+
+it("never runs a session of OpenAI's retired hosted computer: no message, answer, approval or routine reaches it", async () => {
+  const sent: string[] = [];
+  const hosted = { id: "hosted", status: "idle", environment: { type: "openai_hosted" }, agent: { model: "gpt-6-luna", tools: [] } };
+  const browser = { id: "browser", status: "idle", environment: { type: "none" }, agent: { model: "gpt-6-luna", tools: [{ type: "computer_use" }] } };
+  const client = new OpenAI({ apiKey: "fixture", baseURL: "https://fixture.test/v1", maxRetries: 0, fetch: async (request, init) => {
+    const path = new URL(String(request)).pathname;
+    if (init?.method === "GET") return Response.json(path.endsWith("/browser") ? browser : hosted);
+    sent.push(path);
+    return new Response(null, { status: 202 });
+  } });
+  const agents = new ManagedAgents(client, "gpt-6-luna", "https://fixture.test/mcp");
+  for (const id of ["hosted", "browser"]) {
+    await expect(agents.steer(id, [{ type: "input_text", text: "Continue" }], "key-" + id)).rejects.toBeInstanceOf(RetiredSessionError);
+    await expect(agents.submitToolResult(id, { callId: "call", turnId: "turn", output: "{}" })).rejects.toBeInstanceOf(RetiredSessionError);
+    await expect(agents.answerApproval(id, "approval", "approve")).rejects.toBeInstanceOf(RetiredSessionError);
+    await expect(agents.schedule(id, { type: "once", name: "Later", run_at: 1_801_999_000 }, "Follow up")).rejects.toBeInstanceOf(RetiredSessionError);
+  }
+  expect(sent).toEqual([]);
+  expect(agents.hasCurrentEnvironment(hosted as never)).toBe(false);
+  // Stopping a turn still works, so nothing is left running there.
+  await agents.cancel("hosted");
+  expect(sent).toEqual(["/v1/agents/sessions/hosted/events"]);
+});
+
+it("removes the retired hosted-task delegate from an older environment-free chat before it runs again", async () => {
+  const writes: Array<{ path: string; body: any }> = [];
+  const delegate = { type: "function", name: "run_hosted_task", description: "Run in a hosted workspace.", parameters: { type: "object" }, defer_loading: true };
+  const session: any = { id: "chat", status: "idle", environment: { type: "none" }, agent: { model: "gpt-6-luna", tools: [{ type: "web_search" }, delegate] } };
+  const client = new OpenAI({ apiKey: "fixture", baseURL: "https://fixture.test/v1", maxRetries: 0, fetch: async (request, init) => {
+    const path = new URL(String(request)).pathname;
+    if (init?.method === "GET") return Response.json(session);
+    const body = JSON.parse(String(init?.body));
+    writes.push({ path, body });
+    if (path.endsWith("/events")) return new Response(null, { status: 202 });
+    Object.assign(session.agent, body.agent);
+    return Response.json(session);
+  } });
+  const agents = new ManagedAgents(client, "gpt-6-luna", "https://fixture.test/mcp");
+  // A turn that is still running is not continued with the delegate attached.
+  session.status = "in_progress";
+  await expect(agents.steer("chat", [{ type: "input_text", text: "Go on" }], "busy")).rejects.toThrow("Stop the earlier turn");
+  expect(writes).toEqual([]);
+  session.status = "idle";
+  await agents.steer("chat", [{ type: "input_text", text: "Go on" }], "idle");
+  expect(writes.map(w => w.path)).toEqual(["/v1/agents/sessions/chat", "/v1/agents/sessions/chat/events"]);
+  expect(writes[0].body.agent.tools.some((t: any) => t.name === "run_hosted_task")).toBe(false);
+  expect(writes[0].body.agent.tools).toEqual(expect.arrayContaining([{ type: "web_search" }]));
 });
 
 it("binds the business vault in the one session create request, with no environment request",async()=>{
@@ -545,7 +598,7 @@ it("restores a confirmed MCP scope after native header-redacted tool replacement
   const binding = { header: "x-aicafe-presentation-scope", value: "signed-fixture-receipt" };
   const mcp = { type: "mcp", server_label: "aicafe", credential_id: "cred", request_metadata: { retained: "native" },
     transport: { type: "http", server_url: "https://fixture.test/mcp" } };
-  const session: any = { id: "saved-session", status: "idle", agent: { model: "m", tools: [mcp, {type:"web_search"}, {type:"memory",store_id:"memory"}, {type:"history",store_id:"history"}] } };
+  const session: any = { id: "saved-session", status: "idle", environment: { type: "none" }, agent: { model: "m", tools: [mcp, {type:"web_search"}, {type:"memory",store_id:"memory"}, {type:"history",store_id:"history"}] } };
   const updates: any[] = [];
   const client = new OpenAI({ apiKey:"fixture", baseURL:"https://fixture.test/v1", maxRetries:0, fetch:async (_url,init)=>{
     if (init?.method === "GET") return Response.json(session);

@@ -13,7 +13,7 @@ import { z } from "zod";
 import { emailApprovalId, emailFunctions, emailRequestToolName, parseEmailRequest } from "./email";
 import { parseRoutineAction, parseRoutineRequest, routineApprovalId, routineFunctions, routineRequestToolName, routineToolName } from "./routines";
 import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
-import { ManagedAgents, type AgentInput, type AgentSession, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
+import { ManagedAgents, RetiredSessionError, type AgentInput, type AgentSession, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
 import { evidenceNeighbors, knowledgeReferences, Membership, WorkforceStore, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery, type KnowledgeEvidence, type SourceWindow, type CafeKnowledgeInput, type KnowledgeVersion, type GrantedEmployee } from "../business/workforce-store";
 import { connectLiveToast, localClock, sourceBusinessDay, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools, type ToastLiveInput, type Contribution } from "../integration/business-mcp";
 import { desktopAvailable, desktopError, desktopHandoffTool, ownerDesktopAction, vercelDesktop, type DesktopTools, type WorkspaceFile } from "../integration/vercel-desktop";
@@ -1237,6 +1237,9 @@ export class Workforce {
     if (!session || session.metadata.kind !== "work" || session.metadata.aicafe_archived === "true" ||
         (session.status !== "idle" && session.status !== "failed") || !session.agent.id) return true;
     const failed = session.status === "failed";
+    // Standing work still on OpenAI's retired hosted computer moves to an environment-free successor at the next
+    // check (idle webhook or the per-minute revision check), routines included, so it never runs there again.
+    const retired = !this.agents.hasCurrentEnvironment(session);
     const { business_id, employee_id } = session.metadata;
     if (!z.uuid().safeParse(business_id).success || !z.uuid().safeParse(employee_id).success) return true;
     const owner = await this.store.ownerOfNativeEmployee(session.agent.id, business_id, employee_id);
@@ -1263,7 +1266,7 @@ export class Workforce {
     const timezone = ran ? (await this.store.cafeProfile(business_id))?.timezone ?? cafeFallbackZone : undefined;
     const started = timezone && Number.isFinite(session.created_at) ? cafeDay(session.created_at * 1000, timezone) : undefined;
     const rollover = !!started && started !== cafeDay(Date.now(), timezone!);
-    if (!failed && upgrade && !rollover && session.metadata.aicafe_work_revision === this.workRevision(await this.sessionInstructions(employee))) {
+    if (!failed && !retired && upgrade && !rollover && session.metadata.aicafe_work_revision === this.workRevision(await this.sessionInstructions(employee))) {
       this.checkedStanding.set(employee_id, { revision: sessionId + ":" + employee.row_version, until: Date.now() + 10 * 60_000 });
       return true;
     }
@@ -1283,7 +1286,7 @@ export class Workforce {
         affected = true;
       }
       if (!affected) return true;
-    } else if (!rollover && (upgrade ? ran : true)) {
+    } else if (!retired && !rollover && (upgrade ? ran : true)) {
       // Empty successors emit idle too. Within one café day the session stays. Only an explicit
       // owner upgrade may replace an unused session, and only when its creation contract changed.
       return true;
@@ -4135,7 +4138,11 @@ export class Workforce {
     // (file or browser sign-in) revalidates after native lookup and validation.
     // Once dispatched the provider can accept it; cancellation/reconciliation
     // is native and a later revocation cannot undo an accepted effect.
-    const result = await send(admitted.employee, revalidate);
+    const result = await send(admitted.employee, revalidate).catch((error: unknown) => {
+      // A conversation on OpenAI's retired computer is read-only: the owner starts a new one on the café computer.
+      if (error instanceof RetiredSessionError) throw new AccessError(409, error.message);
+      throw error;
+    });
     await this.transaction(async connection => {
       await this.checkEmployeeAuthority(connection, owner, admitted, true);
       await this.store.signalActivity(connection, owner, undefined, sessionId);

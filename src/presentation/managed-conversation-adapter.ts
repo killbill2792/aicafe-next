@@ -1286,7 +1286,8 @@ export function useManagedConversation(
     // Never expose a session-wide cancel for an unacknowledged submission.
     isRunning: submitting || (!!pending && !nativeUserArrived) || (!!id && nativeTurnRunning(history)),
     extras,
-    isDisabled: options.disabled,
+    // A conversation on OpenAI's retired computer is read-only; the thread says how to continue.
+    isDisabled: options.disabled || !!history.retired,
     isSendDisabled: (!!id && !connected) || submitting || (!!pending && !nativeUserArrived),
     activeRunId: history.activeTurnId,
     // Use Assistant UI's own frontend invocation tracker. Only the exact

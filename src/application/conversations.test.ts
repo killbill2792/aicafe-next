@@ -496,6 +496,9 @@ it("opens a session of the retired hosted environment read-only: steps without c
   } } as unknown as Parameters<typeof conversationHistory>[0];
   const history = await conversationHistory(workforce, "native");
   expect(history).not.toHaveProperty("environment");
+  // Read-only: no Computer panel and no new input for a session of the retired hosted computer.
+  expect(history.retired).toBe(true);
+  expect(history).not.toHaveProperty("ownerBrowser");
   expect(history.items[0]).toMatchObject({ type: "command_execution", exit_code: 0 });
   expect(history.items[0]).not.toHaveProperty("command");
   expect(history.items[1]).not.toHaveProperty("screenshot");

@@ -13,6 +13,11 @@ import type {
   ConversationMessage, ConversationTurn, NativeTraceItem, NativeExecutionError, OwnerPrompt,
 } from "./conversation-contract";
 
+/** OpenAI's hosted computer is retired (PR 163): such a session is read-only. The provider adapter refuses its input;
+ * this only tells the owner why. */
+const retiredSession = (session: { environment?: { type: string }; agent?: { tools?: { type: string }[] } }) =>
+  (!!session.environment && session.environment.type !== "none") || !!session.agent?.tools?.some(tool => tool.type === "computer_use");
+
 const submittedInput = z.object({
   key: z.string().min(1),
   content: conversationInputParts,
@@ -586,7 +591,8 @@ export async function conversationHistory(
   const visibleTurns = page?.hasEarlier ? new Set([...items.map(item => item.turn_id), latestTurn?.id]) : undefined;
   const visibleFiles = visibleTurns ? files.filter(file => visibleTurns.has(file.turnId)) : files;
   return { status, activeTurnId, latestTurn, ...(kind ? { kind } : {}), ...(Object.keys(subagentTurns).length ? { subagentTurns } : {}), ...(mcpApps&&Object.keys(mcpApps).length?{mcpApps}:{}),
-    ...(desktopEnabled(session.metadata) ? {ownerBrowser:true} : {}),
+    ...(desktopEnabled(session.metadata) && !retiredSession(session) ? {ownerBrowser:true} : {}),
+    ...(retiredSession(session) ? {retired:true} : {}),
     ...(executionError ? { executionError } : {}),
     ...(page ? { page: { ...page, ...(unpaired?.size ? { unpairedResultTurns: [...new Set([...unpaired.values()].map(result => result.turn))] } : {}) } } : {}),
     items, artifacts: visibleFiles, ...requiredActions(session) };

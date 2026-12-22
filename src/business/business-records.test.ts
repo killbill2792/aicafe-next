@@ -3706,7 +3706,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       fetch: async (request, init) => {
         if (init?.method === "GET") {
           expect(String(request)).toBe("https://fixture.test/v1/agents/sessions/native-session");
-          return Response.json({ id: "native-session", agent: { id: "native-buying-agent" },
+          return Response.json({ id: "native-session", environment: { type: "none" }, agent: { id: "native-buying-agent" },
             metadata: { business_id: foreign ? "another-business" : businessId, employee_id: id, kind: "conversation" },
             required_actions: pending ? [{ type: "mcp_approval_request", request_id: "native-approval", turn_id: "native-turn", request: { type: "mcp_tool_call", name: "save_lesson", server_label: "aicafe", arguments: {}, message: "Save a lesson?" } }] : [] });
         }
@@ -3787,6 +3787,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const client = fixtureOpenAI({
       apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
       fetch: async (request, init) => {
+        // A tool result first reads the session: one on the retired hosted computer is read-only.
+        if (init?.method === "GET") {
+          expect(String(request)).toBe("https://fixture.test/v1/agents/sessions/native-session");
+          return Response.json({ id: "native-session", status: "requires_action", environment: { type: "none" }, agent: { model: "fixture-model", tools: [] } });
+        }
         expect(String(request)).toBe("https://fixture.test/v1/agents/sessions/native-session/events");
         await admin.query("select 1 from public.memberships where user_id = $1 for update nowait", [owner.userId]);
         sent.push(JSON.parse(String(init?.body)).events[0]);
@@ -4232,8 +4237,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           scopeUpdates.push(nativeId);
         }
         const agent={id:agentId,model:"fixture-model",tools:toolLists.get(nativeId)};
-        if(nativeId===sessionId)return Response.json({id:sessionId,status:"requires_action",agent,metadata:{kind,business_id:businessId,employee_id:id,requester:owner.userId,request:workRequestId,aicafe_predecessor:predecessor},required_actions:actions});
-        return Response.json({id:standing,status:"idle",agent,metadata:{kind:"work",business_id:businessId,employee_id:id,requester:owner.userId,request:id,...(archivedStanding?{aicafe_archived:"true"}:{})},required_actions:kind==="work"?actions:[]});
+        if(nativeId===sessionId)return Response.json({id:sessionId,status:"requires_action",environment:{type:"none"},agent,metadata:{kind,business_id:businessId,employee_id:id,requester:owner.userId,request:workRequestId,aicafe_predecessor:predecessor},required_actions:actions});
+        return Response.json({id:standing,status:"idle",environment:{type:"none"},agent,metadata:{kind:"work",business_id:businessId,employee_id:id,requester:owner.userId,request:id,...(archivedStanding?{aicafe_archived:"true"}:{})},required_actions:kind==="work"?actions:[]});
       }
       throw Error("Unexpected native route "+path);
     }});
@@ -4522,7 +4527,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const id = "33663333-2222-4333-8333-333333333336";
     const requestId = "33663333-2222-4333-8333-333333333337";
     const session = {
-      id: "native-delivery-terms", status: "idle", agent: { model: "fixture-model", tools: [] },
+      id: "native-delivery-terms", status: "idle", environment: { type: "none" }, agent: { model: "fixture-model", tools: [] },
       metadata: { kind: "work", business_id: businessId, employee_id: id },
     };
     await store.lock(id, async (connection) => {
@@ -4634,7 +4639,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
 
   it("resumes the exact standing routine after the default reminder changes without weakening normal receipt conflicts", async () => {
     const id = "33663333-2222-4333-8333-333333333340";
-    const session = { id:"native-standing-compat", status:"idle",
+    const session = { id:"native-standing-compat", status:"idle", environment:{type:"none"},
       agent:{id:"native-standing-compat-agent",model:"fixture-model",tools:[{...businessTool,credential_id:"fixture-credential"},{type:"web_search"}] as any[]},
       metadata:{kind:"work",business_id:businessId,employee_id:id,requester:owner.userId,request:id} };
     const standingRequest={businessId,kind:"work" as const,requesterId:owner.userId,id};

@@ -203,7 +203,8 @@ function ThreadViewContent({ conversation, employee, headerSlot, managed, draft,
             )}
         </> : showingHome ? null : fallback}
         afterMessages={managed && conversation && history ? <>
-        <SourceHelp key={managed.id} managed={managed} employee={employee} />
+        {history.retired ? <p className="composer-note" role="status">This conversation used OpenAI's retired computer, so it's read-only now. Start a new conversation to continue on the café computer.</p>
+          : <SourceHelp key={managed.id} managed={managed} employee={employee} />}
         <SelectionToolbarPrimitive.Root className="selection-toolbar">
           <SelectionToolbarPrimitive.Quote className="chip-btn"><Icon n="quote" sm />Quote</SelectionToolbarPrimitive.Quote>
         </SelectionToolbarPrimitive.Root>
