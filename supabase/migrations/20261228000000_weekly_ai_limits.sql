@@ -20,7 +20,8 @@ create table aicafe_workforce.ai_meters (
   meter text primary key,
   business_id uuid not null references public.businesses(id) on delete cascade,
   kind text not null check (kind in ('openai', 'computer', 'meeting')),
-  micros bigint not null,
+  -- Null while what was spent before the café was metered is not known yet.
+  micros bigint,
   -- What a session could still spend when its own OpenAI limit was last set.
   headroom_cents integer,
   check_at timestamptz
@@ -31,6 +32,12 @@ create index ai_meters_low_headroom on aicafe_workforce.ai_meters (business_id) 
 alter table aicafe_workforce.ai_spend enable row level security;
 alter table aicafe_workforce.ai_meters enable row level security;
 revoke all on aicafe_workforce.ai_spend, aicafe_workforce.ai_meters from public, aicafe_workforce_app;
+-- OpenAI reports no total while a session runs. So the minute check reads every existing session once now, the newest
+-- first and about twenty a minute, instead of when its next answer has already added to it.
+insert into aicafe_workforce.ai_meters (meter, business_id, kind, check_at)
+  select s.native_id, s.business_id, 'openai', pg_catalog.now() + pg_catalog.row_number() over (order by s.native_confirmed_at desc nulls last) * interval '3 seconds'
+  from aicafe_workforce.work_requests s join public.cafe_access a on a.business_id = s.business_id
+  where s.kind in ('work', 'conversation') and s.native_id is not null;
 
 -- A week starts on Monday where the café is.
 create function aicafe_workforce.cafe_week(business uuid) returns date
@@ -60,18 +67,18 @@ declare v_seen bigint; v_added bigint := coalesce(amount, 0);
 begin
   if v_added < 0 or amount is null and meter_id is null then raise exception 'invalid_spend' using errcode = '22023'; end if;
   if meter_id is not null then
-    -- What was spent before the café was metered is remembered, never counted. Without its total it cannot be known yet.
     insert into aicafe_workforce.ai_meters (meter, business_id, kind, micros)
-      select meter_id, business, spend_kind, case when started < a.metered_from then amount else 0 end
-      from public.cafe_access a where a.business_id = business and (amount is not null or started >= a.metered_from)
+      select meter_id, business, spend_kind, case when started >= a.metered_from then 0 end
+      from public.cafe_access a where a.business_id = business
       on conflict (meter) do nothing;
     select m.micros into v_seen from aicafe_workforce.ai_meters m
       where m.meter = meter_id and m.business_id = business and m.kind = spend_kind for update;
     if found then
-      total_micros := greatest(v_seen, coalesce(amount, 0));
-      v_added := total_micros - v_seen;
+      -- What was spent before the café was metered is remembered, never counted.
+      total_micros := greatest(v_seen, amount);
+      v_added := coalesce(total_micros - v_seen, 0);
       update aicafe_workforce.ai_meters m set micros = total_micros, check_at = pg_catalog.now() + recheck where m.meter = meter_id;
-    elsif amount is not null then raise exception 'unknown_meter' using errcode = '22023';
+    else raise exception 'unknown_meter' using errcode = '22023';
     end if;
   end if;
   if v_added > 0 then

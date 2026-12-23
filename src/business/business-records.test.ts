@@ -5547,7 +5547,22 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await admin.query("delete from aicafe_workforce.ai_spend where business_id=$1 and kind='meeting'", [cafe]);
 
       // Work from before the café was metered is not charged to this week, even when it is first seen while running.
+      // The migration has the minute check read what existing sessions cost so far, before their next answer adds to it.
       const earlier = { created_at: 1_000_000 };
+      await admin.query(`insert into aicafe_workforce.work_requests (business_id,kind,requester_id,request_id,recipient_id,input_digest,dispatched,native_id)
+        values ($1,'conversation',$2,$3,$4,'digest',true,'prior')`, [cafe, cafeOwner, randomUUID(), runner]);
+      const firstRead = /insert into aicafe_workforce\.ai_meters \(meter, business_id, kind, check_at\)[^;]+/.exec(
+        readFileSync(new URL("../../supabase/migrations/20261228000000_weekly_ai_limits.sql", import.meta.url), "utf8"))![0];
+      await admin.query(firstRead + " and s.business_id = '" + cafe + "'");
+      expect((await admin.query("select micros, check_at > now() as soon from aicafe_workforce.ai_meters where meter='prior'")).rows).toEqual([{ micros: null, soon: true }]);
+      session("prior", 40, earlier); await due("prior");
+      expect(await workforce.settleSpend()).toBe(true);
+      expect((await week()).spentCents).toBe(120);
+      session("prior", null, earlier); await workforce.recordSessionSpend("prior");
+      session("prior", 45, earlier); await workforce.recordSessionSpend("prior");
+      expect((await week()).spentCents).toBe(125);
+      sessions.delete("prior"); await store.forgetMeter("prior"); limits.length = 0;
+      await admin.query("update aicafe_workforce.ai_spend set micros = micros - 50000 where business_id=$1", [cafe]);
       session("old", null, earlier); await workforce.recordSessionSpend("old");
       session("old", 900, earlier); await workforce.recordSessionSpend("old");
       expect((await week()).spentCents).toBe(120);

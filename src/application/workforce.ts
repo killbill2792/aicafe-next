@@ -934,22 +934,25 @@ export class Workforce {
       || Date.now() / 1000 - session.last_active_at > 60);
     const { left, total } = await this.store.recordSpend(business.data, "openai", this.agents.sessionSpend(session),
       { id: sessionId, started: new Date(session.created_at * 1000), recheckSeconds: running ? 180 : complete ? null : 60 });
-    // From before the café was metered, with no cost known: nothing to count, and no meter to read again.
-    if (total === null) return true;
-    const spent = session.spend_control?.consumed ?? Math.ceil(total / 10_000), cents = Math.max(0, Math.ceil(left / 10_000));
-    let headroom = session.spend_control?.limit == null ? Infinity : session.spend_control.limit - spent;
-    // A session should have 20 cents, or all the café has left when that is less (the same rule as meters_due). Too
-    // much is lowered only past a difference worth a call, because other work of the café spends from the same week.
-    if (headroom > cents + 20 || headroom < Math.min(20, cents)) {
-      await this.agents.setSpendLimit(sessionId, Math.max(1, spent + cents));
-      headroom = cents;
-    }
-    await this.store.noteHeadroom(sessionId, headroom);
+    // Without a total yet there is nothing to leave room for.
+    if (total !== null) await this.giveRoom(session, left, total);
     if (complete && session.metadata[deletedMark] === "true") {
       await this.agents.deleteSession(sessionId);
       await this.store.forgetMeter(sessionId);
     }
     return complete;
+  }
+
+  /** A session should have 20 cents, or all the café has left when that is less (the same rule as meters_due). Too much
+   * is lowered only past a difference worth a call, because other work of the café spends from the same week. */
+  private async giveRoom(session: AgentSession, left: number, total: number) {
+    const spent = session.spend_control?.consumed ?? Math.ceil(total / 10_000), cents = Math.max(0, Math.ceil(left / 10_000));
+    let headroom = session.spend_control?.limit == null ? Infinity : session.spend_control.limit - spent;
+    if (headroom > cents + 20 || headroom < Math.min(20, cents)) {
+      await this.agents.setSpendLimit(session.id, Math.max(1, spent + cents));
+      headroom = cents;
+    }
+    await this.store.noteHeadroom(session.id, headroom);
   }
 
   /** What a new session may cost: what is left of the café's week. */

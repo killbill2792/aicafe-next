@@ -162,7 +162,7 @@ At the limit the team pauses until Monday, or until the admin raises it. The com
 - **Owners** see one percentage for everything together in Settings → Business, a note from 75%, and at the limit when the team starts again. Never dollars, the limit or its parts. Only the admin page shows those.
 - **Not counted:** search embeddings (fractions of a cent), and paid third-party tools inside a session beyond what OpenAI includes in its own figure.
 
-`aicafe_workforce.ai_spend` holds one number per café, week and part. `aicafe_workforce.ai_meters` holds the last total read from each session and computer, so the same cost is never counted twice.
+`aicafe_workforce.ai_spend` holds one number per café, week and part. `aicafe_workforce.ai_meters` holds the last total read from each session and computer, so the same cost is never counted twice. The minute check reads every session that existed at rollout once, so only what it costs from then on counts.
 
 The authenticated workspace calls `POST /api/workforce/initialize` before its first catalog read. The application connects the existing editable starter roster to the existing native provisioning flow. A single transaction reserves the initial five employee identities; provider creation and standing work reuse the same dispatch receipts and native SDK. Previously provisioned, paused or removed employees are not recreated, and existing custom teams are preserved. Failed initialization can be retried without a duplicate native agent.
 
