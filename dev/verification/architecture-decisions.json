@@ -31037,6 +31037,10 @@
           "observation": "The computer's running total is recorded, and it does not start past the café's limit."
         },
         {
+          "path": "src/application/charge.test.ts",
+          "observation": "A cost PostgreSQL could not take is tried again under one meter while the paid result is returned, and is logged when it could not be saved at all."
+        },
+        {
           "path": "src/application/meeting.test.ts",
           "observation": "Listening and speaking are counted, a cost PostgreSQL could not take is tried again under one meter after the answer, and a meeting ends with the reason once the week's limit is reached."
         },
@@ -31056,8 +31060,8 @@
         },
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
-          "before": "c055a3f325cd2ba140a1407ef80003dfb8a4f594f6f5bc56f303b57157a17108",
-          "after": "ac46fe2748b7b6b0b0b6e1a89f5ff7fada9b4358091f61a26021361b8e4ed325",
+          "before": "188e2e7ed668faf1a9c460cece0f59ced8d7da8155fb4f91bf719f1592d130c9",
+          "after": "f13fb3f3d77bde1a9c17b8471380043952455fe7093c3c26e1d85d5104f131bf",
           "locations": [
             "docs/managed-workforce.md"
           ]
@@ -31088,8 +31092,8 @@
         },
         {
           "id": "artifact:dev/verification/outcome.json",
-          "before": "b40c6fcff56b0d6155876b9dd8a4d0bb8bc5d3a2f026b3b2c3711d5fd7ce85d7",
-          "after": "6b1ef581db37268f1a9f7d1d50531c8a89d5345de55bf0e7af80994dc7917ef4",
+          "before": "dcb8b9dd659e54a1dc9d96522e01092a1621ff32a1c28327e15a9f217989d5dd",
+          "after": "379bf592c924472359bbb8c920908b12ca15d5f642ee357ef4c6d78d7e305e43",
           "locations": [
             "dev/verification/outcome.json"
           ]
@@ -31104,16 +31108,16 @@
         },
         {
           "id": "artifact:docs/managed-workforce.md",
-          "before": "c055a3f325cd2ba140a1407ef80003dfb8a4f594f6f5bc56f303b57157a17108",
-          "after": "ac46fe2748b7b6b0b0b6e1a89f5ff7fada9b4358091f61a26021361b8e4ed325",
+          "before": "188e2e7ed668faf1a9c460cece0f59ced8d7da8155fb4f91bf719f1592d130c9",
+          "after": "f13fb3f3d77bde1a9c17b8471380043952455fe7093c3c26e1d85d5104f131bf",
           "locations": [
             "docs/managed-workforce.md"
           ]
         },
         {
           "id": "artifact:src/ai/managed-agents.ts",
-          "before": "5b9523368559f1817b68d010500b9540b77a56b0e5640ae90b531cdb3b50c6f0",
-          "after": "b9c681569e918965b3b3ac9bcccaa70c0b75040797e7a5c159749ca92ecc0632",
+          "before": "ae5798852de6deb98a562f00f2a03c81abc94798fceed35a79acba0b3fd28d8e",
+          "after": "938022cfdc3ebe5857ddfa916ed6e6bfcb5d91ad4d1276eae8f912b32b29d034",
           "locations": [
             "src/ai/managed-agents.ts"
           ]
@@ -31159,6 +31163,22 @@
           ]
         },
         {
+          "id": "artifact:src/application/charge.test.ts",
+          "before": null,
+          "after": "7287a503c5ca5f2333e852fcd0c63e63bd9aa407183c317e7e811d30a625be42",
+          "locations": [
+            "src/application/charge.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/charge.ts",
+          "before": null,
+          "after": "1c86291da4e4346318d87c231b8da1cf147e69779825911c097c66bf63dde139",
+          "locations": [
+            "src/application/charge.ts"
+          ]
+        },
+        {
           "id": "artifact:src/application/http.ts",
           "before": "2af8b77f7db64b00c5d286ca9f964898ccebe7edfa9b70cb55dd196673798b78",
           "after": "cefd12169b50041ea9e88f69a6f0d983a8506da6290067cb3bf183c891f1bd98",
@@ -31177,7 +31197,7 @@
         {
           "id": "artifact:src/application/managed-lifecycle.ts",
           "before": "b18d7ec955555643d000098f916435e84e10179f9df5d0f93160b30a76a5741a",
-          "after": "4d5a126ec7d4e0df058bc04e4b8ae48918dccebe4a1435f23ed183411e053b0b",
+          "after": "ce4038b7b65fc5a215cf3a6817bb9c416551020a0dc2e51401bf10339c826258",
           "locations": [
             "src/application/managed-lifecycle.ts"
           ]
@@ -31193,15 +31213,15 @@
         {
           "id": "artifact:src/application/meeting.ts",
           "before": "28093e42bf9382445c7011ee9e50847e9dd6b6c99df3e9f9658ffe29a7a285ba",
-          "after": "837e3864e518c8434deaa103a5bcb206b1f7bc4f829998cab40d9c8ebad5d9b6",
+          "after": "00a9e4b78e785189f70294b068570c862120afe2914099082b8d378410b7b610",
           "locations": [
             "src/application/meeting.ts"
           ]
         },
         {
           "id": "artifact:src/application/workforce.ts",
-          "before": "af1fc6beb1a18abef87ad0f05b34e60f253d81125ba240d0f3d7990300a7a00c",
-          "after": "8d5aca1da00a1697a6c007ff7b4c1903cf8bc6a3f6d370c43b45bc60fbf82c4e",
+          "before": "98e83ba8b4d73b5c6f0e0047909924f21bd4d14eb3cd779e5bc848c69acb7549",
+          "after": "05b53ec659d2d6bfcbcb1b18a6d336bd88351aeaedc6ce65917cf71ef109bf05",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -31216,16 +31236,16 @@
         },
         {
           "id": "artifact:src/business/business-records.test.ts",
-          "before": "c5ae0e9cbca28d26953c863f04509587939f728bdf1ce2ed999724c91ddab3a6",
-          "after": "0e06de5cdc715ae173478ce6d3069ff694e847968a0c6af60135aa39eaefdb7c",
+          "before": "bebc7b1db138bb32b630159254bfff2c2d83d5f6802ff72e3bd06e338066613a",
+          "after": "332c259565f74ef1abafe0214eab86676be159c0c68c382f50a54a30d25eee72",
           "locations": [
             "src/business/business-records.test.ts"
           ]
         },
         {
           "id": "artifact:src/business/workforce-store.ts",
-          "before": "e22db1a414a076005536a6c0e8239091fcaac57dd86c8ba2d08096478eb6b111",
-          "after": "8fd57b5029fe99eb4a77aa7bd9e996f199a2cc79d060eb0225b51c69f0194e09",
+          "before": "6075d2c5cde0e546cab14bf2705b2569ae37f72486b22a36115a2ff8de1cd5e5",
+          "after": "3ae28c5d01a5872e91c7810e1e5d11538a7eb1e69eb0c45d38898306f19272a7",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -31306,8 +31326,9 @@
         {
           "id": "cross-block-use:application->src/business/workforce-store.ts",
           "before": "0f07c164f78015c97d73029e9bca3ba43b9113564e32d746bf43c272d9ba7db0",
-          "after": "c453c94bb9752ad646c6b8a6bf80e6adafdf5b3aa210576b51fa7364ad216627",
+          "after": "fc4a84356705ef2d9bdd07383478f9fc34dfcd3caa1ce4143eea683119d4b0d7",
           "locations": [
+            "src/application/charge.ts",
             "src/application/conversation-contract.ts",
             "src/application/conversations.ts",
             "src/application/decision-review.test.ts",
@@ -31365,18 +31386,37 @@
         {
           "id": "external-interface:application:@vercel/functions",
           "before": "f865d3513c10adee84eca95168ce89c058b471fa2f3f422560f618406157f9d3",
-          "after": "d86b6db76f08cae90318be73b26d191e923b3789a2f58d3ded847672413770ef",
+          "after": "f347c97e0a9805d1a0aad2d4cff854fb9e9c15cbff40e8d65eadfb212d7aa9b1",
           "locations": [
-            "src/application/conversations.ts",
-            "src/application/meeting.ts"
+            "src/application/charge.ts",
+            "src/application/conversations.ts"
           ]
         },
         {
           "id": "external-interface:application:node:timers/promises",
           "before": null,
-          "after": "26b4b6b6cfdab5c587d88c82ee11e94cc9ece921d866776fe1edfbbc774c5c2f",
+          "after": "9bb6f72302890e02ccb99beb22afce0873909b9af7b561e0de33bde9d66d11c2",
           "locations": [
-            "src/application/meeting.ts"
+            "src/application/charge.ts"
+          ]
+        },
+        {
+          "id": "external-interface:application:vitest",
+          "before": "6a8815600bdb83235e6e95852c6bf376c20afb426b853a23034ed6d08751da9b",
+          "after": "6ea87a740947319a91cfa7cfa4245c6772fc09ec0a958c645b7fa13c0435eef6",
+          "locations": [
+            "app/api/employee-mcp/route.test.ts",
+            "src/application/cafe-access.test.ts",
+            "src/application/cafe-opening.test.ts",
+            "src/application/charge.test.ts",
+            "src/application/decision-review.test.ts",
+            "src/application/diagrammatic.test.ts",
+            "src/application/follow-up.test.ts",
+            "src/application/generative-ui.test.ts",
+            "src/application/google-session.test.ts",
+            "src/application/learning.test.ts",
+            "src/application/staff-http.test.ts",
+            "src/application/workforce-reliability.test.ts"
           ]
         },
         {
@@ -31398,15 +31438,15 @@
         {
           "id": "native-capability-candidate:src/application/workforce.ts",
           "before": "43c679a5ffe431d96c51a0e706635d249a71ef05539bd04ca2d5dab17652cbf1",
-          "after": "2c0d297ee50d3d2fdca7c9f3114e877b9bc968c84523d6c6b7f0e5a1a41cd79c",
+          "after": "37acbd305e45a2966ace202fbbfc135d943a3cb94b4410d3caddb7029a4de56a",
           "locations": [
             "src/application/workforce.ts"
           ]
         },
         {
           "id": "public-interface:src/ai/managed-agents.ts",
-          "before": "f1e6499e665065000770b36620b5ff2c01646916fcfa5b2076c8eb01b9897472",
-          "after": "bad027eb963cda8b1c75bc2ba3b69190bc6561c2bd6945a7acfb189189f5a32e",
+          "before": "87b4ccabd785bb81b32337ad7d4e4b87f398c6a57c812e487d1c02d9433f7355",
+          "after": "7451e70074de6da77459b7347986a5ecb4db02958511c2443515e7269e398e5b",
           "locations": [
             "src/ai/managed-agents.ts"
           ]
@@ -31437,8 +31477,8 @@
         },
         {
           "id": "public-interface:src/business/workforce-store.ts",
-          "before": "b28bb881a62b37adf5d193a9c25bbf9c143ece1ee95baa01773a2895d59be0fe",
-          "after": "32c27b6d1852a60b8c8652de81d75488316d0acd5ad7cf0a7e83f2c712a045d6",
+          "before": "1ae2fa9bd9ccbd2588c030fc9ed2081214782489d44c3413ebf96eb6e5c92f8a",
+          "after": "a954d634d8389a2bc17364668860e05e131e5fbd1b73ee6a62baf9e7c7198c86",
           "locations": [
             "src/business/workforce-store.ts"
           ]

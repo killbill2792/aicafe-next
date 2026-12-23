@@ -1,7 +1,7 @@
 {
   "goal": "The weekly limit each cafe can spend on their ai usage.",
-  "base": "d73376accbbb8a28aa706c59d2ec4ae9282b1d03",
-  "prior": "d73376accbbb8a28aa706c59d2ec4ae9282b1d03",
+  "base": "e6f6faaaa624ad60e7ea61eb6580cd2ddaf39d80",
+  "prior": "e6f6faaaa624ad60e7ea61eb6580cd2ddaf39d80",
   "reason": "Every café shares one OpenAI, Vercel and speech account. Without a limit per café, one busy café or a stuck routine could spend any amount.",
   "failure": "The only limit was one optional setting for each session, the same for every café. Nothing added up what a café spent in a week, and nothing stopped it. In the week of Dec 7, 2026 testing alone cost about $7, more than twice what the owner wants a café to spend.",
   "preserve": "A café within its week works as before. Everything a paused café has stays readable. Existing employees, sessions, chats and routines are kept and go on when the week or the limit allows it.",
@@ -34,9 +34,9 @@
       ]
     },
     "recovery": {
-      "expected": "A cost that could not be read never holds back the employee's work and is read again. The same total read twice counts once.",
+      "expected": "A cost that could not be read never holds back the employee's work and is read again. The same total read twice counts once. A picture or answer that is paid is kept, and its cost is tried again until it is saved. A chat is deleted at OpenAI only once its last cost is counted.",
       "negative": "src/application/learning.test.ts::when learning fails still lets the employee's next work go on, and asks for the delivery again",
-      "positive": "src/ai/spend.test.ts::prices a session from its tokens, inside the whole cents OpenAI reports",
+      "positive": "src/application/charge.test.ts::keeps a paid result and saves its cost once PostgreSQL is back, under the same meter",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization holds a café to one weekly limit for everything: counts each cost once, pauses at the limit, and starts again"
       ]
