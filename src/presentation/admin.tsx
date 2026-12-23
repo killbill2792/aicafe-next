@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { packages, workspaceEndpoints, type AdminAction, type AdminCafe, type AdminOverview } from "../application/workspace-contract";
+import { packages, weekLimitCents, workspaceEndpoints, type AdminAction, type AdminCafe, type AdminOverview } from "../application/workspace-contract";
 import { dayOf, dollars } from "./cafe-opening";
 import { Icon } from "./icons";
 import type { Account } from "./workspace-data";
 
-const states: Record<AdminCafe["state"], string> = { waiting: "Waiting for approval", choose: "Approved, not started", ended: "Free days ended", paused: "Paused", open: "Running" };
+const states: Record<AdminCafe["state"], string> = { waiting: "Waiting for approval", choose: "Approved, not started", ended: "Free days ended", paused: "Paused", limit: "Weekly limit reached", open: "Running" };
+const spending = [["openai", "AI"], ["computer", "Computer"], ["meeting", "Meetings"]] as const;
 const count = (value: string) => value.trim() === "" ? NaN : Number(value);
 
 /** AI Cafe's own page: approve cafés, set their package, price and free days, and make codes. */
@@ -57,21 +58,30 @@ function PackageFields({ id, chosen, price, days, onChange }: { id: string; chos
 
 function Cafe({ cafe, busy, change }: { cafe: AdminCafe; busy: boolean; change: Change }) {
   const [terms, setTerms] = useState({ chosen: cafe.packageCents ?? packages[1] as number, price: String((cafe.priceCents ?? packages[1]) / 100), days: "7" });
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<"package" | "limit" | null>(null);
+  const [limit, setLimit] = useState("");
   const place = [cafe.city, cafe.region].filter(Boolean).join(", ");
   return <section className="card admin-cafe" aria-label={cafe.name ?? "Café"}>
     <div className="top"><b>{cafe.name ?? "Unnamed café"}</b><span className={"state " + cafe.state}>{states[cafe.state]}</span></div>
     <p>{[place, cafe.owner, "opened " + new Date(cafe.openedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })].filter(Boolean).join(" · ")}</p>
     <p>{cafe.priceCents === null ? cafe.state === "open" ? "No package, no end date" : "No package yet" : `${dollars(cafe.priceCents)} per month` + (cafe.packageCents !== cafe.priceCents ? ` (package ${dollars(cafe.packageCents!)})` : "")}
       {cafe.state === "open" && cafe.until ? `, free until ${dayOf(cafe.until)}` : ""}</p>
-    {editing ? <form onSubmit={async event => { event.preventDefault();
-      if (await change({ action: "start", cafe: cafe.id, packageCents: terms.chosen, priceCents: Math.round(count(terms.price) * 100), trialDays: count(terms.days) })) setEditing(false); }}>
+    <p>{`This week: ${dollars(cafe.week.spentCents)} of ${dollars(cafe.week.limitCents)} used (` + spending.map(([kind, label]) => `${label} ${dollars(cafe.week.parts[kind] ?? 0)}`).join(" · ") + ")"}</p>
+    {editing === "limit" ? <form onSubmit={async event => { event.preventDefault();
+      if (await change({ action: "limit", cafe: cafe.id, weeklyCents: Math.round(count(limit) * 100) })) setEditing(null); }}>
+      <div className="admin-fields"><div className="field"><label htmlFor={cafe.id + "-limit"}>Weekly limit ($)</label>
+        <input id={cafe.id + "-limit"} className="input" type="number" min={0.01} max={weekLimitCents / 100} step="0.01" required value={limit} onChange={e => setLimit(e.target.value)} /></div></div>
+      <p className="help">AI, computer and meetings all count toward it, at most {dollars(weekLimitCents)}. When it is reached the team pauses until Monday, or until you raise it.</p>
+      <div className="btnrow"><button type="button" className="btn ghost" onClick={() => setEditing(null)}>Cancel</button><button className="btn primary" disabled={busy}>Save limit</button></div>
+    </form> : editing ? <form onSubmit={async event => { event.preventDefault();
+      if (await change({ action: "start", cafe: cafe.id, packageCents: terms.chosen, priceCents: Math.round(count(terms.price) * 100), trialDays: count(terms.days) })) setEditing(null); }}>
       <div className="admin-fields"><PackageFields id={cafe.id} {...terms} onChange={next => setTerms(now => ({ ...now, ...next }))} /></div>
       <p className="help">The team starts now. With 0 free days the package has no end; otherwise the team pauses when the free days end.</p>
-      <div className="btnrow"><button type="button" className="btn ghost" onClick={() => setEditing(false)}>Cancel</button><button className="btn primary" disabled={busy}>Save and start</button></div>
+      <div className="btnrow"><button type="button" className="btn ghost" onClick={() => setEditing(null)}>Cancel</button><button className="btn primary" disabled={busy}>Save and start</button></div>
     </form> : <div className="btnrow">
       {cafe.state === "waiting" && <button className="btn primary" disabled={busy} onClick={() => void change({ action: "approve", cafe: cafe.id })}>Approve</button>}
-      <button className="btn" disabled={busy} onClick={() => setEditing(true)}>Set package</button>
+      <button className="btn" disabled={busy} onClick={() => setEditing("package")}>Set package</button>
+      <button className="btn" disabled={busy} onClick={() => { setLimit(String(cafe.week.limitCents / 100)); setEditing("limit"); }}>Weekly limit</button>
       {cafe.state !== "paused" && cafe.state !== "waiting" && <button className="btn danger" disabled={busy} onClick={() => void change({ action: "pause", cafe: cafe.id })}>Pause</button>}
     </div>}
   </section>;

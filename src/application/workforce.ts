@@ -1,3 +1,4 @@
+import { recordCharge } from "./charge";
 import {approvedText,orderTerms,standingHandover,standingContinuation,standingStart,standingInputs} from "./conversation-contract";
 import {isDeepStrictEqual} from "node:util";
 import {calculateReport,type ReportInput,availableReports,ownerMeasurement} from "./follow-up";
@@ -17,7 +18,8 @@ import { ownerPresentationObjective, presentationInstructions, presentationScope
 import { ManagedAgents, RetiredSessionError, type AgentInput, type AgentSession, type AgentSessionItem, type SessionMcpScope, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
 import { evidenceNeighbors, knowledgeReferences, Membership, WorkforceStore, searchTopic, widenable, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type EmployeeProfile, type LearningForm, type LearningState, type DecisionCheck, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery, type KnowledgeEvidence, type CafeKnowledgeInput, type KnowledgeVersion, type GrantedEmployee } from "../business/workforce-store";
 import { connectLiveToast, localClock, sourceBusinessDay, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools, type Contribution } from "../integration/business-mcp";
-import { desktopAvailable, desktopError, desktopHandoffTool, ownerDesktopAction, vercelDesktop, type DesktopTools, type WorkspaceFile } from "../integration/vercel-desktop";
+import { computerSpend } from "../ai/spend";
+import { DesktopFailure, desktopAvailable, desktopError, desktopHandoffTool, desktopUse, ownerDesktopAction, vercelDesktop, type DesktopMeter, type DesktopTools, type WorkspaceFile } from "../integration/vercel-desktop";
 import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleTools, googleSessionTool, canSendEmail, inspectGoogleEmail, reconcileGoogleEmail, sendGoogleEmail, revokeGoogleGrant, GoogleSendFailure, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
 import { ComposioInstagram, InstagramProviderError, instagramLabel, instagramRuntimeEndpoint } from "../integration/composio-instagram";
 import type { ReviewGoal, PlanAction, ConversationSummary, GoogleConnectionSummary, InstagramConnectionSummary } from "./workspace-contract";
@@ -35,6 +37,7 @@ export class AccessError extends Error {
 }
 
 export const cafeAccessClosed = "Your team is paused. Choose a package and enter a code from AI Cafe to start it.";
+export const weekLimitReached = "Your café has used all of this week's usage, so your team is paused. It starts again on Monday.";
 
 class RoutineRejected extends AccessError {
   constructor(message: string) { super(502, message); }
@@ -246,6 +249,8 @@ const messageRequest = (message: ColleagueMessage): WorkRequest => ({ businessId
 export const desktopHandoffName = desktopHandoffTool.name;
 // Marks a routine the handover paused on its predecessor, so only those are resumed on the successor (never one the owner paused).
 const handoverPause = "aicafe_handover_paused";
+/** A chat its owner deleted before its last cost was known. To everyone it is gone; the minute check deletes it. */
+const deletedMark = "aicafe_deleted";
 /** Marks a routine that ran until the café's access ended, so only those start again when it returns. */
 const accessPause = "aicafe_access_paused";
 
@@ -911,6 +916,80 @@ export class Workforce {
     return asBefore ? this.restartEmployee(owner, result) : this.ensureStandingWork(owner, result, true);
   }
 
+  /** Adds what an OpenAI session cost to its café's week, and keeps the session's own OpenAI limit at what the café
+   * has left, so OpenAI stops it there. OpenAI reports no cost while a session runs and tells no one when it reached
+   * its limit, so a running session is read again, and one that just ended once more when its cost is complete.
+   * With `remove`, or for a chat its owner deleted, the session is deleted once its cost is complete, because nobody
+   * can read it afterwards. Readings of one session can overlap: each adds its cost, but only the newest acts on it.
+   * False when there is more to do. */
+  async recordSessionSpend(sessionId: string, remove = false) {
+    const reading = await this.store.beginReading();
+    const session = await this.nativeSession(sessionId);
+    const business = z.uuid().safeParse(session?.metadata.business_id);
+    if (!session || !business.success) { await this.store.finishReading(sessionId, reading, null, true); return true; }
+    // OpenAI adds the cost a few seconds after the end. A form has one turn, so its tokens show that; a chat may still
+    // show those of its earlier turns. After a minute the whole cents are all there will be.
+    const running = session.status === "in_progress";
+    const complete = !running && (session.metadata.kind === "learning" && (session.status !== "idle" || !!session.usage)
+      || Date.now() / 1000 - session.last_active_at > 60);
+    const { left, total, newest } = await this.store.recordSpend(business.data, "openai", this.agents.sessionSpend(session),
+      { id: sessionId, started: new Date(session.created_at * 1000), recheckSeconds: running ? 180 : 60, reading });
+    if (!newest) return false;
+    if (complete && (remove || session.metadata[deletedMark] === "true")) {
+      const deleted = await this.agents.deleteSession(sessionId).then(result => result.deleted, (error: unknown) => {
+        if (error instanceof OpenAI.NotFoundError) return true;
+        throw error;
+      });
+      if (!deleted) throw new AccessError(502, "OpenAI has not confirmed deletion.");
+      await this.store.finishReading(sessionId, reading, null, true);
+      return true;
+    }
+    // Without a total yet there is nothing to leave room for.
+    await this.store.finishReading(sessionId, reading, total === null ? null : await this.giveRoom(session, left, total), complete);
+    return complete;
+  }
+
+  /** A session should have 20 cents, or all the café has left when that is less (the same rule as meters_due). Too much
+   * is lowered only past a difference worth a call, because other work of the café spends from the same week. */
+  private async giveRoom(session: AgentSession, left: number, total: number) {
+    const spent = session.spend_control?.consumed ?? Math.ceil(total / 10_000), cents = Math.max(0, Math.ceil(left / 10_000));
+    let headroom = session.spend_control?.limit == null ? Infinity : session.spend_control.limit - spent;
+    if (headroom > cents + 20 || headroom < Math.min(20, cents)) {
+      await this.agents.setSpendLimit(session.id, Math.max(1, spent + cents));
+      headroom = cents;
+    }
+    return headroom;
+  }
+
+  /** What a new session may cost: what is left of the café's week. */
+  private async sessionAllowance(businessId: string) {
+    const left = await this.store.spendLeft(businessId);
+    if (left <= 0) throw new AccessError(403, weekLimitReached);
+    return Math.ceil(left / 10_000);
+  }
+
+  /** The café computer's running total counts toward the café's week, and it does not start past the limit. */
+  private computerMeter(businessId: string): DesktopMeter {
+    return {
+      admit: async () => {
+        if (await this.store.spendLeft(businessId) <= 0)
+          throw new DesktopFailure("The café has reached this week's limit. The computer works again on Monday.");
+      },
+      record: async use => { await this.store.recordSpend(businessId, "computer", computerSpend(use.activeCpuMs, use.runningMs), {
+        id: use.id, started: use.started, recheckSeconds: use.running ? 16 * 60 : null }); },
+    };
+  }
+
+  /** Reads the totals that are due again: work that ran or just ended, and sessions their café may let spend more. */
+  async settleSpend() {
+    const outcomes = await Promise.allSettled((await this.store.metersDue()).map(async ({ meter, business_id, kind }) => {
+      if (kind === "openai") return this.recordSessionSpend(meter);
+      const use = await desktopUse(meter);
+      return use ? this.computerMeter(business_id).record(use) : this.store.forgetMeter(meter);
+    }));
+    return outcomes.every(outcome => outcome.status === "fulfilled");
+  }
+
   /** Stops the employees of cafés whose access ended and starts them again, as they were, where it returned.
    * False when one could not be confirmed; the next check repeats it. */
   async applyAccessChanges() {
@@ -979,7 +1058,12 @@ export class Workforce {
         routine.target.type !== "existing_session" || resumed.target.session_id !== routine.target.session_id) throw conflict();
   }
 
-  private sessionIfPresent(id: string, signal?: AbortSignal) {
+  private async sessionIfPresent(id: string, signal?: AbortSignal) {
+    const session = await this.nativeSession(id, signal);
+    return session?.metadata?.[deletedMark] === "true" ? undefined : session;
+  }
+
+  private nativeSession(id: string, signal?: AbortSignal) {
     return this.agents.session(id, signal).catch((error: unknown) => {
       if (!(error instanceof OpenAI.NotFoundError)) throw error;
       return undefined;
@@ -2721,7 +2805,7 @@ export class Workforce {
     const filled = ended.metadata.kind === "learning" ? ended : undefined;
     const source = filled ? await this.sessionIfPresent(filled.metadata.source) : ended;
     // The owner deleted the conversation, so what was read from it goes too.
-    if (!source) return this.closeForm(ended.id);
+    if (!source) return this.recordSessionSpend(ended.id, true);
     const { business_id, employee_id, kind, requester } = source.metadata;
     if (!source.agent.id || (kind !== "work" && kind !== "conversation") || !z.uuid().safeParse(business_id).success
       || !z.uuid().safeParse(employee_id).success) return true;
@@ -2730,7 +2814,7 @@ export class Workforce {
     if (!owner || requester !== owner.userId) return true;
     // More may have been said while a form was being filled in, so the work goes first: while the form still exists, a
     // repeated delivery of its own end comes back here.
-    const finish = async (form: string) => await this.learn(source.id) && this.closeForm(form);
+    const finish = async (form: string) => await this.learn(source.id) && this.recordSessionSpend(form, true);
     try {
       const { employee, state } = await this.withEmployeeRead(owner, employee_id, async (employee, connection) =>
         ({ employee, state: await this.store.learningState(owner, employee_id, source.id, connection) }));
@@ -2786,7 +2870,7 @@ export class Workforce {
       const again = { id: randomUUID(), to: form.to, attempt: 2, at: Date.now(), ...related.shown, checks: open };
       const second = workRecord(unread, new Set(open.flatMap(check => check.turns)));
       if (!await save({ learned: state.learned, form: again })) return false;
-      return await this.startForm(owner, employee, source.id, { ...state, form: again }, second.record, related, left.map(check => check.row), checkReads(open, second.reads)) && (!session || this.closeForm(session.id));
+      return await this.startForm(owner, employee, source.id, { ...state, form: again }, second.record, related, left.map(check => check.row), checkReads(open, second.reads)) && (!session || this.recordSessionSpend(session.id, true));
     } catch (error) {
       if (error instanceof AccessError) return error.status === 403 || error.status === 404;
       throw error;
@@ -2812,11 +2896,6 @@ export class Workforce {
     }).catch((error: unknown) => { if (!(error instanceof OpenAI.ConflictError || error instanceof OpenAI.NotFoundError)) throw error; });
   }
 
-  private async closeForm(sessionId: string) {
-    await this.agents.deleteSession(sessionId).catch((error: unknown) => { if (!(error instanceof OpenAI.NotFoundError)) throw error; });
-    return true;
-  }
-
   /** The employee's own notes and shared entries closest to the work: enough to replace what changed, never the whole notebook. */
   private async relatedLessons(owner: Owner, employee: Employee, topic: string) {
     const { memory } = await this.learningResources(employee, connection => this.verifyOwner(connection, owner));
@@ -2838,13 +2917,14 @@ export class Workforce {
 
   private async startForm(owner: Owner, employee: Employee, sourceId: string, state: LearningState & { form: LearningForm },
     record: ReturnType<typeof workRecord>["record"], related: Awaited<ReturnType<Workforce["relatedLessons"]>>, checks: CafeKnowledge[], reads: string[][]) {
-    const { form } = state;
+    const { form } = state, spendLimitCents = await this.sessionAllowance(owner.businessId);
     const session = await this.withOwnerRead(owner, async connection => {
       const current = await this.dispatchEmployee(connection, owner, employee.id);
       return this.agents.createForm({ agentId: current.agent_id, instructions: learningInstructions(current),
         input: learningInput(record, related.notes, related.shared, checks),
         schema: z.toJSONSchema(learningForm(record, form.notes, form.shared, reads)),
-        metadata: { ...scope(current), kind: "learning", source: sourceId, request: form.id } });
+        metadata: { ...scope(current), kind: "learning", source: sourceId, request: form.id },
+        spendLimitCents });
     });
     return this.withEmployeeRead(owner, employee.id, (_employee, connection) =>
       this.store.saveLearningState(owner, employee.id, sourceId, state, { learned: state.learned, form: { ...form, session: session.id } }, connection));
@@ -3119,6 +3199,7 @@ export class Workforce {
       } else if (!await this.store.reserveRequest(connection, request, employee.id, assignment.digest)) throw conflict();
     });
     mark?.("reserve");
+    const spendLimitCents = await this.sessionAllowance(owner.businessId);
     await this.transaction(async (connection) => {
       await verifyRequester(connection);
       await this.dispatchEmployee(connection, owner, employee.id);
@@ -3134,7 +3215,7 @@ export class Workforce {
         businessVault, externalVaultIds, mcpScope: { ...this.presentationBinding(employee, request), ...(google?.tools.length ? { external: google } : {}) },
         instructions: [instructions, prepared.memory && request.kind === "conversation" && conversationRecall, context].filter(Boolean).join("\n\n"),
         metadata: { ...metadata, ...(request.kind === "work" ? { aicafe_work_revision: this.workRevision(instructions) } : {}), ...(assignment.title ? { title: assignment.title } : {}), ...(assignment.predecessor ? { aicafe_predecessor: assignment.predecessor } : {}), ...(this.nativeLearning ? { aicafe_learning_scope: "employee" } : {}) },
-        input: assignment.input,
+        input: assignment.input, spendLimitCents,
       });
     } catch (error) {
       if (error instanceof OpenAI.APIError) {
@@ -3179,7 +3260,7 @@ export class Workforce {
       });
       try {
         await vercelDesktop({ businessId: owner.businessId, ownerId: owner.userId, employeeId: employee.id, sessionId: "" },
-          this.grantSecret, async () => { await authorize(); })
+          this.grantSecret, async () => { await authorize(); }, this.computerMeter(owner.businessId))
           .agent({ type: "write", files });
       } catch (error) {
         if (error instanceof AccessError) throw error;
@@ -4437,7 +4518,7 @@ export class Workforce {
   private catalogSession(owner: Owner, employee: Employee, session: AgentSession) {
     return session.agent.id === employee.agent_id && session.metadata.business_id === owner.businessId
       && session.metadata.employee_id === employee.id && session.metadata.requester === owner.userId
-      && ["work", "conversation"].includes(session.metadata.kind);
+      && ["work", "conversation"].includes(session.metadata.kind) && session.metadata[deletedMark] !== "true";
   }
 
   private receiptSession(owner: Owner, employee: Employee, receipt: { native_id: string | null; request_id: string }, session: AgentSession) {
@@ -4670,8 +4751,8 @@ export class Workforce {
         result = { declined: true };
       } else {
         // A café without access does not start its computer; one that is on can still be handed back or turned off.
-        if (["start", "reopen"].includes(action.type) && (await this.store.cafeAccess(owner.businessId))?.state !== "open")
-          throw new AccessError(403, cafeAccessClosed);
+        const access = ["start", "reopen"].includes(action.type) ? (await this.store.cafeAccess(owner.businessId))?.state : "open";
+        if (access !== "open") throw new AccessError(403, access === "limit" ? weekLimitReached : cafeAccessClosed);
         const parsed = ownerDesktopAction.safeParse(starting ? {type:"reopen",url:action.url} : action);
         if (!parsed.success) throw new AccessError(400, "Invalid browser control.");
         const desktop = (await this.nativeAppTools(session, employee))?.desktop;
@@ -4762,11 +4843,16 @@ export class Workforce {
           throw new AccessError(409, "Remove this conversation's native routines before deleting it.");
         }
       }
-      const result = await this.agents.deleteSession(session.id);
-      if (!result.deleted) throw new AccessError(502, "OpenAI has not confirmed deletion.");
+      if (!await this.recordSessionSpend(session.id, true)) {
+        await this.agents.updateSessionMetadata(session.id, { ...session.metadata, aicafe_archived: "true", [deletedMark]: "true" });
+        await this.store.closeSessionQuestions(owner, session.id, Date.now(), connection);
+        // A reading that overlapped may not have seen the mark; this one does, and is the newest.
+        await this.recordSessionSpend(session.id).catch((error: unknown) =>
+          console.warn("aicafe.spend.retry", { error: error instanceof Error ? error.message.slice(0, 200) : "unknown" }));
+      }
       await this.store.deleteConversationFeedback(owner, employee.id, session.id, connection);
       await this.store.deleteWidgetInteractions(owner,employee.id,session.id,connection);
-      return result;
+      return { deleted: true };
     });
   }
 
@@ -5227,7 +5313,7 @@ export class Workforce {
         });
       };
       return vercelDesktop({ ...desktopOwner, employeeId: admitted.id, sessionId: session.id,
-        authorizationVersion: admitted.authorization_version }, this.grantSecret, authorize);
+        authorizationVersion: admitted.authorization_version }, this.grantSecret, authorize, this.computerMeter(desktopOwner.businessId));
     } : undefined;
     const desktopTools: DesktopTools | undefined = desktop ? {
       agent: async action => (await desktop()).agent(action),
@@ -5253,7 +5339,9 @@ export class Workforce {
           if (!photos.length) throw new ToolFailure("The owner has not attached a photo in this conversation. Ask for one, or create the image without photos.");
           references.push(...photos.slice(-4));
         }
+        await this.sessionAllowance(employee.business_id);
         const image = await this.agents.createImage(description, size, references);
+        await recordCharge(this.store, employee.business_id, "openai", image.spend);
         const id = randomUUID();
         await this.store.addCafeImage(employee.business_id, { id, employee_id: employee.id, revises: revises?.toLowerCase() ?? null,
           description, content_type: image.type, data: image.data });
@@ -5500,10 +5588,7 @@ export function configuredWorkforce() {
   // fixture constructors can still exercise old data for migration acceptance.
   const nativeLearning = true;
   const promptCacheTtl = env.AICAFE_NATIVE_PROMPT_CACHE_TTL;
-  const spendLimitCents = env.AICAFE_NATIVE_SESSION_SPEND_LIMIT_CENTS === undefined
-    ? undefined : Number(env.AICAFE_NATIVE_SESSION_SPEND_LIMIT_CENTS);
-  if ((promptCacheTtl !== undefined && promptCacheTtl !== "30m" && promptCacheTtl !== "12h") ||
-      (spendLimitCents !== undefined && (!Number.isSafeInteger(spendLimitCents) || spendLimitCents <= 0))) {
+  if (promptCacheTtl !== undefined && promptCacheTtl !== "30m" && promptCacheTtl !== "12h") {
     throw new AccessError(503, "The native session resource configuration is invalid.");
   }
   const store = new WorkforceStore(controlUrl);
@@ -5519,7 +5604,7 @@ export function configuredWorkforce() {
             console.info("aicafe.provider.call", { outcome, status, elapsedMs, attemptsSent, totalWaitMs });
         },
       }), model, url.toString(), [{ type: "function", async: true, ...promptUserTool, parameters: { ...promptUserTool.parameters } }], stagingMcp, employeeInstructions,
-        { promptCacheTtl, spendLimitCents, sessionFunctions: metadata => [
+        { promptCacheTtl, sessionFunctions: metadata => [
           ...(env.OPENAI_WEBHOOK_SECRET ? [...routineFunctions(metadata), ...emailFunctions(metadata),...(env.COMPOSIO_API_KEY ? publicationFunctions(metadata) : [])] : []),
           ...(desktopEnabled(metadata)
             ? [desktopHandoffTool] : []),

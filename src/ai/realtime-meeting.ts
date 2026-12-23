@@ -1,3 +1,4 @@
+import { realtimeSpend } from "./spend";
 import { setTimeout as wait } from "node:timers/promises";
 import { OpenAIRealtimeWebSocket } from "openai/realtime/websocket";
 import type { RealtimeServerEvent } from "openai/resources/realtime/realtime";
@@ -27,6 +28,8 @@ type Turn = {
   question: { name: string; description: string; parameters: unknown; speak: (input: unknown) => string };
   invoke: (name: string, args: Record<string, unknown>, signal: AbortSignal) => Promise<string>;
   release: (send: () => void) => Promise<void>;
+  /** What each finished answer cost (src/ai/spend.ts). */
+  spent: (micros: number) => void;
   output: (part: { id: string; text: string; complete: boolean; progress?: boolean }) => void;
 };
 
@@ -179,10 +182,10 @@ export async function realtimeMeeting(turn: Turn, signal: AbortSignal, socket = 
         if (id) finished.add(id);
         responseId = undefined;
         const input = usage?.input_tokens, output = usage?.output_tokens, cached = usage?.input_token_details?.cached_tokens;
+        const cost = realtimeSpend(input ?? 0, cached ?? 0, output ?? 0);
         mark("response.done", { round: round++, input: input ?? null, output: output ?? null, cached: cached ?? null,
-          // Published text rates per million tokens. Cache hits are part of input.
-          estimatedUsd: input == null || output == null || cached == null ? null :
-            ((input - cached) * 0.60 + cached * 0.06 + output * 2.40) / 1e6 });
+          estimatedUsd: usage ? cost / 1e6 : null });
+        turn.spent(cost);
         firstDelta = true;
         if (event.response.status !== "completed") {
           // Keep provider failures diagnosable without logging speech or tool arguments.
