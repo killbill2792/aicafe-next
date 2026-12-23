@@ -31045,6 +31045,14 @@
           ]
         },
         {
+          "id": "artifact:app/owner-app.tsx",
+          "before": "07761f01d7d2d871f317d88fe32a3213baa690ec41d5dd5d97aaaecc5ac15887",
+          "after": "2d2098085cf745b39cd5f05ea3ab23cccc6ccfa71d78447a2b2fa5671ed28bc6",
+          "locations": [
+            "app/owner-app.tsx"
+          ]
+        },
+        {
           "id": "artifact:dev/verification/outcome.json",
           "before": "f2538dcff4584c130f6fedba9364475ffc323f17efb5abda1df2b58ccfa8a21d",
           "after": "d0e24f225a423e4b331df84f88d7bc1450796c9b378e31aa014b6c4d62f88d31",
@@ -31055,7 +31063,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "9501c4340919f9931aed58ac5b257facf71dc119868c85d0aad91c49026650a9",
-          "after": "5c68b2ae2ebd97c16a40e56eac83401ab9e1949ffc8e775e5abd94111fc73c9a",
+          "after": "39898ef3e332c086833aae10ef1033876e4f86eb1aad912b17841127658bdaa0",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ]
@@ -31119,7 +31127,7 @@
         {
           "id": "artifact:src/presentation/cafe-opening.tsx",
           "before": "e5c4de79a90f75655ee0afd67998d5526e7678118e5580c36c61358b8612d141",
-          "after": "57992e43ebd79ff96843874ede54961a58acca39cef941ee5eef4a1b41b13166",
+          "after": "2c74b321542e8a42a825a0c4e8614dcf86769faac6dd4b47ae6083a4a9306f08",
           "locations": [
             "src/presentation/cafe-opening.tsx"
           ]
@@ -31130,6 +31138,14 @@
           "after": "a0afa1e21854628d1bca908208d7f5a9d09e25260767b37f52d375baa46d6bad",
           "locations": [
             "src/presentation/design/system.css"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.tsx",
+          "before": "ff010d3cb498acd00a276e7e65346d3081e1743e27946bfd631bbe11b0e1b0a5",
+          "after": "37d73dc70a1f593895a677ca79aac5b5deafc52ba15cb717965cf6ad6202b9c3",
+          "locations": [
+            "src/presentation/workspace-data.tsx"
           ]
         },
         {
