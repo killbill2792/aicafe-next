@@ -29771,7 +29771,7 @@
       "changes": [
         {
           "id": "architecture-proposal:docs/intelligence-layer-plan.md",
-          "before": "942e384624bffaa029e8cd8f16ab7bdb92bdd8cc98628c9bc2c99708129f7ff5",
+          "before": "e8ea268009a36cbaef93eedc1ef53cfbeacdd25d7f2b46f2b41f70a924efc3ec",
           "after": "2caa0b93cafcfb7367658589c8b8ad6fa63c771f38e4ece09a685ede9e6ddf7f",
           "locations": [
             "docs/intelligence-layer-plan.md"
@@ -29789,7 +29789,7 @@
         },
         {
           "id": "artifact:docs/intelligence-layer-plan.md",
-          "before": "942e384624bffaa029e8cd8f16ab7bdb92bdd8cc98628c9bc2c99708129f7ff5",
+          "before": "e8ea268009a36cbaef93eedc1ef53cfbeacdd25d7f2b46f2b41f70a924efc3ec",
           "after": "2caa0b93cafcfb7367658589c8b8ad6fa63c771f38e4ece09a685ede9e6ddf7f",
           "locations": [
             "docs/intelligence-layer-plan.md"
