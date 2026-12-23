@@ -691,6 +691,15 @@ export class WorkforceStore {
       [owner.businessId, owner.userId, employeeId, sessionId, callId, key, now]);
   }
 
+  /** The sessions in which an employee's question to the owner is still open, newest question first. */
+  async askingSessions(owner: Owner, employeeId: string, connection: WorkforceConnection) {
+    return (await connection.query<{ session_id: string }>(
+      `select session_id from aicafe_workforce.widget_interactions
+       where business_id=$1 and owner_id=$2 and employee_id=$3 and tool_call_id like 'question:%'
+         and interaction#>>'{payload,settledAt}' is null and interaction#>'{payload,held}' is null
+       group by session_id order by max((interaction#>>'{payload,askedAt}')::bigint) desc`, [owner.businessId, owner.userId, employeeId])).rows.map(row => row.session_id);
+  }
+
   /** The owner archived a conversation, closing its open questions unanswered (docs/owner-requests.md): they no longer
    * wait, so they can't hold the team's next question. */
   async closeSessionQuestions(owner: Owner, sessionId: string, now: number, connection: WorkforceConnection) {

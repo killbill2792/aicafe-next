@@ -50,6 +50,41 @@ describe("the record of work that ended", () => {
     expect(JSON.stringify(long).length).toBeLessThan(30_000);
     expect(recordTopic(long)).not.toMatch(/\d|"/);
   });
+
+  it("reads what a card told the owner as the employee's reply, whichever way the card was drawn", () => {
+    const show = (name: string, args: unknown, more = {}) => item({ type: "mcp_call", server_label: "aicafe", turn_id: "e", name, arguments: args, output: { content: [{ type: "text", text: "{\"ok\":true}" }] }, ...more });
+    const layout = Array.from({ length: 6 }, (_, i) => ({ op: "add", path: "/elements/box" + i, value: { type: "Col", props: {}, children: ["box" + (i + 1)] } }));
+    const table = { op: "add", path: "/elements/table", value: { type: "Table", props: { columns: [{ key: "item", label: "Food item" }], rows: [{ item: "Honeycomb", sold: 3 }] }, children: [] } };
+    const rows = { op: "add", path: "/state/rows", value: [{ item: "Sabaya", sold: 4 }] };
+    const patches = [{ op: "add", path: "/root", value: "box0" }, ...layout, table, rows].map(patch => JSON.stringify(patch)).join("\n");
+    // Its first words come after more layout than a tool call is shown with.
+    expect(patches.indexOf("Honeycomb")).toBeGreaterThan(300);
+    const { record, reads: sources } = workRecord([says("e", "user", "What sold least?"), show("render_spec", { title: "least_sold", patches }),
+      show("render_spec", JSON.stringify({ title: "b", spec: { root: "a", elements: { a: { type: "Fact", props: { label: "Net sales", value: 210 } } } } })),
+      show("show_widget", { title: "c", widget_code: "<style>.x{color:red}</style><p class='x'>Samosa <b>7</b></p><script>run()</script>" }),
+      show("edit_widget", { title: "c", edits: [{ old_string: "7", new_string: "<b>8</b>" }] }),
+      show("render_chart", { spec: { data: [{ item: "Cake", sold: 0 }] } }),
+      item({ type: "function_call", turn_id: "e", name: "document_draft", call_id: "d", arguments: { title: "Plan", markdown: "Offer a samosa" } }),
+      show("render_spec", { title: "gone", patches: JSON.stringify(table) }, { status: "failed" }), show("notes_app", { patches }),
+      says("e", "assistant", "The card shows it.")]);
+    expect(record.map(({ id, me }) => [id, me]).filter(([, me]) => me)).toEqual([
+      ["reply-1", JSON.stringify(table.value.props) + "\n" + JSON.stringify(rows.value)], ["reply-2", '{"label":"Net sales","value":210}'], ["reply-3", "Samosa 7"], ["reply-4", "8"],
+      ["reply-5", '{"spec":{"data":[{"item":"Cake","sold":0}]}}'], ["reply-6", '{"title":"Plan","markdown":"Offer a samosa"}'], ["reply-7", "The card shows it."]]);
+    // Drawing a card reads nothing, so no result can rest on one. A card that failed was never shown.
+    expect([...sources.values()].map(({ tool }) => tool)).toEqual(["notes_app"]);
+    // A drawing tool refuses inside a successful call. Its words were never on a card, unless a later valid patch completed that card.
+    const refused = { output: { content: [{ type: "text", text: '{"ok":false,"error":"No match"}' }] } };
+    const said = (...items: ReturnType<typeof show>[]) => workRecord([says("e", "user", "Show it."), ...items]).record.slice(1).map(({ me, tool, result }) => me ?? tool + ": " + result);
+    expect(said(show("edit_widget", { title: "c", edits: [{ old_string: "9", new_string: "Matcha" }] }, refused), show("render_chart", { spec: 1 }, refused))).toEqual(['edit_widget: {"ok":false,"error":"No match"}', 'render_chart: {"ok":false,"error":"No match"}']);
+    const patch = (title: string, item: string) => ({ title, patches: JSON.stringify({ op: "add", path: "/state/rows", value: item }) });
+    expect(said(show("render_spec", patch("a", "Tart"), refused), show("render_spec", patch("b", "Scone"), refused), show("render_spec", patch("a", "Pie")))).toEqual(["Tart", expect.stringContaining("render_spec: "), "Pie"]);
+    // The patch that completes a card can say nothing itself.
+    const root = { title: "a", patches: JSON.stringify({ op: "replace", path: "/root", value: "table" }) };
+    expect(said(show("render_spec", patch("a", "Tart"), refused), show("render_spec", root))).toEqual(["Tart", expect.stringContaining("render_spec: ")]);
+    expect(record.filter(entry => entry.tool).map(entry => entry.tool)).toEqual(["render_spec", "notes_app"]);
+    // A menu item named only on a card is an item the work named.
+    expect([...menuFacts({ ...({} as LearningAnswer), menu: [{ item: "Honeycomb", sold_as: ["sweet-snack"], ingredients: [] }] }, record, menuRoles(), foodNames()).keys()]).toEqual(["honeycomb"]);
+  });
 });
 
 describe("the form about it", () => {
