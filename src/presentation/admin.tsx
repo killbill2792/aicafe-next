@@ -145,20 +145,20 @@ function Lessons({ read }: { read: () => Promise<AdminLessons> }) {
 function Lesson({ lesson, file }: { lesson: UniversalLesson; file: string }) {
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [note, setNote] = useState("");
-  const confirmed = lesson.results.filter(result => ticked.has(result.id)), { met, missed, cafes, ready } = lessonTally(confirmed), [first, ...others] = confirmed;
+  const confirmed = lesson.results.filter(result => ticked.has(result.id)), { met, missed, cafes, shared, ready } = lessonTally(confirmed), [first, ...others] = confirmed;
   const share = () => { const row = lessonRow(lesson, [first, ...others]); void navigator.clipboard.writeText(row).then(
     () => setNote(`Copied. Check the wording, then add it to ${file} in a reviewed change.`), () => setNote(row)); };
   return <section className="card admin-cafe" aria-label={lesson.text}>
-    <div className="top"><b>{lesson.text}</b><span className="state">{lesson.shared ? "Shared" : ready ? "Ready to share" : "Not enough yet"}</span></div>
+    <div className="top"><b>{lesson.text}</b><span className="state">{shared ? "Shared" : ready ? "Ready to share" : "Not enough yet"}</span></div>
     <p>{confirmed.length ? [`${met} reached the target`, `${missed} missed`, cafes === 1 ? "one café" : `${cafes} cafés`].join(" · ") : `${lesson.results.length} to check`}</p>
     {lesson.names.length > 0 && <p>Check for names: {lesson.names.join(", ")}</p>}
     <fieldset className="lesson-results"><legend>Results confirmed as this idea</legend>
       {lesson.results.map(result => <label key={result.id}><input type="checkbox" checked={ticked.has(result.id)} disabled={!result.found.length} onChange={event => { const add = event.target.checked; setNote("");
         setTicked(all => add ? new Set([...all, result.id]) : new Set([...all].filter(id => id !== result.id))); }} />
-        <span>{`${result.day}, café ${result.cafe}: ${result.text}. `}<b>{result.met ? "Reached" : "Missed"}</b>{` ${result.target}, measured ${result.amount}. How: ${result.how || "not said"}. `}
+        <span>{`${result.day}, café ${result.cafe}${result.shared ? ", already shared" : ""}: ${result.text}. `}<b>{result.met ? "Reached" : "Missed"}</b>{` ${result.target}, measured ${result.amount}. How: ${result.how || "not said"}. `}
           {result.found.length ? `The same figure is in its reads as: ${result.found.join("; ")}.` : "This figure is not in its reads, so it cannot count."}</span></label>)}
     </fieldset>
-    {ready && !lesson.shared && <div className="btnrow"><button className="btn" onClick={share}>Copy for review</button></div>}
+    {ready && !shared && <div className="btnrow"><button className="btn" onClick={share}>Copy for review</button></div>}
     {note && <p className="form-note" role="status">{note}</p>}
   </section>;
 }

@@ -26,8 +26,13 @@ describe("a lesson one café learned, for every café", () => {
     expect(foundIn(2, orders, reads, ["Samosa"])).toEqual(["count over the rows naming it, from list_orders"]);
     // An equal figure can be another quantity, so each is named for a person: nine is what these two cost, not how many sold.
     expect(foundIn(9, [call("c", { item: "Samosa", quantity: 2, total: 9, points: 9 })], [{ call: "c", tool: "list_orders" }], ["Samosa"])).toEqual(['total of "total" over the rows naming it, from list_orders', 'total of "points" over the rows naming it, from list_orders']);
-    // An invented figure, one only other items add up to, one from a failed read, one from a read that was not named, and a bare count of everything.
-    for (const [amount, used, about] of [[34, reads, ["Samosa"]], [37, reads, ["Samosa"]], [21, reads, ["Samosa"]], [500, reads, []], [33, reads.slice(0, 1), ["Samosa"]], [3, reads, []]] as const) expect(foundIn(amount, orders, used, about), String(amount)).toEqual([]);
+    // A tool asked for one item can answer without repeating its name, and an ID can stand for it. The person sees which it was.
+    const only = [call("d", { quantity: 33 }, { arguments: JSON.stringify({ filter: { item: "samosa" } }) }), call("e", { quantity: 33 }, { arguments: JSON.stringify({ itemId: "a1" }) })];
+    expect(foundIn(33, only, [{ call: "d", tool: "item_sales" }], ["Samosa"])).toEqual(['total of "quantity" over every row of a call that asked for it, from item_sales']);
+    expect(foundIn(33, only, [{ call: "e", tool: "item_sales" }], ["Samosa"])).toEqual(['total of "quantity" over every row, though nothing in the call names it, from item_sales']);
+    expect(foundIn(37, orders, reads, ["Samosa"])).toEqual(['total of "quantity" over every row, though nothing in the call names it, from list_orders']);
+    // An invented figure, one from a failed read, one from a read that was not named, and a bare count of everything.
+    for (const [amount, used, about] of [[34, reads, ["Samosa"]], [500, reads, []], [33, reads.slice(0, 1), ["Samosa"]], [3, reads, []], [3, reads, ["Samosa"]]] as const) expect(foundIn(amount, orders, used, about), String(amount)).toEqual([]);
   });
 
   it("counts only a plan the owner accepted that was measured, while the finding stands", () => {
@@ -48,15 +53,15 @@ describe("a lesson one café learned, for every café", () => {
     const price = [1, 0], other = [0, 1];
     const offered = (results: CafeResult[], meanings = results.map(() => price), shared = new Set<string>()) => universalLessons(results, meanings, shared);
     const row = (lesson: UniversalLesson, results = lesson.results) => lessonRow(lesson, results as [typeof results[number], ...typeof results]).split("\t");
-    expect(lessonTally([])).toEqual({ met: 0, missed: 0, cafes: 0, ready: false });
-    expect(lessonTally(offered([result("1", "a"), result("2", "b")])[0].results)).toEqual({ met: 2, missed: 0, cafes: 2, ready: false });
+    expect(lessonTally([])).toEqual({ met: 0, missed: 0, cafes: 0, shared: false, ready: false });
+    expect(lessonTally(offered([result("1", "a"), result("2", "b")])[0].results)).toEqual({ met: 2, missed: 0, cafes: 2, shared: false, ready: false });
     expect(lessonTally(offered([result("1", "a"), result("2", "a", false), result("3", "b", false)])[0].results)).toMatchObject({ met: 1, missed: 2, ready: false });
     // One about another kind of item, or that reads differently, stands alone, unless the café tied both to one playbook.
     expect(offered([result("1", "a"), result("2", "b", true, { kinds: ["sweet snack"] }), result("3", "b")]).map(lesson => lesson.results.length)).toEqual([2, 1]);
     expect(offered([result("1", "a"), result("2", "a"), result("3", "a")], [price, price, other]).map(lesson => lesson.results.length)).toEqual([2, 1]);
     expect(offered([result("1", "a", true, { playbook: "p" }), result("2", "a"), result("3", "a", true, { playbook: "p" })], [price, price, other])).toHaveLength(1);
     const [ready] = offered([result("1", "a"), result("2", "b"), result("3", "b"), result("4", "b", false)]);
-    expect(lessonTally(ready.results)).toEqual({ met: 3, missed: 1, cafes: 2, ready: true });
+    expect(lessonTally(ready.results)).toEqual({ met: 3, missed: 1, cafes: 2, shared: false, ready: true });
     expect(row(ready)).toEqual([ready.id, "Raise the price of a hot drink", "Raise the price of a hot drink", "hot drinks sold: 80% to 110% of the target that was set",
       "1 of 4 checks missed the target.", "3 of 4 checks reached the target, several cafés. This does not show the idea caused it."]);
     expect(row(ready).join()).not.toMatch(/4217|3834/);
@@ -69,7 +74,10 @@ describe("a lesson one café learned, for every café", () => {
     expect(expected).toBe("hot drinks sold: 110% to 110% of the target that was set; milk thrown away: 60% to 60% of the limit that was set");
     expect(limits).toBe("None of the checks missed. Few checks so far. 1 more that read alike was left out as another idea or not confirmed.");
     // Already shared, even when an earlier result joined since.
-    expect(offered([result("0", "c"), result("1", "a")], [price, price], new Set([ready.id]))[0].shared).toBe(true);
+    expect(lessonTally(offered([result("0", "c"), result("1", "a")], [price, price], new Set([ready.id]))[0].results).shared).toBe(true);
+    // One idea being shared does not keep a different one that reads like it from being shared too.
+    const beside = offered([result("1", "a", true, lower), result("2", "b"), result("3", "b"), result("4", "b")], [price, price, price, price], new Set([mixed.id]))[0].results;
+    expect([beside, beside.slice(1)].map(confirmed => lessonTally(confirmed).shared)).toEqual([true, false]);
   });
 
   it("brings a search only the few shared lessons close to it, closest first", () => {

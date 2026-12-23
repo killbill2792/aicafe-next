@@ -46,29 +46,33 @@ function rowsOf(value: unknown, path = ""): Row[] {
   return [{ path, text: " " + plainName(words.join(" ")) + " ", numbers }, ...inner];
 }
 
-/** Where the amount can be found in the reads the check named: a figure in them, a total, or a count. When the plan is about
- * an item, only rows that name it are looked at. An equal figure can still be another quantity, and nothing here knows any
- * provider's fields, so this shows a person where to look and proves nothing by itself. */
+/** Every place the amount can be found in the reads the check named: a figure in them, a total, or a count, and whether the
+ * rows, or the question the call asked, name the item the plan is about. An equal figure can still be another quantity, and
+ * nothing here knows any provider's fields, so this shows a person where to look and decides nothing. */
 export function foundIn(amount: number, items: readonly AgentSessionItem[], reads: readonly { call: string; tool: string }[], about: readonly string[]) {
-  const named = about.map(name => " " + plainName(name) + " ").filter(name => name.trim());
-  const totals = new Map<string, { sum: number; tool: string; key: string }>();
+  const named = about.map(name => " " + plainName(name) + " ").filter(name => name.trim()), names = (text: string) => named.some(name => text.includes(name));
+  // Narrowest first. Counting rows can agree by accident when nothing says which rows matter, so the last is never counted.
+  const scopes = ["the rows naming it", "every row of a call that asked for it", named.length ? "every row, though nothing in the call names it" : "every row"];
+  const totals = scopes.map(() => new Map<string, { sum: number; tool: string; key: string }>());
   for (const { call, tool } of reads) {
     const item = items.find(entry => entry.type === "mcp_call" && entry.id === call);
     if (item?.type !== "mcp_call" || mcpCallFailed(item)) continue;
-    const result = nativeToolResult(decoded(item.output));
+    const result = nativeToolResult(decoded(item.output)), asked = names(" " + plainName(typeof item.arguments === "string" ? item.arguments : JSON.stringify(item.arguments ?? "")) + " ");
     const answers = !result.success ? [decoded(item.output)] : result.data.structuredContent ? [result.data.structuredContent]
       : result.data.content.flatMap(part => part.type === "text" ? [decoded(part.text)] : []);
-    for (const row of answers.flatMap(answer => rowsOf(answer))) {
-      if (named.length && !named.some(name => row.text.includes(name))) continue;
-      // Counting every row can agree by accident when nothing says which rows matter.
-      for (const [key, figure] of [...(named.length ? [["", 1] as const] : []), ...row.numbers]) {
+    for (const row of answers.flatMap(answer => rowsOf(answer))) for (const [scope, applies] of [names(row.text), asked, true].entries()) {
+      if (applies) for (const [key, figure] of [...(scope < 2 ? [["", 1] as const] : []), ...row.numbers]) {
         const id = JSON.stringify([tool, row.path, key]);
-        totals.set(id, { tool, key, sum: (totals.get(id)?.sum ?? 0) + figure });
+        totals[scope].set(id, { tool, key, sum: (totals[scope].get(id)?.sum ?? 0) + figure });
       }
     }
   }
-  const close = (figure: number) => Math.abs(figure - amount) <= Math.max(0.005, Math.abs(amount) * 1e-9), rows = named.length ? "the rows naming it" : "every row";
-  return [...new Set([...totals.values()].filter(total => close(total.sum)).map(({ key, tool }) => `${key ? `total of "${key}"` : "count"} over ${rows}, from ${tool}`))];
+  const close = (figure: number) => Math.abs(figure - amount) <= Math.max(0.005, Math.abs(amount) * 1e-9), seen = new Set<string>();
+  return [...new Set(totals.flatMap((places, scope) => [...places].flatMap(([id, { sum, key, tool }]) => {
+    if (!close(sum) || seen.has(id)) return [];
+    seen.add(id);
+    return [`${key ? `total of "${key}"` : "count"} over ${scopes[scope]}, from ${tool}`];
+  })))];
 }
 
 /** `kinds` are every way a café can sell an item, in words. */
@@ -111,10 +115,10 @@ export function universalLessons(results: readonly CafeResult[], meanings: reado
     if (group) group.results.push(result); else groups.push({ meaning, results: [result] });
   });
   return groups.sort((a, b) => b.results.length - a.results.length).map(({ results: [first, ...others] }) => ({
-    id: lessonId(first), text: first.text, shared: [first, ...others].some(result => shared.has(lessonId(result))),
+    id: lessonId(first), text: first.text,
     names: possibleNames([first, ...others].map(result => result.text + ". " + result.target).join(". ")),
     results: [first, ...others].map(result => { const { text, metric, atMost, target, amount, reached, met, how, found } = result;
-      return { id: lessonId(result), cafe: cafes.indexOf(result.cafe) + 1, text, metric, atMost, target, amount, reached, met, how, found, day: result.at.slice(0, 10) }; }),
+      return { id: lessonId(result), cafe: cafes.indexOf(result.cafe) + 1, text, metric, atMost, target, amount, reached, met, how, found, shared: shared.has(lessonId(result)), day: result.at.slice(0, 10) }; }),
   }));
 }
 

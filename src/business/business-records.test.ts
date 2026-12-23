@@ -5552,11 +5552,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const before = (await admin.query("select count(*) from aicafe_workforce.cafe_knowledge")).rows;
       const { lessons, unread } = await workforce.provenLessons(cafes);
       expect(unread).toBe(0);
-      expect(lessons.map(lesson => [lesson.text, lesson.shared, lesson.names])).toEqual([["Offer a savory snack with a hot drink at the café", false, []], ["Paint the sign", false, []]]);
+      expect(lessons.map(lesson => [lesson.text, lesson.results.some(result => result.shared), lesson.names])).toEqual([["Offer a savory snack with a hot drink at the café", false, []], ["Paint the sign", false, []]]);
       expect(lessons[0].results.map(({ cafe, text, found }) => [cafe, text, found.length > 0])).toEqual([[1, "Offer a savory snack with a hot drink at the café", true], [1, "Offer savory snacks with a hot drink", true],
         [2, "Offer a savory snack with a hot drink in the area", true], [2, "Offer a savory snack with a hot drink", false], [2, "Offer a savory snack with a hot drink", false]]);
       const [first, ...others] = lessons[0].results.filter(result => result.found.length);
-      expect(lessonTally([first, ...others])).toEqual({ met: 3, missed: 0, cafes: 2, ready: true });
+      expect(lessonTally([first, ...others])).toEqual({ met: 3, missed: 0, cafes: 2, shared: false, ready: true });
       expect(JSON.stringify(lessons)).not.toMatch(/samosa|sausage|harbor|hill|chicago/i);
       expect(lessonRow(lessons[0], [first, ...others])).toContain("3 of 3 checks reached the target, several cafés.");
       expect((await admin.query("select count(*) from aicafe_workforce.cafe_knowledge")).rows).toEqual(before);

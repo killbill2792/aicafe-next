@@ -142,9 +142,10 @@ export type AdminCafe = CafeAccess & { id: string; name: string | null; city: st
 export const weekLimitCents = 1000;
 export type AdminCode = { id: string; hint: string; note: string | null; trialDays: number; percentOff: number; maxCafes: number; used: number; active: boolean };
 /** What one café's plan reached, in words that name no café. `how` is how the employee says it measured. `found` are the
- * figures and totals in its reads that equal the amount: a person says whether one of them is what was promised. */
-export type LessonResult = { id: string; cafe: number; text: string; metric: string; atMost: boolean; target: string; amount: number; reached: number; met: boolean; how: string; found: string[]; day: string };
-export type UniversalLesson = { id: string; text: string; shared: boolean; names: string[]; results: LessonResult[] };
+ * figures and totals in its reads that equal the amount: a person says whether one of them is what was promised. `shared` is
+ * whether every café already has this one. */
+export type LessonResult = { id: string; cafe: number; text: string; metric: string; atMost: boolean; target: string; amount: number; reached: number; met: boolean; how: string; found: string[]; shared: boolean; day: string };
+export type UniversalLesson = { id: string; text: string; names: string[]; results: LessonResult[] };
 export type AdminLessons = { lessons: UniversalLesson[]; file: string; unread: number };
 /** Confirmed results a lesson needs before it is offered for every café. */
 export const enoughResults = 3;
@@ -152,7 +153,7 @@ export const enoughResults = 3;
  * one idea, or that a figure which is equal is the figure that was meant. */
 export function lessonTally(confirmed: readonly LessonResult[]) {
   const met = confirmed.filter(result => result.met).length, missed = confirmed.length - met;
-  return { met, missed, cafes: new Set(confirmed.map(result => result.cafe)).size, ready: confirmed.length >= enoughResults && met > missed };
+  return { met, missed, cafes: new Set(confirmed.map(result => result.cafe)).size, shared: confirmed.some(result => result.shared), ready: confirmed.length >= enoughResults && met > missed };
 }
 /** The lesson as a row for every café's reference, made only from confirmed results and without any café's own figures. A
  * person checks the wording and adds it in a reviewed change. */
