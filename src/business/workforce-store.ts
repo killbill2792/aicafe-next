@@ -65,6 +65,8 @@ export type KnowledgeReference = { system: string; scope: string; kind: string; 
 export type KnowledgeLink = { from: KnowledgeReference; relation: string; to: KnowledgeReference };
 export type KnowledgeVersion = { id: string; revision: number };
 export type ReviewPeriod = { from: string; through: string };
+export type DecisionCheck = { amount: number | null; coverage: "complete" | "partial"; how: string;
+  session: string; reads: { call: string; tool: string }[] };
 export type KnowledgeEvidence = {
   basis: KnowledgeVersion[];
   measurement?: {
@@ -79,6 +81,8 @@ export type KnowledgeEvidence = {
   /** Owner confirmation of implementation, independent of a plan or a provider send. */
   implementation?: {decision: KnowledgeVersion; adoption: "observed" | "unimplemented"; day?: string};
   invocation?: string;
+  /** App-only: what the employee measured when this decision came due, and the successful reads it names. */
+  check?: DecisionCheck;
   report?: {assignment?:string;kind:string;source:string;date:string;values:Record<string,string|number>};
   mail?:{asOf:string;replies:number};
   delivery?: {post?:string;metrics?:{asOf:string;likes?:number;comments:number;answered:number;unverifiedAnswers?:number;averageMinutes?:number};purpose?:"order"|"event"|"outreach";terms?:{packs:number;total:number;currency:string};channel?:"Instagram"; decision: KnowledgeVersion; state: "sent" | "discarded" | "unknown"; request: string};
@@ -105,7 +109,9 @@ export type CafeKnowledgeQuery = { reviewHistory?:boolean; suggestionOwner?:stri
 /** The form run for one piece of work: `to` is the last item it covers. Positions in `notes` and `shared` are the ones
  * the form was shown, with the revisions it saw. No note text is kept here. */
 export type LearningForm = { id: string; to: string; attempt: number; at: number; session?: string;
-  notes: { id: string; revision: number; whole: boolean }[]; shared: { id: string; revision: number; whole: boolean }[] };
+  notes: { id: string; revision: number; whole: boolean }[]; shared: { id: string; revision: number; whole: boolean }[];
+  /** Decisions whose check was delivered in this work, and the turns that started since. */
+  checks?: (KnowledgeVersion & { turns: string[] })[] };
 export type LearningState = { learned: string | null; form: LearningForm | null };
 type KnowledgeActor = { id: string; kind: "employee" | "owner" };
 export type CafeKnowledge = {
@@ -807,6 +813,14 @@ export class WorkforceStore {
        returning message_id as "messageId", rating, comment`,
       [owner.businessId, owner.userId, employeeId, sessionId, feedback.messageId, feedback.rating, feedback.comment ?? null],
     )).rows[0];
+  }
+
+  /** What the owner wrote when rating this employee's replies, newest first. */
+  async ratedReplies(owner: Owner, employeeId: string, connection: WorkforceConnection) {
+    return (await connection.query<{ rating: "positive" | "negative"; comment: string; at: Date }>(
+      `select rating, comment, updated_at as at from aicafe_workforce.conversation_feedback
+       where business_id=$1 and owner_id=$2 and employee_id=$3 and btrim(comment)<>'' order by updated_at desc limit 20`,
+      [owner.businessId, owner.userId, employeeId])).rows;
   }
 
   async deleteConversationFeedback(owner: Owner, employeeId: string, sessionId: string, connection: WorkforceConnection) {

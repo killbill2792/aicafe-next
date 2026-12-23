@@ -732,6 +732,8 @@ async function startAgents() {
   const server = http.createServer((req, res) => {
     api.handler(req, res, new URL(req.url, "http://fixture")).catch((error) => { res.writeHead(500); res.end(String(error)); });
   });
+  // A client may reuse its connection at any time: closing idle ones after Node's default five seconds resets that request.
+  server.keepAliveTimeout = 0;
   await new Promise((r) => server.listen(port, "127.0.0.1", r));
   return { url: `http://127.0.0.1:${port}/v1`, api, stop: () => { server.closeAllConnections?.(); return new Promise((r) => server.close(r)); } };
 }

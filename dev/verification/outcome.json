@@ -1,7 +1,7 @@
 {
   "goal": "I want to approve before any can use it!",
-  "base": "a6536c578050e8187095f950ac16b1778a8a527f",
-  "prior": "a6536c578050e8187095f950ac16b1778a8a527f",
+  "base": "92a90119c27f79f7a44a77dfd1ea55cf889a0f01",
+  "prior": "92a90119c27f79f7a44a77dfd1ea55cf889a0f01",
   "reason": "A new owner could only be added by hand in the database, daily work always ran on Los Angeles time, and nobody could decide which cafés may use the paid employees.",
   "failure": "On Dec 23, 2026 the sign-in page had no way to create an account. An account without a café was refused, the production upgrade of daily work covered only the café named in CAFE_BUSINESS_ID, and employees could not read their café's city or hours. The access table every café has was read by nothing, so any café could have started its team.",
   "preserve": "Sign-in, password reset, staff accounts and existing cafés work as before. An owner's café, team, chats and daily work keep their records and times. Supabase Auth still decides who is signed in, and row security still decides what they read.",
