@@ -301,9 +301,12 @@ it("answers the chat question about a plan the owner already decided in Work, an
   const plan = "11111111-1111-4111-8111-111111111111", other = "22222222-2222-4222-8222-222222222222";
   const ask = (call_id: string, ...proposals: ({ id: string; revision: number } | undefined)[]) => ({ type: "function_call", id: "item-" + call_id, call_id, turn_id: "turn", name: "prompt_user", status: "completed",
     arguments: { questions: proposals.map((proposal, i) => ({ id: "q" + i, prompt: "Try it?", options: [{ id: "yes", label: "Yes", ...(proposal && { proposal }) }, { id: "no", label: "No" }] })) } });
+  // One question can offer several plans, or let the owner pick more than one. Deciding one plan does not answer it.
+  const choices = (call_id: string, multiple: boolean, ...plans: string[]) => ({ ...ask(call_id), arguments: { questions: [{ id: "q0", prompt: "Which?", multiple, options: [...plans.map(id => ({ id, label: id, proposal: { id, revision: 1 } })), { id: "no", label: "Neither" }] }] } });
   const items: Record<string, unknown[]> = {
     gone: [], broken: [ask("unread", { id: plan, revision: 1 })],
-    chat: [ask("same", { id: plan, revision: 1 }), ask("another", { id: other, revision: 1 }), ask("older", { id: plan, revision: 3 }), ask("held", { id: plan, revision: 1 }), ask("mixed", { id: plan, revision: 1 }, undefined)],
+    chat: [ask("same", { id: plan, revision: 1 }), ask("another", { id: other, revision: 1 }), ask("older", { id: plan, revision: 3 }), ask("held", { id: plan, revision: 1 }), ask("mixed", { id: plan, revision: 1 }, undefined),
+      choices("either", false, plan, other), choices("both", true, plan, other), choices("several", true, plan)],
   };
   const submitToolResult = vi.fn(async () => {}), settleOwnerQuestion = vi.fn(async () => {}), recordChoice = vi.fn(async () => {});
   let state = "active";

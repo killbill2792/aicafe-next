@@ -32308,7 +32308,7 @@
         {
           "id": "architecture-proposal:docs/owner-requests.md",
           "before": "93b414c4a65c974178b83788cd171c0426260d3f0741f6492f7ff1302e54ab1b",
-          "after": "a3683904d3810c376c24c1c0388cddb27b221ebf686d47072816fe38e3aa1949",
+          "after": "760a99295d493ab2bface555e1b955deb21f7e4b1510cd425d5365eb7b29f29f",
           "locations": [
             "docs/owner-requests.md"
           ]
@@ -32324,7 +32324,7 @@
         {
           "id": "artifact:docs/owner-requests.md",
           "before": "93b414c4a65c974178b83788cd171c0426260d3f0741f6492f7ff1302e54ab1b",
-          "after": "a3683904d3810c376c24c1c0388cddb27b221ebf686d47072816fe38e3aa1949",
+          "after": "760a99295d493ab2bface555e1b955deb21f7e4b1510cd425d5365eb7b29f29f",
           "locations": [
             "docs/owner-requests.md"
           ]
@@ -32332,7 +32332,7 @@
         {
           "id": "artifact:src/application/conversations.test.ts",
           "before": "096bb48f10effe1c87a82e41fe480f8c15ae0214d9b31e127f05453603db9696",
-          "after": "b7be1fdb59ce48e9729f69eb2b905f23eba766dd514d1b7e8aaff584a1ef856b",
+          "after": "96fd853c04a5939996ea7cedb9cf1bf1efeafcd10a5cef9f2a34c31f0e59b8f3",
           "locations": [
             "src/application/conversations.test.ts"
           ]
@@ -32340,7 +32340,7 @@
         {
           "id": "artifact:src/application/conversations.ts",
           "before": "7c581d69ffc47625de4646b0bef560a05ad4893e893f13c3f33c179a16a99343",
-          "after": "f07bd24742c82a689985a7da2e72567fb750162593ab1aa80e6d1a15a5df2c1f",
+          "after": "ee107e68a8e39fa509e230be88eba390e9d67d26788427a47feff82fda27417f",
           "locations": [
             "src/application/conversations.ts"
           ]

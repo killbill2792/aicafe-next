@@ -424,20 +424,25 @@ async function answerQuestion(workforce: Workforce, owner: Owner, employee: { id
 
 /** The owner decided a plan in Work: a question still open about that same plan gets the decision as its answer, so the
  * owner is not asked again. The answer says when the plan was already handed over, so two conversations never carry it
- * out. A question that also asks something else stays open for the owner. */
+ * out. It answers only a card on which this plan is all there is to decide: one that offers another plan, takes several
+ * choices or asks something else stays open for the owner. */
 export async function answerDecidedPlan(workforce: Workforce, owner: Owner, saved: CafeKnowledge) {
   const choice = saved.evidence?.choice;
   if (!choice) return;
   const plan = { ...saved, revision: choice.proposal.revision, author: "employee" as const };
   const employeeId = saved.contributor_id, review = saved.evidence?.review;
   const text = !choice.accepted ? "Declined in Work." : "Approved in Work." + (review ? " Whoever carries it out has been told.\n" + acceptedMeasure(review) : "");
+  const settles = (q: z.infer<typeof ownerQuestions>["questions"][number]) => {
+    const plans = q.options?.flatMap(o => o.proposal ?? []) ?? [];
+    return !q.multiple && plans.length > 0 && plans.every(ref => proposes(plan, ref));
+  };
   // The decision itself is saved. A question that cannot be answered stays open and says its plan has changed.
   const open = (session: string) => (error: unknown) => console.warn("Question about a decided plan left open", { session, error: error instanceof Error ? error.message : String(error) });
   for (const id of await workforce.withOwnerRead(owner, c => workforce.store.askingSessions(owner, employeeId, c))) try {
     const { session, employee } = await workforce.conversation(owner, id);
     for (const question of openOwnerRequests(await conversationHistory(workforce, session.id))) {
       const asked = ownerQuestions.safeParse(question.name === "prompt_user" ? question.arguments : undefined);
-      if (!asked.success || !asked.data.questions.every(q => q.options?.some(o => o.proposal && proposes(plan, o.proposal)))) continue;
+      if (!asked.success || !asked.data.questions.every(settles)) continue;
       await answerQuestion(workforce, owner, employee, session.id, question, { answers: Object.fromEntries(asked.data.questions.map(q => [q.id, { text }])) }).catch(open(id));
     }
   } catch (error) { open(id)(error); }
