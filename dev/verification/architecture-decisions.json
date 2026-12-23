@@ -30221,7 +30221,7 @@
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
           "before": "79b06553952cc692563fead32d948eb8f92f1ca21c53c388aa01ca3333013ccd",
-          "after": "c055a3f325cd2ba140a1407ef80003dfb8a4f594f6f5bc56f303b57157a17108",
+          "after": "188e2e7ed668faf1a9c460cece0f59ced8d7da8155fb4f91bf719f1592d130c9",
           "locations": [
             "docs/managed-workforce.md"
           ]
@@ -30317,7 +30317,7 @@
         {
           "id": "artifact:docs/managed-workforce.md",
           "before": "79b06553952cc692563fead32d948eb8f92f1ca21c53c388aa01ca3333013ccd",
-          "after": "c055a3f325cd2ba140a1407ef80003dfb8a4f594f6f5bc56f303b57157a17108",
+          "after": "188e2e7ed668faf1a9c460cece0f59ced8d7da8155fb4f91bf719f1592d130c9",
           "locations": [
             "docs/managed-workforce.md"
           ]
