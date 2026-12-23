@@ -2,7 +2,7 @@ import { recordCharge } from "./charge";
 import {approvedText,orderTerms,planPrefix,standingHandover,standingContinuation,standingStart,standingInputs} from "./conversation-contract";
 import {isDeepStrictEqual} from "node:util";
 import {calculateReport,type ReportInput,availableReports,ownerMeasurement} from "./follow-up";
-import { acceptedMeasure,dailySummary,proposes,resultsNote,reviewAt,reviewDayCount,reviewFinding,trialDays,whoActs,withResults,type Person } from "./decision-review";
+import { acceptedBy, acceptedMeasure,dailySummary,proposes,resultsNote,reviewAt,reviewDayCount,reviewFinding,trialDays,whoActs,withResults,type Person } from "./decision-review";
 import { interrupts, McpCalls } from "./mcp-calls";
 import { checkedResult, checkReads, isLog, learnedNotes, learnedPath, learningForm, learningInput, learningInstructions, noteShown, recordTopic, repeatedEntries, resultsPath, savedEntries, workRecord, type LearningAnswer } from "./learning";
 import { createHash, createHmac, randomBytes, timingSafeEqual, randomUUID } from "node:crypto";
@@ -2834,8 +2834,7 @@ export class Workforce {
       const due = !state.form && kind === "work" && unread.length ? await this.checksIn(owner, employee_id, source.id, unread) : [];
       const checks = state.form?.checks ?? due.map(check => check.shown);
       // Proposals from this work that still have no measure get one in the same form.
-      const chosen = this.chosenPlans(source.id, unread);
-      const asked = !state.form && unread.length ? await this.unmeasuredPlans(owner, employee, unread, chosen) : undefined;
+      const asked = !state.form && unread.length ? await this.unmeasuredPlans(owner, employee, unread) : undefined;
       const plans = state.form ? state.form.plans ?? [] : asked?.shown ?? [];
       const { record, to, reads } = workRecord(unread, new Set([...checks.flatMap(check => check.turns), ...plans.map(plan => plan.turn)]));
       const save = (next: Parameters<WorkforceStore["saveLearningState"]>[4]) => this.withEmployeeRead(owner, employee_id,
@@ -2860,7 +2859,7 @@ export class Workforce {
       const settle = (result: (at: number) => DecisionCheck) => checks.length ? this.settleReviews(owner, employee_id, source.id,
         { checks: new Map(checks.map((check, i) => [check.id + "/" + check.revision, result(i)])) }) : undefined;
       if (answer) await settle(i => checkedResult(answer, i, usable[i], reads, source.id));
-      if (answer) await this.keepPlans(owner, employee, form, chosen, answer);
+      if (answer) await this.keepPlans(owner, employee, form, answer);
       if (answer) await this.keepResults(owner, employee);
       if (answer && await this.keepLearned(owner, employee, source.id, state, answer, record)) return await finish(session!.id);
       // Another delivery may still be waiting for the provider to confirm this form.
@@ -2868,14 +2867,13 @@ export class Workforce {
       if (form.attempt > 1) {
         console.warn("aicafe.learning.missed", { employee: employee_id, session: source.id });
         await settle(() => ({ amount: null, coverage: "partial", how: "The check gave no answer.", session: source.id, reads: [] }));
-        await this.keepPlans(owner, employee, form, chosen);
         if (!await save({ learned: form.to, form: null, missed: Date.now() })) return false;
         return session ? await finish(session.id) : await this.learn(source.id);
       }
       const related = await this.relatedLessons(owner, employee, recordTopic(record));
       // What the first answer settled is no longer due.
       const left = checks.length ? await this.checksIn(owner, employee_id, source.id, unread) : [];
-      const open = left.map(check => check.shown), still = await this.unmeasuredPlans(owner, employee, unread, chosen);
+      const open = left.map(check => check.shown), still = await this.unmeasuredPlans(owner, employee, unread);
       const again = { id: randomUUID(), to: form.to, attempt: 2, at: Date.now(), ...related.shown, checks: open,
         ...(still.shown.length ? { plans: still.shown, people: still.people.map(({ id, name }) => ({ id, name })) } : {}) };
       const second = workRecord(unread, new Set([...open.flatMap(check => check.turns), ...still.shown.map(plan => plan.turn)]));
@@ -2931,54 +2929,62 @@ export class Workforce {
       ...(await this.store.staffMembers(owner.businessId, connection)).map(s => ({ id: s.user_id, name: s.name, role: "Staff member", kind: "staff" as const }))];
   }
 
-  /** The proposals the owner accepted in this work, by the exact choice they made. */
-  private chosenPlans(sessionId: string, items: readonly AgentSessionItem[]) {
-    const calls = new Map(items.flatMap(item => item.type === "function_call" && item.name === promptUserTool.name ? [[item.call_id, item] as const] : []));
+  /** The proposals the employee asked the owner about in this work, with the turn that asked. */
+  private offeredPlans(items: readonly AgentSessionItem[]) {
     return items.flatMap(item => {
-      const call = item.type === "function_call_output" ? calls.get(item.call_id) : undefined;
-      if (!call || item.type !== "function_call_output") return [];
-      let output: unknown = item.output, args: unknown = call.arguments;
-      try { if (typeof output === "string") output = JSON.parse(output); if (typeof args === "string") args = JSON.parse(args); } catch { return []; }
-      return this.acceptedPlans(sessionId, { ...call, arguments: args } as OwnerPrompt, output).map(plan => ({ ...plan, turn: call.turn_id }));
+      if (item.type !== "function_call" || item.name !== promptUserTool.name) return [];
+      let args: unknown = item.arguments;
+      try { if (typeof args === "string") args = JSON.parse(args); } catch { return []; }
+      const asked = ownerQuestions.safeParse(args);
+      return (asked.success ? asked.data.questions : []).flatMap(question => question.options ?? [])
+        .flatMap(option => option.proposal ? [[option.proposal.id, item.turn_id] as const] : []);
     });
   }
 
-  /** Proposals this work saved, or had accepted, that nothing says how to check. */
-  private async unmeasuredPlans(owner: Owner, employee: Employee, items: readonly AgentSessionItem[], chosen: { ref: KnowledgeVersion; turn: string }[]) {
-    const turns = new Map([...savedEntries(items), ...chosen.map(({ ref, turn }) => [ref.id, turn] as const)]);
+  /** Proposals this work saved, or asked the owner about, that nothing says how to check, whether or not they have said yes. */
+  private async unmeasuredPlans(owner: Owner, employee: Employee, items: readonly AgentSessionItem[]) {
+    const turns = new Map([...savedEntries(items), ...this.offeredPlans(items)]);
     if (!turns.size) return { rows: [], shown: [], people: [], today: "" };
     return this.withEmployeeRead(owner, employee.id, async (current, connection) => {
-      const rows = [...(await this.currentEvidence(current, connection, [...turns.keys()])).values()].filter(row => row.kind === "decision" && row.author === "employee" &&
-        row.contributor_id === current.id && row.status === "proposed" && !row.role && !row.retired && !row.evidence?.review && !row.evidence?.choice && !row.evidence?.outcome);
+      const rows = [...(await this.currentEvidence(current, connection, [...turns.keys()])).values()].filter(row => row.kind === "decision" &&
+        row.contributor_id === current.id && !row.role && !row.retired && !row.evidence?.review && !row.evidence?.outcome &&
+        (acceptedBy(row, owner.userId) || (row.author === "employee" && row.status === "proposed" && !row.evidence?.choice)));
       return { rows, shown: rows.map(row => ({ id: row.id, revision: row.revision, turn: turns.get(row.id)! })), people: rows.length ? await this.people(owner, connection) : [],
         today: localClock(new Date(), (await this.store.cafeProfile(owner.businessId, connection))?.timezone ?? "UTC").today };
     });
   }
 
-  /** Adds the measure the form gave each proposal, then records the owner's yes to it if they already gave one. */
-  private async keepPlans(owner: Owner, employee: Employee, form: LearningForm, chosen: { ref: KnowledgeVersion; receipt: string }[], answer?: LearningAnswer) {
+  /** Adds the measure the form gave each proposal. One the owner has already said yes to starts with it. */
+  private async keepPlans(owner: Owner, employee: Employee, form: LearningForm, answer: LearningAnswer) {
     for (const [i, plan] of (form.plans ?? []).entries()) {
-      const given = answer?.plans["plan-" + (i + 1)], measure = given?.measure;
-      if (measure) await this.withOwnerRead(owner, async connection => {
+      const { measure, who } = answer.plans["plan-" + (i + 1)];
+      const started = await this.withOwnerRead(owner, async connection => {
         const current = await this.dispatchEmployee(connection, owner, employee.id);
-        const row = (await this.currentEvidence(current, connection, [plan.id])).get(plan.id);
-        // A later correction, or the owner's own decision, stands.
-        if (!row || row.revision !== plan.revision || row.author !== "employee" || row.evidence?.review) return;
-        const { how, from, through, metric, unit, direction, target } = measure, period = { from, through };
-        const due = reviewDayCount(period) && reviewAt(period, (await this.store.cafeProfile(owner.businessId, connection))?.timezone ?? "UTC");
-        if (!due || due * 1000 <= Date.now() || !metric.trim() || !unit.trim() || !how.trim()) return console.warn("aicafe.plan.unmeasured", { employee: current.id, decision: plan.id });
-        const person = given.who ? form.people?.[Number(given.who.slice("person-".length)) - 1] : undefined;
-        await this.store.reviseCafeKnowledge(owner.businessId, { kind: "employee", id: current.id }, row.id, row.revision, {
+        const row = (await this.currentEvidence(current, connection, [plan.id])).get(plan.id), accepted = !!row && acceptedBy(row, owner.userId);
+        if (!row || (!accepted && row.author !== "employee")) return;
+        // Measured by an earlier delivery of this answer, which may have stopped before the plan was started.
+        if (row.evidence?.review) return accepted ? row : undefined;
+        // A later correction, or the owner's no, stands. Their yes may have come while the form was filled in.
+        if (!measure || (row.revision !== plan.revision && !(accepted && row.evidence!.choice!.proposal.revision === plan.revision))) return;
+        const zone = (await this.store.cafeProfile(owner.businessId, connection))?.timezone ?? "UTC", { how, metric, unit, direction, target } = measure;
+        const days = { from: measure.from, through: measure.through }, period = accepted ? trialDays(days, localClock(new Date(Date.now()), zone).today) : days;
+        const due = period && reviewDayCount(period) && reviewAt(period, zone);
+        if (!due || due * 1000 <= Date.now() || !metric.trim() || !unit.trim() || !how.trim()) return void console.warn("aicafe.plan.unmeasured", { employee: current.id, decision: plan.id });
+        const person = who ? form.people?.[Number(who.slice("person-".length)) - 1] : undefined;
+        const saved = await this.store.reviseCafeKnowledge(owner.businessId, accepted ? { kind: "owner", id: owner.userId } : { kind: "employee", id: current.id }, row.id, row.revision, {
           subject: row.subject, topic: row.topic, lesson: row.lesson, source: row.source, conceptIds: row.concept_ids, links: row.links,
           effectiveFrom: new Date(row.effective_from).toISOString(), ...(row.effective_until ? { effectiveUntil: new Date(row.effective_until).toISOString() } : {}),
-          kind: "decision", status: "proposed", evidence: { basis: [], ...row.evidence,
+          kind: "decision", status: row.status, evidence: { basis: [], ...row.evidence,
             review: { metric: metric.trim(), unit: unit.trim(), direction, target, period, due, method: how.trim(), employeeId: current.id, of: row.revision, ...(person ? { who: person } : {}) } } }, connection);
+        // Changed since it was read: the next delivery reads it again.
+        if (!saved) throw conflict();
+        if (accepted) await this.tellStaff(owner, saved, connection);
         await this.store.signalActivity(connection, owner);
+        return accepted ? saved : undefined;
       });
-      const yes = chosen.find(({ ref }) => ref.id === plan.id);
-      if (yes) await this.choosePlan(owner, employee.id, yes.ref, true, yes.receipt, "chat").catch((error: unknown) => {
+      if (started) await this.startPlan(owner, started, "chat").catch((error: unknown) => {
         if (!(error instanceof AccessError)) throw error;
-        console.warn("aicafe.plan.unrecorded", { employee: employee.id, decision: plan.id, reason: error.message });
+        console.warn("aicafe.plan.unscheduled", { employee: employee.id, decision: plan.id, reason: error.message });
       });
     }
   }
@@ -3961,12 +3967,8 @@ export class Workforce {
 
   async recordChoice(owner: Owner, employeeId: string, sessionId: string,
     call: Pick<OwnerPrompt,"arguments"|"call_id"|"turn_id">, output: unknown) {
-    for (const {ref,receipt} of this.acceptedPlans(sessionId,call,output)) {
-      // A plan nobody said how to check gets its measure when this work ends, and this answer is recorded with it.
-      const row = this.nativeLearning && await this.withEmployeeRead(owner,employeeId,async (employee,c)=>(await this.currentEvidence(employee,c,[ref.id])).get(ref.id));
-      if (row && proposes(row,ref) && !row.evidence?.review && !row.evidence?.choice) continue;
-      await this.choosePlan(owner, employeeId, ref, true, receipt, "chat");
-    }
+    // The yes is saved as it is given. A plan nobody said how to check gets its measure when this work ends, and starts then.
+    for (const {ref,receipt} of this.acceptedPlans(sessionId,call,output)) await this.choosePlan(owner, employeeId, ref, true, receipt, "chat");
   }
 
   // Revalidate the evidence chain pinned to this decision: every input must still be the exact, current, shared revision.
@@ -4044,16 +4046,20 @@ export class Workforce {
           kind:"decision",status:accept ? "confirmed" : "contradicted",evidence:{...evidence,
             choice:{proposal:{id:row.id,revision:row.revision},response:accept ? row.lesson : "Declined",accepted:accept,receipt}}},connection);
       if (!record) throw conflict();
-      // The yes is what sends the plan to whoever acts. A staff member reads it in their chat, saved together with the yes
-      // whether or not the manager is working now. Their reply goes to her work as it is then.
-      const person = accept && review ? whoActs(review.who,await this.people(owner,connection)) : undefined;
-      if (review && person?.kind === "staff" && !await this.store.addStaffMessage(owner.businessId,person.id,
-        {id:planMessageId(record),author:"manager",body:row.lesson+"\n"+acceptedMeasure(review),employee_session_id:null},connection)) throw conflict();
+      if (accept) await this.tellStaff(owner,record,connection);
       await this.store.signalActivity(connection,owner);
       return record;
     });
     if (accept && saved.evidence?.review) await this.startPlan(owner,saved,from);
     return saved;
+  }
+
+  /** A plan reaches whoever acts once it has both the owner's yes and its measure. A staff member reads it in their chat, saved
+   * in the same transaction whether or not the manager is working now. Their reply goes to her work as it is then. */
+  private async tellStaff(owner: Owner, decision: CafeKnowledge, connection: WorkforceConnection) {
+    const review = decision.evidence?.review, person = review && whoActs(review.who,await this.people(owner,connection));
+    if (review && person?.kind === "staff" && !await this.store.addStaffMessage(owner.businessId,person.id,
+      {id:planMessageId(decision),author:"manager",body:decision.lesson+"\n"+acceptedMeasure(review),employee_session_id:null},connection)) throw conflict();
   }
 
   /** Gives an accepted plan to the employee who carries it out, then schedules its check. The check's receipt is saved
