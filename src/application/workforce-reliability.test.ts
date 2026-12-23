@@ -1,4 +1,5 @@
 import { expect, it, vi, onTestFinished } from "vitest";
+import { routine } from "./routines";
 import { generalManagerId, Workforce } from "./workforce";
 
 // Exercise the real admission paths on hosts without the PostgreSQL service.
@@ -67,6 +68,11 @@ it("rejects an ambiguous timer and an explicit reply check while staff input is 
   expect(result.mock.calls.map(([output]) => output.status)).toEqual(["not_scheduled", "not_scheduled"]);
   expect(store.reserveRequest).not.toHaveBeenCalled();
   expect(agents.schedule).not.toHaveBeenCalled();
+});
+
+it("refuses a scheduled name longer than OpenAI accepts before anything is sent", () => {
+  const once = (length: number) => routine.safeParse({ type: "once", name: "n".repeat(length), run_at: 1798003980, instructions: "Check it" }).success;
+  expect([once(256), once(257)]).toEqual([true, false]);
 });
 
 it("retains one native deadline while the same employee waits on staff", async () => {

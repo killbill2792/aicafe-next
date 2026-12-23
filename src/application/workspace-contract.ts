@@ -26,6 +26,11 @@ export type ReviewEntry = {
   source:string; limitations?:string; basis:{id:string;revision:number}[];
 };
 
+/** A plan's target in words, such as "At least 94 pairs". */
+export function planTarget(entry: ReviewEntry) {
+  return (entry.direction === "at_least" ? "At least " : entry.direction === "at_most" ? "At most " : "") + entry.target;
+}
+
 export type EmployeeAppearance = { kind?: string; color?: string | null };
 
 export type Responsibility = { id: string; label: string; summary: string };

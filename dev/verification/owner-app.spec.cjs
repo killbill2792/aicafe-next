@@ -3387,6 +3387,45 @@ test("Work shows a saved plan in the shared approval card and records adoption s
     {id:plan.id, revision:2, action:"observed", note, adoptionDay:"2026-05-12"}]);
 });
 
+test("an employee's question shows the saved plan it accepts, whatever words the employee used", async ({ page }, testInfo) => {
+  const plan = { id: "7d4a3a0e-5f0e-4a35-9f0c-0e9a4c1f2b6d", revision: 1, employeeId: "assigned",
+    proposal: "Try a second pickup shelf during the morning rush", method: "Compare pickup times over two similar weeks.",
+    metric: "Median wait", target: "4 minutes", direction: "at_most", source: "Pickup times", day: "2026-05-12",
+    due: "2026-05-19T18:00:00Z", period: { from: "2026-05-12", through: "2026-05-18" }, actions: ["accept", "decline"],
+    state: "Needs approval", basis: [], deliveries: [], adoption: "unknown" };
+  await page.route("**/api/managed-conversations", async route => {
+    const response = await route.fetch();
+    const catalog = await response.json();
+    const source = catalog.conversations.find(c => c.kind === "work");
+    await route.fulfill({ json: { activity: catalog.activity, questions: [], conversations: [{ ...source, status: "idle",
+      ownerActions: { approvals: [], requests: [{ type: "function_call", id: "plan-question", turn_id: "opening", call_id: "plan-question",
+        status: "completed", name: "prompt_user", arguments: { title: "Pickup shelf", questions: [{ id: "q", prompt: "Shall we try it?",
+          options: [{ id: "yes", label: "Accept", description: "Start on Tuesday", proposal: { id: plan.id, revision: 1 } }] }] } }] } }] } });
+  });
+  let reads = 0;
+  await page.route("**/cafe-knowledge?brief=1", route => ++reads === 1 ? route.fulfill({ status: 503, json: { error: "Unavailable" } })
+    : route.fulfill({ json: { plans: [plan], entries: [], timeZone: "UTC" } }));
+  const answers = [];
+  await page.route("**/tool-results", route => { answers.push(route.request().postDataJSON());
+    return route.fulfill(answers.length === 1 ? { status: 409, json: { error: "This proposal or its evidence has changed." } } : { status: 202 }); });
+  await signIn(page);
+  const card = page.locator(".deck");
+  // Nothing can be accepted before the owner can read the saved plan.
+  await expect(card.getByText("The saved plan could not be loaded.")).toBeVisible();
+  await expect(card.getByRole("button", { name: "Send" })).toHaveCount(0);
+  await card.getByRole("button", { name: "Retry" }).click();
+  for (const text of [plan.proposal, "At most 4 minutes", "2026-05-12 through 2026-05-18", plan.method]) await expect(card).toContainText(text);
+  await noHorizontalScroll(page);
+  await capture(page, "plan-question", testInfo);
+  await card.getByRole("button", { name: /^Accept/ }).click();
+  await card.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByText("This proposal or its evidence has changed.").first()).toBeVisible();
+  await card.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => answers.length).toBe(2);
+  expect(answers[1]).toMatchObject({ callId: "plan-question", output: { answers: { q: { optionIds: ["yes"] } } } });
+  await page.unrouteAll({ behavior: "wait" });
+});
+
 test("Work shows a saved plan suggestion privately and collects its review goal", async ({page},testInfo)=>{
   await signIn(page);
   const plan={id:"355476bd-9b7e-4c64-93f1-cd2a4e02ae86",revision:1,employeeId:"assigned",proposal:"Move the display nearer the register.",
@@ -3638,7 +3677,7 @@ test("a new owner signs up, is approved, enters a code and gets a café with its
 
   const adminPage = await (await browser.newContext(testInfo.project.use)).newPage();
   const adminShot = (name) => adminPage.screenshot({ path: path.join(shots, name + "-" + testInfo.project.name + ".png"), fullPage: true });
-  await adminPage.goto(url() + "/admin");
+  await adminPage.goto(url() + "/killbill2792");
   await adminPage.fill("#email", adminEmail);
   await adminPage.fill("#password", ownerPassword);
   await adminPage.getByRole("button", { name: "Sign in" }).click();

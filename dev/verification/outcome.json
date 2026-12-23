@@ -3,7 +3,7 @@
   "base": "92a90119c27f79f7a44a77dfd1ea55cf889a0f01",
   "prior": "92a90119c27f79f7a44a77dfd1ea55cf889a0f01",
   "reason": "A new owner could only be added by hand in the database, daily work always ran on Los Angeles time, and nobody could decide which cafés may use the paid employees.",
-  "failure": "On Dec 23, 2026 the sign-in page had no way to create an account. An account without a café was refused, the production upgrade of daily work covered only the café named in CAFE_BUSINESS_ID, and employees could not read their café's city or hours. The access table every café has was read by nothing, so any café could have started its team.",
+  "failure": "On Dec 23, 2026 the sign-in page had no way to create an account. An account without a café was refused, the production upgrade of daily work covered only the café named in CAFE_BUSINESS_ID, and employees could not read their café's city or hours. The access table every café has was read by nothing, so any café could have started its team. In a live test the same day, accepting a plan in chat was refused because the button did not repeat the whole plan, and a plan longer than 256 characters was accepted without its check.",
   "preserve": "Sign-in, password reset, staff accounts and existing cafés work as before. An owner's café, team, chats and daily work keep their records and times. Supabase Auth still decides who is signed in, and row security still decides what they read.",
   "retirement": "Production no longer upgrades the daily work of only the café named in CAFE_BUSINESS_ID.",
   "measure": "After merge, sign up with a test address, confirm it, see the waiting pop-up, approve it on the admin page, start it with a code, check that the café has five employees, its own time zone and nothing of another café, then delete the test account and café.",
@@ -48,12 +48,13 @@
       ]
     },
     "routines": {
-      "expected": "New daily work starts at nine in the café's own time zone. Existing schedules keep their time. When access ends the team is paused, and the same employees start again when it returns.",
+      "expected": "New daily work starts at nine in the café's own time zone. Existing schedules keep their time. When access ends the team is paused, and the same employees start again when it returns. An accepted plan whose words are longer than the name OpenAI allows still gets its check.",
       "negative": "src/application/cafe-opening.test.ts::opening a new owner's café opens nothing without a confirmed account, for another account, or with details missing",
       "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization lets a café's team work only once an admin approved it, on its package and for its free days"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization lets a café's team work only once an admin approved it, on its package and for its free days",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
       ]
     },
     "staff": {
@@ -69,19 +70,34 @@
       "negative": "dev/verification/outcomes.test.cjs::reject missing journeys, missing tests, stale evidence and unsupported exclusions",
       "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
     },
+    "conversation": {
+      "expected": "A question that accepts a saved plan shows that plan, and the owner accepts that exact version whatever words the employee put on the choice.",
+      "negative": "src/presentation/rich.test.tsx::holds a plan's answer controls until the saved plan is on screen, and not once it is answered",
+      "positive": "src/application/conversations.test.ts::accepts an open owner request after its turn ends, refuses one the owner superseded, and recovers its result",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
+    },
+    "deadlines": {
+      "expected": "The check of an accepted plan is scheduled at its time, also when the plan is longer than 256 characters.",
+      "negative": "src/application/workforce-reliability.test.ts::refuses a scheduled name longer than OpenAI accepts before anything is sent",
+      "positive": "src/application/workforce-reliability.test.ts::retains one native deadline while the same employee waits on staff",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
+    },
+    "knowledge": {
+      "expected": "Accepting in a chat records the saved plan itself. A changed plan is still refused.",
+      "negative": "src/presentation/rich.test.tsx::holds a plan's answer controls until the saved plan is on screen, and not once it is answered",
+      "positive": "src/application/conversations.test.ts::accepts an open owner request after its turn ends, refuses one the owner superseded, and recovers its result",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
+    },
     "connector": {
       "unaffected": "Only opening a café, its profile and the time zone of new daily work change; this journey's records, tools and messages are untouched."
     },
-    "conversation": {
-      "unaffected": "Only opening a café, its profile and the time zone of new daily work change; this journey's records, tools and messages are untouched."
-    },
     "coworker": {
-      "unaffected": "Only opening a café, its profile and the time zone of new daily work change; this journey's records, tools and messages are untouched."
-    },
-    "deadlines": {
-      "unaffected": "Only opening a café, its profile and the time zone of new daily work change; this journey's records, tools and messages are untouched."
-    },
-    "knowledge": {
       "unaffected": "Only opening a café, its profile and the time zone of new daily work change; this journey's records, tools and messages are untouched."
     },
     "meetings": {

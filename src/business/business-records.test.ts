@@ -1335,7 +1335,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       // advances beyond the original validity without moving the review earlier.
       const proposals = [randomUUID(),randomUUID(),randomUUID()];
       const due = Math.floor(Date.now()/1000)+3600;
-      const labels = ["Change opening hours","Try a paired item","Change the sign"];
+      // The accepted plan is longer than the name OpenAI allows a scheduled check.
+      const labels = ["Change opening hours","Try a paired item. "+"Every step in detail. ".repeat(20).trim(),"Change the sign"];
       const method = "Compare paired units over comparable weeks";
       const review = {metric:"paired units",unit:"pairs",employeeId:ids[1],due,method,target:94};
       for (const [i,id] of proposals.entries()) {
@@ -1345,7 +1346,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       }
       const choose = (optionIds:string[]) => workforce.recordChoice(first,ids[1],"trial-chat",{
         call_id:"trial-choice",turn_id:"trial-turn",arguments:{questions:[{id:"choice",prompt:"Which trial?",
-          options:proposals.map((id,i)=>({id:String(i),label:labels[i],description:method,proposal:{id,revision:1}}))}]}},
+          options:proposals.map((id,i)=>({id:String(i),label:"Accept option "+(i+1),description:"In the employee's own words",proposal:{id,revision:1}}))}]}},
         {answers:{choice:{optionIds}}});
       await choose([]);
       await choose(["0","1"]);
@@ -1362,6 +1363,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect(schedule).toHaveBeenCalledTimes(1);
         expect(schedule).toHaveBeenCalledWith(work,expect.objectContaining({type:"once",run_at:due}),
           expect.stringContaining(proposals[1]),undefined);
+        const {name} = schedule.mock.calls[0]![1] as {name:string};
+        expect(name).toHaveLength(256);
+        expect(labels[1].startsWith(name.slice(0,-1))).toBe(true);
       } finally {
         schedule.mockRestore(); sessions.mockRestore(); lookup.mockRestore();
         await admin.query("update aicafe_workforce.employees set autonomous=false,work_session_id=null where id=$1",[ids[1]]);
