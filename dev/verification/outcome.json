@@ -1,7 +1,7 @@
 {
   "goal": "The weekly limit each cafe can spend on their ai usage.",
-  "base": "e0d49e0f4673f569f1998b0dffbb828dc5d462d8",
-  "prior": "e0d49e0f4673f569f1998b0dffbb828dc5d462d8",
+  "base": "3ccabe58141f137c1bf6ac9d60a375028a63f3a9",
+  "prior": "3ccabe58141f137c1bf6ac9d60a375028a63f3a9",
   "reason": "Every café shares one OpenAI, Vercel and speech account. Without a limit per café, one busy café or a stuck routine could spend any amount.",
   "failure": "The only limit was one optional setting for each session, the same for every café. Nothing added up what a café spent in a week, and nothing stopped it. In the week of Dec 7, 2026 testing alone cost about $7, more than twice what the owner wants a café to spend.",
   "preserve": "A café within its week works as before. Everything a paused café has stays readable. Existing employees, sessions, chats and routines are kept and go on when the week or the limit allows it.",
