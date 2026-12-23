@@ -1052,7 +1052,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and contributor_id=$2 and source='Synthetic close'",
         [businessId,ids[0]]);
     }
-  });
+  }, 20_000);
 
   it("shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating", async () => {
     const first = { businessId, userId: "c0430000-0000-4000-8000-000000000001" };

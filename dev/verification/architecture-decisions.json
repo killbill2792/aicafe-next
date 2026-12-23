@@ -32408,7 +32408,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "eea8ce2b17f81d89f52fe02196808bfb0a6215adba54290d39f52c135eaa4dc4",
-          "after": "06bf21ec75b0581a1049f8a020b5bdfe47a52f2cc56d29a72169f1342444d443",
+          "after": "5c8f514793fada9f0f3fdf3fa6cbbdba145915d5fec42f86008b5cb7e1558b10",
           "locations": [
             "src/business/business-records.test.ts"
           ]
