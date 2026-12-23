@@ -141,6 +141,32 @@ export type AdminCafe = CafeAccess & { id: string; name: string | null; city: st
 /** The most a café's three weekly limits may add up to. */
 export const weekLimitCents = 1000;
 export type AdminCode = { id: string; hint: string; note: string | null; trialDays: number; percentOff: number; maxCafes: number; used: number; active: boolean };
+/** What one café's plan reached, in words that name no café. `how` is how it was measured, by the owner when
+ * `byOwner`, otherwise by the employee. `found` are the figures and totals in the reads that equal the amount: they help a
+ * person check, who alone says whether it is what was promised. `shared` is whether every café already has this one. */
+export type LessonResult = { id: string; cafe: number; text: string; metric: string; atMost: boolean; target: string; amount: number; reached: number; met: boolean; how: string; byOwner: boolean; found: string[]; shared: boolean; day: string };
+export type UniversalLesson = { id: string; text: string; names: string[]; results: LessonResult[] };
+export type AdminLessons = { lessons: UniversalLesson[]; file: string; unread: number };
+/** Confirmed results a lesson needs before it is offered for every café. */
+export const enoughResults = 3;
+/** What the results a person confirmed show together. The app decides nothing here: it cannot know that two wordings are
+ * one idea, or that a figure which is equal is the figure that was meant. */
+export function lessonTally(confirmed: readonly LessonResult[]) {
+  const met = confirmed.filter(result => result.met).length, missed = confirmed.length - met;
+  return { met, missed, cafes: new Set(confirmed.map(result => result.cafe)).size, shared: confirmed.some(result => result.shared), ready: confirmed.length >= enoughResults && met > missed };
+}
+/** The lesson as a row for every café's reference, made only from confirmed results and without any café's own figures. A
+ * person checks the wording and adds it in a reviewed change. */
+export function lessonRow(lesson: UniversalLesson, confirmed: readonly [LessonResult, ...LessonResult[]]) {
+  const { met, missed, cafes } = lessonTally(confirmed), byHand = confirmed.filter(result => !result.found.length).length, [idea] = confirmed, text = idea.text, left = lesson.results.length - confirmed.length;
+  const measures = new Map<string, number[]>();
+  for (const { metric, atMost, reached } of confirmed) { const key = JSON.stringify([metric, atMost]); measures.set(key, [...measures.get(key) ?? [], reached]); }
+  const expected = [...measures].map(([key, reached]) => { const [metric, atMost] = JSON.parse(key) as [string, boolean];
+    return `${metric}: ${Math.min(...reached)}% to ${Math.max(...reached)}% of the ${atMost ? "limit" : "target"} that was set`; }).join("; ");
+  return [idea.id, text.slice(0, 80), text, expected,
+    (missed ? `${missed} of ${met + missed} checks missed the target.` : "None of the checks missed. Few checks so far.") + (left ? ` ${left} more that read alike ${left === 1 ? "was" : "were"} left out as another idea or not confirmed.` : ""),
+    `${met} of ${met + missed} checks reached the target, ${cafes === 1 ? "one café" : "several cafés"}. ${byHand ? `${byHand} of the figures ${byHand === 1 ? "was" : "were"} not found in the saved reads and confirmed by a person. ` : ""}This does not show the idea caused it.`].map(cell => cell.replace(/\s+/g, " ").trim()).join("\t");
+}
 export type AdminOverview = { cafes: AdminCafe[]; codes: AdminCode[] };
 export type AdminAction =
   | { action: "approve" | "pause"; cafe: string }
@@ -173,6 +199,7 @@ export const workspaceEndpoints = {
   workspace: "/api/workspace",
   access: "/api/workspace/access",
   admin: "/api/admin",
+  adminLessons: "/api/admin?lessons=1",
   meeting: "/api/workspace/meeting",
   google: "/api/workspace/google",
   instagram: "/api/workspace/instagram",

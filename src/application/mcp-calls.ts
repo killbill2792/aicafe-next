@@ -14,7 +14,7 @@ export const interrupts = (tool: string) => tool !== connectionStep && !ownTools
 export const interruptedCalls = (handoff: { source: string; calls?: [string, string][] }) =>
   [...new Set(handoff.calls ? handoff.calls.map(([, name]) => name) : handoff.source.split(", "))].filter(interrupts);
 
-function decoded(value:unknown) {
+export function decoded(value:unknown) {
   if (typeof value !== "string") return value;
   try { return JSON.parse(value) as unknown; } catch { return undefined; }
 }

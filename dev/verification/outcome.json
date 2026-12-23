@@ -1,67 +1,62 @@
 {
-  "goal": "What an employee tells the owner on a card is learned from like what it writes, and a plan decided in Work is not asked again in chat",
-  "base": "d3c183dd06e9d9bcafe217f708ad46edc7e51877",
-  "prior": "d3c183dd06e9d9bcafe217f708ad46edc7e51877",
-  "reason": "Live tests of steps 4 and 5 on Dec 23, 2026 found two breaks between parts that each worked alone.",
-  "failure": "An employee named five menu items on a card and none was saved, because a card was recorded as its first 300 characters, which are layout. After a plan was approved in Work, its question in the chat stayed open and could no longer be accepted.",
-  "preserve": "The owner's words, the limit on a record, held questions and every other open question stay as they are. A chat is told the plan was already handed over, so it is not carried out twice.",
-  "retirement": "None. A card's own entry replaces the cut tool call it was recorded as.",
-  "measure": "In production, an answer shown on a card leaves entries for the menu items on it, and approving a plan in Work closes its question in the chat.",
+  "goal": "Let what cafés' own checked results prove become knowledge every café starts with, once AI Cafe's admin approves it, and with nothing private in it",
+  "base": "640d941538e133f59c36689d301963e63dc5c6b3",
+  "prior": "640d941538e133f59c36689d301963e63dc5c6b3",
+  "reason": "What one café proves stays in that café. A new café starts from the same fixed file as the first one, however many cafés have learned since.",
+  "failure": "On Dec 23, 2026, no path existed from a café's measured result to the reference every café reads. In 16 made-up runs where such a lesson was in the reference file, no employee found it.",
+  "preserve": "Nothing in any café is changed or written. No café, person, place, price or figure reaches the shared file. Chat openings carry nothing new. Only AI Cafe's admin can read the report.",
+  "retirement": "None. The admin page, the saved results, the reference files and their search already existed.",
+  "measure": "In production, the admin's page reads every café's results without an error, writes nothing, and offers a lesson only after its admin confirmed three results.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "The words on a card count as the employee's reply, so what is only on the card can be learned from.",
-      "negative": "src/application/learning.test.ts::the record of work that ended reads what a card told the owner as the employee's reply, whichever way the card was drawn",
-      "positive": "src/application/learning.test.ts::the record of work that ended covers every role's owner conversation and tool-using routine, and never a colleague's message or the app's own notice",
+      "expected": "Results several cafés checked are shown together in words that name none of them, and enough of the same idea gives a row ready for a reviewed change.",
+      "negative": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café shows results that read alike together, and shares only what a person confirmed, without any café's own figures",
+      "positive": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café says it in general words, without the café's names, money or contacts",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shows AI Cafe's admin what the checked results of several cafés have in common, naming none of them"
       ]
     },
     "existing-records": {
-      "expected": "Saved cards of every earlier format are read the same way, and a card that failed is not counted as shown.",
-      "negative": "src/application/learning.test.ts::the record of work that ended reads what a card told the owner as the employee's reply, whichever way the card was drawn",
-      "positive": "src/application/learning.test.ts::the record of work that ended covers every role's owner conversation and tool-using routine, and never a colleague's message or the app's own notice",
+      "expected": "Saved decisions and results are read as they are; one that was corrected, withdrawn or never accepted does not count.",
+      "negative": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café shows where a figure can be found in the reads it names, whatever the tool calls its fields",
+      "positive": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café counts only a plan the owner accepted that was measured, while the finding stands",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shows AI Cafe's admin what the checked results of several cafés have in common, naming none of them"
       ]
     },
     "owner": {
-      "expected": "A plan approved or declined in Work answers its own question in the chat. A question that also asks something else stays open.",
-      "negative": "src/application/conversations.test.ts::answers the chat question about a plan the owner already decided in Work, and no other question",
-      "positive": "src/application/conversations.test.ts::accepts an open owner request after its turn ends, refuses one the owner superseded, and recovers its result",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps the owner's question follow-up on the account, apart from widget state, for every device"
-      ]
+      "unaffected": "Owners see no new page, question or message."
     },
     "recovery": {
-      "expected": "A conversation that cannot be read leaves its question open and does not keep the others open. The decision itself is already saved.",
-      "negative": "src/application/conversations.test.ts::answers the chat question about a plan the owner already decided in Work, and no other question",
-      "positive": "src/application/conversations.test.ts::accepts an open owner request after its turn ends, refuses one the owner superseded, and recovers its result",
+      "expected": "A chat that cannot be opened is said and can be read again; a deleted one counts for nothing.",
+      "negative": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café shows results that read alike together, and shares only what a person confirmed, without any café's own figures",
+      "positive": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café shows where a figure can be found in the reads it names, whatever the tool calls its fields",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps the owner's question follow-up on the account, apart from widget state, for every device"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shows AI Cafe's admin what the checked results of several cafés have in common, naming none of them"
       ]
     },
     "staff": {
       "unaffected": "Staff chat and access are not changed."
     },
     "knowledge": {
-      "expected": "Shared entries and notes are written by the same form and writers. Drawing a card is no longer offered as a read that a result can rest on.",
-      "negative": "src/application/learning.test.ts::the record of work that ended reads what a card told the owner as the employee's reply, whichever way the card was drawn",
-      "positive": "src/application/learning.test.ts::the record of work that ended covers every role's owner conversation and tool-using routine, and never a colleague's message or the app's own notice",
+      "expected": "An approved lesson comes with an employee's own café search when it is close to it, after the café's records.",
+      "negative": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café shows results that read alike together, and shares only what a person confirmed, without any café's own figures",
+      "positive": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café brings a search only the few shared lessons close to it, closest first",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door"
       ]
     },
     "connector": {
-      "unaffected": "Tools and connections are not changed."
+      "expected": "A figure is looked for in any tool's answer without knowing a provider's fields.",
+      "negative": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café counts only a plan the owner accepted that was measured, while the finding stands",
+      "positive": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café shows where a figure can be found in the reads it names, whatever the tool calls its fields",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shows AI Cafe's admin what the checked results of several cafés have in common, naming none of them"
+      ]
     },
     "conversation": {
-      "expected": "The owner's own answers in a chat are sent and settled as before.",
-      "negative": "src/application/conversations.test.ts::answers the chat question about a plan the owner already decided in Work, and no other question",
-      "positive": "src/application/conversations.test.ts::accepts an open owner request after its turn ends, refuses one the owner superseded, and recovers its result",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps the owner's question follow-up on the account, apart from widget state, for every device"
-      ]
+      "unaffected": "Chats, their openings and their instructions are not changed. Two search descriptions say what a lesson is."
     },
     "routines": {
       "unaffected": "No routine is added or changed."
@@ -75,7 +70,7 @@
       "unaffected": "Messages between employees keep their route, format and limits."
     },
     "deadlines": {
-      "unaffected": "Reminders are not changed. An answered question no longer has any, as before."
+      "unaffected": "Owner questions and their follow-ups are not changed."
     },
     "meetings": {
       "unaffected": "Meetings are not changed."
