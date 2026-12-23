@@ -1,6 +1,6 @@
 import OpenAI from "openai";
 import type { ChatCompletionMessageParam, ChatCompletionTool } from "openai/resources/chat/completions";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { ManagedAgents, RetiredSessionError } from "./managed-agents";
 
 it("delivers a fragmented browser frame and the following status through the native session stream, then detaches", async () => {
@@ -432,6 +432,48 @@ it("uses the native maximum page size for employee session and automation reconc
   ]);
   expect(calls[0].searchParams.get("agent_id")).toBe("agent-id");
   expect(calls[1].searchParams.get("session_id")).toBe("session-id");
+});
+
+it("knows a routine it just moved or created before the provider lists it, once, and forgets one that is gone", async () => {
+  const kept = new Map<string, { id: string; status: string; target: { type: string; session_id: string } }>();
+  let listed: string[] = [], lost = false;
+  const agents = new ManagedAgents(new OpenAI({ apiKey: "fixture", baseURL: "https://fixture.test/v1", maxRetries: 0,
+    fetch: async (request, init) => {
+      const url = new URL(String(request)), id = url.pathname.split("/automations/")[1];
+      const body = init?.body ? JSON.parse(String(init.body)) : {};
+      if (id && init?.method === "POST") {
+        Object.assign(kept.get(id)!, { target: body.target });
+        if (lost) return Response.json({ error: { message: "Lost response" } }, { status: 503 });
+      }
+      if (id) return kept.has(id) ? Response.json(kept.get(id)) : Response.json({ error: { message: "gone" } }, { status: 404 });
+      if (url.pathname.endsWith("/automations") && init?.method === "POST") {
+        kept.set("new", { id: "new", status: "active", target: body.target });
+        return Response.json(kept.get("new"));
+      }
+      if (url.pathname.endsWith("/automations")) return Response.json({ has_more: false,
+        data: [...kept.values()].filter(row => listed.includes(row.id) && row.target.session_id === url.searchParams.get("session_id")) });
+      return Response.json({ id: "next", status: "idle", agent: { model: "m", tools: [] }, metadata: {} });
+    } }), "m", "https://fixture.test/mcp");
+  vi.spyOn(agents, "ensureSessionModel").mockResolvedValue({} as never);
+  const ids = async (session: string) => { const all: string[] = []; for await (const row of agents.routines(session)) all.push(row.id); return all.sort(); };
+  for (const id of ["daily", "check"]) kept.set(id, { id, status: "paused", target: { type: "existing_session", session_id: "old" } });
+  await agents.moveRoutine("daily", "next", "Work");
+  // A move whose response was lost still happened.
+  lost = true;
+  await expect(agents.moveRoutine("check", "next", "Check")).rejects.toThrow();
+  lost = false;
+  await agents.schedule("next", { type: "periodic", name: "New", expression: "0 9 * * *", timezone: "UTC" } as never, "New work");
+  // The list is still empty; reading each one is current.
+  expect(await ids("next")).toEqual(["check", "daily", "new"]);
+  expect(await ids("old")).toEqual([]);
+  listed = ["daily", "check", "new"];
+  expect(await ids("next")).toEqual(["check", "daily", "new"]);
+  // Once listed, the list alone decides; one deleted before it was listed is forgotten.
+  listed = [];
+  expect(await ids("next")).toEqual([]);
+  await agents.moveRoutine("daily", "next", "Work");
+  kept.delete("daily");
+  expect(await ids("next")).toEqual([]);
 });
 
 
