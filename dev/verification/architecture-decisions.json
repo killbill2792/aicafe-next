@@ -29428,6 +29428,329 @@
           ]
         }
       ]
+    },
+    {
+      "id": "learn-when-work-ends-20261222",
+      "title": "Employees write down what they learned when a piece of work ends",
+      "owner": "application",
+      "necessity": "Learning depended on an instruction to look back each night. A read-only look at the production notebooks found progress logs and no lessons. The owner asked that the app make sure employees write, without prompt instructions, when the work happens and not at night.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI managed memory notes",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/memory-and-history",
+          "result": "Used as the only store for private notes, through the existing writer and its revision check. The notes tool alone does not make an employee write: that is the failure observed."
+        },
+        {
+          "name": "Native session structured output (text.format json_schema)",
+          "reference": "https://developers.openai.com/api/docs/guides/structured-outputs",
+          "result": "Used for the form. The code in this change returned a valid answer in 12 of 12 runs on made-up work across five roles; earlier drafts 33 of 33."
+        },
+        {
+          "name": "Native agent.session.idle webhook",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/webhooks",
+          "result": "Used as the trigger, through the existing signed route and queue. No new schedule, queue or route."
+        },
+        {
+          "name": "Native periodic routine (the nightly review)",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/automations",
+          "result": "Removed. It asks for one general look back, cannot require each owner message to be accounted for, and leaves no sign when it saves nothing."
+        }
+      ],
+      "ownership": "Application owns the record, the form and saving its answer (learning.ts, Workforce.learn). AI Runtime owns the provider call (createForm). Business owns the checkpoint, kept in the row that already holds the question checkpoint for the same history. OpenAI keeps notes, history and the run itself.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "managed-scheduling-and-recovery",
+        "business-auth-data-storage-sync"
+      ],
+      "replacementImpact": "The nightly review, its reminder and the two-routine list are deleted. No migration, table, tool or employee instruction is added. One short run per piece of work with something to learn from, about 7,500 input and 140-880 output tokens. It is deleted once its answer is saved. The opening context keeps its 12,000 characters; notes are ordered by closeness to the work. A session already open does not receive notes saved elsewhere.",
+      "authorization": "Owner requests in the project chat, Dec 22, 2026: learn when it happens and not nightly; the app makes sure it is written, without prompts; build on existing paths and native capabilities. Merging waits for the owner's yes.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Real PostgreSQL with a stand-in provider: conversation and scheduled work, colleague messages, quiet turns, lost replies, simultaneous deliveries, partial failure, two failures, work that failed before it first settled, paused employee, deleted conversation and replaced or repeated entries, and entries edited or limited to another role while the form was filled in."
+        },
+        {
+          "path": "src/application/learning.test.ts",
+          "observation": "The record, the form's limits, the owner's-own-words fallback, stable paths for a repeated save, and note order inside the fixed size (portable)."
+        },
+        {
+          "path": "src/application/learning.ts",
+          "observation": "This file run against the real model on made-up work: rules and corrections kept, a changed rule replaced its note, one day's figures and a one-time request left out, a repeated entry found; 12 of 12. In one of two runs the oat milk correction was kept narrower than the owner's words."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/intelligence-layer-plan.md",
+          "before": "942e384624bffaa029e8cd8f16ab7bdb92bdd8cc98628c9bc2c99708129f7ff5",
+          "after": "e8ea268009a36cbaef93eedc1ef53cfbeacdd25d7f2b46f2b41f70a924efc3ec",
+          "locations": [
+            "docs/intelligence-layer-plan.md"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "4e06e9d922b9cfb210eaf849d1dc5bd9edc3a46904b03c385f2fcdff17e43fa9",
+          "after": "b8a431f311fc74d97fdd7bb02ef5aca2de40a185d0a3552e4e15f760634e18ee",
+          "locations": [
+            "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:docs/intelligence-layer-plan.md",
+          "before": "942e384624bffaa029e8cd8f16ab7bdb92bdd8cc98628c9bc2c99708129f7ff5",
+          "after": "e8ea268009a36cbaef93eedc1ef53cfbeacdd25d7f2b46f2b41f70a924efc3ec",
+          "locations": [
+            "docs/intelligence-layer-plan.md"
+          ]
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "163a3520a65f4ba4efd1b0816d39176ea7d5d9d917013bc74b061f137572286c",
+          "after": "93815995fc974dfc68fe1cda54145bfe682c1436b4256c90bd8387a03adf6380",
+          "locations": [
+            "src/ai/managed-agents.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversation-contract.ts",
+          "before": "c079d3b1770276de9b1fd7f7fa5a6c6a742ce3f173ef7b22319f7f39c50220a4",
+          "after": "ad53eb57617e13b7f18b5c89bf6e2aa21ab99b4db8b0a6def4bd6741fae5a0e9",
+          "locations": [
+            "src/application/conversation-contract.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/generative-ui.ts",
+          "before": "a0723eee6d9b41f3c7bcf3c5d07c9333d1d7ab421b0bc327cd3296697c36a420",
+          "after": "7337f3e336621d2498ab4078afebeca649003c9da74f209a66933768fa26c0da",
+          "locations": [
+            "src/application/generative-ui.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/learning.test.ts",
+          "before": null,
+          "after": "230b1bf7ca853535ee3cbaf1c8b717687f8f1bcdcccf1e9bd940808ebe491049",
+          "locations": [
+            "src/application/learning.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/learning.ts",
+          "before": null,
+          "after": "88797b0c267a5b0d5d7f53366191d81e2f5fc31b68facd8aced75518d786b236",
+          "locations": [
+            "src/application/learning.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/managed-lifecycle.ts",
+          "before": "662b73bdba2aef75026d12f48d6cf433c182791f74c022bc45218ea83bd4df8c",
+          "after": "b243de60ee23cf18b002e7e6b8ecc57fc617fd0888ec0873e1af5a062bd8436a",
+          "locations": [
+            "src/application/managed-lifecycle.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "0ae7ea8e751342b6fe3a26d366ef2f94e031299688f51494e9ba3b5b255ff568",
+          "after": "54c9aea2551754d7ba0354aa91f57bfe59490b7136fd54aa0544950c0fce200d",
+          "locations": [
+            "src/application/workforce-http.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "1053071815c1e5e222b40b400eb1f99437e3eb92bf1b8c3a3766a649d5c90ab6",
+          "after": "05ad8827d4d6bcad43fdd138145a391bb941d427c3b09b7f7461622031326d8f",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "871d93eeb70aa4cd03a5ea73fd767a3368828474313f45dae4061b5403c63d28",
+          "after": "6cd913cfc0515a683a7e87d6320b861a623ca4bf0abca856f82d7fc1423afe32",
+          "locations": [
+            "src/business/business-records.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "95b9524fd69cabfabac8af63e7b85f430ac7a95ae2515247dcbf6abe4b831cc0",
+          "after": "3c576b5851e1eecc58a528c5bf18299985d7e4d79b6d40f0a371edeb6c2bd9d8",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/team.tsx",
+          "before": "9e744c6eda4932939c0ca3cbbe262a4322173db0fdc352916e272e9071831fad",
+          "after": "b62741663a6c60f3abac7a6fafe8f3f7b3e21493a608226cdb9f9a720e49c107",
+          "locations": [
+            "src/presentation/team.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.tsx",
+          "before": "09f7affa4fca6b0ad7048ee0edff873b7a2e0ec758a978ef4ca39b7d7df1214f",
+          "after": "3c1dae501947f732da985ed1d60edf5afa03f268ad454987f2bfc94fac8830fd",
+          "locations": [
+            "src/presentation/workspace-data.tsx"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/ai/managed-agents.ts",
+          "before": "2816a2f136794df229ffe02bb8028b7ca019ad9affbe02b554c6f474d51b91a2",
+          "after": "8596dd6cdd815b9dc2d82ea4b529de0652fd1a1afa86d301dffc56c8b9cb4c85",
+          "locations": [
+            "src/application/conversation-contract.ts",
+            "src/application/conversations.ts",
+            "src/application/generative-ui.test.ts",
+            "src/application/generative-ui.ts",
+            "src/application/google-session.test.ts",
+            "src/application/learning.test.ts",
+            "src/application/learning.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/business/workforce-store.ts",
+          "before": "1a04fbfec9f9ad7d2c9abcb51e0f3facb811d3196322bbccb2ea04fce05f5df9",
+          "after": "72f9c78de65602403c12bff597f4e5084ef6c6e616b188f194d61dca4e838c58",
+          "locations": [
+            "src/application/conversation-contract.ts",
+            "src/application/conversations.ts",
+            "src/application/decision-review.test.ts",
+            "src/application/decision-review.ts",
+            "src/application/follow-up.test.ts",
+            "src/application/follow-up.ts",
+            "src/application/managed-lifecycle.ts",
+            "src/application/staff-http.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "external-interface:application:node:crypto",
+          "before": "1c685c48300cf21c8fb8e48ff5c186f7790c0b4371281eb9a8a0693bc8fc5ee1",
+          "after": "0310a8be2e4d963b6151c17880f2295f15f766f959089019581dc37e778dcc16",
+          "locations": [
+            "src/application/conversations.ts",
+            "src/application/learning.ts",
+            "src/application/managed-lifecycle.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "external-interface:application:vitest",
+          "before": "229c7d99fe87634247bea58f20ffaaf2e1a2f3c96ed6a5b889317cf05408a8e4",
+          "after": "8f946d21a37f4bdf28993551935e0ba439b5b8cb21f0d1197a4ac28753f7e13e",
+          "locations": [
+            "app/api/employee-mcp/route.test.ts",
+            "src/application/decision-review.test.ts",
+            "src/application/diagrammatic.test.ts",
+            "src/application/follow-up.test.ts",
+            "src/application/generative-ui.test.ts",
+            "src/application/google-session.test.ts",
+            "src/application/learning.test.ts",
+            "src/application/staff-http.test.ts",
+            "src/application/workforce-reliability.test.ts"
+          ]
+        },
+        {
+          "id": "external-interface:application:zod",
+          "before": "33f410d6cb92daabe51190809a816bf3f4f9338184a44003c7ad023374adb783",
+          "after": "fcd658eef1a9a772826f64fb1190e1349fa8232ed3b9737a93e2001db07d5520",
+          "locations": [
+            "src/application/conversation-contract.ts",
+            "src/application/conversations.ts",
+            "src/application/decision-review.ts",
+            "src/application/email.ts",
+            "src/application/follow-up.ts",
+            "src/application/generative-ui.test.ts",
+            "src/application/generative-ui.ts",
+            "src/application/google-http.ts",
+            "src/application/http.ts",
+            "src/application/instagram-http.ts",
+            "src/application/learning.test.ts",
+            "src/application/learning.ts",
+            "src/application/managed-lifecycle.ts",
+            "src/application/meeting.ts",
+            "src/application/publication.ts",
+            "src/application/routines.ts",
+            "src/application/staff-http.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "native-capability-candidate:src/application/learning.ts",
+          "before": null,
+          "after": "3fe955a224ad28f67292a6190b36e7903e2b7a7af8318e701814c62e521a2b5e",
+          "locations": [
+            "src/application/learning.ts"
+          ]
+        },
+        {
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "158c3c2cca056ea5475815fda5ecc2ce91dc0a7c49167c75f3e5a468cf8e6669",
+          "after": "43c679a5ffe431d96c51a0e706635d249a71ef05539bd04ca2d5dab17652cbf1",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "f25f821d42f8fd561524588826f595aa5ca30b3551fe712b7d29a6fbdadc1ed5",
+          "after": "9b65eb2e4faf63de513b5da30f5a95db93d92aaaacd8dcec9aafeaad03e9a8eb",
+          "locations": [
+            "src/ai/managed-agents.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/application/conversation-contract.ts",
+          "before": "1f63f654690185c0a88178d42692d0ac0cee89e1820a7a1ec9e6dabd97a730cf",
+          "after": "e5638f9958aa7b3e24e5aa032f8f62c44956b158ce4aad50a17408e98a37c4bc",
+          "locations": [
+            "src/application/conversation-contract.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/application/generative-ui.ts",
+          "before": "925bd80c9e7f2e2ab8ca8f8a903fe869dc953ad5450a8e15853d97e60d982a9d",
+          "after": "7cef9d40a4c103c064ba99f1723e410ada14b4c202c7e0084d9c6de4c999bd41",
+          "locations": [
+            "src/application/generative-ui.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "cd0fc087e85c45bdf2f9d89741e978afdfc3a5d13f612630d9c116fe07f2107e",
+          "after": "4c1d3316401a251adc4f301b48663fabf1d29f785a9518c878a7554edcdd1d73",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "91828d923798ea3c14f295246dc23852fe971234039215d65d3e0aa0d020a9a9",
+          "after": "9721c9ca1b715f71ca606627a9fb0d4ae54b7c94100952667502066acbea1b03",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "transport:src/presentation/workspace-data.tsx",
+          "before": "178519be7bf5b706f7a315354c3093ae7cca0ab321530f09614be380b81c2557",
+          "after": "cd681d42af68a4217a5b193027c03bc2fed0688d7bae085fb031c96d6ae29cf0",
+          "locations": [
+            "src/presentation/workspace-data.tsx"
+          ]
+        }
+      ]
     }
   ]
 }

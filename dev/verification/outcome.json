@@ -1,80 +1,106 @@
 {
- "goal": "the search, every time it works, it doesn't work in the same way. So our agents are not able to search with the same relative keywords and all. So I think we have to create a safe broad search.",
- "base": "10e5d7fbac79eedbb93a0ed668eb0d8736bb8f53",
- "prior": "f9b99c432849a965871729699a09e869306ffbc1",
- "reason": "The broad search ranks by how many of the words an entry shares, weighted by how rare they are, so a partial match is useful.",
- "failure": "It still depends on the words. On the café's real entries, ten searches worded differently found the right one 3 times unless other names were given; on 60 made-up questions using entirely different words, 30 times. Entries matching every word also tied and came out alphabetically, so the best entry for \"oat milk\" was 12th of 27.",
- "preserve": "Exact searches (quote, negation, ID, date, subject), every café, role, time and retirement rule, what a new chat opens with, universal reference, tool inputs and employee instructions stay the same.",
- "retirement": "Shared words no longer rank employee and owner searches; that ranking remains for session openings, universal reference and any search made while the meaning model is unavailable.",
- "measure": "After merge, repeat the read-only check on the café's real entries: the ten differently worded searches, and \"oat milk\", \"milk delivery\", \"staff\" and \"waste\". Compare the share of searches that find nothing with 505 of 1,002.",
+ "goal": "How we would make sure the agents write without giving into prompt. How app does it.",
+ "base": "61cdfecab10d381e716d2030a45039fb3348478e",
+ "prior": "1c4667e604e25e4b882dd757766a8ced8a380b01",
+ "reason": "A nightly review asked each employee, in a reminder, to look back over the day and save what it learned if it judged that worthwhile.",
+ "failure": "The notebooks in production held a few progress logs and no lessons, and nothing showed that a correction from the owner had been lost. New work opened with the newest notes: with made-up notebooks, 3 of 12 later tasks followed the owner's rule.",
+ "preserve": "The native notes and café knowledge stay the only stores and keep their access rules. The size of what a new chat opens with, employee instructions and tools, standing work and its routine, owner questions and conversations stay the same.",
+ "retirement": "The 02:30 learning review and its reminder are removed. Its routine is deleted when each standing session next hands over, unless the owner rewrote it.",
+ "measure": "After merge, correct one employee in a live chat, then check that the note appears in its notebook, no extra chat appears, and a new chat follows the rule. A week later, count notes saved, notes missed and corrections repeated.",
  "acceptance": "production",
  "journeys": {
   "primary": {
-   "expected": "A search finds the entry that means the same thing, whatever words it was saved with.",
-   "negative": "src/business/business-records.test.ts::ranks a search by meaning, asks for that meaning outside every transaction, and still matches words without it",
-   "positive": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
+   "expected": "When a piece of work ends, every message the owner sent in it is accounted for, and a correction or preference is in the employee's own notebook, whatever its role.",
+   "negative": "src/application/learning.test.ts::the form about it keeps a correction no note was made from in the owner's own words, under names a repeated save finds again",
+   "positive": "src/application/learning.test.ts::the form about it accepts only the messages, reads and notes that were shown, and no missing owner message",
    "postgres": [
-    "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+    "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
    ]
   },
   "knowledge": {
-   "expected": "Café and universal knowledge are found by some of their words or by another name, within the same café, role, time and retirement rules.",
-   "negative": "src/integration/business-mcp.test.ts::passes an employee's other names for a thing into café and universal search, and returns related matches marked as such",
-   "positive": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
+   "expected": "What the team should know is saved as a proposal through the café knowledge writer, and an entry that only repeats another of the same employee is retired.",
+   "negative": "src/application/learning.test.ts::the form about it drops only one of two entries that repeat each other, and never a confirmed one for one that is not",
+   "positive": "src/application/learning.test.ts::the form about it accepts only the messages, reads and notes that were shown, and no missing owner message",
    "postgres": [
-    "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+    "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
    ]
   },
   "existing-records": {
-   "expected": "Entries saved before this change are found the same way: the first search gives each its meaning. Nothing already saved is rewritten.",
-   "negative": "src/integration/business-mcp.test.ts::passes an employee's other names for a thing into café and universal search, and returns related matches marked as such",
-   "positive": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
+   "expected": "Work already read before this change is not learned from again. Notes and entries saved before are replaced only when the form was shown them whole and unchanged.",
+   "negative": "src/application/learning.test.ts::the form about it accepts only the messages, reads and notes that were shown, and no missing owner message",
+   "positive": "src/application/learning.test.ts::notes in the opening context shows the notes closest to the work before newer ones and logs, names the others, and stays within the same size",
    "postgres": [
-    "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+    "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
    ]
   },
-  "connector": {
-   "unaffected": "Live vendor reads and their tools are unchanged; only the saved-knowledge and reference search inputs gain a field."
+  "conversation": {
+   "expected": "A conversation's end starts one short run that is not listed as a chat, and new work opens with the notes closest to it in the same space.",
+   "negative": "src/application/learning.test.ts::notes in the opening context shows the notes closest to the work before newer ones and logs, names the others, and stays within the same size",
+   "positive": "src/application/learning.test.ts::the record of work that ended covers every role's owner conversation and tool-using routine, and never a colleague's message or the app's own notice",
+   "postgres": [
+    "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
+   ]
+  },
+  "routines": {
+   "expected": "A standing session has one routine; scheduled work that used a tool is learned from when it ends.",
+   "negative": "src/application/learning.test.ts::the record of work that ended covers every role's owner conversation and tool-using routine, and never a colleague's message or the app's own notice",
+   "positive": "src/application/learning.test.ts::the form about it accepts only the messages, reads and notes that were shown, and no missing owner message",
+   "postgres": [
+    "src/business/business-records.test.ts::Disposable PostgreSQL authorization resumes the exact standing routine after the default reminder changes without weakening normal receipt conflicts",
+    "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
+   ]
+  },
+  "recovery": {
+   "expected": "Repeated, simultaneous and lost deliveries save each note and entry once. A run that fails twice is shown to the owner as missing. A learning failure never holds back the employee's next work.",
+   "negative": "src/application/learning.test.ts::when learning fails still lets the employee's next work go on, and asks for the delivery again",
+   "positive": "src/application/learning.test.ts::the form about it accepts only the messages, reads and notes that were shown, and no missing owner message",
+   "postgres": [
+    "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
+   ]
+  },
+  "owner": {
+   "expected": "The owner sees which work an employee's notes could not be saved for, and no new chat.",
+   "negative": "src/application/learning.test.ts::the form about it keeps a correction no note was made from in the owner's own words, under names a repeated save finds again",
+   "positive": "src/application/learning.test.ts::the record of work that ended covers every role's owner conversation and tool-using routine, and never a colleague's message or the app's own notice",
+   "postgres": [
+    "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
+   ]
+  },
+  "coworker": {
+   "expected": "A message between employees starts no run of its own; the job it belongs to covers it.",
+   "negative": "src/application/learning.test.ts::the record of work that ended covers every role's owner conversation and tool-using routine, and never a colleague's message or the app's own notice",
+   "positive": "src/application/learning.test.ts::the form about it accepts only the messages, reads and notes that were shown, and no missing owner message",
+   "postgres": [
+    "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
+   ]
   },
   "verification": {
    "expected": "The evidence gate still rejects missing journeys and accepts linked passing regressions for this change.",
    "negative": "dev/verification/outcomes.test.cjs::reject missing journeys, missing tests, stale evidence and unsupported exclusions",
    "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
   },
-  "conversation": {
-   "unaffected": "Only how saved knowledge is matched and ordered changes; this journey's records, tools and messages are untouched."
+  "unmapped": {
+   "expected": "The intelligence layer document describes learning when work ends, as the tests prove.",
+   "negative": "src/application/learning.test.ts::the form about it keeps a correction no note was made from in the owner's own words, under names a repeated save finds again",
+   "positive": "src/application/learning.test.ts::the form about it accepts only the messages, reads and notes that were shown, and no missing owner message",
+   "postgres": [
+    "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
+   ]
   },
-  "coworker": {
-   "unaffected": "Only how saved knowledge is matched and ordered changes; this journey's records, tools and messages are untouched."
+  "connector": {
+   "unaffected": "Only what an employee keeps after its work ends changes; this journey's records, tools and messages are untouched."
   },
   "deadlines": {
-   "unaffected": "Only how saved knowledge is matched and ordered changes; this journey's records, tools and messages are untouched."
+   "unaffected": "Only what an employee keeps after its work ends changes; this journey's records, tools and messages are untouched."
   },
   "meetings": {
-   "unaffected": "Only how saved knowledge is matched and ordered changes; this journey's records, tools and messages are untouched."
-  },
-  "owner": {
-   "unaffected": "Only how saved knowledge is matched and ordered changes; this journey's records, tools and messages are untouched."
-  },
-  "recovery": {
-   "unaffected": "Only how saved knowledge is matched and ordered changes; this journey's records, tools and messages are untouched."
-  },
-  "routines": {
-   "unaffected": "Only how saved knowledge is matched and ordered changes; this journey's records, tools and messages are untouched."
+   "unaffected": "Only what an employee keeps after its work ends changes; this journey's records, tools and messages are untouched."
   },
   "staff": {
-   "unaffected": "Only how saved knowledge is matched and ordered changes; this journey's records, tools and messages are untouched."
+   "unaffected": "Only what an employee keeps after its work ends changes; this journey's records, tools and messages are untouched."
   },
   "zero-staff": {
-   "unaffected": "Only how saved knowledge is matched and ordered changes; this journey's records, tools and messages are untouched."
-  },
-  "unmapped": {
-   "expected": "The café knowledge design document describes the search that the tests prove.",
-   "negative": "src/integration/business-mcp.test.ts::passes an employee's other names for a thing into café and universal search, and returns related matches marked as such",
-   "positive": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
-   "postgres": [
-    "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
-   ]
+   "unaffected": "Only what an employee keeps after its work ends changes; this journey's records, tools and messages are untouched."
   }
  }
 }

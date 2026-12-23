@@ -57,7 +57,8 @@ export type NativeTraceItem = Pick<NativeTrace, "type" | "id" | "turn_id"> & {
 } & Record<string, unknown>;
 
 /** Employee function tools that wait for the owner. See docs/owner-requests.md. */
-export const ownerRequestTools = ["prompt_user", "request_routine", "send_email", "request_instagram"] as const;
+export const promptUserName = "prompt_user";
+export const ownerRequestTools = [promptUserName, "request_routine", "send_email", "request_instagram"] as const;
 export type OwnerRequestTool = typeof ownerRequestTools[number];
 
 /** The same question from the same employee, however many runs asked it: everything the owner decides on (title,
@@ -413,6 +414,11 @@ export type { WidgetInteraction, WidgetSnapshot } from "../business/workforce-st
 // The provider requires a first message for a session without an environment. A renewal's successor is not the
 // standing session until the handover binds it, so its first message carries no standing work: routines drive the work.
 export const standingHandover = `This session takes over your standing work from the previous session. Your routines and colleague messages arrive here once the handover is complete. Reply only "Ready."`;
+
+/** The first messages the app itself writes in standing work. Nobody said them. */
+export const standingStart = "Start your assigned standing work. Pursue your assigned responsibilities and share material findings and verified outcomes.";
+export const standingContinuation = "Continue your assigned standing responsibilities using current evidence; what earlier work recorded is in your working context. Share material findings and verified outcomes.";
+export const standingInputs: readonly string[] = [standingHandover, standingStart, standingContinuation];
 
 /** The successor's handover notice. Its turn is protocol between sessions, so its reply is never a finding. */
 export function isHandoverInput(item: { type: string; role?: string; content?: readonly { type: string; text?: string }[] }) {
