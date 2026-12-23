@@ -1,92 +1,67 @@
 {
-  "goal": "Give every proposal a measure, trial dates and the person who acts, and let the owner change them before saying yes",
+  "goal": "Say what each menu item is in words every café shares, so a lesson about a kind of item finds the matching item on any menu",
   "base": "f5170342fde6dcde0674616478de0a49653d65ff",
   "prior": "f5170342fde6dcde0674616478de0a49653d65ff",
-  "reason": "A decision can only be learned from when it says what to measure, for which days and who carries it out. Employees seldom fill in those fields, so almost no decision could ever be checked.",
-  "failure": "On Dec 23, 2026, no decision an owner had taken in production held a target or a check date. Accepting one without them failed, and the owner could not change a target or a date.",
-  "preserve": "A plan an employee measured itself is accepted as before. Approval still means only sharing and checking the plan: buying, sending or publishing asks separately. Results still come only from saved reads.",
-  "retirement": "The unused suggestion field and its branches are removed, and the owner's edit no longer needs it. The review date is worked out from the last trial day instead of being asked for.",
-  "measure": "In production, a proposal made in a chat gets a measure, dates and a person without the owner asking, can be accepted with a changed target, and its check is booked for the morning after the last day.",
+  "reason": "Every café names its food differently. What one café learned about a samosa cannot help one that sells sausage rolls unless both are known as a savoury snack.",
+  "failure": "On Dec 23, 2026, none of the 619 saved entries in production named a concept, and the food reference held 83 rows that matched 4 of 45 item names and 8 of 33 ingredient words checked.",
+  "preserve": "The café's own names stay as they are. Corrected or withdrawn entries are not rewritten. The food reference keeps its 83 source rows unchanged. Nothing is ever offered as an allergen check.",
+  "retirement": "None. The unused concept field, the reference files and their search already existed and are now filled.",
+  "measure": "In production, work that names menu items leaves one shared entry for each, found by its kind or main ingredient, with no added question to the owner and no added instruction.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "A proposal saved without a measure gets one from the form that runs when the work ends, or is marked as not measurable.",
-      "negative": "src/application/decision-review.test.ts::a plan is checked the morning after its last day on the café's clock, across a clock change",
-      "positive": "src/application/learning.test.ts::the form about it asks how each unmeasured proposal is checked and who acts, by the people the app knows",
+      "expected": "Work that names a menu item leaves one shared entry saying how it is sold and its usual ingredients, and another café's words for the same kind of item find it.",
+      "negative": "src/application/learning.test.ts::what a café sells, in words every café shares keeps only items the work named and knew, once each, whatever the accents and letter case",
+      "positive": "src/application/learning.test.ts::what a café sells, in words every café shares finds the same kind of item in cafés whose menus share no name",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
       ]
     },
     "existing-records": {
-      "expected": "Saved plans, results and entries read as before. Nothing stored holds the removed field.",
-      "negative": "src/application/decision-review.test.ts::decision review does not treat delivery or approval as implementation",
-      "positive": "src/application/learning.test.ts::the form about it asks how each unmeasured proposal is checked and who acts, by the people the app knows",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-      ]
-    },
-    "owner": {
-      "expected": "The owner sees who acts, can change the target and dates before accepting, and can still accept a plan whose dates have passed by giving new ones.",
-      "negative": "src/application/decision-review.test.ts::a plan is checked the morning after its last day on the café's clock, across a clock change",
-      "positive": "src/application/decision-review.test.ts::a plan names one person the app knows, or nobody",
+      "expected": "Saved entries, notes and forms started before this change read as before.",
+      "negative": "src/application/learning.test.ts::what a café sells, in words every café shares asks which items the work was about with the few ways any café sells one, and never repeats them in an opening they do not concern",
+      "positive": "src/application/learning.test.ts::the form about it accepts only the messages, reads and notes that were shown, and no missing owner message",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role",
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
       ]
     },
-    "recovery": {
-      "expected": "Accepting twice, or a repeated delivery, starts the plan once.",
-      "negative": "src/application/learning.test.ts::the form about it asks how each unmeasured proposal is checked and who acts, by the people the app knows",
-      "positive": "src/application/learning.test.ts::the form about it hands the owner only work that a connected source interrupted, never a refusal by the app's own tools",
+    "owner": {
+      "expected": "An entry the owner corrected or withdrew is never rewritten by later work, and nobody is asked a new question.",
+      "negative": "src/application/learning.test.ts::what a café sells, in words every café shares keeps only items the work named and knew, once each, whatever the accents and letter case",
+      "positive": "src/application/learning.test.ts::what a café sells, in words every café shares finds the same kind of item in cafés whose menus share no name",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization connects an open routine request to one authorized routine creation, including denial and retries, and handles one-time follow-ups natively"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
+      ]
+    },
+    "recovery": {
+      "expected": "The entries are saved with the form's answer in one transaction, so a repeated delivery adds nothing.",
+      "negative": "src/application/learning.test.ts::what a café sells, in words every café shares keeps only items the work named and knew, once each, whatever the accents and letter case",
+      "positive": "src/application/learning.test.ts::the form about it accepts only the messages, reads and notes that were shown, and no missing owner message",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
       ]
     },
     "staff": {
-      "expected": "The person who acts gets the approved plan once, through the staff chat that already exists, and the owner sees whether they replied.",
-      "negative": "src/application/learning.test.ts::the form about it asks how each unmeasured proposal is checked and who acts, by the people the app knows",
-      "positive": "src/application/decision-review.test.ts::a plan names one person the app knows, or nobody",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization tells what has changed since an employee last wrote to someone, and which staff texts wait on staff"
-      ]
+      "unaffected": "Staff chat and access are not changed."
     },
     "knowledge": {
-      "expected": "The measure, dates and person are kept in the same shared entry as the proposal.",
-      "negative": "src/application/learning.test.ts::the form about it keeps a correction no note was made from in the owner's own words, under names a repeated save finds again",
-      "positive": "src/application/learning.test.ts::the form about it asks how each unmeasured proposal is checked and who acts, by the people the app knows",
+      "expected": "Entries use the same shared store and search. They come last in an opening they do not concern, inside the same size limit.",
+      "negative": "src/application/learning.test.ts::what a café sells, in words every café shares matches an ingredient by a whole published name, never a part of one",
+      "positive": "src/application/learning.test.ts::what a café sells, in words every café shares asks which items the work was about with the few ways any café sells one, and never repeats them in an opening they do not concern",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role",
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
       ]
     },
     "connector": {
-      "expected": "Only work a connected source interrupted is handed to the owner. A refusal by the app's own tools is not.",
-      "negative": "src/application/learning.test.ts::the form about it asks for each decision's figure and accepts it only from reads made since its check was delivered",
-      "positive": "src/application/learning.test.ts::the form about it hands the owner only work that a connected source interrupted, never a refusal by the app's own tools",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
-      ]
+      "unaffected": "The app reads no point-of-sale data. Items come only from work employees did through their own tools."
     },
     "conversation": {
-      "expected": "A question about a plan shows that plan, with its target and who acts, or says they are added after a yes.",
-      "negative": "src/application/learning.test.ts::the form about it asks for each decision's figure and accepts it only from reads made since its check was delivered",
-      "positive": "src/application/learning.test.ts::the form about it asks how each unmeasured proposal is checked and who acts, by the people the app knows",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
-      ]
+      "unaffected": "Chats, their tools and their instructions are not changed."
     },
     "routines": {
-      "expected": "Accepting books one check, the morning after the last trial day on the café's clock.",
-      "negative": "src/application/decision-review.test.ts::a plan is checked the morning after its last day on the café's clock, across a clock change",
-      "positive": "src/application/decision-review.test.ts::a plan names one person the app knows, or nobody",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization connects an open routine request to one authorized routine creation, including denial and retries, and handles one-time follow-ups natively"
-      ]
+      "unaffected": "No routine is added or changed."
     },
     "verification": {
       "expected": "The evidence gate still rejects missing journeys and accepts linked passing regressions for this change.",
@@ -100,15 +75,10 @@
       "unaffected": "Owner questions and their follow-ups are not changed."
     },
     "meetings": {
-      "unaffected": "Meetings do not save or accept plans."
+      "unaffected": "Meetings do not run the form."
     },
     "zero-staff": {
-      "expected": "A café with no staff still gets measures and checks. Nobody is messaged and the plan names no one.",
-      "negative": "src/application/learning.test.ts::the form about it asks how each unmeasured proposal is checked and who acts, by the people the app knows",
-      "positive": "src/application/decision-review.test.ts::a plan names one person the app knows, or nobody",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-      ]
+      "unaffected": "Nothing here depends on staff members."
     }
   }
 }

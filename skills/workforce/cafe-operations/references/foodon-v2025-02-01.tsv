@@ -17,7 +17,7 @@ FOODON:00003157	almond milk	almond food product	foodon_product_import.ofn	FOODON
 FOODON:03305289	soybean milk	soybean beverage	foodon_product_import.ofn	FOODON:03302389	soy milk
 FOODON:03310546	tea (steeped)	tea beverage (liquid)	foodon_product_import.ofn	FOODON:00001245	
 FOODON:00005515	green tea (steeped)	tea (steeped)	robot_food_process.ofn	FOODON:03310546	green tea|sencha
-FOODON:00005243	black tea (steeped)	tea (steeped)	robot_food_process.ofn	FOODON:03310546	black tea|tea|earl grey tea|english breakfast tea|assam tea
+FOODON:00005243	black tea (steeped)	tea (steeped)	robot_food_process.ofn	FOODON:03310546	black tea|tea|earl grey tea|english breakfast tea|assam tea|chai|chai tea|masala chai
 FOODON:03303225	syrup	plant sweetener	foodon_product_import.ofn	FOODON:00002157	
 FOODON:03301848	maple syrup	sugar maple sweetener food product	foodon_product_import.ofn	FOODON:00002292	
 FOODON:03304498	coffee-flavored syrup	flavoring syrup	foodon_product_import.ofn	FOODON:00002374	
@@ -36,7 +36,7 @@ FOODON:03302389	soybean beverage	plant derived beverage	foodon_product_import.of
 FOODON:00001245	tea beverage (liquid)	tea based beverage product	foodon_product_import.ofn	FOODON:00001138	
 FOODON:00002157	plant sweetener	sweetener	foodon_product_import.ofn	FOODON:00002300	
 FOODON:00002292	sugar maple sweetener food product	sugar product	foodon_product_import.ofn	FOODON:03316271	
-FOODON:00002374	flavoring syrup	plant product based flavoring	foodon_product_import.ofn	FOODON:00002377	syrup|simple syrup|flavored syrup
+FOODON:00002374	flavoring syrup	plant product based flavoring	foodon_product_import.ofn	FOODON:00002377	syrup|simple syrup|flavored syrup|sugar syrup
 FOODON:00002351	wheat bread food product	bread food product|multi-component wheat food product	foodon_product_import.ofn	FOODON:00001183|FOODON:00003395	
 FOODON:00002665	quick bread	bread food product	foodon_product_import.ofn	FOODON:00001183	
 FOODON:00002409	food physical forming	physical/chemical modification process	robot_process.ofn	FOODON:03460130	
@@ -101,6 +101,7 @@ FOODON:03301236	blackberry (raw)		foodon_product_import.ofn	FOODON:00003487	blac
 FOODON:00001656	blueberry food product	berry food product	foodon_product_import.ofn	FOODON:00001640	blueberry
 FOODON:00001665	broad bean food product	bean food product	foodon_product_import.ofn	FOODON:00001635	fava bean|broad bean
 FOODON:03420156	brown sugar	sugar condiment|sugar (granulated)	foodon_product_import.ofn	FOODON:00001083|FOODON:03301073	
+FOODON:03304723	brown sugar syrup	plant sweetener	foodon_product_import.ofn	FOODON:00002157	
 FOODON:03310351	butter	cow milk butter food product	foodon_product_import.ofn	FOODON:00001772	
 FOODON:03317034	caramel	caramel candy food product	foodon_product_import.ofn	FOODON:00001682	caramel sauce|caramel syrup
 FOODON:00001687	carrot food product	plant root vegetable food product	foodon_product_import.ofn	FOODON:00002150	carrot
@@ -138,6 +139,7 @@ FOODON:03310185	ghee	clarified butter	robot_food_process.ofn	FOODON:00005495
 FOODON:00001129	goat milk cheese food product	caprine cheese food product	foodon_product_import.ofn	FOODON:00001124	goat cheese
 FOODON:00001170	grape berry food product	plant fruit food product	foodon_product_import.ofn	FOODON:00001057	grape
 FOODON:00001929	grapefruit food product	citrus fruit food product	foodon_product_import.ofn	FOODON:00001151	grapefruit
+FOODON:00001931	gravy or sauce		foodon_product_import.ofn	FOODON:00001714	gravy
 FOODON:03307820	green tea (powdered)	tea (dry, instant)	foodon_product_import.ofn	FOODON:03315157	matcha|matcha powder
 FOODON:03310753	ground beef (cooked)		foodon_product_import.ofn	FOODON:00001282	beef|ground beef
 FOODON:03301794	half and half	cow milk cream food product	foodon_product_import.ofn	FOODON:00001775	
@@ -185,6 +187,7 @@ FOODON:03301223	paprika (ground)	hungarian wax pepper food product	foodon_produc
 FOODON:00003247	parmesan cheese food product	hard grating cheese food product	foodon_product_import.ofn	FOODON:00001946	parmesan cheese|parmesan
 FOODON:00002084	parsley food product		foodon_product_import.ofn	FOODON:00003042	parsley
 FOODON:00005455	passion fruit food product	tropical fruit food product	robot_food_process.ofn	FOODON:00002689	passion fruit|passionfruit
+FOODON:00001212	pastry food product	multi-component wheat food product	foodon_product_import.ofn	FOODON:00001626|FOODON:00003395	pastry|pastry dough|shortcrust
 FOODON:00002813	pea food product	legume food product	foodon_product_import.ofn	FOODON:00001264	pea|green pea
 FOODON:00002095	peach food product	stone fruit food product	foodon_product_import.ofn	FOODON:00002277	peach
 FOODON:03306867	peanut butter	peanut (whole or pieces)	foodon_product_import.ofn	FOODON:00003205	
@@ -216,6 +219,7 @@ FOODON:00002220	salmon food product	fish food product	foodon_product_import.ofn	
 FOODON:00002221	salt product	sodium chloride food material	foodon_product_import.ofn	FOODON:00002250	salt|sea salt
 FOODON:00002544	samosa	prepared food product	foodon_product_import.ofn	FOODON:00001180	
 FOODON:00002465	scone	quick bread	foodon_product_import.ofn	FOODON:00002665	
+FOODON:00004513	semolina flour (durum wheat)	milled durum wheat|white wheat flour	foodon_product_import.ofn	FOODON:00001823|FOODON:03302339	semolina|semolina flour
 FOODON:03310306	sesame seed	sesame food product	foodon_product_import.ofn	FOODON:00002232	sesame
 FOODON:03302269	soda water	water based soft drink food product	foodon_product_import.ofn	FOODON:00002339	sparkling water|club soda
 FOODON:03302515	sour cream	cow milk cream food product	foodon_product_import.ofn	FOODON:00001775	
@@ -229,6 +233,7 @@ FOODON:00002297	sweet potato food product	solanaceous root food product	foodon_p
 FOODON:03304384	sweetened condensed milk	cow milk (concentrated)	foodon_product_import.ofn	FOODON:03301503	condensed milk
 FOODON:03303659	swiss cheese	cow milk hard cheese food product	foodon_product_import.ofn	FOODON:00001778	
 FOODON:00003855	tahini	condiment	foodon_product_import.ofn	FOODON:00001133	
+FOODON:03307663	tapioca	starch refined food product	foodon_product_import.ofn	FOODON:00002274	tapioca pearl|boba|boba pearl
 FOODON:00002312	thyme food product		foodon_product_import.ofn	FOODON:00003042	thyme
 FOODON:00004697	tofu	tofu food product	robot_food_process.ofn	FOODON:03309664	
 FOODON:00001164	tomato food product	solanaceous fruit food product|plant fruit as vegetable food product	foodon_product_import.ofn	FOODON:00001163|FOODON:00002141	tomato
@@ -237,7 +242,8 @@ FOODON:03307668	tortilla	grain based bakery food product	foodon_product_import.o
 FOODON:00002320	tuna food product	fish food product	foodon_product_import.ofn	FOODON:00001248	tuna
 FOODON:00001286	turkey meat food product	poultry meat food product	foodon_product_import.ofn	FOODON:00001131	turkey
 FOODON:00002323	turmeric food product		foodon_product_import.ofn	FOODON:03303380	turmeric
-FOODON:00001087	vegetable oil food product	plant lipid food product	foodon_product_import.ofn	FOODON:00001174	vegetable oil
+FOODON:00001261	vegetable food product	plant food product	foodon_product_import.ofn	FOODON:00001015	vegetable|mixed vegetable
+FOODON:00001087	vegetable oil food product	plant lipid food product	foodon_product_import.ofn	FOODON:00001174	vegetable oil|cooking oil
 FOODON:03301705	vinegar	vinegar food product	foodon_product_import.ofn	FOODON:00001073	
 FOODON:03315259	waffle	pancake or waffle food product	foodon_product_import.ofn	FOODON:00002080	
 FOODON:00002338	walnut food product	nut food product	foodon_product_import.ofn	FOODON:00001172	walnut
@@ -245,6 +251,7 @@ FOODON:00002343	watermelon food product	citrullus lanatus fruit food product	foo
 FOODON:00001210	wheat flour food product	flour food product|wheat food product	foodon_product_import.ofn	FOODON:00001056|FOODON:00001141	flour|wheat flour|all purpose flour
 FOODON:00005524	whey protein isolate		robot_food_process.ofn	FOODON:03000438	whey protein|protein powder
 FOODON:03302340	whole wheat flour	wheat flour food product|whole wheat food product	foodon_product_import.ofn	FOODON:00001210|FOODON:03307448	
+FOODON:00002368	yam food product	plant root vegetable food product	foodon_product_import.ofn	FOODON:00002150	yam
 FOODON:00002369	yeast food product		foodon_product_import.ofn		yeast
 FOODON:00001014	yogurt food product	fermented dairy food product	foodon_product_import.ofn	FOODON:00001053	yogurt|greek yogurt
 FOODON:00003322	yuzu food product	citrus fruit food product	foodon_product_import.ofn	FOODON:00001151	yuzu

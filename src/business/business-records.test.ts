@@ -2068,7 +2068,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await call(3, "universal_reference", { search: "quibbledword" })).toEqual([]);
     const wide = await call(3, "universal_reference", { search: "food waste quibbledword", pageSize: 200 });
     expect(wide.length).toBeGreaterThan(8);
-    expect(await call(3, "universal_reference", { search: "food waste quibbledword", pageSize: 200, offset: 8 })).toEqual(wide.slice(8));
+    expect((await call(3, "universal_reference", { search: "food waste quibbledword", pageSize: 200, offset: 8 })).slice(0, wide.length - 8)).toEqual(wide.slice(8));
     expect((await call(3, "universal_reference", { search: "quibbledword", otherNames: ["waste"] })).length).toBeGreaterThan(0);
     expect(await store.staffMembers(businessId)).toEqual([]);
     expect(await admin.query("select count(*)::int n from aicafe_workforce.staff_messages where business_id=$1",[businessId]))
