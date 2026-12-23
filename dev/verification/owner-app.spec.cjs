@@ -3451,6 +3451,26 @@ test("an Instagram reply stays on the common card across reload and can be disca
   expect((await response).request().postDataJSON()).toMatchObject({decision:"deny",requestId:expect.stringMatching(/^publication:/)});
 });
 
+test("names a service that did not connect, without asking the owner to check pending work", async ({ page }, testInfo) => {
+  await page.route("**/api/managed-conversations/*/events", async route => {
+    const response = await route.fetch({ url: route.request().url().replace(/\/events$/, "") });
+    const history = await response.json();
+    if (!history.items) return route.fulfill({ response });
+    history.status = "idle";
+    history.items.push({ id: "drive-connection", turn_id: history.latestTurn?.id ?? "missing", type: "mcp_call", status: "incomplete",
+      name: "initialize", server_label: "google_drive", failed: true });
+    await route.fulfill({ contentType: "text/event-stream", body: "data: " + JSON.stringify({ type: "aicafe.session.snapshot", history }) + "\n\n" });
+  });
+  await signIn(page);
+  if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
+  await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+  await page.getByRole("button", { name: /1 failed/ }).click();
+  await expect(page.getByText(/Connecting to Google Drive/)).toBeVisible();
+  await expect(page.getByText("A tool failed")).toHaveCount(0);
+  await noHorizontalScroll(page);
+  await page.screenshot({ path: testInfo.outputPath("service-not-connected.png") });
+});
+
 test("A failed source offers one private handoff and an owner can share only a verified fact",async({page},testInfo)=>{
   // Keep the mocked SSE response open like the native stream. Private
   // browser control is gated on a connected conversation.

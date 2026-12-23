@@ -1,3 +1,4 @@
+import { googleEndpoints } from "../integration/google-workspace";
 import { workspaceEndpoints } from "../application/workspace-contract";
 import { responsibilityDays } from "../presentation/team";
 import {v5 as uuidv5} from "uuid";
@@ -1185,6 +1186,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       };
       const interrupted=randomUUID();
       const failed={...a,server_label:"fixture",name:"read_source",output:null,status:"failed",error:"private error"};
+      // A service that did not connect interrupted no work: nothing to hand to the owner, and nothing could ever clear it.
+      await complete([{...failed,id:randomUUID(),server_label:"google_drive",name:"initialize",arguments:"{}"},final]);
+      expect((await admin.query("select 1 from aicafe_workforce.cafe_knowledge where business_id=$1 and evidence ? 'handoff'",[businessId])).rowCount).toBe(0);
       await complete([failed,{...failed,id:randomUUID()},final],interrupted);
       const pending=async()=> (await admin.query("select id,revision,evidence from aicafe_workforce.cafe_knowledge where business_id=$1 and evidence ? 'handoff' order by revision",[businessId])).rows;
       const [handoff]=await pending();
@@ -2420,6 +2424,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       throw new Error("Unexpected Google fixture URL");
     });
     const vaults = new Map<string, any>(), credentials = new Map<string, any>(), sessions = new Map<string, any>();
+    const renewals: { url: string; body: unknown }[] = [];
+    let renewalStatus = 200;
     const messages = new Map<string, any[]>(), inputKeys = new Set<string>();
     let sessionLost = true;
     const publicTool = (tool: any) => tool.type === "mcp" && tool.transport?.headers
@@ -2449,6 +2455,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
             peakCredentials = Math.max(peakCredentials, ++checkingCredentials);
             await new Promise(resolve => setImmediate(resolve));
             checkingCredentials--;
+            if (method === "POST") {
+              renewals.push({ url: credentials.get(vaultPath[2]).auth.mcp_server_url, body });
+              return renewalStatus === 200 ? Response.json(credentials.get(vaultPath[2]))
+                : Response.json({ error: { message: "vault credential is refreshing; retry the request" } }, { status: renewalStatus });
+            }
             return Response.json(credentials.get(vaultPath[2]));
           }
           if (method === "DELETE") { vaults.delete(vault.id); return Response.json({ id: vault.id, deleted: true }); }
@@ -2626,6 +2637,42 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       peakCredentials = 0;
       expect(await workforce.googleConnection(principal)).toMatchObject({ sends: true });
       expect(peakCredentials).toBeGreaterThan(1);
+
+      // The provider renews Google sign-ins itself, but can stop after one renewal fails. Attaching Google to work asks
+      // again for the expired one alone, sending no token; reading the connection's state changes nothing.
+      const drive = [...credentials.values()].find(c => c.auth.mcp_server_url === googleEndpoints.google_drive);
+      const expired = new Date(Date.now() - 3600_000).toISOString(), valid = new Date(Date.now() + 3600_000).toISOString();
+      for (const credential of credentials.values()) if (credential.auth.type === "mcp_oauth") credential.auth.expires_at = valid;
+      const before = sessions.size;
+      const chat = () => workforce.createConversation(principal, id, "Read my documents", "Google work", randomUUID());
+      const attached = async () => (await chat()).agent.tools.filter(t => t.type === "mcp" && t.server_label.startsWith("google_"));
+      expect(await attached()).toHaveLength(5);
+      expect(renewals).toEqual([]);
+      drive.auth.expires_at = expired;
+      await workforce.googleConnection(principal);
+      expect(renewals).toEqual([]);
+      expect(await attached()).toHaveLength(5);
+      const asked = { url: googleEndpoints.google_drive, body: { auth: { type: "mcp_oauth", expires_at: expired } } };
+      expect(renewals.length).toBeGreaterThan(0);
+      for (const renewal of renewals) expect(renewal).toEqual(asked);
+      // Being renewed already, or refused: the owner's message still goes through with Google attached.
+      const reported = vi.spyOn(console, "error").mockImplementation(() => {});
+      for (const status of [409, 500]) {
+        renewalStatus = status;
+        expect(await attached()).toHaveLength(5);
+        expect(reported.mock.calls.some(([text]) => text === "Google sign-in renewal could not be requested")).toBe(status === 500);
+      }
+      reported.mockRestore();
+      renewalStatus = 200;
+      // Scheduled work starts at the provider. A run that could not connect asks for the renewal the next run needs.
+      const job = sessions.get((await chat()).id);
+      renewals.length = 0;
+      messages.set(job.id, [{ id: "native-unconnected", type: "mcp_call", turn_id: "turn", status: "failed", name: "initialize",
+        server_label: "google_drive", arguments: "{}", output: null, error: { code: "connection_failed" } }]);
+      expect(await workforce.recordOwnerQuestions(job.id, true)).toBe(true);
+      expect(renewals).toEqual([asked]);
+      drive.auth.expires_at = valid;
+      const signInChats = sessions.size - before;
       for (const edit of [{ to: ["other@example.test"] }, { body: "Edited" }, { subject: "Edited" }, { cc: ["copy@example.test"] }])
         await expect(press("send", "approve", { ...draft, ...edit })).rejects.toMatchObject({ status: 409 });
       expect(gmail).toHaveLength(0);
@@ -2824,7 +2871,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(sessions.get(first.id).agent.tools.some((t:any)=>t.server_label==="composio_instagram")).toBe(false);
       expect(igStatus).toBe("REVOKED");expect(igRuntime).toBe(false);
       expect(vaults.size).toBe(1); // the employee's unrelated business Vault survives
-      expect(sessions.size).toBe(4);
+      expect(sessions.size).toBe(4 + signInChats);
 
       // A fresh native consent can send again; a rejected press left no ambiguous send receipt.
       expect(await complete(await start())).toMatchObject({ state: "connected", sends: true });

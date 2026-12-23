@@ -22,7 +22,7 @@ import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, go
 import { ComposioInstagram, InstagramProviderError, instagramLabel, instagramRuntimeEndpoint } from "../integration/composio-instagram";
 import type { ReviewGoal, PlanAction, ConversationSummary, GoogleConnectionSummary, InstagramConnectionSummary } from "./workspace-contract";
 import { publication, publicationFunctions, assertWindow, type Publication } from "./publication";
-import { publicationApprovalId, ownerQuestions, colleaguePrefix, questionKey, questionTitle } from "./conversation-contract";
+import { publicationApprovalId, ownerQuestions, colleaguePrefix, connectionStep, questionKey, questionTitle } from "./conversation-contract";
 // The existing AES-256-GCM token encryption (TOKEN_ENCRYPTION_KEY), loaded where the Google send grant is used:
 // it is a server-only module, which unit tests of this file do not otherwise load.
 const tokenCrypto = () => import("../integration/pos/security/tokenCrypto");
@@ -1696,7 +1696,7 @@ export class Workforce {
     return grant && grant.google_sub === vault.metadata.google_sub && grant.email === vault.metadata.email ? grant : undefined;
   }
 
-  private async readGoogleBinding(owner: Owner, version: string, vaultId: string, connection?: WorkforceConnection): Promise<GoogleBinding> {
+  private async readGoogleBinding(owner: Owner, version: string, vaultId: string, connection?: WorkforceConnection, renew = false): Promise<GoogleBinding> {
     const vault = await this.currentGoogleVault(owner, version, vaultId);
     if (!vault) return { vaultId, tools: [] };
     const products = googleTools((vault.metadata.scopes ?? "").split(/\s+/));
@@ -1718,6 +1718,12 @@ export class Workforce {
           credential.metadata.business_id !== owner.businessId || credential.metadata.owner_id !== owner.userId ||
           credential.metadata.google_sub !== vault.metadata.google_sub || credential.metadata.product !== product.service)
         throw conflict();
+      // An expired sign-in the provider stopped renewing leaves the employee without that service, sometimes with
+      // no failed call to show for it. A renewal that cannot be asked for must not hold back the owner's message.
+      const expires = credential.auth.expires_at;
+      if (renew && expires && Date.parse(expires) <= Date.now())
+        await this.agents.renewNativeMcpCredential(vaultId, id, expires).catch(error =>
+          console.error("Google sign-in renewal could not be requested", { service: product.service, status: error instanceof OpenAI.APIError ? error.status : undefined }));
       return googleSessionTool(product, credential.id);
     }));
     return { vaultId, tools };
@@ -1729,7 +1735,7 @@ export class Workforce {
     });
     const { version, receipt } = connection ? await read(connection) : await this.transaction(read);
     if (!receipt?.native_id) return;
-    const binding = await this.readGoogleBinding(owner, version, receipt.native_id, connection);
+    const binding = await this.readGoogleBinding(owner, version, receipt.native_id, connection, true);
     const verify = async (c: WorkforceConnection) => {
       if (await this.ownerVersion(c, owner) !== version) throw conflict();
     };
@@ -4778,6 +4784,10 @@ export class Workforce {
           return true;
         });
       });
+      // Scheduled work starts at the provider, so nothing here attached its services first: attaching them now
+      // renews an expired sign-in for the next run.
+      if (result && read?.unconnected) await this.googleBinding(owner).catch(error =>
+        console.error("Google sign-in could not be checked after a failed connection", { session: session.id, status: error instanceof OpenAI.APIError ? error.status : undefined }));
       if (result && idleWork) {
         const standing=await this.standingDelivery(owner,employee_id,session.id);
         const reviewed=await this.settleReviews(owner,employee_id,session.id,standing);
@@ -4795,7 +4805,8 @@ export class Workforce {
   }
 
   /** The unanswered `prompt_user` calls in the part of a session's saved history not read before, through native
-   * pagination from where the last read stopped (the whole history the first time), and the id of the last item read.
+   * pagination from where the last read stopped (the whole history the first time), the id of the last item
+   * read, and whether a service did not connect.
    * In the owner's own chat their latest message closes the questions before it. */
   private async unreadQuestions(owner: Owner, employeeId: string, sessionId: string, kind: string) {
     const after = await this.withEmployeeRead(owner, employeeId, (_employee, connection) =>
@@ -4807,7 +4818,7 @@ export class Workforce {
       ])).digest("hex")) : undefined;
     let asked: { call_id: string; turn_id: string; arguments: unknown }[] = [];
     const answered: string[] = [];
-    let last: string | undefined;
+    let last: string | undefined, unconnected = false;
     for await (const item of this.agents.items(sessionId, undefined, "asc", after)) {
       // Native in-progress items may still change in place. Leave them beyond the committed
       // cursor so the next settled delivery reads the completed item rather than skipping it.
@@ -4816,6 +4827,7 @@ export class Workforce {
       }
       if (item.id) last = item.id;
       observed?.accept(item);
+      if (item.type === "mcp_call" && item.name === connectionStep) unconnected = true;
       if (item.type === "function_call_output") {
         answered.push(item.call_id);
         asked = asked.filter(call => call.call_id !== item.call_id);
@@ -4826,7 +4838,7 @@ export class Workforce {
       if (item.type === "function_call" && item.status === "completed" && item.name === promptUserTool.name && item.call_id && item.arguments)
         asked.push({ call_id: item.call_id, turn_id: item.turn_id, arguments: item.arguments });
     }
-    return { asked, answered, after, last, observed, grant };
+    return { asked, answered, after, last, observed, unconnected, grant };
   }
 
   /** The shared "has anything changed?" state: what the given employees are waiting on from a person (the owner's
