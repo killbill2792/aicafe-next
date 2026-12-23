@@ -71,8 +71,11 @@ export function ShareSource({handoff,refresh}:{handoff?:{id:string;revision:numb
 }
 
 const useManaged = () => useAuiState(s => s.thread.extras) as ManagedConversation | undefined;
-const isComputer = (item: Item): item is ComputerCall =>
-  item.type === "mcp_call" && (item as { server_label?: string }).server_label === "aicafe" && (item as { name?: string }).name === "computer";
+const ownTool = (item: Item) => item.type === "mcp_call" && (item as { server_label?: string }).server_label === "aicafe"
+  ? (item as { name?: string }).name : undefined;
+const isComputer = (item: Item): item is ComputerCall => ownTool(item) === "computer";
+/** Everything the employee does on the café computer: its screen and its commands. */
+const onComputer = (item: Item): item is ComputerCall => isComputer(item) || ownTool(item) === "shell";
 // A screenshot the employee shared is its own image part; it shows no computer controls.
 const sharedShot = (item: ComputerCall) => {
   const args = item.arguments as { action?: string; share?: boolean } | undefined;
@@ -98,19 +101,20 @@ export function nextCheck(view: View, holding: boolean, now = Date.now()) {
   return holding || view.locked ? Math.min(checkInEvery, renew ?? checkInEvery) : renew;
 }
 
-/** The employee's work on the café computer, as one Assistant UI tool part per turn: the last call of a turn
- * says how many steps it took and opens the Computer panel, where the computer is live (one viewer, not one per turn). */
+/** The employee's work on the café computer, screen and commands together, as one Assistant UI tool part per turn: the
+ * last call of a turn says how many steps it took and opens the Computer panel. The computer is live there (one viewer,
+ * not one per turn), and its Terminal tab holds the commands and their output: code never shows in the chat. */
 export const ComputerPart: ToolCallMessagePartComponent = ({ toolCallId }) => {
   const managed = useManaged();
   const employee = useConversationEmployee();
   const id = useAuiState(s => s.threadListItem.remoteId);
   const { openPanel } = useNav();
   if (!managed || !employee) return null;
-  const calls = managed.history.items.filter(isComputer);
+  const calls = managed.history.items.filter(onComputer);
   const mine = calls.find(item => (item.call_id ?? item.id) === toolCallId);
   const turn = calls.filter(item => item.turn_id === mine?.turn_id && !sharedShot(item));
   if (!mine || turn.at(-1) !== mine) return null;
-  const url = turn.map(item => site(item.output)).filter(Boolean).at(-1);
+  const url = turn.filter(isComputer).map(item => site(item.output)).filter(Boolean).at(-1);
   return <p className="computer-steps">
     <Monitor size={16} aria-hidden /><span>{turn.length === 1 ? "1 step" : turn.length + " steps"} on the café computer{url ? " · " + url : ""}</span>
     {id && managed.history.ownerBrowser && <button type="button" className="chip-btn" onClick={() => openPanel({ kind: "computer", conversationId: id })}>Open computer</button>}
@@ -221,7 +225,8 @@ export function BrowserControl({ managed, employee, callId, reason, url, restart
     void connect();
     document.addEventListener("visibilitychange", seen);
     return () => { controller.abort(); clearTimeout(timer); document.removeEventListener("visibilitychange", seen); };
-  }, [busy, lease, callId, version]);
+  // Every Take control press in chat checks again, so one after a lost connection is not left waiting for a state.
+  }, [busy, lease, callId, version, take]);
 
   async function act(type: string, data?: Record<string, unknown>) {
     if (busy) return;

@@ -7,7 +7,6 @@ import type { EmployeeSummary } from "../application/workspace-contract";
 import { TerminalBlock } from "./assistant-ui/elements/terminal-block";
 import type { NativeTraceItem, WorkspaceFile, WorkspaceFileList } from "../application/conversation-contract";
 import type { ManagedConversation } from "./managed-conversation-adapter";
-import { useAuiState, type ToolCallMessagePartComponent } from "@assistant-ui/react";
 import { ApprovalCard } from "./assistant-ui/elements/approval-card";
 import { BrowserControl } from "./live-browser";
 import { fileBase64 } from "./document-attachment";
@@ -42,13 +41,6 @@ export function ShellRun({ item }: { item: ShellCall }) {
   return <TerminalBlock className="max-w-none" command={item.command ?? "Command"} lines={lines} visibleCount={lines.length}
     done={item.status !== "in_progress"} exitCode={item.exit_code} cwd={item.cwd} durationMs={item.duration_ms} maxCollapsedLines={12} />;
 }
-
-/** A command in chat: the same terminal step the panel's Terminal tab shows, kept after the task ends. */
-export const ShellPart: ToolCallMessagePartComponent = ({ toolCallId }) => {
-  const managed = useAuiState(s => s.thread.extras) as ManagedConversation | undefined;
-  const item = managed ? shellCalls(managed.history).find(call => ((call as { call_id?: string }).call_id ?? call.id) === toolCallId) : undefined;
-  return item ? <ShellRun item={item} /> : null;
-};
 
 /** The Computer panel: the one café computer, as Screen (live, with Take control), Terminal (the employee's commands)
  * and Files (its workspace). take, from a request's Take control in chat, asks for control as the panel opens. */

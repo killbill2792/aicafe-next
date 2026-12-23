@@ -1490,6 +1490,7 @@ test("the café computer is one Computer panel: live screen with Take control, c
       }}),{headers:{"Content-Type":"text/event-stream"}});
     };
   });
+  let off=false, lost=false, waiting=false;
   await signIn(page);
   await page.route("**/api/managed-conversations/*/events",async route=>{
     const response=await route.fetch({url:route.request().url().replace(/\/events$/,"")});
@@ -1504,16 +1505,23 @@ test("the café computer is one Computer panel: live screen with Take control, c
         arguments:{action:"open",url:"https://fixture.test"},output:{content:[{type:"text",text:"Done. Chrome shows fixture.test."}]}},
       {id:"computer-shared",turn_id,type:"mcp_call",status:"completed",name:"computer",server_label:"aicafe",
         arguments:{action:"screenshot",share:true},output:{imageId:"0b8f5a52-7a43-4c38-9f0a-2f3a8a0f1c11"}});
+    if(waiting){
+      history.status="requires_action"; history.activeTurnId=turn_id;
+      history.items.push({id:"handoff",turn_id,type:"function_call",status:"completed",name:"request_desktop_handoff",call_id:"exec_handoff",
+        arguments:{reason:"Sign in to the supplier's page",url:"https://fixture.test"}});
+      history.approvals=[{id:"desktop:exec_handoff",turnId:turn_id,message:"Sign in to the supplier's page"}];
+    }
     await route.fulfill({contentType:"text/event-stream",body:"data: "+JSON.stringify({type:"aicafe.session.snapshot",history})+"\n\n"});
   });
-  await page.route("**/api/workforce/images/0b8f5a52-7a43-4c38-9f0a-2f3a8a0f1c11",route=>route.fulfill({contentType:"image/png",
-    body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==","base64")}));
+  let pictures=0;
+  await page.route("**/api/workforce/images/0b8f5a52-7a43-4c38-9f0a-2f3a8a0f1c11",route=>pictures++ ? route.fulfill({contentType:"image/png",
+    body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==","base64")}) : route.abort());
   const actions=[];
-  let off=false;
   let files=[{path:"uploads/abc--menu.pdf",size:2048,modified:2},{path:"report.csv",size:21,modified:1}];
   await page.route("**/api/managed-conversations/*/desktop",async route=>{
     const {action}=route.request().postDataJSON();
     actions.push(action.type);
+    if(lost&&action.type==="view")return route.abort();
     if(action.type==="files")return route.fulfill({json:{files}});
     if(action.type==="download")return route.fulfill({json:{path:action.path,data:Buffer.from("item,total\ncoffee,42\n").toString("base64")}});
     if(action.type==="upload"){files=[{path:action.path,size:13,modified:3},...files];return route.fulfill({json:{path:"/home/tools/workspace/"+action.path}});}
@@ -1528,9 +1536,13 @@ test("the café computer is one Computer panel: live screen with Take control, c
   if(!desktop(testInfo))await page.getByRole("button",{name:/Open menu/}).click();
   await page.locator(".conv-item",{hasText:"Ready for Saturday's rush?"}).click();
   const thread=page.locator(".aui-thread-root");
-  // The command stays visible in chat as a terminal step; the computer step is one line that opens the panel.
-  await expect(thread.locator('[data-slot="terminal-block"]')).toContainText("1588225",{timeout:30_000});
-  await expect(thread.getByText(/1 step on the café computer · fixture\.test/)).toBeVisible();
+  // The command and the screen step are one line in chat that opens the panel; the code and its output are only there.
+  await expect(thread.getByText(/2 steps on the café computer · fixture\.test/)).toBeVisible({timeout:30_000});
+  await expect(thread.locator('[data-slot="terminal-block"]')).toHaveCount(0);
+  await expect(thread).not.toContainText("python3");
+  // A picture that did not arrive can be asked for again.
+  await expect(thread.getByText("This picture could not be loaded.")).toBeVisible();
+  await thread.getByRole("button",{name:"Retry",exact:true}).click();
   // A screenshot the employee shared is a picture in chat.
   await expect(thread.getByRole("img",{name:"Screenshot shared by your employee"})).toBeVisible();
   await expect(thread.getByText("The browser screenshot is unavailable.")).toHaveCount(0);
@@ -1583,6 +1595,19 @@ test("the café computer is one Computer panel: live screen with Take control, c
   await capture(page,"cafe-computer-files",testInfo);
   expect(actions).toEqual(expect.arrayContaining(["view","take","stop","files","download","upload"]));
   expect(actions).not.toContain("start");
+
+  // Take control on the employee's request works again after the panel lost its connection to the computer.
+  waiting=true; lost=true; off=false; actions.length=0;
+  await page.reload();
+  const take=thread.getByRole("button",{name:"Take control",exact:true});
+  await take.click();
+  await expect(pane.getByText("The connection to the café computer was lost.")).toBeVisible();
+  expect(actions).not.toContain("take");
+  lost=false;
+  if(!desktop(testInfo))await pane.getByRole("button",{name:"Back",exact:true}).click();
+  await take.click();
+  await expect(pane.getByText(/You're in control/)).toBeVisible();
+  expect(actions.filter(type=>type==="take")).toHaveLength(1);
 });
 
 test("a conversation continues through a streamed widget and two native questions", async ({ page }, testInfo) => {
@@ -1625,7 +1650,7 @@ test("a conversation continues through a streamed widget and two native question
 // One real owner journey, exercised in Chromium desktop/mobile and WebKit.
 // Deliberate HTTP delay isolates presentation from provider execution latency.
 // The browser measures rendered DOM on animation frames, not Playwright poll time.
-test("café computer commands stay in chat and computer steps never open a viewer inline",async({page},testInfo)=>{
+test("café computer work is one line in chat, without its code, and never opens a viewer inline",async({page},testInfo)=>{
   await signIn(page);
   const pane=page.getByRole("complementary",{name:"Computer",exact:true});
   const input=page.locator(".aui-composer-root textarea");
@@ -1647,8 +1672,9 @@ test("café computer commands stay in chat and computer steps never open a viewe
   });
   await send("Fixture terminal only");
   await expect(page.getByText("Terminal-only report ready.",{exact:true})).toBeVisible({timeout:30000});
-  // A café computer command is a terminal step in chat, after the task too.
-  await expect(page.locator('[data-slot="terminal-block"]').last()).toContainText("synthetic");
+  // A command is one line in chat; its code and output are in the panel's Terminal tab.
+  await expect(page.getByText("1 step on the café computer",{exact:true})).toBeVisible();
+  await expect(page.locator('[data-slot="terminal-block"]')).toHaveCount(0);
   await expect(pane).toHaveCount(0);
   expect(opened).toHaveLength(0);
   await expect(page.getByRole("button",{name:"View computer activity",exact:true})).toHaveCount(0);

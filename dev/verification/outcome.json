@@ -1,36 +1,33 @@
 {
-  "goal": "Turn the café computer off when nobody uses it, keep what it downloads, and show the screenshots employees share",
-  "base": "9974dc5a01d74c2a500a92b56f2d935b6b74d59b",
-  "prior": "9974dc5a01d74c2a500a92b56f2d935b6b74d59b",
-  "reason": "The computer ended fifteen minutes after its start, used or not, and saved another full copy of its disk each time. Chrome's downloads were switched off. A shared screenshot was read back from a tool result OpenAI had cut short. Turning off waited for programs that never ended.",
-  "failure": "On Dec 23, 2026 on the live café: nine saved disk copies (9.13 GB), three of three shared screenshots shown as unavailable, and 26 and 29 seconds to turn off. An employee could not save a file from a website.",
-  "preserve": "Sign-ins and files survive every turn-off. Private control stays unseen by the employee, sends stay held, and the weekly limit's amounts and percentage are unchanged.",
-  "retirement": "The fifteen-minute session, the take-over's own twenty-one-minute extension, and Playwright's signal handling in the computer's controller.",
-  "measure": "On the live café: one saved copy, the computer off about five minutes after its last use and within seconds when asked, a downloaded file still in Files after a restart, and a shared screenshot visible in chat.",
+  "goal": "Keep an employee's code and commands out of the owner's chat, and let the owner recover when a picture or the computer's connection fails once",
+  "base": "fa3d6b73000f32f66f75ff61d72ad611d39de340",
+  "prior": "fa3d6b73000f32f66f75ff61d72ad611d39de340",
+  "reason": "PR 165 drew every command as its own terminal block in chat, although the design is one line per computer turn. A shared picture was asked for once and never again. The Computer panel stopped checking after one failed check, so pressing Take control in chat again sent nothing.",
+  "failure": "On Dec 23, 2026 on the live café the chat showed Python code, shell commands and workspace paths; two shared pictures stayed at could not be loaded although they were saved; and Take control did nothing after one lost connection. Files listed a command's saved output.",
+  "preserve": "The code and its output stay in the Computer panel's Terminal tab. Shared pictures, requests, private control, sign-ins and downloads work as before.",
+  "retirement": "The terminal block in chat (ShellPart).",
+  "measure": "On the live café: a task that runs a command shows one line in chat with no code, and the code is in the Terminal tab.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "The computer turns off five minutes after its last use, keeps one saved copy, keeps downloads in the workspace, and a shared screenshot is a picture in chat.",
-      "negative": "src/integration/vercel-desktop.test.ts::Café computer turns off five minutes after the last use: every use by the employee or the owner's open screen moves the deadline",
-      "positive": "src/integration/vercel-desktop.test.ts::Café computer turns the computer off keeping its sign-ins, and erases it only when the owner asks",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization holds a café to one weekly limit for everything: counts each cost once, pauses at the limit, and starts again"
-      ]
+      "expected": "A turn that runs commands is one line in chat, without code, output or paths; the Terminal tab has them.",
+      "negative": "src/presentation/rich.test.tsx::draws an employee's command as part of the one computer line, never as code in the chat",
+      "positive": "src/application/conversations.test.ts::shows a café computer command as a terminal step: command, folder, exit code, duration and output"
     },
     "existing-records": {
-      "expected": "A computer made before this takes the new settings when it is next opened. Screenshots shared earlier read as before.",
-      "negative": "src/integration/vercel-desktop.test.ts::Café computer keeps one saved copy of the disk, also for a computer made before that was its setting",
-      "positive": "src/application/conversations.test.ts::only publishes successful explicitly shared browser images from our server"
+      "expected": "Chats that already hold commands show the same one line. Pictures shared earlier read as before.",
+      "negative": "src/application/conversations.test.ts::only publishes successful explicitly shared browser images from our server",
+      "positive": "src/presentation/rich.test.tsx::draws an employee's command as part of the one computer line, never as code in the chat"
     },
     "owner": {
-      "expected": "The owner's open screen and private control keep the computer on, Allow works after it turned itself off, and turning off keeps their sign-in.",
-      "negative": "src/integration/vercel-desktop.test.ts::Café computer starts a computer that turned itself off while a request waited, when the owner allows the send",
-      "positive": "src/integration/vercel-desktop.test.ts::Café computer commands and files (one computer, no OpenAI hosted environment) serves commands and files outside the screen queue, refuses commands during private control, and writes attachments only to uploads"
+      "expected": "Files lists what the owner can use, not the employee's hidden working files; a picture that did not arrive has Retry. The listing itself is tested on Linux, where the computer runs.",
+      "negative": "src/integration/vercel-desktop.test.ts::Café computer commands and files (one computer, no OpenAI hosted environment) serves commands and files outside the screen queue, refuses commands during private control, and writes attachments only to uploads",
+      "positive": "src/integration/vercel-desktop.test.ts::Café computer commands and files (one computer, no OpenAI hosted environment) starts the computer for a command or an upload, shows a stopped computer's files as off, and a starting computer as starting"
     },
     "recovery": {
-      "expected": "Ended by Vercel instead of by the button, the computer closes Chrome and brings the owner's sign-in home the same way.",
-      "negative": "src/integration/vercel-desktop.test.ts::Café computer tool turns off the same way when Vercel ends the computer, bringing an owner's sign-in home",
-      "positive": "src/integration/vercel-desktop.test.ts::Café computer accounts keeps a sign-in made in private control when the computer is turned off, or stops on its own, instead of given back"
+      "expected": "Pressing Take control after a lost connection checks the computer again and then takes control once.",
+      "negative": "src/presentation/live-browser.test.ts::café computer controls in the Computer panel check in every 10 seconds while this screen holds control, keep checking while another screen holds it, and otherwise renew the pass before it ends",
+      "positive": "src/presentation/live-browser.test.ts::Take control pressed on a request in chat waits while the café computer starts and takes control once it runs, so the request is never dropped"
     },
     "staff": {
       "unaffected": "Staff chat and access are not changed."
@@ -42,12 +39,12 @@
       "unaffected": "Connected services are not changed."
     },
     "conversation": {
-      "expected": "A shared screenshot is found in the chat even where OpenAI cut the stored result off, and one that was not shared never is.",
-      "negative": "src/application/conversations.test.ts::only publishes successful explicitly shared browser images from our server",
-      "positive": "src/integration/vercel-desktop.test.ts::Café computer tool keeps a screenshot only when the employee shares it"
+      "expected": "The chat's stored items and what is published to it are not changed; only how a command is drawn.",
+      "negative": "src/presentation/rich.test.tsx::keeps owner actions, message receipts and generated answers out of the activity group",
+      "positive": "src/application/conversations.test.ts::shows a café computer command as a terminal step: command, folder, exit code, duration and output"
     },
     "routines": {
-      "unaffected": "Routines and their chats are not changed; their use of the computer moves its deadline like any other."
+      "unaffected": "Routines and their chats are not changed; a command in them is drawn the same way."
     },
     "verification": {
       "expected": "The evidence gate still rejects missing journeys and accepts linked passing regressions for this change.",
