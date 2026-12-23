@@ -1,91 +1,55 @@
 {
-  "goal": "Give every proposal a measure, trial dates and the person who acts, and let the owner change them before saying yes",
+  "goal": "Fix the paused chat so it says why the team is paused",
   "base": "8ef7240fff518b425331ac0c588f8f3f6e40f6d0",
   "prior": "8ef7240fff518b425331ac0c588f8f3f6e40f6d0",
-  "reason": "A decision can only be learned from when it says what to measure, for which days and who carries it out. Employees seldom fill in those fields, so almost no decision could ever be checked.",
-  "failure": "On Dec 23, 2026, no decision an owner had taken in production held a target or a check date. Accepting one without them failed, and the owner could not change a target or a date.",
-  "preserve": "A plan an employee measured itself is accepted as before. Approval still means only sharing and checking the plan: buying, sending or publishing asks separately. Results still come only from saved reads.",
-  "retirement": "The unused suggestion field and its branches are removed, and the owner's edit no longer needs it. The review date is worked out from the last trial day instead of being asked for.",
-  "measure": "In production, a proposal made in a chat gets a measure, dates and a person without the owner asking, can be accepted with a changed target, and its check is booked for the morning after the last day.",
+  "reason": "An owner who opened a chat after the week's usage ran out saw only the word Paused, with nothing about why or when the team starts again.",
+  "failure": "On Dec 23, 2026, with the test café at its weekly limit, Home said the team was paused until Monday, but a chat said only Paused.",
+  "preserve": "An employee the owner paused still shows Paused. Home keeps its message. Limits, approval and codes work as before.",
+  "retirement": "Nothing is replaced. The chat shows the message Home already has.",
+  "measure": "After merge, a chat of a café at its limit shows the same message as Home, with the day the team starts again.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "A proposal saved without a measure gets one from the form that runs when the work ends, or is marked as not measurable.",
-      "negative": "src/application/decision-review.test.ts::a plan is checked the morning after its last day on the café's clock, across a clock change",
-      "positive": "src/application/learning.test.ts::the form about it asks how each unmeasured proposal is checked and who acts, by the people the app knows",
+      "expected": "A chat of a café whose week is used up says so and gives the day its team starts again.",
+      "negative": "src/presentation/work.test.tsx::says in a chat why the café's team is paused, and only Paused when the owner paused the employee",
+      "positive": "src/application/workforce-reliability.test.ts::keeps intentional pauses and budget limits untouched when a standing target fails",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization holds a café to one weekly limit for everything: counts each cost once, pauses at the limit, and starts again"
       ]
     },
     "existing-records": {
-      "expected": "Saved plans, results and entries read as before. Nothing stored holds the removed field.",
-      "negative": "src/application/decision-review.test.ts::decision review does not treat delivery or approval as implementation",
-      "positive": "src/application/learning.test.ts::the form about it asks how each unmeasured proposal is checked and who acts, by the people the app knows",
+      "expected": "Chats keep everything in them and can be read while the team is paused.",
+      "negative": "src/presentation/work.test.tsx::says in a chat why the café's team is paused, and only Paused when the owner paused the employee",
+      "positive": "src/presentation/work.test.tsx::shows the most recently active conversations first in Work",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization holds a café to one weekly limit for everything: counts each cost once, pauses at the limit, and starts again",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization puts a café's team back as it was when its access returns: the routines that ran, with their connections, and nothing the owner had stopped"
       ]
     },
     "owner": {
-      "expected": "The owner sees who acts, can change the target and dates before accepting, and can still accept a plan whose dates have passed by giving new ones.",
-      "negative": "src/application/decision-review.test.ts::a plan is checked the morning after its last day on the café's clock, across a clock change",
-      "positive": "src/application/decision-review.test.ts::a plan names one person the app knows, or nobody",
+      "expected": "The owner sees the reason and never an amount of money.",
+      "negative": "src/presentation/work.test.tsx::says in a chat why the café's team is paused, and only Paused when the owner paused the employee",
+      "positive": "src/application/workforce-reliability.test.ts::keeps intentional pauses and budget limits untouched when a standing target fails",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization holds a café to one weekly limit for everything: counts each cost once, pauses at the limit, and starts again",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization lets a café's team work only once an admin approved it, on its package and for its free days"
       ]
     },
     "recovery": {
-      "expected": "Accepting twice, or a repeated delivery, starts the plan once.",
-      "negative": "src/application/learning.test.ts::the form about it asks how each unmeasured proposal is checked and who acts, by the people the app knows",
-      "positive": "src/application/learning.test.ts::the form about it hands the owner only work that a connected source interrupted, never a refusal by the app's own tools",
+      "expected": "When the team starts again the message goes and the owner can write.",
+      "negative": "src/presentation/work.test.tsx::says in a chat why the café's team is paused, and only Paused when the owner paused the employee",
+      "positive": "src/application/workforce-reliability.test.ts::keeps intentional pauses and budget limits untouched when a standing target fails",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization connects an open routine request to one authorized routine creation, including denial and retries, and handles one-time follow-ups natively"
-      ]
-    },
-    "staff": {
-      "expected": "The person who acts gets the approved plan once, through the staff chat that already exists, and the owner sees whether they replied.",
-      "negative": "src/application/learning.test.ts::the form about it asks how each unmeasured proposal is checked and who acts, by the people the app knows",
-      "positive": "src/application/decision-review.test.ts::a plan names one person the app knows, or nobody",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization tells what has changed since an employee last wrote to someone, and which staff texts wait on staff"
-      ]
-    },
-    "knowledge": {
-      "expected": "The measure, dates and person are kept in the same shared entry as the proposal.",
-      "negative": "src/application/learning.test.ts::the form about it keeps a correction no note was made from in the owner's own words, under names a repeated save finds again",
-      "positive": "src/application/learning.test.ts::the form about it asks how each unmeasured proposal is checked and who acts, by the people the app knows",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
-      ]
-    },
-    "connector": {
-      "expected": "Only work a connected source interrupted is handed to the owner. A refusal by the app's own tools is not.",
-      "negative": "src/application/learning.test.ts::the form about it asks for each decision's figure and accepts it only from reads made since its check was delivered",
-      "positive": "src/application/learning.test.ts::the form about it hands the owner only work that a connected source interrupted, never a refusal by the app's own tools",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization puts a café's team back as it was when its access returns: the routines that ran, with their connections, and nothing the owner had stopped"
       ]
     },
     "conversation": {
-      "expected": "A question about a plan shows that plan, with its target and who acts, or says they are added after a yes.",
-      "negative": "src/application/learning.test.ts::the form about it asks for each decision's figure and accepts it only from reads made since its check was delivered",
-      "positive": "src/application/learning.test.ts::the form about it asks how each unmeasured proposal is checked and who acts, by the people the app knows",
+      "expected": "The message takes the place of the word Paused above the message box. An employee the owner paused still shows Paused.",
+      "negative": "src/presentation/work.test.tsx::says in a chat why the café's team is paused, and only Paused when the owner paused the employee",
+      "positive": "src/application/workforce-reliability.test.ts::keeps intentional pauses and budget limits untouched when a standing target fails",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
-      ]
-    },
-    "routines": {
-      "expected": "Accepting books one check, the morning after the last trial day on the café's clock.",
-      "negative": "src/application/decision-review.test.ts::a plan is checked the morning after its last day on the café's clock, across a clock change",
-      "positive": "src/application/decision-review.test.ts::a plan names one person the app knows, or nobody",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization connects an open routine request to one authorized routine creation, including denial and retries, and handles one-time follow-ups natively"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization holds a café to one weekly limit for everything: counts each cost once, pauses at the limit, and starts again",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization puts a café's team back as it was when its access returns: the routines that ran, with their connections, and nothing the owner had stopped"
       ]
     },
     "verification": {
@@ -93,22 +57,29 @@
       "negative": "dev/verification/outcomes.test.cjs::reject missing journeys, missing tests, stale evidence and unsupported exclusions",
       "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
     },
+    "connector": {
+      "unaffected": "Only the words a paused chat shows change; this journey's records, tools and messages are untouched."
+    },
+    "knowledge": {
+      "unaffected": "Only the words a paused chat shows change; this journey's records, tools and messages are untouched."
+    },
+    "staff": {
+      "unaffected": "Only the words a paused chat shows change; this journey's records, tools and messages are untouched."
+    },
     "coworker": {
-      "unaffected": "Messages between employees keep their route, format and limits."
+      "unaffected": "Only the words a paused chat shows change; this journey's records, tools and messages are untouched."
     },
     "deadlines": {
-      "unaffected": "Owner questions and their follow-ups are not changed."
+      "unaffected": "Only the words a paused chat shows change; this journey's records, tools and messages are untouched."
     },
     "meetings": {
-      "unaffected": "Meetings do not save or accept plans."
+      "unaffected": "Only the words a paused chat shows change; this journey's records, tools and messages are untouched."
+    },
+    "routines": {
+      "unaffected": "Only the words a paused chat shows change; this journey's records, tools and messages are untouched."
     },
     "zero-staff": {
-      "expected": "A café with no staff still gets measures and checks. Nobody is messaged and the plan names no one.",
-      "negative": "src/application/learning.test.ts::the form about it asks how each unmeasured proposal is checked and who acts, by the people the app knows",
-      "positive": "src/application/decision-review.test.ts::a plan names one person the app knows, or nobody",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-      ]
+      "unaffected": "Only the words a paused chat shows change; this journey's records, tools and messages are untouched."
     }
   }
 }
