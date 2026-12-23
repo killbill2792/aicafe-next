@@ -12,23 +12,24 @@
     "primary": {
       "expected": "A chat of a café whose week is used up says so and gives the day its team starts again.",
       "negative": "src/presentation/work.test.tsx::says in a chat why the café's team is paused, and only Paused when the owner paused the employee",
-      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization holds a café to one weekly limit for everything: counts each cost once, pauses at the limit, and starts again",
+      "positive": "src/application/workforce-reliability.test.ts::keeps intentional pauses and budget limits untouched when a standing target fails",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization holds a café to one weekly limit for everything: counts each cost once, pauses at the limit, and starts again"
       ]
     },
     "existing-records": {
       "expected": "Chats keep everything in them and can be read while the team is paused.",
-      "negative": "src/business/business-records.test.ts::Disposable PostgreSQL authorization puts a café's team back as it was when its access returns: the routines that ran, with their connections, and nothing the owner had stopped",
-      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization holds a café to one weekly limit for everything: counts each cost once, pauses at the limit, and starts again",
+      "negative": "src/presentation/work.test.tsx::says in a chat why the café's team is paused, and only Paused when the owner paused the employee",
+      "positive": "src/presentation/work.test.tsx::shows the most recently active conversations first in Work",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization holds a café to one weekly limit for everything: counts each cost once, pauses at the limit, and starts again"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization holds a café to one weekly limit for everything: counts each cost once, pauses at the limit, and starts again",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization puts a café's team back as it was when its access returns: the routines that ran, with their connections, and nothing the owner had stopped"
       ]
     },
     "owner": {
       "expected": "The owner sees the reason and never an amount of money.",
       "negative": "src/presentation/work.test.tsx::says in a chat why the café's team is paused, and only Paused when the owner paused the employee",
-      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization holds a café to one weekly limit for everything: counts each cost once, pauses at the limit, and starts again",
+      "positive": "src/application/workforce-reliability.test.ts::keeps intentional pauses and budget limits untouched when a standing target fails",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization holds a café to one weekly limit for everything: counts each cost once, pauses at the limit, and starts again",
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization lets a café's team work only once an admin approved it, on its package and for its free days"
@@ -36,8 +37,8 @@
     },
     "recovery": {
       "expected": "When the team starts again the message goes and the owner can write.",
-      "negative": "src/business/business-records.test.ts::Disposable PostgreSQL authorization holds a café to one weekly limit for everything: counts each cost once, pauses at the limit, and starts again",
-      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization puts a café's team back as it was when its access returns: the routines that ran, with their connections, and nothing the owner had stopped",
+      "negative": "src/presentation/work.test.tsx::says in a chat why the café's team is paused, and only Paused when the owner paused the employee",
+      "positive": "src/application/workforce-reliability.test.ts::keeps intentional pauses and budget limits untouched when a standing target fails",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization puts a café's team back as it was when its access returns: the routines that ran, with their connections, and nothing the owner had stopped"
       ]
@@ -45,7 +46,7 @@
     "conversation": {
       "expected": "The message takes the place of the word Paused above the message box. An employee the owner paused still shows Paused.",
       "negative": "src/presentation/work.test.tsx::says in a chat why the café's team is paused, and only Paused when the owner paused the employee",
-      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization puts a café's team back as it was when its access returns: the routines that ran, with their connections, and nothing the owner had stopped",
+      "positive": "src/application/workforce-reliability.test.ts::keeps intentional pauses and budget limits untouched when a standing target fails",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization holds a café to one weekly limit for everything: counts each cost once, pauses at the limit, and starts again",
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization puts a café's team back as it was when its access returns: the routines that ran, with their connections, and nothing the owner had stopped"
