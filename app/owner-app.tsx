@@ -66,7 +66,7 @@ export function OwnerApp({ admin }: { admin?: boolean }) {
     const client = auth;
     const account: Account = {
       email: user.email ?? null,
-      cafe: user.user_metadata?.cafe as CafeOpening | undefined,
+      cafe: user.user_metadata?.cafe as Partial<CafeOpening> | undefined,
       admin: user.app_metadata?.aicafe_admin === true,
       preferences,
       savePreferences: async (change) => {

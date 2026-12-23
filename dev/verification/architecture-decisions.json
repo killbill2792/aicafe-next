@@ -31516,6 +31516,207 @@
           ]
         }
       ]
+    },
+    {
+      "id": "cafe-address-20261223",
+      "title": "Sign-up asks for the café's full address and employees read it",
+      "owner": "application",
+      "necessity": "Only the owner knows the café's address. Supabase holds it in the location columns that already exist, and employees read it through the café profile they already have.",
+      "nativeAlternatives": [
+        {
+          "name": "Browser address autofill",
+          "reference": "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/autocomplete",
+          "result": "Used. The fields name themselves to the browser, so it can fill a saved address. No paid address service is added."
+        },
+        {
+          "name": "OpenAI web search location",
+          "reference": "https://developers.openai.com/api/docs/guides/tools-web-search",
+          "result": "Not used now. It takes an approximate city, region and country, not a street address, and would be a second copy of the profile on every agent."
+        }
+      ],
+      "ownership": "Presentation asks, Application validates, Business stores the address in the existing location and returns it with the café profile. Nothing is added to employees' instructions.",
+      "capabilities": [
+        "identity-and-session-mapping",
+        "business-auth-data-storage-sync"
+      ],
+      "replacementImpact": "One migration replaces open_owner_cafe and cafe_profile and turns lesson sharing on for every café. No table, tool or service is added. The migration is applied just before the merge; until the new version runs, only a new sign-up fails and can be repeated.",
+      "authorization": "Owner request in the project chat, Dec 23, 2026: \"Why only city and state / With exact address our agents can tell about nearby events etc\" and \"Remove lessons that work here check box from the sign in page and keep it on for all cafes\". The owner approved applying the migration and merging in the project chat on Dec 23, 2026.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Real PostgreSQL with the production onboarding function: the address given at sign-up is stored once and is what every employee of the café reads; sharing is on without being asked."
+        },
+        {
+          "path": "src/application/cafe-opening.test.ts",
+          "observation": "A missing street or an incomplete ZIP code opens nothing."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "In a real browser at desktop and phone size, a new owner enters the address, is approved and gets the café with its team."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/intelligence-layer-plan.md",
+          "before": "bf43ee1e80d8ca4edc931869aaa608d03a8d352064209eb74ddfa8301ac5d13a",
+          "after": "ebefd10b99591550632a15f000fca584f9cf0ba285c7bf9b13cb18cae2325b24",
+          "locations": [
+            "docs/intelligence-layer-plan.md"
+          ]
+        },
+        {
+          "id": "architecture-proposal:docs/managed-workforce.md",
+          "before": "eda37e190f2dbb18d65dc7d691494cf59dcefccc39900a9071b6b65d1bf82e2e",
+          "after": "973bcd0c11da360945f5d1244f691b745bde9f0996041ffa9c6a0728a15e079a",
+          "locations": [
+            "docs/managed-workforce.md"
+          ]
+        },
+        {
+          "id": "artifact:app/owner-app.tsx",
+          "before": "07761f01d7d2d871f317d88fe32a3213baa690ec41d5dd5d97aaaecc5ac15887",
+          "after": "2d2098085cf745b39cd5f05ea3ab23cccc6ccfa71d78447a2b2fa5671ed28bc6",
+          "locations": [
+            "app/owner-app.tsx"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "5467cb520005fa391b04f7e69674aea7ea4e46c11ff97f28202f2dfee9c01365",
+          "after": "ea82a26ba948282491f4f9b561f2b1e337daa51f0025777d15b65260452d29e5",
+          "locations": [
+            "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "613b841d2a2f0268ad91eb2e983b8af76924baead6eca0ab0f1d127cc0a53f23",
+          "after": "74e463434bc80ef764575f00e30d26d1808381c90c5f5bfa749689d43b9d9fec",
+          "locations": [
+            "dev/verification/owner-app.spec.cjs"
+          ]
+        },
+        {
+          "id": "artifact:docs/intelligence-layer-plan.md",
+          "before": "bf43ee1e80d8ca4edc931869aaa608d03a8d352064209eb74ddfa8301ac5d13a",
+          "after": "ebefd10b99591550632a15f000fca584f9cf0ba285c7bf9b13cb18cae2325b24",
+          "locations": [
+            "docs/intelligence-layer-plan.md"
+          ]
+        },
+        {
+          "id": "artifact:docs/managed-workforce.md",
+          "before": "eda37e190f2dbb18d65dc7d691494cf59dcefccc39900a9071b6b65d1bf82e2e",
+          "after": "973bcd0c11da360945f5d1244f691b745bde9f0996041ffa9c6a0728a15e079a",
+          "locations": [
+            "docs/managed-workforce.md"
+          ]
+        },
+        {
+          "id": "artifact:src/application/cafe-opening.test.ts",
+          "before": "26338adc7983a8b51b9fce889273dd905a62c03ba5f1c0e142a0c4632396d987",
+          "after": "be25c2f6b34e4fb1a761db56c07cd98ae3d8acdd55406deb0630361cf61e023a",
+          "locations": [
+            "src/application/cafe-opening.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/cafe-opening.ts",
+          "before": "f21c28ae8d4ecf98cc0c0e57b5407db0014217a133305e8ed007331583ce0ca4",
+          "after": "9b7d47659c3a88e545b30734c0bbfa708187df427ed938be93cccff1a33b23ba",
+          "locations": [
+            "src/application/cafe-opening.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workspace-contract.ts",
+          "before": "e34e8c4cdc7cce9368ae36d663d74e9096cd2991a765591520c3702d49ef17bf",
+          "after": "03542a95013a5bdb4c6749ec876557aa0e917491f312e105af65ab99c8e7b9be",
+          "locations": [
+            "src/application/workspace-contract.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "7c93f2aa68bd5ec5004bf1a044319a4c0a8f23fdc0d59edb26f216a4c146034c",
+          "after": "b53f2a36d8f36de2c9cedb29c3a32f559c4ccd0357838aa719afb3375e8297bb",
+          "locations": [
+            "src/business/business-records.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/test/workforce-fixture.sql",
+          "before": "54d734bab6202ac6fedefa07ea52a03df3f8aa30b53fb31d8b6eb8b835718556",
+          "after": "6a8264533bd7fd51b3acd2a30374c0c0aada6fa2ed9f3bd433d3bac8a534e2c0",
+          "locations": [
+            "src/business/test/workforce-fixture.sql"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/cafe-opening.tsx",
+          "before": "5b4e849a577a80786a10b6c8b23719382b10f10e8104f918d6523a4255da538d",
+          "after": "f0d2fed273738ccf5882a59ec6b398b23880f34b7da3fc8796b68da7b5ca4a6d",
+          "locations": [
+            "src/presentation/cafe-opening.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "056661742ae7659c31dff209f93562cda375a427ee388722b0f1ee9dc9dc8390",
+          "after": "a0afa1e21854628d1bca908208d7f5a9d09e25260767b37f52d375baa46d6bad",
+          "locations": [
+            "src/presentation/design/system.css"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.tsx",
+          "before": "ff010d3cb498acd00a276e7e65346d3081e1743e27946bfd631bbe11b0e1b0a5",
+          "after": "37d73dc70a1f593895a677ca79aac5b5deafc52ba15cb717965cf6ad6202b9c3",
+          "locations": [
+            "src/presentation/workspace-data.tsx"
+          ]
+        },
+        {
+          "id": "artifact:supabase/migrations/20261229000000_cafe_address.sql",
+          "before": null,
+          "after": "efb1e5cc5e3ae25bcf243f176948d4b9dbc862e1193983a6f3b8592bf007ff0e",
+          "locations": [
+            "supabase/migrations/20261229000000_cafe_address.sql"
+          ]
+        },
+        {
+          "id": "public-interface:src/application/workspace-contract.ts",
+          "before": "dc677983969b25d81b5db82d43bda1df0629e5c24fcec26a3528d7cd02f630c4",
+          "after": "ed9426aa292e6deeb488b4813f58cdf9e35591f4ee0910aeb5b1a71fdb552779",
+          "locations": [
+            "src/application/workspace-contract.ts"
+          ]
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261229000000_cafe_address.sql",
+          "before": null,
+          "after": "efb1e5cc5e3ae25bcf243f176948d4b9dbc862e1193983a6f3b8592bf007ff0e",
+          "locations": [
+            "supabase/migrations/20261229000000_cafe_address.sql"
+          ]
+        },
+        {
+          "id": "transport:src/application/cafe-opening.ts",
+          "before": "9175cdf03e8e0d5d554ac067c211d6c5496f32b28979d5c3490410b855a5d529",
+          "after": "ed2853cb1093c28b628a57deb00b8ceb2a269734a0f6b54fa9f2d5955c8348f7",
+          "locations": [
+            "src/application/cafe-opening.ts"
+          ]
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "97d76cab618210fc4641563f0b86566de5dcb4a4cc09506c73efb454b0978f86",
+          "after": "5cccacdc26daa3b0bdb25cf582d713ba2696f1d486ba5cf8d261a3537ecf2299",
+          "locations": [
+            "src/presentation/design/system.css"
+          ]
+        }
+      ]
     }
   ]
 }

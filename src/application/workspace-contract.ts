@@ -113,9 +113,9 @@ export type MeetingEvent =
   | { type: "speech"; id: string; text: string; complete: boolean; progress?: boolean }
   | { type: "done" | "managed" | "confirm" | "failed" | "revoked" };
 
-/** What an owner says about a new café. Hours are the café's local clock; a day without hours is closed. */
+/** What an owner says about a new café in the United States. Hours are the café's local clock; a day without hours is closed. */
 export type CafeOpening = {
-  name: string; city: string; region: string; timezone: string; sharesLessons: boolean;
+  name: string; address: string; suite: string; city: string; region: string; postalCode: string; timezone: string;
   openHours: Record<"mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun", [string, string][]>;
 };
 

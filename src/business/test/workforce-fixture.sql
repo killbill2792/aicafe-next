@@ -56,7 +56,7 @@ create trigger initialize_cafe_access after insert on public.businesses for each
 create function public.admin_change_cafe_access(p_business_id uuid, p_action text, p_access_end date default null) returns jsonb language sql as $$ select null::jsonb $$;
 create function public.guard_ai_team_rule_cafe_access() returns trigger language plpgsql as $$ begin return new; end $$;
 create table public.memberships (business_id uuid, user_id uuid, role text, can_see_profit boolean, created_at timestamptz not null default now());
-create table public.locations (id uuid default gen_random_uuid(), business_id uuid, name text, timezone text, open_hours jsonb, city text, region text);
+create table public.locations (id uuid default gen_random_uuid(), business_id uuid, name text, timezone text, open_hours jsonb, address_line1 text, address_line2 text, city text, region text, postal_code text, country_code text);
 create table public.recovery_order (business_id uuid, bucket_code text, position integer, primary key (business_id, bucket_code));
 create table public.orders (
   id uuid primary key, business_id uuid, location_id uuid, closed_at timestamptz,

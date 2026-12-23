@@ -20,7 +20,8 @@ export type Account = {
   watchWorkspace?: (userId: string, wake: () => void) => (() => void) | undefined;
   email: string | null;
   /** The café entered at sign-up, until it is open. */
-  cafe?: CafeOpening;
+  /** As the sign-up form of that day saved it, so a field may be missing. */
+  cafe?: Partial<CafeOpening>;
   /** An AI Cafe admin: the server decides again on every request. */
   admin?: boolean;
   preferences: OwnerPreferences;

@@ -3622,8 +3622,10 @@ test("a new owner signs up, is approved, enters a code and gets a café with its
   await page.fill("#email", email);
   await page.fill("#password", password);
   await page.getByLabel("Café name").fill("River Street Coffee");
+  await page.getByLabel("Street address").fill("12 River St");
   await page.getByLabel("City").fill("Chicago");
   await page.getByLabel("State").fill("Illinois");
+  await page.getByLabel("ZIP code").fill("60601");
   await page.getByLabel("Time zone").selectOption("America/Chicago");
   await page.getByLabel("Monday opens").fill("06:30");
   await page.getByLabel("Monday closes").fill("18:00");
@@ -3631,7 +3633,6 @@ test("a new owner signs up, is approved, enters a code and gets a café with its
   await page.getByRole("button", { name: "Use Monday's hours for every open day" }).click();
   await expect(page.getByLabel("Saturday closes")).toHaveValue("18:00");
   await expect(page.getByLabel("Sunday opens")).toHaveCount(0);
-  await expect(page.getByRole("checkbox", { name: /Lessons that work here/ })).not.toBeChecked();
   await noHorizontalScroll(page);
   await shot("sign-up");
   await page.getByRole("button", { name: "Create account" }).click();
@@ -3808,6 +3809,22 @@ test("a new owner signs up, is approved, enters a code and gets a café with its
     expect(first[key].length).toBeGreaterThan(0);
     expect(first[key].filter(row => ids.includes(row.id))).toEqual([]);
   }
+});
+
+test("an account that signed up before the address was asked for adds it and opens its café", async ({ page, request }, testInfo) => {
+  const email = "earlier-" + testInfo.project.name + "@fixture.test", password = "a-new-password-1";
+  const openHours = Object.fromEntries(["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map(day => [day, [["07:00", "17:00"]]]));
+  await request.post(process.env.OWNER_APP_SUPABASE + "/auth/v1/signup?redirect_to=" + encodeURIComponent(url()), { data: { email, password,
+    data: { cafe: { name: "Earlier Coffee", city: "Chicago", region: "Illinois", timezone: "America/Chicago", sharesLessons: false, openHours } } } });
+  await page.goto(process.env.OWNER_APP_SUPABASE + "/auth/v1/verify?email=" + encodeURIComponent(email));
+  await expect(page.getByRole("heading", { name: "Tell us about your café" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".form-error")).toHaveCount(0);
+  await expect(page.getByLabel("Café name")).toHaveValue("Earlier Coffee");
+  await expect(page.getByLabel("Monday opens")).toHaveValue("07:00");
+  await page.getByLabel("Street address").fill("12 River St");
+  await page.getByLabel("ZIP code").fill("60601");
+  await page.getByRole("button", { name: "Open my café" }).click();
+  await expect(page.getByRole("dialog", { name: "Waiting for admin approval" })).toContainText("Earlier Coffee", { timeout: 30_000 });
 });
 
 test("an account without a café is asked for its details", async ({ page, request }, testInfo) => {
