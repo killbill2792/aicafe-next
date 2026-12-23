@@ -3,7 +3,7 @@ import * as workforceRuntime from "./workforce";
 import { workspaceRequest } from "./workspace-http";
 
 const week = Object.fromEntries(["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map(day => [day, day === "sun" ? [] : [["06:30", "18:00"]]]));
-const cafe = { name: "River Street Coffee", city: "Chicago", region: "Illinois", timezone: "America/Chicago", openHours: week, sharesLessons: false };
+const cafe = { name: "River Street Coffee", address: "12 River St", suite: "", city: "Chicago", region: "Illinois", postalCode: "60601", timezone: "America/Chicago", openHours: week };
 
 function signedIn(user: { id: string } | null, answer: () => Response = () => Response.json("cafe-1")) {
   vi.spyOn(workforceRuntime, "configuredWorkforce").mockReturnValue({ workforce: {} as never, membership: { user: async () => user } as never });
@@ -23,7 +23,7 @@ describe("opening a new owner's café", () => {
     expect(network).toHaveBeenCalledTimes(1);
     expect(String(network.mock.calls[0][0])).toBe("https://fixture.test/rest/v1/rpc/open_owner_cafe");
     expect(JSON.parse(String(network.mock.calls[0][1]?.body))).toEqual({ p_owner: "owner-1", p_name: "River Street Coffee", p_timezone: "America/Chicago",
-      p_city: "Chicago", p_region: "Illinois", p_open_hours: week, p_shares_lessons: false });
+      p_address: "12 River St", p_suite: "", p_city: "Chicago", p_region: "Illinois", p_postal_code: "60601", p_open_hours: week });
   });
 
   it("opens nothing without a confirmed account, for another account, or with details missing", async () => {
@@ -32,9 +32,9 @@ describe("opening a new owner's café", () => {
     expect(network).not.toHaveBeenCalled();
     vi.restoreAllMocks();
     network = signedIn({ id: "owner-1" });
-    for (const wrong of [{ ...cafe, owner: "owner-2" }, { ...cafe, name: " " }, { ...cafe, city: "" }, { ...cafe, timezone: "Chicago" },
+    for (const wrong of [{ ...cafe, owner: "owner-2" }, { ...cafe, name: " " }, { ...cafe, city: "" }, { ...cafe, address: " " }, { ...cafe, postalCode: "606" }, { ...cafe, timezone: "Chicago" },
       { ...cafe, openHours: { ...week, mon: [["25:00", "18:00"]] } }, { ...cafe, openHours: { ...week, mon: [["", ""]] } },
-      { ...cafe, openHours: { ...week, sun: undefined } }, { ...cafe, sharesLessons: undefined }, null]) {
+      { ...cafe, openHours: { ...week, sun: undefined } }, { ...cafe, address: undefined }, null]) {
       expect((await open(wrong)).status).toBe(400);
     }
     expect(network).not.toHaveBeenCalled();

@@ -3622,8 +3622,10 @@ test("a new owner signs up, is approved, enters a code and gets a café with its
   await page.fill("#email", email);
   await page.fill("#password", password);
   await page.getByLabel("Café name").fill("River Street Coffee");
+  await page.getByLabel("Street address").fill("12 River St");
   await page.getByLabel("City").fill("Chicago");
   await page.getByLabel("State").fill("Illinois");
+  await page.getByLabel("ZIP code").fill("60601");
   await page.getByLabel("Time zone").selectOption("America/Chicago");
   await page.getByLabel("Monday opens").fill("06:30");
   await page.getByLabel("Monday closes").fill("18:00");
@@ -3631,7 +3633,6 @@ test("a new owner signs up, is approved, enters a code and gets a café with its
   await page.getByRole("button", { name: "Use Monday's hours for every open day" }).click();
   await expect(page.getByLabel("Saturday closes")).toHaveValue("18:00");
   await expect(page.getByLabel("Sunday opens")).toHaveCount(0);
-  await expect(page.getByRole("checkbox", { name: /Lessons that work here/ })).not.toBeChecked();
   await noHorizontalScroll(page);
   await shot("sign-up");
   await page.getByRole("button", { name: "Create account" }).click();

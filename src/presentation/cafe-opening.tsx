@@ -13,7 +13,7 @@ const days = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu
 /** The café's details, as the owner enters them. Times start empty: nobody's hours are guessed. */
 export function useCafeDetails(saved?: CafeOpening) {
   const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const [cafe, setCafe] = useState<CafeOpening>(() => saved ?? { name: "", city: "", region: "", timezone: here, sharesLessons: false,
+  const [cafe, setCafe] = useState<CafeOpening>(() => saved ?? { name: "", address: "", suite: "", city: "", region: "", postalCode: "", timezone: here,
     openHours: Object.fromEntries(days.map(([day]) => [day, [["", ""]]])) as CafeOpening["openHours"] });
   return [cafe, setCafe] as const;
 }
@@ -25,9 +25,13 @@ export function CafeDetails({ cafe, onChange }: { cafe: CafeOpening; onChange: (
   const [first] = cafe.openHours.mon;
   return <>
     <div className="field"><label htmlFor="cafe-name">Café name</label><input id="cafe-name" className="input" autoComplete="organization" maxLength={80} required value={cafe.name} onChange={e => set({ name: e.target.value })} /></div>
+    <div className="field"><label htmlFor="cafe-address">Street address</label><input id="cafe-address" className="input" autoComplete="address-line1" maxLength={120} required value={cafe.address} onChange={e => set({ address: e.target.value })} />
+      <span className="help">Your team uses it to find events, suppliers and customers near you.</span></div>
     <div className="cafe-place">
+      <div className="field"><label htmlFor="cafe-suite">Suite (optional)</label><input id="cafe-suite" className="input" autoComplete="address-line2" maxLength={40} value={cafe.suite} onChange={e => set({ suite: e.target.value })} /></div>
       <div className="field"><label htmlFor="cafe-city">City</label><input id="cafe-city" className="input" autoComplete="address-level2" maxLength={80} required value={cafe.city} onChange={e => set({ city: e.target.value })} /></div>
       <div className="field"><label htmlFor="cafe-region">State</label><input id="cafe-region" className="input" autoComplete="address-level1" maxLength={80} required value={cafe.region} onChange={e => set({ region: e.target.value })} /></div>
+      <div className="field"><label htmlFor="cafe-zip">ZIP code</label><input id="cafe-zip" className="input" autoComplete="postal-code" inputMode="numeric" pattern="\d{5}(-\d{4})?" title="5 digits, such as 60601" maxLength={10} required value={cafe.postalCode} onChange={e => set({ postalCode: e.target.value })} /></div>
     </div>
     <div className="field"><label htmlFor="cafe-zone">Time zone</label><select id="cafe-zone" className="input" value={cafe.timezone} onChange={e => set({ timezone: e.target.value })}>
       {zones.map(zone => <option key={zone} value={zone}>{zone.replaceAll("_", " ")}</option>)}
@@ -47,8 +51,6 @@ export function CafeDetails({ cafe, onChange }: { cafe: CafeOpening; onChange: (
       {first?.[0] && first[1] && <button type="button" className="link" onClick={() => set({ openHours: Object.fromEntries(days.map(([day]) =>
         [day, cafe.openHours[day].length ? cafe.openHours.mon : []])) as CafeOpening["openHours"] })}>Use Monday&apos;s hours for every open day</button>}
     </fieldset>
-    <label className="cafe-share"><input type="checkbox" checked={cafe.sharesLessons} onChange={e => set({ sharesLessons: e.target.checked })} />
-      <span>Lessons that work here may help other cafés. Names, prices, recipes and customer details are never shared.</span></label>
   </>;
 }
 

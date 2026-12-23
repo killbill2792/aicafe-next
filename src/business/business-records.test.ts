@@ -291,6 +291,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261220000000_workforce_replies.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261227000000_owner_sign_up.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261227010000_cafe_approval.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261229000000_cafe_address.sql", import.meta.url), "utf8"));
     // Minimal Supabase Broadcast SQL interface. Exercise the migration and
     // its real RLS predicate with separate account claims, without a socket.
     await admin.query(`
@@ -5311,7 +5312,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   it("opens a new owner's café once, from the details given at sign-up", async () => {
     const newOwner = randomUUID(), staff = randomUUID();
     const week = (hours: [string, string][]) => Object.fromEntries(["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map(day => [day, day === "sun" ? [] : hours]));
-    const cafe = { name: "River Street Coffee", city: "Chicago", region: "IL", timezone: "America/Chicago", openHours: week([["06:30", "18:00"]]), sharesLessons: true };
+    const cafe = { name: "River Street Coffee", address: "12 River St", suite: "Suite 4", city: "Chicago", region: "IL", postalCode: "60601", timezone: "America/Chicago", openHours: week([["06:30", "18:00"]]) };
     let signedIn: { id: string } | null = { id: newOwner };
     const user = vi.fn(async () => signedIn);
     const runtime = vi.spyOn(workforceRuntime, "configuredWorkforce").mockReturnValue({ workforce: {} as never, membership: { user } as never });
@@ -5329,9 +5330,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(opened.shares_lessons_since).toBeInstanceOf(Date);
       // What every employee of the café reads: where it is and when it is open.
       expect(await store.cafeProfile(opened.id)).toEqual({ name: "River Street Coffee", timezone: "America/Chicago", currency: "USD",
-        locations: [{ name: "River Street Coffee", city: "Chicago", region: "IL", open_hours: cafe.openHours }] });
+        locations: [{ name: "River Street Coffee", address: "12 River St", suite: "Suite 4", city: "Chicago", region: "IL", postal_code: "60601", country: "US", open_hours: cafe.openHours }] });
       // A repeated or later request finds the same café and changes nothing.
-      expect((await open({ ...cafe, name: "Second try", sharesLessons: false })).status).toBe(201);
+      expect((await open({ ...cafe, name: "Second try" })).status).toBe(201);
       expect(await cafes(newOwner)).toEqual([opened]);
       expect((await admin.query("select count(*)::int as n from public.locations where business_id=$1", [opened.id])).rows).toEqual([{ n: 1 }]);
       // Staff of a café cannot become an owner this way.
@@ -5342,7 +5343,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       signedIn = null;
       expect((await open(cafe)).status).toBe(401);
       for (const role of ["anon", "authenticated", "aicafe_workforce_app"]) {
-        expect((await admin.query("select has_function_privilege($1,'public.open_owner_cafe(uuid,text,text,text,text,jsonb,boolean)','execute') as allowed", [role])).rows).toEqual([{ allowed: false }]);
+        expect((await admin.query("select has_function_privilege($1,'public.open_owner_cafe(uuid,text,text,text,text,text,text,text,jsonb)','execute') as allowed", [role])).rows).toEqual([{ allowed: false }]);
       }
     } finally { runtime.mockRestore(); network.mockRestore(); vi.unstubAllEnvs(); }
   });
@@ -5374,7 +5375,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     try {
       await admin.query("grant usage on schema public to service_role; grant select, insert, update on public.businesses, public.memberships, public.locations, public.recovery_order, public.employees to service_role; grant execute on function public.ensure_owner_onboarding_business(uuid,text,text[]) to service_role");
       await admin.query("insert into auth.users (id,email) values ($1,'new-owner@example.test'),($2,'admin@example.test')", [cafeOwner, adminId]);
-      cafe = (await admin.query("select public.open_owner_cafe($1,'Approval Coffee','America/Chicago','Chicago','IL','{}',false) as id", [cafeOwner])).rows[0].id;
+      cafe = (await admin.query("select public.open_owner_cafe($1,'Approval Coffee','America/Chicago','12 River St','','Chicago','IL','60601','{}') as id", [cafeOwner])).rows[0].id;
 
       // A new café waits: nobody can be hired, and no code starts it.
       expect(await access()).toBe("waiting");
@@ -5476,7 +5477,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   it("puts a café's team back as it was when its access returns: the routines that ran, with their connections, and nothing the owner had stopped", async () => {
     const cafeOwner = randomUUID(), runner = randomUUID(), agent = "agent_" + runner;
     await admin.query("insert into auth.users (id,email) values ($1,'routine-owner@example.test')", [cafeOwner]);
-    const cafe = (await admin.query("select public.open_owner_cafe($1,'Routine Coffee','America/Chicago','Chicago','IL','{}',false) as id", [cafeOwner])).rows[0].id;
+    const cafe = (await admin.query("select public.open_owner_cafe($1,'Routine Coffee','America/Chicago','12 River St','','Chicago','IL','60601','{}') as id", [cafeOwner])).rows[0].id;
     const access = (mode: string) => admin.query("update public.cafe_access set approved_at = now(), mode = $2 where business_id = $1", [cafe, mode]);
     await access("package");
     const session = (id: string, kind: string) => ({ id, status: "idle", environment: { type: "none" }, agent: { id: agent, model: "fixture-model", tools: [businessTool] },
