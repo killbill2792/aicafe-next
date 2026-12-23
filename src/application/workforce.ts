@@ -4805,7 +4805,8 @@ export class Workforce {
   }
 
   /** The unanswered `prompt_user` calls in the part of a session's saved history not read before, through native
-   * pagination from where the last read stopped (the whole history the first time), the id of the last item read, and whether a service did not connect.
+   * pagination from where the last read stopped (the whole history the first time), the id of the last item
+   * read, and whether a service did not connect.
    * In the owner's own chat their latest message closes the questions before it. */
   private async unreadQuestions(owner: Owner, employeeId: string, sessionId: string, kind: string) {
     const after = await this.withEmployeeRead(owner, employeeId, (_employee, connection) =>

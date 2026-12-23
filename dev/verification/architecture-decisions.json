@@ -29794,6 +29794,10 @@
         {
           "path": "src/application/conversations.test.ts",
           "observation": "A failed connection alone does not ask the owner to check interrupted work; a failed tool still does."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "In the real app with recorded data, desktop and mobile show the failed step as Connecting to Google Drive, without the interrupted-work warning."
         }
       ],
       "changes": [
@@ -29803,6 +29807,14 @@
           "after": "d98481814806b8379262622e5d6292bca1438b3b104df3a28cfd7f436b2ba6c5",
           "locations": [
             "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "f4118c8382e97343d4f13d32844ba5e5ef624f95fe3b1b0545990a223da32581",
+          "after": "96d678e4ee4cbbfa90aa201a1a03fbd0758cfb4c91e4e7a4c49b91ea4b5825eb",
+          "locations": [
+            "dev/verification/owner-app.spec.cjs"
           ]
         },
         {
@@ -29840,7 +29852,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "05ad8827d4d6bcad43fdd138145a391bb941d427c3b09b7f7461622031326d8f",
-          "after": "fb42eadbf117d93bd1d1397c0d21920344e9601a923ec644b0a7ea7ccf822014",
+          "after": "b7bbc3697b2d06a36d0656445e5fbe44ebdc30771763dc2e2d99451f80dcbe84",
           "locations": [
             "src/application/workforce.ts"
           ]
