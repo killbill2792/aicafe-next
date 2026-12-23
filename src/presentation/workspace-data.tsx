@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { questionKey, workFindingTitle, handoverTurns, openOwnerRequests, ownerMessage, promptContext, promptQuestions, ownerRequestTools, ownerRequestApproval, type OwnerPrompt, type ConversationApproval, type ConversationHistory, type ConversationInput, type ConversationItem, type OwnerQuestionRecord } from "../application/conversation-contract";
 import {
   workspaceEndpoints as endpoints,
-  type CafeOpening, type ConversationSummary, type EmployeeAppearance, type EmployeeSummary, type EmployeeTemplate,
+  type CafeAccess, type CafeOpening, type ConversationSummary, type EmployeeAppearance, type EmployeeSummary, type EmployeeTemplate,
   type LessonSummary, type RoutineSummary, type WorkspaceSummary,
 } from "../application/workspace-contract";
 import { conversationEndpoint, postNativeToolResult, type ObservedSelection } from "./managed-conversation-adapter";
@@ -21,6 +21,8 @@ export type Account = {
   email: string | null;
   /** The café entered at sign-up, until it is open. */
   cafe?: CafeOpening;
+  /** An AI Cafe admin: the server decides again on every request. */
+  admin?: boolean;
   preferences: OwnerPreferences;
   savePreferences: (change: OwnerPreferences) => Promise<void>;
   updatePassword: (password: string) => Promise<void>;
@@ -170,6 +172,8 @@ type State = {
   loaded: boolean;
   /** The account is signed in and has no café yet. */
   noCafe?: boolean;
+  /** Whether the café may use its team now. Without a team yet, starting the café is the owner's only screen. */
+  access?: WorkspaceSummary["access"];
   failure: string | null;
   startupFailure: string | null;
   /** The employee and conversation catalog: confirmed, the last confirmed copy, or never read. */
@@ -716,8 +720,15 @@ function useWorkspaceState(account: Account) {
         request<{ employees: EmployeeSummary[] }>(endpoints.employees),
       ]);
       let team = confirmedTeam = initialTeam;
-      setState((s) => ({ ...s, loaded: true, noCafe: false, business: workspace.business, meeting: workspace.meeting, recordedQuestions: workspace.recordedQuestions, employees: histories.current.catalogSuperseded() ? s.employees : team.employees }));
-      if (!startup.current.attempted) {
+      setState((s) => ({ ...s, loaded: true, noCafe: false, access: workspace.access ?? s.access, business: workspace.business, meeting: workspace.meeting, recordedQuestions: workspace.recordedQuestions, employees: histories.current.catalogSuperseded() ? s.employees : team.employees }));
+      const closed = !!workspace.access && workspace.access.state !== "open";
+      if (closed && !team.employees.length) {
+        // Nothing to read until the café starts. The regular check asks again, so an approval shows by itself.
+        checked.current = undefined;
+        setState(s => ({ ...s, failure: null }));
+        return;
+      }
+      if (!startup.current.attempted && !closed) {
         startup.current.attempted = true;
         if (!team.employees.length || team.employees.some((e) => e.state === "provisioning" || (e.state === "active" && e.autonomous && !e.conversationId))) {
           startup.current.failure = await initializeWorkspace(request);
@@ -769,6 +780,11 @@ function useWorkspaceState(account: Account) {
     await request(endpoints.workspace, { method: "POST", json: cafe });
     opened.current = true;
     setState(s => ({ ...s, loaded: false, noCafe: false }));
+    await load();
+  }, [request, load]);
+  const startCafe = useCallback(async (packageCents: number, code: string) => {
+    const { access } = await request<{ access: CafeAccess }>(endpoints.access, { method: "POST", json: { packageCents, code } });
+    setState(s => ({ ...s, access }));
     await load();
   }, [request, load]);
   const retryStartup = useCallback(() => {
@@ -1091,7 +1107,7 @@ function useWorkspaceState(account: Account) {
     historyAvailable: (c: ConversationSummary) => state.catalog === "confirmed" && !!state.histories[c.id]
       && !state.superseded.includes(c.id) && (!histories.current.needsRead(c.id, c.lastActiveAt)
         || (c.lastActiveAt == null && filesRead?.employeeId === c.employee.id && filesRead.list === state.conversations && !filesRead.gaps.includes(c.id))),
-    refresh: load, openCafe, retryStartup, refreshCatalog: changed, request, mutate, saveEmployee, removeEmployee, changeRoutine, changeEmployeeState, employeeStatePending,
+    refresh: load, openCafe, startCafe, retryStartup, refreshCatalog: changed, request, mutate, saveEmployee, removeEmployee, changeRoutine, changeEmployeeState, employeeStatePending,
     templates: () => request<{ templates: EmployeeTemplate[] }>(endpoints.templates),
     lessons: (employeeId: string) => request<{ lessons: LessonSummary[]; missed: { sessionId: string; at: number }[] }>(endpoints.employee(employeeId) + "/lessons"),
     setAppearance: (employeeId: string, appearance: EmployeeAppearance) =>

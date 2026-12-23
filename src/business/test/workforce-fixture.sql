@@ -26,6 +26,35 @@ create function auth.email() returns text language sql stable as $$
     nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'email')
 $$;
 create table public.businesses (id uuid primary key default gen_random_uuid(), name text, timezone text default 'America/Los_Angeles', currency text default 'USD', is_demo boolean not null default false);
+-- Supabase Auth's user table, as the staff directory and the admin page read it.
+create table auth.users (id uuid primary key, email text, raw_app_meta_data jsonb, raw_user_meta_data jsonb not null default '{}');
+-- Café access as production has it (it predates this repository's migrations).
+create table public.free_access_codes (
+  id uuid primary key default gen_random_uuid(), code_hash text not null unique check (code_hash ~ '^[a-f0-9]{64}$'), code_hint text not null,
+  duration_months integer check (duration_months between 1 and 120), fixed_end_date date,
+  max_cafes integer not null check (max_cafes between 1 and 100000), note text check (note is null or char_length(note) <= 500),
+  active boolean not null default true, created_by uuid references auth.users(id) on delete set null, created_at timestamptz not null default now(),
+  constraint free_access_codes_check check ((duration_months is not null) <> (fixed_end_date is not null))
+);
+create table public.cafe_access (
+  business_id uuid primary key references public.businesses(id) on delete cascade,
+  mode text not null default 'grandfathered', code_id uuid references public.free_access_codes(id) on delete set null,
+  access_end date, updated_at timestamptz not null default now(),
+  constraint cafe_access_mode_check check (mode in ('grandfathered','code','paused')),
+  constraint cafe_access_check check (mode <> 'code' or access_end is not null)
+);
+alter table public.free_access_codes enable row level security;
+alter table public.cafe_access enable row level security;
+grant select, insert, update, delete on public.free_access_codes, public.cafe_access to service_role;
+create function public.initialize_new_cafe_access() returns trigger language plpgsql security definer set search_path to 'public' as $function$
+begin
+  insert into public.cafe_access(business_id,mode,access_end)
+    values(new.id,'code',(now() at time zone coalesce(nullif(new.timezone,''),'UTC'))::date - 1) on conflict (business_id) do nothing;
+  return new;
+end $function$;
+create trigger initialize_cafe_access after insert on public.businesses for each row execute function public.initialize_new_cafe_access();
+create function public.admin_change_cafe_access(p_business_id uuid, p_action text, p_access_end date default null) returns jsonb language sql as $$ select null::jsonb $$;
+create function public.guard_ai_team_rule_cafe_access() returns trigger language plpgsql as $$ begin return new; end $$;
 create table public.memberships (business_id uuid, user_id uuid, role text, can_see_profit boolean, created_at timestamptz not null default now());
 create table public.locations (id uuid default gen_random_uuid(), business_id uuid, name text, timezone text, open_hours jsonb, city text, region text);
 create table public.recovery_order (business_id uuid, bucket_code text, position integer, primary key (business_id, bucket_code));
@@ -63,6 +92,7 @@ create view public.cv_running_cost_months with (security_invoker=true) as
 insert into public.businesses values
   ('11111111-1111-4111-8111-111111111111', 'Fixture cafe', 'Asia/Aden', 'YER'),
   ('22222222-2222-4222-8222-222222222222', 'Another tenant', 'Europe/London', 'GBP');
+update public.cafe_access set mode='grandfathered', access_end=null;
 insert into public.memberships values
   ('11111111-1111-4111-8111-111111111111', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'owner', true);
 insert into public.orders (id, business_id, business_date, net_sales_cents, customer_ref) values

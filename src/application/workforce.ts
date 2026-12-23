@@ -34,6 +34,8 @@ export class AccessError extends Error {
   }
 }
 
+export const cafeAccessClosed = "Your team is paused. Choose a package and enter a code from AI Cafe to start it.";
+
 class RoutineRejected extends AccessError {
   constructor(message: string) { super(502, message); }
 }
@@ -903,6 +905,16 @@ export class Workforce {
     });
     if (!result) throw conflict();
     return state === "active" ? this.ensureStandingWork(owner, result, true) : result;
+  }
+
+  /** Stops the employees of cafés whose access ended and starts them again where it returned, through the same
+   * pause and start the owner has. False when one could not be confirmed; the next check repeats it. */
+  async applyAccessChanges() {
+    const outcomes = await Promise.allSettled((await this.store.accessChanges()).map(async change => {
+      await this.changeState({ businessId: change.business_id, userId: change.owner_id }, change.employee_id, change.state);
+      if (change.state === "paused") await this.store.confirmAccessPause(change.business_id, change.employee_id);
+    }));
+    return outcomes.every(outcome => outcome.status === "fulfilled");
   }
 
   private sessionIfPresent(id: string, signal?: AbortSignal) {
@@ -4518,6 +4530,9 @@ export class Workforce {
       if (action.type === "decline" && callId) {
         result = { declined: true };
       } else {
+        // A café without access does not start its computer; one that is on can still be handed back or turned off.
+        if (["start", "reopen"].includes(action.type) && (await this.store.cafeAccess(owner.businessId))?.state !== "open")
+          throw new AccessError(403, cafeAccessClosed);
         const parsed = ownerDesktopAction.safeParse(starting ? {type:"reopen",url:action.url} : action);
         if (!parsed.success) throw new AccessError(400, "Invalid browser control.");
         const desktop = (await this.nativeAppTools(session, employee))?.desktop;

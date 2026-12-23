@@ -2,7 +2,7 @@
 const path = require("node:path");
 const fs = require("node:fs");
 const { test, expect } = require("playwright/test");
-const { ownerEmail, ownerPassword } = require("./app-fixture.cjs");
+const { adminEmail, ownerEmail, ownerPassword } = require("./app-fixture.cjs");
 
 const shots = process.env.OWNER_APP_SCREENSHOTS || path.resolve(__dirname, "../../.next/owner-app-screenshots");
 fs.mkdirSync(shots, { recursive: true });
@@ -3570,7 +3570,9 @@ test("A saved daily brief and one interrupted source survive reload",async({page
 });
 
 // Last: it adds a second café to the shared stand-ins.
-test("a new owner signs up, confirms the address and gets a café with its own team", async ({ page, request }, testInfo) => {
+test("a new owner signs up, is approved, enters a code and gets a café with its own team", async ({ page, request, browser }, testInfo) => {
+  // Two people, and the owner's page waits for its regular check to notice the approval.
+  test.setTimeout(180_000);
   const email = "new-owner-" + testInfo.project.name + "@fixture.test", password = "a-new-password-1";
   const shot = (name) => page.screenshot({ path: path.join(shots, name + "-" + testInfo.project.name + ".png"), fullPage: true });
   await page.goto(url() + "/");
@@ -3616,7 +3618,73 @@ test("a new owner signs up, confirms the address and gets a café with its own t
   outage = false;
   await unread.getByRole("button", { name: "Retry" }).click();
   await expect(unread).toBeHidden({ timeout: 60_000 });
+
+  // Confirming the address is not approval: the owner waits for AI Cafe's admin, and nothing else is there.
+  const waiting = page.getByRole("dialog", { name: "Waiting for admin approval" });
+  await expect(waiting).toContainText("River Street Coffee");
+  await page.keyboard.press("Escape");
+  await expect(waiting).toBeVisible();
+  await expect(page.locator(".aui-composer-root textarea")).toHaveCount(0);
+  await noHorizontalScroll(page);
+  await shot("waiting");
+  const refused = await page.evaluate(async () => {
+    const bearer = JSON.parse(Object.entries(localStorage).find(([key]) => key.endsWith("-auth-token"))[1]).access_token;
+    const send = (route, body) => fetch(route, { method: "POST", headers: { Authorization: "Bearer " + bearer, "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) }).then(r => r.status);
+    return [await send("/api/workforce/initialize"), await send("/api/admin", { action: "create-code", trialDays: 7, percentOff: 100, maxCafes: 1 })];
+  });
+  expect(refused).toEqual([403, 403]);
+
+  const adminPage = await (await browser.newContext(testInfo.project.use)).newPage();
+  const adminShot = (name) => adminPage.screenshot({ path: path.join(shots, name + "-" + testInfo.project.name + ".png"), fullPage: true });
+  await adminPage.goto(url() + "/admin");
+  await adminPage.fill("#email", adminEmail);
+  await adminPage.fill("#password", ownerPassword);
+  await adminPage.getByRole("button", { name: "Sign in" }).click();
+  const row = adminPage.getByRole("region", { name: "River Street Coffee" }).filter({ hasText: email });
+  await expect(row).toContainText("Waiting for approval", { timeout: 30_000 });
+  await adminPage.getByLabel("Free days").fill("7");
+  await adminPage.getByLabel("Percent off").fill("20");
+  await adminPage.getByRole("button", { name: "Create code" }).click();
+  const code = await adminPage.getByRole("status").locator(".code").textContent();
+  await noHorizontalScroll(adminPage);
+  await adminShot("admin");
+  await row.getByRole("button", { name: "Approve" }).click();
+  await expect(row).toContainText("Approved, not started");
+
+  // The owner's page notices by itself. It asks for a package and a code, never a payment.
+  const start = page.getByRole("dialog", { name: "Your café is approved" });
+  await expect(start).toBeVisible({ timeout: 45_000 });
+  await start.getByRole("radio", { name: /\$349/ }).check();
+  await start.getByLabel("Code").fill("NOT-A-CODE");
+  await start.getByRole("button", { name: "Start my team" }).click();
+  await expect(start.getByRole("alert")).toContainText("can't be used");
+  await noHorizontalScroll(page);
+  await shot("package");
+  await start.getByLabel("Code").fill(code);
+  await start.getByRole("button", { name: "Start my team" }).click();
+  await expect(start).toBeHidden({ timeout: 60_000 });
   await expect(page.locator(".aui-composer-root textarea")).toBeVisible({ timeout: 60_000 });
+  await adminPage.reload();
+  await expect(row).toContainText("$279.20 per month (package $349), free until", { timeout: 30_000 });
+
+  // A café the admin pauses stays readable and says why; the admin's own price starts it again.
+  await row.getByRole("button", { name: "Pause" }).click();
+  await expect(row).toContainText("Paused");
+  await page.reload();
+  await expect(page.getByRole("status").filter({ hasText: "AI Cafe paused your café" })).toBeInViewport({ timeout: 60_000 });
+  await shot("paused");
+  await row.getByRole("button", { name: "Set package" }).click();
+  await row.getByLabel("Package").selectOption("$699");
+  await row.getByLabel("Monthly price ($)").fill("250");
+  await row.getByLabel("Free days").fill("0");
+  await adminShot("admin-package");
+  await row.getByRole("button", { name: "Save and start" }).click();
+  await expect(row).toContainText("$250 per month (package $699)");
+  await expect(row).toContainText("Running");
+  await adminPage.context().close();
+  await page.reload();
+  await expect(page.locator(".aui-composer-root textarea")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("AI Cafe paused your café")).toHaveCount(0);
   if (await menu.isVisible()) await menu.click();
   await expect(page.locator(".rail .biz b")).toHaveText("River Street Coffee");
   await expect(page.locator(".rail .emp-item")).toHaveCount(5, { timeout: 60_000 });

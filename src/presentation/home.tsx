@@ -13,6 +13,7 @@ import { EmployeeMark, relativeTime, useNav } from "./ui";
 import { useAuiState } from "@assistant-ui/react";
 import type { ManagedConversation } from "./managed-conversation-adapter";
 import { useConversationRuntime } from "./conversation-runtime";
+import { AccessBanner } from "./cafe-opening";
 
 function greeting() {
   const h = new Date().getHours();
@@ -139,6 +140,7 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
     WelcomeContent: showingHome ? <div className="home">
       <h1 className="greet">{greeting()}</h1>
       <p className="lede">{lede ?? <span className="skeleton" style={{ display: "inline-block", width: 280, height: 20 }} />}</p>
+      <AccessBanner />
 
       {top && topEmployee && (
         <div className="deck">

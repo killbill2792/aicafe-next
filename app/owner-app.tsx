@@ -15,7 +15,7 @@ function preferencesOf(user: User | null): Preferences {
 }
 
 /** Connects Supabase Auth to the owner workspace presentation. */
-export function OwnerApp() {
+export function OwnerApp({ admin }: { admin?: boolean }) {
   const [user, setUser] = useState<User | null>(null);
   const current = useRef<Session | null>(null);
   const accountId = user?.id;
@@ -67,6 +67,7 @@ export function OwnerApp() {
     const account: Account = {
       email: user.email ?? null,
       cafe: user.user_metadata?.cafe as CafeOpening | undefined,
+      admin: user.app_metadata?.aicafe_admin === true,
       preferences,
       savePreferences: async (change) => {
         showPreferences(change);
@@ -86,5 +87,5 @@ export function OwnerApp() {
   }, [status, user, preferences, showPreferences, fetch]);
 
   // A direct account switch must also abandon any in-flight thread selection.
-  return <Workspace key={user?.id} session={session} auth={actions} />;
+  return <Workspace key={user?.id} admin={admin} session={session} auth={actions} />;
 }

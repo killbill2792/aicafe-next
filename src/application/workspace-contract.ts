@@ -2,6 +2,7 @@
  * Response shapes of the owner application endpoints. The presentation block
  * depends on these types only, never on application internals.
  */
+import type { CafeAccess } from "../business/workforce-store";
 import type { ConversationHistory, OwnerPrompt } from "./conversation-contract";
 
 // Only aggregate observations are offered for sharing. Provider identities,
@@ -113,7 +114,20 @@ export type CafeOpening = {
   openHours: Record<"mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun", [string, string][]>;
 };
 
+/** What a café pays each month, in cents. The admin or a code can lower the price. */
+export const packages = [34900, 49900, 69900] as const;
+export type { CafeAccess };
+export type AdminCafe = CafeAccess & { id: string; name: string | null; city: string | null; region: string | null; owner: string | null; openedAt: string };
+export type AdminCode = { id: string; hint: string; note: string | null; trialDays: number; percentOff: number; maxCafes: number; used: number; active: boolean };
+export type AdminOverview = { cafes: AdminCafe[]; codes: AdminCode[] };
+export type AdminAction =
+  | { action: "approve" | "pause"; cafe: string }
+  | { action: "start"; cafe: string; packageCents: number; priceCents: number; trialDays: number }
+  | { action: "create-code"; code?: string; trialDays: number; percentOff: number; maxCafes: number; note?: string }
+  | { action: "stop-code"; code: string };
+
 export type WorkspaceSummary = {
+  access?: CafeAccess;
   meeting?: boolean;
   recordedQuestions?: { employeeId: string; count: number }[];
   business: { name: string | null; timezone: string | null; currency: string | null } | null;
@@ -134,6 +148,8 @@ export type InstagramConnectionSummary = { state: "unavailable" | "disconnected"
 
 export const workspaceEndpoints = {
   workspace: "/api/workspace",
+  access: "/api/workspace/access",
+  admin: "/api/admin",
   meeting: "/api/workspace/meeting",
   google: "/api/workspace/google",
   instagram: "/api/workspace/instagram",

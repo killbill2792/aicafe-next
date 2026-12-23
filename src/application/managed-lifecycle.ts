@@ -92,12 +92,13 @@ export async function managedLifecycleRequest(request: Request, source: string, 
         await workforce.store.acknowledgeMembershipRevocation(owner, claim.receipt);
         return true;
       }));
+      const accessSettled = await workforce.applyAccessChanges();
       const sessionsSettled = await drainSessionEvents(workforce);
       const messagesSettled = await workforce.reconcileColleagueMessages();
       // Only the canonical production deployment may upgrade cafés, and it upgrades every one.
       const revisionsSettled = process.env.VERCEL_ENV !== "production" || process.env.VERCEL_GIT_COMMIT_REF !== "main"
         || await workforce.reconcileStandingRevisions();
-      settled = sessionsSettled && revisionsSettled && messagesSettled && outcomes.every((outcome) => outcome.status === "fulfilled" && outcome.value);
+      settled = accessSettled && sessionsSettled && revisionsSettled && messagesSettled && outcomes.every((outcome) => outcome.status === "fulfilled" && outcome.value);
       if (settled && schedule && process.env.VERCEL_ENV === "production" && process.env.VERCEL_GIT_COMMIT_REF === "main") {
         schedule(async () => {
           try {

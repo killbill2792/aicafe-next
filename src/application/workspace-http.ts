@@ -9,12 +9,13 @@ export async function workspaceRequest(request: Request) {
     if (request.method === "POST") return await openCafe(request);
     if (request.method !== "GET") throw new AccessError(405, "Read the workspace.");
     const { business, owner, workforce } = await authorized(request);
-    const [profile, recordedQuestions] = await Promise.all([
+    const [profile, access, recordedQuestions] = await Promise.all([
       business(),
+      workforce.store.cafeAccess(owner.businessId),
       request.headers.has("X-AICafe-Opening") ? workforce.withOwnerRead(owner,
         connection => workforce.store.recordedQuestions(owner, connection)) : undefined,
     ]);
-    return json({ business: profile, recordedQuestions, ...(meetingAvailable() && { meeting: true }) });
+    return json({ business: profile, access, recordedQuestions, ...(meetingAvailable() && { meeting: true }) });
   } catch (error) {
     return failure(error);
   }

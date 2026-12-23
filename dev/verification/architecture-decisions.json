@@ -29928,9 +29928,9 @@
     },
     {
       "id": "new-cafe-sign-up-20261223",
-      "title": "A new owner opens a café from the sign-in page",
+      "title": "A new owner opens a café from the sign-in page, and an admin decides when its team works",
       "owner": "application",
-      "necessity": "Supabase Auth can create an account, but not the café, membership and location that belong to it. A browser must not write those rows itself, and they must be created together and once.",
+      "necessity": "Supabase Auth can create an account, but not the café, membership and location that belong to it. A browser must not write those rows itself, and they must be created together and once. Each café's team costs money, so AI Cafe decides which cafés start, on what price and for how long.",
       "nativeAlternatives": [
         {
           "name": "Supabase Auth sign-up with user metadata",
@@ -29946,19 +29946,33 @@
           "name": "Supabase database function called by the server",
           "reference": "https://supabase.com/docs/guides/database/functions",
           "result": "Used. It extends the existing ensure_owner_onboarding_business function, which already creates the business and the owner's membership once."
+        },
+        {
+          "name": "The café access and code tables already in the database",
+          "reference": "https://supabase.com/docs/guides/database/postgres/row-level-security",
+          "result": "Used. cafe_access already has a row for every café, created without access. It gains approval, package and price; codes gain free days and a discount. The two unused functions for them are replaced, not kept beside new ones."
+        },
+        {
+          "name": "Supabase Auth app metadata for the admin",
+          "reference": "https://supabase.com/docs/guides/auth/users",
+          "result": "Used. Only the service role can write it, so no admin table or list of addresses is needed."
         }
       ],
-      "ownership": "Supabase Auth owns accounts. PostgreSQL creates the café in one transaction (open_owner_cafe, service role only). Application checks the details and takes the owner from Supabase Auth (cafe-opening.ts). Presentation shows the form (cafe-opening.tsx).",
+      "ownership": "Supabase Auth owns accounts. PostgreSQL creates the café in one transaction (open_owner_cafe, service role only). Application checks the details and takes the owner from Supabase Auth (cafe-opening.ts). Presentation shows the form, the waiting pop-up and the admin page (cafe-opening.tsx, admin.tsx). PostgreSQL alone decides access: a trigger refuses to hire or start employees without it, and Application's existing minute check pauses and starts them through the owner's own pause and start.",
       "capabilities": [
         "identity-and-session-mapping",
         "business-auth-data-storage-sync"
       ],
-      "replacementImpact": "One migration adds open_owner_cafe, businesses.shares_lessons_since and a locations column to the existing cafe_profile function. The existing workspace route gains POST. No table, tool, schedule or employee instruction is added. It must be applied before the merge; the version already running keeps working with it.",
-      "authorization": "Owner requests in the project chat: \"Yeah, I'm okay with the sign up page\" with a time zone drop-down and the city instead of paid address services, then on Dec 23, 2026 \"Is there step 4 or something we can start simultaneously?\", answered with this step. Applying the migration and merging wait for the owner's yes.",
+      "replacementImpact": "One migration adds open_owner_cafe, businesses.shares_lessons_since and a locations column to the existing cafe_profile function. The existing workspace route gains POST. A second migration extends cafe_access and free_access_codes, removes two columns of the empty code table and two unused functions, adds one small table of used codes, one column on employees and the access functions. Two routes are added: one for the owner's code and one for the admin. No tool, schedule or employee instruction is added. Both must be applied before the merge; the version already running keeps working with it.",
+      "authorization": "Owner requests in the project chat: \"Yeah, I'm okay with the sign up page\" with a time zone drop-down and the city instead of paid address services, then on Dec 23, 2026 \"Is there step 4 or something we can start simultaneously?\", answered with this step. The owner then asked for control: \"I want to approve before any can use it!\", a waiting pop-up, packages of 349, 499 and 699, free days only through a code, a discount, and \"it should request a code instead of payment page for now\". Applying the migration and merging wait for the owner's yes.",
       "evidence": [
         {
           "path": "src/business/business-records.test.ts",
           "observation": "Real PostgreSQL with the production onboarding function: one café per owner with its time zone, city, state, hours and sharing choice, a repeated request changes nothing, staff are refused, and anonymous, signed-in and workforce roles cannot call the function."
+        },
+        {
+          "path": "src/application/cafe-access.test.ts",
+          "observation": "Only an account marked in Supabase app metadata reads or changes cafés, impossible terms are refused, and only the hash of a code is stored (portable). The PostgreSQL test covers the whole life of a café's access, including a pause OpenAI did not confirm."
         },
         {
           "path": "src/application/cafe-opening.test.ts",
@@ -29966,14 +29980,14 @@
         },
         {
           "path": "dev/verification/owner-app.spec.cjs",
-          "observation": "In a real browser at desktop and phone size: sign up, blocked before confirmation, confirm, own café with five employees, a failed first read shown with a retry, no employee or conversation shared with the first café, and an account without a café is asked for its details."
+          "observation": "In a real browser at desktop and phone size: sign up, blocked before confirmation, confirm, wait for approval, approve on the admin page, package and code, pause and restart, own café with five employees, a failed first read shown with a retry, no employee or conversation shared with the first café, and an account without a café is asked for its details."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:docs/intelligence-layer-plan.md",
           "before": "e8ea268009a36cbaef93eedc1ef53cfbeacdd25d7f2b46f2b41f70a924efc3ec",
-          "after": "89f36197107cf5ca3b299513284de6097c36d2ca7e73e67ba708da19b6277362",
+          "after": "d3bb9578471b15a691c1a26660c1b9e1dc75b77fa89e3fba7ed1b99a044565c6",
           "locations": [
             "docs/intelligence-layer-plan.md"
           ]
@@ -29981,9 +29995,33 @@
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
           "before": "79b06553952cc692563fead32d948eb8f92f1ca21c53c388aa01ca3333013ccd",
-          "after": "ff2f81e3fe9a51791e30ff3b0fecf32fbcbd28d9ebdf2ca6ef7bbb73b9f81eed",
+          "after": "6e0c9b0e4979a75dcfb30a33de5a637dae413fdc094a52bf784294d56ab1f9c1",
           "locations": [
             "docs/managed-workforce.md"
+          ]
+        },
+        {
+          "id": "artifact:app/admin/page.tsx",
+          "before": null,
+          "after": "e54920e9176ac247a9f116a80a838ed33112eaf14b1b7233dcb7ee3b3e653b81",
+          "locations": [
+            "app/admin/page.tsx"
+          ]
+        },
+        {
+          "id": "artifact:app/api/admin/route.ts",
+          "before": null,
+          "after": "b3d10da98c6b36e839e847166c2f4e7e32d81fc5d567a0d7999937a2e44af05b",
+          "locations": [
+            "app/api/admin/route.ts"
+          ]
+        },
+        {
+          "id": "artifact:app/api/workspace/access/route.ts",
+          "before": null,
+          "after": "c52e1c1838862d339a9dc47f53ce9fbdb287a98f569a842d2af1c52813e03ca1",
+          "locations": [
+            "app/api/workspace/access/route.ts"
           ]
         },
         {
@@ -29997,7 +30035,7 @@
         {
           "id": "artifact:app/owner-app.tsx",
           "before": "e1ee6bba6f0aa74110cb54fdcbfe99ea0077ce1caf26792bfd1a22e7d8d50df3",
-          "after": "bcc9e883a7c23e0d580e02c9e419e04ba1808dc3104c0eeae221671328b0b9e8",
+          "after": "07761f01d7d2d871f317d88fe32a3213baa690ec41d5dd5d97aaaecc5ac15887",
           "locations": [
             "app/owner-app.tsx"
           ]
@@ -30005,15 +30043,23 @@
         {
           "id": "artifact:dev/verification/app-fixture.cjs",
           "before": "6afc83d22bf7eb383b9687ab0ba04d2eb622a0b15099b108635b600e218d7b22",
-          "after": "e02e204926733201c48b3c2f3fffe4802a29107be8f58d75ca2bfb462efdd07e",
+          "after": "77e103b9dde1b73ca2c5f48ead0147e192e63f3398b6d378196703dfc61ffbd2",
           "locations": [
             "dev/verification/app-fixture.cjs"
           ]
         },
         {
+          "id": "artifact:dev/verification/feature-map.json",
+          "before": "361042309aba26f53738b83b30dcd9461381b4df6ba6913f81a280875cba4780",
+          "after": "8007d90fb09c57cf715d6511538c87b4281fd0090d8da92dfeba43ebf7fc396a",
+          "locations": [
+            "dev/verification/feature-map.json"
+          ]
+        },
+        {
           "id": "artifact:dev/verification/outcome.json",
           "before": "d98481814806b8379262622e5d6292bca1438b3b104df3a28cfd7f436b2ba6c5",
-          "after": "ed63f0efd228824a9af03aa2b67aa7e295f8391fd245bd712b9081af8f72dacd",
+          "after": "97e4d1891d035774854ebc7626a35dbfce1c5565ac62b6e32902f75f467cfb4b",
           "locations": [
             "dev/verification/outcome.json"
           ]
@@ -30021,7 +30067,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "96d678e4ee4cbbfa90aa201a1a03fbd0758cfb4c91e4e7a4c49b91ea4b5825eb",
-          "after": "7595142e276a92f96f94ffaef182d8bb22c63087402bbcbed29b7d3013e0ceae",
+          "after": "e67ccd18916dafd3f8107ce6eb4f71dfea39eaf18fb2ffed36e95c7ba85853dc",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ]
@@ -30029,7 +30075,7 @@
         {
           "id": "artifact:docs/intelligence-layer-plan.md",
           "before": "e8ea268009a36cbaef93eedc1ef53cfbeacdd25d7f2b46f2b41f70a924efc3ec",
-          "after": "89f36197107cf5ca3b299513284de6097c36d2ca7e73e67ba708da19b6277362",
+          "after": "d3bb9578471b15a691c1a26660c1b9e1dc75b77fa89e3fba7ed1b99a044565c6",
           "locations": [
             "docs/intelligence-layer-plan.md"
           ]
@@ -30037,9 +30083,25 @@
         {
           "id": "artifact:docs/managed-workforce.md",
           "before": "79b06553952cc692563fead32d948eb8f92f1ca21c53c388aa01ca3333013ccd",
-          "after": "ff2f81e3fe9a51791e30ff3b0fecf32fbcbd28d9ebdf2ca6ef7bbb73b9f81eed",
+          "after": "6e0c9b0e4979a75dcfb30a33de5a637dae413fdc094a52bf784294d56ab1f9c1",
           "locations": [
             "docs/managed-workforce.md"
+          ]
+        },
+        {
+          "id": "artifact:src/application/cafe-access.test.ts",
+          "before": null,
+          "after": "e10b20922fb41c92511ba592293b4e026260e9ecdc7defd2a12326c41baf2867",
+          "locations": [
+            "src/application/cafe-access.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/cafe-access.ts",
+          "before": null,
+          "after": "56590eec156f13a22d0ae48fa8ebe853416b8754d0006ee9b4ffd141ba7376a7",
+          "locations": [
+            "src/application/cafe-access.ts"
           ]
         },
         {
@@ -30061,7 +30123,7 @@
         {
           "id": "artifact:src/application/http.ts",
           "before": "6333b890a3a980cfac63fd369358abae9bc8231fbdf1b547d50c61ec4e5521a9",
-          "after": "ca48e7d526aa3e8cd2373741eabc4c8ea36bce56cc5ed0ada04acecc39725c5e",
+          "after": "2af8b77f7db64b00c5d286ca9f964898ccebe7edfa9b70cb55dd196673798b78",
           "locations": [
             "src/application/http.ts"
           ]
@@ -30069,7 +30131,7 @@
         {
           "id": "artifact:src/application/managed-lifecycle.ts",
           "before": "b243de60ee23cf18b002e7e6b8ecc57fc617fd0888ec0873e1af5a062bd8436a",
-          "after": "94bb4b74dd5f932a4b32847a6cf944d54a21237e5901d460b9bee8bf0e398f89",
+          "after": "b18d7ec955555643d000098f916435e84e10179f9df5d0f93160b30a76a5741a",
           "locations": [
             "src/application/managed-lifecycle.ts"
           ]
@@ -30085,7 +30147,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "b7bbc3697b2d06a36d0656445e5fbe44ebdc30771763dc2e2d99451f80dcbe84",
-          "after": "cc02c487ec749f8c25e2a8360dc4268985db367f47438b5004a994cb5fa8a9fe",
+          "after": "fcfa1bac53c49af0905ec6ecb15219f77741f9003a5ecdd88cebe58642380bd3",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -30093,7 +30155,7 @@
         {
           "id": "artifact:src/application/workspace-contract.ts",
           "before": "fcb6bf240db71882ddf021a206081a6cdf83315d9f7b411981867cfb3ebba180",
-          "after": "d4eb90cd723c9ea288ee0d6947ec6bf94b04855d6ceaf939964e7087b806ccd2",
+          "after": "9a0761c8a515dac58d1787dab46e68de2132fb370687aa2c4142180329288d8b",
           "locations": [
             "src/application/workspace-contract.ts"
           ]
@@ -30101,7 +30163,7 @@
         {
           "id": "artifact:src/application/workspace-http.ts",
           "before": "9c65afdcd5a999a755ab3286365857a10df1bbc1b7cdad5e771889732bb124d5",
-          "after": "4711ff2073a373dfb1929395f53e01866f76b762129fb13500f11720aa36395b",
+          "after": "80d1ed78ba5d510d8a1e2843ace4b4890bfd548ce9faee6b322921c83deb0f05",
           "locations": [
             "src/application/workspace-http.ts"
           ]
@@ -30109,7 +30171,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "4e3b5976280870deeb1d72c0a93d66597f76135d10c5e75bf95a3e10e2308ae3",
-          "after": "299e36b979252f6504aed0057b9d29714c6205211515fc6d238e424c1a71cf56",
+          "after": "237cdacf3e192fb035e13045fb6e8a94bc84a19a0ce5e7c27392496bbc1c703c",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -30117,7 +30179,7 @@
         {
           "id": "artifact:src/business/test/workforce-fixture.sql",
           "before": "b5aaa0a60eabfbe0d07945cca64e2d94b8b4874b9ee8a5960cb2f32664d763ca",
-          "after": "8e5e04f7c44c855db9babad1f12453d01498c32b34aca774596ac76ac6dacadb",
+          "after": "54d734bab6202ac6fedefa07ea52a03df3f8aa30b53fb31d8b6eb8b835718556",
           "locations": [
             "src/business/test/workforce-fixture.sql"
           ]
@@ -30125,15 +30187,31 @@
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "3c576b5851e1eecc58a528c5bf18299985d7e4d79b6d40f0a371edeb6c2bd9d8",
-          "after": "b57552d0d07317f4a183d9c825561a8cd4b483ab58d729a11a62fb04f667d0e9",
+          "after": "aab981f7c015262e309439be7c167f7aa5c5da9cedf4dc18c0e1ee0bad568e04",
           "locations": [
             "src/business/workforce-store.ts"
           ]
         },
         {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "8cb4a4f85b436b2263ea94ad43abae7ffecf0a7bfc545cc3a3c163c958623541",
+          "after": "9e5be18f7c142cd71e05c9fb28cad0a1213c61b9cff1bf6cc52dd7052a0b52da",
+          "locations": [
+            "src/integration/business-mcp.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/admin.tsx",
+          "before": null,
+          "after": "cb60a3d9f378c56412534d483b72797822bfacfde1289643a92cda0ea947cfc7",
+          "locations": [
+            "src/presentation/admin.tsx"
+          ]
+        },
+        {
           "id": "artifact:src/presentation/cafe-opening.tsx",
           "before": null,
-          "after": "a82e85d11f9b1758f9fff1da2a3fd6473f822b44e945775b24995dc874f732d7",
+          "after": "e5c4de79a90f75655ee0afd67998d5526e7678118e5580c36c61358b8612d141",
           "locations": [
             "src/presentation/cafe-opening.tsx"
           ]
@@ -30141,15 +30219,23 @@
         {
           "id": "artifact:src/presentation/design/system.css",
           "before": "86221fdc47925e50fc93329825a59a035f75e40d5bc3910cd4b56f27f3b6a63e",
-          "after": "3bc54aec808ccc3ea983f7855815fd3a5e49be381af03bff107c265b68eafe2a",
+          "after": "056661742ae7659c31dff209f93562cda375a427ee388722b0f1ee9dc9dc8390",
           "locations": [
             "src/presentation/design/system.css"
           ]
         },
         {
+          "id": "artifact:src/presentation/home.tsx",
+          "before": "281e7da0fcec9b935b27c527c04b3d8e3c0add24f0246c709f0c3b81772ea240",
+          "after": "26068a3c0d2e0cf1d956416a7954b857bd552f8a4b36fbc62b1ddb05d5a2d385",
+          "locations": [
+            "src/presentation/home.tsx"
+          ]
+        },
+        {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": "3c1dae501947f732da985ed1d60edf5afa03f268ad454987f2bfc94fac8830fd",
-          "after": "613cb8bb8559966edf2744ab3b0e8173de49d33b27e65b7ec62cb067e25ff954",
+          "after": "8848f444581cba2c5ffb7d7396efbc5877b96675475f2427cc85352533d5e49e",
           "locations": [
             "src/presentation/workspace-data.tsx"
           ]
@@ -30157,7 +30243,7 @@
         {
           "id": "artifact:src/presentation/workspace.tsx",
           "before": "f9ff11e50196145fc2055ad8820f948af012a0d7624d6f276b00b5d7ed684269",
-          "after": "f01e7fbec7923ba4e19119fb65a0aef59f791638f10623387904189c8dde8251",
+          "after": "f138de881ac079d83784acf6692ce55686d846d1cc38acd94aec1dc23352e2dd",
           "locations": [
             "src/presentation/workspace.tsx"
           ]
@@ -30171,10 +30257,37 @@
           ]
         },
         {
+          "id": "artifact:supabase/migrations/20261227010000_cafe_approval.sql",
+          "before": null,
+          "after": "5b758ba38a5a02bc9070212bf330c77708584479e134f9d49ad52e98a7964c56",
+          "locations": [
+            "supabase/migrations/20261227010000_cafe_approval.sql"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/business/workforce-store.ts",
+          "before": "72f9c78de65602403c12bff597f4e5084ef6c6e616b188f194d61dca4e838c58",
+          "after": "d839da85e31dafabef41d9a06aa7ab933521205ea0f1e7f778833b62a831cdcf",
+          "locations": [
+            "src/application/conversation-contract.ts",
+            "src/application/conversations.ts",
+            "src/application/decision-review.test.ts",
+            "src/application/decision-review.ts",
+            "src/application/follow-up.test.ts",
+            "src/application/follow-up.ts",
+            "src/application/managed-lifecycle.ts",
+            "src/application/staff-http.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce.ts",
+            "src/application/workspace-contract.ts"
+          ]
+        },
+        {
           "id": "cross-block-use:presentation->src/application/workspace-contract.ts",
           "before": "8afc8989e94f229919faf9fa8b9b1ddd9ca6829dc244414726040b7f51b982d0",
-          "after": "c35068c8d9b59b634075f4bfaf6fd1505861b51613879d500fab138e1f24b739",
+          "after": "b376da00d97d9618388bf958505acc4155fb581842a1bb75db435e234f538243",
           "locations": [
+            "src/presentation/admin.tsx",
             "src/presentation/cafe-opening.tsx",
             "src/presentation/computer-panel.tsx",
             "src/presentation/conversation-runtime.tsx",
@@ -30192,6 +30305,22 @@
           ]
         },
         {
+          "id": "endpoint:app/api/admin/route.ts",
+          "before": null,
+          "after": "b5c36293710881c0f3b114c6500d1ac20027a9a1fff3c0ea5dd0b3d1f4b58440",
+          "locations": [
+            "app/api/admin/route.ts"
+          ]
+        },
+        {
+          "id": "endpoint:app/api/workspace/access/route.ts",
+          "before": null,
+          "after": "25b537f8ddcf2cc9026a0f0549b5dc5e46ffeb1a220cb0ef45ac672d0d2f576d",
+          "locations": [
+            "app/api/workspace/access/route.ts"
+          ]
+        },
+        {
           "id": "endpoint:app/api/workspace/route.ts",
           "before": "30472059c864afcb563939bd4a9f5717f5eded46a16348d22ed7802a94e3a096",
           "after": "06e28276110a5ed088a2f9014c32c2c7dded4bec96edbb39a27add66b254d695",
@@ -30200,11 +30329,25 @@
           ]
         },
         {
+          "id": "external-interface:application:node:crypto",
+          "before": "0310a8be2e4d963b6151c17880f2295f15f766f959089019581dc37e778dcc16",
+          "after": "4447efcf3f4c8ae1424d8aca57bac4e57c5b1d595d19df85b6032617bd5952bd",
+          "locations": [
+            "src/application/cafe-access.test.ts",
+            "src/application/cafe-access.ts",
+            "src/application/conversations.ts",
+            "src/application/learning.ts",
+            "src/application/managed-lifecycle.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
           "id": "external-interface:application:vitest",
           "before": "8f946d21a37f4bdf28993551935e0ba439b5b8cb21f0d1197a4ac28753f7e13e",
-          "after": "9b75f68152a0691591adfa86a5a901cb3da5f5607ebc54bab0aa2d29a8f7861f",
+          "after": "6a8815600bdb83235e6e95852c6bf376c20afb426b853a23034ed6d08751da9b",
           "locations": [
             "app/api/employee-mcp/route.test.ts",
+            "src/application/cafe-access.test.ts",
             "src/application/cafe-opening.test.ts",
             "src/application/decision-review.test.ts",
             "src/application/diagrammatic.test.ts",
@@ -30219,8 +30362,9 @@
         {
           "id": "external-interface:application:zod",
           "before": "fcd658eef1a9a772826f64fb1190e1349fa8232ed3b9737a93e2001db07d5520",
-          "after": "f6548da079016cb6274d0b5923f041575836ff59fda7955d50a017260c0a3610",
+          "after": "b010b35d3a9478ec79a3d0f0243ffd7595dd2fa3591ac29caff3450662e5fcf2",
           "locations": [
+            "src/application/cafe-access.ts",
             "src/application/cafe-opening.ts",
             "src/application/conversation-contract.ts",
             "src/application/conversations.ts",
@@ -30244,10 +30388,31 @@
           ]
         },
         {
+          "id": "external-interface:presentation:radix-ui",
+          "before": "a71e59e9a126d8895b0d6830bff8874551c7a54a2e072ce8b28ed0f5c9a3fc06",
+          "after": "8f0b3fdc83288368c35f65174e0e9065858ef25264cdb7b932131e4b7e3b0e02",
+          "locations": [
+            "src/presentation/assistant-ui/elements/collapsible-root.tsx",
+            "src/presentation/assistant-ui/elements/tooltip-icon-button.tsx",
+            "src/presentation/assistant-ui/ui/avatar.tsx",
+            "src/presentation/assistant-ui/ui/badge.tsx",
+            "src/presentation/assistant-ui/ui/button.tsx",
+            "src/presentation/assistant-ui/ui/dialog.tsx",
+            "src/presentation/assistant-ui/ui/popover.tsx",
+            "src/presentation/assistant-ui/ui/tooltip.tsx",
+            "src/presentation/cafe-opening.tsx",
+            "src/presentation/computer-panel.tsx",
+            "src/presentation/meeting.tsx",
+            "src/presentation/thread.tsx",
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
           "id": "external-interface:presentation:react",
           "before": "ff912e7c5a8f7c5b4a56c04259fe623e61748ee16d7ba58d81687b482bb7a94e",
-          "after": "8f6b52c1dcce6472d9479fb11d28ed40e6ecd3de919abfda4596b8d5c39df167",
+          "after": "ff5bc5e6a30f4efe3211486c30e3aae4f00c0f4be7a4f5948a9478c5bc83c862",
           "locations": [
+            "src/presentation/admin.tsx",
             "src/presentation/assistant-ui/elements/agent-status.aui.tsx",
             "src/presentation/assistant-ui/elements/agent-status.tsx",
             "src/presentation/assistant-ui/elements/approval-card.tsx",
@@ -30315,9 +30480,49 @@
           ]
         },
         {
+          "id": "framework-entrypoint:app/admin/page.tsx",
+          "before": null,
+          "after": "887856c760616a52f2eda49b041d1a6228a8f090ad95efef59ada46c349edf66",
+          "locations": [
+            "app/admin/page.tsx"
+          ]
+        },
+        {
+          "id": "framework-entrypoint:app/api/admin/route.ts",
+          "before": null,
+          "after": "7713f4911489a4cf2d72eaa15b0687a412db3aa66066f41018e50227ed4aa659",
+          "locations": [
+            "app/api/admin/route.ts"
+          ]
+        },
+        {
+          "id": "framework-entrypoint:app/api/workspace/access/route.ts",
+          "before": null,
+          "after": "d32bacf4646e14fedc5b14b6bb46d912f6069a9144602d9e59de3c00fe49e274",
+          "locations": [
+            "app/api/workspace/access/route.ts"
+          ]
+        },
+        {
+          "id": "native-capability-candidate:src/application/cafe-access.test.ts",
+          "before": null,
+          "after": "ad8b186e69e5e56e783efe0f59d79c2e796ef2697d799fd98ebbc7e2119684b1",
+          "locations": [
+            "src/application/cafe-access.test.ts"
+          ]
+        },
+        {
+          "id": "native-capability-candidate:src/application/cafe-access.ts",
+          "before": null,
+          "after": "863b1439d8ba879424d33f12a430aef9d7339f1ab227b7631882680766b29904",
+          "locations": [
+            "src/application/cafe-access.ts"
+          ]
+        },
+        {
           "id": "public-interface:src/application/workspace-contract.ts",
           "before": "f6e9f7d300ae4b2dd1cd9b984d338506278d27674a8c28679fc2b74925f4f5ae",
-          "after": "b2ead62f84ae9f242837bb0f2ad2a5e319f78e4143d46fd64faa621857e4aea1",
+          "after": "f245f95107b6b18cfa46df5dede4b4ef4256bbd144b599d5acc5e7b4c829e47b",
           "locations": [
             "src/application/workspace-contract.ts"
           ]
@@ -30325,7 +30530,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "4c1d3316401a251adc4f301b48663fabf1d29f785a9518c878a7554edcdd1d73",
-          "after": "f495ef3159334952e6531a86e42ef5b33ae3b0b628ffeac228cf9378823873eb",
+          "after": "189d9c11b1e13ab9026a02ef33bfe0b5a50e45efaad21d38a4bc8106764e34fb",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -30333,7 +30538,7 @@
         {
           "id": "public-interface:src/presentation/workspace.tsx",
           "before": "3e0a3641100b1eed9d2d2b0651aaa24a01b0b1f20a6cc99fc720825528298aea",
-          "after": "2e6f302856d9d5fd465d3a963f4ec50fd7bdb0bd413e6e592689b060e17ff4d2",
+          "after": "375c6e1bcd349daffd0011e62ad99024f010436fb56484c18210ed8e5b0ab9b6",
           "locations": [
             "src/presentation/workspace.tsx"
           ]
@@ -30355,6 +30560,30 @@
           ]
         },
         {
+          "id": "service-or-data-config:supabase/migrations/20261227010000_cafe_approval.sql",
+          "before": null,
+          "after": "5b758ba38a5a02bc9070212bf330c77708584479e134f9d49ad52e98a7964c56",
+          "locations": [
+            "supabase/migrations/20261227010000_cafe_approval.sql"
+          ]
+        },
+        {
+          "id": "transport:src/application/cafe-access.test.ts",
+          "before": null,
+          "after": "73aea2f05b814c464ebee351c76317d1fb79003e827eb317594515bdd4f059da",
+          "locations": [
+            "src/application/cafe-access.test.ts"
+          ]
+        },
+        {
+          "id": "transport:src/application/cafe-access.ts",
+          "before": null,
+          "after": "cabe9485d12d5ce0f9d2706764ed31dc4c5ab46205d6aaa7c9ece19d15425b30",
+          "locations": [
+            "src/application/cafe-access.ts"
+          ]
+        },
+        {
           "id": "transport:src/application/cafe-opening.test.ts",
           "before": null,
           "after": "ac266bc50fa01f6fee6564e0f48bfa5180a57e791fc8fc6a56b9186df09290b4",
@@ -30373,15 +30602,23 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "9721c9ca1b715f71ca606627a9fb0d4ae54b7c94100952667502066acbea1b03",
-          "after": "25736d77ff933706b173d7363775b806b77e286b2b05b2854c7e97d68abedfb7",
+          "after": "2566d2f8e7d2a7ac252f2e9d2411acd5fbb1f7a68b21bf9015108c09a850a324",
           "locations": [
             "src/business/workforce-store.ts"
           ]
         },
         {
+          "id": "transport:src/presentation/admin.tsx",
+          "before": null,
+          "after": "6aa6d6a2f8741b26220ab052871f1e7c84462f8da955bef50c7863d5d5a383fe",
+          "locations": [
+            "src/presentation/admin.tsx"
+          ]
+        },
+        {
           "id": "transport:src/presentation/workspace-data.tsx",
           "before": "cd681d42af68a4217a5b193027c03bc2fed0688d7bae085fb031c96d6ae29cf0",
-          "after": "6c1f486347f50355e842669f2a32dc50c567d9a0bffa3d618c1979e2bbf0e684",
+          "after": "ae2ea17fea2a8745a0ac38347c6c9931fd42aeb0823bb301ce81709b53755de4",
           "locations": [
             "src/presentation/workspace-data.tsx"
           ]
@@ -30389,9 +30626,17 @@
         {
           "id": "unclassified-artifact:src/presentation/design/system.css",
           "before": "08085c0156a4bd416c0adb44b4823894536ecb588cc425178f107a0de3b9a5f0",
-          "after": "512afc671f4db85835698fba5ad1834b665d621dfe3ecba760fba1bfda14d84c",
+          "after": "97d76cab618210fc4641563f0b86566de5dcb4a4cc09506c73efb454b0978f86",
           "locations": [
             "src/presentation/design/system.css"
+          ]
+        },
+        {
+          "id": "wire-format:src/presentation/admin.tsx",
+          "before": null,
+          "after": "e19547a8fb1f7fec5dc00897786779b810b959f61214f3c4df4e656bf24d1478",
+          "locations": [
+            "src/presentation/admin.tsx"
           ]
         }
       ]

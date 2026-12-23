@@ -1,54 +1,59 @@
 {
-  "goal": "Is there step 4 or something we can start simultaneously?",
+  "goal": "I want to approve before any can use it!",
   "base": "a6536c578050e8187095f950ac16b1778a8a527f",
   "prior": "a6536c578050e8187095f950ac16b1778a8a527f",
-  "reason": "A new owner could only be added by hand in the database, and daily work always ran on Los Angeles time.",
-  "failure": "On Dec 23, 2026 the sign-in page had no way to create an account. An account without a café was refused, the production upgrade of daily work covered only the café named in CAFE_BUSINESS_ID, and employees could not read their café's city or hours.",
+  "reason": "A new owner could only be added by hand in the database, daily work always ran on Los Angeles time, and nobody could decide which cafés may use the paid employees.",
+  "failure": "On Dec 23, 2026 the sign-in page had no way to create an account. An account without a café was refused, the production upgrade of daily work covered only the café named in CAFE_BUSINESS_ID, and employees could not read their café's city or hours. The access table every café has was read by nothing, so any café could have started its team.",
   "preserve": "Sign-in, password reset, staff accounts and existing cafés work as before. An owner's café, team, chats and daily work keep their records and times. Supabase Auth still decides who is signed in, and row security still decides what they read.",
   "retirement": "Production no longer upgrades the daily work of only the café named in CAFE_BUSINESS_ID.",
-  "measure": "After merge, sign up with a test address, confirm it, check that the café opens with five employees, its own time zone and nothing of another café, then delete the test account and café.",
+  "measure": "After merge, sign up with a test address, confirm it, see the waiting pop-up, approve it on the admin page, start it with a code, check that the café has five employees, its own time zone and nothing of another café, then delete the test account and café.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "A new owner creates an account with the café's details, confirms the address and gets that café with its own team, once.",
-      "negative": "src/application/cafe-opening.test.ts::opening a new owner's café opens nothing without a confirmed account, for another account, or with details missing",
-      "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
+      "expected": "A new owner creates an account, confirms the address and waits. An admin approves the café, a package and a code start it, and the owner gets that café with its own team, once.",
+      "negative": "src/application/cafe-access.test.ts::who may use a café's team, and on what terms keeps only the hash of a code and finds it however the owner types it",
+      "positive": "src/application/cafe-access.test.ts::who may use a café's team, and on what terms refuses terms that are not one of the packages, cost more than it, or are not whole free days",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization lets a café's team work only once an admin approved it, on its package and for its free days"
       ]
     },
     "existing-records": {
-      "expected": "Owners who already have a café open it as before, and a repeated request changes nothing.",
+      "expected": "Owners who already have a café open it as before, and a repeated request changes nothing. Their access has no end.",
       "negative": "src/application/cafe-opening.test.ts::opening a new owner's café tells a staff member to use another email",
       "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives employees each café's own name, time zone and currency from its business record"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives employees each café's own name, time zone and currency from its business record",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization lets a café's team work only once an admin approved it, on its package and for its free days"
       ]
     },
     "owner": {
-      "expected": "The account comes from Supabase Auth, never from the request. An account without a café is asked for its details.",
-      "negative": "src/application/cafe-opening.test.ts::opening a new owner's café opens nothing without a confirmed account, for another account, or with details missing",
-      "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
+      "expected": "The account comes from Supabase Auth, never from the request. An account without a café is asked for its details. Only a marked admin account changes access.",
+      "negative": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
+      "positive": "src/application/cafe-access.test.ts::who may use a café's team, and on what terms lets only an account marked in Supabase app metadata read or change cafés",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization lets a café's team work only once an admin approved it, on its package and for its free days"
       ]
     },
     "recovery": {
-      "expected": "A request repeated after a lost answer finds the same café. Production upgrades the daily work of every café.",
+      "expected": "A request repeated after a lost answer finds the same café. Production upgrades the daily work of every café. A pause OpenAI did not confirm is tried again.",
       "negative": "src/application/cafe-opening.test.ts::opening a new owner's café opens nothing without a confirmed account, for another account, or with details missing",
       "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization lets a café's team work only once an admin approved it, on its package and for its free days"
       ]
     },
     "routines": {
-      "expected": "New daily work starts at nine in the café's own time zone. Existing schedules keep their time.",
+      "expected": "New daily work starts at nine in the café's own time zone. Existing schedules keep their time. When access ends the team is paused, and the same employees start again when it returns.",
       "negative": "src/application/cafe-opening.test.ts::opening a new owner's café opens nothing without a confirmed account, for another account, or with details missing",
       "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization lets a café's team work only once an admin approved it, on its package and for its free days"
       ]
     },
     "staff": {

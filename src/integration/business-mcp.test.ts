@@ -629,7 +629,9 @@ it("returns only the matching native handoff result and rejects other owners", a
     required_actions: [{ type: "function_call", name: "request_desktop_handoff", turn_id: "turn", call_id: "call" }] };
   const submitToolResult = vi.fn();
   const control = vi.fn(async () => ({ released: true }));
+  let access = "open";
   Object.assign(workforce, {
+    store: { cafeAccess: async () => ({ state: access }) },
     readConversation: async (_owner: unknown, _id: string, fn: Function) => fn(session, employee),
     nativeAppTools: async () => ({ desktop: { owner: control } }),
     submitOwnerInput: async (_owner: unknown, _employee: string, _id: string, fn: Function) => fn(employee, vi.fn()),
@@ -649,6 +651,11 @@ it("returns only the matching native handoff result and rejects other owners", a
   await expect(workforce.desktopRequest(owner,"session",start)).rejects.toThrow();
   Object.assign(session,{required_actions:[],status:"idle"});
   await expect(workforce.desktopRequest({...owner,userId:"two"},"session",start)).rejects.toThrow();
+  // A café whose access ended does not start its computer.
+  access="ended";
+  await expect(workforce.desktopRequest(owner,"session",start)).rejects.toMatchObject({status:403});
+  access="open";
+  expect(control).toHaveBeenCalledTimes(1);
   await workforce.desktopRequest(owner,"session",start);
   expect(control).toHaveBeenLastCalledWith({type:"reopen",url:"https://fixture.test"},"session");
   expect(submitToolResult).toHaveBeenCalledTimes(1);

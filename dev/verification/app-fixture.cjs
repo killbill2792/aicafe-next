@@ -13,6 +13,7 @@ const root = path.resolve(__dirname, "../..");
 const businessId = "11111111-1111-4111-8111-111111111111";
 const ownerId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const ownerEmail = "owner@example.test";
+const adminEmail = "admin@example.test";
 const ownerPassword = "fixture-password";
 
 function pgBin(name) {
@@ -52,8 +53,6 @@ async function startPostgres() {
     "-p", String(port), "-U", "postgres", "-d", "aicafe_app_fixture",
     "-f", path.join(root, "supabase/tests/employee_pos_reader_revocation.sql")], { stdio: "inherit" });
   await db.query(fs.readFileSync(path.join(root, "src/business/test/workforce-fixture.sql"), "utf8"));
-  // The staff eligibility check reads the Supabase Auth directory even when no staff are eligible.
-  await db.query("create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb, raw_app_meta_data jsonb)");
   // Use the same pinned upstream PGMQ as the disposable workforce regression.
   await db.query(pgmqSql);
   // The separate workforce regression exercises the entire revocation migration chain.
@@ -117,6 +116,10 @@ async function startSupabase(db) {
   const user = { id: ownerId, aud: "authenticated", role: "authenticated", email: ownerEmail, app_metadata: { provider: "email" }, user_metadata: {}, created_at: "2026-11-01T00:00:00Z" };
   // Accounts a test creates on the sign-up page, beside the seeded owner.
   const accounts = new Map([[ownerEmail, { user, password: ownerPassword, confirmed: true }]]);
+  // AI Cafe's own admin: the mark is in app metadata, which an account cannot change itself.
+  const admin = { ...user, id: crypto.randomUUID(), email: adminEmail, app_metadata: { provider: "email", aicafe_admin: true } };
+  accounts.set(adminEmail, { user: admin, password: ownerPassword, confirmed: true });
+  await db.query("insert into auth.users (id, email) values ($1, $2), ($3, $4) on conflict (id) do nothing", [ownerId, ownerEmail, admin.id, adminEmail]);
   const valid = new Map();
   const session = (account) => {
     const access = token(account.user.id, account.user.email); valid.set(access, account);
@@ -142,6 +145,7 @@ async function startSupabase(db) {
     if (url.pathname === "/auth/v1/signup") {
       const input = await body(req);
       const created = { ...user, id: crypto.randomUUID(), email: input.email, user_metadata: input.data ?? {}, created_at: new Date().toISOString() };
+      await db.query("insert into auth.users (id, email) values ($1, $2)", [created.id, created.email]);
       accounts.set(input.email, { user: created, password: input.password, confirmed: false, link: url.searchParams.get("redirect_to") });
       return send(res, 200, created);
     }
@@ -164,13 +168,17 @@ async function startSupabase(db) {
     }
     if (url.pathname === "/auth/v1/logout") { valid.delete(bearer(req)); return send(res, 204); }
     if (url.pathname === "/auth/v1/recover") return send(res, 200, {});
-    if (url.pathname === "/rest/v1/rpc/open_owner_cafe") {
-      if (bearer(req) !== serviceRole) return send(res, 403, { code: "42501", message: "permission denied for function open_owner_cafe" });
-      const p = await body(req);
+    // Account administration: only the server, with the service role, reaches these.
+    const call = url.pathname.match(/^\/rest\/v1\/rpc\/(open_owner_cafe|redeem_free_access_code|admin_change_cafe_access|admin_cafes)$/)?.[1];
+    if (call || url.pathname === "/rest/v1/free_access_codes") {
+      if (bearer(req) !== serviceRole) return send(res, 403, { code: "42501", message: "permission denied" });
+      const p = await body(req), names = Object.keys(p);
+      const values = names.map(name => p[name] && typeof p[name] === "object" ? JSON.stringify(p[name]) : p[name]);
       try {
-        const { rows } = await db.query("select public.open_owner_cafe($1,$2,$3,$4,$5,$6,$7) as id",
-          [p.p_owner, p.p_name, p.p_timezone, p.p_city, p.p_region, JSON.stringify(p.p_open_hours), p.p_shares_lessons]);
-        return send(res, 200, rows[0].id);
+        if (call) return send(res, 200, (await db.query(`select public.${call}(${names.map((name, n) => `${name} => $${n + 1}`).join(", ")}) as result`, values)).rows[0].result || null);
+        if (req.method === "PATCH") await db.query("update public.free_access_codes set active = $1 where id = $2", [p.active, url.searchParams.get("id").slice(3)]);
+        else await db.query(`insert into public.free_access_codes (${names.join(", ")}) values (${names.map((_, n) => "$" + (n + 1)).join(", ")})`, values);
+        return send(res, 201);
       } catch (error) { return send(res, 400, { code: error.code, message: error.message }); }
     }
     if (url.pathname.startsWith("/rest/v1/")) {
@@ -917,7 +925,7 @@ async function verifyEmployeeMcp(app) {
   }
 }
 
-module.exports = { startApp, seed, verifyEmployeeMcp, ownerEmail, ownerPassword, businessId };
+module.exports = { startApp, seed, verifyEmployeeMcp, adminEmail, ownerEmail, ownerPassword, businessId };
 
 if (require.main === module) {
   (async () => {

@@ -3,8 +3,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AvatarDefs } from "./avatar";
 import { Ambient } from "./ui";
+import { Icon } from "./icons";
+import { Dialog } from "radix-ui";
 import { useAccount, useWorkspace } from "./workspace-data";
-import type { CafeOpening } from "../application/workspace-contract";
+import { packages, type CafeAccess, type CafeOpening } from "../application/workspace-contract";
 
 const days = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu", "Thursday"], ["fri", "Friday"], ["sat", "Saturday"], ["sun", "Sunday"]] as const;
 
@@ -81,7 +83,7 @@ export function OpenCafe() {
       <div className="auth-card">
         <span className="biz-mark" style={{ width: 40, height: 40, borderRadius: 12, fontSize: 15 }} aria-hidden="true">AI</span>
         <h1 className="greet">{busy && account.cafe ? "Opening your café" : "Tell us about your café"}</h1>
-        <p>{busy && account.cafe ? "Your team is getting ready." : "Your team works from these details."}</p>
+        <p>{busy && account.cafe ? "This takes a moment." : "Your team works from these details."}</p>
         {busy && account.cafe ? <div className="skeleton" style={{ height: 140 }} /> : <form onSubmit={event => { event.preventDefault(); void open(); }}>
           <CafeDetails cafe={cafe} onChange={setCafe} />
           {failure && <p className="form-error" role="alert">{failure}</p>}
@@ -91,4 +93,70 @@ export function OpenCafe() {
       </div>
     </main>
   );
+}
+
+export const dollars = (cents: number) => "$" + (cents / 100).toLocaleString("en-US", { minimumFractionDigits: cents % 100 ? 2 : 0 });
+export const dayOf = (date: string) => new Date(date + "T12:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric" });
+
+/** The pop-up between a café and its team: waiting for AI Cafe's approval, then a package and a code.
+ * Without `close` it is the owner's only screen; with a team, the workspace stays readable behind it. */
+function CafeStart({ access, close }: { access: CafeAccess; close?: () => void }) {
+  const account = useAccount();
+  const { business, startCafe, refresh } = useWorkspace();
+  const [chosen, setChosen] = useState<number>(access.packageCents ?? packages[1]);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const waiting = access.state === "waiting", paused = access.state === "paused";
+  const cafe = business?.name ?? "your café";
+  async function act(run: () => Promise<void>, otherwise: string) {
+    setBusy(true); setFailure(null);
+    try { await run(); close?.(); } catch (error) { setFailure(error instanceof Error ? error.message : otherwise); }
+    setBusy(false);
+  }
+  return <Dialog.Root open onOpenChange={open => { if (!open) close?.(); }}>
+    <Dialog.Portal>
+      <Dialog.Overlay className="scrim" />
+      <Dialog.Content className="sheet cafe-start" {...(!close && { onEscapeKeyDown: (e: Event) => e.preventDefault(), onInteractOutside: (e: Event) => e.preventDefault() })}>
+        <Dialog.Title asChild><h2>{waiting ? "Waiting for admin approval" : paused ? "Your café is paused" : access.state === "ended" ? "Your free days have ended" : access.state === "open" ? "Keep your team working" : "Your café is approved"}</h2></Dialog.Title>
+        <Dialog.Description asChild><p>{waiting ? `An AI Cafe admin needs to approve ${cafe} before your team can start. This page updates by itself once it is approved.`
+          : paused ? `AI Cafe paused ${cafe}. Ask your AI Cafe contact to start it again.` : access.state === "open" ? "Choose a package and enter the code AI Cafe gave you, so your team does not stop." : "Choose a package and enter the code AI Cafe gave you to start your team."}</p></Dialog.Description>
+        {!waiting && !paused && <form onSubmit={event => { event.preventDefault(); void act(() => startCafe(chosen, code), "Your café could not be started. Try again."); }}>
+          <div className="packages" role="radiogroup" aria-label="Package">{packages.map(cents => <label key={cents}>
+            <input type="radio" name="package" checked={chosen === cents} onChange={() => setChosen(cents)} /><b>{dollars(cents)}</b><small>per month</small></label>)}</div>
+          <div className="field"><label htmlFor="cafe-code">Code</label><input id="cafe-code" className="input" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={64} required value={code} onChange={e => setCode(e.target.value)} />
+            <span className="help">A code can include free days or a lower price. No payment is taken here.</span></div>
+          {failure && <p className="form-error" role="alert">{failure}</p>}
+          <div className="btnrow">{close ? <button type="button" className="btn ghost" onClick={close}>Not now</button> : <button type="button" className="btn ghost" onClick={() => void account.signOut()}>Sign out</button>}
+            <button className="btn primary" disabled={busy}>{busy ? "Please wait…" : access.state === "open" ? "Save" : "Start my team"}</button></div>
+        </form>}
+        {(waiting || paused) && <>
+          {failure && <p className="form-error" role="alert">{failure}</p>}
+          <div className="btnrow">{close ? <button className="btn" onClick={close}>Close</button> : <><button className="btn ghost" onClick={() => void account.signOut()}>Sign out</button>
+            <button className="btn" disabled={busy} onClick={() => void act(refresh, "Could not check. Try again.")}>{busy ? "Checking…" : "Check again"}</button></>}</div>
+        </>}
+      </Dialog.Content>
+    </Dialog.Portal>
+  </Dialog.Root>;
+}
+
+/** A café without a team yet: nothing else is there to see. */
+export function StartCafe({ access }: { access: CafeAccess }) {
+  return <main className="auth-screen"><AvatarDefs /><Ambient /><CafeStart key={access.state} access={access} /></main>;
+}
+
+/** A café whose team is paused because its access ended. Everything it has stays readable. */
+export function AccessBanner() {
+  const { access } = useWorkspace();
+  const [open, setOpen] = useState(false);
+  if (!access) return null;
+  // The last days of a trial, while there is still time to choose a package without stopping.
+  const left = access.state === "open" && access.until ? Math.round((Date.parse(access.until + "T12:00:00") - Date.now()) / 86_400_000) : null;
+  if (access.state === "open" && (left === null || left > 3)) return null;
+  return <>
+    <div className="banner warn" role="status"><Icon n="alert" /><span>{access.state === "open" ? `Your free days end on ${dayOf(access.until!)}.`
+      : access.state === "paused" ? "AI Cafe paused your café, so your team is paused." : access.state === "waiting" ? "Your team starts once AI Cafe approves your café."
+      : "Your free days have ended, so your team is paused."}</span><button onClick={() => setOpen(true)}>{access.state === "open" || access.state === "ended" || access.state === "choose" ? "Choose a package" : "Details"}</button></div>
+    {open && <CafeStart access={access} close={() => setOpen(false)} />}
+  </>;
 }

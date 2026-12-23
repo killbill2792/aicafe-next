@@ -1,7 +1,8 @@
 "use client";
 
 import { StaffScreen, useStaffCheck } from "./staff";
-import { CafeDetails, OpenCafe, useCafeDetails } from "./cafe-opening";
+import { AdminScreen } from "./admin";
+import { CafeDetails, dayOf, dollars, OpenCafe, StartCafe, useCafeDetails } from "./cafe-opening";
 import "./design/index.css";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type Dispatch, type SetStateAction } from "react";
 import { CanvasSplit, CanvasSplitThread, CanvasSplitDocument } from "./assistant-ui/elements/canvas-split";
@@ -56,8 +57,9 @@ function useTheme(): [Theme, (t: Theme) => void] {
 }
 
 /** The owner experience: sign-in, then the conversational workspace. */
-export function Workspace({ session, auth }: { session: OwnerSession; auth: AuthActions }) {
+export function Workspace({ session, auth, admin }: { session: OwnerSession; auth: AuthActions; admin?: boolean }) {
   const themeState = useTheme();
+  if (session.status === "signed-in" && admin) return <AdminScreen account={session.account} />;
   if (session.status === "signed-in") return <SignedIn account={session.account} themeState={themeState} />;
   return <SignIn session={session} auth={auth} />;
 }
@@ -72,7 +74,11 @@ function SignedIn({ account, themeState }: { account: Account; themeState: Retur
 
 /** A new account opens its café first. */
 function OwnerWorkspace({ themeState }: { themeState: ReturnType<typeof useTheme> }) {
-  return useWorkspace().noCafe ? <OpenCafe /> : <Shell themeState={themeState} />;
+  const { noCafe, access, employees } = useWorkspace();
+  if (noCafe) return <OpenCafe />;
+  // The café starts once an admin approved it and the owner chose a package.
+  if (access && access.state !== "open" && !employees.length) return <StartCafe access={access} />;
+  return <Shell themeState={themeState} />;
 }
 
 function SignIn({ session, auth }: { session: OwnerSession; auth: AuthActions }) {
@@ -652,7 +658,7 @@ function Settings({ close, themeState, preferenceAction }: { close: () => void; 
           </>}
           {tab === "business" && <>
             <h2>Business</h2>
-            <dl className="kv"><dt>Name</dt><dd>{data.business?.name ?? "—"}</dd><dt>Time zone</dt><dd>{data.business?.timezone ?? "—"}</dd><dt>Currency</dt><dd>{data.business?.currency ?? "—"}</dd></dl>
+            <dl className="kv"><dt>Name</dt><dd>{data.business?.name ?? "—"}</dd><dt>Time zone</dt><dd>{data.business?.timezone ?? "—"}</dd><dt>Currency</dt><dd>{data.business?.currency ?? "—"}</dd>{data.access?.priceCents != null && <><dt>Package</dt><dd>{dollars(data.access.priceCents)} per month{data.access.state === "open" && data.access.until ? `, free until ${dayOf(data.access.until)}` : ""}</dd></>}</dl>
           </>}
           {tab === "account" && <>
             <h2>Account</h2>
@@ -661,7 +667,7 @@ function Settings({ close, themeState, preferenceAction }: { close: () => void; 
               <label htmlFor="new-password">Change password</label>
               <div className="add-row" style={{ marginTop: 0 }}><input id="new-password" className="input" type="password" autoComplete="new-password" minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} /><button className="btn" disabled={busy || password.length < 8}><Icon n="lock" sm />Save</button></div>
             </form>
-            <div className="btnrow"><button className="btn" onClick={() => {
+            <div className="btnrow">{account.admin && <a className="btn" href="/admin"><Icon n="store" sm />Manage cafés</a>}<button className="btn" onClick={() => {
               clearUnconfirmedConversationInputs(window.sessionStorage);
               void account.signOut();
             }}><Icon n="logout" sm />Sign out</button></div>

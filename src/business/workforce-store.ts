@@ -40,6 +40,12 @@ export type Employee = {
 };
 /** Owner-chosen presentation of an employee. Grants no authority. */
 export type Appearance = { kind?: string; color?: string | null };
+/** Whether a café may use its employees: `waiting` for the admin, `choose` a first package, `ended` free days,
+ * `paused` by the admin, or `open`, `until` a day when it has one. Prices are cents a month. */
+export type CafeAccess = {
+  state: "waiting" | "choose" | "ended" | "paused" | "open";
+  until: string | null; packageCents: number | null; priceCents: number | null;
+};
 export type BusinessProfile = { name: string | null; timezone: string | null; currency: string | null };
 type VersionedEmployee = Employee & { row_version: string };
 export type GrantedEmployee = Employee & { authorization_version: string };
@@ -1668,6 +1674,24 @@ export class WorkforceStore {
       "select * from aicafe_workforce.meeting_clock($1,$2,$3,$4)",
       [owner.businessId, owner.userId, operation, callId]);
     return result.rows[0];
+  }
+
+  /** Whether the café may use its employees now (supabase/migrations/20261227010000_cafe_approval.sql). */
+  async cafeAccess(businessId: string) {
+    return (await this.pool.query<CafeAccess>(`select state, until::text, package_cents as "packageCents", price_cents as "priceCents"
+      from aicafe_workforce.cafe_access($1)`, [businessId])).rows[0];
+  }
+
+  /** Employees to stop because their café's access ended, or to start because it returned. */
+  async accessChanges() {
+    return (await this.pool.query<{ business_id: string; owner_id: string; employee_id: string; state: "paused" | "active" }>(
+      "select * from aicafe_workforce.access_changes()")).rows;
+  }
+
+  /** OpenAI confirmed that this employee's work stopped after access ended. */
+  async confirmAccessPause(businessId: string, employeeId: string) {
+    await this.pool.query(`update aicafe_workforce.employees set access_pause = 'stopped'
+      where business_id = $1 and id = $2 and state = 'paused' and access_pause = 'stopping'`, [businessId, employeeId]);
   }
 
   /** The café's own name, time zone, currency, and where and when it is open (supabase/migrations/20261227000000_owner_sign_up.sql). */
