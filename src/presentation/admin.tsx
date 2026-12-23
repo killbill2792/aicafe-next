@@ -155,8 +155,8 @@ function Lesson({ lesson, file }: { lesson: UniversalLesson; file: string }) {
     <fieldset className="lesson-results"><legend>Results confirmed as this idea</legend>
       {lesson.results.map(result => <label key={result.id}><input type="checkbox" checked={ticked.has(result.id)} onChange={event => { const add = event.target.checked; setNote("");
         setTicked(all => add ? new Set([...all, result.id]) : new Set([...all].filter(id => id !== result.id))); }} />
-        <span>{`${result.day}, café ${result.cafe}${result.shared ? ", already shared" : ""}: ${result.text}. `}<b>{result.met ? "Reached" : "Missed"}</b>{` ${result.target}, measured ${result.amount}. How: ${result.how || "not said"}. `}
-          {result.found.length ? `The same figure is in its reads as: ${result.found.join("; ")}.` : "The same figure is not in its reads. An average or a share would not be, so check how it was measured."}</span></label>)}
+        <span>{`${result.day}, café ${result.cafe}${result.shared ? ", already shared" : ""}: ${result.text}. `}<b>{result.met ? "Reached" : "Missed"}</b>{` ${result.target}, measured ${result.amount}${result.byOwner ? " by the owner" : ""}. How: ${result.how || "not said"}. `}
+          {result.found.length ? `The same figure is in its reads as: ${result.found.join("; ")}.` : result.byOwner ? "" : "The same figure is not in its reads. An average or a share would not be, so check how it was measured."}</span></label>)}
     </fieldset>
     {ready && !shared && <div className="btnrow"><button className="btn" onClick={share}>Copy for review</button></div>}
     {note && <p className="form-note" role="status">{note}</p>}

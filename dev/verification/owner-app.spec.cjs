@@ -3711,10 +3711,10 @@ test("a new owner signs up, is approved, enters a code and gets a café with its
   // What cafés' results have in common is read only when asked for. No café has one here, so a full answer is then stood in for.
   await adminPage.getByRole("button", { name: "Read lessons" }).click();
   await expect(adminPage.getByText("No café has a finished result yet.")).toBeVisible({ timeout: 30_000 });
-  const seen = (day, met, more = {}) => ({ id: "AICAFE:lesson-" + day, cafe: 1, text: "Offer a savory snack with a hot drink", metric: "savory snacks sold", atMost: false, target: "savory snacks sold: at least 30 savory snacks", amount: met ? 34 : 21, reached: met ? 113 : 70, met, how: "Count each savory snack line", found: ['total of "quantity" over the rows naming it, from list_orders'], shared: false, day, ...more });
+  const seen = (day, met, more = {}) => ({ id: "AICAFE:lesson-" + day, cafe: 1, text: "Offer a savory snack with a hot drink", metric: "savory snacks sold", atMost: false, target: "savory snacks sold: at least 30 savory snacks", amount: met ? 34 : 21, reached: met ? 113 : 70, met, how: "Count each savory snack line", byOwner: false, found: ['total of "quantity" over the rows naming it, from list_orders'], shared: false, day, ...more });
   await adminPage.route("**/api/admin?lessons=1", route => route.fulfill({ json: { file: "skills/workforce/cafe-general-management/references/cafe-lessons.tsv", unread: 1, lessons: [
     { id: "AICAFE:lesson-2026-12-01", text: "Stop offering a savory snack with a hot drink", names: ["Sysco"], results: [seen("2026-12-01", true, { shared: true, text: "Stop offering a savory snack with a hot drink" }), seen("2026-12-09", false), seen("2026-12-10", true, { found: [] }),
-      seen("2026-12-12", true, { cafe: 2, text: "Ask hot drink customers if they want a savory snack" }), seen("2026-12-14", true, { cafe: 2 })] },
+      seen("2026-12-12", true, { cafe: 2, text: "Ask hot drink customers if they want a savory snack" }), seen("2026-12-14", true, { cafe: 2, byOwner: true, found: [] })] },
     { id: "AICAFE:lesson-2026-12-02", text: "Paint the sign", names: [], results: [seen("2026-12-02", true, { text: "Paint the sign" })] }] } }));
   await adminPage.getByRole("button", { name: "Read again" }).click();
   await expect(adminPage.getByRole("status").filter({ hasText: "A lesson needs 3 confirmed results" })).toContainText("1 chat with checks could not be opened");
@@ -3724,6 +3724,7 @@ test("a new owner signs up, is approved, enters a code and gets a café with its
   await expect(lesson).toContainText("Check for names: Sysco");
   await expect(lesson.getByRole("button")).toHaveCount(0);
   await expect(lesson.getByRole("checkbox", { name: /2026-12-10.*not in its reads/ })).toBeEnabled();
+  await expect(lesson.getByRole("checkbox", { name: /2026-12-14.*measured 34 by the owner/ })).toBeEnabled();
   // The opposite idea is already shared. That does not stop this one.
   await expect(lesson.getByRole("checkbox", { name: /2026-12-01, café 1, already shared/ })).toBeEnabled();
   for (const day of ["2026-12-09", "2026-12-12", "2026-12-14"]) await lesson.getByRole("checkbox", { name: new RegExp(day) }).check();

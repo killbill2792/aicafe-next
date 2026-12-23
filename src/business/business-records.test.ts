@@ -1,4 +1,5 @@
 import { googleEndpoints } from "../integration/google-workspace";
+import { employeeMeasured } from "../application/decision-review";
 import { lessonRow, lessonTally, workspaceEndpoints } from "../application/workspace-contract";
 import { responsibilityDays } from "../presentation/team";
 import {v5 as uuidv5} from "uuid";
@@ -5520,7 +5521,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
 
   it("shows AI Cafe's admin what the checked results of several cafés have in common, naming none of them", async () => {
     const agents = new ManagedAgents(fixtureOpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0, fetch: async () => { throw Error("not expected"); } }), "fixture-model", "https://fixture.test/mcp");
-    const workforce = new Workforce(agents, store, "disposable-secret"), owners = [randomUUID(), randomUUID()], cafes: string[] = [], actor = randomUUID();
+    const workforce = new Workforce(agents, store, "disposable-secret"), owners = [randomUUID(), randomUUID(), randomUUID()], cafes: string[] = [], actor = randomUUID();
     const sold = (count: number) => JSON.stringify({ content: [{ type: "text", text: JSON.stringify({ lines: [{ item: "Samosa", quantity: count }, { item: "Sausage Roll", quantity: count }, { item: "Mocha", quantity: 5 }] }) }] });
     const items = vi.spyOn(workforce.agents, "items").mockImplementation(((session: string) => (async function* () {
       if (session === "gone") throw new OpenAI.NotFoundError(404, { message: "No session" }, "No session", new Headers());
@@ -5528,16 +5529,16 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     })()) as never);
     const meanings = vi.spyOn(workforce.agents, "meanings").mockImplementation(async texts => texts.map(text => text.includes("with a hot drink") ? [1, 0] : [0, 1]));
     try {
-      await admin.query("insert into auth.users (id,email) values ($1,'lesson-one@example.test'),($2,'lesson-two@example.test')", owners);
-      for (const [i, name] of ["Harbor Cup", "Hill Cup"].entries()) cafes.push((await admin.query("select public.open_owner_cafe($1,$2,'America/Chicago','12 River St','','Chicago','IL','60601','{}') as id", [owners[i], name])).rows[0].id);
+      await admin.query("insert into auth.users (id,email) values ($1,'lesson-one@example.test'),($2,'lesson-two@example.test'),($3,'lesson-three@example.test')", owners);
+      for (const [i, name] of ["Harbor Cup", "Hill Cup", "Pier Cup"].entries()) cafes.push((await admin.query("select public.open_owner_cafe($1,$2,'America/Chicago','12 River St','','Chicago','IL','60601','{}') as id", [owners[i], name])).rows[0].id);
       const save = (cafe: string, by: { kind: "employee" | "owner"; id: string }, id: string, value: object) => store.withConnection(connection => store.transaction(connection, () =>
         store.rememberCafeKnowledge(cafe, by, id, { topic: "Trial", source: "Rowan", effectiveFrom: new Date(Date.now() - 1_000).toISOString(), ...value } as never, connection)));
-      const result = async (i: number, lesson: string, session: string, amount: number, met = true) => {
+      const result = async (i: number, lesson: string, session: string | null, amount: number, met = true) => {
         const plan = randomUUID();
         await save(cafes[i], { kind: "owner", id: owners[i] }, plan, { subject: "Plan", lesson, kind: "decision", status: "confirmed", evidence: { basis: [], choice: { proposal: { id: plan, revision: 1 }, response: lesson, accepted: true, receipt: "r" },
           review: { metric: "snacks sold", unit: "snacks", direction: "at_least", target: 30, employeeId: actor, due: 1, method: "Count" } } });
         await save(cafes[i], { kind: "owner", id: owners[i] }, randomUUID(), { subject: "Result", lesson: "Checked", kind: "fact", status: "confirmed", evidence: { basis: [{ id: plan, revision: 1 }], outcome: { decision: { id: plan, revision: 1 }, adoption: "observed", comparison: "", result: met ? "met" : "missed" },
-          measurement: { metric: "snacks sold", amount, unit: "snacks", method: "Count", period: "", grain: "total", coverage: "complete" }, check: { amount, coverage: "complete", how: "Count", session, reads: [{ call: "read", tool: "list_orders" }] } } });
+          measurement: { metric: "snacks sold", amount, unit: "snacks", method: "Count", period: "", grain: "total", coverage: "complete", ...(session && { limitations: employeeMeasured }) }, ...(session && { check: { amount, coverage: "complete", how: "Count", session, reads: [{ call: "read", tool: "list_orders" }] } }) } });
       };
       expect(await workforce.provenLessons(cafes)).toMatchObject({ lessons: [], unread: 0 });
       expect([items, meanings].map(spy => spy.mock.calls.length)).toEqual([0, 0]);
@@ -5563,6 +5564,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       // A provider that cannot answer now is said, not counted as a missing chat.
       items.mockImplementation((() => (async function* () { throw new Error("unavailable"); })()) as never);
       expect(await workforce.provenLessons(cafes)).toMatchObject({ unread: 6, lessons: [{}, {}] });
+      // A café whose owner measured everything has no reads at all, and is still shown.
+      const opened = items.mock.calls.length;
+      await result(2, "Dim the lights at noon", null, 34);
+      const [owned] = (await workforce.provenLessons([cafes[2]])).lessons;
+      expect(owned.results).toMatchObject([{ cafe: 1, text: "Dim the lights at noon", met: true, amount: 34, byOwner: true, found: [] }]);
+      expect(items.mock.calls.length).toBe(opened);
     } finally {
       vi.restoreAllMocks();
       for (const table of ["aicafe_workforce.cafe_knowledge", "public.cafe_access", "public.memberships", "public.locations"]) await admin.query(`delete from ${table} where business_id = any($1)`, [cafes]);

@@ -2964,10 +2964,10 @@ export class Workforce {
         return { records, staff: await this.store.staffMembers(businessId, connection), profile: await this.store.cafeProfile(businessId, connection),
           people: (await Promise.all(owners.map(userId => this.store.employees({ businessId, userId }, connection)))).flat() };
       }));
-      const checks = records.filter(row => row.evidence?.outcome && row.evidence.check?.reads.length);
-      if (!checks.length) continue;
+      const outcomes = records.filter(row => row.evidence?.outcome);
+      if (!outcomes.length) continue;
       const items = new Map<string, AgentSessionItem[]>();
-      for (const session of new Set(checks.map(row => row.evidence!.check!.session))) try {
+      for (const session of new Set(outcomes.flatMap(row => row.evidence!.check?.reads.length ? [row.evidence!.check.session] : []))) try {
         items.set(session, (await Array.fromAsync(this.agents.items(session))).filter(item => item.type === "mcp_call"));
       } catch (error) {
         // A deleted chat has no reads left: its figures are shown as not found.

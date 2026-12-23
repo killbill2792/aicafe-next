@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { AgentSessionItem } from "../ai/managed-agents";
 import type { CafeKnowledge } from "../business/workforce-store";
+import { employeeMeasured } from "./decision-review";
 import { decoded, mcpCallFailed } from "./mcp-calls";
 import { nativeToolResult } from "./generative-ui";
 import { plainName, type Concept } from "./learning";
@@ -81,7 +82,7 @@ export function foundIn(amount: number, items: readonly AgentSessionItem[], read
 /** `kinds` are every way a café can sell an item, in words. */
 export type CafeRecords = { cafe: string; kinds: readonly string[]; records: readonly CafeKnowledge[]; menu: ReadonlyMap<string, string>; names: ReadonlyMap<string, string> };
 /** `kinds` are the ways of selling the idea is about, so an idea for sweet snacks is never counted with one for savory snacks. */
-export type CafeResult = { id: string; cafe: string; playbook?: string; text: string; kinds: readonly string[]; at: string; met: boolean; metric: string; atMost: boolean; reached: number; target: string; amount: number; how: string; found: string[] };
+export type CafeResult = { id: string; cafe: string; playbook?: string; text: string; kinds: readonly string[]; at: string; met: boolean; metric: string; atMost: boolean; reached: number; target: string; amount: number; how: string; byOwner: boolean; found: string[] };
 
 /** Results a café's own plans reached or missed, in general words. Only a plan the owner accepted, that was carried out and
  * then measured, counts, and only while that finding stands. */
@@ -97,7 +98,7 @@ export function cafeResults({ cafe, kinds: allKinds, records, menu, names }: Caf
     const text = general(decision.lesson), kinds = allKinds.filter(kind => text.toLowerCase().includes(kind)).sort();
     return [{ id: decision.id, cafe, kinds, playbook: decision.evidence.basis.find(ref => decisions.get(ref.id)?.kind === "playbook")?.id,
       text, at: new Date(finding.recorded_at).toISOString(), met: outcome.result === "met", amount: measurement.amount,
-      metric: general(review.metric), atMost: review.direction === "at_most", how: general(measurement.method), reached: review.target ? Math.round(measurement.amount / review.target * 100) : 0,
+      metric: general(review.metric), atMost: review.direction === "at_most", how: general(measurement.method), byOwner: measurement.limitations !== employeeMeasured, reached: review.target ? Math.round(measurement.amount / review.target * 100) : 0,
       target: general(`${review.metric}: ${review.direction === "at_most" ? "at most" : "at least"} ${review.target} ${review.unit}`), found: find(finding, about) }];
   });
 }
@@ -120,8 +121,8 @@ export function universalLessons(results: readonly CafeResult[], meanings: reado
   return groups.sort((a, b) => b.results.length - a.results.length).map(({ results: [first, ...others] }) => ({
     id: lessonId(first), text: first.text,
     names: possibleNames([first, ...others].map(result => result.text + ". " + result.target).join(". ")),
-    results: [first, ...others].map(result => { const { text, metric, atMost, target, amount, reached, met, how, found } = result;
-      return { id: lessonId(result), cafe: cafes.indexOf(result.cafe) + 1, text, metric, atMost, target, amount, reached, met, how, found, shared: shared.has(lessonId(result)), day: result.at.slice(0, 10) }; }),
+    results: [first, ...others].map(result => { const { text, metric, atMost, target, amount, reached, met, how, byOwner, found } = result;
+      return { id: lessonId(result), cafe: cafes.indexOf(result.cafe) + 1, text, metric, atMost, target, amount, reached, met, how, byOwner, found, shared: shared.has(lessonId(result)), day: result.at.slice(0, 10) }; }),
   }));
 }
 

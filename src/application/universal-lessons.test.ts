@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AgentSessionItem } from "../ai/managed-agents";
 import type { CafeKnowledge } from "../business/workforce-store";
 import { lessonRow, lessonTally, type UniversalLesson } from "./workspace-contract";
+import { employeeMeasured } from "./decision-review";
 import { cafeResults, closestLessons, inGeneralWords, possibleNames, foundIn, universalLessons, type CafeResult } from "./universal-lessons";
 
 const menu = new Map([["Samosa", "savory snack"], ["Iced Pistachio Latte", "iced or cold drink"], ["Latte", "hot drink"], ["Adeni Tea", "hot drink"]]);
@@ -42,10 +43,10 @@ describe("a lesson one café learned, for every café", () => {
   it("counts only a plan the owner accepted that was measured, while the finding stands", () => {
     const row = (id: string, more: object) => ({ id, revision: 1, kind: "decision", author: "owner", status: "confirmed", lesson: "Offer a samosa with tea", role: null, retired: false, recorded_at: "2026-12-01T00:00:00Z", ...more }) as unknown as CafeKnowledge;
     const plan = row("plan", { evidence: { basis: [], choice: { accepted: true }, review: { metric: "samosas sold", unit: "samosas", direction: "at_least", target: 30 } } });
-    const finding = (more = {}, result = "met") => row("finding", { kind: "fact", evidence: { basis: [], outcome: { decision: { id: "plan", revision: 1 }, result }, measurement: { amount: 33, method: "Count Samosa lines" } }, ...more });
+    const finding = (more = {}, result = "met") => row("finding", { kind: "fact", evidence: { basis: [], outcome: { decision: { id: "plan", revision: 1 }, result }, measurement: { amount: 33, method: "Count Samosa lines", limitations: employeeMeasured } }, ...more });
     const read = (...records: CafeKnowledge[]) => cafeResults({ cafe: "c", kinds: ["savory snack", "hot drink", "sweet snack"], records, menu, names }, (_, about) => [...about]);
     expect(read(plan, finding())).toEqual([{ id: "plan", cafe: "c", kinds: ["savory snack"], playbook: undefined, text: "Offer a savory snack with tea", at: "2026-12-01T00:00:00.000Z", met: true, amount: 33,
-      metric: "savory snacks sold", reached: 110, atMost: false, how: "Count savory snack lines", target: "savory snacks sold: at least 30 savory snacks", found: ["Samosa"] }]);
+      metric: "savory snacks sold", reached: 110, atMost: false, how: "Count savory snack lines", byOwner: false, target: "savory snacks sold: at least 30 savory snacks", found: ["Samosa"] }]);
     expect(read(plan, finding({}, "missed"))[0].met).toBe(false);
     for (const records of [[plan, finding({}, "inconclusive")], [plan, finding({ retired: true })], [plan, finding({ basis_changed: true })], [finding()],
       [{ ...plan, revision: 2 }, finding()], [{ ...plan, role: "Finance Manager" }, finding()], [{ ...plan, evidence: { ...plan.evidence!, choice: undefined } }, finding()]]) expect(read(...records as CafeKnowledge[])).toEqual([]);
@@ -53,7 +54,7 @@ describe("a lesson one café learned, for every café", () => {
 
   it("shows results that read alike together, and shares only what a person confirmed, without any café's own figures", () => {
     const result = (id: string, cafe: string, met = true, more: Partial<CafeResult> = {}): CafeResult => ({ id, cafe, text: "Raise the price of a hot drink", kinds: ["hot drink"], at: "2026-12-0" + id + "T00:00:00Z", met, amount: 4217, metric: "hot drinks sold", atMost: false,
-      reached: met ? 110 : 80, target: "hot drinks sold: at least 3834", how: "Count", found: ["count"], ...more });
+      reached: met ? 110 : 80, target: "hot drinks sold: at least 3834", how: "Count", byOwner: false, found: ["count"], ...more });
     const price = [1, 0], other = [0, 1];
     const offered = (results: CafeResult[], meanings = results.map(() => price), shared = new Set<string>()) => universalLessons(results, meanings, shared);
     const row = (lesson: UniversalLesson, results = lesson.results) => lessonRow(lesson, results as [typeof results[number], ...typeof results]).split("\t");

@@ -141,10 +141,10 @@ export type AdminCafe = CafeAccess & { id: string; name: string | null; city: st
 /** The most a café's three weekly limits may add up to. */
 export const weekLimitCents = 1000;
 export type AdminCode = { id: string; hint: string; note: string | null; trialDays: number; percentOff: number; maxCafes: number; used: number; active: boolean };
-/** What one café's plan reached, in words that name no café. `how` is how the employee says it measured. `found` are the
- * figures and totals in its reads that equal the amount: they help a person check, who alone says whether it is what was promised. `shared` is
- * whether every café already has this one. */
-export type LessonResult = { id: string; cafe: number; text: string; metric: string; atMost: boolean; target: string; amount: number; reached: number; met: boolean; how: string; found: string[]; shared: boolean; day: string };
+/** What one café's plan reached, in words that name no café. `how` is how it was measured, by the owner when
+ * `byOwner`, otherwise by the employee. `found` are the figures and totals in the reads that equal the amount: they help a
+ * person check, who alone says whether it is what was promised. `shared` is whether every café already has this one. */
+export type LessonResult = { id: string; cafe: number; text: string; metric: string; atMost: boolean; target: string; amount: number; reached: number; met: boolean; how: string; byOwner: boolean; found: string[]; shared: boolean; day: string };
 export type UniversalLesson = { id: string; text: string; names: string[]; results: LessonResult[] };
 export type AdminLessons = { lessons: UniversalLesson[]; file: string; unread: number };
 /** Confirmed results a lesson needs before it is offered for every café. */
