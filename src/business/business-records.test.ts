@@ -4643,7 +4643,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           if (forget) notes.delete(note[1]);
           const prior = notes.get(note[1]);
           if (!prior) return Response.json({ error: { message: "missing" } }, { status: 404 });
-          if (prior.revision !== body.expected_revision) return conflictReply();
+          if (prior.revision !== (method === "DELETE" ? Number(url.searchParams.get("expected_revision") ?? body.expected_revision) : body.expected_revision)) return conflictReply();
+          if (method === "DELETE") { notes.delete(prior.id); return Response.json({ id: prior.id, deleted: true }); }
           notes.set(prior.id, { ...prior, content: body.content, revision: prior.revision + 1 });
           return Response.json(notes.get(prior.id));
         }
@@ -5000,6 +5001,17 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await workforce.saveReport(principal, { kind: "measurement", revision: 0, basis: second.ref, date: day(0), source: "Till roll",
         values: { metric: "samosas sold", unit: "samosas", amount: 30, method: "Counted by hand", period: period.from + " through " + period.through } });
       expect((await outcome(second.ref))[0]).toMatchObject({ evidence: { measurement: { amount: 30 }, outcome: { result: "missed" } } });
+
+      // A result whose evidence has changed since no longer holds, and leaves the notebook with the next work.
+      expect(note()).toBeDefined();
+      await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and (id=$2 or evidence->'outcome'->'decision'->>'id'=$2::text)", [businessId, second.ref.id]);
+      await change(connection => store.reviseCafeKnowledge(businessId, { kind: "employee", id }, playbook, 1, { ...seasoned, subject: "Pairing", lesson: "Offer samosa before noon.", kind: "playbook" }, connection));
+      ran.push({ id: "later", created_at: due + 700, status: "completed" });
+      await work("standing", "work", sale("later", "31 samosas"), says("later", "assistant", "31 samosas today."));
+      await workforce.learn("standing");
+      answers(forms()[0], { shared: { "shared-1": { repeats: null } } });
+      await expect(workforce.learn(forms()[0].id)).resolves.toBe(true);
+      expect(note()).toBeUndefined();
     } finally { vi.restoreAllMocks(); }
     await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and (contributor_id=$2 or author_id=$3)", [businessId, id, principal.userId]);
   });

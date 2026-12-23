@@ -29984,6 +29984,14 @@
           ]
         },
         {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "6afc83d22bf7eb383b9687ab0ba04d2eb622a0b15099b108635b600e218d7b22",
+          "after": "6999ec771ecdbb6121eff929c4b9c970061ea4af9ba4eb1515cffe170aeaa513",
+          "locations": [
+            "dev/verification/app-fixture.cjs"
+          ]
+        },
+        {
           "id": "artifact:dev/verification/outcome.json",
           "before": "d98481814806b8379262622e5d6292bca1438b3b104df3a28cfd7f436b2ba6c5",
           "after": "8c42eafdf4ab0e18b816881999fe2c16cf857f037e9f3e43f2dbc7da1430721f",
@@ -30058,7 +30066,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "b7bbc3697b2d06a36d0656445e5fbe44ebdc30771763dc2e2d99451f80dcbe84",
-          "after": "9c28021d6ef87ffe9444c9c08393130a049a1622b773cabd2fae78111cf73d99",
+          "after": "59ff6ce23ef420ee7f151419897fe5ef3af3b0553d83b2f9fd2baced150bac62",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -30066,7 +30074,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "4e3b5976280870deeb1d72c0a93d66597f76135d10c5e75bf95a3e10e2308ae3",
-          "after": "1b51828e2bf0c949ec57f5ead87d465d30812afb23251303b3713dc53a515481",
+          "after": "195874bf7d067a44c63a89c181c0ac77260b1f9a6b5abdafe7a2e84984307763",
           "locations": [
             "src/business/business-records.test.ts"
           ]

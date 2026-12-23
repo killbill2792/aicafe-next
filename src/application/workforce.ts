@@ -2728,14 +2728,14 @@ export class Workforce {
       const found = await this.store.cafeKnowledge(owner.businessId, { brief: true, reviewHistory: true, asOf: latestRevision }, connection, current);
       return resultsNote(current.id, Array.isArray(found) ? found : found.knowledge, await this.store.ratedReplies(owner, current.id, connection), noteShown);
     });
-    if (!note) return;
     const { memory } = await this.learningResources(employee, connection => this.verifyOwner(connection, owner));
     const saved = (await this.agents.nativeNotes(memory)).find(old => old.path === resultsPath);
     if (saved?.content === note) return;
     await this.withOwnerRead(owner, async connection => {
       await this.dispatchEmployee(connection, owner, employee.id);
+      // Without a result that still holds, the note is removed.
       await (saved ? this.agents.reviseNativeNote(memory, saved.id, saved.revision, note)
-        : this.agents.createNativeNote(memory, { path: resultsPath, content: note }, AbortSignal.timeout(20_000)));
+        : this.agents.createNativeNote(memory, { path: resultsPath, content: note! }, AbortSignal.timeout(20_000)));
       // Another delivery wrote it first, from the same records.
     }).catch((error: unknown) => { if (!(error instanceof OpenAI.ConflictError || error instanceof OpenAI.NotFoundError)) throw error; });
   }
