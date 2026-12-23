@@ -1,42 +1,36 @@
 {
-  "goal": "Let employees' daily work and scheduled checks keep running after each day's new work chat",
-  "base": "96d231fa09e7d0821011f239326948818be3adb3",
-  "prior": "96d231fa09e7d0821011f239326948818be3adb3",
-  "reason": "At each new café day the app pauses an employee's routines, moves them to the new chat and starts them again. It looked for them on OpenAI's list of the new chat, which stays empty for some seconds after a move, so it started none.",
-  "failure": "On Dec 22 and 23, 2026, no employee of the live café did their nine o'clock work. The routines are paused with this app's own handover mark and no pause reason from OpenAI. The last runs were on Dec 21.",
-  "preserve": "A routine the owner stopped stays stopped. The old chat is still quiet before the new one exists, and no routine is created twice or run in two chats.",
-  "retirement": "None. The same function that lists a chat's routines now also returns those just placed there.",
-  "measure": "After the next café day starts in production, every routine that was active the day before is active on the new work chat, and the nine o'clock work runs.",
+  "goal": "Turn the café computer off when nobody uses it, keep what it downloads, and show the screenshots employees share",
+  "base": "9974dc5a01d74c2a500a92b56f2d935b6b74d59b",
+  "prior": "9974dc5a01d74c2a500a92b56f2d935b6b74d59b",
+  "reason": "The computer ended fifteen minutes after its start, used or not, and saved another full copy of its disk each time. Chrome's downloads were switched off. A shared screenshot was read back from a tool result OpenAI had cut short. Turning off waited for programs that never ended.",
+  "failure": "On Dec 23, 2026 on the live café: nine saved disk copies (9.13 GB), three of three shared screenshots shown as unavailable, and 26 and 29 seconds to turn off. An employee could not save a file from a website.",
+  "preserve": "Sign-ins and files survive every turn-off. Private control stays unseen by the employee, sends stay held, and the weekly limit's amounts and percentage are unchanged.",
+  "retirement": "The fifteen-minute session, the take-over's own twenty-one-minute extension, and Playwright's signal handling in the computer's controller.",
+  "measure": "On the live café: one saved copy, the computer off about five minutes after its last use and within seconds when asked, a downloaded file still in Files after a restart, and a shared screenshot visible in chat.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "A routine just moved to a chat is known there at once, also when the response to the move was lost, and a deleted one is forgotten.",
-      "negative": "src/ai/managed-agents.test.ts::knows a routine it just moved or created before the provider lists it, once, and forgets one that is gone",
-      "positive": "src/ai/managed-agents.test.ts::uses the native maximum page size for employee session and automation reconciliation",
+      "expected": "The computer turns off five minutes after its last use, keeps one saved copy, keeps downloads in the workspace, and a shared screenshot is a picture in chat.",
+      "negative": "src/integration/vercel-desktop.test.ts::Café computer turns off five minutes after the last use: every use by the employee or the owner's open screen moves the deadline",
+      "positive": "src/integration/vercel-desktop.test.ts::Café computer turns the computer off keeping its sign-ins, and erases it only when the owner asks",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization puts a café's team back as it was when its access returns: the routines that ran, with their connections, and nothing the owner had stopped"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization holds a café to one weekly limit for everything: counts each cost once, pauses at the limit, and starts again"
       ]
     },
     "existing-records": {
-      "unaffected": "No saved record is read or changed differently."
+      "expected": "A computer made before this takes the new settings when it is next opened. Screenshots shared earlier read as before.",
+      "negative": "src/integration/vercel-desktop.test.ts::Café computer keeps one saved copy of the disk, also for a computer made before that was its setting",
+      "positive": "src/application/conversations.test.ts::only publishes successful explicitly shared browser images from our server"
     },
     "owner": {
-      "expected": "A routine the owner stopped is not started by a handover or when access returns.",
-      "negative": "src/application/workforce-reliability.test.ts::keeps intentional pauses and budget limits untouched when a standing target fails",
-      "positive": "src/application/workforce-reliability.test.ts::fences the predecessor's active routines before a successor exists, and stops a successor whose handover fails",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization puts a café's team back as it was when its access returns: the routines that ran, with their connections, and nothing the owner had stopped"
-      ]
+      "expected": "The owner's open screen and private control keep the computer on, Allow works after it turned itself off, and turning off keeps their sign-in.",
+      "negative": "src/integration/vercel-desktop.test.ts::Café computer starts a computer that turned itself off while a request waited, when the owner allows the send",
+      "positive": "src/integration/vercel-desktop.test.ts::Café computer commands and files (one computer, no OpenAI hosted environment) serves commands and files outside the screen queue, refuses commands during private control, and writes attachments only to uploads"
     },
     "recovery": {
-      "expected": "A failed work chat's routines, and a repeat after a lost answer, end on the new chat and running.",
-      "negative": "src/application/workforce-reliability.test.ts::fences the predecessor's active routines before a successor exists, and stops a successor whose handover fails",
-      "positive": "src/ai/managed-agents.test.ts::knows a routine it just moved or created before the provider lists it, once, and forgets one that is gone",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door"
-      ]
+      "expected": "Ended by Vercel instead of by the button, the computer closes Chrome and brings the owner's sign-in home the same way.",
+      "negative": "src/integration/vercel-desktop.test.ts::Café computer tool turns off the same way when Vercel ends the computer, bringing an owner's sign-in home",
+      "positive": "src/integration/vercel-desktop.test.ts::Café computer accounts keeps a sign-in made in private control when the computer is turned off, or stops on its own, instead of given back"
     },
     "staff": {
       "unaffected": "Staff chat and access are not changed."
@@ -45,19 +39,15 @@
       "unaffected": "Saved knowledge and its search are not changed."
     },
     "connector": {
-      "unaffected": "Connections are read before a routine starts, as before."
+      "unaffected": "Connected services are not changed."
     },
     "conversation": {
-      "unaffected": "Chats, their openings and their instructions are not changed."
+      "expected": "A shared screenshot is found in the chat even where OpenAI cut the stored result off, and one that was not shared never is.",
+      "negative": "src/application/conversations.test.ts::only publishes successful explicitly shared browser images from our server",
+      "positive": "src/integration/vercel-desktop.test.ts::Café computer tool keeps a screenshot only when the employee shares it"
     },
     "routines": {
-      "expected": "Routines run again on the new day's chat, and after a café's access returns.",
-      "negative": "src/application/workforce-reliability.test.ts::fences the predecessor's active routines before a successor exists, and stops a successor whose handover fails",
-      "positive": "src/ai/managed-agents.test.ts::knows a routine it just moved or created before the provider lists it, once, and forgets one that is gone",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization puts a café's team back as it was when its access returns: the routines that ran, with their connections, and nothing the owner had stopped"
-      ]
+      "unaffected": "Routines and their chats are not changed; their use of the computer moves its deadline like any other."
     },
     "verification": {
       "expected": "The evidence gate still rejects missing journeys and accepts linked passing regressions for this change.",
@@ -68,13 +58,7 @@
       "unaffected": "Messages between employees keep their route, format and limits."
     },
     "deadlines": {
-      "expected": "A one-time check, such as measuring a plan's result, is started again on the new chat with its date.",
-      "negative": "src/ai/managed-agents.test.ts::knows a routine it just moved or created before the provider lists it, once, and forgets one that is gone",
-      "positive": "src/application/workforce-reliability.test.ts::fences the predecessor's active routines before a successor exists, and stops a successor whose handover fails",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization puts a café's team back as it was when its access returns: the routines that ran, with their connections, and nothing the owner had stopped"
-      ]
+      "unaffected": "Scheduled checks are not changed."
     },
     "meetings": {
       "unaffected": "Meetings are not changed."

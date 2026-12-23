@@ -5924,7 +5924,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const copy = { id: "snap_a", bytes: 1e9, since: new Date(Date.now() - 1_000) };
       await meter.record({ ...off, saved: [copy] });
       const savedRows = async () => (await admin.query("select meter, micros, extract(epoch from check_at - now()) > 80000 as tomorrow from aicafe_workforce.ai_meters where meter like 'desk@2%' order by meter")).rows;
-      expect(await savedRows()).toEqual([{ meter: "desk@2", micros: "0", tomorrow: true }, { meter: "desk@2/snap_a", micros: expect.anything(), tomorrow: null }]);
+      expect(await savedRows()).toEqual([{ meter: "desk@2", micros: "0", tomorrow: true }, { meter: "desk@2/snap_a", micros: "1", tomorrow: null }]);
+      await admin.query("update aicafe_workforce.ai_spend set micros = micros - 1 where business_id=$1 and kind='computer'", [cafe]);
       await meter.record({ ...off, saved: [] });
       expect((await savedRows())[0].tomorrow).toBeNull();
       expect(await computer(1_600_000)).toEqual({ left: 1_350_000, total: 1_600_000, newest: true }); seen.push(await activity());
