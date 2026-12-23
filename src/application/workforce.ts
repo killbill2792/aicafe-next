@@ -2,7 +2,7 @@ import { recordCharge } from "./charge";
 import {approvedText,orderTerms,planPrefix,standingHandover,standingContinuation,standingStart,standingInputs} from "./conversation-contract";
 import {isDeepStrictEqual} from "node:util";
 import {calculateReport,type ReportInput,availableReports,ownerMeasurement} from "./follow-up";
-import { dailySummary,proposes,resultsNote,reviewAt,reviewDayCount,reviewFinding,trialDays,whoActs,withResults,type Person } from "./decision-review";
+import { acceptedMeasure,dailySummary,proposes,resultsNote,reviewAt,reviewDayCount,reviewFinding,trialDays,whoActs,withResults,type Person } from "./decision-review";
 import { interrupts, McpCalls } from "./mcp-calls";
 import { checkedResult, checkReads, isLog, learnedNotes, learnedPath, learningForm, learningInput, learningInstructions, noteShown, recordTopic, repeatedEntries, resultsPath, savedEntries, workRecord, type LearningAnswer } from "./learning";
 import { createHash, createHmac, randomBytes, timingSafeEqual, randomUUID } from "node:crypto";
@@ -2976,7 +2976,7 @@ export class Workforce {
         await this.store.signalActivity(connection, owner);
       });
       const yes = chosen.find(({ ref }) => ref.id === plan.id);
-      if (yes) await this.choosePlan(owner, employee.id, yes.ref, true, yes.receipt, "form").catch((error: unknown) => {
+      if (yes) await this.choosePlan(owner, employee.id, yes.ref, true, yes.receipt, "chat").catch((error: unknown) => {
         if (!(error instanceof AccessError)) throw error;
         console.warn("aicafe.plan.unrecorded", { employee: employee.id, decision: plan.id, reason: error.message });
       });
@@ -4001,7 +4001,7 @@ export class Workforce {
   // Both the original chat option and the Work approval resolve the exact
   // stored proposal. Neither grants permission to send, post or purchase.
   private async choosePlan(owner: Owner, employeeId: string, ref: KnowledgeVersion, accept: boolean,
-    receipt: string, from:"chat"|"work"|"form", goal?:ReviewGoal) {
+    receipt: string, from:"chat"|"work", goal?:ReviewGoal) {
     if (goal && !reviewDayCount(goal.period))
       throw new AccessError(400,"Choose both trial dates in order.");
     if (accept) await this.checkDecision(owner,employeeId,ref,"proposal");
@@ -4044,12 +4044,12 @@ export class Workforce {
           kind:"decision",status:accept ? "confirmed" : "contradicted",evidence:{...evidence,
             choice:{proposal:{id:row.id,revision:row.revision},response:accept ? row.lesson : "Declined",accepted:accept,receipt}}},connection);
       if (!record) throw conflict();
-      // The card named who gets the plan, so a yes on it is what sends it. A staff member reads it in their chat with the manager.
-      const person = accept && from !== "form" ? whoActs(review?.who,await this.people(owner,connection)) : undefined;
-      if (person?.kind === "staff") {
+      // The yes is what sends the plan to whoever acts. A staff member reads it in their chat with the manager.
+      const person = accept && review ? whoActs(review.who,await this.people(owner,connection)) : undefined;
+      if (review && person?.kind === "staff") {
         const manager = await this.dispatchEmployee(connection,owner,generalManagerId(owner)).catch(()=>undefined);
         if (manager?.work_session_id && !await this.store.addStaffMessage(owner.businessId,person.id,
-          {id:planMessageId(record),author:"manager",body:row.lesson+(period ? "\n"+period.from+" to "+period.through : ""),employee_session_id:manager.work_session_id},connection))
+          {id:planMessageId(record),author:"manager",body:row.lesson+"\n"+acceptedMeasure(review),employee_session_id:manager.work_session_id},connection))
           throw conflict();
       }
       await this.store.signalActivity(connection,owner);
@@ -4061,10 +4061,10 @@ export class Workforce {
 
   /** Gives an accepted plan to the employee who carries it out, then schedules its check. The check's receipt is saved
    * last, so a repeat before it does both and a repeat after it does neither. */
-  private async startPlan(owner: Owner, decision: CafeKnowledge, from:"chat"|"work"|"form") {
+  private async startPlan(owner: Owner, decision: CafeKnowledge, from:"chat"|"work") {
     const review = decision.evidence!.review!;
     const target = await this.withOwnerRead(owner,async c=>{
-      if (from === "form" || (await this.store.workRequest(c,this.reviewRequest(owner,decision)))?.native_id) return;
+      if ((await this.store.workRequest(c,this.reviewRequest(owner,decision)))?.native_id) return;
       const people = await this.people(owner,c), person = whoActs(review.who,people);
       // Someone the app cannot reach is the proposing employee's to involve.
       const id = !person ? review.employeeId : person.kind === "employee" ? person.id : undefined;

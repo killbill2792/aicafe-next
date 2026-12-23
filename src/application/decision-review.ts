@@ -21,7 +21,6 @@ export function reviewDayCount(period: ReviewPeriod) {
   return (Date.parse(period.through)-Date.parse(period.from))/86400000+1;
 }
 
-/** When a trial is checked: the morning after its last day, on the café's clock. */
 /** The days a proposed trial would run if it were agreed today. A first day that has gone moves to the next whole day and
  * the trial keeps its length. Nothing when all of its days are over. */
 export function trialDays(period: ReviewPeriod, today: string): ReviewPeriod | undefined {
@@ -30,6 +29,7 @@ export function trialDays(period: ReviewPeriod, today: string): ReviewPeriod | u
   if (period.from >= today) return period;
   return { from: addCalendarDays(today, 1), through: addCalendarDays(today, days) };
 }
+/** When a trial is checked: the morning after its last day, on the café's clock. */
 export const reviewAt = (period: ReviewPeriod, zone: string) => Math.floor(clockTime(addCalendarDays(period.through, 1), 10, zone) / 1000);
 
 /** Whether this reference is to the proposal as it stands. The app may since have added its measure, never its words. */
@@ -49,6 +49,8 @@ export function whoActs(who: Review["who"], people: readonly Person[]) {
 export const employeeMeasured = "Measured by the employee, not independently checked.";
 
 const targetOf = (review:Review) => (review.direction === "at_most" ? "at most " : "at least ")+review.target+" "+review.unit;
+/** What the owner agreed to, in words: the figure and the days it covers. */
+export const acceptedMeasure = (review:Review) => review.metric+": "+targetOf(review)+(review.period ? "\n"+review.period.from+" to "+review.period.through : "");
 
 export function reviewFinding(decision:CafeKnowledge, related:CafeKnowledge[],
   {invocation,check}:Pick<KnowledgeEvidence,"invocation"|"check">={},unavailable=false,deliveryFailed=false): CafeKnowledgeInput {

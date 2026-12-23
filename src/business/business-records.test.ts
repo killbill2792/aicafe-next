@@ -5090,10 +5090,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         return plan;
       };
       const revisions = async (plan: string) => (await admin.query("select revision,status,evidence from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2 order by revision", [businessId, plan])).rows;
-      const [agreed, offered, vague, late] = [await idea2("Offer chai refills"), await idea2("Label the shelves"), await idea2("Be friendlier"), await idea2("Move the tip jar")];
+      const [agreed, offered, vague, late, lids, board] = [await idea2("Offer chai refills"), await idea2("Label the shelves"), await idea2("Be friendlier"), await idea2("Move the tip jar"), await idea2("Sort the lids"), await idea2("Redo the menu board")];
       const saves = (plan: string) => ({ id: "li-" + (++step), type: "mcp_call", turn_id: "ideas", server_label: "aicafe", name: "remember_cafe_knowledge", arguments: JSON.stringify({ id: plan }), output: "{}", status: "completed" });
-      const question = { questions: [{ id: "q", prompt: "Try it?", options: [{ id: "yes", label: "Yes", proposal: { id: agreed, revision: 1 } }, { id: "no", label: "No" }] }] };
-      const reply = { answers: { q: { optionIds: ["yes"] } } };
+      const question = { questions: [agreed, lids, board].map((plan, i) => ({ id: "q" + i, prompt: "Try it?", options: [{ id: "yes", label: "Yes", proposal: { id: plan, revision: 1 } }, { id: "no", label: "No" }] })) };
+      const reply = { answers: Object.fromEntries(question.questions.map(({ id: asked }) => [asked, { optionIds: ["yes"] }])) };
       const prompt = { id: "li-" + (++step), type: "function_call", name: "prompt_user", turn_id: "ideas", call_id: "ask-plan", arguments: question, status: "completed" };
       // The chat card can show the idea before it has a measure. Nothing else lists it.
       expect((await readBrief()).plans).toEqual([]);
@@ -5103,28 +5103,31 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       told.mockClear();
       await workforce.recordChoice(principal, id, "ideas-chat", prompt as never, reply);
       expect(await revisions(agreed)).toMatchObject([{ status: "proposed" }]);
-      await work("ideas-chat", "conversation", says("ideas", "user", "Any ideas for next week?"), saves(agreed), saves(offered), saves(vague), saves(late), prompt,
+      await work("ideas-chat", "conversation", says("ideas", "user", "Any ideas for next week?"), saves(agreed), saves(offered), saves(vague), saves(late), saves(lids), saves(board), prompt,
         { id: "li-" + (++step), type: "function_call_output", turn_id: "ideas-2", call_id: "ask-plan", status: "completed", output: JSON.stringify(reply) });
       await workforce.learn("ideas-chat");
       const ideas = forms()[0], people = JSON.parse(ideas.input!.split("People:\n")[1].split("\n")[0]) as { id: string; name: string }[];
       const listed = JSON.parse(ideas.input!.split(/no measure yet, on .*:\n/)[1].split("\n")[0]) as { id: string; proposal: string }[];
-      expect(listed.map(plan => plan.proposal).sort()).toEqual(["Be friendlier", "Label the shelves", "Move the tip jar", "Offer chai refills"]);
+      expect(listed.map(plan => plan.proposal).sort()).toEqual(["Be friendlier", "Label the shelves", "Move the tip jar", "Offer chai refills", "Redo the menu board", "Sort the lids"]);
+      const carries: Record<string, string> = { "Label the shelves": "Pat Doe", "Sort the lids": "Pat Doe", "Redo the menu board": "Luna" };
       const whoIs = (name: string) => people.find(person => person.name === name)!.id, week = { from: day(-1), through: day(-3) };
       const measured = (target: number, who: string | null) => ({ measure: { metric: "refills sold", unit: "refills", direction: "at_least", target, ...week, how: "Count them in the sales by item." }, who });
       answers(ideas, { shared: Object.fromEntries((ideas.input!.match(/"id":"shared-\d+"/g) ?? []).map(found => [found.slice(6, -1), { repeats: null }])),
         owner_messages: Object.fromEntries([...new Set(ideas.input!.match(/owner-\d+/g))].map(entry => [entry, { kind: "other", applies_to: "" }])),
         notebook: [lesson({ title: "Ideas", note: "Propose three ideas a week.", from: ["reply-1"].filter(() => ideas.input!.includes("reply-1")) })],
-        plans: Object.fromEntries(listed.map(({ id: at, proposal }) => [at, proposal === "Be friendlier" ? { measure: null, who: null } : measured(proposal === "Label the shelves" ? 30 : 20, whoIs(proposal === "Label the shelves" ? "Pat Doe" : "Rowan"))])) });
+        plans: Object.fromEntries(listed.map(({ id: at, proposal }) => [at, proposal === "Be friendlier" ? { measure: null, who: null } : measured(proposal === "Label the shelves" ? 30 : 20, whoIs(carries[proposal] ?? "Rowan"))])) });
       failNote = true;
       await expect(workforce.learn(ideas.id)).rejects.toThrow();
       await expect(workforce.learn(ideas.id)).resolves.toBe(true);
       expect(forms()).toEqual([]);
       expect(await revisions(agreed)).toMatchObject([{ status: "proposed" }, { status: "proposed", evidence: { review: { target: 20, period: week, of: 1, who: { id, name: "Rowan" } } } },
         { status: "confirmed", evidence: { choice: { accepted: true, proposal: { id: agreed, revision: 2 } }, review: { target: 20 } } }]);
-      expect(schedule.mock.calls).toHaveLength(checksBefore + 1);
-      // It was the proposing employee's own chat, so nobody is told again. The same answer read once more changes nothing.
+      expect(schedule.mock.calls).toHaveLength(checksBefore + 3);
+      // The proposing employee has the answer in their own chat. Anyone else who acts is told once. The same answer read once more changes nothing.
       await workforce.recordChoice(principal, id, "ideas-chat", prompt as never, reply);
-      expect(told).not.toHaveBeenCalled();
+      expect(told.mock.calls.map(([, to]) => to)).toEqual([managerId]);
+      const agreedWords = (target: number, days: { from: string; through: string }) => "\nrefills sold: at least " + target + " refills\n" + days.from + " to " + days.through;
+      expect((await store.staffMessages(businessId, staff)).map(message => message.body)).toEqual(["Sort the lids" + agreedWords(20, week)]);
       expect(await revisions(agreed)).toHaveLength(3);
       expect(await revisions(vague)).toHaveLength(1);
       // A yes that comes after the first day still gives a whole trial: the card shows the days it would run now, and those are kept.
@@ -5138,7 +5141,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       vi.spyOn(Date, "now").mockReturnValue((due + 600) * 1000);
       // The other one waits for the owner, with who acts. They change the target and the dates first, and their yes reaches that person.
       expect((await readBrief()).plans).toMatchObject([{ id: offered, revision: 2, of: 1, state: "Needs approval", actions: ["accept", "decline"], goal: { target: 30, unit: "refills" }, who: { name: "Pat Doe", kind: "staff" } }]);
-      expect(await store.staffMessages(businessId, staff)).toEqual([]);
+      expect(await store.staffMessages(businessId, staff)).toHaveLength(1);
       const later = { from: day(-2), through: day(-5) }, goal = { target: 25, direction: "at_least", period: later };
       expect((await act({ id: offered, revision: 2, action: "accept", goal: { ...goal, period: { from: later.through, through: later.from } } })).status).toBe(400);
       vi.spyOn(Date, "now").mockReturnValue((start + 40 * 86_400) * 1000);
@@ -5147,9 +5150,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       vi.spyOn(Date, "now").mockReturnValue((due + 600) * 1000);
       for (let sent = 0; sent < 2; sent++) expect((await act({ id: offered, revision: 2, action: "accept", goal })).status).toBe(200);
       expect(await revisions(offered)).toMatchObject([{}, {}, { status: "confirmed", evidence: { review: { target: 25, period: later } } }]);
-      const [sentTo] = await store.staffMessages(businessId, staff);
-      expect(sentTo).toMatchObject({ author: "manager", body: "Label the shelves\n" + later.from + " to " + later.through });
-      expect(await store.staffMessages(businessId, staff)).toHaveLength(1);
+      const [, sentTo, ...more] = await store.staffMessages(businessId, staff);
+      expect(sentTo).toMatchObject({ author: "manager", body: "Label the shelves" + agreedWords(25, later) });
+      expect(more).toEqual([]);
       expect((await readBrief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({ id: offered, who: { name: "Pat Doe", kind: "staff", asked: "waiting" } })]));
       await change(connection => store.addStaffMessage(businessId, staff, { id: randomUUID(), author: "staff", body: "Done", employee_session_id: null, reply_to: sentTo.id }, connection));
       expect((await readBrief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({ id: offered, who: { name: "Pat Doe", kind: "staff", asked: "replied" } })]));
