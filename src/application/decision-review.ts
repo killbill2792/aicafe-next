@@ -36,6 +36,10 @@ export const reviewAt = (period: ReviewPeriod, zone: string) => Math.floor(clock
 export const proposes = (row: CafeKnowledge, ref: KnowledgeVersion) => row.id === ref.id && (row.revision === ref.revision ||
   (row.author === "employee" && row.revision === ref.revision + 1 && row.evidence?.review?.of === ref.revision));
 
+/** Whether the owner said yes to this decision and it still stands. */
+export const acceptedBy = (row: CafeKnowledge, ownerId: string) =>
+  row.author === "owner" && row.author_id === ownerId && row.status === "confirmed" && !!row.evidence?.choice?.accepted;
+
 export type Person = { id: string; name: string; role: string; kind: "employee" | "owner" | "staff" };
 /** The one person a plan names, if the app knows them. A name two people share is nobody's. */
 export function whoActs(who: Review["who"], people: readonly Person[]) {

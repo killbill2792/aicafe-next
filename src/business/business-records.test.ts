@@ -5129,11 +5129,17 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       vi.spyOn(workforce.agents, "routine").mockImplementation((async (routine: string) => (await Promise.all(schedule.mock.results.map(made => made.value))).find((made: { id: string }) => made.id === routine)) as never);
       const checksBefore = schedule.mock.calls.length;
       told.mockClear();
-      await workforce.recordChoice(principal, id, "ideas-chat", prompt as never, reply);
-      expect(await revisions(agreed)).toMatchObject([{ status: "proposed" }]);
-      await work("ideas-chat", "conversation", says("ideas", "user", "Any ideas for next week?"), saves(agreed), saves(offered), saves(vague), saves(late), saves(lids), saves(board), prompt,
-        { id: "li-" + (++step), type: "function_call_output", turn_id: "ideas-2", call_id: "ask-plan", status: "completed", output: JSON.stringify(reply) });
+      // The yes is saved as it is given, before anything says how the idea is checked. Nothing starts yet.
+      const says1 = { answers: { q0: reply.answers.q0 } }, answered = () => ({ id: "li-" + (++step), type: "function_call_output", turn_id: "ideas-2", call_id: "ask-plan", status: "completed", output: JSON.stringify(reply) });
+      await workforce.recordChoice(principal, id, "ideas-chat", prompt as never, says1);
+      expect(await revisions(agreed)).toMatchObject([{ status: "proposed" }, { status: "confirmed", evidence: { choice: { accepted: true } } }]);
+      expect(schedule.mock.calls).toHaveLength(checksBefore);
+      // The board is an older idea, only asked about here.
+      await work("ideas-chat", "conversation", says("ideas", "user", "Any ideas for next week?"), saves(agreed), saves(offered), saves(vague), saves(late), saves(lids), prompt);
       await workforce.learn("ideas-chat");
+      // The other answers come while the form is filled in, after the last item it covers.
+      await workforce.recordChoice(principal, id, "ideas-chat", prompt as never, reply);
+      await work("ideas-chat", "conversation", answered());
       const ideas = forms()[0], people = JSON.parse(ideas.input!.split("People:\n")[1].split("\n")[0]) as { id: string; name: string }[];
       const listed = JSON.parse(ideas.input!.split(/no measure yet, on .*:\n/)[1].split("\n")[0]) as { id: string; proposal: string }[];
       expect(listed.map(plan => plan.proposal).sort()).toEqual(["Be friendlier", "Label the shelves", "Move the tip jar", "Offer chai refills", "Redo the menu board", "Sort the lids"]);
@@ -5148,8 +5154,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await expect(workforce.learn(ideas.id)).rejects.toThrow();
       await expect(workforce.learn(ideas.id)).resolves.toBe(true);
       expect(forms()).toEqual([]);
-      expect(await revisions(agreed)).toMatchObject([{ status: "proposed" }, { status: "proposed", evidence: { review: { target: 20, period: week, of: 1, who: { id, name: "Rowan" } } } },
-        { status: "confirmed", evidence: { choice: { accepted: true, proposal: { id: agreed, revision: 2 } }, review: { target: 20 } } }]);
+      for (const plan of [agreed, lids, board]) expect(await revisions(plan)).toMatchObject([{ status: "proposed" }, { status: "confirmed", evidence: { choice: { accepted: true } } },
+        { status: "confirmed", evidence: { choice: { accepted: true, proposal: { id: plan, revision: 1 } }, review: { target: 20, period: week } } }]);
       expect(schedule.mock.calls).toHaveLength(checksBefore + 3);
       // The proposing employee has the answer in their own chat. Anyone else who acts is told once. The same answer read once more changes nothing.
       await workforce.recordChoice(principal, id, "ideas-chat", prompt as never, reply);
