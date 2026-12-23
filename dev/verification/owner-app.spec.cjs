@@ -3711,27 +3711,31 @@ test("a new owner signs up, is approved, enters a code and gets a café with its
   // What cafés' results have in common is read only when asked for. No café has one here, so a full answer is then stood in for.
   await adminPage.getByRole("button", { name: "Read lessons" }).click();
   await expect(adminPage.getByText("No café has a finished result yet.")).toBeVisible({ timeout: 30_000 });
-  const seen = (day, met, more = {}) => ({ cafe: 1, text: "Offer a savory snack with a hot drink", metric: "savory snacks sold", target: "savory snacks sold: at least 30 savory snacks", amount: met ? 34 : 21, reached: met ? 113 : 70, met, same: true, recomputed: "Total of quantity over the rows naming it, from list_orders", day, ...more });
+  const seen = (day, met, more = {}) => ({ id: "AICAFE:lesson-" + day, cafe: 1, text: "Offer a savory snack with a hot drink", metric: "savory snacks sold", atMost: false, target: "savory snacks sold: at least 30 savory snacks", amount: met ? 34 : 21, reached: met ? 113 : 70, met, how: "Count each savory snack line", found: ['total of "quantity" over the rows naming it, from list_orders'], day, ...more });
   await adminPage.route("**/api/admin?lessons=1", route => route.fulfill({ json: { file: "skills/workforce/cafe-general-management/references/cafe-lessons.tsv", unread: 1, lessons: [
-    { id: "AICAFE:lesson-1", text: "Offer a savory snack with a hot drink", shared: false, names: ["Sysco"], results: [seen("2026-12-01", true), seen("2026-12-09", false), seen("2026-12-10", true, { recomputed: null }),
-      seen("2026-12-12", true, { cafe: 2, same: false, text: "Ask hot drink customers if they want a savory snack" }), seen("2026-12-14", true, { cafe: 2, same: false, text: "Stop offering a savory snack with a hot drink" })] },
-    { id: "AICAFE:lesson-2", text: "Paint the sign", shared: false, names: [], results: [seen("2026-12-02", true, { text: "Paint the sign" })] }] } }));
+    { id: "AICAFE:lesson-2026-12-01", text: "Stop offering a savory snack with a hot drink", shared: false, names: ["Sysco"], results: [seen("2026-12-01", true, { text: "Stop offering a savory snack with a hot drink" }), seen("2026-12-09", false), seen("2026-12-10", true, { found: [] }),
+      seen("2026-12-12", true, { cafe: 2, text: "Ask hot drink customers if they want a savory snack" }), seen("2026-12-14", true, { cafe: 2 })] },
+    { id: "AICAFE:lesson-2026-12-02", text: "Paint the sign", shared: false, names: [], results: [seen("2026-12-02", true, { text: "Paint the sign" })] }] } }));
   await adminPage.getByRole("button", { name: "Read again" }).click();
-  await expect(adminPage.getByRole("status").filter({ hasText: "A lesson needs 3 checks" })).toContainText("1 chat with checks could not be opened");
-  const lesson = adminPage.getByRole("region", { name: "Offer a savory snack with a hot drink" });
-  await expect(lesson).toContainText("1 reached the target · 1 missed · 1 not worked out again · one café");
+  await expect(adminPage.getByRole("status").filter({ hasText: "A lesson needs 3 confirmed results" })).toContainText("1 chat with checks could not be opened");
+  const lesson = adminPage.getByRole("region", { name: "Stop offering a savory snack with a hot drink" });
+  // Nothing counts until the person ticks it, and a figure that is nowhere in its reads cannot be ticked.
+  await expect(lesson).toContainText("5 to check");
   await expect(lesson).toContainText("Check for names: Sysco");
   await expect(lesson.getByRole("button")).toHaveCount(0);
-  // The person says the other wording is the same idea, and leaves its opposite out.
-  await lesson.getByRole("checkbox", { name: /Ask hot drink customers/ }).check();
-  await expect(lesson).toContainText("2 reached the target · 1 missed · 1 not worked out again · 2 cafés");
+  await expect(lesson.getByRole("checkbox", { name: /2026-12-10.*not in its reads/ })).toBeDisabled();
+  for (const day of ["2026-12-09", "2026-12-12", "2026-12-14"]) await lesson.getByRole("checkbox", { name: new RegExp(day) }).check();
+  await expect(lesson).toContainText("2 reached the target · 1 missed · 2 cafés");
   await expect(lesson).toContainText("Ready to share");
-  await expect(lesson.getByRole("checkbox", { name: /Stop offering/ })).not.toBeChecked();
   await expect(adminPage.getByRole("region", { name: "Paint the sign" }).getByRole("button")).toHaveCount(0);
   await noHorizontalScroll(adminPage);
   await adminShot("admin-lessons");
+  // The first result was left out, so its opposite idea is not what gets shared.
+  await adminPage.evaluate(() => { navigator.clipboard.writeText = async () => { throw new Error("blocked"); }; });
   await lesson.getByRole("button", { name: "Copy for review" }).click();
-  await expect(lesson.getByRole("status")).toContainText(/cafe-lessons\.tsv|2 of 3 checks/);
+  await expect(lesson.getByRole("status")).toContainText("2 of 3 checks");
+  await expect(lesson.getByRole("status")).toContainText("Offer a savory snack with a hot drink");
+  await expect(lesson.getByRole("status")).not.toContainText("Stop offering");
   await row.getByRole("button", { name: "Approve" }).click();
   await expect(row).toContainText("Approved, not started");
 

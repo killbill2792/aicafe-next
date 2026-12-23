@@ -46,39 +46,39 @@ function rowsOf(value: unknown, path = ""): Row[] {
   return [{ path, text: " " + plainName(words.join(" ")) + " ", numbers }, ...inner];
 }
 
-/** The figure worked out again from the reads the check named: a figure in them, a total, or a count, over every row or
- * over the rows that name an item the plan is about. Nothing here knows any provider's fields. */
-export function recomputed(amount: number, items: readonly AgentSessionItem[], reads: readonly { call: string; tool: string }[], about: readonly string[]) {
+/** Where the amount can be found in the reads the check named: a figure in them, a total, or a count. When the plan is about
+ * an item, only rows that name it are looked at. An equal figure can still be another quantity, and nothing here knows any
+ * provider's fields, so this shows a person where to look and proves nothing by itself. */
+export function foundIn(amount: number, items: readonly AgentSessionItem[], reads: readonly { call: string; tool: string }[], about: readonly string[]) {
   const named = about.map(name => " " + plainName(name) + " ").filter(name => name.trim());
-  const totals = new Map<string, { sum: number; count: number; tool: string; key: string; which: string }>();
+  const totals = new Map<string, { sum: number; tool: string; key: string }>();
   for (const { call, tool } of reads) {
     const item = items.find(entry => entry.type === "mcp_call" && entry.id === call);
     if (item?.type !== "mcp_call" || mcpCallFailed(item)) continue;
     const result = nativeToolResult(decoded(item.output));
     const answers = !result.success ? [decoded(item.output)] : result.data.structuredContent ? [result.data.structuredContent]
       : result.data.content.flatMap(part => part.type === "text" ? [decoded(part.text)] : []);
-    for (const row of answers.flatMap(answer => rowsOf(answer))) for (const which of ["every row", ...(named.some(name => row.text.includes(name)) ? ["the rows naming it"] : [])]) {
-      for (const [key, figure] of [["rows", 1] as const, ...row.numbers]) {
-        const id = JSON.stringify([tool, row.path, key, which]), total = totals.get(id) ?? { sum: 0, count: 0, tool, key, which };
-        totals.set(id, { ...total, sum: total.sum + figure, count: total.count + 1 });
+    for (const row of answers.flatMap(answer => rowsOf(answer))) {
+      if (named.length && !named.some(name => row.text.includes(name))) continue;
+      // Counting every row can agree by accident when nothing says which rows matter.
+      for (const [key, figure] of [...(named.length ? [["", 1] as const] : []), ...row.numbers]) {
+        const id = JSON.stringify([tool, row.path, key]);
+        totals.set(id, { tool, key, sum: (totals.get(id)?.sum ?? 0) + figure });
       }
     }
   }
-  const close = (figure: number) => Math.abs(figure - amount) <= Math.max(0.005, Math.abs(amount) * 1e-9);
-  // Counting rows can agree by accident when nothing says which rows matter.
-  const found = [...totals.values()].filter(total => close(total.sum) && !(total.key === "rows" && total.which === "every row"))
-    .sort((a, b) => Number(b.which !== "every row") - Number(a.which !== "every row"))[0];
-  return found && `${found.key === "rows" ? "Count" : "Total of " + found.key} over ${found.which}, from ${found.tool}`;
+  const close = (figure: number) => Math.abs(figure - amount) <= Math.max(0.005, Math.abs(amount) * 1e-9), rows = named.length ? "the rows naming it" : "every row";
+  return [...new Set([...totals.values()].filter(total => close(total.sum)).map(({ key, tool }) => `${key ? `total of "${key}"` : "count"} over ${rows}, from ${tool}`))];
 }
 
 /** `kinds` are every way a café can sell an item, in words. */
 export type CafeRecords = { cafe: string; kinds: readonly string[]; records: readonly CafeKnowledge[]; menu: ReadonlyMap<string, string>; names: ReadonlyMap<string, string> };
 /** `kinds` are the ways of selling the idea is about, so an idea for sweet snacks is never counted with one for savory snacks. */
-export type CafeResult = { id: string; cafe: string; playbook?: string; text: string; kinds: readonly string[]; at: string; met: boolean; metric: string; reached: number; target: string; amount: number; recomputed?: string };
+export type CafeResult = { id: string; cafe: string; playbook?: string; text: string; kinds: readonly string[]; at: string; met: boolean; metric: string; atMost: boolean; reached: number; target: string; amount: number; how: string; found: string[] };
 
 /** Results a café's own plans reached or missed, in general words. Only a plan the owner accepted, that was carried out and
  * then measured, counts, and only while that finding stands. */
-export function cafeResults({ cafe, kinds: allKinds, records, menu, names }: CafeRecords, recompute: (finding: CafeKnowledge, about: readonly string[]) => string | undefined): CafeResult[] {
+export function cafeResults({ cafe, kinds: allKinds, records, menu, names }: CafeRecords, find: (finding: CafeKnowledge, about: readonly string[]) => string[]): CafeResult[] {
   const decisions = new Map(records.map(row => [row.id, row]));
   return records.flatMap(finding => {
     const { outcome, measurement } = finding.evidence ?? {}, decision = outcome && decisions.get(outcome.decision.id), review = decision?.evidence?.review;
@@ -90,8 +90,8 @@ export function cafeResults({ cafe, kinds: allKinds, records, menu, names }: Caf
     const text = general(decision.lesson), kinds = allKinds.filter(kind => text.toLowerCase().includes(kind)).sort();
     return [{ id: decision.id, cafe, kinds, playbook: decision.evidence.basis.find(ref => decisions.get(ref.id)?.kind === "playbook")?.id,
       text, at: new Date(finding.recorded_at).toISOString(), met: outcome.result === "met", amount: measurement.amount,
-      metric: general(review.metric), reached: review.target ? Math.round(measurement.amount / review.target * 100) : 0,
-      target: general(`${review.metric}: ${review.direction === "at_most" ? "at most" : "at least"} ${review.target} ${review.unit}`), recomputed: recompute(finding, about) }];
+      metric: general(review.metric), atMost: review.direction === "at_most", how: general(measurement.method), reached: review.target ? Math.round(measurement.amount / review.target * 100) : 0,
+      target: general(`${review.metric}: ${review.direction === "at_most" ? "at most" : "at least"} ${review.target} ${review.unit}`), found: find(finding, about) }];
   });
 }
 
@@ -99,8 +99,8 @@ const alike = (a: readonly number[], b: readonly number[]) => a.reduce((total, v
 const lessonId = (result: CafeResult) => "AICAFE:lesson-" + createHash("sha256").update(result.id).digest("hex").slice(0, 10);
 const sameKinds = (a: CafeResult, b: CafeResult) => !a.kinds.length || !b.kinds.length || a.kinds.join() === b.kinds.join();
 
-/** Results that read alike, from any café, shown together. Closeness of meaning cannot tell an idea from its opposite, so
- * only the same words count as the same idea until a person says another one is. Cafés are numbered, never named. */
+/** Results that read alike, from any café, shown together for a person to read. Closeness of meaning cannot tell an idea
+ * from its opposite, so none of them counts until that person says so. Cafés are numbered, never named. */
 export function universalLessons(results: readonly CafeResult[], meanings: readonly (readonly number[])[], shared: ReadonlySet<string>): UniversalLesson[] {
   const groups: { meaning: readonly number[]; results: CafeResult[] }[] = [], cafes = [...new Set(results.map(result => result.cafe))];
   results.map((result, i) => ({ result, meaning: meanings[i] })).sort((a, b) => a.result.at.localeCompare(b.result.at)).forEach(({ result, meaning }) => {
@@ -113,8 +113,8 @@ export function universalLessons(results: readonly CafeResult[], meanings: reado
   return groups.sort((a, b) => b.results.length - a.results.length).map(({ results: [first, ...others] }) => ({
     id: lessonId(first), text: first.text, shared: [first, ...others].some(result => shared.has(lessonId(result))),
     names: possibleNames([first, ...others].map(result => result.text + ". " + result.target).join(". ")),
-    results: [first, ...others].map(({ cafe, text, target, amount, metric, reached, met, recomputed, at }) => ({ cafe: cafes.indexOf(cafe) + 1, text, metric, target, amount, reached, met,
-      same: plainName(text) === plainName(first.text), recomputed: recomputed ?? null, day: at.slice(0, 10) })),
+    results: [first, ...others].map(result => { const { text, metric, atMost, target, amount, reached, met, how, found } = result;
+      return { id: lessonId(result), cafe: cafes.indexOf(result.cafe) + 1, text, metric, atMost, target, amount, reached, met, how, found, day: result.at.slice(0, 10) }; }),
   }));
 }
 

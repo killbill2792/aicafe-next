@@ -5545,7 +5545,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await result(0, "Offer a samosa with a hot drink at Harbor Cup", "s-33", 33);
       await result(0, "Offer samosas with a hot drink", "s-36", 36);
       await result(1, "Offer a sausage roll with a hot drink in Chicago", "s-40", 40);
-      // A figure its reads do not show, and one whose chat is gone, are seen but do not count.
+      // A figure its reads do not show, and one whose chat is gone, are shown as not found.
       await result(1, "Offer a sausage roll with a hot drink", "s-31", 90);
       await result(1, "Offer a sausage roll with a hot drink", "gone", 35);
       await result(1, "Paint the sign", "s-20", 20, false);
@@ -5553,11 +5553,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const { lessons, unread } = await workforce.provenLessons(cafes);
       expect(unread).toBe(0);
       expect(lessons.map(lesson => [lesson.text, lesson.shared, lesson.names])).toEqual([["Offer a savory snack with a hot drink at the café", false, []], ["Paint the sign", false, []]]);
-      expect(lessons[0].results.map(({ cafe, text, recomputed }) => [cafe, text, Boolean(recomputed)])).toEqual([[1, "Offer a savory snack with a hot drink at the café", true], [1, "Offer savory snacks with a hot drink", true],
+      expect(lessons[0].results.map(({ cafe, text, found }) => [cafe, text, found.length > 0])).toEqual([[1, "Offer a savory snack with a hot drink at the café", true], [1, "Offer savory snacks with a hot drink", true],
         [2, "Offer a savory snack with a hot drink in the area", true], [2, "Offer a savory snack with a hot drink", false], [2, "Offer a savory snack with a hot drink", false]]);
-      expect(lessonTally(lessons[0].results)).toMatchObject({ met: 3, missed: 0, unchecked: 2, cafes: 2, ready: true });
+      const [first, ...others] = lessons[0].results.filter(result => result.found.length);
+      expect(lessonTally([first, ...others])).toEqual({ met: 3, missed: 0, cafes: 2, ready: true });
       expect(JSON.stringify(lessons)).not.toMatch(/samosa|sausage|harbor|hill|chicago/i);
-      expect(lessonRow(lessons[0], lessons[0].results)).toContain("3 of 3 checks reached the target, several cafés.");
+      expect(lessonRow(lessons[0], [first, ...others])).toContain("3 of 3 checks reached the target, several cafés.");
       expect((await admin.query("select count(*) from aicafe_workforce.cafe_knowledge")).rows).toEqual(before);
       // A provider that cannot answer now is said, not counted as a missing chat.
       items.mockImplementation((() => (async function* () { throw new Error("unavailable"); })()) as never);

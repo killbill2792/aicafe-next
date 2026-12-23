@@ -4,7 +4,7 @@ import {isDeepStrictEqual} from "node:util";
 import {calculateReport,type ReportInput,availableReports,ownerMeasurement} from "./follow-up";
 import { acceptedBy, acceptedMeasure,dailySummary,proposes,resultsNote,reviewAt,reviewDayCount,reviewFinding,trialDays,whoActs,withResults,type Person } from "./decision-review";
 import { interrupts, McpCalls } from "./mcp-calls";
-import { cafeResults, closestLessons, lessonFile, lessonTopic, recomputed, universalLessons, type CafeResult, type SharedLesson } from "./universal-lessons";
+import { cafeResults, closestLessons, lessonFile, lessonTopic, foundIn, universalLessons, type CafeResult, type SharedLesson } from "./universal-lessons";
 import { checkedResult, checkReads, conceptNames, isLog, learnedNotes, learnedPath, learningForm, learningInput, learningInstructions, menuFacts, noteShown, recordTopic, repeatedEntries, resultsPath, savedEntries, workRecord, type Concept, type LearningAnswer } from "./learning";
 import { createHash, createHmac, randomBytes, timingSafeEqual, randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -2970,7 +2970,7 @@ export class Workforce {
       for (const session of new Set(checks.map(row => row.evidence!.check!.session))) try {
         items.set(session, (await Array.fromAsync(this.agents.items(session))).filter(item => item.type === "mcp_call"));
       } catch (error) {
-        // A deleted chat has no reads left: its results are shown as not worked out again.
+        // A deleted chat has no reads left: its figures are shown as not found.
         if (!(error instanceof OpenAI.APIError) || error.status !== 404) unread++;
       }
       const names = new Map([...(profile ? [[profile.name, "the café"], ...profile.locations.flatMap(place => [[place.name, "the café"], [place.city ?? "", "the area"]])] : []),
@@ -2981,7 +2981,7 @@ export class Workforce {
       }));
       results.push(...cafeResults({ cafe: businessId, kinds: [...kinds.values()], records, menu, names }, (finding, about) => {
         const { check, measurement } = finding.evidence!;
-        return check && recomputed(measurement!.amount, items.get(check.session) ?? [], check.reads, about);
+        return check ? foundIn(measurement!.amount, items.get(check.session) ?? [], check.reads, about) : [];
       }));
     }
     const shared = new Set(sharedLessons().map(record => record.concept_id));
