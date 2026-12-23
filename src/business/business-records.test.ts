@@ -4803,6 +4803,34 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await expect(workforce.learn(fourth.id)).resolves.toBe(true);
     expect((await current()).filter(row => !row.retired).map(row => row.lesson)).toEqual(["The walk-in seal is checked and photographed at close."]);
 
+    // What the café sells is kept once for the whole team, in words every café shares, whoever met it first.
+    const sells = (item: string, sold_as: string[], ingredients: string[] = []) => ({ item, sold_as, ingredients });
+    const sold = async (turn: string, session: string, menu: object[]) => {
+      await work(session, "conversation", says(turn, "user", "How did the Knysz and the Basbousa do?"), says(turn, "assistant", "Knysz 9, Basbousa 7."));
+      await workforce.learn(session);
+      const form = forms()[0], shown = Object.keys((form.agent.text as { format: { schema: { properties: { shared: { properties: object } } } } }).format.schema.properties.shared.properties);
+      answers(form, { status: "nothing_new", owner_messages: { "owner-1": { kind: "request", applies_to: "" } }, shared: Object.fromEntries(shown.map(entry => [entry, { repeats: null }])), menu });
+      expect(await Promise.all([workforce.learn(form.id), workforce.learn(form.id)])).toContain(true);
+    };
+    const onMenu = async () => (await admin.query(`select distinct on (id) id,subject,lesson,status,retired,revision,concept_ids from aicafe_workforce.cafe_knowledge
+      where business_id=$1 and topic='Menu' order by id,revision desc`, [businessId])).rows.sort((a, b) => a.subject.localeCompare(b.subject));
+    await sold("m1", "talk", [sells("Knysz", ["savoury-snack"], ["potato"]), sells("Basbousa", ["sweet-snack"], ["semolina", "sugar"]), sells("Espresso", ["hot-drink"]), sells("9", [])]);
+    expect(await onMenu()).toMatchObject([{ subject: "Basbousa", status: "proposed", revision: 1 },
+      { subject: "Knysz", lesson: "Knysz: savoury snack. Usual main ingredients: potato. Not a recipe or an allergen check.", concept_ids: ["AICAFE:savoury-snack", "FOODON:00001148"] }]);
+    // Another café's playbook names the kind of item and never this café's word for it.
+    const like = async (search: string) => ((await store.withConnection(connection => store.transaction(connection, () => store.cafeKnowledge(businessId, { search, asOf: new Date().toISOString() }, connection)))) as { subject: string }[]).map(row => row.subject);
+    expect(await like("savoury snack")).toContain("Knysz");
+    expect(await like("potato")).toContain("Knysz");
+    // The owner corrects one and withdraws the other. Later work changes neither.
+    const [basbousa, knysz] = await onMenu();
+    await store.withConnection(connection => store.transaction(connection, async () => {
+      await store.reviseCafeKnowledge(businessId, { kind: "owner", id: principal.userId }, knysz.id, 1, { subject: "Knysz", topic: "Menu", lesson: "Knysz: cheese only.", source: "Owner",
+        effectiveFrom: new Date().toISOString(), kind: "fact", status: "confirmed" }, connection);
+      await store.reviseCafeKnowledge(businessId, { kind: "owner", id: principal.userId }, basbousa.id, 1, undefined, connection);
+    }));
+    await sold("m2", "talk", [sells("KNYSZ", ["meal"], ["potato"]), sells("Basbousa", ["sweet-snack"])]);
+    expect(await onMenu()).toMatchObject([{ subject: "Basbousa", retired: true, revision: 2 }, { lesson: "Knysz: cheese only.", status: "confirmed", revision: 2 }]);
+
     // An entry that changed while the form was filled in stands: nothing is retired for it, and nothing written from it
     // reaches anyone who may no longer read it. The form is asked again with things as they are now.
     const input = (subject: string, text: string, role?: string) => ({ subject, topic: "What we know", lesson: text, source: "Rowan",
