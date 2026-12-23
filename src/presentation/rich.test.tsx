@@ -105,3 +105,7 @@ it("keeps owner actions, message receipts and generated answers out of the activ
     expect(generativeToolkit[name]?.display, name).toBe("standalone");
   }
 });
+
+it("draws an employee's command as part of the one computer line, never as code in the chat", () => {
+  expect(generativeToolkit.shell.render).toBe(generativeToolkit.computer.render);
+});

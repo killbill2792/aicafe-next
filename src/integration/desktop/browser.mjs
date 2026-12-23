@@ -349,10 +349,11 @@ export function cafeMachine({ run, start, exec = () => Promise.reject(Error("exe
       return { ...result, output: as(["head", "-c", String(OUTPUT_HEAD), "--", log]) + "\n…\n" + as(["tail", "-c", String(OUTPUT_TAIL), "--", log]),
         outputBytes: size, savedOutput: log };
     },
-    // The workspace's files (paths relative to it), newest first.
+    // The workspace's files (paths relative to it), newest first. Hidden ones, such as a command's saved output, are the
+    // employee's working files, not the owner's.
     files(limit = 1000) {
       let list = "";
-      try { list = run("sudo", ["-n", "-u", TOOLS, "-H", "--", "find", WORKSPACE, "-mindepth", "1", "-maxdepth", "8", "-type", "f", "-printf", "%T@\t%s\t%P\n"]); } catch {}
+      try { list = run("sudo", ["-n", "-u", TOOLS, "-H", "--", "find", WORKSPACE, "-mindepth", "1", "-maxdepth", "8", "-name", ".*", "-prune", "-o", "-type", "f", "-printf", "%T@\t%s\t%P\n"]); } catch {}
       const entries = list.split("\n").filter(Boolean).map(line => line.split("\t")).filter(parts => parts.length >= 3)
         .map(([time, size, ...path]) => ({ path: path.join("\t"), size: Number(size) || 0, modified: Math.round(Number(time) * 1000) || 0 }))
         .sort((a, b) => b.modified - a.modified);

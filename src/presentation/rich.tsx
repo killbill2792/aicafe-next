@@ -7,7 +7,6 @@ import { Camera, ShieldCheck, CalendarClock, CheckIcon, ChevronDownIcon, Mail, M
 import { CoworkerCard, CoworkerExchange, type CoworkerReceipt } from "./assistant-ui/elements/coworker-card";
 import { ApprovalCard } from "./assistant-ui/elements/approval-card";
 import { ComputerPart, DesktopHandoff } from "./live-browser";
-import { ShellPart } from "./computer-panel";
 import { MarkdownText } from "./assistant-ui/elements/markdown-text";
 import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
 import { toolLabel } from "./tool-labels";
@@ -366,20 +365,25 @@ const CafeImageCard: import("@assistant-ui/react").ToolCallMessagePartComponent 
   const [src, setSrc] = useState<string>();
   const [type, setType] = useState("");
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!imageId) return;
     const controller = new AbortController();
     let url: string | undefined;
+    setFailed(false);
     account.fetch("/api/workforce/images/" + encodeURIComponent(imageId), { signal: controller.signal })
       .then(response => { if (!response.ok) throw new Error(); return response.blob(); })
       .then(blob => { url = URL.createObjectURL(blob); setType(blob.type); setSrc(url); })
       .catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
-  }, [account, imageId]);
+  }, [account, imageId, attempt]);
   const description = typeof (args as { description?: unknown })?.description === "string" ? String((args as { description: string }).description) : "";
   if (!imageId) return status.type === "running" ? <div className="rich p-3" role="status">Creating the picture…</div> : <ToolFallback {...props}/>;
   return <figure className="rich cafe-image">
-    {src ? <img src={src} alt={description || (props.toolName === "shared_browser_screenshot" ? "Screenshot shared by your employee" : "Picture for the café")}/> : <p className="p-3" role="status">{failed ? "This picture could not be loaded." : "Loading the picture…"}</p>}
+    {src ? <img src={src} alt={description || (props.toolName === "shared_browser_screenshot" ? "Screenshot shared by your employee" : "Picture for the café")}/> : failed
+      ? <p className="p-3" role="alert">This picture could not be loaded.{" "}
+          <button type="button" className="chip-btn" onClick={() => setAttempt(n => n + 1)}>Retry</button></p>
+      : <p className="p-3" role="status">Loading the picture…</p>}
     {src && <figcaption><a href={src} download={"cafe-" + imageId + (type === "image/png" ? ".png" : ".jpg")}>Download</a></figcaption>}
   </figure>;
 };
@@ -568,8 +572,7 @@ export const generativeToolkit = defineToolkit({
       </div>;
     },
   }),
-  // A command stays visible in chat as its own terminal step, not folded into the working steps.
-  shell: { type: "backend", display: "standalone", render: ShellPart },
+  shell: { type: "backend", display: "standalone", render: ComputerPart },
   computer: { type: "backend", display: "standalone", render: ComputerPart },
   request_desktop_handoff: { type: "backend", display: "standalone", render: DesktopHandoffRequest },
   shared_browser_screenshot: { type: "backend", display: "standalone", render: (props) => {

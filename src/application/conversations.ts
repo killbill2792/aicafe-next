@@ -131,7 +131,7 @@ function visibleItem(item: AgentSessionItem, index?: number): ConversationItem |
           ...(kept ? { output: { imageId: kept } } : shared ? { output: { screenshot: "data:" + image.mimeType + ";base64," + image.data } } : {}) };
       }
       // A command on the café computer: the owner sees the command, folder, exit code, duration and output,
-      // in the same shape as a terminal step (TerminalBlock), in chat and in the Computer panel's Terminal tab.
+      // in the same shape as a terminal step (TerminalBlock), in the Computer panel's Terminal tab.
       if (name === "shell") {
         const structured = object(output?.structuredContent);
         const typed = text?.map(part => part.text).join("\n");

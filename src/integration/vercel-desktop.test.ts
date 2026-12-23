@@ -880,6 +880,18 @@ describe("Café computer commands and files (one computer, no OpenAI hosted envi
     expect(run(dir, "exit 3").code).toBe(3);
     expect(run(join(dir, "missing"), "echo never")).toMatchObject({ code: 1 });
   });
+  it.runIf(process.platform === "linux")("lists the workspace's files without the employee's hidden working files", () => {
+    const dir = mkdtempSync(join(tmpdir(), "files-"));
+    for (const folder of [".shell", "Downloads", "reports/.cache"]) mkdirSync(join(dir, folder), { recursive: true });
+    for (const file of [".shell/run.log", "Downloads/invoice.pdf", "reports/week.csv", "reports/.cache/x", ".hidden"]) writeFileSync(join(dir, file), "abc");
+    const run = (_: string, args: string[]) => {
+      const [command, ...rest] = args.slice(args.indexOf("--") + 1).map(arg => arg === WORKSPACE ? dir : arg);
+      return execFileSync(command!, rest, { encoding: "utf8" });
+    };
+    const m = cafeMachine({ run, start: vi.fn(), exec: vi.fn(), relay: "relay", publicUrl: "https://sb-relay.vercel.run", state: "/s", sessionFile: "/s.json",
+      launch: vi.fn(), worker: "ubuntu" } as never);
+    expect(m.files().files.map((file: { path: string }) => file.path).sort()).toEqual(["Downloads/invoice.pdf", "reports/week.csv"]);
+  });
   it("runs commands as the tools account, ends them at their time limit and keeps a long output in the workspace", async () => {
     const exec = vi.fn(async () => 0);
     const outputs: Record<string, string> = {};

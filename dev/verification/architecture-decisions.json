@@ -33235,6 +33235,169 @@
           ]
         }
       ]
+    },
+    {
+      "id": "chat-without-code-20261223",
+      "title": "Commands are part of the one computer line in chat; their code is in the Terminal tab",
+      "owner": "presentation",
+      "necessity": "The owner asked on Dec 23, 2026 that code, commands and folder paths are not shown in chat. The Terminal tab already shows them to anyone who looks for them.",
+      "nativeAlternatives": [
+        {
+          "name": "Assistant UI tool part rendering",
+          "reference": "https://www.assistant-ui.com/docs/guides/tool-ui",
+          "result": "Used: the existing computer line renders the shell tool too, so the separate terminal block in chat is removed."
+        },
+        {
+          "name": "GNU find -prune for hidden folders",
+          "reference": "https://www.gnu.org/software/findutils/manual/html_node/find_html/Directories.html",
+          "result": "Used in the existing workspace listing; no second listing is added."
+        }
+      ],
+      "ownership": "Presentation: live-browser.tsx, rich.tsx and computer-panel.tsx. Integration: the computer's file listing.",
+      "capabilities": [
+        "shared-browser",
+        "conversation-presentation"
+      ],
+      "replacementImpact": "ShellPart is deleted. No table, route, schedule, tool or instruction is added.",
+      "authorization": "Owner in the project chat, Dec 23, 2026: \"This is all should not be shown in the chat for the owner, right? Like it doesn't matter for them about this.\"",
+      "evidence": [
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "At desktop and phone size a command and a screen step are one line, the chat holds no code, the Terminal tab does; a picture loads on Retry; Take control works after a lost connection."
+        },
+        {
+          "path": "src/integration/vercel-desktop.test.ts",
+          "observation": "Hidden files and folders are left out of the listing and downloads stay in it."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/native-vercel-desktop-pilot.md",
+          "before": "6e170a40370aab1f355057796b03a60d26e3902f1c4507bffdac83292a31ebf1",
+          "after": "241308aefdcf95bc5272539a63f1127b88798f9648a971246f872a38188dfcc4",
+          "locations": [
+            "docs/native-vercel-desktop-pilot.md"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "acd0288dfd09b97e7a812f252611a894f6c6247339d13415df8570f2d7d927e5",
+          "after": "1d5301cbdd2807798b25464a7a0ded3da47542b5c3c5c4d3175c56bf91c7c67e",
+          "locations": [
+            "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "176ec9893d44dbdc47ad1fea38944e4a9d3e9a61aa705c17fe5bc2e0aea78a6b",
+          "after": "80627f5d310ebf298a152a58fd0681abc9ef6fee67223c83638a78c1be7da393",
+          "locations": [
+            "dev/verification/owner-app.spec.cjs"
+          ]
+        },
+        {
+          "id": "artifact:docs/native-vercel-desktop-pilot.md",
+          "before": "6e170a40370aab1f355057796b03a60d26e3902f1c4507bffdac83292a31ebf1",
+          "after": "241308aefdcf95bc5272539a63f1127b88798f9648a971246f872a38188dfcc4",
+          "locations": [
+            "docs/native-vercel-desktop-pilot.md"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "d76b24b18b9e0756907219d46d842990fabcf1b1aab1023fa7ca642185826cce",
+          "after": "1bc8f1354520181fbd790451bd11496cde129b36c3f59776b510c5e66d58bf47",
+          "locations": [
+            "src/application/conversations.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/desktop/browser.mjs",
+          "before": "7d07d8ec9e3abed3ab250865e2efecda86f7f41f64f7c078436eafcb7436e914",
+          "after": "49d4c518af9255f1b7d4fde165d8737f3bb1c5ae67027a00aec55a6176d63ddc",
+          "locations": [
+            "src/integration/desktop/browser.mjs"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/vercel-desktop.test.ts",
+          "before": "16db13d7683235e77ffec73946371603ff0aad381acef9d83a620929c9dfaa12",
+          "after": "33db3e4a063165619a49f1099a571649768d32b09ff11b805caa5dc4b4ace04f",
+          "locations": [
+            "src/integration/vercel-desktop.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/computer-panel.tsx",
+          "before": "a2cfe79c02602855aceb6f234dd5ac871e44f2df035ee605985a940d8b98ca8a",
+          "after": "feaf92e3beb6731ef2262adb1f6eccf6faaf30b7a2ab7df8e3f435aa21310838",
+          "locations": [
+            "src/presentation/computer-panel.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/live-browser.tsx",
+          "before": "ae084c3a788bc7bfae488665596f96aabbfb71b059481f0a9beb959a5290d84d",
+          "after": "47744af5109b71775027d90f9b61fc581057d7a01a05412259cc27926e8e926c",
+          "locations": [
+            "src/presentation/live-browser.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/rich.test.tsx",
+          "before": "dd56c20d9cf915e100c752a31a556d592c8bd5506ad3234acaa1227e5c39be35",
+          "after": "2fa8a333be621a6ee053b39d7e3d565b5bd69025696761af3651bef73f11801b",
+          "locations": [
+            "src/presentation/rich.test.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/rich.tsx",
+          "before": "63dc84f0a4296d8370e031a39accf6e23d8f5ffcc1c01ba445b1e88af22a3112",
+          "after": "7ef8ba577b542367f836ad09f58352a53c435d853676094b3aeb174a821b0a01",
+          "locations": [
+            "src/presentation/rich.tsx"
+          ]
+        },
+        {
+          "id": "external-interface:presentation:@assistant-ui/react",
+          "before": "0fa64a7212f5824103349cfe01a22e75b06041fff516f66e3310189013eb3dd5",
+          "after": "ddd3f7efd32017ea0249096ee5a066ba5ffa52418f6340586d109ff3347d8f6a",
+          "locations": [
+            "src/presentation/assistant-ui/elements/agent-status.aui.tsx",
+            "src/presentation/assistant-ui/elements/attachment-state.ts",
+            "src/presentation/assistant-ui/elements/attachment.aui.tsx",
+            "src/presentation/assistant-ui/elements/composer-trigger-popover.aui.tsx",
+            "src/presentation/assistant-ui/elements/directive-text.aui.tsx",
+            "src/presentation/assistant-ui/elements/file.tsx",
+            "src/presentation/assistant-ui/elements/follow-up-suggestions.aui.tsx",
+            "src/presentation/assistant-ui/elements/image.tsx",
+            "src/presentation/assistant-ui/elements/markdown-text.tsx",
+            "src/presentation/assistant-ui/elements/reasoning.aui.tsx",
+            "src/presentation/assistant-ui/elements/task-card.aui.tsx",
+            "src/presentation/assistant-ui/elements/thread-list.aui.tsx",
+            "src/presentation/assistant-ui/elements/thread.aui.tsx",
+            "src/presentation/assistant-ui/elements/tool-fallback.aui.tsx",
+            "src/presentation/assistant-ui/elements/tool-group.aui.tsx",
+            "src/presentation/assistant-ui/hooks/use-attachment-src.ts",
+            "src/presentation/assistant-ui/registry-control.test.tsx",
+            "src/presentation/assistant-ui/utils/task.ts",
+            "src/presentation/computer-panel.tsx",
+            "src/presentation/conversation-runtime.tsx",
+            "src/presentation/document-attachment.ts",
+            "src/presentation/documents.tsx",
+            "src/presentation/home.tsx",
+            "src/presentation/live-browser.tsx",
+            "src/presentation/managed-conversation-adapter.ts",
+            "src/presentation/managed-thread-list-adapter.ts",
+            "src/presentation/meeting.tsx",
+            "src/presentation/rich.tsx",
+            "src/presentation/staff.tsx",
+            "src/presentation/thread.tsx",
+            "src/presentation/workspace.tsx"
+          ]
+        }
+      ]
     }
   ]
 }
