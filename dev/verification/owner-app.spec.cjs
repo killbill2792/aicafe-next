@@ -3435,7 +3435,8 @@ test("a proposed plan is offered on Home, says who acts, and takes the owner's o
   const late={...plan,id:"355476bd-9b7e-4c64-93f1-cd2a4e02ae87",proposal:"Open an hour earlier.",state:"Dates have passed",
     period:{from:"2026-01-05",through:"2026-01-06"},due:"2026-01-07T18:00:00Z",who:undefined};
   const actions=[];
-  await page.route("**/cafe-knowledge?brief=1",route=>route.fulfill({json:{timeZone:"America/Los_Angeles",
+  let unread=false;
+  await page.route("**/cafe-knowledge?brief=1",route=>unread ? route.fulfill({status:500,json:{error:"Unavailable"}}) : route.fulfill({json:{timeZone:"America/Los_Angeles",
     plans:[plan,late].filter(entry=>!actions.some(done=>done.id===entry.id)),entries:[]}}));
   await page.route("**/cafe-knowledge/decision",route=>{
     actions.push(route.request().postDataJSON());
@@ -3446,6 +3447,7 @@ test("a proposed plan is offered on Home, says who acts, and takes the owner's o
   const waiting=page.getByRole("list",{name:"Plans to approve"});
   await expect(waiting.getByRole("listitem")).toHaveCount(2);
   await expect(waiting).toContainText("At least 7 units");
+  await expect(page.locator(".lede")).toContainText(/[2-9] decisions need you/);
   await noHorizontalScroll(page);
   await capture(page,"plans-home",testInfo);
   await waiting.getByRole("button",{name:/Move the display/}).click();
@@ -3475,6 +3477,12 @@ test("a proposed plan is offered on Home, says who acts, and takes the owner's o
   await old.getByRole("button",{name:"Approve plan"}).click();
   await expect(old).toHaveCount(0);
   expect(actions[1].goal).toEqual({direction:"at_least",target:7,period:{from:year+"-05-01",through:year+"-05-02"}});
+  // Plans that could not be read are never reported as nothing to do.
+  unread=true;
+  await page.goto(url()+"/#home");
+  await page.reload();
+  await expect(page.locator(".lede")).toContainText(/may be/,{timeout:30000});
+  await expect(page.locator(".lede")).not.toContainText(/caught up|Everything else is handled/);
   await page.unrouteAll({behavior:"wait"});
 });
 

@@ -1658,7 +1658,7 @@ export class WorkforceStore {
 
   async pendingStaff(businessId: string, connection: WorkforceConnection, since = 0, staffId?: string) {
     await connection.query("select set_config('aicafe.staff_business',$1,true)", [businessId]);
-    return (await connection.query<{ id: string; staff_user_id: string; employee_session_id: string; body: string; created_at: Date }>(
+    return (await connection.query<{ id: string; staff_user_id: string; employee_session_id: string | null; body: string; created_at: Date }>(
       `select m.id, m.staff_user_id, m.employee_session_id, m.body, m.created_at
        from aicafe_workforce.staff_messages m join aicafe_workforce.staff_members($1) s on s.user_id=m.staff_user_id
        where m.business_id=$1 and m.request and m.created_at >= to_timestamp($2::float8/1000)

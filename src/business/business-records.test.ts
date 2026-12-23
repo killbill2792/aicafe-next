@@ -5148,13 +5148,21 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect((await readBrief()).plans).toMatchObject([{ id: offered, state: "Dates have passed", actions: ["accept", "decline"] }]);
       expect((await act({ id: offered, revision: 2, action: "accept" })).status).toBe(409);
       vi.spyOn(Date, "now").mockReturnValue((due + 600) * 1000);
+      // The manager is not working, and the yes still reaches them.
+      await admin.query("update aicafe_workforce.employees set state='paused' where id=$1", [managerId]);
       for (let sent = 0; sent < 2; sent++) expect((await act({ id: offered, revision: 2, action: "accept", goal })).status).toBe(200);
       expect(await revisions(offered)).toMatchObject([{}, {}, { status: "confirmed", evidence: { review: { target: 25, period: later } } }]);
       const [, sentTo, ...more] = await store.staffMessages(businessId, staff);
       expect(sentTo).toMatchObject({ author: "manager", body: "Label the shelves" + agreedWords(25, later) });
       expect(more).toEqual([]);
       expect((await readBrief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({ id: offered, who: { name: "Pat Doe", kind: "staff", asked: "waiting" } })]));
-      await change(connection => store.addStaffMessage(businessId, staff, { id: randomUUID(), author: "staff", body: "Done", employee_session_id: null, reply_to: sentTo.id }, connection));
+      // Their reply goes to the manager's work as it is when they write.
+      await admin.query("update aicafe_workforce.employees set state='active',work_session_id='manager-later' where id=$1", [managerId]);
+      const queued = vi.spyOn(workforce, "reconcileColleagueMessages").mockResolvedValue(undefined as never), reserve = vi.spyOn(store, "reserveColleagueMessage");
+      vi.spyOn(store, "staffDelegate").mockResolvedValue({ business_id: businessId, owner_id: principal.userId });
+      await workforce.messageFromStaff(principal, { id: staff, name: "Pat Doe" }, randomUUID(), "Done", sentTo.id);
+      expect(reserve.mock.calls[0][1]).toMatchObject({ targetSessionId: "manager-later", recipientId: managerId });
+      expect(queued).toHaveBeenCalledOnce();
       expect((await readBrief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({ id: offered, who: { name: "Pat Doe", kind: "staff", asked: "replied" } })]));
       await admin.query("delete from public.memberships where user_id=$1 and role='staff'", [staff]);
       await admin.query("update aicafe_workforce.employees set state='paused' where id=$1", [managerId]);

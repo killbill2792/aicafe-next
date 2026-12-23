@@ -1299,7 +1299,7 @@ export class Workforce {
       if (replyTo && !original) throw new AccessError(409, "This request is no longer waiting for a reply.");
       if (!await this.store.addStaffMessage(owner.businessId, staff.id,
         { id, author: "staff", body, employee_session_id: null, reply_to: replyTo }, connection)) throw conflict();
-      const destination = original ? original.employee_session_id : manager.work_session_id;
+      const destination = (original && original.employee_session_id) ?? manager.work_session_id;
       if (!destination) throw new AccessError(409, "Luna isn't available right now. Try again soon.");
       const input = colleaguePrefix + JSON.stringify({ from: { id: staff.id, name: staff.name, role: "Staff member" }, messageId: id, replyTo, ...(original ? { request: original.body } : {}), message: body });
       const message: ColleagueMessage = { businessId: owner.businessId, ownerId: owner.userId, senderId: staff.id, recipientId: managerId,
@@ -4058,14 +4058,11 @@ export class Workforce {
           kind:"decision",status:accept ? "confirmed" : "contradicted",evidence:{...evidence,
             choice:{proposal:{id:row.id,revision:row.revision},response:accept ? row.lesson : "Declined",accepted:accept,receipt}}},connection);
       if (!record) throw conflict();
-      // The yes is what sends the plan to whoever acts. A staff member reads it in their chat with the manager.
+      // The yes is what sends the plan to whoever acts. A staff member reads it in their chat, saved together with the yes
+      // whether or not the manager is working now. Their reply goes to her work as it is then.
       const person = accept && review ? whoActs(review.who,await this.people(owner,connection)) : undefined;
-      if (review && person?.kind === "staff") {
-        const manager = await this.dispatchEmployee(connection,owner,generalManagerId(owner)).catch(()=>undefined);
-        if (manager?.work_session_id && !await this.store.addStaffMessage(owner.businessId,person.id,
-          {id:planMessageId(record),author:"manager",body:row.lesson+"\n"+acceptedMeasure(review),employee_session_id:manager.work_session_id},connection))
-          throw conflict();
-      }
+      if (review && person?.kind === "staff" && !await this.store.addStaffMessage(owner.businessId,person.id,
+        {id:planMessageId(record),author:"manager",body:row.lesson+"\n"+acceptedMeasure(review),employee_session_id:null},connection)) throw conflict();
       await this.store.signalActivity(connection,owner);
       return record;
     });

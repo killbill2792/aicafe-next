@@ -118,7 +118,7 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
 
   const proposals = (brief?.plans ?? []).filter(plan => plan.actions.includes("accept"));
   // Only confirmed state may say nothing is waiting or that there is no team.
-  const summary = decisionSummary(data.decisions, data.catalog, active.length);
+  const summary = decisionSummary(data.decisions, data.catalog, active.length, brief ? proposals.length : brief);
   const recorded = data.recordedQuestions.reduce((sum, group) => sum + group.count, 0);
   const lede = !data.loaded ? null : data.catalog === "unavailable" && !data.failure
     ? <span role="status">{recorded > 0 && <b>{recorded === 1 ? "One saved question." : `${recorded} saved questions.`} </b>}Checking what needs you…</span>
@@ -126,14 +126,14 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
     waiting: summary.kind === "waiting" && <><b>{summary.count === 1 ? "One decision needs you." : `${summary.count} decisions need you.`}</b>{{
       complete: " Everything else is handled.",
       refreshing: " Checking for the latest from your team.",
-      incomplete: " Some conversations couldn't be checked, so there may be more.",
+      incomplete: " Some of your workspace couldn't be checked, so there may be more.",
     }[summary.coverage]}</>,
     refreshing: <><b>Checking for the latest from your team.</b> This takes a moment.</>,
     unknown: <><b>Your workspace couldn&apos;t be loaded.</b> Your team keeps working; try again in a moment.</>,
     incomplete: <><b>Some of your workspace couldn&apos;t be checked.</b> There may be decisions waiting.</>,
     paused: summary.kind === "paused" && <><b>Nothing needs you right now.</b> {summary.count === 1 ? "One decision waits" : `${summary.count} decisions wait`} for a paused employee.</>,
     "no-team": <>Add your first employee to get started.</>,
-    clear: proposals.length ? <><b>{proposals.length === 1 ? "One plan needs your approval." : `${proposals.length} plans need your approval.`}</b> Everything else is handled.</> : data.startupFailure ? <><b>Your team is saved.</b> Standing work has not finished starting.</> : <><b>You&apos;re all caught up.</b> Your team is handling the rest.</>,
+    clear: data.startupFailure ? <><b>Your team is saved.</b> Standing work has not finished starting.</> : <><b>You&apos;re all caught up.</b> Your team is handling the rest.</>,
   }[summary.kind];
   const gaps = data.decisions.unchecked.length;
 
