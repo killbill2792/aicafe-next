@@ -1,6 +1,6 @@
 import { describe,expect,it } from "vitest";
 import type { CafeKnowledge, KnowledgeEvidence } from "../business/workforce-store";
-import { dailySummary,reviewDayCount,reviewFinding } from "./decision-review";
+import { dailySummary,employeeMeasured,resultsNote,reviewDayCount,reviewFinding,withResults } from "./decision-review";
 
 const decision = {id:"plan",revision:2};
 const initial = {id:"before",revision:1};
@@ -25,7 +25,7 @@ function ownerMeasure(amount:number,over:Partial<NonNullable<KnowledgeEvidence["
 
 describe("decision review",()=>{
   it.each([[4,"met"],[5,"met"],[6,"missed"]] as const)("compares a lower target to the owner's reported %d",(amount,result)=>{
-    const value = reviewFinding(plan,[applied,ownerMeasure(amount)],"event");
+    const value = reviewFinding(plan,[applied,ownerMeasure(amount)],{invocation:"event"});
     expect(value).toMatchObject({status:"proposed",evidence:{invocation:"event",measurement:{amount},
       basis:[decision,{id:"report",revision:1},{id:"measure",revision:1}],outcome:{decision,result,adoption:"observed"}}});
     expect(value.lesson).toContain("Owner reported "+amount);
@@ -49,7 +49,7 @@ describe("decision review",()=>{
   it("records an unimplemented plan and a changed basis without a measurement",()=>{
     const skipped = {...applied,evidence:{...applied.evidence!,implementation:{decision,adoption:"unimplemented" as const}}};
     expect(reviewFinding(plan,[skipped]).evidence?.outcome).toMatchObject({result:"unimplemented",adoption:"unimplemented"});
-    expect(reviewFinding({...plan,basis_changed:true},[applied],"event").evidence?.outcome)
+    expect(reviewFinding({...plan,basis_changed:true},[applied],{invocation:"event"}).evidence?.outcome)
       .toMatchObject({result:"inconclusive",basisChangedAtReview:true});
   });
   it("counts the days of a trial period and rejects invalid or reversed dates",()=>{
@@ -66,6 +66,64 @@ it("pins the delivery observation and keeps implementation independent of the re
   expect(result.evidence?.basis).toContainEqual({id:report.id,revision:1});
   expect(result.evidence?.outcome).toMatchObject({result:"unknown",comparison:expect.stringContaining(report.lesson)});
   expect(reviewFinding(plan,[{...report,basis_changed:true}]).lesson).not.toContain(report.lesson);
+});
+
+describe("a figure the employee measured itself",()=>{
+  const check={amount:4,coverage:"complete" as const,how:"Average of 7 days",session:"work",reads:[{call:"mcp-1",tool:"service_times"}]};
+  const find=(over:Partial<typeof check>|{amount:null}={},related=[applied],row=plan)=>
+    reviewFinding(row,related,{invocation:"event",check:{...check,...over}});
+  it.each([[4,"met"],[6,"missed"]] as const)("settles the target with %d",(amount,result)=>{
+    const value=find({amount});
+    expect(value.evidence).toMatchObject({check:{amount,reads:check.reads},outcome:{result,adoption:"observed"},
+      measurement:{amount,metric:"Wait",unit:"minutes",period:period.from+" through "+period.through,limitations:employeeMeasured}});
+    expect(value.lesson).toContain("Not independently checked");
+    expect(value.lesson).toContain("does not show what caused it");
+  });
+  it("lets the owner's own figure decide",()=>{
+    expect(find({amount:6},[applied,ownerMeasure(4)]).evidence).toMatchObject({measurement:{amount:4,method:"Reported"},outcome:{result:"met"}});
+  });
+  it("shows the figure but claims nothing until the plan is known to be in practice for the whole trial",()=>{
+    const late={...applied,evidence:{...applied.evidence!,implementation:{decision,adoption:"observed" as const,day:"2026-01-05"}}};
+    const undated={...applied,evidence:{...applied.evidence!,implementation:{decision,adoption:"observed" as const}}};
+    expect(find({},[])).toMatchObject({evidence:{measurement:{amount:4},outcome:{result:"unknown",adoption:"unknown"}}});
+    for(const value of [find({},[late]),find({},[undated]),reviewFinding(plan,[applied],{check:{...check,coverage:"partial"}})])
+      expect(value).toMatchObject({evidence:{measurement:{amount:4},outcome:{result:"inconclusive"}}});
+  });
+  it("is no measurement without a figure, a read, trial dates or the original basis",()=>{
+    const {period:_dates,...undated}=review;
+    for(const value of [find({amount:null}),find({reads:[]}),find({},[applied],{...plan,basis_changed:true} as typeof plan),
+      find({},[applied],{...plan,evidence:{...plan.evidence!,review:undated}} as typeof plan)]){
+      expect(value.evidence?.measurement).toBeUndefined();
+      expect(value.evidence?.outcome?.result).toBe("inconclusive");
+    }
+    expect(find({amount:null}).lesson).toContain("could not be read: Average of 7 days");
+  });
+});
+
+describe("what came of earlier decisions",()=>{
+  const accepted=(id:string,revision=2)=>({...record(id,{basis:[{id:"how",revision:1}],review,choice:{proposal:{id,revision:1},response:"Yes",accepted:true,receipt:"r"}}),
+    revision,kind:"decision" as const,author:"owner" as const,author_id:"owner"});
+  const ended=(id:string,result:"met"|"missed"|"unknown")=>record("finding-"+id,{basis:[],outcome:{decision:{id,revision:2},adoption:"observed",result,comparison:"4 minutes."}});
+  const playbook={...record("how",{basis:[]}),kind:"playbook" as const};
+  const records=[playbook,accepted("a"),accepted("b"),accepted("c"),accepted("d"),ended("a","met"),ended("b","missed"),ended("c","unknown")];
+  it("is shown on the decision, and counted on the playbook it followed",()=>{
+    const shown=new Map(withResults(records,records).map(r=>[r.id,r]));
+    expect(shown.get("a")?.result).toBe("met: 4 minutes.");
+    expect(shown.get("d")).not.toHaveProperty("result");
+    expect(shown.get("how")?.record).toEqual({met:1,missed:1});
+    expect(withResults([playbook],[playbook])).toEqual([playbook]);
+    expect(withResults([playbook],[playbook,accepted("a"),{...ended("a","met"),basis_changed:true}])[0]).not.toHaveProperty("record");
+  });
+  it("fills one note with the employee's own suggestions and the owner's ratings, newest first",()=>{
+    const declined={...accepted("e"),recorded_at:"2026-01-09",lesson:"Longer hours",
+      evidence:{basis:[],choice:{proposal:{id:"e",revision:1},response:"Declined",accepted:false,receipt:"r"}}};
+    const rating={rating:"negative" as const,comment:"Too long",at:new Date("2026-01-10")};
+    const note=resultsNote("employee",[...records,declined,{...accepted("f"),contributor_id:"other"},ended("f","met")],[rating],1500)!;
+    expect(note.split("\n").slice(2)).toEqual(["- 2026-01-10 · The owner rated a reply bad: Too long","- 2026-01-09 · Longer hours · declined by the owner",
+      ...["met","missed","unknown"].map(result=>"- 2026-01-04 · Second pickup counter · "+result+": 4 minutes.")]);
+    expect(resultsNote("employee",[playbook,accepted("d")],[],1500)).toBeUndefined();
+    expect(resultsNote("employee",Array(50).fill(declined),[rating],300)!.length).toBeLessThanOrEqual(300);
+  });
 });
 
 describe("daily summary",()=>{

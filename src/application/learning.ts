@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { AgentSessionItem } from "../ai/managed-agents";
 import { colleaguePrefix, promptUserName, standingInputs } from "./conversation-contract";
+import { mcpCallFailed } from "./mcp-calls";
+import type { CafeKnowledge, DecisionCheck } from "../business/workforce-store";
 
 // What an employee keeps from a piece of work that just ended. The app writes the record of that work from the
 // session's saved items, a short run of the same employee returns this form, and the app saves it. Nothing here
@@ -12,10 +14,15 @@ export type LearningNote = { id: string; path: string; content: string; revision
 
 const shown = 300, replyShown = 2_000, recordBudget = 24_000, entryLimit = 150;
 /** Longer text is shown cut, so the form may not replace or retire it. A longer note is a log. */
-const noteShown = 1_500;
+export const noteShown = 1_500;
 export const isLog = (content: string) => content.length > noteShown;
 /** Where the app keeps what a form returned, apart from notes an employee or a meeting wrote. */
 export const learnedPath = "learned/";
+/** The one note the app writes from its own records, so no form may replace it. */
+export const resultsPath = learnedPath + "results.md";
+
+/** Tools that answer from the app's own memory or team, so nothing they return was measured. */
+const ownTools = new Set(["remember_cafe_knowledge", "revise_cafe_knowledge", "universal_reference", "employee_profile", "list_coworkers", "message_coworker"]);
 
 const cut = (text: string, limit: number) => text.length > limit ? text.slice(0, limit) + "…" : text;
 const json = (value: unknown) => {
@@ -43,9 +50,12 @@ function ownerAnswers(output: unknown) {
 
 /** The work in these saved items that has something to learn from: turns with the owner's words, and turns nobody
  * wrote to (a routine's delivery is not a saved message) in which a tool was used. A message between employees
- * belongs to a job, and that job's own end covers it. `to` is the last item read; an unfinished item ends the read. */
-export function workRecord(items: readonly AgentSessionItem[]) {
+ * belongs to a job, and that job's own end covers it. `to` is the last item read; an unfinished item ends the read.
+ * Turns in `keep` stay whatever happened in them. `reads` are the calls that returned something from outside the app's
+ * own memory and team. */
+export function workRecord(items: readonly AgentSessionItem[], keep: ReadonlySet<string> = new Set()) {
   type Turn = { entries: Omit<Entry, "id">[]; owner: boolean; written: boolean; used: boolean };
+  const sources = new Map<Omit<Entry, "id">, { call: string; tool: string; turn: string }>();
   const turns = new Map<string, Turn>();
   const calls = new Map<string, Omit<Entry, "id">>();
   let to: string | undefined;
@@ -82,9 +92,10 @@ export function workRecord(items: readonly AgentSessionItem[]) {
         : "error" in item && item.error != null ? { result: "Failed: " + cut(JSON.stringify(item.error), shown) } : {}) };
     turn.used = true;
     turn.entries.push(entry);
+    if (item.type === "mcp_call" && item.id && item.status === "completed" && !mcpCallFailed(item) && !ownTools.has(name)) sources.set(entry, { call: item.id, tool: name, turn: key });
     if ("call_id" in item && typeof item.call_id === "string") calls.set(item.call_id, entry);
   }
-  const all = [...turns.values()].filter(turn => turn.owner || (!turn.written && turn.used)).flatMap(turn => turn.entries);
+  const all = [...turns].filter(([key, turn]) => keep.has(key) || turn.owner || (!turn.written && turn.used)).flatMap(([, turn]) => turn.entries);
   // Every word of the owner stays; the latest other entries fill what is left.
   const kept = new Set(all.filter(entry => entry.owner !== undefined));
   let free = recordBudget - JSON.stringify([...kept]).length;
@@ -95,11 +106,14 @@ export function workRecord(items: readonly AgentSessionItem[]) {
     kept.add(entry);
   }
   const count = { owner: 0, read: 0, reply: 0 };
+  const reads = new Map<string, { call: string; tool: string; turn: string }>();
   const record: Entry[] = all.filter(entry => kept.has(entry)).map(entry => {
     const kind = entry.owner !== undefined ? "owner" : entry.tool !== undefined ? "read" : "reply";
-    return { id: kind + "-" + ++count[kind], ...entry };
+    const id = kind + "-" + ++count[kind], source = sources.get(entry);
+    if (source) reads.set(id, source);
+    return { id, ...entry };
   });
-  return { record, to };
+  return { record, to, reads };
 }
 
 /** What the record is about, in words only: a quote, a number or a date would turn a search into an exact lookup. */
@@ -108,7 +122,8 @@ export const recordTopic = (record: readonly Entry[]) => cut([...record.filter(e
 
 /** The form for exactly this record. The provider holds the answer to this schema, so no owner message can be skipped
  * and nothing can cite a message, a read or a note that was not given. */
-export function learningForm(record: readonly Entry[], notes: readonly { whole: boolean }[], shared: readonly { whole: boolean }[]) {
+export function learningForm(record: readonly Entry[], notes: readonly { whole: boolean }[], shared: readonly { whole: boolean }[],
+  checks: readonly (readonly string[])[] = []) {
   const ids = record.map(entry => entry.id);
   const from = z.array(ids.length ? z.enum(ids) : z.string());
   const oneOf = (names: string[], description: string) => (names.length ? z.enum(names).nullable() : z.null()).describe(description);
@@ -137,6 +152,13 @@ export function learningForm(record: readonly Entry[], notes: readonly { whole: 
     shared: z.strictObject(Object.fromEntries(seen.map(id => [id, z.strictObject({
       repeats: oneOf(entries.filter(other => other !== id), "The other entry that already says everything this one says, or null"),
     })]))),
+    // Whether the figure reaches the target is worked out by the app, so the target is not in the form.
+    results: z.strictObject(Object.fromEntries(checks.map((reads, i) => ["check-" + (i + 1), z.strictObject({
+      from: z.array(reads.length ? z.enum(reads as [string, ...string[]]) : z.string()).describe("The reads this figure comes from"),
+      amount: z.number().nullable().describe("The figure for the whole period in the unit given, or null when these reads do not show it"),
+      coverage: z.enum(["complete", "partial"]).describe("Whether the reads cover the whole period"),
+      how: z.string().describe("How the figure was worked out, or what could not be read"),
+    })]))),
   });
 }
 export type LearningAnswer = z.infer<ReturnType<typeof learningForm>>;
@@ -144,11 +166,27 @@ export type LearningAnswer = z.infer<ReturnType<typeof learningForm>>;
 export const learningInstructions = (employee: { name: string; role: string }) =>
   `You are a cafe's ${employee.role} (${employee.name}). Complete the form about the work that just ended.`;
 
-export const learningInput = (record: readonly Entry[], notes: readonly { content: string }[], shared: readonly { subject: string; lesson: string }[]) => [
+export const learningInput = (record: readonly Entry[], notes: readonly { content: string }[], shared: readonly { subject: string; lesson: string }[],
+  checks: readonly CafeKnowledge[] = []) => [
   "Related notes from your notebook:\n" + JSON.stringify(notes.map((note, i) => ({ id: "note-" + (i + 1), note: cut(note.content, noteShown) }))),
   ...(shared.length ? ["Related shared entries you wrote:\n" + JSON.stringify(shared.map((entry, i) => ({ id: "shared-" + (i + 1), title: entry.subject, lesson: cut(entry.lesson, noteShown) })))] : []),
+  ...(checks.length ? ["Decisions this work was to measure:\n" + JSON.stringify(checks.map(({ lesson, evidence }, i) => {
+    const { metric, unit, period, method } = evidence!.review!;
+    return { id: "check-" + (i + 1), decision: lesson, metric, unit, period, method };
+  }))] : []),
   "Record of the work that just ended:\n" + JSON.stringify(record),
 ].join("\n");
+
+/** The reads each check can be answered from: the ones made since it was delivered. */
+export const checkReads = (checks: readonly { turns: string[] }[], reads: ReadonlyMap<string, { turn: string }>) =>
+  checks.map(check => [...reads].flatMap(([id, read]) => check.turns.includes(read.turn) ? [id] : []));
+
+/** What the employee measured. A figure that names no read of this work is not a measurement. */
+export function checkedResult(answer: LearningAnswer, at: number, reads: ReadonlyMap<string, { call: string; tool: string }>, session: string): DecisionCheck {
+  const { amount, coverage, how, from } = answer.results["check-" + (at + 1)];
+  const sources = [...new Set(from)].flatMap(id => { const read = reads.get(id); return read ? [{ call: read.call, tool: read.tool }] : []; });
+  return { amount: sources.length && amount !== null && Number.isFinite(amount) ? amount : null, coverage, how: how.trim(), session, reads: sources };
+}
 
 const slug = (title: string) => title.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 60);
 const noteText = (title: string, about: string, body: string) => [title.trim(), about.trim() && "For: " + about.trim(), body.trim()].filter(Boolean).join("\n");

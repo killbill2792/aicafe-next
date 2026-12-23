@@ -370,7 +370,7 @@ export function Work() {
               <details>
                 <summary>
                   <b>{entry.proposal}</b> · {entry.state}
-                  <span style={{display:"block",color:"var(--fg-2)",marginTop:4}}>{entry.metric} · {target(entry)}{entry.actual && " · Reported "+entry.actual}</span>
+                  <span style={{display:"block",color:"var(--fg-2)",marginTop:4}}>{entry.metric} · {target(entry)}{entry.actual && " · "+entry.actual}</span>
                 </summary>
                 <p>{entry.finding ?? entry.comparison ?? entry.method}</p>
                 {entry.state !== "Declined" && <p>{entry.comparison ? "Scheduled for " : "Review due "}

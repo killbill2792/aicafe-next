@@ -4688,7 +4688,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     };
     const answers = (form: Session, value: Record<string, unknown>) => {
       form.status = "idle";
-      items.set(form.id, [says("form", "assistant", JSON.stringify({ status: "learned", reason: "", notebook: [], team: [], shared: {}, owner_messages: {}, ...value }))]);
+      items.set(form.id, [says("form", "assistant", JSON.stringify({ status: "learned", reason: "", notebook: [], team: [], shared: {}, results: {}, owner_messages: {}, ...value }))]);
     };
     const lesson = (value: Record<string, unknown>) => ({ kind: "how_i_do_it", title: "Closing the walk-in", note: "Check the seal, then log it.", applies_to: "Every close", from: ["owner-1"], replaces: null, ...value });
     const current = async () => (await admin.query(`select distinct on (id) id,subject,lesson,status,retired,author_id from aicafe_workforce.cafe_knowledge
@@ -4903,7 +4903,96 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await expect(workforce.learn(forms()[0].id)).resolves.toBe(true);
     expect(forms()).toEqual([]);
     expect([...notes.keys()]).toEqual(kept);
+
+    // A decision's check is delivered to the employee's own work. The figure it read there comes back in the same form,
+    // the app compares it with the target, and what came of the decision is there for the next one.
+    await admin.query("update aicafe_workforce.employees set work_session_id='standing' where id=$1", [id]);
     await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and contributor_id=$2", [businessId, id]);
+    const start = Math.floor(Date.now() / 1000), day = (offset: number) => new Date((start - offset * 86_400) * 1000).toISOString().slice(0, 10);
+    const due = start + 3_600, period = { from: day(4), through: day(3) }, playbook = randomUUID();
+    const seasoned = { subject: "Pairing", topic: "How we work", lesson: "Offer a pairing at the till.", source: "Rowan", effectiveFrom: new Date(Date.now() - 1_000).toISOString(), kind: "playbook" as const, status: "proposed" as const };
+    await change(connection => store.rememberCafeKnowledge(businessId, { kind: "employee", id }, playbook, seasoned, connection));
+    const schedule = vi.spyOn(workforce.agents, "schedule").mockImplementation(async (session, params, instructions) => ({ ...params, id: "check-" + schedule.mock.calls.length,
+      status: "active", target: { type: "existing_session", session_id: session, instructions } }) as never);
+    const deliveries = vi.spyOn(workforce.agents, "latestRoutineDelivery").mockResolvedValue(null as never);
+    const ran: { id: string; created_at: number; status: string }[] = [];
+    const listTurns = workforce.agents.turns.bind(workforce.agents);
+    const turns = vi.spyOn(workforce.agents, "turns").mockImplementation(((session: string, ...rest: []) =>
+      session === "standing" ? (async function* () { yield* [...ran].reverse(); })() : listTurns(session, ...rest)) as never);
+    const decide = async (text: string, basis: { id: string; revision: number }[] = []) => {
+      const plan = randomUUID();
+      await change(connection => store.rememberCafeKnowledge(businessId, { kind: "employee", id }, plan, { ...seasoned, subject: text, lesson: text, kind: "decision",
+        evidence: { basis, review: { metric: "samosas sold", unit: "samosas", employeeId: id, due, method: "Count them in the sales by item.", target: 40, direction: "at_least", period } } }, connection));
+      await workforce.planAction(principal, { id: plan, revision: 1 }, "accept");
+      const routine = await schedule.mock.results.at(-1)!.value;
+      return { ref: { id: plan, revision: 2 }, occurrence: { id: "delivery-" + routine.id, automation_id: routine.id, created_at: due, scheduled_at: due, session_id: "standing", status: "completed", source: { type: "automation", automation: routine } } };
+    };
+    const outcome = async (ref: { id: string }) => (await admin.query(`select evidence from aicafe_workforce.cafe_knowledge where business_id=$1
+      and evidence->'outcome'->'decision'->>'id'=$2 order by revision desc`, [businessId, ref.id])).rows;
+    const clock = vi.spyOn(Date, "now");
+    try {
+      const pairing = await decide("Offer samosa with drinks", [{ id: playbook, revision: 1 }]);
+      expect(schedule.mock.calls[0][2]).toContain(JSON.stringify({ metric: "samosas sold", unit: "samosas", period }));
+      await workforce.planAction(principal, pairing.ref, "observed", "Started.", undefined, period.from);
+      clock.mockReturnValue((due + 60) * 1000);
+      const sale = (turn_id: string, output: unknown) => ({ id: "li-" + (++step), type: "mcp_call", turn_id, name: "sales_by_item", arguments: "{}", output, status: "completed" });
+      const earlier = sale("before", "12 samosas");
+      ran.push({ id: "before", created_at: due - 60, status: "completed" });
+      await work("standing", "work", earlier, says("before", "assistant", "Quiet morning."));
+      deliveries.mockResolvedValue(pairing.occurrence as never);
+      // It was delivered, but the employee has not worked on it yet: only the earlier work is learned from.
+      await expect(workforce.recordOwnerQuestions("standing", true)).resolves.toBe(true);
+      await workforce.learn("standing");
+      expect(forms()[0].input).not.toContain("Decisions this work was to measure");
+      answers(forms()[0], { status: "nothing_new" });
+      await expect(workforce.learn(forms()[0].id)).resolves.toBe(true);
+      expect(await outcome(pairing.ref)).toEqual([]);
+      ran.push({ id: "check", created_at: due + 5, status: "completed" });
+      const counted = sale("check", "22 on the first day, 26 on the second");
+      await work("standing", "work", sale("check", { isError: true, content: [{ type: "text", text: "Sign in again" }] }), counted, says("check", "assistant", "48 samosas."));
+      await expect(workforce.recordOwnerQuestions("standing", true)).resolves.toBe(true);
+      expect(await outcome(pairing.ref)).toEqual([]);
+      await workforce.learn("standing");
+      const asked = forms()[0];
+      const given = JSON.parse(asked.input!.split("Decisions this work was to measure:\n")[1].split("\n")[0]);
+      expect(given).toEqual([{ id: "check-1", decision: "Offer samosa with drinks", metric: "samosas sold", unit: "samosas", period, method: "Count them in the sales by item." }]);
+      // The work moves to a new session before the answer comes back.
+      await admin.query("update aicafe_workforce.employees set work_session_id='standing-next' where id=$1", [id]);
+      answers(asked, { results: { "check-1": { amount: 48, coverage: "complete", how: "Added both days.", from: ["read-2"] } } });
+      failNote = true;
+      await expect(workforce.learn(asked.id)).rejects.toThrow();
+      await expect(workforce.learn(asked.id)).resolves.toBe(true);
+      expect(forms()).toEqual([]);
+      expect(await outcome(pairing.ref)).toMatchObject([{ evidence: { measurement: { amount: 48, coverage: "complete" }, outcome: { result: "met", adoption: "observed" },
+        check: { session: "standing", reads: [{ call: counted.id, tool: "sales_by_item" }] } } }]);
+      const note = () => [...notes.values()].find(saved => saved.path === "learned/results.md")!;
+      expect(note().content).toContain("Offer samosa with drinks · met: The employee measured 48 samosas");
+      const token = id + "." + createHmac("sha256", "learning-fixture").update(id).digest("base64url");
+      const found = await (await workforce.tools(token))!.knowledge!.discover({ subject: "Pairing" });
+      expect(found).toMatchObject([{ id: playbook, record: { met: 1, missed: 0 } }]);
+
+      // The check gives no usable answer twice: that is what the record says, and the owner can still report the figure.
+      clock.mockRestore();
+      await admin.query("update aicafe_workforce.employees set work_session_id='standing' where id=$1", [id]);
+      const second = await decide("Open an hour earlier");
+      await workforce.planAction(principal, second.ref, "observed", "Started.", undefined, period.from);
+      vi.spyOn(Date, "now").mockReturnValue((due + 600) * 1000);
+      deliveries.mockImplementation(async routine => (routine === second.occurrence.automation_id ? { ...second.occurrence, created_at: due + 300 } : pairing.occurrence) as never);
+      ran.push({ id: "again", created_at: due + 305, status: "completed" });
+      await work("standing", "work", says("again", "assistant", "I could not open the report."));
+      await workforce.learn("standing");
+      expect(forms()[0].input).toContain("I could not open the report.");
+      for (let attempt = 0; attempt < 2; attempt++) {
+        expect(await outcome(second.ref)).toEqual([]);
+        forms()[0].status = "failed";
+        await expect(workforce.learn(forms()[0].id)).resolves.toBe(true);
+      }
+      expect(await outcome(second.ref)).toMatchObject([{ evidence: { check: { amount: null, reads: [] }, outcome: { result: "inconclusive", comparison: "The figure could not be read: The check gave no answer." } } }]);
+      await workforce.saveReport(principal, { kind: "measurement", revision: 0, basis: second.ref, date: day(0), source: "Till roll",
+        values: { metric: "samosas sold", unit: "samosas", amount: 30, method: "Counted by hand", period: period.from + " through " + period.through } });
+      expect((await outcome(second.ref))[0]).toMatchObject({ evidence: { measurement: { amount: 30 }, outcome: { result: "missed" } } });
+    } finally { vi.restoreAllMocks(); }
+    await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and (contributor_id=$2 or author_id=$3)", [businessId, id, principal.userId]);
   });
 
   it("keeps the owner's question follow-up on the account, apart from widget state, for every device", async () => {
