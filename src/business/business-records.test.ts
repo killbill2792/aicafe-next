@@ -4720,7 +4720,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect((await current()).filter(row => !row.retired).map(row => row.lesson)).toEqual(["The walk-in seal is checked and photographed at close."]);
 
     // An entry that changed while the form was filled in stands: nothing is retired for it, and nothing written from it
-    // reaches anyone who may no longer read it.
+    // reaches anyone who may no longer read it. The form is asked again with things as they are now.
     const input = (subject: string, text: string, role?: string) => ({ subject, topic: "What we know", lesson: text, source: "Rowan",
       effectiveFrom: new Date(Date.now() - 1_000).toISOString(), kind: "fact" as const, status: "proposed" as const, ...(role ? { role } : {}) });
     const change = (run: (connection: Parameters<Parameters<typeof store.withConnection>[0]>[0]) => Promise<unknown>) =>
@@ -4750,35 +4750,52 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     answers(limited.form, { owner_messages: asked, shared: none(limited.shown), team: [{ kind: "fact", title: "Walk-in", lesson: "Withdrawn wording.", from: [], replaces: at }] });
     await expect(workforce.learn(limited.form.id)).resolves.toBe(true);
     expect((await latest()).map(row => row.lesson)).not.toContain("Withdrawn wording.");
+    const again = forms()[0], left = JSON.parse(again.input!.split("\n")[3]) as { id: string; lesson: string }[];
+    expect(again.id).not.toBe(limited.form.id);
+    expect(again.input).not.toContain("photographed at close");
+    answers(again, { owner_messages: asked, shared: none(left), team: [{ kind: "fact", title: "Walk-in", lesson: "Written from what is there now.", from: [], replaces: null }] });
+    await expect(workforce.learn(again.id)).resolves.toBe(true);
+    expect((await latest()).map(row => row.lesson)).toContain("Written from what is there now.");
+    expect(await workforce.missedLearning(principal, id)).toEqual([]);
     // An entry with an end date, or one that only one role may read, carries more than the form shows, so the form is not given it.
     const seasonal = randomUUID();
     await change(connection => store.rememberCafeKnowledge(businessId, { kind: "employee", id }, seasonal,
       { ...input("Walk-in", "Walk-in seal checked at close and at noon until spring."), effectiveUntil: new Date(Date.now() + 86_400_000).toISOString() }, connection));
     await change(connection => store.rememberCafeKnowledge(businessId, { kind: "employee", id }, randomUUID(), input("Walk-in", "Walk-in seal checked at close by the porter.", "Kitchen porter"), connection));
+    // Nor is it given one that already has an announced change, which is the revision a replacement would have to follow.
+    const announced = randomUUID();
+    await change(connection => store.rememberCafeKnowledge(businessId, { kind: "employee", id }, announced, input("Walk-in", "Walk-in seal checked at close until the new door."), connection));
+    await change(connection => store.reviseCafeKnowledge(businessId, { kind: "employee", id }, announced, 1,
+      { ...input("Walk-in", "Walk-in seal checked at close on the new door."), effectiveFrom: new Date(Date.now() + 86_400_000).toISOString() }, connection));
     // One entry can become two.
     await change(connection => store.rememberCafeKnowledge(businessId, { kind: "employee", id }, randomUUID(), input("Walk-in", "Walk-in seal and floor checked at close."), connection));
     const split = await lately("t3c");
     expect(split.shown.map(entry => entry.lesson)).not.toContain("Walk-in seal checked at close and at noon until spring.");
     expect(split.shown.map(entry => entry.lesson)).not.toContain("Walk-in seal checked at close by the porter.");
+    expect(split.shown.map(entry => entry.lesson).join()).not.toContain("new door");
     const from = split.shown.find(entry => entry.lesson === "Walk-in seal and floor checked at close.")!.id;
     answers(split.form, { owner_messages: asked, shared: none(split.shown), team: ["Seal first.", "Floor second."].map(text => ({ kind: "fact", title: "Walk-in", lesson: text, from: [], replaces: from })) });
     await expect(workforce.learn(split.form.id)).resolves.toBe(true);
     expect((await latest()).filter(row => ["Seal first.", "Floor second."].includes(row.lesson))).toHaveLength(2);
-    // A note the owner forgets just as its replacement is saved stays gone, even in new words. What the owner said is still kept.
+    // A note the owner forgets just as its replacement is saved stays gone, even in new words. The form is asked again, and
+    // if that happens twice, what the owner said is still kept, once, and the owner can see that something is missing.
     await work("talk", "conversation", says("t3d", "user", "Check the walk-in seal twice at close."), says("t3d", "assistant", "Will do."));
     await workforce.learn("talk");
-    const last = forms()[0];
-    const given = (JSON.parse(last.input!.split("\n")[1]) as { id: string; note: string }[]).find(note => note.note.includes("photograph it"))!;
-    const size = notes.size;
     forget = true;
-    answers(last, { owner_messages: { "owner-1": { kind: "correction", applies_to: "Every close" } }, shared: none(JSON.parse(last.input!.split("\n")[3]) as { id: string }[]),
-      notebook: [lesson({ note: "Check the seal twice, photograph it.", replaces: given.id })] });
-    await expect(workforce.learn(last.id)).resolves.toBe(true);
+    for (const text of ["Twice, reworded once.", "Twice, reworded again."]) {
+      const form = forms()[0], given = JSON.parse(form.input!.split("\n")[1]) as { id: string }[];
+      answers(form, { owner_messages: { "owner-1": { kind: "correction", applies_to: "Every close" } }, shared: none(JSON.parse(form.input!.split("\n")[3]) as { id: string }[]),
+        notebook: [lesson({ note: text, replaces: given[0].id })] });
+      expect(await workforce.missedLearning(principal, id)).toEqual([]);
+      await expect(workforce.learn(form.id)).resolves.toBe(true);
+    }
     forget = false;
-    expect(notes.size).toBe(size);
-    expect([...notes.values()].map(note => note.content)).toContain("The owner's own words\nFor: Every close\nCheck the walk-in seal twice at close.");
-    expect([...notes.values()].map(note => note.content).join()).not.toContain("photograph");
+    expect([...notes.values()].map(note => note.content).filter(text => text.includes("walk-in seal twice"))).toEqual(["The owner's own words\nFor: Every close\nCheck the walk-in seal twice at close."]);
+    expect([...notes.values()].map(note => note.content).join()).not.toContain("reworded");
+    expect(await workforce.missedLearning(principal, id)).toMatchObject([{ sessionId: "talk" }]);
     expect(forms()).toEqual([]);
+    await admin.query("update aicafe_workforce.widget_interactions set interaction=interaction-'missed' where session_id='talk'");
+    const kept = [...notes.keys()];
 
     // A failed run is tried once more; then the owner can see that these notes are missing, and later work goes on.
     await work("talk", "conversation", says("t4", "user", "Use the blue cloths for glass."), says("t4", "assistant", "Will do."));
@@ -4833,7 +4850,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     sessions.delete("earlier");
     await expect(workforce.learn(forms()[0].id)).resolves.toBe(true);
     expect(forms()).toEqual([]);
-    expect(notes.size).toBe(2);
+    expect([...notes.keys()]).toEqual(kept);
     await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and contributor_id=$2", [businessId, id]);
   });
 

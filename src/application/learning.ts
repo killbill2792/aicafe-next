@@ -153,13 +153,14 @@ export const learningInput = (record: readonly Entry[], notes: readonly { conten
 const slug = (title: string) => title.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 60);
 const noteText = (title: string, about: string, body: string) => [title.trim(), about.trim() && "For: " + about.trim(), body.trim()].filter(Boolean).join("\n");
 
-/** The notes to save. `key` names this one piece of work, so saving the same answer again finds the same paths.
+/** The notes to save. `key` names the piece of work and the form about it, so saving the same answer again finds the same
+ * paths, and the owner's words are kept once however many forms the work took.
  * A correction or preference no saved note was made from is kept in the owner's own words. `lost` are the paths of notes
  * that could not take the place of an older one. */
-export function learnedNotes(answer: LearningAnswer, record: readonly Entry[], key: string, lost: ReadonlySet<string> = new Set()) {
-  const path = (title: string, part: string) =>
-    learnedPath + [slug(title), createHash("sha256").update(key + "\n" + part).digest("hex").slice(0, 8)].filter(Boolean).join("-") + ".md";
-  const notes = answer.notebook.map((note, i) => ({ ...note, path: path(note.title, "note-" + i) })).filter(note => note.note.trim() && !lost.has(note.path));
+export function learnedNotes(answer: LearningAnswer, record: readonly Entry[], key: { work: string; form: string }, lost: ReadonlySet<string> = new Set()) {
+  const path = (title: string, of: string, part: string) =>
+    learnedPath + [slug(title), createHash("sha256").update(of + "\n" + part).digest("hex").slice(0, 8)].filter(Boolean).join("-") + ".md";
+  const notes = answer.notebook.map((note, i) => ({ ...note, path: path(note.title, key.form, "note-" + i) })).filter(note => note.note.trim() && !lost.has(note.path));
   const used = new Set(notes.flatMap(note => note.from));
   return [
     ...notes.map(note => ({ path: note.path, content: noteText(note.title, note.applies_to, note.note),
@@ -167,7 +168,7 @@ export function learnedNotes(answer: LearningAnswer, record: readonly Entry[], k
     ...record.flatMap(entry => {
       const label = answer.owner_messages[entry.id];
       if (!entry.owner || !label || used.has(entry.id) || !["correction", "preference"].includes(label.kind)) return [];
-      return [{ path: path("owner-" + label.kind, entry.id), replaces: undefined,
+      return [{ path: path("owner", key.work, entry.id), replaces: undefined,
         content: noteText("The owner's own words", label.applies_to, (entry.asked ? `Asked: ${entry.asked}\n` : "") + entry.owner) }];
     }),
   ];

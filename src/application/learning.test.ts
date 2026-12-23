@@ -75,16 +75,19 @@ describe("the form about it", () => {
   });
 
   it("keeps a correction no note was made from in the owner's own words, under names a repeated save finds again", () => {
-    const kept = learnedNotes(answer({ notebook: [note({ from: ["read-1"] })] }), record, "form-1");
+    const key = { work: "talk/item-1", form: "form-1" };
+    const kept = learnedNotes(answer({ notebook: [note({ from: ["read-1"] })] }), record, key);
     expect(kept.map(entry => entry.content)).toEqual(["Ordering milk\nFor: Any order\nRound up.", "The owner's own words\nFor: Every supply order\nRound up to full cases."]);
     expect(kept[0].path).toMatch(/^learned\/ordering-milk-[0-9a-f]{8}\.md$/);
-    expect(learnedNotes(answer({ notebook: [note({ from: ["read-1"] })] }), record, "form-1")).toEqual(kept);
-    expect(learnedNotes(answer({ notebook: [note({ from: ["read-1"] })] }), record, "form-2")[0].path).not.toBe(kept[0].path);
-    expect(learnedNotes(answer({ notebook: [note({ replaces: "note-1" })] }), record, "form-1")).toMatchObject([{ replaces: 0 }]);
+    expect(learnedNotes(answer({ notebook: [note({ from: ["read-1"] })] }), record, key)).toEqual(kept);
+    expect(learnedNotes(answer({ notebook: [note({ from: ["read-1"] })] }), record, { ...key, form: "form-2" })[0].path).not.toBe(kept[0].path);
+    // A second form about the same work does not keep the owner's words twice.
+    expect(learnedNotes(answer({ notebook: [note({ from: ["read-1"] })] }), record, { ...key, form: "form-2" })[1].path).toBe(kept[1].path);
+    expect(learnedNotes(answer({ notebook: [note({ replaces: "note-1" })] }), record, key)).toMatchObject([{ replaces: 0 }]);
     // The note it would replace changed or was forgotten meanwhile: that stands, and the owner's correction is still kept.
-    expect(learnedNotes(answer({ notebook: [note({ replaces: "note-1" })] }), record, "form-1", new Set([kept[0].path])).map(entry => entry.content))
+    expect(learnedNotes(answer({ notebook: [note({ replaces: "note-1" })] }), record, key, new Set([kept[0].path])).map(entry => entry.content))
       .toEqual(["The owner's own words\nFor: Every supply order\nRound up to full cases."]);
-    expect(learnedNotes(answer({ status: "nothing_new", owner_messages: { "owner-1": { kind: "request", applies_to: "" } } }), record, "form-1")).toEqual([]);
+    expect(learnedNotes(answer({ status: "nothing_new", owner_messages: { "owner-1": { kind: "request", applies_to: "" } } }), record, key)).toEqual([]);
   });
 
   it("drops only one of two entries that repeat each other, and never a confirmed one for one that is not", () => {

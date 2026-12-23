@@ -351,7 +351,7 @@ export function Profile({ id, section }: { id: string; section?: string }) {
         : <p className="foot">{employee.autonomous ? `${employee.name} hasn't set up any routines yet.` : `${employee.name} works when given an assignment and doesn't run routines.`}</p>)}
       {sub === "learned" && lessonsFailed && <p className="foot" role="status">What {employee.name} has learned couldn&apos;t be loaded just now. <button className="link" onClick={loadLessons}>Retry</button></p>}
       {sub === "learned" && !lessonsFailed && missed.map((m) => (
-        <p className="foot" role="status" key={m.sessionId}>{employee.name}&apos;s notes from work on {new Date(m.at).toLocaleDateString(undefined, { month: "short", day: "numeric" })} couldn&apos;t be saved. <button className="link" onClick={() => nav.go({ name: "thread", id: m.sessionId })}>Open that work</button></p>
+        <p className="foot" role="status" key={m.sessionId}>Not everything {employee.name} learned from work on {new Date(m.at).toLocaleDateString(undefined, { month: "short", day: "numeric" })} could be saved. <button className="link" onClick={() => nav.go({ name: "thread", id: m.sessionId })}>Open that work</button></p>
       ))}
       {sub === "learned" && !lessonsFailed && (lessons === null ? <div className="skeleton" style={{ height: 120 }} /> : lessons.length
         ? <div className="group">{lessons.map((l) => (
