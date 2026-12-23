@@ -3599,8 +3599,23 @@ test("a new owner signs up, confirms the address and gets a café with its own t
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.locator(".form-error")).toContainText("Confirm your email address first");
 
+  // The café opens but its team cannot be read yet: the owner sees that and can try again.
+  let outage = false;
+  await page.route("**/api/workspace", async route => {
+    const response = await route.fetch();
+    if (route.request().method() === "POST" && response.ok()) outage = true;
+    await route.fulfill({ response });
+  });
+  await page.route("**/api/workforce", route => outage
+    ? route.fulfill({ status: 500, json: { error: "The team could not be read." } }) : route.fallback());
   await page.goto(process.env.OWNER_APP_SUPABASE + "/auth/v1/verify?email=" + encodeURIComponent(email));
   const menu = page.getByRole("button", { name: /Open menu/ });
+  const unread = page.getByRole("alert").filter({ hasText: "The team could not be read." });
+  await expect(unread).toBeVisible({ timeout: 60_000 });
+  await shot("opened-unread");
+  outage = false;
+  await unread.getByRole("button", { name: "Retry" }).click();
+  await expect(unread).toBeHidden({ timeout: 60_000 });
   await expect(page.locator(".aui-composer-root textarea")).toBeVisible({ timeout: 60_000 });
   if (await menu.isVisible()) await menu.click();
   await expect(page.locator(".rail .biz b")).toHaveText("River Street Coffee");

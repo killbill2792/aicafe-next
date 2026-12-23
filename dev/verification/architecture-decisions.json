@@ -29966,7 +29966,7 @@
         },
         {
           "path": "dev/verification/owner-app.spec.cjs",
-          "observation": "In a real browser at desktop and phone size: sign up, blocked before confirmation, confirm, own café with five employees, no employee or conversation shared with the first café, and an account without a café is asked for its details."
+          "observation": "In a real browser at desktop and phone size: sign up, blocked before confirmation, confirm, own café with five employees, a failed first read shown with a retry, no employee or conversation shared with the first café, and an account without a café is asked for its details."
         }
       ],
       "changes": [
@@ -30021,7 +30021,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "96d678e4ee4cbbfa90aa201a1a03fbd0758cfb4c91e4e7a4c49b91ea4b5825eb",
-          "after": "f565fed8687632f9111ac3bdddd404522c56f4eb3d636238e5935d5afa037d01",
+          "after": "7595142e276a92f96f94ffaef182d8bb22c63087402bbcbed29b7d3013e0ceae",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ]
@@ -30133,7 +30133,7 @@
         {
           "id": "artifact:src/presentation/cafe-opening.tsx",
           "before": null,
-          "after": "010784742f2df76c7d72b0043bc82fbb83c8143a957946e4a1e29477af21930f",
+          "after": "a82e85d11f9b1758f9fff1da2a3fd6473f822b44e945775b24995dc874f732d7",
           "locations": [
             "src/presentation/cafe-opening.tsx"
           ]
@@ -30149,7 +30149,7 @@
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": "3c1dae501947f732da985ed1d60edf5afa03f268ad454987f2bfc94fac8830fd",
-          "after": "a474fd0cc11a90ae936304560c5c6c69ba182811ef9175fc306ae3468086c083",
+          "after": "613cb8bb8559966edf2744ab3b0e8173de49d33b27e65b7ec62cb067e25ff954",
           "locations": [
             "src/presentation/workspace-data.tsx"
           ]
@@ -30173,7 +30173,7 @@
         {
           "id": "cross-block-use:presentation->src/application/workspace-contract.ts",
           "before": "8afc8989e94f229919faf9fa8b9b1ddd9ca6829dc244414726040b7f51b982d0",
-          "after": "86138c1fb2ecafa1ebea69399e5d0b7865bae0b97aa5b78a184e564d8108d99c",
+          "after": "c35068c8d9b59b634075f4bfaf6fd1505861b51613879d500fab138e1f24b739",
           "locations": [
             "src/presentation/cafe-opening.tsx",
             "src/presentation/computer-panel.tsx",
@@ -30379,11 +30379,11 @@
           ]
         },
         {
-          "id": "transport:src/presentation/cafe-opening.tsx",
-          "before": null,
-          "after": "ee25d335ae359301f96f2b14be79448cb2f72f6dc6be23b7565af9734a13e695",
+          "id": "transport:src/presentation/workspace-data.tsx",
+          "before": "cd681d42af68a4217a5b193027c03bc2fed0688d7bae085fb031c96d6ae29cf0",
+          "after": "6c1f486347f50355e842669f2a32dc50c567d9a0bffa3d618c1979e2bbf0e684",
           "locations": [
-            "src/presentation/cafe-opening.tsx"
+            "src/presentation/workspace-data.tsx"
           ]
         },
         {

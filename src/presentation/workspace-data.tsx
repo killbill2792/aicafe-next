@@ -704,6 +704,7 @@ function useWorkspaceState(account: Account) {
       setSelectedCheck(value => value + 1);
     setRecheck(value => value + 1);
   }, []);
+  const opened = useRef(false);
   const loadOnce = useCallback(async () => {
     const started = histories.current.begin();
     let confirmedTeam: { employees: EmployeeSummary[] } | undefined;
@@ -740,7 +741,7 @@ function useWorkspaceState(account: Account) {
         routines: mergeRoutineSnapshot(s.routines, read), loaded: true, failure: null, startupFailure: startup.current.failure, histories: histories.current.snapshot() }));
     } catch (error) {
       checked.current = undefined;
-      if (!confirmedTeam && error instanceof RequestFailure && error.status === 404) {
+      if (!opened.current && !confirmedTeam && error instanceof RequestFailure && error.status === 404) {
         setState(s => ({ ...s, loaded: true, noCafe: true, failure: null }));
         return;
       }
@@ -763,6 +764,13 @@ function useWorkspaceState(account: Account) {
   }, [request, notify]);
   // One refresh runs at a time, so an older response can never replace newer state.
   const load = useMemo(() => coalesced(loadOnce), [loadOnce]);
+  // Once the café exists the workspace is the owner's screen, whether or not its first read succeeds.
+  const openCafe = useCallback(async (cafe: CafeOpening) => {
+    await request(endpoints.workspace, { method: "POST", json: cafe });
+    opened.current = true;
+    setState(s => ({ ...s, loaded: false, noCafe: false }));
+    await load();
+  }, [request, load]);
   const retryStartup = useCallback(() => {
     if (startup.current.failure) startup.current.attempted = false;
     return load();
@@ -1083,7 +1091,7 @@ function useWorkspaceState(account: Account) {
     historyAvailable: (c: ConversationSummary) => state.catalog === "confirmed" && !!state.histories[c.id]
       && !state.superseded.includes(c.id) && (!histories.current.needsRead(c.id, c.lastActiveAt)
         || (c.lastActiveAt == null && filesRead?.employeeId === c.employee.id && filesRead.list === state.conversations && !filesRead.gaps.includes(c.id))),
-    refresh: load, retryStartup, refreshCatalog: changed, request, mutate, saveEmployee, removeEmployee, changeRoutine, changeEmployeeState, employeeStatePending,
+    refresh: load, openCafe, retryStartup, refreshCatalog: changed, request, mutate, saveEmployee, removeEmployee, changeRoutine, changeEmployeeState, employeeStatePending,
     templates: () => request<{ templates: EmployeeTemplate[] }>(endpoints.templates),
     lessons: (employeeId: string) => request<{ lessons: LessonSummary[]; missed: { sessionId: string; at: number }[] }>(endpoints.employee(employeeId) + "/lessons"),
     setAppearance: (employeeId: string, appearance: EmployeeAppearance) =>

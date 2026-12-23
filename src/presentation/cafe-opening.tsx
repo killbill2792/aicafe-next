@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AvatarDefs } from "./avatar";
 import { Ambient } from "./ui";
 import { useAccount, useWorkspace } from "./workspace-data";
-import { workspaceEndpoints, type CafeOpening } from "../application/workspace-contract";
+import type { CafeOpening } from "../application/workspace-contract";
 
 const days = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu", "Thursday"], ["fri", "Friday"], ["sat", "Saturday"], ["sun", "Sunday"]] as const;
 
@@ -53,7 +53,7 @@ export function CafeDetails({ cafe, onChange }: { cafe: CafeOpening; onChange: (
 /** A signed-in account without a café: opens it with what was entered at sign-up, or asks for it here. */
 export function OpenCafe() {
   const account = useAccount();
-  const { request, refresh } = useWorkspace();
+  const { openCafe } = useWorkspace();
   const [cafe, setCafe] = useCafeDetails(account.cafe);
   const [busy, setBusy] = useState(!!account.cafe);
   const [failure, setFailure] = useState<string | null>(null);
@@ -61,8 +61,7 @@ export function OpenCafe() {
   async function open() {
     setBusy(true); setFailure(null);
     try {
-      await request(workspaceEndpoints.workspace, { method: "POST", json: cafe });
-      await refresh();
+      await openCafe(cafe);
     } catch (error) {
       setFailure(error instanceof Error ? error.message : "Your café could not be opened. Try again.");
       setBusy(false);
