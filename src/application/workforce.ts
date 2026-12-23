@@ -7,7 +7,6 @@ import { isLog, learnedNotes, learnedPath, learningForm, learningInput, learning
 import { createHash, createHmac, randomBytes, timingSafeEqual, randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 import { workforceRoster } from "../../lib/luna/workforce/roster";
 import OpenAI from "openai";
 import { v5 as uuidv5 } from "uuid";
@@ -912,35 +911,44 @@ export class Workforce {
 
   /** Adds what an OpenAI session cost to its café's week, and keeps the session's own OpenAI limit at what the café
    * has left, so OpenAI stops it there. OpenAI reports no cost while a session runs and tells no one when it reached
-   * its limit, so a running session is read again, and one that just ended once more when its cost is complete. */
+   * its limit, so a running session is read again, and one that just ended once more when its cost is complete.
+   * False when the cost of a finished form is not complete yet: a form is deleted once it is read, so it is kept until
+   * the repeated delivery finds it. */
   async recordSessionSpend(sessionId: string, event = false) {
-    let session = await this.sessionIfPresent(sessionId);
+    const session = await this.sessionIfPresent(sessionId);
     const business = z.uuid().safeParse(session?.metadata.business_id);
-    if (!session || !business.success) return this.store.forgetMeter(sessionId);
-    // A form is deleted once it is read, so this is the only time its cost can be.
-    for (let tries = 0; session.metadata.kind === "learning" && session.status === "idle" && !session.usage && tries < 3; tries++) {
-      await delay(2000);
-      session = await this.sessionIfPresent(sessionId);
-      if (!session) return this.store.forgetMeter(sessionId);
-    }
+    if (!session || !business.success) { await this.store.forgetMeter(sessionId); return true; }
+    // OpenAI adds the tokens a few seconds after the end. After a minute its whole cents are all there will be.
+    const complete = session.metadata.kind !== "learning" || session.status !== "idle" || !!session.usage
+      || Date.now() / 1000 - session.last_active_at > 60;
     const { left, total } = await this.store.recordSpend(business.data, "openai", this.agents.sessionSpend(session),
       { id: sessionId, started: new Date(session.created_at * 1000), recheckSeconds: session.status === "in_progress" ? 180 : event ? 60 : null });
-    if (total === null) return;
-    const spent = session.spend_control?.consumed ?? Math.ceil(total / 10_000), cents = Math.max(0, Math.floor(left / 10_000));
+    if (total === null) return complete;
+    const spent = session.spend_control?.consumed ?? Math.ceil(total / 10_000), cents = Math.max(0, Math.ceil(left / 10_000));
     let headroom = session.spend_control?.limit == null ? Infinity : session.spend_control.limit - spent;
-    // Other work of the café spends from the same week. A few cents of difference are not worth a call each time.
+    // A session should have 20 cents, or all the café has left when that is less (the same rule as meters_due). Too
+    // much is lowered only past a difference worth a call, because other work of the café spends from the same week.
     if (headroom > cents + 20 || headroom < Math.min(20, cents)) {
       await this.agents.setSpendLimit(sessionId, Math.max(1, spent + cents));
       headroom = cents;
     }
     await this.store.noteHeadroom(sessionId, headroom);
+    return complete;
   }
 
   /** What a new session may cost: what is left of the café's week. */
   private async sessionAllowance(businessId: string) {
     const left = await this.store.spendLeft(businessId, "openai");
     if (left <= 0) throw new AccessError(403, weekLimitReached);
-    return Math.max(1, Math.floor(left / 10_000));
+    return Math.ceil(left / 10_000);
+  }
+
+  /** Deletes a session once its cost is recorded, because nobody can read it afterwards. Null when it is not yet. */
+  private async deleteSession(sessionId: string) {
+    if (!await this.recordSessionSpend(sessionId)) return null;
+    const result = await this.agents.deleteSession(sessionId);
+    await this.store.forgetMeter(sessionId);
+    return result;
   }
 
   /** The café computer's running total counts toward the café's week, and it does not start past the limit. */
@@ -2783,8 +2791,10 @@ export class Workforce {
   }
 
   private async closeForm(sessionId: string) {
-    await this.agents.deleteSession(sessionId).catch((error: unknown) => { if (!(error instanceof OpenAI.NotFoundError)) throw error; });
-    return true;
+    return this.deleteSession(sessionId).then(result => result !== null, (error: unknown) => {
+      if (!(error instanceof OpenAI.NotFoundError)) throw error;
+      return true;
+    });
   }
 
   /** The employee's own notes and shared entries closest to the work: enough to replace what changed, never the whole notebook. */
@@ -4683,8 +4693,8 @@ export class Workforce {
           throw new AccessError(409, "Remove this conversation's native routines before deleting it.");
         }
       }
-      const result = await this.agents.deleteSession(session.id);
-      if (!result.deleted) throw new AccessError(502, "OpenAI has not confirmed deletion.");
+      const result = await this.deleteSession(session.id);
+      if (!result?.deleted) throw new AccessError(502, "OpenAI has not confirmed deletion.");
       await this.store.deleteConversationFeedback(owner, employee.id, session.id, connection);
       await this.store.deleteWidgetInteractions(owner,employee.id,session.id,connection);
       return result;

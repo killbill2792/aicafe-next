@@ -96,8 +96,9 @@ $headroom$;
 revoke all on function aicafe_workforce.note_headroom(text, integer) from public;
 grant execute on function aicafe_workforce.note_headroom(text, integer) to aicafe_workforce_app;
 
--- Totals to read again: work that was running or had just ended, and sessions whose own OpenAI limit is almost
--- used although their café may spend again. A row taken here returns in two minutes if its reader fails.
+-- Totals to read again: work that was running or had just ended, and sessions with less room than they should have:
+-- 20 cents, or all their café has left when that is less. recordSessionSpend gives them room by the same rule. A row
+-- taken here returns in two minutes if its reader fails.
 create function aicafe_workforce.meters_due()
 returns table(meter text, business_id uuid, kind text)
 language sql volatile security definer set search_path = '' as $due$
@@ -106,7 +107,7 @@ language sql volatile security definer set search_path = '' as $due$
     select d.meter from aicafe_workforce.ai_meters d
     where d.check_at <= pg_catalog.now()
       or d.check_at is null and d.headroom_cents < 20 and exists (select 1 from aicafe_workforce.cafe_spend(d.business_id) c
-        where c.kind = 'openai' and c.limit_cents * 10000::bigint - c.micros > (d.headroom_cents + 20) * 10000::bigint)
+        where c.kind = 'openai' and d.headroom_cents < least(20, ceil((c.limit_cents * 10000::bigint - c.micros) / 10000.0)))
     order by d.check_at nulls last limit 20 for update skip locked)
   returning m.meter, m.business_id, m.kind
 $due$;

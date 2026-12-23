@@ -53,9 +53,10 @@ function fixtureOpenAI(options: ConstructorParameters<typeof OpenAI>[0], onCrede
     }
     if (!original) throw new Error("Unexpected fixture request");
     const response = await original(request, init);
-    // Every real session says when it was created and keeps the spending limit it was given.
+    // Every real session says when it was created and what it used, and keeps the spending limit it was given.
     if (!/\/agents\/sessions\/[^/]+$/.test(path) || !response.ok || !response.headers.get("content-type")?.includes("json")) return response;
-    return Response.json({ created_at: Math.floor(Date.now() / 1000), spend_control: { consumed: null, limit: 300 }, ...await response.json() }, { status: response.status });
+    const body = await response.json(), usage = body.status === "in_progress" ? null : { input_tokens: 0, output_tokens: 0 };
+    return Response.json({ created_at: Math.floor(Date.now() / 1000), usage, spend_control: { consumed: null, limit: 300 }, ...body }, { status: response.status });
   } });
 }
 
@@ -5344,6 +5345,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const session = sessions.get(new URL(String(request)).pathname.split("/").at(-1)!);
       if (new URL(String(request)).pathname.endsWith("/automations")) return Response.json({ data: [], has_more: false });
       if (!session) return Response.json(init?.method === "GET" && String(request).includes("?") ? { data: [], has_more: false } : { error: { message: "gone" } }, { status: String(request).includes("?") ? 200 : 404 });
+      if (init?.method === "DELETE") { sessions.delete(session.id); return Response.json({ id: session.id, deleted: true }); }
       if (init?.method === "POST") {
         const { limit } = JSON.parse(String(init.body)).spend_control;
         limits.push([session.id, limit]); session.spend_control.limit = limit;
@@ -5426,6 +5428,30 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(limits.sort()).toEqual([["old", 1150]]);
       expect(await workforce.applyAccessChanges()).toBe(true);
       expect(await state()).toBe("active");
+      // Even a few cents more reach a session that has used all of its own limit.
+      await admin.query("update public.cafe_access set openai_cents=300 where business_id=$1", [cafe]);
+      session("old", 950, { ...earlier, status: "budget_reached", spend_control: { consumed: 950, limit: 950 } });
+      await workforce.recordSessionSpend("old"); limits.length = 0;
+      expect((await manage({ action: "limits", cafe, openaiCents: 305, computerCents: 150, meetingCents: 200 })).status).toBe(200);
+      expect(await workforce.settleSpend()).toBe(true);
+      expect(limits.splice(0)).toEqual([["old", 955]]);
+
+      // A finished form is deleted only once its cost is complete and recorded.
+      const learning = { metadata: { business_id: cafe, employee_id: runner, kind: "learning" } }, now = Math.floor(Date.now() / 1000);
+      session("form", 0, { ...learning, last_active_at: now });
+      expect(await workforce["closeForm"]("form")).toBe(false);
+      expect(sessions.has("form")).toBe(true);
+      session("form", 0, { ...learning, last_active_at: now - 120 });
+      expect(await workforce.recordSessionSpend("form")).toBe(true);
+      session("form", 3, { metadata: { business_id: cafe, employee_id: runner, kind: "learning" }, usage: { input_tokens: 0, output_tokens: 0 } });
+      const failing = vi.spyOn(store, "recordSpend").mockRejectedValueOnce(new Error("database unavailable"));
+      await expect(workforce["closeForm"]("form")).rejects.toThrow("database unavailable");
+      expect(sessions.has("form")).toBe(true);
+      failing.mockRestore();
+      expect(await workforce["closeForm"]("form")).toBe(true);
+      expect(sessions.has("form")).toBe(false);
+      expect((await week()).openai.spentCents).toBe(303);
+      expect((await admin.query("select 1 from aicafe_workforce.ai_meters where meter='form'")).rowCount).toBe(0);
 
       // A new week starts at zero, although the sessions go on.
       await admin.query("update aicafe_workforce.ai_spend set week = week - 7 where business_id=$1", [cafe]);

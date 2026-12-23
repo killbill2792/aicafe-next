@@ -30821,7 +30821,7 @@
         {
           "id": "artifact:src/application/learning.test.ts",
           "before": "230b1bf7ca853535ee3cbaf1c8b717687f8f1bcdcccf1e9bd940808ebe491049",
-          "after": "e85b50125dc49bdbc6aa83bf30eb1f4045ba9cf3e05aa302924dd6a7563bc325",
+          "after": "cb6b53f9bda0c1fcd2751bddd2ffc43310adfee6e321c19843ef18c6ec3b8678",
           "locations": [
             "src/application/learning.test.ts"
           ]
@@ -30829,7 +30829,7 @@
         {
           "id": "artifact:src/application/managed-lifecycle.ts",
           "before": "b18d7ec955555643d000098f916435e84e10179f9df5d0f93160b30a76a5741a",
-          "after": "8c5f7d64ddbfbf4edc56a34d87a0ff12d6c92e12566d1dedfede50208e0b5699",
+          "after": "4d5a126ec7d4e0df058bc04e4b8ae48918dccebe4a1435f23ed183411e053b0b",
           "locations": [
             "src/application/managed-lifecycle.ts"
           ]
@@ -30853,7 +30853,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "f169004259c1e9e7ffed5076179a1f165742b2ad0500e365d5618d8683098bea",
-          "after": "e1f0538007994199b8a09af80b3f2c20830f5c5234df7b8228a64ba1ba33c6c6",
+          "after": "02698556313321f2580d594786344d67c1c9f4ce3ea3e4e1625ec8eb4bb68819",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -30869,7 +30869,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "2bef81b6496a3748e2a0ac9d1a2b1e941bbe8864b199a789c356dafaccc16fb7",
-          "after": "33692e9d782065b39ac8a2d1bd2aa36f169c6ca06713f4575a17072a066e0a99",
+          "after": "90e0162fda0e8f41f9587221aa4d2db202c1a369d277b86021cd0d3d14f5dae6",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -30925,7 +30925,7 @@
         {
           "id": "artifact:supabase/migrations/20261228000000_weekly_ai_limits.sql",
           "before": null,
-          "after": "e87a9ea1f3ee2bd545303a11c39f9cdc1ead821a731c17346a5bfcaa60f10df3",
+          "after": "497064f45aaeba018658d765ca96833d2697838a1a9691bbd54731a2ef312103",
           "locations": [
             "supabase/migrations/20261228000000_weekly_ai_limits.sql"
           ]
@@ -31006,14 +31006,6 @@
           ]
         },
         {
-          "id": "external-interface:application:node:timers/promises",
-          "before": null,
-          "after": "5a77854c5e0abcd89eff6c9b369d30aa74e48490a6ae35625444619fe03cab7e",
-          "locations": [
-            "src/application/workforce.ts"
-          ]
-        },
-        {
           "id": "native-capability-candidate:src/ai/managed-agents.ts",
           "before": "c94434348507c2f148adff3b3dce82fee48b060c8e4989eb5094d5ee86c7f6a7",
           "after": "501b915aae46ae6ac3cd1f61ce6c7d250f0d4f006a5dbe68e654c2aee6493f6e",
@@ -31032,7 +31024,7 @@
         {
           "id": "native-capability-candidate:src/application/workforce.ts",
           "before": "43c679a5ffe431d96c51a0e706635d249a71ef05539bd04ca2d5dab17652cbf1",
-          "after": "fa5da9b99a6b428c6109606f2118635e81e053fd6719fa9b91be13d801d6e66e",
+          "after": "2c0d297ee50d3d2fdca7c9f3114e877b9bc968c84523d6c6b7f0e5a1a41cd79c",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -31088,7 +31080,7 @@
         {
           "id": "service-or-data-config:supabase/migrations/20261228000000_weekly_ai_limits.sql",
           "before": null,
-          "after": "e87a9ea1f3ee2bd545303a11c39f9cdc1ead821a731c17346a5bfcaa60f10df3",
+          "after": "497064f45aaeba018658d765ca96833d2697838a1a9691bbd54731a2ef312103",
           "locations": [
             "supabase/migrations/20261228000000_weekly_ai_limits.sql"
           ]
