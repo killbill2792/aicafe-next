@@ -1,76 +1,79 @@
 {
-  "goal": "Check the 1 failed again by yourself and see what's wrong and once diagnosed fix and test.",
-  "base": "c45502cd897898ee0449d916ebecfe185dc2bd63",
-  "prior": "78e47cb8115e3948d1a560a4d8bd73da8f0a57ac",
-  "reason": "The provider renews Google sign-ins itself, and any failed MCP call became a source check for the owner to clear.",
-  "failure": "On Dec 23, 2026 new chats showed '1 failed' under 'Working on a step' and asked the owner to check a pending action. The provider had not renewed Google Drive's sign-in since Dec 22 07:10 UTC, while it renewed the other four. Drive failed to connect in 14 of 18 signed-in test sessions and 0 of 16 without the sign-in. Each failure also saved a source check that no later call could clear.",
-  "preserve": "The provider keeps the tokens and renews them. Google consent, access rules, tools, send approval and disconnecting stay the same. A tool that fails is still shown and still becomes a source check.",
-  "retirement": "A failed connection no longer becomes a source check or asks the owner to check pending work. It stays visible, under the service's name.",
-  "measure": "After merge, open a new chat and have an employee use Google Drive once its hourly sign-in has expired, and check that no source check is saved for a failed connection.",
+  "goal": "Yes merge test and then start step 3",
+  "base": "a6536c578050e8187095f950ac16b1778a8a527f",
+  "prior": "c03b4710044cb7402ed3d630acfbe465366f0756",
+  "reason": "Only a figure the owner typed in could settle an accepted decision, so an employee could suggest and measure an idea and never learn whether it worked.",
+  "failure": "On Dec 23, 2026 production held 99 active decisions and no review, measurement or outcome for any of them. An employee reading a past decision or playbook could not see whether it had worked.",
+  "preserve": "The native once routine still wakes the employee on the review date. The owner's own report still decides when there is one. Met or missed still needs the plan to have been applied for the whole period. Access rules, the form's other sections and employee instructions stay the same.",
+  "retirement": "A completed check no longer ends as inconclusive just because the owner has not typed in a figure.",
+  "measure": "After merge, accept one short-dated test decision on the live café, let its routine run, and read the figure, its reads and the finding; then delete the test records.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "A Google sign-in the provider stopped renewing is asked to renew when Google is attached to a chat or reply, and after a scheduled run that could not connect.",
-      "negative": "src/application/conversations.test.ts::asks the owner to check interrupted work only when a tool failed, not when a service did not connect",
-      "positive": "src/presentation/tool-labels.test.ts::names the service that did not connect",
+      "expected": "When the check of an accepted decision ends, the employee's figure and the reads it came from are saved once and compared with the target.",
+      "negative": "src/application/decision-review.test.ts::a figure the employee measured itself is no measurement without a figure, a read, trial dates or the original basis",
+      "positive": "src/application/learning.test.ts::the form about it asks for each decision's figure and accepts it only from reads made since its check was delivered",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
-      ]
-    },
-    "connector": {
-      "expected": "Only an expired sign-in is renewed, no token is read or sent, and reading the connection's state changes nothing.",
-      "negative": "src/application/conversations.test.ts::asks the owner to check interrupted work only when a tool failed, not when a service did not connect",
-      "positive": "src/presentation/tool-labels.test.ts::names the service that did not connect",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
-      ]
-    },
-    "conversation": {
-      "expected": "The owner's message goes through while a renewal is running or refused. A service that did not connect is named and does not ask the owner to check pending work.",
-      "negative": "src/application/conversations.test.ts::asks the owner to check interrupted work only when a tool failed, not when a service did not connect",
-      "positive": "src/presentation/tool-labels.test.ts::names the service that did not connect",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
       ]
     },
     "existing-records": {
-      "expected": "Existing chats and existing connections are repaired without reconnecting Google. Source checks for failed tools stay as they are.",
-      "negative": "src/application/conversations.test.ts::asks the owner to check interrupted work only when a tool failed, not when a service did not connect",
-      "positive": "src/presentation/tool-labels.test.ts::names the service that did not connect",
+      "expected": "Decisions, findings and owner reports already saved read and settle as before.",
+      "negative": "src/application/decision-review.test.ts::decision review does not treat delivery or approval as implementation",
+      "positive": "src/application/decision-review.test.ts::a figure the employee measured itself lets the owner's own figure decide",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
       ]
     },
     "knowledge": {
-      "expected": "A failed connection saves nothing to café knowledge; a failed tool still saves one source check.",
-      "negative": "src/application/conversations.test.ts::asks the owner to check interrupted work only when a tool failed, not when a service did not connect",
-      "positive": "src/presentation/tool-labels.test.ts::names the service that did not connect",
+      "expected": "Decisions carry their result and playbooks count the decisions built on them that met or missed.",
+      "negative": "src/application/decision-review.test.ts::a figure the employee measured itself is no measurement without a figure, a read, trial dates or the original basis",
+      "positive": "src/application/decision-review.test.ts::what came of earlier decisions is shown on the decision, and counted on the playbook it followed",
       "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role",
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
       ]
     },
     "owner": {
-      "expected": "The owner reads which service did not connect, and never an internal name.",
-      "negative": "src/presentation/tool-labels.test.ts::shows plain words for known tools and never an unknown tool's internal name",
-      "positive": "src/presentation/tool-labels.test.ts::names the service that did not connect",
+      "expected": "The owner sees the figure, who measured it and that it was not independently checked. The owner's own figure replaces it, and applying the plan later turns the same figure into met or missed.",
+      "negative": "src/application/decision-review.test.ts::a figure the employee measured itself shows the figure but claims nothing until the plan is known to be in practice for the whole trial",
+      "positive": "src/application/decision-review.test.ts::a figure the employee measured itself lets the owner's own figure decide",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
       ]
     },
     "recovery": {
-      "expected": "A renewal already running or refused leaves the work unaffected, and the next attach asks again.",
-      "negative": "src/application/conversations.test.ts::asks the owner to check interrupted work only when a tool failed, not when a service did not connect",
-      "positive": "src/presentation/tool-labels.test.ts::names the service that did not connect",
+      "expected": "A failed save is repeated without a second finding, a session replaced in between still settles, and two failed forms leave a finding that says the check gave no answer.",
+      "negative": "src/application/decision-review.test.ts::a figure the employee measured itself is no measurement without a figure, a read, trial dates or the original basis",
+      "positive": "src/application/learning.test.ts::the form about it asks for each decision's figure and accepts it only from reads made since its check was delivered",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
       ]
     },
     "routines": {
-      "expected": "A scheduled run that could not connect asks for the renewal the next run needs.",
-      "negative": "src/application/conversations.test.ts::asks the owner to check interrupted work only when a tool failed, not when a service did not connect",
-      "positive": "src/presentation/tool-labels.test.ts::names the service that did not connect",
+      "expected": "The once routine names what to measure. A delivery the employee has not worked on yet settles nothing.",
+      "negative": "src/application/decision-review.test.ts::a figure the employee measured itself is no measurement without a figure, a read, trial dates or the original basis",
+      "positive": "src/application/learning.test.ts::the form about it asks for each decision's figure and accepts it only from reads made since its check was delivered",
       "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
+      ]
+    },
+    "conversation": {
+      "expected": "The next work opens with what came of the employee's earlier suggestions, inside the same size.",
+      "negative": "src/application/decision-review.test.ts::a figure the employee measured itself is no measurement without a figure, a read, trial dates or the original basis",
+      "positive": "src/application/decision-review.test.ts::what came of earlier decisions fills one note with the employee's own suggestions and the owner's ratings, newest first",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
+      ]
+    },
+    "deadlines": {
+      "expected": "The check runs on the accepted review date, and a delivery that fails is still reported as failed.",
+      "negative": "src/application/decision-review.test.ts::decision review does not treat delivery or approval as implementation",
+      "positive": "src/application/learning.test.ts::the form about it asks for each decision's figure and accepts it only from reads made since its check was delivered",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role",
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
       ]
     },
@@ -79,20 +82,20 @@
       "negative": "dev/verification/outcomes.test.cjs::reject missing journeys, missing tests, stale evidence and unsupported exclusions",
       "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
     },
-    "coworker": {
-      "unaffected": "Only the renewal of an expired Google sign-in and how a failed connection is shown change; this journey's records, tools and messages are untouched."
+    "connector": {
+      "unaffected": "Only the check of an accepted decision and where its result is shown change; this journey's records, tools and messages are untouched."
     },
-    "deadlines": {
-      "unaffected": "Only the renewal of an expired Google sign-in and how a failed connection is shown change; this journey's records, tools and messages are untouched."
+    "coworker": {
+      "unaffected": "Only the check of an accepted decision and where its result is shown change; this journey's records, tools and messages are untouched."
     },
     "meetings": {
-      "unaffected": "Only the renewal of an expired Google sign-in and how a failed connection is shown change; this journey's records, tools and messages are untouched."
+      "unaffected": "Only the check of an accepted decision and where its result is shown change; this journey's records, tools and messages are untouched."
     },
     "staff": {
-      "unaffected": "Only the renewal of an expired Google sign-in and how a failed connection is shown change; this journey's records, tools and messages are untouched."
+      "unaffected": "Only the check of an accepted decision and where its result is shown change; this journey's records, tools and messages are untouched."
     },
     "zero-staff": {
-      "unaffected": "Only the renewal of an expired Google sign-in and how a failed connection is shown change; this journey's records, tools and messages are untouched."
+      "unaffected": "Only the check of an accepted decision and where its result is shown change; this journey's records, tools and messages are untouched."
     }
   }
 }

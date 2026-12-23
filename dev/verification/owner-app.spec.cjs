@@ -3469,6 +3469,8 @@ test("names a service that did not connect, without asking the owner to check pe
   await expect(page.getByText("A tool failed")).toHaveCount(0);
   await noHorizontalScroll(page);
   await page.screenshot({ path: testInfo.outputPath("service-not-connected.png") });
+  // The app reads the conversation again on its own; let a read already under way finish before the page closes.
+  await page.unrouteAll({ behavior: "wait" });
 });
 
 test("A failed source offers one private handoff and an owner can share only a verified fact",async({page},testInfo)=>{
