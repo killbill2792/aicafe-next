@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { packages, weekLimitCents, workspaceEndpoints, type AdminAction, type AdminCafe, type AdminLessons, type AdminOverview } from "../application/workspace-contract";
+import { enoughResults, lessonRow, lessonTally, packages, weekLimitCents, workspaceEndpoints, type AdminAction, type AdminCafe, type AdminLessons, type AdminOverview, type UniversalLesson } from "../application/workspace-contract";
 import { dayOf, dollars } from "./cafe-opening";
 import { Icon } from "./icons";
 import type { Account } from "./workspace-data";
@@ -123,28 +123,39 @@ function Codes({ codes, busy, change }: { codes: AdminOverview["codes"]; busy: b
 /** What cafés' own checked results show, before anyone decides it should reach every café. Nothing is changed from here. */
 function Lessons({ read }: { read: () => Promise<AdminLessons> }) {
   const [data, setData] = useState<AdminLessons | "reading" | null>(null);
-  const [note, setNote] = useState<{ id?: string; text: string } | null>(null);
+  const [note, setNote] = useState("");
   const load = async () => {
-    setData("reading"); setNote(null);
-    try { setData(await read()); } catch (error) { setData(null); setNote({ text: error instanceof Error ? error.message : "The lessons could not be read." }); }
+    setData("reading"); setNote("");
+    try { setData(await read()); } catch (error) { setData(null); setNote(error instanceof Error ? error.message : "The lessons could not be read."); }
   };
   return <>
     <h2>Lessons from cafés</h2>
     <section className="card" aria-label="Lessons from cafés">
       <p className="help">Ideas owners accepted that were carried out and measured, in words that name no café. Reaching a target does not show the idea caused it.</p>
       <div className="btnrow"><button className="btn" disabled={data === "reading"} onClick={() => void load()}>{data === "reading" ? "Reading…" : data ? "Read again" : "Read lessons"}</button></div>
-      {note && !note.id && <p className="form-note" role="alert">{note.text}</p>}
-      {data && data !== "reading" && <p className="form-note" role="status">{data.lessons.length ? `${data.lessons.filter(lesson => lesson.ready).length} of ${data.lessons.length} ready to share. A lesson needs ${data.needed} checks worked out again from their reads, and more that reached the target than missed.` : "No café has a finished result yet."}
+      {note && <p className="form-note" role="alert">{note}</p>}
+      {data && data !== "reading" && <p className="form-note" role="status">{data.lessons.length ? `A lesson needs ${enoughResults} checks worked out again from their reads, and more that reached the target than missed. Tick a result only if it is the same idea: opposite ideas can read alike.` : "No café has a finished result yet."}
         {data.unread > 0 && ` ${data.unread} chat${data.unread === 1 ? "" : "s"} with checks could not be opened, so read again later.`}</p>}
     </section>
-    {data && data !== "reading" && data.lessons.map(lesson => <section key={lesson.id} className="card admin-cafe" aria-label={lesson.text}>
-      <div className="top"><b>{lesson.text}</b><span className="state">{lesson.shared ? "Shared" : lesson.ready ? "Ready to share" : "Not enough yet"}</span></div>
-      <p>{[`${lesson.met} reached the target`, `${lesson.missed} missed`, lesson.unchecked && `${lesson.unchecked} not worked out again`, lesson.cafes && (lesson.cafes === 1 ? "one café" : `${lesson.cafes} cafés`)].filter(Boolean).join(" · ")}</p>
-      {lesson.names.length > 0 && <p>Check for names: {lesson.names.join(", ")}</p>}
-      <details><summary>Results</summary><ul>{lesson.results.map((result, i) => <li key={i}>{`${result.day}: ${result.met ? "reached" : "missed"}. ${result.target}; measured ${result.amount}. ${result.recomputed ?? "Not worked out again"}.`}</li>)}</ul></details>
-      {lesson.ready && !lesson.shared && <div className="btnrow"><button className="btn" onClick={() => void navigator.clipboard.writeText(lesson.row).then(
-        () => setNote({ id: lesson.id, text: `Copied. Check the wording, then add it to ${data.file} in a reviewed change.` }), () => setNote({ id: lesson.id, text: lesson.row }))}>Copy for review</button></div>}
-      {note?.id === lesson.id && <p className="form-note" role="status">{note.text}</p>}
-    </section>)}
+    {data && data !== "reading" && data.lessons.map(lesson => <Lesson key={lesson.id} lesson={lesson} file={data.file} />)}
   </>;
+}
+
+/** One idea and every result that reads like it. The person decides which are the same idea; only those are counted. */
+function Lesson({ lesson, file }: { lesson: UniversalLesson; file: string }) {
+  const [same, setSame] = useState(() => lesson.results.map(result => result.same));
+  const [note, setNote] = useState("");
+  const counted = lesson.results.filter((_, i) => same[i]), { met, missed, unchecked, cafes, ready } = lessonTally(counted), row = lessonRow(lesson, counted);
+  return <section className="card admin-cafe" aria-label={lesson.text}>
+    <div className="top"><b>{lesson.text}</b><span className="state">{lesson.shared ? "Shared" : ready ? "Ready to share" : "Not enough yet"}</span></div>
+    <p>{[`${met} reached the target`, `${missed} missed`, unchecked && `${unchecked} not worked out again`, cafes && (cafes === 1 ? "one café" : `${cafes} cafés`)].filter(Boolean).join(" · ")}</p>
+    {lesson.names.length > 0 && <p>Check for names: {lesson.names.join(", ")}</p>}
+    <fieldset className="lesson-results"><legend>Results counted as this idea</legend>
+      {lesson.results.map((result, i) => <label key={i}><input type="checkbox" checked={same[i]} onChange={event => { const checked = event.target.checked; setNote(""); setSame(all => all.map((value, at) => at === i ? checked : value)); }} />
+        <span>{`${result.day}, café ${result.cafe}: ${result.text}. `}<b>{result.met ? "Reached" : "Missed"}</b>{` ${result.target}, measured ${result.amount}. ${result.recomputed ?? "Not worked out again"}.`}</span></label>)}
+    </fieldset>
+    {ready && !lesson.shared && <div className="btnrow"><button className="btn" onClick={() => void navigator.clipboard.writeText(row).then(
+      () => setNote(`Copied. Check the wording, then add it to ${file} in a reviewed change.`), () => setNote(row))}>Copy for review</button></div>}
+    {note && <p className="form-note" role="status">{note}</p>}
+  </section>;
 }

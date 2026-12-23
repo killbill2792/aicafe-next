@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { AgentSessionItem } from "../ai/managed-agents";
 import type { CafeKnowledge } from "../business/workforce-store";
-import { cafeResults, inGeneralWords, lessonRow, possibleNames, recomputed, universalLessons, type CafeResult } from "./universal-lessons";
+import { lessonRow, lessonTally, type UniversalLesson } from "./workspace-contract";
+import { cafeResults, inGeneralWords, possibleNames, recomputed, universalLessons, type CafeResult } from "./universal-lessons";
 
 const menu = new Map([["Samosa", "savoury snack"], ["Iced Pistachio Latte", "iced or cold drink"], ["Latte", "hot drink"], ["Adeni Tea", "hot drink"]]);
 const names = new Map([["Blue Door", "the café"], ["Will", "a staff member"], ["Oakland", "the area"]]);
@@ -31,29 +32,36 @@ describe("a lesson one café learned, for every café", () => {
     const row = (id: string, more: object) => ({ id, revision: 1, kind: "decision", author: "owner", status: "confirmed", lesson: "Offer a samosa with tea", role: null, retired: false, recorded_at: "2026-12-01T00:00:00Z", ...more }) as unknown as CafeKnowledge;
     const plan = row("plan", { evidence: { basis: [], choice: { accepted: true }, review: { metric: "samosas sold", unit: "samosas", direction: "at_least", target: 30 } } });
     const finding = (more = {}, result = "met") => row("finding", { kind: "fact", evidence: { basis: [], outcome: { decision: { id: "plan", revision: 1 }, result }, measurement: { amount: 33 } }, ...more });
-    const read = (...records: CafeKnowledge[]) => cafeResults({ cafe: "c", records, menu, names }, (_, about) => about.join());
-    expect(read(plan, finding())).toEqual([{ id: "plan", cafe: "c", playbook: undefined, text: "Offer a savoury snack with tea", at: "2026-12-01T00:00:00.000Z", met: true, amount: 33,
+    const read = (...records: CafeKnowledge[]) => cafeResults({ cafe: "c", kinds: ["savoury snack", "hot drink", "sweet snack"], records, menu, names }, (_, about) => about.join());
+    expect(read(plan, finding())).toEqual([{ id: "plan", cafe: "c", kinds: ["savoury snack"], playbook: undefined, text: "Offer a savoury snack with tea", at: "2026-12-01T00:00:00.000Z", met: true, amount: 33,
       metric: "savoury snacks sold", reached: 110, target: "savoury snacks sold: at least 30 savoury snacks", recomputed: "Samosa" }]);
     expect(read(plan, finding({}, "missed"))[0].met).toBe(false);
     for (const records of [[plan, finding({}, "inconclusive")], [plan, finding({ retired: true })], [plan, finding({ basis_changed: true })], [finding()],
       [{ ...plan, revision: 2 }, finding()], [{ ...plan, role: "Finance Manager" }, finding()], [{ ...plan, evidence: { ...plan.evidence!, choice: undefined } }, finding()]]) expect(read(...records as CafeKnowledge[])).toEqual([]);
   });
 
-  it("offers a lesson only after enough checks were worked out again, and shows no café's own figures", () => {
-    const result = (id: string, cafe: string, met = true, more: Partial<CafeResult> = {}): CafeResult => ({ id, cafe, text: "Offer a savoury snack with a hot drink", at: "2026-12-0" + id + "T00:00:00Z", met, amount: 4217, metric: "savoury snacks sold",
-      reached: met ? 110 : 80, target: "savoury snacks sold: at least 3834", recomputed: "Total", ...more });
-    const snack = [1, 0], other = [0, 1];
-    const offered = (results: CafeResult[], meanings = results.map(() => snack), shared = new Set<string>()) => universalLessons(results, meanings, shared);
-    expect(offered([result("1", "a"), result("2", "b"), result("3", "b", true, { recomputed: undefined })])).toMatchObject([{ met: 2, missed: 0, unchecked: 1, cafes: 2, ready: false }]);
-    expect(offered([result("1", "a"), result("2", "a", false), result("3", "b", false)])).toMatchObject([{ met: 1, missed: 2, ready: false }]);
-    // A different idea is not counted with it, unless the café itself tied both to one playbook.
-    expect(offered([result("1", "a"), result("2", "a"), result("3", "a")], [snack, snack, other]).map(lesson => lesson.met)).toEqual([2, 1]);
-    expect(offered([result("1", "a", true, { playbook: "p" }), result("2", "a"), result("3", "a", true, { playbook: "p" })], [snack, snack, other])).toMatchObject([{ met: 3, ready: true }]);
+  it("shows results that read alike together, counts only the same idea, and gives no café's own figures", () => {
+    const result = (id: string, cafe: string, met = true, more: Partial<CafeResult> = {}): CafeResult => ({ id, cafe, text: "Raise the price of a hot drink", kinds: ["hot drink"], at: "2026-12-0" + id + "T00:00:00Z", met, amount: 4217, metric: "hot drinks sold",
+      reached: met ? 110 : 80, target: "hot drinks sold: at least 3834", recomputed: "Total", ...more });
+    const price = [1, 0], other = [0, 1];
+    const offered = (results: CafeResult[], meanings = results.map(() => price), shared = new Set<string>()) => universalLessons(results, meanings, shared);
+    const tally = (lesson: UniversalLesson, results = lesson.results.filter(found => found.same)) => { const { checked, ...rest } = lessonTally(results); return { ...rest, checked: checked.length }; };
+    expect(tally(offered([result("1", "a"), result("2", "b"), result("3", "b", true, { recomputed: undefined })])[0])).toEqual({ checked: 2, met: 2, missed: 0, unchecked: 1, cafes: 2, ready: false });
+    expect(tally(offered([result("1", "a"), result("2", "a", false), result("3", "b", false)])[0])).toMatchObject({ met: 1, missed: 2, ready: false });
+    // The opposite idea reads almost the same. It is shown beside it, and counts only if a person says so.
+    const [opposite] = offered([result("1", "a"), result("2", "b", true, { text: "Lower the price of a hot drink" }), result("3", "b")]);
+    expect(opposite.results.map(({ cafe, same }) => [cafe, same])).toEqual([[1, true], [2, false], [2, true]]);
+    expect([tally(opposite).ready, tally(opposite, opposite.results).ready]).toEqual([false, true]);
+    // One about another kind of item, or that reads differently, stands alone, unless the café tied both to one playbook.
+    expect(offered([result("1", "a"), result("2", "b", true, { kinds: ["sweet snack"] }), result("3", "b")]).map(lesson => lesson.results.length)).toEqual([2, 1]);
+    expect(offered([result("1", "a"), result("2", "a"), result("3", "a")], [price, price, other]).map(lesson => lesson.results.length)).toEqual([2, 1]);
+    expect(offered([result("1", "a", true, { playbook: "p" }), result("2", "a"), result("3", "a", true, { playbook: "p" })], [price, price, other])).toHaveLength(1);
     const [ready] = offered([result("1", "a"), result("2", "b"), result("3", "b"), result("4", "b", false)]);
-    expect(ready).toMatchObject({ met: 3, missed: 1, cafes: 2, ready: true, shared: false });
-    expect(lessonRow(ready).split("\t")).toEqual([ready.id, "Offer a savoury snack with a hot drink", "Offer a savoury snack with a hot drink", "savoury snacks sold: 80% to 110% of the target that was set",
+    expect(tally(ready)).toMatchObject({ met: 3, missed: 1, cafes: 2, ready: true });
+    expect(lessonRow(ready, ready.results).split("\t")).toEqual([ready.id, "Raise the price of a hot drink", "Raise the price of a hot drink", "hot drinks sold: 80% to 110% of the target that was set",
       "1 of 4 checks missed the target.", "3 of 4 checks reached the target, several cafés. This does not show the idea caused it."]);
-    expect(lessonRow(ready)).not.toMatch(/4217|3834/);
-    expect(offered([result("1", "a")], [snack], new Set([ready.id]))[0].shared).toBe(true);
+    expect(lessonRow(ready, ready.results)).not.toMatch(/4217|3834/);
+    // Already shared, even when an earlier result joined since.
+    expect(offered([result("0", "c"), result("1", "a")], [price, price], new Set([ready.id]))[0].shared).toBe(true);
   });
 });

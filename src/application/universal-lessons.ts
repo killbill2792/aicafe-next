@@ -6,10 +6,8 @@ import { nativeToolResult } from "./generative-ui";
 import { plainName, type Concept } from "./learning";
 import type { UniversalLesson } from "./workspace-contract";
 
-/** Checked results a lesson needs before it is offered for every café. */
-export const enoughResults = 3;
-/** How alike two results must read, in general words, to be the same lesson. */
-export const sameLesson = 0.72;
+/** How alike two results must read, in general words, to be shown together. */
+export const readsAlike = 0.65;
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const wholeWords = (text: string) => `(?<![\\p{L}\\p{N}])${text}(?![\\p{L}\\p{N}])`;
@@ -73,12 +71,14 @@ export function recomputed(amount: number, items: readonly AgentSessionItem[], r
   return found && `${found.key === "rows" ? "Count" : "Total of " + found.key} over ${found.which}, from ${found.tool}`;
 }
 
-export type CafeRecords = { cafe: string; records: readonly CafeKnowledge[]; menu: ReadonlyMap<string, string>; names: ReadonlyMap<string, string> };
-export type CafeResult = { id: string; cafe: string; playbook?: string; text: string; at: string; met: boolean; metric: string; reached: number; target: string; amount: number; recomputed?: string };
+/** `kinds` are every way a café can sell an item, in words. */
+export type CafeRecords = { cafe: string; kinds: readonly string[]; records: readonly CafeKnowledge[]; menu: ReadonlyMap<string, string>; names: ReadonlyMap<string, string> };
+/** `kinds` are the ways of selling the idea is about, so an idea for sweet snacks is never counted with one for savoury snacks. */
+export type CafeResult = { id: string; cafe: string; playbook?: string; text: string; kinds: readonly string[]; at: string; met: boolean; metric: string; reached: number; target: string; amount: number; recomputed?: string };
 
 /** Results a café's own plans reached or missed, in general words. Only a plan the owner accepted, that was carried out and
  * then measured, counts, and only while that finding stands. */
-export function cafeResults({ cafe, records, menu, names }: CafeRecords, recompute: (finding: CafeKnowledge, about: readonly string[]) => string | undefined): CafeResult[] {
+export function cafeResults({ cafe, kinds: allKinds, records, menu, names }: CafeRecords, recompute: (finding: CafeKnowledge, about: readonly string[]) => string | undefined): CafeResult[] {
   const decisions = new Map(records.map(row => [row.id, row]));
   return records.flatMap(finding => {
     const { outcome, measurement } = finding.evidence ?? {}, decision = outcome && decisions.get(outcome.decision.id), review = decision?.evidence?.review;
@@ -87,41 +87,36 @@ export function cafeResults({ cafe, records, menu, names }: CafeRecords, recompu
     const said = " " + plainName(decision.lesson + " " + review.metric) + " ";
     const about = [...menu.keys()].filter(name => said.includes(" " + plainName(name) + " ") || said.includes(" " + plainName(name) + "s "));
     const general = (text: string) => inGeneralWords(text, menu, names);
-    return [{ id: decision.id, cafe, playbook: decision.evidence.basis.find(ref => decisions.get(ref.id)?.kind === "playbook")?.id,
-      text: general(decision.lesson), at: new Date(finding.recorded_at).toISOString(), met: outcome.result === "met", amount: measurement.amount,
+    const text = general(decision.lesson), kinds = allKinds.filter(kind => text.toLowerCase().includes(kind)).sort();
+    return [{ id: decision.id, cafe, kinds, playbook: decision.evidence.basis.find(ref => decisions.get(ref.id)?.kind === "playbook")?.id,
+      text, at: new Date(finding.recorded_at).toISOString(), met: outcome.result === "met", amount: measurement.amount,
       metric: general(review.metric), reached: review.target ? Math.round(measurement.amount / review.target * 100) : 0,
       target: general(`${review.metric}: ${review.direction === "at_most" ? "at most" : "at least"} ${review.target} ${review.unit}`), recomputed: recompute(finding, about) }];
   });
 }
 
 const alike = (a: readonly number[], b: readonly number[]) => a.reduce((total, value, i) => total + value * b[i], 0);
+const lessonId = (result: CafeResult) => "AICAFE:lesson-" + createHash("sha256").update(result.id).digest("hex").slice(0, 10);
+const sameKinds = (a: CafeResult, b: CafeResult) => !a.kinds.length || !b.kinds.length || a.kinds.join() === b.kinds.join();
 
-/** The same lesson from any café, counted together. A lesson is offered only when enough of its results were worked out
- * again from their reads and more reached the target than missed it. Which cafés they came from is not shown. */
+/** Results that read alike, from any café, shown together. Closeness of meaning cannot tell an idea from its opposite, so
+ * only the same words count as the same idea until a person says another one is. Cafés are numbered, never named. */
 export function universalLessons(results: readonly CafeResult[], meanings: readonly (readonly number[])[], shared: ReadonlySet<string>): UniversalLesson[] {
-  const groups: { meaning: readonly number[]; results: CafeResult[] }[] = [];
+  const groups: { meaning: readonly number[]; results: CafeResult[] }[] = [], cafes = [...new Set(results.map(result => result.cafe))];
   results.map((result, i) => ({ result, meaning: meanings[i] })).sort((a, b) => a.result.at.localeCompare(b.result.at)).forEach(({ result, meaning }) => {
     const own = groups.find(group => result.playbook && group.results.some(other => other.cafe === result.cafe && other.playbook === result.playbook));
-    const [closest] = groups.map(group => ({ group, score: alike(group.meaning, meaning) })).filter(({ score }) => score >= sameLesson).sort((a, b) => b.score - a.score);
+    const [closest] = groups.filter(group => group.results.every(other => sameKinds(other, result)))
+      .map(group => ({ group, score: alike(group.meaning, meaning) })).filter(({ score }) => score >= readsAlike).sort((a, b) => b.score - a.score);
     const group = own ?? closest?.group;
     if (group) group.results.push(result); else groups.push({ meaning, results: [result] });
   });
-  return groups.map(({ results }) => {
-    const [first] = results, checked = results.filter(result => result.recomputed), met = checked.filter(result => result.met).length, missed = checked.length - met;
-    const id = "AICAFE:lesson-" + createHash("sha256").update(first.id).digest("hex").slice(0, 10), cafes = new Set(checked.map(result => result.cafe)).size;
-    return { id, text: first.text, met, missed, unchecked: results.length - checked.length, cafes, shared: shared.has(id),
-      ready: checked.length >= enoughResults && met > missed, names: possibleNames(results.map(result => result.text + ". " + result.target).join(". ")),
-      results: results.map(({ text, target, amount, metric, reached, met, recomputed, at }) => ({ text, target, amount, metric, reached, met, recomputed: recomputed ?? null, day: at.slice(0, 10) })) };
-  }).sort((a, b) => Number(b.ready) - Number(a.ready) || b.met - a.met || a.id.localeCompare(b.id));
+  return groups.sort((a, b) => b.results.length - a.results.length).map(({ results: [first, ...others] }) => ({
+    id: lessonId(first), text: first.text, shared: [first, ...others].some(result => shared.has(lessonId(result))),
+    names: possibleNames([first, ...others].map(result => result.text + ". " + result.target).join(". ")),
+    results: [first, ...others].map(({ cafe, text, target, amount, metric, reached, met, recomputed, at }) => ({ cafe: cafes.indexOf(cafe) + 1, text, metric, target, amount, reached, met,
+      same: plainName(text) === plainName(first.text), recomputed: recomputed ?? null, day: at.slice(0, 10) })),
+  }));
 }
 
 /** Where an approved lesson lives, in Git with the rest of what every café starts with. */
 export const lessonFile = "skills/workforce/cafe-general-management/references/cafe-lessons.tsv";
-const cell = (text: string) => text.replace(/\s+/g, " ").trim();
-/** The lesson as a row of that file, without any café's own figures. A person checks the wording and adds it in a reviewed change. */
-export function lessonRow(lesson: UniversalLesson) {
-  const checked = lesson.results.filter(result => result.recomputed), reached = checked.map(result => result.reached);
-  return [lesson.id, cell(lesson.text).slice(0, 80), cell(lesson.text), checked.length ? `${cell(checked[0].metric)}: ${Math.min(...reached)}% to ${Math.max(...reached)}% of the target that was set` : "",
-  lesson.missed ? `${lesson.missed} of ${lesson.met + lesson.missed} checks missed the target.` : "None of the checks missed. Few checks so far.",
-  `${lesson.met} of ${lesson.met + lesson.missed} checks reached the target, ${lesson.cafes === 1 ? "one café" : "several cafés"}. This does not show the idea caused it.`].join("\t");
-}

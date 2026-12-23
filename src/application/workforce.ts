@@ -4,7 +4,7 @@ import {isDeepStrictEqual} from "node:util";
 import {calculateReport,type ReportInput,availableReports,ownerMeasurement} from "./follow-up";
 import { acceptedBy, acceptedMeasure,dailySummary,proposes,resultsNote,reviewAt,reviewDayCount,reviewFinding,trialDays,whoActs,withResults,type Person } from "./decision-review";
 import { interrupts, McpCalls } from "./mcp-calls";
-import { cafeResults, enoughResults, lessonFile, lessonRow, recomputed, universalLessons, type CafeResult } from "./universal-lessons";
+import { cafeResults, lessonFile, recomputed, universalLessons, type CafeResult } from "./universal-lessons";
 import { checkedResult, checkReads, conceptNames, isLog, learnedNotes, learnedPath, learningForm, learningInput, learningInstructions, menuFacts, noteShown, recordTopic, repeatedEntries, resultsPath, savedEntries, workRecord, type Concept, type LearningAnswer } from "./learning";
 import { createHash, createHmac, randomBytes, timingSafeEqual, randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -2961,14 +2961,14 @@ export class Workforce {
         const sold = (row.concept_ids ?? []).flatMap(id => kinds.get(id) ?? []);
         return sold.length ? [[row.subject, sold.join(" or ")] as const] : [];
       }));
-      results.push(...cafeResults({ cafe: businessId, records, menu, names }, (finding, about) => {
+      results.push(...cafeResults({ cafe: businessId, kinds: [...kinds.values()], records, menu, names }, (finding, about) => {
         const { check, measurement } = finding.evidence!;
         return check && recomputed(measurement!.amount, items.get(check.session) ?? [], check.reads, about);
       }));
     }
     const shared = new Set(referenceRecords().flatMap(({ record }) => typeof record !== "string" && record.concept_id ? [record.concept_id] : []));
     const lessons = universalLessons(results, results.length ? await this.agents.meanings(results.map(result => result.text + ". " + result.metric)) : [], shared);
-    return { lessons: lessons.map(lesson => ({ ...lesson, row: lessonRow(lesson) })), needed: enoughResults, file: lessonFile, unread };
+    return { lessons, file: lessonFile, unread };
   }
 
   /** Everyone a plan can name. */

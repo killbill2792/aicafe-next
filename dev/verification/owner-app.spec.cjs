@@ -3711,23 +3711,27 @@ test("a new owner signs up, is approved, enters a code and gets a café with its
   // What cafés' results have in common is read only when asked for. No café has one here, so a full answer is then stood in for.
   await adminPage.getByRole("button", { name: "Read lessons" }).click();
   await expect(adminPage.getByText("No café has a finished result yet.")).toBeVisible({ timeout: 30_000 });
-  const seen = (day, met, recomputed) => ({ text: "Offer a savoury snack with a hot drink", metric: "savoury snacks sold", target: "savoury snacks sold: at least 30 savoury snacks", amount: met ? 34 : 21, reached: met ? 113 : 70, met, recomputed, day });
-  await adminPage.route("**/api/admin?lessons=1", route => route.fulfill({ json: { needed: 3, file: "skills/workforce/cafe-general-management/references/cafe-lessons.tsv", unread: 1, lessons: [
-    { id: "AICAFE:lesson-1", text: "Offer a savoury snack with a hot drink", met: 3, missed: 1, unchecked: 1, cafes: 2, ready: true, shared: false, names: ["Sysco"], row: "AICAFE:lesson-1\tOffer a savoury snack",
-      results: [seen("2026-12-01", true, "Total of quantity over the rows naming it, from list_orders"), seen("2026-12-09", false, "Total of quantity over the rows naming it, from list_orders"), seen("2026-12-12", true, null)] },
-    { id: "AICAFE:lesson-2", text: "Paint the sign", met: 1, missed: 0, unchecked: 0, cafes: 1, ready: false, shared: false, names: [], row: "", results: [seen("2026-12-02", true, "Total of guests over every row, from read_guests")] }] } }));
+  const seen = (day, met, more = {}) => ({ cafe: 1, text: "Offer a savoury snack with a hot drink", metric: "savoury snacks sold", target: "savoury snacks sold: at least 30 savoury snacks", amount: met ? 34 : 21, reached: met ? 113 : 70, met, same: true, recomputed: "Total of quantity over the rows naming it, from list_orders", day, ...more });
+  await adminPage.route("**/api/admin?lessons=1", route => route.fulfill({ json: { file: "skills/workforce/cafe-general-management/references/cafe-lessons.tsv", unread: 1, lessons: [
+    { id: "AICAFE:lesson-1", text: "Offer a savoury snack with a hot drink", shared: false, names: ["Sysco"], results: [seen("2026-12-01", true), seen("2026-12-09", false), seen("2026-12-10", true, { recomputed: null }),
+      seen("2026-12-12", true, { cafe: 2, same: false, text: "Ask hot drink customers if they want a savoury snack" }), seen("2026-12-14", true, { cafe: 2, same: false, text: "Stop offering a savoury snack with a hot drink" })] },
+    { id: "AICAFE:lesson-2", text: "Paint the sign", shared: false, names: [], results: [seen("2026-12-02", true, { text: "Paint the sign" })] }] } }));
   await adminPage.getByRole("button", { name: "Read again" }).click();
-  await expect(adminPage.getByRole("status").filter({ hasText: "1 of 2 ready to share" })).toContainText("1 chat with checks could not be opened");
+  await expect(adminPage.getByRole("status").filter({ hasText: "A lesson needs 3 checks" })).toContainText("1 chat with checks could not be opened");
   const lesson = adminPage.getByRole("region", { name: "Offer a savoury snack with a hot drink" });
-  await expect(lesson).toContainText("3 reached the target · 1 missed · 1 not worked out again · 2 cafés");
+  await expect(lesson).toContainText("1 reached the target · 1 missed · 1 not worked out again · one café");
   await expect(lesson).toContainText("Check for names: Sysco");
-  await lesson.getByText("Results", { exact: true }).click();
-  await expect(lesson.getByRole("listitem")).toHaveCount(3);
+  await expect(lesson.getByRole("button")).toHaveCount(0);
+  // The person says the other wording is the same idea, and leaves its opposite out.
+  await lesson.getByRole("checkbox", { name: /Ask hot drink customers/ }).check();
+  await expect(lesson).toContainText("2 reached the target · 1 missed · 1 not worked out again · 2 cafés");
+  await expect(lesson).toContainText("Ready to share");
+  await expect(lesson.getByRole("checkbox", { name: /Stop offering/ })).not.toBeChecked();
   await expect(adminPage.getByRole("region", { name: "Paint the sign" }).getByRole("button")).toHaveCount(0);
   await noHorizontalScroll(adminPage);
   await adminShot("admin-lessons");
   await lesson.getByRole("button", { name: "Copy for review" }).click();
-  await expect(lesson.getByRole("status")).toContainText(/cafe-lessons\.tsv|Offer a savoury snack/);
+  await expect(lesson.getByRole("status")).toContainText(/cafe-lessons\.tsv|2 of 3 checks/);
   await row.getByRole("button", { name: "Approve" }).click();
   await expect(row).toContainText("Approved, not started");
 

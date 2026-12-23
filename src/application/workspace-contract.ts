@@ -141,10 +141,24 @@ export type AdminCafe = CafeAccess & { id: string; name: string | null; city: st
 /** The most a café's three weekly limits may add up to. */
 export const weekLimitCents = 1000;
 export type AdminCode = { id: string; hint: string; note: string | null; trialDays: number; percentOff: number; maxCafes: number; used: number; active: boolean };
-/** What cafés' own checked results say about one idea, in words that name no café. */
-export type UniversalLesson = { id: string; text: string; met: number; missed: number; unchecked: number; cafes: number; ready: boolean; shared: boolean; names: string[];
-  results: { text: string; metric: string; target: string; amount: number; reached: number; met: boolean; recomputed: string | null; day: string }[] };
-export type AdminLessons = { lessons: (UniversalLesson & { row: string })[]; needed: number; file: string; unread: number };
+/** What one café's plan reached, in words that name no café. `same` is false when it only reads like the others: a person decides. */
+export type LessonResult = { cafe: number; text: string; metric: string; target: string; amount: number; reached: number; met: boolean; same: boolean; recomputed: string | null; day: string };
+export type UniversalLesson = { id: string; text: string; shared: boolean; names: string[]; results: LessonResult[] };
+export type AdminLessons = { lessons: UniversalLesson[]; file: string; unread: number };
+/** Checked results a lesson needs before it is offered for every café. */
+export const enoughResults = 3;
+/** What the results counted together show. Only a figure worked out again from its reads counts. */
+export function lessonTally(results: readonly LessonResult[]) {
+  const checked = results.filter(result => result.recomputed), met = checked.filter(result => result.met).length, missed = checked.length - met;
+  return { checked, met, missed, unchecked: results.length - checked.length, cafes: new Set(checked.map(result => result.cafe)).size, ready: checked.length >= enoughResults && met > missed };
+}
+/** The lesson as a row for every café's reference, without any café's own figures. A person checks the wording and adds it in a reviewed change. */
+export function lessonRow(lesson: UniversalLesson, results: readonly LessonResult[]) {
+  const { checked, met, missed, cafes } = lessonTally(results), reached = checked.map(result => result.reached), text = lesson.text.replace(/\s+/g, " ").trim();
+  return [lesson.id, text.slice(0, 80), text, checked.length ? `${checked[0].metric.replace(/\s+/g, " ").trim()}: ${Math.min(...reached)}% to ${Math.max(...reached)}% of the target that was set` : "",
+    missed ? `${missed} of ${met + missed} checks missed the target.` : "None of the checks missed. Few checks so far.",
+    `${met} of ${met + missed} checks reached the target, ${cafes === 1 ? "one café" : "several cafés"}. This does not show the idea caused it.`].join("\t");
+}
 export type AdminOverview = { cafes: AdminCafe[]; codes: AdminCode[] };
 export type AdminAction =
   | { action: "approve" | "pause"; cafe: string }

@@ -1,5 +1,5 @@
 import { googleEndpoints } from "../integration/google-workspace";
-import { workspaceEndpoints } from "../application/workspace-contract";
+import { lessonRow, lessonTally, workspaceEndpoints } from "../application/workspace-contract";
 import { responsibilityDays } from "../presentation/team";
 import {v5 as uuidv5} from "uuid";
 import { createHash, createHmac, randomUUID } from "node:crypto";
@@ -5530,7 +5530,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         await save(cafes[i], { kind: "owner", id: owners[i] }, randomUUID(), { subject: "Result", lesson: "Checked", kind: "fact", status: "confirmed", evidence: { basis: [{ id: plan, revision: 1 }], outcome: { decision: { id: plan, revision: 1 }, adoption: "observed", comparison: "", result: met ? "met" : "missed" },
           measurement: { metric: "snacks sold", amount, unit: "snacks", method: "Count", period: "", grain: "total", coverage: "complete" }, check: { amount, coverage: "complete", how: "Count", session, reads: [{ call: "read", tool: "list_orders" }] } } });
       };
-      expect(await workforce.provenLessons(cafes)).toMatchObject({ lessons: [], needed: 3, unread: 0 });
+      expect(await workforce.provenLessons(cafes)).toMatchObject({ lessons: [], unread: 0 });
       expect([items, meanings].map(spy => spy.mock.calls.length)).toEqual([0, 0]);
       for (const [i, item] of ["Samosa", "Sausage Roll"].entries()) await save(cafes[i], { kind: "employee", id: actor }, randomUUID(), { subject: item, topic: "Menu", lesson: item + ": savoury snack.", kind: "fact", status: "proposed", conceptIds: ["AICAFE:savoury-snack"] });
       await result(0, "Offer a samosa with a hot drink at Harbor Cup", "s-33", 33);
@@ -5543,13 +5543,16 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const before = (await admin.query("select count(*) from aicafe_workforce.cafe_knowledge")).rows;
       const { lessons, unread } = await workforce.provenLessons(cafes);
       expect(unread).toBe(0);
-      expect(lessons).toMatchObject([{ text: "Offer a savoury snack with a hot drink at the café", met: 3, missed: 0, unchecked: 2, cafes: 2, ready: true, shared: false, names: [] }, { text: "Paint the sign", met: 0, ready: false }]);
+      expect(lessons.map(lesson => [lesson.text, lesson.shared, lesson.names])).toEqual([["Offer a savoury snack with a hot drink at the café", false, []], ["Paint the sign", false, []]]);
+      expect(lessons[0].results.map(({ cafe, text, recomputed }) => [cafe, text, Boolean(recomputed)])).toEqual([[1, "Offer a savoury snack with a hot drink at the café", true], [1, "Offer savoury snacks with a hot drink", true],
+        [2, "Offer a savoury snack with a hot drink in the area", true], [2, "Offer a savoury snack with a hot drink", false], [2, "Offer a savoury snack with a hot drink", false]]);
+      expect(lessonTally(lessons[0].results)).toMatchObject({ met: 3, missed: 0, unchecked: 2, cafes: 2, ready: true });
       expect(JSON.stringify(lessons)).not.toMatch(/samosa|sausage|harbor|hill|chicago/i);
-      expect(lessons[0].row).toContain("3 of 3 checks reached the target, several cafés.");
+      expect(lessonRow(lessons[0], lessons[0].results)).toContain("3 of 3 checks reached the target, several cafés.");
       expect((await admin.query("select count(*) from aicafe_workforce.cafe_knowledge")).rows).toEqual(before);
       // A provider that cannot answer now is said, not counted as a missing chat.
       items.mockImplementation((() => (async function* () { throw new Error("unavailable"); })()) as never);
-      expect(await workforce.provenLessons(cafes)).toMatchObject({ unread: 6, lessons: [{ ready: false }, { ready: false }] });
+      expect(await workforce.provenLessons(cafes)).toMatchObject({ unread: 6, lessons: [{}, {}] });
     } finally {
       vi.restoreAllMocks();
       for (const table of ["aicafe_workforce.cafe_knowledge", "public.cafe_access", "public.memberships", "public.locations"]) await admin.query(`delete from ${table} where business_id = any($1)`, [cafes]);
@@ -5589,7 +5592,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await access()).toBe("waiting");
       await expect(hire(runner)).rejects.toThrow("cafe_access_closed");
       const lessons = async () => { const response = await adminRequest(new Request("https://fixture.test/api/admin?lessons=1", { headers: { Authorization: "Bearer fixture" } })); return { status: response.status, body: await response.json() }; };
-      expect(await lessons()).toMatchObject({ status: 200, body: { lessons: [], needed: 3 } });
+      expect(await lessons()).toMatchObject({ status: 200, body: { lessons: [], unread: 0 } });
       expect((await manage()).body.cafes[0]).toMatchObject({ id: cafe, name: "Approval Coffee", city: "Chicago", owner: "new-owner@example.test", state: "waiting" });
       const code = (await manage({ action: "create-code", trialDays: 7, percentOff: 20, maxCafes: 1, note: "First" })).body.code;
       expect(code).toMatch(/^[A-Z2-9]{10}$/);
