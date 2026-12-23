@@ -31077,14 +31077,6 @@
           ]
         },
         {
-          "id": "artifact:node_modules",
-          "before": null,
-          "after": "131754e787b93c410de285482a8e29d9d840a2b8e22fc542aa7b3d35f093b096",
-          "locations": [
-            "node_modules"
-          ]
-        },
-        {
           "id": "artifact:src/application/cafe-opening.test.ts",
           "before": "26338adc7983a8b51b9fce889273dd905a62c03ba5f1c0e142a0c4632396d987",
           "after": "be25c2f6b34e4fb1a761db56c07cd98ae3d8acdd55406deb0630361cf61e023a",
@@ -31154,14 +31146,6 @@
           "after": "b265062a9e572eb7ad6b6e77610805a1e700965962bb7db43a135f93830ba0cc",
           "locations": [
             "src/application/workspace-contract.ts"
-          ]
-        },
-        {
-          "id": "runtime-artifact:node_modules",
-          "before": null,
-          "after": "131754e787b93c410de285482a8e29d9d840a2b8e22fc542aa7b3d35f093b096",
-          "locations": [
-            "node_modules"
           ]
         },
         {
