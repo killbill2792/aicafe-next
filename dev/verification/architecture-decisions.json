@@ -31717,6 +31717,69 @@
           ]
         }
       ]
+    },
+    {
+      "id": "paused-chat-reason-20261223",
+      "title": "A paused chat gives the reason Home already gives",
+      "owner": "presentation",
+      "necessity": "Only the app knows why a café is paused. It already shows that on Home, and the chat uses the same message.",
+      "nativeAlternatives": [
+        {
+          "name": "assistant-ui composer slots",
+          "reference": "https://www.assistant-ui.com/docs/ui/thread",
+          "result": "Used. The message goes in the status slot the chat already has above the message box."
+        }
+      ],
+      "ownership": "Presentation only.",
+      "capabilities": [
+        "identity-and-session-mapping"
+      ],
+      "replacementImpact": "No table, tool, route or service is added.",
+      "authorization": "Owner request in the project chat, Dec 23, 2026: \"Yes go ahead and fix\", with merging approved in the same message.",
+      "evidence": [
+        {
+          "path": "src/presentation/work.test.tsx",
+          "observation": "The chat gives the reason for a used-up week and for ended free days, and only Paused when the owner paused the employee."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "In a real browser at desktop and phone size, a café at its weekly limit shows the reason and the day in the chat, and the message goes when the limit is raised."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "ea82a26ba948282491f4f9b561f2b1e337daa51f0025777d15b65260452d29e5",
+          "after": "c3dc7f29c45c4d71c7bb30326043ee1d4dd66589afda06ba28632a64cbd2aacc",
+          "locations": [
+            "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "74e463434bc80ef764575f00e30d26d1808381c90c5f5bfa749689d43b9d9fec",
+          "after": "4ca17579dcf677c6be66f029a2316782c24115ce4e82bbd7c34bf25150a378bc",
+          "locations": [
+            "dev/verification/owner-app.spec.cjs"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/thread.tsx",
+          "before": "4d03dd4fb6435f86e0a636bdb6bd59b890058852c5e58f5ed6227ac3ab0afc72",
+          "after": "83204c9fbf154fe25447e64e584dcd835419c5d6a3237f522f12176b6f9158c7",
+          "locations": [
+            "src/presentation/thread.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/work.test.tsx",
+          "before": "8d2a653909a33b3cb245c4e94aefd2dd79defad6f89b3e82cebea67f88759b94",
+          "after": "7235fbbf7b92e2f215b104b521af6f61fafcc5c228cae85f907b5a7075c78ed0",
+          "locations": [
+            "src/presentation/work.test.tsx"
+          ]
+        }
+      ]
     }
   ]
 }

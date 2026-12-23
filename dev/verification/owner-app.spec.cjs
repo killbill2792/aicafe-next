@@ -3774,6 +3774,14 @@ test("a new owner signs up, is approved, enters a code and gets a café with its
   await expect(page.getByText("Add an employee to start")).toHaveCount(0);
   await noHorizontalScroll(page);
   await shot("week-limit");
+  // An open chat says the same, where the owner would write.
+  await page.goto(url() + "/#thread-" + working);
+  await expect(page.locator(".aui-composer-root textarea")).toBeVisible({ timeout: 60_000 });
+  await expect(banner).toContainText("so your team is paused. It starts again on", { timeout: 60_000 });
+  await expect(banner).toBeInViewport();
+  await expect(page.getByRole("status").filter({ hasText: /^Paused$/ })).toHaveCount(0);
+  await noHorizontalScroll(page);
+  await shot("week-limit-chat");
   await adminPage.reload();
   await expect(row).toContainText("Weekly limit reached", { timeout: 30_000 });
   await expect(row).toContainText("$7.50 of $7.50 used (AI $7.50 · Computer $0 · Meetings $0)");
@@ -3791,7 +3799,9 @@ test("a new owner signs up, is approved, enters a code and gets a café with its
   await teamBecomes("active");
   await page.reload();
   await expect(page.locator(".aui-composer-root textarea")).toBeEnabled({ timeout: 60_000 });
-  await expect(banner).toContainText("Your café has used 83% of this week's usage");
+  await expect(banner).toHaveCount(0);
+  await page.goto(url() + "/");
+  await expect(banner).toContainText("Your café has used 83% of this week's usage", { timeout: 60_000 });
   await adminPage.context().close();
 
   // The same account later opens the same café, and the first owner still sees their own.

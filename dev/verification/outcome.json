@@ -1,61 +1,54 @@
 {
-  "goal": "With exact address our agents can tell about nearby events etc",
-  "base": "52d806f5d981aef9294f2934ddeae3429c730065",
-  "prior": "52d806f5d981aef9294f2934ddeae3429c730065",
-  "reason": "Employees knew only a café's city and state, so they could not look for events, suppliers or customers near it.",
-  "failure": "On Dec 23, 2026 the sign-up page asked for a city and a state but not an address. The database already had address columns, and the existing café's street address was in them, but employees' profile of the café left it out.",
-  "preserve": "Existing cafés, their addresses, hours and teams stay as they are. Signing up, approval and codes work as before.",
-  "retirement": "The sign-up choice about sharing lessons is removed: sharing is on for every café.",
-  "measure": "After merge, ask an employee of the owner's café for events within walking distance and see that the answer starts from the café's street address.",
+  "goal": "Fix the paused chat so it says why the team is paused",
+  "base": "8ef7240fff518b425331ac0c588f8f3f6e40f6d0",
+  "prior": "8ef7240fff518b425331ac0c588f8f3f6e40f6d0",
+  "reason": "An owner who opened a chat after the week's usage ran out saw only the word Paused, with nothing about why or when the team starts again.",
+  "failure": "On Dec 23, 2026, with the test café at its weekly limit, Home said the team was paused until Monday, but a chat said only Paused.",
+  "preserve": "An employee the owner paused still shows Paused. Home keeps its message. Limits, approval and codes work as before.",
+  "retirement": "Nothing is replaced. The chat shows the message Home already has.",
+  "measure": "After merge, a chat of a café at its limit shows the same message as Home, with the day the team starts again.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "Sign-up asks for the café's street address, suite, city, state and ZIP code, and every employee of that café reads them.",
-      "negative": "src/application/cafe-opening.test.ts::opening a new owner's café opens nothing without a confirmed account, for another account, or with details missing",
-      "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
+      "expected": "A chat of a café whose week is used up says so and gives the day its team starts again.",
+      "negative": "src/presentation/work.test.tsx::says in a chat why the café's team is paused, and only Paused when the owner paused the employee",
+      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization holds a café to one weekly limit for everything: counts each cost once, pauses at the limit, and starts again",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization holds a café to one weekly limit for everything: counts each cost once, pauses at the limit, and starts again"
       ]
     },
     "existing-records": {
-      "expected": "A café that already has an address keeps it, and its employees now read it. A repeated sign-up changes nothing.",
-      "negative": "src/application/cafe-opening.test.ts::opening a new owner's café tells a staff member to use another email",
-      "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
+      "expected": "Chats keep everything in them and can be read while the team is paused.",
+      "negative": "src/business/business-records.test.ts::Disposable PostgreSQL authorization puts a café's team back as it was when its access returns: the routines that ran, with their connections, and nothing the owner had stopped",
+      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization holds a café to one weekly limit for everything: counts each cost once, pauses at the limit, and starts again",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives employees each café's own name, time zone and currency from its business record"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization holds a café to one weekly limit for everything: counts each cost once, pauses at the limit, and starts again"
       ]
     },
     "owner": {
-      "expected": "An address without a street or with an incomplete ZIP code opens nothing. The account comes from Supabase Auth, never from the request.",
-      "negative": "src/application/cafe-opening.test.ts::opening a new owner's café opens nothing without a confirmed account, for another account, or with details missing",
-      "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
+      "expected": "The owner sees the reason and never an amount of money.",
+      "negative": "src/presentation/work.test.tsx::says in a chat why the café's team is paused, and only Paused when the owner paused the employee",
+      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization holds a café to one weekly limit for everything: counts each cost once, pauses at the limit, and starts again",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization holds a café to one weekly limit for everything: counts each cost once, pauses at the limit, and starts again",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization lets a café's team work only once an admin approved it, on its package and for its free days"
       ]
     },
     "recovery": {
-      "expected": "A sign-up repeated after a lost answer finds the same café with the address it was given first.",
-      "negative": "src/application/cafe-opening.test.ts::opening a new owner's café opens nothing without a confirmed account, for another account, or with details missing",
-      "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
+      "expected": "When the team starts again the message goes and the owner can write.",
+      "negative": "src/business/business-records.test.ts::Disposable PostgreSQL authorization holds a café to one weekly limit for everything: counts each cost once, pauses at the limit, and starts again",
+      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization puts a café's team back as it was when its access returns: the routines that ran, with their connections, and nothing the owner had stopped",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization puts a café's team back as it was when its access returns: the routines that ran, with their connections, and nothing the owner had stopped"
       ]
     },
-    "staff": {
-      "expected": "A staff account still cannot open a café this way.",
-      "negative": "src/application/cafe-opening.test.ts::opening a new owner's café tells a staff member to use another email",
-      "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
+    "conversation": {
+      "expected": "The message takes the place of the word Paused above the message box. An employee the owner paused still shows Paused.",
+      "negative": "src/presentation/work.test.tsx::says in a chat why the café's team is paused, and only Paused when the owner paused the employee",
+      "positive": "src/business/business-records.test.ts::Disposable PostgreSQL authorization puts a café's team back as it was when its access returns: the routines that ran, with their connections, and nothing the owner had stopped",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up"
-      ]
-    },
-    "knowledge": {
-      "expected": "Lessons may help other cafés from every café, without names, prices, recipes or customers. Nothing is shared yet.",
-      "negative": "src/application/cafe-opening.test.ts::opening a new owner's café opens nothing without a confirmed account, for another account, or with details missing",
-      "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization holds a café to one weekly limit for everything: counts each cost once, pauses at the limit, and starts again",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization puts a café's team back as it was when its access returns: the routines that ran, with their connections, and nothing the owner had stopped"
       ]
     },
     "verification": {
@@ -64,25 +57,28 @@
       "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
     },
     "connector": {
-      "unaffected": "Only the address on sign-up and in the café's profile changes; this journey's records, tools and messages are untouched."
+      "unaffected": "Only the words a paused chat shows change; this journey's records, tools and messages are untouched."
     },
-    "conversation": {
-      "unaffected": "Only the address on sign-up and in the café's profile changes; this journey's records, tools and messages are untouched."
+    "knowledge": {
+      "unaffected": "Only the words a paused chat shows change; this journey's records, tools and messages are untouched."
+    },
+    "staff": {
+      "unaffected": "Only the words a paused chat shows change; this journey's records, tools and messages are untouched."
     },
     "coworker": {
-      "unaffected": "Only the address on sign-up and in the café's profile changes; this journey's records, tools and messages are untouched."
+      "unaffected": "Only the words a paused chat shows change; this journey's records, tools and messages are untouched."
     },
     "deadlines": {
-      "unaffected": "Only the address on sign-up and in the café's profile changes; this journey's records, tools and messages are untouched."
+      "unaffected": "Only the words a paused chat shows change; this journey's records, tools and messages are untouched."
     },
     "meetings": {
-      "unaffected": "Only the address on sign-up and in the café's profile changes; this journey's records, tools and messages are untouched."
+      "unaffected": "Only the words a paused chat shows change; this journey's records, tools and messages are untouched."
     },
     "routines": {
-      "unaffected": "Only the address on sign-up and in the café's profile changes; this journey's records, tools and messages are untouched."
+      "unaffected": "Only the words a paused chat shows change; this journey's records, tools and messages are untouched."
     },
     "zero-staff": {
-      "unaffected": "Only the address on sign-up and in the café's profile changes; this journey's records, tools and messages are untouched."
+      "unaffected": "Only the words a paused chat shows change; this journey's records, tools and messages are untouched."
     }
   }
 }
