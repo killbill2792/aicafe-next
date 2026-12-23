@@ -195,6 +195,15 @@ export class ManagedAgents {
     return this.api.vaults.credentials.retrieve(id, { vault_id: vaultId });
   }
 
+  /** Saves an expired OAuth credential's own expiry again, so the provider renews it on its next use. The provider
+   * renews tokens itself, but after a renewal fails it can stop trying and report nothing. No token is read or sent.
+   * A credential being renewed right now answers with a conflict and needs nothing. */
+  async renewNativeMcpCredential(vaultId: string, id: string, expiresAt: string) {
+    try {
+      await this.api.vaults.credentials.update(id, { vault_id: vaultId, auth: { type: "mcp_oauth", expires_at: expiresAt } }, { maxRetries: 0 });
+    } catch (error) { if (!(error instanceof OpenAI.ConflictError)) throw error; }
+  }
+
   async findNativeMcpCredential(vaultId: string, metadata: Record<string, string>, endpoint: string, type: "static_bearer" | "mcp_oauth") {
     const matches = [];
     for await (const credential of this.api.vaults.credentials.list(vaultId, { metadata })) {

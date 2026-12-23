@@ -1,4 +1,5 @@
 import type { AgentSessionItem } from "../ai/managed-agents";
+import { connectionStep } from "./conversation-contract";
 import { nativeToolResult } from "./generative-ui";
 
 function decoded(value:unknown) {
@@ -15,6 +16,8 @@ export class McpCalls {
 
   accept(item: AgentSessionItem) {
     if (item.type !== "mcp_call" || !item.turn_id || !item.name) return;
+    // A service that did not connect interrupted no work, and no later call could show it recovered.
+    if (item.name === connectionStep) return;
     // MCP can complete the transport successfully while the tool returns an error.
     // Read the same native result envelope for every connector.
     const result = nativeToolResult(decoded(item.output));

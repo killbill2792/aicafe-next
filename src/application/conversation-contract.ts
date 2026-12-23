@@ -207,13 +207,16 @@ export type WorkspaceFileList = { files: WorkspaceFile[]; truncated?: boolean } 
 
 export type ApprovalDecision = "approve" | "deny" | "cancel";
 
+/** The native name of an MCP server's connection attempt, which the provider records as a call only when it fails. */
+export const connectionStep = "initialize";
+
 // Keep failed reads local to this turn. A successful retry clears the
 // failure for that tool. Never echo its input, error text or result.
 export function sourceInterrupted(history:ConversationHistory) {
   const turn=history.latestTurn?.id ?? history.items.at(-1)?.turn_id;
   const failed=new Set<string>();
   for(const item of history.items) {
-    if(item.turn_id!==turn || item.type!=="mcp_call" || !item.name)continue;
+    if(item.turn_id!==turn || item.type!=="mcp_call" || !item.name || item.name===connectionStep)continue;
     const key=JSON.stringify([item.server_label,item.name]);
     if(item.failed || item.status==="incomplete")failed.add(key);
     else if(item.status==="completed")failed.delete(key);

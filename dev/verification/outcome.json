@@ -1,106 +1,98 @@
 {
- "goal": "How we would make sure the agents write without giving into prompt. How app does it.",
- "base": "61cdfecab10d381e716d2030a45039fb3348478e",
- "prior": "1c4667e604e25e4b882dd757766a8ced8a380b01",
- "reason": "A nightly review asked each employee, in a reminder, to look back over the day and save what it learned if it judged that worthwhile.",
- "failure": "The notebooks in production held a few progress logs and no lessons, and nothing showed that a correction from the owner had been lost. New work opened with the newest notes: with made-up notebooks, 3 of 12 later tasks followed the owner's rule.",
- "preserve": "The native notes and café knowledge stay the only stores and keep their access rules. The size of what a new chat opens with, employee instructions and tools, standing work and its routine, owner questions and conversations stay the same.",
- "retirement": "The 02:30 learning review and its reminder are removed. Its routine is deleted when each standing session next hands over, unless the owner rewrote it.",
- "measure": "After merge, correct one employee in a live chat, then check that the note appears in its notebook, no extra chat appears, and a new chat follows the rule. A week later, count notes saved, notes missed and corrections repeated.",
- "acceptance": "production",
- "journeys": {
-  "primary": {
-   "expected": "When a piece of work ends, every message the owner sent in it is accounted for, and a correction or preference is in the employee's own notebook, whatever its role.",
-   "negative": "src/application/learning.test.ts::the form about it keeps a correction no note was made from in the owner's own words, under names a repeated save finds again",
-   "positive": "src/application/learning.test.ts::the form about it accepts only the messages, reads and notes that were shown, and no missing owner message",
-   "postgres": [
-    "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-   ]
-  },
-  "knowledge": {
-   "expected": "What the team should know is saved as a proposal through the café knowledge writer, and an entry that only repeats another of the same employee is retired.",
-   "negative": "src/application/learning.test.ts::the form about it drops only one of two entries that repeat each other, and never a confirmed one for one that is not",
-   "positive": "src/application/learning.test.ts::the form about it accepts only the messages, reads and notes that were shown, and no missing owner message",
-   "postgres": [
-    "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-   ]
-  },
-  "existing-records": {
-   "expected": "Work already read before this change is not learned from again. Notes and entries saved before are replaced only when the form was shown them whole and unchanged.",
-   "negative": "src/application/learning.test.ts::the form about it accepts only the messages, reads and notes that were shown, and no missing owner message",
-   "positive": "src/application/learning.test.ts::notes in the opening context shows the notes closest to the work before newer ones and logs, names the others, and stays within the same size",
-   "postgres": [
-    "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-   ]
-  },
-  "conversation": {
-   "expected": "A conversation's end starts one short run that is not listed as a chat, and new work opens with the notes closest to it in the same space.",
-   "negative": "src/application/learning.test.ts::notes in the opening context shows the notes closest to the work before newer ones and logs, names the others, and stays within the same size",
-   "positive": "src/application/learning.test.ts::the record of work that ended covers every role's owner conversation and tool-using routine, and never a colleague's message or the app's own notice",
-   "postgres": [
-    "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-   ]
-  },
-  "routines": {
-   "expected": "A standing session has one routine; scheduled work that used a tool is learned from when it ends.",
-   "negative": "src/application/learning.test.ts::the record of work that ended covers every role's owner conversation and tool-using routine, and never a colleague's message or the app's own notice",
-   "positive": "src/application/learning.test.ts::the form about it accepts only the messages, reads and notes that were shown, and no missing owner message",
-   "postgres": [
-    "src/business/business-records.test.ts::Disposable PostgreSQL authorization resumes the exact standing routine after the default reminder changes without weakening normal receipt conflicts",
-    "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-   ]
-  },
-  "recovery": {
-   "expected": "Repeated, simultaneous and lost deliveries save each note and entry once. A run that fails twice is shown to the owner as missing. A learning failure never holds back the employee's next work.",
-   "negative": "src/application/learning.test.ts::when learning fails still lets the employee's next work go on, and asks for the delivery again",
-   "positive": "src/application/learning.test.ts::the form about it accepts only the messages, reads and notes that were shown, and no missing owner message",
-   "postgres": [
-    "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-   ]
-  },
-  "owner": {
-   "expected": "The owner sees which work an employee's notes could not be saved for, and no new chat.",
-   "negative": "src/application/learning.test.ts::the form about it keeps a correction no note was made from in the owner's own words, under names a repeated save finds again",
-   "positive": "src/application/learning.test.ts::the record of work that ended covers every role's owner conversation and tool-using routine, and never a colleague's message or the app's own notice",
-   "postgres": [
-    "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-   ]
-  },
-  "coworker": {
-   "expected": "A message between employees starts no run of its own; the job it belongs to covers it.",
-   "negative": "src/application/learning.test.ts::the record of work that ended covers every role's owner conversation and tool-using routine, and never a colleague's message or the app's own notice",
-   "positive": "src/application/learning.test.ts::the form about it accepts only the messages, reads and notes that were shown, and no missing owner message",
-   "postgres": [
-    "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-   ]
-  },
-  "verification": {
-   "expected": "The evidence gate still rejects missing journeys and accepts linked passing regressions for this change.",
-   "negative": "dev/verification/outcomes.test.cjs::reject missing journeys, missing tests, stale evidence and unsupported exclusions",
-   "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
-  },
-  "unmapped": {
-   "expected": "The intelligence layer document describes learning when work ends, as the tests prove.",
-   "negative": "src/application/learning.test.ts::the form about it keeps a correction no note was made from in the owner's own words, under names a repeated save finds again",
-   "positive": "src/application/learning.test.ts::the form about it accepts only the messages, reads and notes that were shown, and no missing owner message",
-   "postgres": [
-    "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-   ]
-  },
-  "connector": {
-   "unaffected": "Only what an employee keeps after its work ends changes; this journey's records, tools and messages are untouched."
-  },
-  "deadlines": {
-   "unaffected": "Only what an employee keeps after its work ends changes; this journey's records, tools and messages are untouched."
-  },
-  "meetings": {
-   "unaffected": "Only what an employee keeps after its work ends changes; this journey's records, tools and messages are untouched."
-  },
-  "staff": {
-   "unaffected": "Only what an employee keeps after its work ends changes; this journey's records, tools and messages are untouched."
-  },
-  "zero-staff": {
-   "unaffected": "Only what an employee keeps after its work ends changes; this journey's records, tools and messages are untouched."
+  "goal": "Check the 1 failed again by yourself and see what's wrong and once diagnosed fix and test.",
+  "base": "c45502cd897898ee0449d916ebecfe185dc2bd63",
+  "prior": "78e47cb8115e3948d1a560a4d8bd73da8f0a57ac",
+  "reason": "The provider renews Google sign-ins itself, and any failed MCP call became a source check for the owner to clear.",
+  "failure": "On Dec 23, 2026 new chats showed '1 failed' under 'Working on a step' and asked the owner to check a pending action. The provider had not renewed Google Drive's sign-in since Dec 22 07:10 UTC, while it renewed the other four. Drive failed to connect in 14 of 18 signed-in test sessions and 0 of 16 without the sign-in. Each failure also saved a source check that no later call could clear.",
+  "preserve": "The provider keeps the tokens and renews them. Google consent, access rules, tools, send approval and disconnecting stay the same. A tool that fails is still shown and still becomes a source check.",
+  "retirement": "A failed connection no longer becomes a source check or asks the owner to check pending work. It stays visible, under the service's name.",
+  "measure": "After merge, open a new chat and have an employee use Google Drive once its hourly sign-in has expired, and check that no source check is saved for a failed connection.",
+  "acceptance": "production",
+  "journeys": {
+    "primary": {
+      "expected": "A Google sign-in the provider stopped renewing is asked to renew when Google is attached to a chat or reply, and after a scheduled run that could not connect.",
+      "negative": "src/application/conversations.test.ts::asks the owner to check interrupted work only when a tool failed, not when a service did not connect",
+      "positive": "src/presentation/tool-labels.test.ts::names the service that did not connect",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
+      ]
+    },
+    "connector": {
+      "expected": "Only an expired sign-in is renewed, no token is read or sent, and reading the connection's state changes nothing.",
+      "negative": "src/application/conversations.test.ts::asks the owner to check interrupted work only when a tool failed, not when a service did not connect",
+      "positive": "src/presentation/tool-labels.test.ts::names the service that did not connect",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
+      ]
+    },
+    "conversation": {
+      "expected": "The owner's message goes through while a renewal is running or refused. A service that did not connect is named and does not ask the owner to check pending work.",
+      "negative": "src/application/conversations.test.ts::asks the owner to check interrupted work only when a tool failed, not when a service did not connect",
+      "positive": "src/presentation/tool-labels.test.ts::names the service that did not connect",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
+      ]
+    },
+    "existing-records": {
+      "expected": "Existing chats and existing connections are repaired without reconnecting Google. Source checks for failed tools stay as they are.",
+      "negative": "src/application/conversations.test.ts::asks the owner to check interrupted work only when a tool failed, not when a service did not connect",
+      "positive": "src/presentation/tool-labels.test.ts::names the service that did not connect",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
+    },
+    "knowledge": {
+      "expected": "A failed connection saves nothing to café knowledge; a failed tool still saves one source check.",
+      "negative": "src/application/conversations.test.ts::asks the owner to check interrupted work only when a tool failed, not when a service did not connect",
+      "positive": "src/presentation/tool-labels.test.ts::names the service that did not connect",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
+    },
+    "owner": {
+      "expected": "The owner reads which service did not connect, and never an internal name.",
+      "negative": "src/presentation/tool-labels.test.ts::shows plain words for known tools and never an unknown tool's internal name",
+      "positive": "src/presentation/tool-labels.test.ts::names the service that did not connect",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
+      ]
+    },
+    "recovery": {
+      "expected": "A renewal already running or refused leaves the work unaffected, and the next attach asks again.",
+      "negative": "src/application/conversations.test.ts::asks the owner to check interrupted work only when a tool failed, not when a service did not connect",
+      "positive": "src/presentation/tool-labels.test.ts::names the service that did not connect",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
+      ]
+    },
+    "routines": {
+      "expected": "A scheduled run that could not connect asks for the renewal the next run needs.",
+      "negative": "src/application/conversations.test.ts::asks the owner to check interrupted work only when a tool failed, not when a service did not connect",
+      "positive": "src/presentation/tool-labels.test.ts::names the service that did not connect",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
+      ]
+    },
+    "verification": {
+      "expected": "The evidence gate still rejects missing journeys and accepts linked passing regressions for this change.",
+      "negative": "dev/verification/outcomes.test.cjs::reject missing journeys, missing tests, stale evidence and unsupported exclusions",
+      "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
+    },
+    "coworker": {
+      "unaffected": "Only the renewal of an expired Google sign-in and how a failed connection is shown change; this journey's records, tools and messages are untouched."
+    },
+    "deadlines": {
+      "unaffected": "Only the renewal of an expired Google sign-in and how a failed connection is shown change; this journey's records, tools and messages are untouched."
+    },
+    "meetings": {
+      "unaffected": "Only the renewal of an expired Google sign-in and how a failed connection is shown change; this journey's records, tools and messages are untouched."
+    },
+    "staff": {
+      "unaffected": "Only the renewal of an expired Google sign-in and how a failed connection is shown change; this journey's records, tools and messages are untouched."
+    },
+    "zero-staff": {
+      "unaffected": "Only the renewal of an expired Google sign-in and how a failed connection is shown change; this journey's records, tools and messages are untouched."
+    }
   }
- }
 }

@@ -29751,6 +29751,168 @@
           ]
         }
       ]
+    },
+    {
+      "id": "renew-google-sign-in-20261223",
+      "title": "Ask the provider to renew an expired Google sign-in it stopped renewing",
+      "owner": "application",
+      "necessity": "The provider's own renewal can stop after one attempt fails. It reports nothing, or only a failed connection. Google Drive's token expired on Dec 22 at 08:10 UTC and was not renewed until its credential was updated on Dec 23 at 01:52 UTC; most sessions tested in between could not connect to Drive.",
+      "nativeAlternatives": [
+        {
+          "name": "Automatic OAuth refresh by the Agents API",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/vaults",
+          "result": "Still used for every renewal. It did not recover by itself. The guide says to supply a replacement when an expired token cannot be refreshed, and describes no event for it."
+        },
+        {
+          "name": "Credential update with the stored expiry",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/vaults",
+          "result": "Used. On the affected credential 4 of 4 sessions failed before it; the provider renewed the token 3 seconds after it and 6 of 6 connected."
+        },
+        {
+          "name": "Replace the access token from the app",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/vaults",
+          "result": "Not used. It would make the app a second place that renews tokens for employees' tools."
+        },
+        {
+          "name": "required: true on the MCP server",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/mcp",
+          "result": "Not used. It fails the whole turn when one Google service is unavailable."
+        }
+      ],
+      "ownership": "OpenAI keeps and renews the tokens. AI Runtime owns the provider call (renewNativeMcpCredential). Application decides when, on the existing path that reads each Google credential to attach it (readGoogleBinding).",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "business-auth-data-storage-sync"
+      ],
+      "replacementImpact": "No migration, table, route, schedule, tool or employee instruction is added. Attaching Google makes one extra provider call for each expired credential, usually once after an idle hour. A connection attempt that failed is no longer recorded as interrupted work.",
+      "authorization": "Owner request in the project chat, Dec 23, 2026: diagnose the failed connection, fix it and test. Merging waits for the owner's yes.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Real PostgreSQL with a stand-in provider: only the expired credential is asked to renew, without a token; reading state asks for nothing; a conflict or a refusal leaves the chat working with all five services; a scheduled run that could not connect asks for the renewal; a failed connection saves no source check."
+        },
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "A failed connection alone does not ask the owner to check interrupted work; a failed tool still does."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "b8a431f311fc74d97fdd7bb02ef5aca2de40a185d0a3552e4e15f760634e18ee",
+          "after": "d98481814806b8379262622e5d6292bca1438b3b104df3a28cfd7f436b2ba6c5",
+          "locations": [
+            "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "93815995fc974dfc68fe1cda54145bfe682c1436b4256c90bd8387a03adf6380",
+          "after": "5b9523368559f1817b68d010500b9540b77a56b0e5640ae90b531cdb3b50c6f0",
+          "locations": [
+            "src/ai/managed-agents.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversation-contract.ts",
+          "before": "ad53eb57617e13b7f18b5c89bf6e2aa21ab99b4db8b0a6def4bd6741fae5a0e9",
+          "after": "8324a47ddd81435b36e0667b1a64489c0ed8fc685afeac0b663fcf1cc94c70be",
+          "locations": [
+            "src/application/conversation-contract.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "9cb20fc46ece8eab664d4709912c787b0c71c49a8da56b5a6583a43527e500b9",
+          "after": "096bb48f10effe1c87a82e41fe480f8c15ae0214d9b31e127f05453603db9696",
+          "locations": [
+            "src/application/conversations.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/mcp-calls.ts",
+          "before": "6b587404980d04dddd0bcbedc979b5722d6bb892c35a4867e0326c9d918cf1e1",
+          "after": "99e171f5a5ba74f73280711b8c5c13a4b1ea23c0b81ec8adcb4935739f842330",
+          "locations": [
+            "src/application/mcp-calls.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "05ad8827d4d6bcad43fdd138145a391bb941d427c3b09b7f7461622031326d8f",
+          "after": "fb42eadbf117d93bd1d1397c0d21920344e9601a923ec644b0a7ea7ccf822014",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "6cd913cfc0515a683a7e87d6320b861a623ca4bf0abca856f82d7fc1423afe32",
+          "after": "4e3b5976280870deeb1d72c0a93d66597f76135d10c5e75bf95a3e10e2308ae3",
+          "locations": [
+            "src/business/business-records.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/tool-labels.test.ts",
+          "before": "7ceffe389ac66e386eea3275f08599771260aedef7bc59eda17570e985113df7",
+          "after": "71ef5c47ef116f01f4b804e6ace7f66f9580e75988c4c12878f54f7c6b580f4c",
+          "locations": [
+            "src/presentation/tool-labels.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/tool-labels.ts",
+          "before": "6fe2b8d217acc2cb9a367f2ea6d2fede0461453198c72c73c5abd65b0d106510",
+          "after": "64d68d0e5bd64afb26197a442579a7ba0678b512fb1d28c9d9641e726d7b13c6",
+          "locations": [
+            "src/presentation/tool-labels.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
+          "before": "d2b2cc47fc7098bca4f320dd643bfa1f4cb3ef4ae9a24d224d6b24c1745be0a3",
+          "after": "36360a8a3b6da3eade2ade099fa9053663bcb0472049280ad377ffbb0b18d43e",
+          "locations": [
+            "src/presentation/assistant-ui/elements/coworker-card.tsx",
+            "src/presentation/computer-panel.tsx",
+            "src/presentation/conversation-runtime.tsx",
+            "src/presentation/home.tsx",
+            "src/presentation/live-browser.tsx",
+            "src/presentation/managed-conversation-adapter.ts",
+            "src/presentation/managed-thread-list-adapter.ts",
+            "src/presentation/meeting-call.ts",
+            "src/presentation/rich.tsx",
+            "src/presentation/thread.tsx",
+            "src/presentation/tool-labels.ts",
+            "src/presentation/workspace-data.tsx"
+          ]
+        },
+        {
+          "id": "native-capability-candidate:src/ai/managed-agents.ts",
+          "before": "7a4cb3ee29f95bd36583b03093282822af520205d802e40a0627407a9c52680b",
+          "after": "c94434348507c2f148adff3b3dce82fee48b060c8e4989eb5094d5ee86c7f6a7",
+          "locations": [
+            "src/ai/managed-agents.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "9b65eb2e4faf63de513b5da30f5a95db93d92aaaacd8dcec9aafeaad03e9a8eb",
+          "after": "f1e6499e665065000770b36620b5ff2c01646916fcfa5b2076c8eb01b9897472",
+          "locations": [
+            "src/ai/managed-agents.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/application/conversation-contract.ts",
+          "before": "e5638f9958aa7b3e24e5aa032f8f62c44956b158ce4aad50a17408e98a37c4bc",
+          "after": "4e66ec7ac81e271d6c943ec2098cb6fc43f94e1b87739f30054c395585c2879c",
+          "locations": [
+            "src/application/conversation-contract.ts"
+          ]
+        }
+      ]
     }
   ]
 }

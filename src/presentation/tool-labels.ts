@@ -1,3 +1,5 @@
+import { connectionStep } from "../application/conversation-contract";
+
 /**
  * What the owner reads for a tool call. Employees' tools have internal names; the owner sees plain words about what
  * the employee is doing, never how the product is wired. A tool without a label here is shown generically, so a
@@ -29,6 +31,12 @@ const labels: Record<string, string> = {
   approval: "Waiting for your approval",
 };
 
+// A service that did not connect is recorded as "<server>/initialize". Name the service, so the owner knows which one.
+const services: Record<string, string> = { google_gmail: "Gmail", google_drive: "Google Drive", google_calendar: "Google Calendar",
+  google_sheets: "Google Sheets", google_docs: "Google Docs", composio_instagram: "Instagram" };
+
 export function toolLabel(name: string | undefined) {
+  if (name === connectionStep) return "Connecting to the café's tools";
+  if (name?.endsWith("/" + connectionStep)) return "Connecting to " + (services[name.split("/")[0]] ?? "a service");
   return (name && labels[name]) || "Working on a step";
 }
