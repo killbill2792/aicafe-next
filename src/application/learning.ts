@@ -179,8 +179,8 @@ export function learningForm(record: readonly Entry[], notes: readonly { whole: 
     menu: z.array(z.strictObject({
       item: z.string().describe("Its name exactly as this café sells it"),
       sold_as: z.array(roles.length ? z.enum(roles) : z.string()).describe("Every way it is sold. Empty when that is not known"),
-      ingredients: z.array(z.string()).describe("Its few main ingredients, each as one plain everyday name"),
-    })).describe("The food, drinks and products this café sells that this work was about, not supplies it buys"),
+      ingredients: z.array(z.string()).describe("The few main ingredients an item like this is usually made with, whether or not the record says them, each as one plain everyday name. Empty when the item is not known"),
+    })).describe("Every food, drink and product this café sells that the record names, not supplies it buys"),
   });
 }
 export type LearningAnswer = z.infer<ReturnType<typeof learningForm>>;

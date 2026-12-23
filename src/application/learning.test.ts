@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { AgentSessionItem } from "../ai/managed-agents";
 import { colleaguePrefix, planPrefix, promptUserName, standingHandover, standingInputs } from "./conversation-contract";
-import { checkedResult, checkReads, learnedNotes, learningForm, learningInput, recordTopic, repeatedEntries, savedEntries, workRecord, type LearningAnswer } from "./learning";
+import { checkedResult, checkReads, learnedNotes, learningForm, learningInput, menuFacts, namedConcept, recordTopic, repeatedEntries, savedEntries, workRecord, type LearningAnswer } from "./learning";
 import { interruptedCalls, McpCalls } from "./mcp-calls";
-import { workingContext, type Workforce } from "./workforce";
+import { foodNames, menuRoles, workingContext, type Workforce } from "./workforce";
 
 let n = 0;
 const item = (value: Record<string, unknown>) => ({ id: "item-" + ++n, status: "completed", ...value }) as unknown as AgentSessionItem;
@@ -54,7 +54,7 @@ describe("the record of work that ended", () => {
 
 describe("the form about it", () => {
   const record = [{ id: "owner-1", owner: "Round up to full cases." }, { id: "owner-2", owner: "Thanks" }, { id: "read-1", tool: "inventory" }];
-  const answer = (value: Partial<LearningAnswer>) => ({ status: "learned", reason: "", notebook: [], team: [], shared: {}, results: {}, plans: {},
+  const answer = (value: Partial<LearningAnswer>) => ({ status: "learned", reason: "", notebook: [], team: [], shared: {}, results: {}, plans: {}, menu: [],
     owner_messages: { "owner-1": { kind: "correction", applies_to: "Every supply order" }, "owner-2": { kind: "other", applies_to: "" } }, ...value }) as LearningAnswer;
   const note = (value = {}) => ({ kind: "how_i_do_it", title: "Ordering milk", note: "Round up.", applies_to: "Any order", from: ["owner-1"], replaces: null, ...value }) as LearningAnswer["notebook"][number];
 
@@ -156,6 +156,46 @@ describe("the form about it", () => {
     expect(repeatedEntries(both, ["proposed", "proposed"])).toEqual([{ gone: 0, kept: 1 }]);
     expect(repeatedEntries(both, ["confirmed", "proposed"])).toEqual([{ gone: 1, kept: 0 }]);
     expect(repeatedEntries(both, ["proposed", undefined])).toEqual([]);
+  });
+});
+
+describe("what a café sells, in words every café shares", () => {
+  const sells = (item: string, sold_as: string[], ingredients: string[]) => ({ item, sold_as, ingredients });
+  const facts = (record: object[], menu: LearningAnswer["menu"]) =>
+    [...menuFacts({ menu } as LearningAnswer, record as never, menuRoles(), foodNames()).values()];
+  const names = (ids: readonly string[] = []) => ids.map(id => [...menuRoles().values(), ...foodNames().values()].find(concept => concept.id === id)?.label);
+
+  it("finds the same kind of item in cafés whose menus share no name", () => {
+    const [samosa] = facts([{ me: "Samosa sold 12." }], [sells("Samosa", ["savoury-snack"], ["Potato", "peas", "potato"])]);
+    const [roll] = facts([{ me: "Push the Knysz roll" }], [sells("Knysz Roll", ["savoury-snack"], ["potatoes", "pastry"])]);
+    expect(samosa).toMatchObject({ subject: "Samosa", topic: "Menu", lesson: "Samosa: savoury snack. Usual main ingredients: potato, peas. Not a recipe or an allergen check." });
+    expect(names(samosa.conceptIds?.filter(id => roll.conceptIds?.includes(id)))).toEqual(["Savoury snack", "potato food product"]);
+  });
+
+  it("keeps only items the work named and knew, once each, whatever the accents and letter case", () => {
+    const record = [{ tool: "orders", result: "{\"n\":\"Café Noisette\"}" }, { me: "The Number 7 sold 22. Hot and iced Dirty Chai." }];
+    expect(facts(record, [sells("cafe noisette", ["hot-drink"], []), sells("Café Noisette", ["cold-drink"], []), sells("Latte", ["hot-drink"], ["milk"]),
+      sells("Number 7", [], []), sells("Dirty Chai", ["hot-drink", "cold-drink"], ["Wild moon root"]), sells("chai", ["not-a-role"], [])])
+      .map(fact => [fact.subject, names(fact.conceptIds), fact.lesson.split(". ")[1]])).toEqual([
+      ["cafe noisette", ["Hot drink"], "Not a recipe or an allergen check."],
+      ["Dirty Chai", ["Hot drink", "Iced or cold drink"], "Usual main ingredients: wild moon root"]]);
+  });
+
+  it("matches an ingredient by a whole published name, never a part of one", () => {
+    expect(namedConcept("Whole Milk", foodNames())?.label).toBe("cow whole milk (pasteurized)");
+    expect(namedConcept("tomatoes", foodNames())).toEqual(namedConcept("tomato", foodNames()));
+    for (const name of ["rose water", "coconut chips", "milk jug", "nut free", "", "🥐"]) expect(namedConcept(name, foodNames()), name).toBeUndefined();
+  });
+
+  it("asks which items the work was about with the few ways any café sells one, and never repeats them in an opening they do not concern", () => {
+    const form = learningForm([], [], [], [], 0, 0, [...menuRoles().keys()]);
+    const given = (sold_as: string[]) => form.safeParse({ status: "nothing_new", reason: "", notebook: [], team: [], shared: {}, results: {}, plans: {}, owner_messages: {}, menu: [sells("Samosa", sold_as, [])] }).success;
+    expect([given(["savoury-snack"]), given([]), given(["dessert"])]).toEqual([true, true, false]);
+    const entry = (id: string, more = {}) => ({ id, kind: "fact" as const, status: "proposed" as const, role: null, subject: id, lesson: id, recorded_at: "2026-01-02T00:00:00Z", ...more });
+    const menu = entry("samosa", { recorded_at: "2026-01-03T00:00:00Z", concept_ids: ["AICAFE:savoury-snack"] }), rule = entry("deliveries");
+    const opening = (related: never[]) => workingContext([], [menu, rule] as never, "Any role", Date.parse("2026-01-04"), 12_000, [], related);
+    expect(opening([])).toMatch(/deliveries[\s\S]*samosa/);
+    expect(opening([menu] as never)).toMatch(/samosa[\s\S]*deliveries/);
   });
 });
 
