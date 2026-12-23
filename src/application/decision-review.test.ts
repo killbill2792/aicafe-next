@@ -1,6 +1,6 @@
 import { describe,expect,it } from "vitest";
 import type { CafeKnowledge, KnowledgeEvidence } from "../business/workforce-store";
-import { dailySummary,employeeMeasured,resultsNote,reviewDayCount,reviewFinding,withResults,reviewAt,whoActs} from "./decision-review";
+import { dailySummary,employeeMeasured,resultsNote,reviewDayCount,reviewFinding,withResults,reviewAt, trialDays,whoActs} from "./decision-review";
 
 const decision = {id:"plan",revision:2};
 const initial = {id:"before",revision:1};
@@ -146,6 +146,16 @@ describe("a plan",()=>{
     expect(at("2026-03-07","America/Los_Angeles")).toBe("2026-03-08T17:00:00.000Z");
     expect(at("2026-10-31","America/Los_Angeles")).toBe("2026-11-01T18:00:00.000Z");
     expect(at("2026-12-31","Pacific/Auckland")).toBe("2026-12-31T21:00:00.000Z");
+  });
+  it("starts after the owner's yes: a first day that has gone moves, the length stays, and a trial that is over needs new dates",()=>{
+    const week={from:"2026-12-23",through:"2026-12-29"};
+    expect(trialDays(week,"2026-12-20")).toBe(week);
+    expect(trialDays(week,"2026-12-23")).toBe(week);
+    expect(trialDays(week,"2026-12-28")).toEqual({from:"2026-12-29",through:"2027-01-04"});
+    expect(trialDays(week,"2026-12-30")).toBeUndefined();
+    expect(trialDays({from:"2026-12-24",through:"2026-12-24"},"2026-12-24")).toEqual({from:"2026-12-24",through:"2026-12-24"});
+    expect(trialDays({from:"2026-12-24",through:"2026-12-24"},"2026-12-25")).toBeUndefined();
+    expect(trialDays({from:"2026-12-29",through:"2026-12-24"},"2026-12-20")).toBeUndefined();
   });
   it("names one person the app knows, or nobody",()=>{
     const people=[{id:"o",name:"The owner",role:"Owner",kind:"owner" as const},{id:"m",name:"Maya",role:"Operations",kind:"employee" as const},

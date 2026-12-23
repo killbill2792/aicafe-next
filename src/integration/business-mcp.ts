@@ -1,4 +1,4 @@
-export { addCalendarDays, localClock, sourceBusinessDay } from "./pos/toast/sourceDates";
+export { addCalendarDays, clockTime, localClock, sourceBusinessDay } from "./pos/toast/sourceDates";
 export { toastReadToolName };
 import { Client } from "@modelcontextprotocol/client";
 import { McpServer, InMemoryTransport, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";

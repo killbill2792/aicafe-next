@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { CafeKnowledge, CafeKnowledgeInput, KnowledgeEvidence, KnowledgeVersion, ReviewPeriod } from "../business/workforce-store";
 import { cut } from "./learning";
-import { addCalendarDays, clockTime } from "../integration/pos/toast/sourceDates";
+import { addCalendarDays, clockTime } from "../integration/business-mcp";
 
 type Review = NonNullable<KnowledgeEvidence["review"]>;
 type Adoption = NonNullable<KnowledgeEvidence["outcome"]>["adoption"];
@@ -22,6 +22,14 @@ export function reviewDayCount(period: ReviewPeriod) {
 }
 
 /** When a trial is checked: the morning after its last day, on the café's clock. */
+/** The days a proposed trial would run if it were agreed today. A first day that has gone moves to the next whole day and
+ * the trial keeps its length. Nothing when all of its days are over. */
+export function trialDays(period: ReviewPeriod, today: string): ReviewPeriod | undefined {
+  const days = reviewDayCount(period);
+  if (!days || period.through < today) return undefined;
+  if (period.from >= today) return period;
+  return { from: addCalendarDays(today, 1), through: addCalendarDays(today, days) };
+}
 export const reviewAt = (period: ReviewPeriod, zone: string) => Math.floor(clockTime(addCalendarDays(period.through, 1), 10, zone) / 1000);
 
 /** Whether this reference is to the proposal as it stands. The app may since have added its measure, never its words. */

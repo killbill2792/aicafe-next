@@ -1,4 +1,4 @@
-import { employeeMeasured, whoActs } from "./decision-review";
+import { employeeMeasured, reviewAt, trialDays, whoActs } from "./decision-review";
 import { interruptedCalls } from "./mcp-calls";
 import {reportInput,availableReports} from "./follow-up";
 import {publication} from "./publication";
@@ -244,7 +244,10 @@ export async function workforceRequest(request: Request, path: string[]) {
             const employee = employees.find(e=>e.id===review.employeeId);
             const enabled = employee?.state==="active" && employee.authorized_by===owner.userId && employee.autonomous &&
               employee.work_session_id && decision.contributor_id===employee.id;
-            const due = review.due*1000 <= Date.now();
+            // A proposal shows the days it would run if the owner said yes now.
+            const period = pending && review.period ? trialDays(review.period,date.format(Date.now())) : review.period;
+            const dueAt = period && period !== review.period ? reviewAt(period,timeZone) : review.due;
+            const due = pending && review.period && !period ? true : dueAt*1000 <= Date.now();
             const actions: ReviewEntry["actions"] = [];
             const own = measurement?.limitations === employeeMeasured;
             const finding = evidence && {
@@ -285,7 +288,7 @@ export async function workforceRequest(request: Request, path: string[]) {
               ...(pending ? {goal:{target:review.target,unit:review.unit},...(review.of ? {of:review.of} : {})} : {}),
               id:decision.id, revision:decision.revision, employeeId:review.employeeId, day:date.format(new Date(recorded)),
               linkable:!expired && !!choice?.accepted && !changed && decision.author_id===owner.userId && decision.status==="confirmed" && !result,needsSource:!!changed || evidence?.result==="inconclusive" || evidence?.result==="unknown",
-              proposal:decision.lesson, due:new Date(review.due*1000).toISOString(), period:review.period, actions, deliveries,
+              proposal:decision.lesson, due:new Date(dueAt*1000).toISOString(), period:period ?? review.period, actions, deliveries,
               followUps:decision.author_id===owner.userId?availableReports(decision):[],direction:review.direction, implementation:implementation?.lesson,
               target:review.target+" "+review.unit, metric:review.metric, method:review.method, state,
               ...(measurement && measurement.unit === review.unit && measurement.metric === review.metric ?

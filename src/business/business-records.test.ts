@@ -4960,7 +4960,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const plan = randomUUID();
       await change(connection => store.rememberCafeKnowledge(businessId, { kind: "employee", id }, plan, { ...seasoned, subject: text, lesson: text, kind: "decision",
         evidence: { basis, review: { metric: "samosas sold", unit: "samosas", employeeId: id, due, method: "Count them in the sales by item.", target: 40, direction: "at_least", period } } }, connection));
+      // The owner agrees on the trial's first day.
+      const now = Date.now();
+      vi.spyOn(Date, "now").mockReturnValue(Date.parse(period.from + "T12:00:00Z"));
       await workforce.planAction(principal, { id: plan, revision: 1 }, "accept");
+      vi.spyOn(Date, "now").mockReturnValue(now);
       const routine = await schedule.mock.results.at(-1)!.value;
       return { ref: { id: plan, revision: 2 }, occurrence: { id: "delivery-" + routine.id, automation_id: routine.id, created_at: due, scheduled_at: due, session_id: "standing", status: "completed", source: { type: "automation", automation: routine } } };
     };
@@ -5086,7 +5090,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         return plan;
       };
       const revisions = async (plan: string) => (await admin.query("select revision,status,evidence from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2 order by revision", [businessId, plan])).rows;
-      const [agreed, offered, vague] = [await idea2("Offer chai refills"), await idea2("Label the shelves"), await idea2("Be friendlier")];
+      const [agreed, offered, vague, late] = [await idea2("Offer chai refills"), await idea2("Label the shelves"), await idea2("Be friendlier"), await idea2("Move the tip jar")];
       const saves = (plan: string) => ({ id: "li-" + (++step), type: "mcp_call", turn_id: "ideas", server_label: "aicafe", name: "remember_cafe_knowledge", arguments: JSON.stringify({ id: plan }), output: "{}", status: "completed" });
       const question = { questions: [{ id: "q", prompt: "Try it?", options: [{ id: "yes", label: "Yes", proposal: { id: agreed, revision: 1 } }, { id: "no", label: "No" }] }] };
       const reply = { answers: { q: { optionIds: ["yes"] } } };
@@ -5099,12 +5103,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       told.mockClear();
       await workforce.recordChoice(principal, id, "ideas-chat", prompt as never, reply);
       expect(await revisions(agreed)).toMatchObject([{ status: "proposed" }]);
-      await work("ideas-chat", "conversation", says("ideas", "user", "Any ideas for next week?"), saves(agreed), saves(offered), saves(vague), prompt,
+      await work("ideas-chat", "conversation", says("ideas", "user", "Any ideas for next week?"), saves(agreed), saves(offered), saves(vague), saves(late), prompt,
         { id: "li-" + (++step), type: "function_call_output", turn_id: "ideas-2", call_id: "ask-plan", status: "completed", output: JSON.stringify(reply) });
       await workforce.learn("ideas-chat");
       const ideas = forms()[0], people = JSON.parse(ideas.input!.split("People:\n")[1].split("\n")[0]) as { id: string; name: string }[];
       const listed = JSON.parse(ideas.input!.split(/no measure yet, on .*:\n/)[1].split("\n")[0]) as { id: string; proposal: string }[];
-      expect(listed.map(plan => plan.proposal).sort()).toEqual(["Be friendlier", "Label the shelves", "Offer chai refills"]);
+      expect(listed.map(plan => plan.proposal).sort()).toEqual(["Be friendlier", "Label the shelves", "Move the tip jar", "Offer chai refills"]);
       const whoIs = (name: string) => people.find(person => person.name === name)!.id, week = { from: day(-1), through: day(-3) };
       const measured = (target: number, who: string | null) => ({ measure: { metric: "refills sold", unit: "refills", direction: "at_least", target, ...week, how: "Count them in the sales by item." }, who });
       answers(ideas, { shared: Object.fromEntries((ideas.input!.match(/"id":"shared-\d+"/g) ?? []).map(found => [found.slice(6, -1), { repeats: null }])),
@@ -5123,6 +5127,15 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(told).not.toHaveBeenCalled();
       expect(await revisions(agreed)).toHaveLength(3);
       expect(await revisions(vague)).toHaveLength(1);
+      // A yes that comes after the first day still gives a whole trial: the card shows the days it would run now, and those are kept.
+      vi.spyOn(Date, "now").mockReturnValue((due + 600 + 2 * 86_400) * 1000);
+      const moved = { from: day(-3), through: day(-5) };
+      expect((await readBrief()).plans).toEqual(expect.arrayContaining([expect.objectContaining({ id: late, state: "Needs approval", period: moved })]));
+      expect((await act({ id: late, revision: 2, action: "accept" })).status).toBe(200);
+      expect(await revisions(late)).toMatchObject([{}, { evidence: { review: { period: week } } }, { status: "confirmed", evidence: { review: { period: moved } } }]);
+      const kept = (await revisions(late)).map(row => row.evidence?.review?.due);
+      expect(kept[2] - kept[1]).toBe(2 * 86_400);
+      vi.spyOn(Date, "now").mockReturnValue((due + 600) * 1000);
       // The other one waits for the owner, with who acts. They change the target and the dates first, and their yes reaches that person.
       expect((await readBrief()).plans).toMatchObject([{ id: offered, revision: 2, of: 1, state: "Needs approval", actions: ["accept", "decline"], goal: { target: 30, unit: "refills" }, who: { name: "Pat Doe", kind: "staff" } }]);
       expect(await store.staffMessages(businessId, staff)).toEqual([]);

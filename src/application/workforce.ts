@@ -2,7 +2,7 @@ import { recordCharge } from "./charge";
 import {approvedText,orderTerms,planPrefix,standingHandover,standingContinuation,standingStart,standingInputs} from "./conversation-contract";
 import {isDeepStrictEqual} from "node:util";
 import {calculateReport,type ReportInput,availableReports,ownerMeasurement} from "./follow-up";
-import { dailySummary,proposes,resultsNote,reviewAt,reviewDayCount,reviewFinding,whoActs,withResults,type Person } from "./decision-review";
+import { dailySummary,proposes,resultsNote,reviewAt,reviewDayCount,reviewFinding,trialDays,whoActs,withResults,type Person } from "./decision-review";
 import { interrupts, McpCalls } from "./mcp-calls";
 import { checkedResult, checkReads, isLog, learnedNotes, learnedPath, learningForm, learningInput, learningInstructions, noteShown, recordTopic, repeatedEntries, resultsPath, savedEntries, workRecord, type LearningAnswer } from "./learning";
 import { createHash, createHmac, randomBytes, timingSafeEqual, randomUUID } from "node:crypto";
@@ -4020,7 +4020,10 @@ export class Workforce {
         throw new AccessError(409,"The assigned employee cannot schedule this review.");
       const evidence:KnowledgeEvidence = {...row.evidence,basis:row.evidence?.basis ?? []};
       const zone=(await this.store.cafeProfile(owner.businessId,connection))?.timezone??"UTC";
-      if (proposed && goal) evidence.review = {...proposed,...goal,due:reviewAt(goal.period,zone)};
+      // Dates the owner chose stay. Dates from the proposal start after this yes, as the card shows them.
+      const days = goal?.period ?? (accept && proposed?.period ? trialDays(proposed.period,localClock(new Date(Date.now()),zone).today) : undefined);
+      if (accept && proposed?.period && !days) throw new AccessError(409,"The dates of this plan have passed. Choose new dates in Work.");
+      if (proposed && days && days !== proposed.period) evidence.review = {...proposed,...goal,period:days,due:reviewAt(days,zone)};
       if (accept && evidence.review && evidence.review.due <= Math.floor(Date.now()/1000))
         throw new AccessError(409,"The dates of this plan have passed. Choose new dates in Work.");
       const inputs = await this.currentEvidence(employee,connection,evidence.basis.map(ref=>ref.id));
