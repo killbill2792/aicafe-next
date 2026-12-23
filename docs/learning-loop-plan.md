@@ -234,10 +234,16 @@ wrote the searches did not see the saved names, and the other way round. An empl
 | Also other names saved with the fact | 58 | 60 | 58 | 45 | 29 |
 | Also other names in the search | 60 | 60 | 59 | 56 | 30 |
 
-Search by meaning (embeddings) was not tested: this OpenAI project has no access to the embedding model (403). It stays an option if real use still misses.
+**Built (#170, #171).** On real use the search above still missed: 3 of 10 searches worded differently from the saved entry found it. Shared knowledge is now
+searched by meaning (embeddings), and the same 10 searches found the right entry in the first three results. Dates, quoted phrases and exact IDs stay exact.
 Not shown yet: whether employees fill in the other names on their own, and the result on real café data. `history` search is OpenAI's own and does not change.
 
 ### 2. The notebook and the team's playbooks
+**Built (#172), except the results note and the playbook counts, which come with step 3.** Checked live with one employee on December 23: a correction was
+saved in the notebook in the owner's own words within about 30 seconds, a new chat followed it, and work with nothing new to learn added no note. The employee
+had also saved the rule as a shared fact, so that run does not show which of the two the new chat used. It also kept a general method nobody asked for. The
+other four employees have not been checked live.
+
 - The learning form fills the notebook: what to do, how I do it, what I learned, what I still need to learn. The app adds any owner
   correction the form left out.
 - The app keeps **one** results note per notebook: what I suggested, what happened, what the owner declined or rated. One note
@@ -323,9 +329,9 @@ If a step does not beat today's behaviour, it is not kept.
 
 ## Not verified
 
-- Starting the form from the idle event, its delay, and its cost at real volume.
+- The form's cost at real volume. Starting it from the idle event works live (step 2).
 - The form with real café data. The longest test record had 63 entries; real ones can be longer.
-- Picking notes for the opening context with the search in step 1. The notebook test used a simpler word match.
+- Picking among many real notes for the opening context. The live check had two notes, so nothing had to be left out.
 - Whether employees with the form do better over weeks. The test covered three days of one rule.
 - The real bill. Cost above is tokens times list price.
 - The notes' full text. Only names, headings and counts were read.

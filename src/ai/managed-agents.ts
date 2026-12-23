@@ -477,6 +477,19 @@ export class ManagedAgents {
     }, { maxRetries: 0 });
   }
 
+  /** A short run of the same employee that only answers a form: no tools, and an answer that matches the schema. */
+  createForm(input: { agentId: string; instructions: string; input: string; schema: Record<string, unknown>; metadata: Record<string, string> }) {
+    return this.api.sessions.create({
+      agent_id: input.agentId,
+      agent: { model: this.model, multi_agent: this.delegation, instructions: input.instructions, tools: [],
+        text: { format: { type: "json_schema", schema: input.schema } } },
+      environment: { type: "none" },
+      ...(this.sessionOptions.spendLimitCents !== undefined ? { spend_control: { limit: this.sessionOptions.spendLimitCents } } : {}),
+      metadata: input.metadata,
+      input: input.input,
+    }, { maxRetries: 0 });
+  }
+
   /** OpenAI's image API (Agents have no hosted image tool). References are photos or a prior image to build on. */
   /** One vector per text, in order. A search waits for this, so it is given up quickly. The model refuses a whole
    * request when one text is over 8,192 tokens. No token is shorter than a byte, so a long text is cut by bytes. */

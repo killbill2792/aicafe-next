@@ -1077,7 +1077,7 @@ function useWorkspaceState(account: Account) {
         || (c.lastActiveAt == null && filesRead?.employeeId === c.employee.id && filesRead.list === state.conversations && !filesRead.gaps.includes(c.id))),
     refresh: load, retryStartup, refreshCatalog: changed, request, mutate, saveEmployee, removeEmployee, changeRoutine, changeEmployeeState, employeeStatePending,
     templates: () => request<{ templates: EmployeeTemplate[] }>(endpoints.templates),
-    lessons: (employeeId: string) => request<{ lessons: LessonSummary[] }>(endpoints.employee(employeeId) + "/lessons"),
+    lessons: (employeeId: string) => request<{ lessons: LessonSummary[]; missed: { sessionId: string; at: number }[] }>(endpoints.employee(employeeId) + "/lessons"),
     setAppearance: (employeeId: string, appearance: EmployeeAppearance) =>
       saveEmployee(employeeId, endpoints.employee(employeeId) + "/appearance", { method: "PATCH", json: appearance }),
   };

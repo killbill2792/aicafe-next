@@ -1,8 +1,9 @@
-import {approvedText,orderTerms,standingHandover} from "./conversation-contract";
+import {approvedText,orderTerms,standingHandover,standingContinuation,standingStart,standingInputs} from "./conversation-contract";
 import {isDeepStrictEqual} from "node:util";
 import {calculateReport,type ReportInput,availableReports,ownerMeasurement} from "./follow-up";
 import { dailySummary,reviewDayCount,reviewFinding } from "./decision-review";
 import { McpCalls } from "./mcp-calls";
+import { isLog, learnedNotes, learnedPath, learningForm, learningInput, learningInstructions, recordTopic, repeatedEntries, workRecord, type LearningAnswer } from "./learning";
 import { createHash, createHmac, randomBytes, timingSafeEqual, randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -14,7 +15,7 @@ import { emailApprovalId, emailFunctions, emailRequestToolName, parseEmailReques
 import { parseRoutineAction, parseRoutineRequest, routineApprovalId, routineFunctions, routineRequestToolName, routineToolName } from "./routines";
 import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
 import { ManagedAgents, RetiredSessionError, type AgentInput, type AgentSession, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
-import { evidenceNeighbors, knowledgeReferences, Membership, WorkforceStore, searchTopic, widenable, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type EmployeeProfile, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery, type KnowledgeEvidence, type CafeKnowledgeInput, type KnowledgeVersion, type GrantedEmployee } from "../business/workforce-store";
+import { evidenceNeighbors, knowledgeReferences, Membership, WorkforceStore, searchTopic, widenable, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type EmployeeProfile, type LearningForm, type LearningState, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery, type KnowledgeEvidence, type CafeKnowledgeInput, type KnowledgeVersion, type GrantedEmployee } from "../business/workforce-store";
 import { connectLiveToast, localClock, sourceBusinessDay, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools, type Contribution } from "../integration/business-mcp";
 import { desktopAvailable, desktopError, desktopHandoffTool, ownerDesktopAction, vercelDesktop, type DesktopTools, type WorkspaceFile } from "../integration/vercel-desktop";
 import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleTools, googleSessionTool, canSendEmail, inspectGoogleEmail, reconcileGoogleEmail, sendGoogleEmail, revokeGoogleGrant, GoogleSendFailure, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
@@ -74,9 +75,9 @@ export const workingContextHeader = "Working context, loaded automatically from 
  * the unchanged cafe_knowledge record, never a second hand-written projection of it.
  * `relevant` is cafe_knowledge's own ranked search for what the session is about, plus the
  * entries linked to the same source records; it comes first, then the café's source map and
- * playbooks, then the rest by trust and recency. */
+ * playbooks, then the rest by trust and recency. Notes left out are named, so they can be opened. */
 export function workingContext<K extends ContextKnowledge>(notes: ContextNote[], knowledge: K[], role: string,
-  now = Date.now(), budget = 12_000, unavailable: string[] = [], relevant: K[] = [], asked: PendingRequest[] = []) {
+  now = Date.now(), budget = 12_000, unavailable: string[] = [], relevant: K[] = [], asked: PendingRequest[] = [], close: string[] = []) {
   const trust = { confirmed: 0, proposed: 1, contradicted: 2 } as const;
   const applies = (entry: K) => !entry.role || entry.role.toLowerCase() === role.toLowerCase();
   // Where the café keeps things and how this role works are needed by almost every task.
@@ -95,13 +96,16 @@ export function workingContext<K extends ContextKnowledge>(notes: ContextNote[],
   const shared = [...first, ...knowledge.filter(entry => applies(entry) && !ranked.has(entry.id))
     .sort((a, b) => Number(standing(b)) - Number(standing(a)) || trust[a.status] - trust[b.status]
       || Date.parse(b.recorded_at) - Date.parse(a.recorded_at))];
+  // `close` is the notes' paths, closest to this work first. A lesson comes before a long log.
+  const place = new Map(close.map((path, i) => [path, i]));
+  const near = (note: ContextNote) => place.get(note.path) ?? close.length;
+  const ordered = [...notes].sort((a,b) => Number(isLog(a.content)) - Number(isLog(b.content)) || near(a) - near(b) || b.updated_at - a.updated_at);
   const groups = [
     asked.map(q => q.staffId
       ? q.text ? `- waiting for staff reply (${new Date(q.at * 1000).toISOString()}, staff ${q.staffId}): ${JSON.stringify(q.text)}`
         : `- the general manager is waiting for a staff reply (since ${new Date(q.at * 1000).toISOString()})`
       : `- the team is waiting on the owner's answer to a question ${q.by ?? "you"} asked (${new Date(q.at * 1000).toISOString()}); nothing new has come from the owner since. The answer returns to the session that asked on its own and the app reminds the owner, so do not ask or chase it again, and a timer to check on it is a reply_check: ${q.text}`),
-    [...notes].sort((a,b) => b.updated_at - a.updated_at)
-      .map(note => `- your note ${note.path} (updated ${new Date(note.updated_at * 1000).toISOString()}): ${note.content.trim()}`),
+    ordered.map(note => `- your note ${note.path} (updated ${new Date(note.updated_at * 1000).toISOString()}): ${note.content.trim()}`),
     shared.map(entry => `- café knowledge: ${JSON.stringify(entry)}`),
   ];
   const missing = unavailable.map(source => `(Your ${source} could not be loaded for this session; search it directly if needed.)`);
@@ -116,7 +120,9 @@ export function workingContext<K extends ContextKnowledge>(notes: ContextNote[],
 
   // Reserve space for each nonempty source. Keep exact records (including
   // authority, references and revisions), then lend unused space to any source.
-  let free = budget - fixed - footer(entries.length).length - 1;
+  const titles = ordered.map(note => (note.path.startsWith(learnedPath) ? note.content.trim().split("\n")[0] : note.path).slice(0, 80));
+  const named = Math.min(titles.reduce((n, title) => n + title.length + 2, 40), 600);
+  let free = budget - fixed - footer(entries.length).length - 1 - (notes.length ? named : 0);
   if (free < 0) return [header,...missing].join("\n");
   const share = Math.floor(free / groups.filter(g => g.length).length);
   const selected = new Set<number>();
@@ -144,7 +150,12 @@ export function workingContext<K extends ContextKnowledge>(notes: ContextNote[],
   // allowing the question backlog to exhaust the remainder.
   if (groups[1].length) take(groups[0].length,free);
   entries.forEach((_,i) => take(i,free));
-  return [header,...entries.filter((_,i) => selected.has(i)),...missing,footer(entries.length-selected.size)].join("\n");
+  let others = "";
+  titles.forEach((title, i) => {
+    const next = others ? others + "; " + title : "(Your notes not shown: " + title;
+    if (!selected.has(groups[0].length + i) && next.length + 3 <= named) others = next;
+  });
+  return [header,...entries.filter((_,i) => selected.has(i)),...missing,...(others ? [others + ".)"] : []),footer(entries.length-selected.size)].join("\n");
 }
 
 /** An owner request still open in one of the employee's own sessions (docs/owner-requests.md). */
@@ -203,18 +214,14 @@ const standingSchedule: Routine = { type: "periodic", name: "Standing responsibi
 // Only this exact former default is replaceable. Owners can edit a built-in routine.
 const priorStandingReminder = "Carry out your delegated responsibilities for this run using current evidence. Something only a person can settle is asked of the owner once and then rests with them, not rechecked. Act or notify the owner when something material warrants attention; otherwise remain quiet.";
 const standingReminder = "Carry out your delegated responsibilities for this run using current evidence. An observation only a person can make is requested once from authorized staff or asked of the owner once. Pending replies return on their own. A deadline can still require action. Act or notify the owner when something material warrants attention; otherwise remain quiet.";
-// Each run starts in a fresh work session (renewStandingWork); the learning review's
-// consolidated result reaches later runs through the working context loaded at session start.
-const learningSchedule: Routine = { type: "periodic", name: "Learning review", expression: "30 2 * * *", timezone: "America/Los_Angeles" };
-const learningReminder = "Learning review. Look back over your work and conversations since your last review: record durable facts, " +
+// The former nightly review. What an employee learns is kept when the work ends (learn), so its routine is removed
+// at the next handover, unless the owner rewrote it.
+export const priorLearningReminder = "Learning review. Look back over your work and conversations since your last review: record durable facts, " +
   "corrections and preferences you have not recorded yet; check decisions whose expected result is now due against live data and record " +
   "whether they worked; merge duplicates, mark entries confirmed or contradicted only with cited evidence, and retire what is stale; turn ways " +
   "of working that proved themselves into playbook entries for your role. Keep what you record short and specific. Notify the owner only " +
   "when something material needs a decision.";
-const standingRoutines = [
-  { key: "standing-routine:", schedule: standingSchedule, reminder: standingReminder },
-  { key: "learning-routine:", schedule: learningSchedule, reminder: learningReminder },
-] as const;
+const standingKey = "standing-routine:", priorLearningKey = "learning-routine:";
 const cafeFallbackZone = "America/Los_Angeles";
 // The café's local calendar day, as shown in a closed standing work title ("Fri, Dec 18").
 export const cafeDay = (at: number, timeZone: string) => {
@@ -222,6 +229,8 @@ export const cafeDay = (at: number, timeZone: string) => {
   catch { return new Intl.DateTimeFormat("en-US", { timeZone: cafeFallbackZone, weekday: "short", month: "short", day: "numeric" }).format(at); }
 };
 const missing = () => new AccessError(404, "Employee or conversation unavailable.");
+/** Reads each café entry at its latest revision, the only one that can be changed, also when that is not in effect yet. */
+const latestRevision = "9999-01-01T00:00:00Z";
 const conflict = () => new AccessError(409, "This employee is being updated. Try again.");
 const definitivelyRejected = (error: unknown) => error instanceof OpenAI.APIError
   && !!error.status && [400, 401, 403, 404, 422, 429].includes(error.status);
@@ -233,7 +242,6 @@ const scope = (employee: Employee) => ({ business_id: employee.business_id, empl
 const presentationRequest = z.object({ kind: z.enum(["work", "conversation", "peer"]), requesterId: z.uuid(), id: z.uuid() });
 const messageRequest = (message: ColleagueMessage): WorkRequest => ({ businessId: message.businessId, kind: "message", requesterId: message.senderId, id: message.requestId });
 export const desktopHandoffName = desktopHandoffTool.name;
-const standingContinuation = `Continue your assigned standing responsibilities using current evidence; what earlier work recorded is in your working context. Share material findings and verified outcomes.`;
 // Marks a routine the handover paused on its predecessor, so only those are resumed on the successor (never one the owner paused).
 const handoverPause = "aicafe_handover_paused";
 
@@ -286,7 +294,7 @@ export function generalManagerId(owner: Owner) {
   return starterId(owner, "general_manager");
 }
 
-function starterId(owner: Owner, key: string) {
+export function starterId(owner: Owner, key: string) {
   return uuidv5(`aicafe:starter:${owner.userId.toLowerCase()}:${key}`, Buffer.from(owner.businessId.replaceAll("-", ""), "hex"));
 }
 
@@ -472,11 +480,10 @@ export class Workforce {
           if (!employee) continue;
           if (employee.state !== "removed" && (employee.role !== profile.role || employee.objectives !== profile.objectives)) outdated.push(employee);
           if (employee.state === "provisioning" || (employee.state === "active" && employee.autonomous &&
-              (!employee.work_session_id || (this.nativeLearning && !(await Promise.all(standingRoutines.map(async ({ key }) =>
-                (await this.store.workRequest(connection, {
-                  businessId: owner.businessId, kind: "routine", requesterId: owner.userId,
-                  id: starterId(owner, key + employee.work_session_id),
-                }))?.native_id))).every(Boolean))))) candidates.push(employee);
+              (!employee.work_session_id || (this.nativeLearning && !(await this.store.workRequest(connection, {
+                businessId: owner.businessId, kind: "routine", requesterId: owner.userId,
+                id: starterId(owner, standingKey + employee.work_session_id),
+              }))?.native_id)))) candidates.push(employee);
         }
         return { candidates, outdated };
       }));
@@ -589,7 +596,7 @@ export class Workforce {
     const requestId = predecessor ? starterId(owner, "hosted-standing:" + id + ":" + predecessor) : id;
     const input = predecessor
       ? standingContinuation
-      : `Start your assigned standing work. Pursue your assigned responsibilities and share material findings and verified outcomes.`;
+      : standingStart;
     const session = await this.requestedSession({
       businessId: owner.businessId, kind: "work", requesterId: owner.userId, id: requestId,
     }, employee, { input, title: "Ongoing work", digest: this.digest(predecessor ? "standing work successor:" + predecessor : "standing work"),
@@ -640,20 +647,17 @@ export class Workforce {
   private async ensureStandingRoutine(owner: Owner, employee: Employee, resume = false) {
     if (!this.nativeLearning || !employee.autonomous || employee.state !== "active" || !employee.work_session_id) return;
     const sessionId = employee.work_session_id;
-    for (const { key, schedule, reminder } of standingRoutines) {
-      const requestId = starterId(owner, key + sessionId);
-      const receipt = await this.withOwnerRead(owner, connection => this.store.workRequest(connection, {
-        businessId: owner.businessId, kind: "routine", requesterId: owner.userId, id: requestId,
-      }));
-      // A confirmed receipt is also a tombstone if the owner later deletes the
-      // native routine. Initialization must never silently recreate it.
-      if (receipt?.native_id && !resume) continue;
-      try {
-        await this.createRoutine(owner, employee.id, requestId, schedule, reminder, { sessionId, resume });
-      } catch (error) {
-        if (receipt?.native_id && error instanceof OpenAI.NotFoundError) continue;
-        throw error;
-      }
+    const requestId = starterId(owner, standingKey + sessionId);
+    const receipt = await this.withOwnerRead(owner, connection => this.store.workRequest(connection, {
+      businessId: owner.businessId, kind: "routine", requesterId: owner.userId, id: requestId,
+    }));
+    // A confirmed receipt is also a tombstone if the owner later deletes the
+    // native routine. Initialization must never silently recreate it.
+    if (receipt?.native_id && !resume) return;
+    try {
+      await this.createRoutine(owner, employee.id, requestId, standingSchedule, standingReminder, { sessionId, resume });
+    } catch (error) {
+      if (!(receipt?.native_id && error instanceof OpenAI.NotFoundError)) throw error;
     }
   }
 
@@ -678,6 +682,20 @@ export class Workforce {
     } catch (error) {
       console.error("Search by meaning unavailable", { business: businessId, error: error instanceof Error ? error.message.slice(0, 200) : "unknown" });
       return undefined;
+    }
+  }
+
+  /** Positions of the texts, closest to the topic first: by meaning, or by the words they share when meaning is unavailable. */
+  private async closest(texts: string[], topic: string) {
+    if (!texts.length || !topic.trim()) return [];
+    const short = [topic, ...texts].map(text => text.slice(0, 2_000));
+    try {
+      const [about, ...found] = await this.agents.meanings(short);
+      const score = found.map(meaning => meaning.reduce((sum, value, i) => sum + value * about[i], 0));
+      return texts.map((_, i) => i).sort((a, b) => score[b] - score[a]);
+    } catch (error) {
+      console.error("Ranking by meaning unavailable", { error: error instanceof Error ? error.message.slice(0, 200) : "unknown" });
+      return this.transaction(connection => this.store.relatedTexts(short.slice(1), short[0], undefined, connection, texts.length)).catch(() => []);
     }
   }
 
@@ -758,16 +776,22 @@ export class Workforce {
     }), undefined));
     // Only the notes depend on a verified store. A rejected admission
     // must propagate, even though individual context sources are optional.
-    const memory = Promise.resolve(memoryStore).then(id =>
-      id ? read("memory notes", () => this.agents.nativeNotes(id), []) : []);
-    const [knowledge, notes, waits] = await Promise.all([shared, memory, waiting]);
+    const memory = Promise.resolve(memoryStore).then(async id => {
+      const notes = id ? await read("memory notes", () => this.agents.nativeNotes(id), []) : [];
+      if (notes.reduce((size, note) => size + note.content.length, 0) <= 3_000) return { notes, close: [] };
+      // Standing work has no question yet: its subject is what the employee is responsible for.
+      const topic = search.trim() && !standingInputs.includes(search) ? search : employee.role + ". " + employee.objectives;
+      const near = await this.closest(notes.map(note => note.content), topic);
+      return { notes, close: near.map(i => notes[i].path) };
+    });
+    const [knowledge, { notes, close }, waits] = await Promise.all([shared, memory, waiting]);
     const asked: PendingRequest[] = [];
     for (const q of waits?.state.questions ?? []) if (!q.held) asked.push({ at: q.askedAt / 1000, text: q.title,
       by: q.employeeId.toLowerCase() === employee.id.toLowerCase() ? "you" : waits!.names.get(q.employeeId.toLowerCase()) ?? "a colleague" });
     // A staff text's words stay with the general manager, who wrote it.
     for (const w of waits?.state.staff ?? []) asked.push({ at: w.at / 1000, staffId: w.staffUserId, text: manager ? w.body : "" });
     asked.sort((a,b) => b.at - a.at);
-    return workingContext(notes, knowledge.all, employee.role, Date.now(), 12_000, unavailable, knowledge.relevant, asked);
+    return workingContext(notes, knowledge.all, employee.role, Date.now(), 12_000, unavailable, knowledge.relevant, asked, close);
   }
 
   // Exclude timestamped working context. The same release must be a no-op.
@@ -796,7 +820,7 @@ export class Workforce {
   }
 
   private workRevision(instructions: string) {
-    return this.digest(JSON.stringify([instructions, standingRoutines, this.agents.standingConfiguration()]));
+    return this.digest(JSON.stringify([instructions, standingSchedule, standingReminder, this.agents.standingConfiguration()]));
   }
 
   private async sessionInstructions(employee: Pick<Employee, "name" | "role" | "objectives">) {
@@ -1370,15 +1394,19 @@ export class Workforce {
           if (delivery?.status === "queued") throw conflict();
           if (delivery?.error?.code === "delivery_outcome_unknown") console.warn("Earlier routine delivery needs reconciliation");
         }
-        const standing = standingRoutines.find(({ key }) => routine.metadata?.aicafe_request_id === starterId(owner, key + session.id));
-        const instructions = !failed && standing?.key === "standing-routine:" && routine.target.instructions === priorStandingReminder
-          ? standing.reminder : routine.target.instructions;
+        if (routine.metadata?.aicafe_request_id === starterId(owner, priorLearningKey + session.id) && routine.target.instructions === priorLearningReminder) {
+          await this.agents.deleteRoutine(routine.id).catch((error: unknown) => { if (!(error instanceof OpenAI.NotFoundError)) throw error; });
+          continue;
+        }
+        const standing = routine.metadata?.aicafe_request_id === starterId(owner, standingKey + session.id);
+        const instructions = !failed && standing && routine.target.instructions === priorStandingReminder
+          ? standingReminder : routine.target.instructions;
         // Retargeting may clear the native pause reason. Bind its evidence to
         // this predecessor, including when the update response is lost.
         const recover = failed && routine.type === "periodic" && routine.status === "paused" &&
           routine.pause_reason === "target_session_failed";
         const metadata = standing || recover ? { ...routine.metadata,
-          ...(standing && { aicafe_request_id: starterId(owner, standing.key + successor.id) }),
+          ...(standing && { aicafe_request_id: starterId(owner, standingKey + successor.id) }),
           ...(recover && { aicafe_failed_target: session.id }) } : undefined;
         const move = () => this.agents.moveRoutine(routine.id, successor.id, instructions, metadata);
         const moved = failed ? await this.withOwnerAuthority(connection, owner, async () => {
@@ -1413,12 +1441,10 @@ export class Workforce {
                 resumed.target.session_id !== successor.id || resumed.id !== moved.id) throw conflict();
           }
         }
-        // The standing receipts follow their moved routines, so activation neither duplicates nor recreates them.
-        for (const { key } of standingRoutines) {
-          const from: WorkRequest = { businessId: owner.businessId, kind: "routine", requesterId: owner.userId, id: starterId(owner, key + session.id) };
-          const to: WorkRequest = { ...from, id: starterId(owner, key + successor.id) };
-          if (!await this.store.workRequest(connection, to)) await this.store.moveRoutineReceipt(connection, from, to.id);
-        }
+        // The standing receipt follows its moved routine, so activation neither duplicates nor recreates it.
+        const from: WorkRequest = { businessId: owner.businessId, kind: "routine", requesterId: owner.userId, id: starterId(owner, standingKey + session.id) };
+        const to: WorkRequest = { ...from, id: starterId(owner, standingKey + successor.id) };
+        if (!await this.store.workRequest(connection, to)) await this.store.moveRoutineReceipt(connection, from, to.id);
         const result = await this.store.providerReference(connection, checked, "work_session_id", successor.id);
         bound = true;
         return result;
@@ -1441,11 +1467,12 @@ export class Workforce {
     const session = await this.sessionIfPresent(sessionId);
     if (!session) return true;
     const { business_id, employee_id, kind } = session.metadata;
-    if (!["work", "conversation", "peer"].includes(kind) || !session.agent.id
+    if (!["work", "conversation", "peer", "learning"].includes(kind) || !session.agent.id
         || !z.uuid().safeParse(business_id).success || !z.uuid().safeParse(employee_id).success) return true;
     const owner = await this.store.ownerOfNativeEmployee(session.agent.id, business_id, employee_id);
     if (!owner) return true;
-    identified?.(owner);
+    // Filling in a form changes nothing the owner is looking at.
+    if (kind !== "learning") identified?.(owner);
     // A historical peer wake is a retired execution path. Fail closed through
     // the existing positive pause/reconciliation boundary.
     if (kind === "peer" && ["in_progress","requires_action"].includes(session.status)) {
@@ -1495,7 +1522,7 @@ export class Workforce {
     // reconcile that exact native effect, preserving owner edits and its digest.
     // Ordinary create/retry requests must still match their original payload.
     const standingResume = !!(standing?.resume && receipt?.dispatched &&
-      standingRoutines.some(({ key }) => request.id === starterId(owner, key + sessionId)));
+      request.id === starterId(owner, standingKey + sessionId));
     if (receipt && (receipt.recipient_id !== employee.id || (!standingResume && receipt.input_digest !== digest))) {
       throw new AccessError(409, "This request ID already belongs to a different routine.");
     }
@@ -2603,6 +2630,195 @@ export class Workforce {
     ]);
     if (!tools) throw missing();
     return { tools, deliver, remember, history, instructions: [this.responsibility(employee), snapshot].join("\n\n") };
+  }
+
+  /** Keeps what an employee learned from the work that has just ended in this session. Called for the native idle and
+   * failed events of the work itself and of the short run that fills in the form about it (learning.ts). The app is the
+   * only writer, through the same notes and café knowledge writers as everything else. Every step can be repeated: the
+   * saved state names one form at a time, and the work counts as learned from only when that form's answer is saved.
+   * False asks the event queue to deliver again. */
+  async learn(sessionId: string): Promise<boolean> {
+    if (!this.nativeLearning) return true;
+    const ended = await this.sessionIfPresent(sessionId);
+    if (!ended) return true;
+    const filled = ended.metadata.kind === "learning" ? ended : undefined;
+    const source = filled ? await this.sessionIfPresent(filled.metadata.source) : ended;
+    // The owner deleted the conversation, so what was read from it goes too.
+    if (!source) return this.closeForm(ended.id);
+    const { business_id, employee_id, kind, requester } = source.metadata;
+    if (!source.agent.id || (kind !== "work" && kind !== "conversation") || !z.uuid().safeParse(business_id).success
+      || !z.uuid().safeParse(employee_id).success) return true;
+    if (filled && (filled.agent.id !== source.agent.id || filled.metadata.business_id !== business_id || filled.metadata.employee_id !== employee_id)) return true;
+    const owner = await this.store.ownerOfNativeEmployee(source.agent.id, business_id, employee_id);
+    if (!owner || requester !== owner.userId) return true;
+    // More may have been said while a form was being filled in, so the work goes first: while the form still exists, a
+    // repeated delivery of its own end comes back here.
+    const finish = async (form: string) => await this.learn(source.id) && this.closeForm(form);
+    try {
+      const { employee, state } = await this.withEmployeeRead(owner, employee_id, async (employee, connection) =>
+        ({ employee, state: await this.store.learningState(owner, employee_id, source.id, connection) }));
+      if (!ready(employee)) return true;
+      if (filled && (state.form?.id !== filled.metadata.request || (state.form.session ?? filled.id) !== filled.id)) return await finish(filled.id);
+      const unread = [];
+      if (state.form || source.status === "idle" || source.status === "failed") {
+        for await (const item of this.agents.items(source.id, undefined, "asc", state.learned ?? undefined)) {
+          unread.push(item);
+          if (item.id === state.form?.to) break;
+        }
+      }
+      const { record, to } = workRecord(unread);
+      const save = (next: Parameters<WorkforceStore["saveLearningState"]>[4]) => this.withEmployeeRead(owner, employee_id,
+        (_employee, connection) => this.store.saveLearningState(owner, employee_id, source.id, state, next, connection));
+      if (!state.form) {
+        if (!to) return true;
+        if (!record.length) return await save({ learned: to, form: null });
+        const related = await this.relatedLessons(owner, employee, recordTopic(record));
+        const form = { id: randomUUID(), to, attempt: 1, at: Date.now(), ...related.shown };
+        // Only the delivery that saved this form starts it. The next one waits for its answer.
+        return await save({ learned: state.learned, form }) && this.startForm(owner, employee, source.id, { ...state, form }, record, related);
+      }
+      const form = state.form;
+      const session = form.session ? await this.sessionIfPresent(form.session)
+        : (await this.agents.sessions(source.agent.id, { ...scope(employee), kind: "learning", request: form.id })).data[0];
+      // The provider made this form but its reply was lost.
+      if (session && !form.session) return await save({ learned: state.learned, form: { ...form, session: session.id } }) && this.learn(sessionId);
+      if (session?.status === "in_progress") return true;
+      const answer = session?.status === "idle" ? await this.formAnswer(session.id, learningForm(record, form.notes, form.shared)) : undefined;
+      if (answer === "running") return true;
+      if (answer && await this.keepLearned(owner, employee, source.id, state, answer, record)) return await finish(session!.id);
+      // Another delivery may still be waiting for the provider to confirm this form.
+      if (!session && !form.session && Date.now() - form.at < 60_000) return false;
+      if (form.attempt > 1) {
+        console.warn("aicafe.learning.missed", { employee: employee_id, session: source.id });
+        if (!await save({ learned: form.to, form: null, missed: Date.now() })) return false;
+        return session ? await finish(session.id) : await this.learn(source.id);
+      }
+      const related = await this.relatedLessons(owner, employee, recordTopic(record));
+      const again = { id: randomUUID(), to: form.to, attempt: 2, at: Date.now(), ...related.shown };
+      if (!await save({ learned: state.learned, form: again })) return false;
+      return await this.startForm(owner, employee, source.id, { ...state, form: again }, record, related) && (!session || this.closeForm(session.id));
+    } catch (error) {
+      if (error instanceof AccessError) return error.status === 403 || error.status === 404;
+      throw error;
+    }
+  }
+
+  private async closeForm(sessionId: string) {
+    await this.agents.deleteSession(sessionId).catch((error: unknown) => { if (!(error instanceof OpenAI.NotFoundError)) throw error; });
+    return true;
+  }
+
+  /** The employee's own notes and shared entries closest to the work: enough to replace what changed, never the whole notebook. */
+  private async relatedLessons(owner: Owner, employee: Employee, topic: string) {
+    const { memory } = await this.learningResources(employee, connection => this.verifyOwner(connection, owner));
+    const all = await this.agents.nativeNotes(memory);
+    const notes = (await this.closest(all.map(note => note.content), topic)).slice(0, 5).map(i => all[i]);
+    const query = { search: topic, pageSize: 20, asOf: latestRevision };
+    const meaning = await this.searchMeaning(owner.businessId, query, read => this.withOwnerRead(owner, read));
+    const found = await this.withOwnerRead(owner, connection => this.store.cafeKnowledge(owner.businessId, query, connection, employee, false, undefined, meaning));
+    // The form shows an entry's title and text. One that carries more (a role that may read it, evidence, an end or later
+    // start, links) keeps its own path.
+    const shared = (Array.isArray(found) ? found : found.knowledge).filter(entry => !entry.retired && !entry.role && !entry.evidence && !entry.effective_until
+      && new Date(entry.effective_from).getTime() <= Date.now() && !entry.links.length && !entry.concept_ids.length && entry.author === "employee"
+      && entry.author_id === employee.id && (entry.kind === "fact" || entry.kind === "playbook")).slice(0, 5);
+    return { notes, shared, shown: {
+      notes: notes.map(note => ({ id: note.id, revision: note.revision, whole: !isLog(note.content) })),
+      shared: shared.map(entry => ({ id: entry.id, revision: entry.revision, whole: !isLog(entry.lesson) })),
+    } };
+  }
+
+  private async startForm(owner: Owner, employee: Employee, sourceId: string, state: LearningState & { form: LearningForm },
+    record: ReturnType<typeof workRecord>["record"], related: Awaited<ReturnType<Workforce["relatedLessons"]>>) {
+    const { form } = state;
+    const session = await this.withOwnerRead(owner, async connection => {
+      const current = await this.dispatchEmployee(connection, owner, employee.id);
+      return this.agents.createForm({ agentId: current.agent_id, instructions: learningInstructions(current),
+        input: learningInput(record, related.notes, related.shared),
+        schema: z.toJSONSchema(learningForm(record, form.notes, form.shared)),
+        metadata: { ...scope(current), kind: "learning", source: sourceId, request: form.id } });
+    });
+    return this.withEmployeeRead(owner, employee.id, (_employee, connection) =>
+      this.store.saveLearningState(owner, employee.id, sourceId, state, { learned: state.learned, form: { ...form, session: session.id } }, connection));
+  }
+
+  private async formAnswer(sessionId: string, form: ReturnType<typeof learningForm>): Promise<LearningAnswer | "running" | undefined> {
+    const [turn] = (await this.agents.turns(sessionId, "desc")).data;
+    if (!turn || turn.status === "in_progress") return "running";
+    for await (const item of this.agents.items(sessionId, undefined, "desc")) {
+      if (item.type !== "message" || item.role !== "assistant" || item.phase === "commentary") continue;
+      let value: unknown;
+      try { value = JSON.parse(item.content.map(part => part.type === "output_text" ? part.text : "").join("")); } catch { return undefined; }
+      return form.safeParse(value).data;
+    }
+  }
+
+  /** Saves a form's answer. False when something it replaces changed or was withdrawn while it was filled in: the form is
+   * then asked once more with things as they are now. The second time, what changed stands, the rest is saved, and the
+   * owner can see that something is missing. */
+  private async keepLearned(owner: Owner, employee: Employee, sourceId: string, state: LearningState, answer: LearningAnswer,
+    record: ReturnType<typeof workRecord>["record"]) {
+    const form = state.form!, last = form.attempt > 1, key = { work: sourceId + "/" + form.to, form: form.id };
+    const { memory } = await this.learningResources(employee, connection => this.verifyOwner(connection, owner));
+    const write = (run: () => Promise<unknown>) => this.withOwnerRead(owner, async connection => {
+      await this.dispatchEmployee(connection, owner, employee.id);
+      await run();
+    });
+    // A replacement is saved only in the note the form was shown, so nothing reworded from a forgotten note comes back.
+    const lost = new Set<string>(), saved = new Set<string>(), taken = new Set<number>();
+    for (const note of learnedNotes(answer, record, key)) {
+      if (note.replaces === undefined || taken.has(note.replaces)) continue;
+      const old = form.notes[note.replaces];
+      try { await write(() => this.agents.reviseNativeNote(memory, old.id, old.revision, note.content)); } catch (error) {
+        if (!(error instanceof OpenAI.ConflictError || error instanceof OpenAI.NotFoundError)) throw error;
+        const current = await this.agents.readNativeNote(memory, old.id)
+          .catch((missing: unknown) => { if (!(missing instanceof OpenAI.NotFoundError)) throw missing; });
+        // The same words are this note from an earlier delivery.
+        if (current?.content !== note.content) { lost.add(note.path); continue; }
+      }
+      saved.add(note.path);
+      taken.add(note.replaces);
+    }
+    if (lost.size && !last) return false;
+    for (const note of learnedNotes(answer, record, key, lost)) {
+      if (saved.has(note.path)) continue;
+      await write(() => this.agents.createNativeNote(memory, { path: note.path, content: note.content }, AbortSignal.timeout(20_000)))
+        // The path names this form and this note, so a note already there is this one from an earlier delivery.
+        .catch((error: unknown) => { if (!(error instanceof OpenAI.ConflictError)) throw error; });
+    }
+    // The shared entries and the checkpoint are one transaction: a repeated delivery adds nothing twice.
+    const done = { learned: form.to, form: null };
+    let changed = lost.size > 0;
+    await this.withOwnerRead(owner, async connection => {
+      await this.dispatchEmployee(connection, owner, employee.id);
+      if (!await this.store.saveLearningState(owner, employee.id, sourceId, state, done, connection)) throw conflict();
+      const actor = { kind: "employee" as const, id: employee.id };
+      // The entries still as they were shown, under today's access rules.
+      const found = form.shared.length ? await this.store.cafeKnowledge(owner.businessId, { ids: form.shared.map(entry => entry.id), asOf: latestRevision }, connection, employee) : [];
+      const rows = Array.isArray(found) ? found : found.knowledge;
+      const same = form.shared.map(entry => rows.find(row => row.id === entry.id && row.revision === entry.revision));
+      const replaced = new Set<number>();
+      for (const [i, lesson] of answer.team.entries()) {
+        if (!lesson.lesson.trim() || !lesson.title.trim()) continue;
+        const at = lesson.replaces ? Number(lesson.replaces.slice("shared-".length)) - 1 : -1;
+        const old = same[at];
+        const value = { subject: lesson.title.trim(), topic: old?.topic ?? (lesson.kind === "playbook" ? "How we work" : "What we know"), lesson: lesson.lesson.trim(),
+          source: employee.role + "'s work", effectiveFrom: new Date(form.at).toISOString(), kind: lesson.kind, status: "proposed" as const };
+        if (at >= 0 && !replaced.has(at)) {
+          if (old && await this.store.reviseCafeKnowledge(owner.businessId, actor, old.id, old.revision, value, connection)) { replaced.add(at); continue; }
+          changed = true;
+          if (!last) throw conflict();
+        } else await this.store.rememberCafeKnowledge(owner.businessId, actor, uuidv5("team-" + i, form.id), value, connection);
+      }
+      for (const { gone } of repeatedEntries(answer, same.map((row, i) => replaced.has(i) ? undefined : row?.status)))
+        await this.store.reviseCafeKnowledge(owner.businessId, actor, same[gone]!.id, same[gone]!.revision, undefined, connection);
+      if (changed) await this.store.saveLearningState(owner, employee.id, sourceId, done, { ...done, missed: Date.now() }, connection);
+    }).catch((error: unknown) => { if (!changed || last) throw error; });
+    return last || !changed;
+  }
+
+  /** Recent work this employee could not write notes about, for the owner to see. */
+  missedLearning(owner: Owner, id: string) {
+    return this.withEmployeeRead(owner, id, (_employee, connection) => this.store.missedLearning(owner, id, connection));
   }
 
   async nativeLessons(owner: Owner, id: string) {
