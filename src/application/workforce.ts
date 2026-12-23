@@ -919,24 +919,33 @@ export class Workforce {
   /** Adds what an OpenAI session cost to its café's week, and keeps the session's own OpenAI limit at what the café
    * has left, so OpenAI stops it there. OpenAI reports no cost while a session runs and tells no one when it reached
    * its limit, so a running session is read again, and one that just ended once more when its cost is complete.
-   * False when it is not complete yet, because a deleted session cannot be read again. */
-  async recordSessionSpend(sessionId: string) {
+   * With `remove`, or for a chat its owner deleted, the session is deleted once its cost is complete, because nobody
+   * can read it afterwards. Readings of one session can overlap: each adds its cost, but only the newest acts on it.
+   * False when there is more to do. */
+  async recordSessionSpend(sessionId: string, remove = false) {
+    const reading = await this.store.beginReading();
     const session = await this.nativeSession(sessionId);
     const business = z.uuid().safeParse(session?.metadata.business_id);
-    if (!session || !business.success) { await this.store.forgetMeter(sessionId); return true; }
+    if (!session || !business.success) { await this.store.finishReading(sessionId, reading, null, true); return true; }
     // OpenAI adds the cost a few seconds after the end. A form has one turn, so its tokens show that; a chat may still
     // show those of its earlier turns. After a minute the whole cents are all there will be.
     const running = session.status === "in_progress";
     const complete = !running && (session.metadata.kind === "learning" && (session.status !== "idle" || !!session.usage)
       || Date.now() / 1000 - session.last_active_at > 60);
-    const { left, total } = await this.store.recordSpend(business.data, "openai", this.agents.sessionSpend(session),
-      { id: sessionId, started: new Date(session.created_at * 1000), recheckSeconds: running ? 180 : 60 });
+    const { left, total, newest } = await this.store.recordSpend(business.data, "openai", this.agents.sessionSpend(session),
+      { id: sessionId, started: new Date(session.created_at * 1000), recheckSeconds: running ? 180 : 60, reading });
+    if (!newest) return false;
+    if (complete && (remove || session.metadata[deletedMark] === "true")) {
+      const deleted = await this.agents.deleteSession(sessionId).then(result => result.deleted, (error: unknown) => {
+        if (error instanceof OpenAI.NotFoundError) return true;
+        throw error;
+      });
+      if (!deleted) throw new AccessError(502, "OpenAI has not confirmed deletion.");
+      await this.store.finishReading(sessionId, reading, null, true);
+      return true;
+    }
     // Without a total yet there is nothing to leave room for.
-    const headroom = total === null ? null : await this.giveRoom(session, left, total);
-    if (complete && session.metadata[deletedMark] === "true") {
-      await this.agents.deleteSession(sessionId);
-      await this.store.forgetMeter(sessionId);
-    } else await this.store.finishReading(sessionId, headroom, complete);
+    await this.store.finishReading(sessionId, reading, total === null ? null : await this.giveRoom(session, left, total), complete);
     return complete;
   }
 
@@ -957,14 +966,6 @@ export class Workforce {
     const left = await this.store.spendLeft(businessId);
     if (left <= 0) throw new AccessError(403, weekLimitReached);
     return Math.ceil(left / 10_000);
-  }
-
-  /** Deletes a session once its cost is recorded, because nobody can read it afterwards. Null when it is not yet. */
-  private async deleteSession(sessionId: string) {
-    if (!await this.recordSessionSpend(sessionId)) return null;
-    const result = await this.agents.deleteSession(sessionId);
-    await this.store.forgetMeter(sessionId);
-    return result;
   }
 
   /** The café computer's running total counts toward the café's week, and it does not start past the limit. */
@@ -2804,7 +2805,7 @@ export class Workforce {
     const filled = ended.metadata.kind === "learning" ? ended : undefined;
     const source = filled ? await this.sessionIfPresent(filled.metadata.source) : ended;
     // The owner deleted the conversation, so what was read from it goes too.
-    if (!source) return this.closeForm(ended.id);
+    if (!source) return this.recordSessionSpend(ended.id, true);
     const { business_id, employee_id, kind, requester } = source.metadata;
     if (!source.agent.id || (kind !== "work" && kind !== "conversation") || !z.uuid().safeParse(business_id).success
       || !z.uuid().safeParse(employee_id).success) return true;
@@ -2813,7 +2814,7 @@ export class Workforce {
     if (!owner || requester !== owner.userId) return true;
     // More may have been said while a form was being filled in, so the work goes first: while the form still exists, a
     // repeated delivery of its own end comes back here.
-    const finish = async (form: string) => await this.learn(source.id) && this.closeForm(form);
+    const finish = async (form: string) => await this.learn(source.id) && this.recordSessionSpend(form, true);
     try {
       const { employee, state } = await this.withEmployeeRead(owner, employee_id, async (employee, connection) =>
         ({ employee, state: await this.store.learningState(owner, employee_id, source.id, connection) }));
@@ -2869,7 +2870,7 @@ export class Workforce {
       const again = { id: randomUUID(), to: form.to, attempt: 2, at: Date.now(), ...related.shown, checks: open };
       const second = workRecord(unread, new Set(open.flatMap(check => check.turns)));
       if (!await save({ learned: state.learned, form: again })) return false;
-      return await this.startForm(owner, employee, source.id, { ...state, form: again }, second.record, related, left.map(check => check.row), checkReads(open, second.reads)) && (!session || this.closeForm(session.id));
+      return await this.startForm(owner, employee, source.id, { ...state, form: again }, second.record, related, left.map(check => check.row), checkReads(open, second.reads)) && (!session || this.recordSessionSpend(session.id, true));
     } catch (error) {
       if (error instanceof AccessError) return error.status === 403 || error.status === 404;
       throw error;
@@ -2893,13 +2894,6 @@ export class Workforce {
         : this.agents.createNativeNote(memory, { path: resultsPath, content: note! }, AbortSignal.timeout(20_000)));
       // Another delivery wrote it first, from the same records.
     }).catch((error: unknown) => { if (!(error instanceof OpenAI.ConflictError || error instanceof OpenAI.NotFoundError)) throw error; });
-  }
-
-  private async closeForm(sessionId: string) {
-    return this.deleteSession(sessionId).then(result => result !== null, (error: unknown) => {
-      if (!(error instanceof OpenAI.NotFoundError)) throw error;
-      return true;
-    });
   }
 
   /** The employee's own notes and shared entries closest to the work: enough to replace what changed, never the whole notebook. */
@@ -4849,11 +4843,13 @@ export class Workforce {
           throw new AccessError(409, "Remove this conversation's native routines before deleting it.");
         }
       }
-      const result = await this.deleteSession(session.id);
-      if (!result) {
+      if (!await this.recordSessionSpend(session.id, true)) {
         await this.agents.updateSessionMetadata(session.id, { ...session.metadata, aicafe_archived: "true", [deletedMark]: "true" });
         await this.store.closeSessionQuestions(owner, session.id, Date.now(), connection);
-      } else if (!result.deleted) throw new AccessError(502, "OpenAI has not confirmed deletion.");
+        // A reading that overlapped may not have seen the mark; this one does, and is the newest.
+        await this.recordSessionSpend(session.id).catch((error: unknown) =>
+          console.warn("aicafe.spend.retry", { error: error instanceof Error ? error.message.slice(0, 200) : "unknown" }));
+      }
       await this.store.deleteConversationFeedback(owner, employee.id, session.id, connection);
       await this.store.deleteWidgetInteractions(owner,employee.id,session.id,connection);
       return { deleted: true };

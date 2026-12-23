@@ -5515,6 +5515,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       usage: null, last_active_at: 1, spend_control: { consumed, limit: sessions.get(id)?.spend_control.limit ?? 300 }, ...more }).get(id);
     const week = async () => (await manage()).body.cafes.find((row: { id: string }) => row.id === cafe).week;
     const due = (id: string) => admin.query("update aicafe_workforce.ai_meters set check_at = now() where meter = $1", [id]);
+    const unread = async (id: string) => (await admin.query("select check_at is null and headroom_cents is null as ended from aicafe_workforce.ai_meters where meter = $1", [id])).rows[0].ended;
     const state = async () => (await admin.query("select state from aicafe_workforce.employees where id=$1", [runner])).rows[0].state;
     try {
       await admin.query("insert into auth.users (id,email) values ($1,'week-owner@example.test'),($2,'week-admin@example.test')", [cafeOwner, adminId]);
@@ -5616,19 +5617,19 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       // A finished form is deleted only once its cost is complete and recorded.
       const learning = { metadata: { business_id: cafe, employee_id: runner, kind: "learning" } }, now = Math.floor(Date.now() / 1000);
       session("form", 0, { ...learning, last_active_at: now });
-      expect(await workforce["closeForm"]("form")).toBe(false);
+      expect(await workforce.recordSessionSpend("form", true)).toBe(false);
       expect(sessions.has("form")).toBe(true);
       session("form", 0, { ...learning, last_active_at: now - 120 });
       expect(await workforce.recordSessionSpend("form")).toBe(true);
       session("form", 3, { metadata: { business_id: cafe, employee_id: runner, kind: "learning" }, usage: { input_tokens: 0, output_tokens: 0 } });
       const failing = vi.spyOn(store, "recordSpend").mockRejectedValueOnce(new Error("database unavailable"));
-      await expect(workforce["closeForm"]("form")).rejects.toThrow("database unavailable");
+      await expect(workforce.recordSessionSpend("form", true)).rejects.toThrow("database unavailable");
       expect(sessions.has("form")).toBe(true);
       failing.mockRestore();
-      expect(await workforce["closeForm"]("form")).toBe(true);
+      expect(await workforce.recordSessionSpend("form", true)).toBe(true);
       expect(sessions.has("form")).toBe(false);
       expect((await week()).spentCents).toBe(303);
-      expect((await admin.query("select 1 from aicafe_workforce.ai_meters where meter='form'")).rowCount).toBe(0);
+      expect(await unread("form")).toBe(true);
 
       // A chat deleted right after its answer is gone for the owner at once, and at OpenAI once its last cost is counted.
       const owned = { businessId: cafe, userId: cafeOwner };
@@ -5649,7 +5650,27 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await workforce.settleSpend()).toBe(true);
       expect(sessions.has("quick")).toBe(false);
       expect((await week()).spentCents).toBe(304);
-      expect((await admin.query("select 1 from aicafe_workforce.ai_meters where meter='quick'")).rowCount).toBe(0);
+      expect(await unread("quick")).toBe(true);
+
+      // Two readings of one session overlap: the older one, held after it read the ended turn, neither stops the newer
+      // one's next check nor sets a limit from what it saw. The cost counts once, also after the session is deleted.
+      const overlapping = async (id: string, meanwhile: () => Promise<unknown>) => {
+        const record = store.recordSpend.bind(store); let release = () => {}, reached = () => {};
+        const held = new Promise<void>(resolve => { release = resolve; }), waiting = new Promise<void>(resolve => { reached = resolve; });
+        const spy = vi.spyOn(store, "recordSpend").mockImplementationOnce(async (...call) => { reached(); await held; return record(...call); });
+        const older = workforce.recordSessionSpend(id); await waiting; await meanwhile(); release();
+        const result = await older; spy.mockRestore(); return result;
+      };
+      session("race", 1); sessions.get("race").spend_control.limit = 900;
+      expect(await overlapping("race", async () => { session("race", null); await workforce.recordSessionSpend("race"); limits.length = 0; })).toBe(false);
+      expect(limits).toEqual([]);
+      expect((await admin.query("select check_at > now() + interval '2 minutes' as again from aicafe_workforce.ai_meters where meter='race'")).rows).toEqual([{ again: true }]);
+      expect((await week()).spentCents).toBe(305);
+      session("race", 1);
+      await overlapping("race", () => workforce.recordSessionSpend("race", true));
+      expect(sessions.has("race")).toBe(false);
+      expect(await unread("race")).toBe(true);
+      expect((await week()).spentCents).toBe(305);
 
       // A new week starts at zero, although the sessions go on.
       await admin.query("update aicafe_workforce.ai_spend set week = week - 7 where business_id=$1", [cafe]);
@@ -5659,8 +5680,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
 
       // The computer and meetings count toward the same limit, and either can end the week for everyone.
       const computer = (micros: number) => store.recordSpend(cafe, "computer", micros, { id: "desk@1", started: new Date(Date.now() + 60_000), recheckSeconds: null });
-      expect(await computer(1_000_000)).toEqual({ left: 1_950_000, total: 1_000_000 });
-      expect(await computer(1_600_000)).toEqual({ left: 1_350_000, total: 1_600_000 });
+      expect(await computer(1_000_000)).toEqual({ left: 1_950_000, total: 1_000_000, newest: true });
+      expect(await computer(1_600_000)).toEqual({ left: 1_350_000, total: 1_600_000, newest: true });
       expect((await store.recordSpend(cafe, "meeting", 1_340_000)).left).toBe(10_000);
       expect(await store.cafeAccess(cafe)).toMatchObject({ state: "open", used: 99 });
       expect((await store.recordSpend(cafe, "meeting", 10_000)).left).toBe(0);
@@ -5671,7 +5692,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       // One café's meter is never another's, and a session that is gone is not read again.
       await expect(store.recordSpend(businessId, "computer", 5, { id: "desk@1", started: new Date(), recheckSeconds: null })).rejects.toThrow("unknown_meter");
       sessions.delete("old"); await due("old"); await workforce.settleSpend();
-      expect((await admin.query("select 1 from aicafe_workforce.ai_meters where meter='old'")).rowCount).toBe(0);
+      expect(await unread("old")).toBe(true);
       expect((await week()).parts.openai).toBe(10);
       for (const table of ["ai_spend", "ai_meters"]) for (const role of ["anon", "authenticated", "aicafe_workforce_app"])
         expect((await admin.query("select has_table_privilege($1,$2,'select') as allowed", [role, "aicafe_workforce." + table])).rows).toEqual([{ allowed: false }]);

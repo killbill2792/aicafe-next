@@ -1716,14 +1716,15 @@ export class WorkforceStore {
   }
 
   /** Adds a cost, in millionths of a dollar, to the café's week and returns what is `left` of it. With a meter the
-   * amount is its running `total`, null while that is unknown, read again after `recheckSeconds`
+   * amount is its running `total`, null while that is unknown, read again after `recheckSeconds`. `newest` is false
+   * when a `reading` begun later was recorded first
    * (supabase/migrations/20261228000000_weekly_ai_limits.sql). */
   async recordSpend(businessId: string, kind: SpendKind, micros: number | null,
-    meter?: { id: string; started: Date; recheckSeconds: number | null }) {
-    const row = (await this.pool.query<{ left_micros: string; total_micros: string | null }>(
-      "select * from aicafe_workforce.record_spend($1,$2,$3,$4,$5,make_interval(secs => $6))",
-      [businessId, kind, micros, meter?.id ?? null, meter?.started ?? null, meter?.recheckSeconds ?? null])).rows[0];
-    return { left: Number(row.left_micros), total: row.total_micros === null ? null : Number(row.total_micros) };
+    meter?: { id: string; started: Date; recheckSeconds: number | null; reading?: string }) {
+    const row = (await this.pool.query<{ left_micros: string; total_micros: string | null; newest: boolean }>(
+      "select * from aicafe_workforce.record_spend($1,$2,$3,$4,$5,make_interval(secs => $6),$7)",
+      [businessId, kind, micros, meter?.id ?? null, meter?.started ?? null, meter?.recheckSeconds ?? null, meter?.reading ?? null])).rows[0];
+    return { left: Number(row.left_micros), total: row.total_micros === null ? null : Number(row.total_micros), newest: row.newest };
   }
 
   /** What is left of the café's week, in millionths of a dollar. */
@@ -1732,9 +1733,14 @@ export class WorkforceStore {
       "select limit_cents * 10000::bigint - micros as left_micros from aicafe_workforce.cafe_spend($1)", [businessId])).rows[0]?.left_micros ?? 0);
   }
 
-  /** Notes what a session may still spend. Once `done`, it is not read again until it runs or needs room. */
-  async finishReading(meter: string, headroom: number | null, done: boolean) {
-    await this.pool.query("select aicafe_workforce.finish_reading($1,$2,$3)", [meter, headroom, done]);
+  /** Numbers a reading of a session. Taken before the session is read, so the highest number has seen the latest state. */
+  async beginReading() {
+    return (await this.pool.query<{ reading: string }>("select nextval('aicafe_workforce.ai_readings') as reading")).rows[0].reading;
+  }
+
+  /** Notes what a session may still spend, null when it is gone. Once `done`, it is not read again until it runs or needs room. */
+  async finishReading(meter: string, reading: string, headroom: number | null, done: boolean) {
+    await this.pool.query("select aicafe_workforce.finish_reading($1,$2,$3,$4)", [meter, reading, headroom, done]);
   }
 
   async metersDue() {

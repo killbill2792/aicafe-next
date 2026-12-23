@@ -13,7 +13,7 @@ const deliver = vi.fn(async (send: () => unknown) => send());
 const workforce = {
   prepareConversation: vi.fn(async () => undefined),
   store: { employees, allEmployeeIds: async () => [paused.id, active.id], meetingClock: vi.fn(async () => ({ lease_ms: 30000, remaining_ms: 1800000, busy: true })),
-    recordSpend: vi.fn(async (_business: string, _kind: string, _micros: number, _meter?: object) => ({ left: 1, total: null })),
+    recordSpend: vi.fn(async (_business: string, _kind: string, _micros: number, _meter?: object) => ({ left: 1, total: null, newest: true })),
     forgetMeter: vi.fn(async () => {}) },
   withOwnerRead: (_: unknown, read: () => unknown) => read(),
   withEmployeeEvidence: (_: unknown, id: string, read: (e: typeof active, peer: unknown, release: EvidenceDelivery) => unknown) =>
@@ -62,7 +62,7 @@ it("ends meetings for the week once the limit is reached", async () => {
   expect((await request({ operation: "join" })).status).toBe(200);
   expect(workforce.store.recordSpend).toHaveBeenCalledWith(owner.businessId, "meeting", 75);
   for (const operation of ["join", "renew"]) {
-    workforce.store.recordSpend.mockResolvedValueOnce({ left: 0, total: null });
+    workforce.store.recordSpend.mockResolvedValueOnce({ left: 0, total: null, newest: true });
     workforce.store.meetingClock.mockClear();
     const response = await request({ operation });
     expect([response.status, (await response.json()).error]).toEqual([429, expect.stringContaining("Monday")]);

@@ -14,8 +14,9 @@ create table aicafe_workforce.ai_spend (
   primary key (business_id, week, kind)
 );
 -- OpenAI sessions and café computers report one running total for their whole life, often over many weeks.
--- This is the total last read, so only what is new counts for the current week. A meeting's cost has a row only while
--- it is being saved, so trying again never counts it twice.
+-- This is the total last read, so only what is new counts for the current week. The row stays after its session is
+-- deleted, so a reading that was already under way counts nothing twice. A cost that is saved once has a row only
+-- while it is being saved.
 create table aicafe_workforce.ai_meters (
   meter text primary key,
   business_id uuid not null references public.businesses(id) on delete cascade,
@@ -24,8 +25,12 @@ create table aicafe_workforce.ai_meters (
   micros bigint,
   -- What a session could still spend when its own OpenAI limit was last set.
   headroom_cents integer,
-  check_at timestamptz
+  check_at timestamptz,
+  -- The newest reading. Two of one session can overlap, and only the newest one's outcome holds.
+  reading bigint not null default 0
 );
+create sequence aicafe_workforce.ai_readings;
+grant usage on sequence aicafe_workforce.ai_readings to aicafe_workforce_app;
 create index ai_meters_business on aicafe_workforce.ai_meters (business_id);
 create index ai_meters_check_at on aicafe_workforce.ai_meters (check_at) where check_at is not null;
 create index ai_meters_low_headroom on aicafe_workforce.ai_meters (business_id) where headroom_cents < 20;
@@ -59,25 +64,30 @@ grant execute on function aicafe_workforce.cafe_spend(uuid) to aicafe_workforce_
 
 -- Adds a cost to the café's week and returns what is left of it, below zero when passed. With a meter, `amount` is
 -- the meter's whole total and only the new part is added, so reading the same total again adds nothing. A running
--- session reports no total yet: `amount` is null and the last one read is returned.
+-- session reports no total yet: `amount` is null and the last one read is returned. `reading_no` was taken before the
+-- total was read: when a newer reading was here first, only the cost is added and `newest` is false.
 create function aicafe_workforce.record_spend(business uuid, spend_kind text, amount bigint, meter_id text default null,
-  started timestamptz default null, recheck interval default null, out left_micros bigint, out total_micros bigint)
+  started timestamptz default null, recheck interval default null, reading_no bigint default null,
+  out left_micros bigint, out total_micros bigint, out newest boolean)
 language plpgsql volatile security definer set search_path = '' as $record$
-declare v_seen bigint; v_added bigint := coalesce(amount, 0);
+declare v_seen bigint; v_reading bigint; v_added bigint := coalesce(amount, 0);
 begin
+  newest := true;
   if v_added < 0 or amount is null and meter_id is null then raise exception 'invalid_spend' using errcode = '22023'; end if;
   if meter_id is not null then
     insert into aicafe_workforce.ai_meters (meter, business_id, kind, micros)
       select meter_id, business, spend_kind, case when started >= a.metered_from then 0 end
       from public.cafe_access a where a.business_id = business
       on conflict (meter) do nothing;
-    select m.micros into v_seen from aicafe_workforce.ai_meters m
+    select m.micros, m.reading into v_seen, v_reading from aicafe_workforce.ai_meters m
       where m.meter = meter_id and m.business_id = business and m.kind = spend_kind for update;
     if found then
       -- What was spent before the café was metered is remembered, never counted.
       total_micros := greatest(v_seen, amount);
       v_added := coalesce(total_micros - v_seen, 0);
-      update aicafe_workforce.ai_meters m set micros = total_micros, check_at = pg_catalog.now() + recheck where m.meter = meter_id;
+      newest := coalesce(reading_no, v_reading) >= v_reading;
+      update aicafe_workforce.ai_meters m set micros = total_micros, reading = greatest(v_reading, reading_no),
+        check_at = case when newest then pg_catalog.now() + recheck else m.check_at end where m.meter = meter_id;
     else raise exception 'unknown_meter' using errcode = '22023';
     end if;
   end if;
@@ -88,18 +98,19 @@ begin
   end if;
   select c.limit_cents * 10000::bigint - c.micros into left_micros from aicafe_workforce.cafe_spend(business) c;
 end $record$;
-revoke all on function aicafe_workforce.record_spend(uuid, text, bigint, text, timestamptz, interval) from public;
-grant execute on function aicafe_workforce.record_spend(uuid, text, bigint, text, timestamptz, interval) to aicafe_workforce_app;
+revoke all on function aicafe_workforce.record_spend(uuid, text, bigint, text, timestamptz, interval, bigint) from public;
+grant execute on function aicafe_workforce.record_spend(uuid, text, bigint, text, timestamptz, interval, bigint) to aicafe_workforce_app;
 
 -- The last step of reading a session: what it may still spend, and whether all that followed from its cost is done.
 -- Only then is it not read again, so a limit or deletion OpenAI did not take is repeated.
-create function aicafe_workforce.finish_reading(meter_id text, headroom integer, done boolean) returns void
+-- A reading that a newer one has overtaken changes nothing. Without headroom the session has ended for good.
+create function aicafe_workforce.finish_reading(meter_id text, reading_no bigint, headroom integer, done boolean) returns void
 language sql volatile security definer set search_path = '' as $finish$
-  update aicafe_workforce.ai_meters m set headroom_cents = coalesce(headroom, m.headroom_cents),
-    check_at = case when not done then m.check_at end where m.meter = meter_id
+  update aicafe_workforce.ai_meters m set reading = reading_no, headroom_cents = headroom,
+    check_at = case when not done then m.check_at end where m.meter = meter_id and m.reading <= reading_no
 $finish$;
-revoke all on function aicafe_workforce.finish_reading(text, integer, boolean) from public;
-grant execute on function aicafe_workforce.finish_reading(text, integer, boolean) to aicafe_workforce_app;
+revoke all on function aicafe_workforce.finish_reading(text, bigint, integer, boolean) from public;
+grant execute on function aicafe_workforce.finish_reading(text, bigint, integer, boolean) to aicafe_workforce_app;
 
 -- Totals to read again: work that was running or had just ended, and sessions with less room than they should have:
 -- 20 cents, or all their café has left when that is less. recordSessionSpend gives them room by the same rule. A row
@@ -119,7 +130,7 @@ $due$;
 revoke all on function aicafe_workforce.meters_due() from public;
 grant execute on function aicafe_workforce.meters_due() to aicafe_workforce_app;
 
--- A session or computer that no longer exists is not read again. What it spent stays in its week.
+-- For a computer that no longer exists and a cost that is saved. What was spent stays in its week.
 create function aicafe_workforce.forget_meter(meter_id text) returns void
 language sql volatile security definer set search_path = '' as $forget$
   delete from aicafe_workforce.ai_meters m where m.meter = meter_id
