@@ -173,7 +173,7 @@ export function learningForm(record: readonly Entry[], notes: readonly { whole: 
         metric: z.string(), unit: z.string(), direction: z.enum(["at_least", "at_most"]), target: z.number(),
         from: z.iso.date().describe("The first whole day it can be in practice"), through: z.iso.date().describe("The last day to count"),
         how: z.string().describe("Which reads give the figure for those days, and how it is worked out"),
-      }).nullable().describe("The one figure that will show whether it worked, or null when no figure can"),
+      }).nullable().describe("The one figure that would show whether it worked. The owner sees it as a proposal and can change its target and dates. Null when nothing that can be counted would show it"),
       who: oneOf(Array.from({ length: people }, (_, j) => "person-" + (j + 1)), "Who carries it out, or null when that is not known"),
     })]))),
   });
