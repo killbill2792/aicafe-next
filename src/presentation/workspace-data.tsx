@@ -306,9 +306,12 @@ export function canAnswerDecision(conversationId: string, decisions: Decisions, 
     && !decisions.reconciling.includes(conversationId);
 }
 
-export function decisionSummary(decisions: Decisions, catalog: Certainty, activeEmployees: number): DecisionSummary {
-  const coverage = decisionCoverage(decisions, catalog);
-  if (decisions.actionable.length) return { kind: "waiting", count: decisions.actionable.length, coverage };
+/** `plans` are the proposals waiting for a yes: undefined while they are read, null when they could not be. */
+export function decisionSummary(decisions: Decisions, catalog: Certainty, activeEmployees: number, plans: number | null | undefined): DecisionSummary {
+  const read = decisionCoverage(decisions, catalog);
+  const coverage = plans === null ? "incomplete" : plans === undefined && read === "complete" ? "refreshing" : read;
+  const count = decisions.actionable.length + (plans ?? 0);
+  if (count) return { kind: "waiting", count, coverage };
   if (catalog === "unavailable") return { kind: "unknown" };
   if (coverage !== "complete") return { kind: coverage };
   if (decisions.paused.length) return { kind: "paused", count: decisions.paused.length };

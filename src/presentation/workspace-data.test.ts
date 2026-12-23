@@ -111,19 +111,24 @@ it("keeps saved decisions visible while disabling answers to unchecked or supers
 
 it("never reports that nothing is waiting unless every source was confirmed", () => {
   const none: Decisions = { actionable: [], paused: [], complete: true, unchecked: [], reconciling: [] };
-  expect(decisionSummary(none, "confirmed", 2)).toEqual({ kind: "clear" });
-  expect(decisionSummary(none, "confirmed", 0)).toEqual({ kind: "no-team" });
+  expect(decisionSummary(none, "confirmed", 2, 0)).toEqual({ kind: "clear" });
+  expect(decisionSummary(none, "confirmed", 0, 0)).toEqual({ kind: "no-team" });
   // First load failed: nothing is known, including whether there is a team.
-  expect(decisionSummary({ ...none, complete: false }, "unavailable", 0)).toEqual({ kind: "unknown" });
+  expect(decisionSummary({ ...none, complete: false }, "unavailable", 0, 0)).toEqual({ kind: "unknown" });
   // The whole workspace failed after an earlier success: the last copy is not current.
   const stale = deriveDecisions({ catalog: "stale", historyGaps: [], superseded: [], conversations: [], employees, histories: {} });
-  expect(decisionSummary(stale, "stale", 1)).toEqual({ kind: "incomplete" });
+  expect(decisionSummary(stale, "stale", 1, 0)).toEqual({ kind: "incomplete" });
   // A partial failure: one conversation couldn't be read.
   const partial = deriveDecisions({ catalog: "confirmed", historyGaps: ["c3"], superseded: [], conversations: [], employees, histories: {} });
-  expect(decisionSummary(partial, "confirmed", 1)).toEqual({ kind: "incomplete" });
+  expect(decisionSummary(partial, "confirmed", 1, 0)).toEqual({ kind: "incomplete" });
   // Known decisions still show while others couldn't be checked, flagged as possibly incomplete.
   const some = deriveDecisions({ catalog: "confirmed", historyGaps: ["c3"], superseded: [], conversations, employees, histories });
-  expect(decisionSummary(some, "confirmed", 1)).toEqual({ kind: "waiting", count: 1, coverage: "incomplete" });
+  expect(decisionSummary(some, "confirmed", 1, 0)).toEqual({ kind: "waiting", count: 1, coverage: "incomplete" });
+  // Plans waiting for a yes are decisions too, and are checked like every other source.
+  expect(decisionSummary(none, "confirmed", 1, 2)).toEqual({ kind: "waiting", count: 2, coverage: "complete" });
+  expect(decisionSummary(none, "confirmed", 1, null)).toEqual({ kind: "incomplete" });
+  expect(decisionSummary(none, "confirmed", 1, undefined)).toEqual({ kind: "refreshing" });
+  expect(decisionSummary({ ...none, paused: some.actionable }, "confirmed", 1, 1)).toEqual({ kind: "waiting", count: 1, coverage: "complete" });
 });
 
 const routine = { id: "r1", name: "Morning check", status: "active" } as unknown as RoutineSummary;
@@ -203,7 +208,7 @@ it("never lets an older read replace a newer one", () => {
 // What the owner would be told about decisions after a read, given the saved histories it produced.
 const told = (read: Awaited<ReturnType<typeof readWorkspace>>, cache: HistoryCache) => {
   const decisions = deriveDecisions({ ...read, histories: cache.snapshot() });
-  return decisionSummary(decisions, read.catalog, 1);
+  return decisionSummary(decisions, read.catalog, 1, 0);
 };
 
 it("reconciles the first live snapshot even when the catalog timestamp is unchanged", async () => {
@@ -419,7 +424,7 @@ it("does not make a confirmed native owner action depend on an unrelated saved-h
   const c = { id: "c1", employee: { id: "e1" }, ownerActions: { approvals: [], requests: [decision("new")] } };
   const state = { catalog: "confirmed" as const, historyGaps: ["c1"], superseded: [], conversations: [c] as never[], employees, histories: {} };
   const decisions = deriveDecisions(state);
-  expect(decisionSummary(decisions, "confirmed", 1)).toEqual({ kind: "waiting", count: 1, coverage: "complete" });
+  expect(decisionSummary(decisions, "confirmed", 1, 0)).toEqual({ kind: "waiting", count: 1, coverage: "complete" });
   expect(canAnswerDecision("c1", decisions, "confirmed")).toBe(true);
   expect(canAnswerDecision("c1", deriveDecisions({ ...state, superseded: ["c1"] }), "confirmed")).toBe(false);
 });

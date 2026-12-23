@@ -1,4 +1,5 @@
-import { employeeMeasured } from "./decision-review";
+import { employeeMeasured, reviewAt, trialDays, whoActs } from "./decision-review";
+import { interruptedCalls } from "./mcp-calls";
 import {reportInput,availableReports} from "./follow-up";
 import {publication} from "./publication";
 import { z } from "zod";
@@ -7,7 +8,7 @@ import { cafeKnowledgeInput, cafeKnowledgeQuery } from "../integration/business-
 import { workforceRoster } from "../../lib/luna/workforce/roster";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { ownerStaffRequest } from "./staff-http";
-import { configuredWorkforce, AccessError, employeeDisplay, referenceLabels, responsibilities, type Workforce } from "./workforce";
+import { configuredWorkforce, AccessError, employeeDisplay, planMessageId, referenceLabels, responsibilities, type Workforce } from "./workforce";
 import type { ReviewEntry } from "./workspace-contract";
 import type { Employee, Owner } from "../business/workforce-store";
 import type { Automation } from "../ai/managed-agents";
@@ -179,9 +180,8 @@ export async function workforceRequest(request: Request, path: string[]) {
       if (operation === "decision" && request.method === "POST") {
         const { id,revision,action,note,goal,adoptionDay } = await input(request,z.object({
           id: uuid.toLowerCase(), revision:z.number().int().positive(),
-          goal:z.object({due:z.number().int().positive().max(8640000000000),target:z.number(),
-            direction:z.enum(["at_least","at_most"]),
-            period:z.object({from:z.iso.date(),through:z.iso.date()}).strict().optional()}).strict().optional(),
+          goal:z.object({target:z.number(),direction:z.enum(["at_least","at_most"]),
+            period:z.object({from:z.iso.date(),through:z.iso.date()}).strict()}).strict().optional(),
           adoptionDay:z.iso.date().optional(),
           action:z.enum(["accept","decline","retry","observed","unimplemented"]), note:text.optional(),
         }).strict());
@@ -194,7 +194,7 @@ export async function workforceRequest(request: Request, path: string[]) {
           const profile = await workforce.store.cafeProfile(owner.businessId,connection);
           const timeZone = profile?.timezone ?? "UTC";
           const date = new Intl.DateTimeFormat("sv-SE",{timeZone,year:"numeric",month:"2-digit",day:"2-digit"});
-          const rows = await workforce.store.cafeKnowledge(owner.businessId,{brief:true,reviewHistory:true,suggestionOwner:owner.userId,asOf:new Date().toISOString()},connection);
+          const rows = await workforce.store.cafeKnowledge(owner.businessId,{brief:true,reviewHistory:true,forOwner:owner.userId,asOf:new Date().toISOString()},connection);
           const records = Array.isArray(rows) ? rows : rows.knowledge;
           const outcomes = new Map(records.flatMap(row => {
             const decision = row.evidence?.outcome?.decision;
@@ -215,27 +215,21 @@ export async function workforceRequest(request: Request, path: string[]) {
             return ref.id+"/"+ref.revision;
           });
           const employees = await workforce.store.employees(owner,connection,true);
+          const people = records.some(row=>row.evidence?.review?.who) ? await workforce.people(owner,connection) : [];
+          // An open question can name a plan that has no measure yet: it is shown with that question, not in the list.
+          const named = params.getAll("plan").filter(id=>z.uuid().safeParse(id).success);
+          const unmeasured = named.length ? await workforce.store.cafeKnowledge(owner.businessId,{ids:named,asOf:new Date().toISOString()},connection) : [];
+          for (const row of Array.isArray(unmeasured) ? unmeasured : unmeasured.knowledge) {
+            if (row.kind === "decision" && row.author === "employee" && row.status === "proposed" && !row.role && !row.evidence?.review && !row.evidence?.choice)
+              plans.push({id:row.id,revision:row.revision,employeeId:row.contributor_id,day:date.format(new Date(row.recorded_at)),
+                proposal:row.lesson,due:"",target:"",metric:"",method:"",state:"Needs approval",actions:[],deliveries:[],adoption:"unknown",
+                source:row.source,basis:row.evidence?.basis ?? []});
+          }
           for (const decision of records) {
             const review = decision.evidence?.review;
             if (decision.kind !== "decision" || decision.role) continue;
             const expired=!!decision.effective_until && Date.parse(decision.effective_until)<=Date.now();
             if(expired && !decision.evidence?.choice)continue;
-            const suggestion = decision.evidence?.suggestion;
-            if (suggestion && !decision.evidence?.choice?.accepted) {
-              const declined=decision.evidence?.choice?.accepted===false;
-              const input = decision.evidence!.basis[0];
-              const baseline = await workforce.store.knowledgeVersion(owner.businessId,input,connection);
-              const m = baseline?.evidence?.measurement;
-              const assigned = employees.find(e=>e.id===suggestion.employeeId && e.authorized_by===owner.userId);
-              if (!m || !assigned || baseline.role) continue;
-              const active = assigned.state==="active" && assigned.autonomous && assigned.work_session_id;
-              (declined ? entries : plans).push({id:decision.id,revision:decision.revision,employeeId:assigned.id,proposal:decision.lesson,
-                day:date.format(new Date(decision.recorded_at)),metric:m.metric,method:m.method,
-                target:"Baseline "+m.amount+" "+m.unit,due:"",adoption:"unknown",deliveries:[],suggested:{unit:m.unit,baseline:m.amount},
-                state:declined ? "Declined" : decision.basis_changed ? "Evidence changed" : active ? "Private suggestion" : "Employee unavailable",source:decision.source,
-                actions:active && !declined && !decision.basis_changed ? ["accept","decline"] : [],basis:[input],limitations:m.limitations});
-              continue;
-            }
             if (!review) continue;
             const choice = decision.evidence?.choice;
             const pending = !choice && decision.author === "employee" && decision.status === "proposed";
@@ -250,7 +244,10 @@ export async function workforceRequest(request: Request, path: string[]) {
             const employee = employees.find(e=>e.id===review.employeeId);
             const enabled = employee?.state==="active" && employee.authorized_by===owner.userId && employee.autonomous &&
               employee.work_session_id && decision.contributor_id===employee.id;
-            const due = review.due*1000 <= Date.now();
+            // A proposal shows the days it would run if the owner said yes now.
+            const period = pending && review.period ? trialDays(review.period,date.format(Date.now())) : review.period;
+            const dueAt = period && period !== review.period ? reviewAt(period,timeZone) : review.due;
+            const due = pending && review.period && !period ? true : dueAt*1000 <= Date.now();
             const actions: ReviewEntry["actions"] = [];
             const own = measurement?.limitations === employeeMeasured;
             const finding = evidence && {
@@ -261,8 +258,8 @@ export async function workforceRequest(request: Request, path: string[]) {
             if (choice && !choice.accepted) state = "Declined";
             else if (changed) state = finding ? finding+" · Evidence changed" : "Evidence changed";
             else if (pending) {
-              state = due ? "Proposal expired" : enabled ? "Needs approval" : "Employee unavailable";
-              if (!due && enabled) actions.push("accept","decline");
+              state = !enabled ? "Employee unavailable" : due ? "Dates have passed" : "Needs approval";
+              if (enabled) actions.push("accept","decline");
             } else if (finding) state = finding;
             else {
               const receipt = await workforce.store.workRequest(connection,workforce.reviewRequest(owner,decision));
@@ -284,10 +281,14 @@ export async function workforceRequest(request: Request, path: string[]) {
               deliveries.push({revision:row.revision,post:!!delivery.post && !!receipt?.native_id,
                 metrics:delivery.metrics ? row.lesson+" · "+delivery.metrics.asOf : replies.get(row.id+"/"+row.revision),followUps:row.author_id===owner.userId?availableReports(row):[],channel:delivery.channel,state:delivery.state,id:row.id,receipt:receipt?.native_id ?? undefined});
             }
+            const person = whoActs(review.who,people);
+            const asked = person?.kind === "staff" && choice?.accepted ? await workforce.store.staffAssignment(owner.businessId,person.id,planMessageId(decision),connection) : undefined;
             (pending ? plans : entries).push({
+              ...(review.who ? {who:{name:person?.name ?? review.who.name,kind:person?.kind,...(asked ? {asked:asked.reply ? "replied" as const : "waiting" as const} : {})}} : {}),
+              ...(pending ? {goal:{target:review.target,unit:review.unit},...(review.of ? {of:review.of} : {})} : {}),
               id:decision.id, revision:decision.revision, employeeId:review.employeeId, day:date.format(new Date(recorded)),
               linkable:!expired && !!choice?.accepted && !changed && decision.author_id===owner.userId && decision.status==="confirmed" && !result,needsSource:!!changed || evidence?.result==="inconclusive" || evidence?.result==="unknown",
-              proposal:decision.lesson, due:new Date(review.due*1000).toISOString(), period:review.period, actions, deliveries,
+              proposal:decision.lesson, due:new Date(dueAt*1000).toISOString(), period:period ?? review.period, actions, deliveries,
               followUps:decision.author_id===owner.userId?availableReports(decision):[],direction:review.direction, implementation:implementation?.lesson,
               target:review.target+" "+review.unit, metric:review.metric, method:review.method, state,
               ...(measurement && measurement.unit === review.unit && measurement.metric === review.metric ?
@@ -307,7 +308,8 @@ export async function workforceRequest(request: Request, path: string[]) {
           const handoffs=records.flatMap(row=>{
             const h=row.evidence?.handoff;
             if(!h || h.owner!==owner.userId || h.answer || h.recovered || !employees.some(e=>e.id===h.employee && e.state==="active" && e.authorized_by===owner.userId))return [];
-            return [{id:row.id,revision:row.revision,employee:h.employee,session:h.session,source:h.source}];
+            const calls=interruptedCalls(h);
+            return calls.length ? [{id:row.id,revision:row.revision,employee:h.employee,session:h.session,source:calls.join(", ")}] : [];
           });
           return json({handoffs,daily,plans,reports,entries:entries.sort((a,b)=>b.day.localeCompare(a.day)),timeZone});
         });

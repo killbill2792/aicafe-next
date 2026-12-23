@@ -2,7 +2,7 @@
 
 import {ShareSource} from "./live-browser";
 import { useState, useEffect } from "react";
-import { type Report,type FollowUp,planTarget,workspaceEndpoints, type PlanAction, type ReviewEntry, type RoutineSummary, type RoutineDetailSummary } from "../application/workspace-contract";
+import { type Report,type FollowUp,planTarget,whoLine,workspaceEndpoints, type PlanAction, type ReviewEntry, type RoutineSummary, type RoutineDetailSummary } from "../application/workspace-contract";
 import { ClipboardCheck } from "lucide-react";
 import { ApprovalCard } from "./assistant-ui/elements/approval-card";
 import { Icon, StatusIcon } from "./icons";
@@ -192,28 +192,24 @@ function PlanReview({entry, timeZone, refresh, pending = false}: {
 }) {
   const {request, employees} = useWorkspace();
   const {toast} = useNav();
-  const [when,setWhen] = useState("");
-  const [amount,setAmount] = useState("");
-  const [direction,setDirection] = useState("");
-  const [from,setFrom] = useState("");
-  const [through,setThrough] = useState("");
+  const [amount,setAmount] = useState(entry.goal ? String(entry.goal.target) : "");
+  const [direction,setDirection] = useState<string>(entry.direction ?? "");
+  const [from,setFrom] = useState(entry.period?.from ?? "");
+  const [through,setThrough] = useState(entry.period?.through ?? "");
   const [adoptionDay,setAdoptionDay] = useState("");
   const [note,setNote] = useState("");
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState<string>();
   const employee = employees.find(e=>e.id===entry.employeeId);
-  const reviewDate = entry.suggested ? when : entry.due;
-  const due = reviewDate && new Date(reviewDate).toLocaleString(undefined,{timeZone,timeZoneName:"short"});
-  const displayPeriod=entry.period ?? (from && through ? {from,through} : undefined);
+  const changed = !!entry.goal && (amount !== String(entry.goal.target) || direction !== (entry.direction ?? "") ||
+    from !== (entry.period?.from ?? "") || through !== (entry.period?.through ?? ""));
+  const passed = entry.state === "Dates have passed";
   async function act(action: PlanAction) {
     if (busy) return;
-    const period = from || through ? {from,through} : undefined;
-    const goal = entry.suggested && action === "accept"
-      ? {direction,target:Number(amount),due:Math.floor(Date.parse(when)/1000),period} : undefined;
-    if (goal && (!direction || !amount.trim() || !Number.isFinite(goal.target) || !(goal.due > Date.now()/1000)))
-      return setError("Choose a target, comparison and future review time.");
-    if (goal?.period && (!from || !through || from>through))
-      return setError("Choose both trial dates in order.");
+    const goal = changed && action === "accept" ? {direction,target:Number(amount),period:{from,through}} : undefined;
+    if (goal && (!direction || !amount.trim() || !Number.isFinite(goal.target) || !from || !through || from>through))
+      return setError("Choose a target, and the first and last day in order.");
+    if (passed && action === "accept" && !goal) return setError("Choose new dates before you approve.");
     const reporting = action === "observed" || action === "unimplemented";
     if (reporting && !note.trim()) return setError("Describe what happened before recording the result.");
     setBusy(true);
@@ -237,31 +233,30 @@ function PlanReview({entry, timeZone, refresh, pending = false}: {
   const canApprove = entry.actions.includes("accept");
   return <div className="aui-kit plan-review">
     {pending && <>
-      {entry.suggested && canApprove && <fieldset className="review-goal" disabled={busy}>
-        <legend>{entry.proposal}</legend>
-        <label>Comparison<select className="input" value={direction} onChange={event=>setDirection(event.target.value)}>
-          <option value="">Choose…</option><option value="at_least">At least</option><option value="at_most">At most</option>
-        </select></label>
-        <label>Target ({entry.suggested.unit})<input className="input" type="number" step="any" value={amount} onChange={event=>setAmount(event.target.value)} /></label>
-        <label>Review in your local time<input className="input" type="datetime-local" value={when} onChange={event=>setWhen(event.target.value)} /></label>
-        <label>First trial day (optional)<input className="input" type="date" value={from} onChange={event=>setFrom(event.target.value)} /></label>
-        <label>Last trial day (optional)<input className="input" type="date" min={from || undefined} value={through} onChange={event=>setThrough(event.target.value)} /></label>
-      </fieldset>}
       <ApprovalCard className="max-w-none" icon={<ClipboardCheck size={16}/>}
-        title={entry.suggested && canApprove ? "Approve this plan and review" : entry.proposal} subtitle={[employee?.name,entry.state].filter(Boolean).join(" · ")}
+        title={entry.proposal} subtitle={[employee?.name,entry.state].filter(Boolean).join(" · ")}
         description={entry.method} details={[
-          entry.suggested ? {label:entry.metric,value:"Baseline "+entry.suggested.baseline+" "+entry.suggested.unit}
-            : {label:entry.metric,value:planTarget(entry)},
-          ...(entry.suggested && direction && amount ? [{label:"Target",value:(direction==="at_least"?"At least ":"At most ")+amount+" "+entry.suggested.unit}] : []),
-          ...(displayPeriod ? [{label:"Trial days",value:displayPeriod.from+" through "+displayPeriod.through}] : []),
-          ...(entry.limitations ? [{label:"Coverage",value:entry.limitations}] : []),
-          {label:"Review",value:due || "Choose a time"},
+          {label:entry.metric,value:changed && entry.goal ? (direction==="at_most"?"At most ":"At least ")+amount+" "+entry.goal.unit : planTarget(entry)},
+          ...(from && through ? [{label:"Trial days",value:from+" through "+through}] : []),
+          {label:"Who acts",value:entry.who ? whoLine(entry.who) : (employee?.name ?? "The employee")+" · starts when you approve"},
+          {label:"Checked",value:changed ? "The morning after the last day" : new Date(entry.due).toLocaleString(undefined,{timeZone,dateStyle:"medium",timeStyle:"short"})},
           {label:"Source",value:entry.source},
-          {label:"Approval",value:"Shares this plan with the team and schedules the review. Sending or publishing needs separate permission."},
+          {label:"Approval",value:"Shares this plan with the team and schedules its check. Buying, sending to customers or publishing still needs your separate yes."},
         ]}
         state={busy ? "running" : canApprove ? "request" : "denied"} statusLabel={busy ? "Saving decision…" : entry.state}
         allowOnceLabel="Approve plan" denyLabel="Decline"
         onAllowOnce={()=>act("accept")} onDeny={()=>act("decline")}/>
+      {canApprove && entry.goal && <details open={passed || undefined}>
+        <summary>Change the target or dates</summary>
+        <fieldset className="review-goal" disabled={busy} onChange={()=>setError(undefined)}>
+          <label>Comparison<select className="input" value={direction} onChange={event=>setDirection(event.target.value)}>
+            <option value="">Choose…</option><option value="at_least">At least</option><option value="at_most">At most</option>
+          </select></label>
+          <label>Target ({entry.goal.unit})<input className="input" type="number" step="any" value={amount} onChange={event=>setAmount(event.target.value)} /></label>
+          <label>First day<input className="input" type="date" value={from} onChange={event=>setFrom(event.target.value)} /></label>
+          <label>Last day<input className="input" type="date" min={from || undefined} value={through} onChange={event=>setThrough(event.target.value)} /></label>
+        </fieldset>
+      </details>}
       {entry.basis.map(input => <ReviewBasis key={input.id} input={input} />)}
     </>}
     {entry.actions.includes("retry") && <button className="btn" disabled={busy} onClick={()=>act("retry")}>Retry scheduling</button>}
@@ -291,21 +286,27 @@ function DailySummary({reviews}:{reviews:ReviewEntry[]}){
   return parts.length ? <p className="brief-summary">{parts.join(" ")}</p> : null;
 }
 
-export function Work() {
-  const data = useWorkspace();
-  const nav = useNav();
-  const [filter, setFilter] = useState<string>("all");
+/** Plans, reviews and reports waiting or done, as Work and Home both show them. Null when they could not be read. */
+export function useBrief(shown = true) {
+  const {request,activity} = useWorkspace();
   const [brief,setBrief] = useState<Brief | null | undefined>();
   const [version,setVersion] = useState(0);
-  const refresh = () => setVersion(v=>v+1);
-  const {request} = data;
   useEffect(() => {
+    if (!shown) return;
     const controller = new AbortController();
     request<Brief>(workspaceEndpoints.reviewBrief,{signal:controller.signal})
       .then(value => { if (!controller.signal.aborted) setBrief(value); })
       .catch(() => { if (!controller.signal.aborted) setBrief(null); });
     return () => controller.abort();
-  },[request,version,data.activity]);
+  },[request,version,activity,shown]);
+  return {brief,refresh:() => setVersion(v=>v+1)};
+}
+
+export function Work() {
+  const data = useWorkspace();
+  const nav = useNav();
+  const [filter, setFilter] = useState<string>("all");
+  const {brief,refresh} = useBrief();
   const plans = brief?.plans?.filter(entry => filter === "all" || entry.employeeId === filter) ?? [];
   const reviews = brief?.entries.filter(entry => filter === "all" || entry.employeeId === filter) ?? [];
   const byDay = Map.groupBy(reviews,entry=>entry.day);
@@ -371,6 +372,7 @@ export function Work() {
                 <p>{entry.finding ?? entry.comparison ?? entry.method}</p>
                 {entry.state !== "Declined" && <p>{entry.comparison ? "Scheduled for " : "Review due "}
                   {new Date(entry.due).toLocaleString(undefined,{timeZone:brief.timeZone,timeZoneName:"short"})}</p>}
+                {entry.who && entry.state !== "Declined" && <p>Who acts · {whoLine(entry.who,false)}</p>}
                 {entry.implementation && <p>Owner report · {entry.adoption === "observed" ? "Applied" : "Not applied"} · {entry.implementation}</p>}
                 {entry.deliveries.map(receipt=><div key={receipt.id}><p>{receipt.channel??"Gmail"} · {receipt.state === "unknown" ? "Delivery unconfirmed" : receipt.state}{receipt.receipt && " · Receipt "+receipt.receipt}</p>{!receipt.post && receipt.metrics && <p>{receipt.metrics}</p>}{receipt.post && <PostMetrics receipt={receipt} refresh={refresh}/>}<RecordResult item={receipt} brief={brief} refresh={refresh}/></div>)}
                 <RecordResult item={entry} brief={brief} refresh={refresh}/>

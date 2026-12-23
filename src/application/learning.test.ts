@@ -2,8 +2,9 @@ import { drainSessionEvents } from "./managed-lifecycle";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { AgentSessionItem } from "../ai/managed-agents";
-import { colleaguePrefix, promptUserName, standingHandover, standingInputs } from "./conversation-contract";
-import { checkedResult, checkReads, learnedNotes, learningForm, learningInput, recordTopic, repeatedEntries, workRecord, type LearningAnswer } from "./learning";
+import { colleaguePrefix, planPrefix, promptUserName, standingHandover, standingInputs } from "./conversation-contract";
+import { checkedResult, checkReads, learnedNotes, learningForm, learningInput, recordTopic, repeatedEntries, savedEntries, workRecord, type LearningAnswer } from "./learning";
+import { interruptedCalls, McpCalls } from "./mcp-calls";
 import { workingContext, type Workforce } from "./workforce";
 
 let n = 0;
@@ -30,6 +31,9 @@ describe("the record of work that ended", () => {
       ["read-1", "sales_summary", "Net 210"], ["reply-1", "Sales are normal.", undefined],
       ["owner-1", "Order milk. Always round up to full cases.", undefined], ["reply-2", "Ordered 5 cases.", undefined]]);
     expect(to).toBe("item-" + n);
+    // An approved plan arrives in the app's words: the work on it is learned from, and none of it is the owner's own words.
+    expect(workRecord([says("plan", "user", planPrefix + "Post the drink on Friday\n{}"), reads("plan", "calendar", "Free"), says("plan", "assistant", "Drafted.")])
+      .record.map(entry => entry.id)).toEqual(["read-1", "reply-1"]);
     for (const text of standingInputs) expect(workRecord([says("start", "user", text), says("start", "assistant", "Ready.")]).record).toEqual([]);
   });
 
@@ -50,7 +54,7 @@ describe("the record of work that ended", () => {
 
 describe("the form about it", () => {
   const record = [{ id: "owner-1", owner: "Round up to full cases." }, { id: "owner-2", owner: "Thanks" }, { id: "read-1", tool: "inventory" }];
-  const answer = (value: Partial<LearningAnswer>) => ({ status: "learned", reason: "", notebook: [], team: [], shared: {}, results: {},
+  const answer = (value: Partial<LearningAnswer>) => ({ status: "learned", reason: "", notebook: [], team: [], shared: {}, results: {}, plans: {},
     owner_messages: { "owner-1": { kind: "correction", applies_to: "Every supply order" }, "owner-2": { kind: "other", applies_to: "" } }, ...value }) as LearningAnswer;
   const note = (value = {}) => ({ kind: "how_i_do_it", title: "Ordering milk", note: "Round up.", applies_to: "Any order", from: ["owner-1"], replaces: null, ...value }) as LearningAnswer["notebook"][number];
 
@@ -100,6 +104,35 @@ describe("the form about it", () => {
     }
     expect(form.safeParse(filled({ from: [early] })).success).toBe(false);
     expect(form.safeParse({ ...answer({}), owner_messages: {} }).success).toBe(false);
+  });
+
+  it("asks how each unmeasured proposal is checked and who acts, by the people the app knows", () => {
+    const call = (id: string, more = {}) => item({ type: "mcp_call", turn_id: "work", name: "remember_cafe_knowledge", arguments: JSON.stringify({ id }), output: "{}", ...more });
+    expect([...savedEntries([call("AB"), call("cd", { output: { isError: true } }), call("ef", { status: "in_progress" }), call("gh")])]).toEqual([["ab", "work"]]);
+    const plan = { id: "p", subject: "Pairing", lesson: "Offer samosa with chai" } as never;
+    const shown = learningInput(record, [], [], [], { rows: [plan], people: [{ name: "The owner", role: "Owner" }, { name: "Pat", role: "Staff member" }], today: "2026-01-05" });
+    expect(shown).toContain('no measure yet, on 2026-01-05:\n[{"id":"plan-1","title":"Pairing","proposal":"Offer samosa with chai"}]');
+    expect(shown).toContain('{"id":"person-2","name":"Pat","role":"Staff member"}');
+    const form = learningForm(record, [], [], [], 1, 2);
+    const measure = { metric: "samosas sold", unit: "samosas", direction: "at_least", target: 40, from: "2026-01-06", through: "2026-01-07", how: "Count them in the sales by item." };
+    const plans = (value: object) => form.safeParse(answer({ plans: { "plan-1": { measure, who: "person-2", ...value } } as never })).success;
+    expect(plans({})).toBe(true);
+    // Not measurable, and nobody in particular.
+    expect(plans({ measure: null, who: null })).toBe(true);
+    expect(plans({ who: "person-3" })).toBe(false);
+    expect(plans({ measure: { ...measure, from: "next week" } })).toBe(false);
+    expect(form.safeParse(answer({})).success).toBe(false);
+  });
+
+  it("hands the owner only work that a connected source interrupted, never a refusal by the app's own tools", () => {
+    const failed = (name: string) => item({ type: "mcp_call", turn_id: "t", server_label: "aicafe", name, arguments: "{}", status: "failed", error: "refused" });
+    const calls = new McpCalls(identity => identity);
+    for (const name of ["remember_cafe_knowledge", "revise_cafe_knowledge", "initialize", "cafe_knowledge"]) calls.accept(failed(name));
+    expect(calls.failures.size).toBe(0);
+    calls.accept(failed("sales_summary"));
+    expect([...calls.failures.values()]).toMatchObject([{ name: "sales_summary" }]);
+    // A record saved before this rule held shows nothing either.
+    expect(interruptedCalls({ source: "remember_cafe_knowledge, sales_summary", calls: [["a", "remember_cafe_knowledge"], ["b", "sales_summary"]] })).toEqual(["sales_summary"]);
   });
 
   it("keeps a correction no note was made from in the owner's own words, under names a repeated save finds again", () => {

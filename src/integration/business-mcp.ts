@@ -1,4 +1,4 @@
-export { addCalendarDays, localClock, sourceBusinessDay } from "./pos/toast/sourceDates";
+export { addCalendarDays, clockTime, localClock, sourceBusinessDay } from "./pos/toast/sourceDates";
 export { toastReadToolName };
 import { Client } from "@modelcontextprotocol/client";
 import { McpServer, InMemoryTransport, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
@@ -106,8 +106,9 @@ const contribution = cafeKnowledgeInput.extend({
     ...metric, amount: z.number(), method: label, period: label, grain: label, variant: label.optional(),
     assumptions: label.optional(), limitations: label.optional(), coverage: z.enum(["complete","partial"]),
   }).optional(),
-  review: z.object({ ...metric, direction: z.enum(["at_least","at_most"]).optional(), target: z.number(), employeeId: z.uuid().toLowerCase(),
-    due: z.number().int().positive().describe("Unix seconds"), method: label,
+  review: z.object({ ...metric, direction: z.enum(["at_least","at_most"]).optional(), target: z.number(), method: label,
+    due: z.number().int().positive().optional().describe("Unix seconds, only when there is no period. A period is checked the morning after its last day"),
+    who: label.optional().describe("Who carries it out, by name"),
     period:z.object({from:z.iso.date(),through:z.iso.date()}).strict().optional() }).optional(),
   outcome: z.object({ decision: versionRef, adoption: z.enum(["observed","unknown","unimplemented"]),
     comparison: label, result: z.enum(["met","missed","inconclusive","unimplemented","unknown"]) }).optional(),

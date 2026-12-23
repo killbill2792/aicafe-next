@@ -422,6 +422,10 @@ export const standingHandover = `This session takes over your standing work from
 export const standingStart = "Start your assigned standing work. Pursue your assigned responsibilities and share material findings and verified outcomes.";
 export const standingContinuation = "Continue your assigned standing responsibilities using current evidence; what earlier work recorded is in your working context. Share material findings and verified outcomes.";
 export const standingInputs: readonly string[] = [standingHandover, standingStart, standingContinuation];
+/** Starts an approved plan with the employee who carries it out. The approval is the owner's; these words are the app's. */
+export const planPrefix = "The owner approved this plan: ";
+/** Whether the app itself wrote an input in standing work. */
+export const appInput = (text: string) => standingInputs.includes(text) || text.startsWith(planPrefix);
 
 /** The successor's handover notice. Its turn is protocol between sessions, so its reply is never a finding. */
 export function isHandoverInput(item: { type: string; role?: string; content?: readonly { type: string; text?: string }[] }) {

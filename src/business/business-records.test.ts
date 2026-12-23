@@ -1418,12 +1418,16 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         "https://fixture.test/api/workforce/cafe-knowledge/decision",{method:"POST",body:JSON.stringify({id,revision,action,note})}),
         ["cafe-knowledge","decision"]);
       const accepted = proposals[0];
+      const told = vi.spyOn(workforce,"submitConversation").mockResolvedValue(undefined as never);
       try {
         expect((await brief()).plans).toEqual(expect.arrayContaining([expect.objectContaining({id:accepted,actions:["accept","decline"]})]));
         expect((await act(proposals[2],1,"decline")).status).toBe(200);
         expect((await act(proposals[2],1,"accept")).status).toBe(409);
         expect(scheduleReview).not.toHaveBeenCalled();
         expect((await act(accepted,1,"accept")).status).toBe(200);
+        // The employee who carries it out starts on it: nothing else would tell them the owner said yes in Work.
+        expect(told.mock.calls.map(([,employee,session,input])=>[employee,session,(input as {text:string}[])[0].text.split("\n")[0]]))
+          .toEqual([[ids[1],work,"The owner approved this plan: "+labels[0]]]);
         expect((await act(accepted,1,"decline")).status).toBe(409);
         expect((await act(accepted,1,"observed","Too early")).status).toBe(409);
         expect((await brief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({id:accepted,actions:["observed","unimplemented"]})]));
@@ -1456,7 +1460,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
             expect.objectContaining({evidence:expect.objectContaining({invocation:"delivery",outcome:expect.objectContaining({result:"unimplemented"})})})]));
         } finally { now.mockRestore(); }
       } finally {
-        web.mockRestore();workSession.mockRestore();scheduleReview.mockRestore();items.mockRestore();latest.mockRestore();
+        web.mockRestore();workSession.mockRestore();scheduleReview.mockRestore();items.mockRestore();latest.mockRestore();told.mockRestore();
         await admin.query("update aicafe_workforce.employees set autonomous=false,work_session_id=null where id=$1",[ids[1]]);
         await admin.query(`delete from aicafe_workforce.cafe_knowledge where business_id=$1 and
           (id=any($2::uuid[]) or evidence->'implementation'->'decision'->>'id'=$3 or evidence->'outcome'->'decision'->>'id'=$3)`,
@@ -4716,7 +4720,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     };
     const answers = (form: Session, value: Record<string, unknown>) => {
       form.status = "idle";
-      items.set(form.id, [says("form", "assistant", JSON.stringify({ status: "learned", reason: "", notebook: [], team: [], shared: {}, results: {}, owner_messages: {}, ...value }))]);
+      items.set(form.id, [says("form", "assistant", JSON.stringify({ status: "learned", reason: "", notebook: [], team: [], shared: {}, results: {}, plans: {}, owner_messages: {}, ...value }))]);
     };
     const lesson = (value: Record<string, unknown>) => ({ kind: "how_i_do_it", title: "Closing the walk-in", note: "Check the seal, then log it.", applies_to: "Every close", from: ["owner-1"], replaces: null, ...value });
     const current = async () => (await admin.query(`select distinct on (id) id,subject,lesson,status,retired,author_id from aicafe_workforce.cafe_knowledge
@@ -4947,6 +4951,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const schedule = vi.spyOn(workforce.agents, "schedule").mockImplementation(async (session, params, instructions) => ({ ...params, id: "check-" + schedule.mock.calls.length,
       status: "active", target: { type: "existing_session", session_id: session, instructions } }) as never);
     const deliveries = vi.spyOn(workforce.agents, "latestRoutineDelivery").mockResolvedValue(null as never);
+    const told = vi.spyOn(workforce, "submitConversation").mockResolvedValue(undefined as never);
     const ran: { id: string; created_at: number; status: string }[] = [];
     const listTurns = workforce.agents.turns.bind(workforce.agents);
     const turns = vi.spyOn(workforce.agents, "turns").mockImplementation(((session: string, ...rest: []) =>
@@ -4955,7 +4960,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const plan = randomUUID();
       await change(connection => store.rememberCafeKnowledge(businessId, { kind: "employee", id }, plan, { ...seasoned, subject: text, lesson: text, kind: "decision",
         evidence: { basis, review: { metric: "samosas sold", unit: "samosas", employeeId: id, due, method: "Count them in the sales by item.", target: 40, direction: "at_least", period } } }, connection));
+      // The owner agrees on the trial's first day.
+      const now = Date.now();
+      vi.spyOn(Date, "now").mockReturnValue(Date.parse(period.from + "T12:00:00Z"));
       await workforce.planAction(principal, { id: plan, revision: 1 }, "accept");
+      vi.spyOn(Date, "now").mockReturnValue(now);
       const routine = await schedule.mock.results.at(-1)!.value;
       return { ref: { id: plan, revision: 2 }, occurrence: { id: "delivery-" + routine.id, automation_id: routine.id, created_at: due, scheduled_at: due, session_id: "standing", status: "completed", source: { type: "automation", automation: routine } } };
     };
@@ -5056,15 +5065,126 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await next("later", "31 samosas", {});
       expect(note()).toBeUndefined();
 
-      // A suggestion only the owner could see was declined: its employee learns that, and still cannot look it up.
+      // The owner declined a proposal: its employee learns that, so it is not proposed again.
       const idea = randomUUID();
       await change(connection => store.rememberCafeKnowledge(businessId, { kind: "employee", id }, idea, { ...seasoned, subject: "Oat milk refills", lesson: "Refill oat milk for free.", kind: "decision",
-        evidence: { basis: [], suggestion: { owner: principal.userId, employeeId: id, metric: "refills", unit: "cups", method: "Count them." } } }, connection));
+        evidence: { basis: [], review: { employeeId: id, metric: "refills", unit: "cups", method: "Count them.", target: 5, direction: "at_least", due: due + 86_400 } } }, connection));
       await workforce.planAction(principal, { id: idea, revision: 1 }, "decline");
       // This form was started by the release before forms had results, so its answer has none.
       await next("last", "33 samosas", { results: undefined });
       expect(note().content).toContain("Refill oat milk for free. · declined by the owner");
-      expect(await knowledge.discover({ subject: "Oat milk refills" })).toEqual([]);
+
+      // Proposals saved with only their idea. The form about that work says how each is checked and who acts, and a yes
+      // the owner already gave in the chat stays theirs.
+      const managerId = workforceRuntime.generalManagerId(principal), staff = randomUUID();
+      await store.lock(managerId, connection => store.reserve(connection, principal, managerId, { name: "Luna", role: "General manager", objectives: "Run the café", autonomous: true }, "plan-manager"));
+      await admin.query("update aicafe_workforce.employees set state='active',agent_id='manager-agent',work_session_id='manager-work' where id=$1", [managerId]);
+      await admin.query("insert into auth.users (id,email,raw_user_meta_data) values ($1,'plan-staff@example.test','{\"full_name\":\"Pat Doe\"}')", [staff]);
+      await admin.query("insert into public.memberships values ($1,$2,'staff',false)", [businessId, staff]);
+      vi.spyOn(ownerHttp, "authorized").mockResolvedValue({ owner: principal, workforce, business: async () => null });
+      const readBrief = async (query = "") => (await workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge?brief=1" + query), ["cafe-knowledge"])).json();
+      const act = (body: object) => workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge/decision", { method: "POST", body: JSON.stringify(body) }), ["cafe-knowledge", "decision"]);
+      const idea2 = async (text: string, basis?: { id: string; revision: number }) => {
+        const plan = randomUUID();
+        await change(connection => store.rememberCafeKnowledge(businessId, { kind: "employee", id }, plan, { ...seasoned, subject: text, lesson: text, kind: "decision", ...(basis ? { evidence: { basis: [basis] } } : {}) }, connection));
+        return plan;
+      };
+      const revisions = async (plan: string) => (await admin.query("select revision,status,evidence from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2 order by revision", [businessId, plan])).rows;
+      const [agreed, offered, vague, late, lids, board] = [await idea2("Offer chai refills"), await idea2("Label the shelves"), await idea2("Be friendlier"), await idea2("Move the tip jar"), await idea2("Sort the lids"), await idea2("Redo the menu board")];
+      const price = randomUUID(), priced = { ...seasoned, subject: "Bean price", lesson: "Beans cost $9.", kind: "fact" as const };
+      await change(connection => store.rememberCafeKnowledge(businessId, { kind: "employee", id }, price, priced, connection));
+      const [beans, rota] = [await idea2("Swap the beans", { id: price, revision: 1 }), await idea2("Print the rota")];
+      const saves = (plan: string) => ({ id: "li-" + (++step), type: "mcp_call", turn_id: "ideas", server_label: "aicafe", name: "remember_cafe_knowledge", arguments: JSON.stringify({ id: plan }), output: "{}", status: "completed" });
+      const question = { questions: [agreed, lids, board, beans].map((plan, i) => ({ id: "q" + i, prompt: "Try it?", options: [{ id: "yes", label: "Yes", proposal: { id: plan, revision: 1 } }, { id: "no", label: "No" }] })) };
+      const reply = { answers: Object.fromEntries(question.questions.map(({ id: asked }) => [asked, { optionIds: ["yes"] }])) };
+      const prompt = { id: "li-" + (++step), type: "function_call", name: "prompt_user", turn_id: "ideas", call_id: "ask-plan", arguments: question, status: "completed" };
+      // The chat card can show the idea before it has a measure. Nothing else lists it.
+      expect((await readBrief()).plans).toEqual([]);
+      expect((await readBrief("&plan=" + agreed)).plans).toMatchObject([{ id: agreed, revision: 1, proposal: "Offer chai refills", actions: [] }]);
+      vi.spyOn(workforce.agents, "routine").mockImplementation((async (routine: string) => (await Promise.all(schedule.mock.results.map(made => made.value))).find((made: { id: string }) => made.id === routine)) as never);
+      const checksBefore = schedule.mock.calls.length;
+      told.mockClear();
+      // The yes is saved as it is given, before anything says how the idea is checked. Nothing starts yet.
+      const says1 = { answers: { q0: reply.answers.q0 } }, answered = () => ({ id: "li-" + (++step), type: "function_call_output", turn_id: "ideas-2", call_id: "ask-plan", status: "completed", output: JSON.stringify(reply) });
+      await workforce.recordChoice(principal, id, "ideas-chat", prompt as never, says1);
+      expect(await revisions(agreed)).toMatchObject([{ status: "proposed" }, { status: "confirmed", evidence: { choice: { accepted: true } } }]);
+      expect(schedule.mock.calls).toHaveLength(checksBefore);
+      // The board is an older idea, only asked about here.
+      await work("ideas-chat", "conversation", says("ideas", "user", "Any ideas for next week?"), saves(agreed), saves(offered), saves(vague), saves(late), saves(lids), saves(beans), saves(rota), prompt);
+      await workforce.learn("ideas-chat");
+      // The other answers come while the form is filled in, after the last item it covers.
+      await workforce.recordChoice(principal, id, "ideas-chat", prompt as never, reply);
+      await work("ideas-chat", "conversation", answered());
+      // So does a correction to what one of them rests on.
+      await change(connection => store.reviseCafeKnowledge(businessId, { kind: "employee", id }, price, 1, { ...priced, lesson: "Beans cost $14." }, connection));
+      const ideas = forms()[0], people = JSON.parse(ideas.input!.split("People:\n")[1].split("\n")[0]) as { id: string; name: string }[];
+      const listed = JSON.parse(ideas.input!.split(/no measure yet, on .*:\n/)[1].split("\n")[0]) as { id: string; proposal: string }[];
+      expect(listed.map(plan => plan.proposal).sort()).toEqual(["Be friendlier", "Label the shelves", "Move the tip jar", "Offer chai refills", "Print the rota", "Redo the menu board", "Sort the lids", "Swap the beans"]);
+      const carries: Record<string, string> = { "Label the shelves": "Pat Doe", "Sort the lids": "Pat Doe", "Redo the menu board": "Luna", "Print the rota": "Luna" };
+      const whoIs = (name: string) => people.find(person => person.name === name)!.id, week = { from: day(-1), through: day(-3) };
+      const measured = (target: number, who: string | null) => ({ measure: { metric: "refills sold", unit: "refills", direction: "at_least", target, ...week, how: "Count them in the sales by item." }, who });
+      answers(ideas, { shared: Object.fromEntries((ideas.input!.match(/"id":"shared-\d+"/g) ?? []).map(found => [found.slice(6, -1), { repeats: null }])),
+        owner_messages: Object.fromEntries([...new Set(ideas.input!.match(/owner-\d+/g))].map(entry => [entry, { kind: "other", applies_to: "" }])),
+        notebook: [lesson({ title: "Ideas", note: "Propose three ideas a week.", from: ["reply-1"].filter(() => ideas.input!.includes("reply-1")) })],
+        plans: Object.fromEntries(listed.map(({ id: at, proposal }) => [at, proposal === "Be friendlier" ? { measure: null, who: null } : measured(proposal === "Label the shelves" ? 30 : 20, whoIs(carries[proposal] ?? "Rowan"))])) });
+      failNote = true;
+      await expect(workforce.learn(ideas.id)).rejects.toThrow();
+      await expect(workforce.learn(ideas.id)).resolves.toBe(true);
+      expect(forms()).toEqual([]);
+      for (const plan of [agreed, lids, board]) expect(await revisions(plan)).toMatchObject([{ status: "proposed" }, { status: "confirmed", evidence: { choice: { accepted: true } } },
+        { status: "confirmed", evidence: { choice: { accepted: true, proposal: { id: plan, revision: 1 } }, review: { target: 20, period: week } } }]);
+      expect(schedule.mock.calls).toHaveLength(checksBefore + 3);
+      // A plan whose evidence changed after the yes is shown that way and does not start.
+      expect(await revisions(beans)).toMatchObject([{}, { status: "confirmed" }, { status: "confirmed", evidence: { review: { target: 20 } } }]);
+      expect((await readBrief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({ id: beans, state: "Evidence changed" })]));
+      // The proposing employee has the answer in their own chat. Anyone else who acts is told once. The same answer read once more changes nothing.
+      await workforce.recordChoice(principal, id, "ideas-chat", prompt as never, { answers: { ...reply.answers, q3: { optionIds: ["no"] } } });
+      expect(told.mock.calls.map(([, to]) => to)).toEqual([managerId]);
+      const agreedWords = (target: number, days: { from: string; through: string }) => "\nrefills sold: at least " + target + " refills\n" + days.from + " to " + days.through;
+      expect((await store.staffMessages(businessId, staff)).map(message => message.body)).toEqual(["Sort the lids" + agreedWords(20, week)]);
+      expect(await revisions(agreed)).toHaveLength(3);
+      expect(await revisions(vague)).toHaveLength(1);
+      // An employee with no work open cannot be told, so the one who proposed it is, with who was meant to act.
+      await admin.query("update aicafe_workforce.employees set work_session_id=null where id=$1", [managerId]);
+      expect((await act({ id: rota, revision: 2, action: "accept" })).status).toBe(200);
+      expect(told.mock.calls.slice(1).map(([, to, , input]) => [to, JSON.stringify(input).includes("Luna")])).toEqual([[id, true]]);
+      await admin.query("update aicafe_workforce.employees set work_session_id='manager-work' where id=$1", [managerId]);
+      // A yes that comes after the first day still gives a whole trial: the card shows the days it would run now, and those are kept.
+      vi.spyOn(Date, "now").mockReturnValue((due + 600 + 2 * 86_400) * 1000);
+      const moved = { from: day(-3), through: day(-5) };
+      expect((await readBrief()).plans).toEqual(expect.arrayContaining([expect.objectContaining({ id: late, state: "Needs approval", period: moved })]));
+      expect((await act({ id: late, revision: 2, action: "accept" })).status).toBe(200);
+      expect(await revisions(late)).toMatchObject([{}, { evidence: { review: { period: week } } }, { status: "confirmed", evidence: { review: { period: moved } } }]);
+      const kept = (await revisions(late)).map(row => row.evidence?.review?.due);
+      expect(kept[2] - kept[1]).toBe(2 * 86_400);
+      vi.spyOn(Date, "now").mockReturnValue((due + 600) * 1000);
+      // The other one waits for the owner, with who acts. They change the target and the dates first, and their yes reaches that person.
+      expect((await readBrief()).plans).toMatchObject([{ id: offered, revision: 2, of: 1, state: "Needs approval", actions: ["accept", "decline"], goal: { target: 30, unit: "refills" }, who: { name: "Pat Doe", kind: "staff" } }]);
+      expect(await store.staffMessages(businessId, staff)).toHaveLength(1);
+      const later = { from: day(-2), through: day(-5) }, goal = { target: 25, direction: "at_least", period: later };
+      expect((await act({ id: offered, revision: 2, action: "accept", goal: { ...goal, period: { from: later.through, through: later.from } } })).status).toBe(400);
+      vi.spyOn(Date, "now").mockReturnValue((start + 40 * 86_400) * 1000);
+      expect((await readBrief()).plans).toMatchObject([{ id: offered, state: "Dates have passed", actions: ["accept", "decline"] }]);
+      expect((await act({ id: offered, revision: 2, action: "accept" })).status).toBe(409);
+      vi.spyOn(Date, "now").mockReturnValue((due + 600) * 1000);
+      // The manager is not working, and the yes still reaches them.
+      await admin.query("update aicafe_workforce.employees set state='paused' where id=$1", [managerId]);
+      for (let sent = 0; sent < 2; sent++) expect((await act({ id: offered, revision: 2, action: "accept", goal })).status).toBe(200);
+      expect(await revisions(offered)).toMatchObject([{}, {}, { status: "confirmed", evidence: { review: { target: 25, period: later } } }]);
+      const [, sentTo, ...more] = await store.staffMessages(businessId, staff);
+      expect(sentTo).toMatchObject({ author: "manager", body: "Label the shelves" + agreedWords(25, later) });
+      expect(more).toEqual([]);
+      expect((await readBrief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({ id: offered, who: { name: "Pat Doe", kind: "staff", asked: "waiting" } })]));
+      // Their reply goes to the manager's work as it is when they write.
+      await admin.query("update aicafe_workforce.employees set state='active',work_session_id='manager-later' where id=$1", [managerId]);
+      const queued = vi.spyOn(workforce, "reconcileColleagueMessages").mockResolvedValue(undefined as never), reserve = vi.spyOn(store, "reserveColleagueMessage");
+      vi.spyOn(store, "staffDelegate").mockResolvedValue({ business_id: businessId, owner_id: principal.userId });
+      await workforce.messageFromStaff(principal, { id: staff, name: "Pat Doe" }, randomUUID(), "Done", sentTo.id);
+      expect(reserve.mock.calls[0][1]).toMatchObject({ targetSessionId: "manager-later", recipientId: managerId });
+      expect(queued).toHaveBeenCalledOnce();
+      expect((await readBrief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({ id: offered, who: { name: "Pat Doe", kind: "staff", asked: "replied" } })]));
+      await admin.query("delete from public.memberships where user_id=$1 and role='staff'", [staff]);
+      await admin.query("update aicafe_workforce.employees set state='paused' where id=$1", [managerId]);
     } finally { vi.restoreAllMocks(); }
     await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and (contributor_id=$2 or author_id=$3)", [businessId, id, principal.userId]);
   });

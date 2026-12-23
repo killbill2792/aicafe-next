@@ -3353,7 +3353,7 @@ test("eight sessions can open the workspace and send two waves to all five emplo
 test("Work shows a saved plan in the shared approval card and records adoption separately", async ({ page }, testInfo) => {
   await signIn(page);
   const plan = {id: "ce6770c0-6456-4c09-8364-ac851c393c97", revision: 1, employeeId: "assigned",
-    proposal: "Try a second pickup shelf during the morning rush", method: "Compare pickup times over two similar weeks.",
+    proposal: "Try a second pickup shelf during the morning rush", method: "Compare pickup times over two similar weeks.", goal: { target: 4, unit: "minutes" },
     metric: "Median wait", target: "4 minutes", direction: "at_most", source: "Pickup times · completed orders",
     day: "2026-05-12", due: "2026-05-19T18:00:00Z", period:{from:"2026-05-12",through:"2026-05-18"},
     actions: ["accept","decline"], state: "Needs approval",
@@ -3371,7 +3371,7 @@ test("Work shows a saved plan in the shared approval card and records adoption s
   await page.goto(url() + "/#work");
   const card = page.locator('.plan-review [data-slot="approval-card"]');
   await expect(card).toContainText("At most 4 minutes");
-  await expect(card).toContainText("separate permission");
+  await expect(card).toContainText("separate yes");
   await noHorizontalScroll(page);
   await capture(page, "plan-approval", testInfo);
   await card.getByRole("button",{name:"Approve plan"}).click();
@@ -3389,7 +3389,7 @@ test("Work shows a saved plan in the shared approval card and records adoption s
 
 test("an employee's question shows the saved plan it accepts, whatever words the employee used", async ({ page }, testInfo) => {
   const plan = { id: "7d4a3a0e-5f0e-4a35-9f0c-0e9a4c1f2b6d", revision: 1, employeeId: "assigned",
-    proposal: "Try a second pickup shelf during the morning rush", method: "Compare pickup times over two similar weeks.",
+    proposal: "Try a second pickup shelf during the morning rush", method: "Compare pickup times over two similar weeks.", goal: { target: 4, unit: "minutes" },
     metric: "Median wait", target: "4 minutes", direction: "at_most", source: "Pickup times", day: "2026-05-12",
     due: "2026-05-19T18:00:00Z", period: { from: "2026-05-12", through: "2026-05-18" }, actions: ["accept", "decline"],
     state: "Needs approval", basis: [], deliveries: [], adoption: "unknown" };
@@ -3403,7 +3403,7 @@ test("an employee's question shows the saved plan it accepts, whatever words the
           options: [{ id: "yes", label: "Accept", description: "Start on Tuesday", proposal: { id: plan.id, revision: 1 } }] }] } }] } }] } });
   });
   let reads = 0;
-  await page.route("**/cafe-knowledge?brief=1", route => ++reads === 1 ? route.fulfill({ status: 503, json: { error: "Unavailable" } })
+  await page.route("**/cafe-knowledge?brief=1&plan=" + plan.id, route => ++reads === 1 ? route.fulfill({ status: 503, json: { error: "Unavailable" } })
     : route.fulfill({ json: { plans: [plan], entries: [], timeZone: "UTC" } }));
   const answers = [];
   await page.route("**/tool-results", route => { answers.push(route.request().postDataJSON());
@@ -3426,46 +3426,64 @@ test("an employee's question shows the saved plan it accepts, whatever words the
   await page.unrouteAll({ behavior: "wait" });
 });
 
-test("Work shows a saved plan suggestion privately and collects its review goal", async ({page},testInfo)=>{
-  await signIn(page);
-  const plan={id:"355476bd-9b7e-4c64-93f1-cd2a4e02ae86",revision:1,employeeId:"assigned",proposal:"Move the display nearer the register.",
-    method:"Matched closed weekdays",suggested:{unit:"units",baseline:7},metric:"Selection quantity",target:"",
-    state:"Private suggestion",source:"Till",day:"2026-05-12",actions:["accept","decline"],basis:[],deliveries:[],adoption:"unknown"};
+test("a proposed plan is offered on Home, says who acts, and takes the owner's own target and dates", async ({page},testInfo)=>{
+  const year=new Date().getFullYear()+1;
+  const plan={id:"355476bd-9b7e-4c64-93f1-cd2a4e02ae86",revision:2,of:1,employeeId:"assigned",proposal:"Move the display nearer the register.",
+    method:"Count the units in the sales by item.",goal:{target:7,unit:"units"},metric:"Units sold",target:"7 units",direction:"at_least",
+    period:{from:year+"-04-03",through:year+"-04-09"},due:year+"-04-10T17:00:00Z",who:{name:"Pat Doe",kind:"staff"},
+    state:"Needs approval",source:"Till",day:"2026-05-12",actions:["accept","decline"],basis:[],deliveries:[],adoption:"unknown"};
+  const late={...plan,id:"355476bd-9b7e-4c64-93f1-cd2a4e02ae87",proposal:"Open an hour earlier.",state:"Dates have passed",
+    period:{from:"2026-01-05",through:"2026-01-06"},due:"2026-01-07T18:00:00Z",who:undefined};
   const actions=[];
-  await page.route("**/cafe-knowledge?brief=1",route=>route.fulfill({json:{
-    timeZone:"America/Los_Angeles",plans:actions.length?[]:[plan],entries:[],
-  }}));
+  let unread=false;
+  await page.route("**/cafe-knowledge?brief=1",route=>unread ? route.fulfill({status:500,json:{error:"Unavailable"}}) : route.fulfill({json:{timeZone:"America/Los_Angeles",
+    plans:[plan,late].filter(entry=>!actions.some(done=>done.id===entry.id)),entries:[]}}));
   await page.route("**/cafe-knowledge/decision",route=>{
     actions.push(route.request().postDataJSON());
-    return route.fulfill({json:{id:plan.id,revision:2}});
+    return route.fulfill({json:{id:plan.id,revision:3}});
   });
-  await page.goto(url()+"/#work");
-  const card=page.locator('.plan-review [data-slot="approval-card"]');
-  await expect(card).toContainText("Baseline 7 units");
-  await page.getByRole("button",{name:"Approve plan"}).click();
-  await expect(page.locator(".plan-review [role=alert]")).toBeVisible();
-  expect(actions).toHaveLength(0);
-  await page.getByRole("combobox",{name:"Comparison"}).selectOption("at_least");
-  await page.getByLabel("Target (units)").fill("8");
-  const local=new Date(new Date().getFullYear()+1,3,10,12,30);
-  const input=local.getFullYear()+"-04-10T12:30";
-  const from=local.getFullYear()+"-04-03",through=local.getFullYear()+"-04-09";
-  await page.getByLabel("Review in your local time").fill(input);
-  await page.getByLabel("First trial day (optional)").fill(from);
-  await page.getByRole("button",{name:"Approve plan"}).click();
-  await expect(page.getByRole("alert").filter({hasText:"Choose both trial dates"})).toBeVisible();
-  expect(actions).toHaveLength(0);
-  await page.getByLabel("Last trial day (optional)").fill(through);
-  await expect(card).toContainText(from+" through "+through);
+  await signIn(page);
+  await page.goto(url()+"/#home");
+  const waiting=page.getByRole("list",{name:"Plans to approve"});
+  await expect(waiting.getByRole("listitem")).toHaveCount(2);
+  await expect(waiting).toContainText("At least 7 units");
+  await expect(page.locator(".lede")).toContainText(/[2-9] decisions need you/);
   await noHorizontalScroll(page);
-  await capture(page,"suggestion",testInfo);
-  await page.getByRole("button",{name:"Approve plan"}).click();
+  await capture(page,"plans-home",testInfo);
+  await waiting.getByRole("button",{name:/Move the display/}).click();
+  const review=page.locator(".plan-review").filter({hasText:plan.proposal}), card=review.locator('[data-slot="approval-card"]');
+  await expect(card).toContainText("Pat Doe · gets this plan as a message when you approve");
+  await expect(card).toContainText(plan.period.from+" through "+plan.period.through);
+  await review.getByText("Change the target or dates").click();
+  await review.getByLabel("Target (units)").fill("8");
+  await review.getByLabel("Last day").fill(year+"-04-02");
+  await review.getByRole("button",{name:"Approve plan"}).click();
+  await expect(review.getByRole("alert")).toContainText("in order");
+  expect(actions).toHaveLength(0);
+  await review.getByLabel("Last day").fill(year+"-04-08");
+  await expect(card).toContainText("At least 8 units");
+  await noHorizontalScroll(page);
+  await capture(page,"plan-edit",testInfo);
+  await review.getByRole("button",{name:"Approve plan"}).click();
   await expect(card).toHaveCount(0);
-  expect(actions).toEqual([{id:plan.id,revision:1,action:"accept",goal:{direction:"at_least",target:8,
-    due:await page.evaluate(value=>Date.parse(value)/1000,input),period:{from,through}}}]);
+  expect(actions).toEqual([{id:plan.id,revision:2,action:"accept",goal:{direction:"at_least",target:8,period:{from:year+"-04-03",through:year+"-04-08"}}}]);
+  // One whose dates have passed asks for new ones before it can be approved.
+  const old=page.locator(".plan-review").filter({hasText:late.proposal});
+  await old.getByRole("button",{name:"Approve plan"}).click();
+  await expect(old.getByRole("alert")).toContainText("Choose new dates");
+  expect(actions).toHaveLength(1);
+  await old.getByLabel("First day").fill(year+"-05-01");
+  await old.getByLabel("Last day").fill(year+"-05-02");
+  await old.getByRole("button",{name:"Approve plan"}).click();
+  await expect(old).toHaveCount(0);
+  expect(actions[1].goal).toEqual({direction:"at_least",target:7,period:{from:year+"-05-01",through:year+"-05-02"}});
+  // Plans that could not be read are never reported as nothing to do.
+  unread=true;
+  await page.goto(url()+"/#home");
   await page.reload();
-  await expect(page.locator('.plan-review [data-slot="approval-card"]')).toHaveCount(0);
-  await noHorizontalScroll(page);
+  await expect(page.locator(".lede")).toContainText(/may be/,{timeout:30000});
+  await expect(page.locator(".lede")).not.toContainText(/caught up|Everything else is handled/);
+  await page.unrouteAll({behavior:"wait"});
 });
 
 test("an Instagram reply stays on the common card across reload and can be discarded",async({page},testInfo)=>{
