@@ -4,7 +4,7 @@ import {isDeepStrictEqual} from "node:util";
 import {calculateReport,type ReportInput,availableReports,ownerMeasurement} from "./follow-up";
 import { acceptedBy, acceptedMeasure,dailySummary,proposes,resultsNote,reviewAt,reviewDayCount,reviewFinding,trialDays,whoActs,withResults,type Person } from "./decision-review";
 import { interrupts, McpCalls } from "./mcp-calls";
-import { cafeResults, lessonFile, recomputed, universalLessons, type CafeResult } from "./universal-lessons";
+import { cafeResults, closestLessons, lessonFile, lessonTopic, recomputed, universalLessons, type CafeResult, type SharedLesson } from "./universal-lessons";
 import { checkedResult, checkReads, conceptNames, isLog, learnedNotes, learnedPath, learningForm, learningInput, learningInstructions, menuFacts, noteShown, recordTopic, repeatedEntries, resultsPath, savedEntries, workRecord, type Concept, type LearningAnswer } from "./learning";
 import { createHash, createHmac, randomBytes, timingSafeEqual, randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -194,6 +194,9 @@ export function programs() {
   return referenceRecords().flatMap(({ source, record }) =>
     source === "skills/workforce/cafe-general-management/references/cafe-programs.tsv" && typeof record !== "string" ? [record] : []);
 }
+
+/** Lessons cafés proved and AI Cafe's admin approved, for every café. */
+export const sharedLessons = () => referenceRecords().flatMap(({ source, record }) => source === lessonFile && typeof record !== "string" ? [record] : []);
 
 /** The few ways any café sells an item, by the short name a form offers. */
 let roles: Map<string, Concept> | undefined;
@@ -709,6 +712,21 @@ export class Workforce {
     } catch (error) {
       console.error("Search by meaning unavailable", { business: businessId, error: error instanceof Error ? error.message.slice(0, 200) : "unknown" });
       return undefined;
+    }
+  }
+
+  private lessons?: SharedLesson[];
+  /** Lessons other cafés proved that this search is about. The list is part of this release, so it is measured once.
+   * A café with none close to its question, or a failed provider, simply gets its own knowledge. */
+  private async lessonsAbout(meaning: number[] | undefined) {
+    if (!meaning) return [];
+    try {
+      const records = sharedLessons();
+      this.lessons ??= records.length ? (await this.agents.meanings(records.map(lessonTopic))).map((about, i) => ({ record: records[i], meaning: about })) : [];
+      return closestLessons(meaning, this.lessons);
+    } catch (error) {
+      console.error("Lessons from other cafés unavailable", { error: error instanceof Error ? error.message.slice(0, 200) : "unknown" });
+      return [];
     }
   }
 
@@ -2966,7 +2984,7 @@ export class Workforce {
         return check && recomputed(measurement!.amount, items.get(check.session) ?? [], check.reads, about);
       }));
     }
-    const shared = new Set(referenceRecords().flatMap(({ record }) => typeof record !== "string" && record.concept_id ? [record.concept_id] : []));
+    const shared = new Set(sharedLessons().map(record => record.concept_id));
     const lessons = universalLessons(results, results.length ? await this.agents.meanings(results.map(result => result.text + ". " + result.metric)) : [], shared);
     return { lessons, file: lessonFile, unread };
   }
@@ -5561,7 +5579,9 @@ export class Workforce {
         discover: async query => {
           if (!query.version) {
             const meaning = await this.searchMeaning(admitted.business_id, query, read => withCurrent((_, connection) => read(connection)));
-            return withCurrent(async (employee,connection) => {
+            // Later pages and a view of the past hold only the café's own records.
+            const lessons = query.offset || query.asOf ? [] : (await this.lessonsAbout(meaning)).map(universal_lesson => ({ universal_lesson }));
+            const own = await withCurrent(async (employee,connection) => {
               const found = await this.store.cafeKnowledge(employee.business_id, query, connection, employee, false, referenceLabels(query.search), meaning);
               const rows = Array.isArray(found) ? found : found.knowledge;
               if (!rows.some(row => row.kind === "decision" || row.kind === "playbook")) return found;
@@ -5571,6 +5591,7 @@ export class Workforce {
               const shown = withResults(rows, Array.isArray(records) ? records : records.knowledge);
               return Array.isArray(found) ? shown : { ...found, knowledge: shown };
             });
+            return !lessons.length ? own : Array.isArray(own) ? [...own, ...lessons] : { ...own, knowledge: [...own.knowledge, ...lessons] };
           }
           const row = await withCurrent((employee,c) => this.store.knowledgeVersion(employee.business_id,query.version!,c,employee));
           return row ? [row] : [];

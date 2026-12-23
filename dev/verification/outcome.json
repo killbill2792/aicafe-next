@@ -1,64 +1,62 @@
 {
-  "goal": "Say what each menu item is in words every café shares, so a lesson about a kind of item finds the matching item on any menu",
+  "goal": "Let what cafés' own checked results prove become knowledge every café starts with, once AI Cafe's admin approves it, and with nothing private in it",
   "base": "a1b472910e999243763a6c35b3a9c2e07655d2b9",
   "prior": "a1b472910e999243763a6c35b3a9c2e07655d2b9",
-  "reason": "Every café names its food differently. What one café learned about a samosa cannot help one that sells sausage rolls unless both are known as a savory snack.",
-  "failure": "On Dec 23, 2026, none of the 619 saved entries in production named a concept, and the food reference held 83 rows that matched 4 of 45 item names and 8 of 33 ingredient words checked.",
-  "preserve": "The café's own names stay as they are. Corrected or withdrawn entries are not rewritten. The food reference keeps its 83 source rows unchanged. Nothing is ever offered as an allergen check.",
-  "retirement": "None. The unused concept field, the reference files and their search already existed and are now filled.",
-  "measure": "In production, work that names menu items leaves one shared entry for each, found by its kind or main ingredient, with no added question to the owner and no added instruction.",
+  "reason": "What one café proves stays in that café. A new café starts from the same fixed file as the first one, however many cafés have learned since.",
+  "failure": "On Dec 23, 2026, no path existed from a café's measured result to the reference every café reads. In 16 made-up runs where such a lesson was in the reference file, no employee found it.",
+  "preserve": "Nothing in any café is changed or written. No café, person, place, price or figure reaches the shared file. Chat openings carry nothing new. Only AI Cafe's admin can read the report.",
+  "retirement": "None. The admin page, the saved results, the reference files and their search already existed.",
+  "measure": "In production, the admin's page reads every café's results without an error, writes nothing, and offers a lesson only after three figures worked out again from their reads.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "Work that names a menu item leaves one shared entry saying how it is sold and its usual ingredients, and another café's words for the same kind of item find it.",
-      "negative": "src/application/learning.test.ts::what a café sells, in words every café shares keeps only items the work named and knew, once each, whatever the accents and letter case",
-      "positive": "src/application/learning.test.ts::what a café sells, in words every café shares finds the same kind of item in cafés whose menus share no name",
+      "expected": "Results several cafés checked are shown together in words that name none of them, and enough of the same idea gives a row ready for a reviewed change.",
+      "negative": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café shows results that read alike together, counts only the same idea, and gives no café's own figures",
+      "positive": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café says it in general words, without the café's names, money or contacts",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shows AI Cafe's admin what the checked results of several cafés have in common, naming none of them"
       ]
     },
     "existing-records": {
-      "expected": "Saved entries, notes and forms started before this change read as before.",
-      "negative": "src/application/learning.test.ts::what a café sells, in words every café shares asks which items the work was about with the few ways any café sells one, and never repeats them in an opening they do not concern",
-      "positive": "src/application/learning.test.ts::the form about it accepts only the messages, reads and notes that were shown, and no missing owner message",
+      "expected": "Saved decisions and results are read as they are; one that was corrected, withdrawn or never accepted does not count.",
+      "negative": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café works a figure out again from the reads it names, whatever the tool calls its fields",
+      "positive": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café counts only a plan the owner accepted that was measured, while the finding stands",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shows AI Cafe's admin what the checked results of several cafés have in common, naming none of them"
       ]
     },
     "owner": {
-      "expected": "An entry the owner corrected or withdrew is never rewritten by later work, and nobody is asked a new question.",
-      "negative": "src/application/learning.test.ts::what a café sells, in words every café shares keeps only items the work named and knew, once each, whatever the accents and letter case",
-      "positive": "src/application/learning.test.ts::what a café sells, in words every café shares finds the same kind of item in cafés whose menus share no name",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-      ]
+      "unaffected": "Owners see no new page, question or message."
     },
     "recovery": {
-      "expected": "The entries are saved with the form's answer in one transaction, so a repeated delivery adds nothing.",
-      "negative": "src/application/learning.test.ts::what a café sells, in words every café shares keeps only items the work named and knew, once each, whatever the accents and letter case",
-      "positive": "src/application/learning.test.ts::the form about it accepts only the messages, reads and notes that were shown, and no missing owner message",
+      "expected": "A chat that cannot be opened is said and can be read again; a deleted one counts for nothing.",
+      "negative": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café shows results that read alike together, counts only the same idea, and gives no café's own figures",
+      "positive": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café works a figure out again from the reads it names, whatever the tool calls its fields",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shows AI Cafe's admin what the checked results of several cafés have in common, naming none of them"
       ]
     },
     "staff": {
       "unaffected": "Staff chat and access are not changed."
     },
     "knowledge": {
-      "expected": "Entries use the same shared store and search. They come last in an opening they do not concern, inside the same size limit.",
-      "negative": "src/application/learning.test.ts::what a café sells, in words every café shares matches an ingredient by a whole published name, never a part of one",
-      "positive": "src/application/learning.test.ts::what a café sells, in words every café shares asks which items the work was about with the few ways any café sells one, and never repeats them in an opening they do not concern",
+      "expected": "An approved lesson comes with an employee's own café search when it is close to it, after the café's records.",
+      "negative": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café shows results that read alike together, counts only the same idea, and gives no café's own figures",
+      "positive": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café brings a search only the few shared lessons close to it, closest first",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door"
       ]
     },
     "connector": {
-      "unaffected": "The app reads no point-of-sale data. Items come only from work employees did through their own tools."
+      "expected": "A figure is worked out from any tool's answer without knowing a provider's fields.",
+      "negative": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café counts only a plan the owner accepted that was measured, while the finding stands",
+      "positive": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café works a figure out again from the reads it names, whatever the tool calls its fields",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shows AI Cafe's admin what the checked results of several cafés have in common, naming none of them"
+      ]
     },
     "conversation": {
-      "unaffected": "Chats, their tools and their instructions are not changed."
+      "unaffected": "Chats, their openings and their instructions are not changed. Two search descriptions say what a lesson is."
     },
     "routines": {
       "unaffected": "No routine is added or changed."
@@ -75,7 +73,7 @@
       "unaffected": "Owner questions and their follow-ups are not changed."
     },
     "meetings": {
-      "unaffected": "Meetings do not run the form."
+      "unaffected": "Meetings are not changed."
     },
     "zero-staff": {
       "unaffected": "Nothing here depends on staff members."

@@ -346,7 +346,7 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
   if (tools.knowledge) {
     const knowledge = tools.knowledge;
     server.registerTool("cafe_knowledge", {
-      description: "Discover relevant café-owned knowledge directly, including owner corrections and competing evidence. A subject, search or reference lookup also returns matching retired entries, marked retired: true (withdrawn by their contributor or the owner). An entry whose effective_from is later than the effective time is an announced change that is not yet in effect. Optional subject, ranked search including dated candidates, exact linked source reference and effective time. asOf selects the revision in effect, independently of a reporting date in search. For an explicit page, supply pageSize and continue with nextOffset until null; otherwise returns the complete array. Each page is independently authorized; concurrent corrections can change results. No colleague execution. Not current vendor records or action authority.",
+      description: "Discover relevant café-owned knowledge directly, including owner corrections and competing evidence. A subject, search or reference lookup also returns matching retired entries, marked retired: true (withdrawn by their contributor or the owner). An entry whose effective_from is later than the effective time is an announced change that is not yet in effect. Optional subject, ranked search including dated candidates, exact linked source reference and effective time. asOf selects the revision in effect, independently of a reporting date in search. For an explicit page, supply pageSize and continue with nextOffset until null; otherwise returns the complete array. Each page is independently authorized; concurrent corrections can change results. No colleague execution. A search may end with universal_lesson items: ideas that reached their target when other cafés checked them. Not current vendor records or action authority.",
       inputSchema: discovery,
       annotations: { readOnlyHint: true },
     }, query => result(() => knowledge.discover(query)));
@@ -365,7 +365,7 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
   if (tools.reference) {
     const reference = tools.reference;
     server.registerTool("universal_reference", {
-      description: "Search versioned public reference knowledge shared by every café: food vocabulary (FoodOn concepts with parent classes), occupational activities, professional methods and sources. Each record names its source file and release. Universal knowledge, not this café's recipes, suppliers, prices or facts.",
+      description: "Search versioned public reference knowledge shared by every café: food vocabulary (FoodOn concepts with parent classes), occupational activities, professional methods and sources, and lessons: ideas that reached their target when other cafés checked them. Each record names its source file and release. Universal knowledge, not this café's recipes, suppliers, prices or facts.",
       inputSchema: universalReferenceQuery,
       annotations: { readOnlyHint: true },
     }, query => result(() => reference(query)));

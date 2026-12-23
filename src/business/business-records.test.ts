@@ -697,6 +697,15 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await invoke("remember_cafe_knowledge", args, signal);
     });
     expect(await tools!.knowledge!.discover({ subject: args.subject })).toMatchObject([{ id: note, lesson: args.lesson }]);
+    // Lessons other cafés proved come with an employee's own search when they are close to it, after the café's own records.
+    const vector = (first: number, second = 0) => [first, second, ...Array<number>(1534).fill(0)];
+    const about = vi.spyOn(workforce.agents, "meanings").mockImplementation(async texts => texts.map(text => text.startsWith("rent") ? vector(0, 1) : vector(1)));
+    Object.assign(workforce, { lessons: [{ record: { label: "Far" }, meaning: vector(0.1) }, { record: { label: "Snack beside the board" }, meaning: vector(0.9) }] });
+    const searched = async (query: { search?: string; subject?: string; pageSize?: number; offset?: number; asOf?: string }) => await tools!.knowledge!.discover(query) as unknown[];
+    expect(await searched({ search: "menu board" })).toEqual([expect.objectContaining({ id: note }), { universal_lesson: { label: "Snack beside the board" } }]);
+    expect(await searched({ search: "menu board", pageSize: 5 })).toMatchObject({ knowledge: [{ id: note }, { universal_lesson: {} }], nextOffset: null });
+    for (const query of [{ search: "rent" }, { subject: "Menu board" }, { search: "menu board", asOf: new Date(Date.now()).toISOString() }]) expect(JSON.stringify(await searched(query))).not.toContain("universal_lesson");
+    about.mockRestore();
     const preference = "My preferred sample label is Cinnamon-47.";
     changed = true;
     await expect(meetingReader.remember!(preference)).rejects.toThrow();
@@ -5532,7 +5541,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       };
       expect(await workforce.provenLessons(cafes)).toMatchObject({ lessons: [], unread: 0 });
       expect([items, meanings].map(spy => spy.mock.calls.length)).toEqual([0, 0]);
-      for (const [i, item] of ["Samosa", "Sausage Roll"].entries()) await save(cafes[i], { kind: "employee", id: actor }, randomUUID(), { subject: item, topic: "Menu", lesson: item + ": savoury snack.", kind: "fact", status: "proposed", conceptIds: ["AICAFE:savoury-snack"] });
+      for (const [i, item] of ["Samosa", "Sausage Roll"].entries()) await save(cafes[i], { kind: "employee", id: actor }, randomUUID(), { subject: item, topic: "Menu", lesson: item + ": savory snack.", kind: "fact", status: "proposed", conceptIds: ["AICAFE:savory-snack"] });
       await result(0, "Offer a samosa with a hot drink at Harbor Cup", "s-33", 33);
       await result(0, "Offer samosas with a hot drink", "s-36", 36);
       await result(1, "Offer a sausage roll with a hot drink in Chicago", "s-40", 40);
@@ -5543,9 +5552,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const before = (await admin.query("select count(*) from aicafe_workforce.cafe_knowledge")).rows;
       const { lessons, unread } = await workforce.provenLessons(cafes);
       expect(unread).toBe(0);
-      expect(lessons.map(lesson => [lesson.text, lesson.shared, lesson.names])).toEqual([["Offer a savoury snack with a hot drink at the café", false, []], ["Paint the sign", false, []]]);
-      expect(lessons[0].results.map(({ cafe, text, recomputed }) => [cafe, text, Boolean(recomputed)])).toEqual([[1, "Offer a savoury snack with a hot drink at the café", true], [1, "Offer savoury snacks with a hot drink", true],
-        [2, "Offer a savoury snack with a hot drink in the area", true], [2, "Offer a savoury snack with a hot drink", false], [2, "Offer a savoury snack with a hot drink", false]]);
+      expect(lessons.map(lesson => [lesson.text, lesson.shared, lesson.names])).toEqual([["Offer a savory snack with a hot drink at the café", false, []], ["Paint the sign", false, []]]);
+      expect(lessons[0].results.map(({ cafe, text, recomputed }) => [cafe, text, Boolean(recomputed)])).toEqual([[1, "Offer a savory snack with a hot drink at the café", true], [1, "Offer savory snacks with a hot drink", true],
+        [2, "Offer a savory snack with a hot drink in the area", true], [2, "Offer a savory snack with a hot drink", false], [2, "Offer a savory snack with a hot drink", false]]);
       expect(lessonTally(lessons[0].results)).toMatchObject({ met: 3, missed: 0, unchecked: 2, cafes: 2, ready: true });
       expect(JSON.stringify(lessons)).not.toMatch(/samosa|sausage|harbor|hill|chicago/i);
       expect(lessonRow(lessons[0], lessons[0].results)).toContain("3 of 3 checks reached the target, several cafés.");

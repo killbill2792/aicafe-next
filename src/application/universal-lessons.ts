@@ -73,7 +73,7 @@ export function recomputed(amount: number, items: readonly AgentSessionItem[], r
 
 /** `kinds` are every way a café can sell an item, in words. */
 export type CafeRecords = { cafe: string; kinds: readonly string[]; records: readonly CafeKnowledge[]; menu: ReadonlyMap<string, string>; names: ReadonlyMap<string, string> };
-/** `kinds` are the ways of selling the idea is about, so an idea for sweet snacks is never counted with one for savoury snacks. */
+/** `kinds` are the ways of selling the idea is about, so an idea for sweet snacks is never counted with one for savory snacks. */
 export type CafeResult = { id: string; cafe: string; playbook?: string; text: string; kinds: readonly string[]; at: string; met: boolean; metric: string; reached: number; target: string; amount: number; recomputed?: string };
 
 /** Results a café's own plans reached or missed, in general words. Only a plan the owner accepted, that was carried out and
@@ -117,6 +117,15 @@ export function universalLessons(results: readonly CafeResult[], meanings: reado
       same: plainName(text) === plainName(first.text), recomputed: recomputed ?? null, day: at.slice(0, 10) })),
   }));
 }
+
+/** How close in meaning a search must be to a shared lesson, and how many it can bring. */
+const closeEnough = 0.35, mostLessons = 3;
+export type SharedLesson = { record: Record<string, string>; meaning: readonly number[] };
+/** What a shared lesson is about, in the words its closeness is measured by. */
+export const lessonTopic = (record: Record<string, string>) => record.label + ". " + record.summary;
+/** The shared lessons a café's own search is about, closest first. */
+export const closestLessons = (meaning: readonly number[], lessons: readonly SharedLesson[]) => lessons.map(({ record, meaning: about }) => ({ record, score: alike(meaning, about) }))
+  .filter(({ score }) => score >= closeEnough).sort((a, b) => b.score - a.score).slice(0, mostLessons).map(({ record }) => record);
 
 /** Where an approved lesson lives, in Git with the rest of what every café starts with. */
 export const lessonFile = "skills/workforce/cafe-general-management/references/cafe-lessons.tsv";
