@@ -46,14 +46,16 @@ function rowsOf(value: unknown, path = ""): Row[] {
   return [{ path, text: " " + plainName(words.join(" ")) + " ", numbers }, ...inner];
 }
 
-/** Every place the amount can be found in the reads the check named: a figure in them, a total, or a count, and whether the
+/** Where the amount can be found in the reads the check named: a figure in one row, a total, or a count, and whether the
  * rows, or the question the call asked, name the item the plan is about. An equal figure can still be another quantity, and
- * nothing here knows any provider's fields, so this shows a person where to look and decides nothing. */
+ * an average or a share is in no row, and nothing here knows any provider's fields. So this only shows a person where to
+ * look, and finding nothing decides nothing. */
 export function foundIn(amount: number, items: readonly AgentSessionItem[], reads: readonly { call: string; tool: string }[], about: readonly string[]) {
   const named = about.map(name => " " + plainName(name) + " ").filter(name => name.trim()), names = (text: string) => named.some(name => text.includes(name));
   // Narrowest first. Counting rows can agree by accident when nothing says which rows matter, so the last is never counted.
   const scopes = ["the rows naming it", "every row of a call that asked for it", named.length ? "every row, though nothing in the call names it" : "every row"];
-  const totals = scopes.map(() => new Map<string, { sum: number; tool: string; key: string }>());
+  const close = (figure: number) => Math.abs(figure - amount) <= Math.max(0.005, Math.abs(amount) * 1e-9);
+  const totals = scopes.map(() => new Map<string, { sum: number; tool: string; key: string; alone: boolean }>());
   for (const { call, tool } of reads) {
     const item = items.find(entry => entry.type === "mcp_call" && entry.id === call);
     if (item?.type !== "mcp_call" || mcpCallFailed(item)) continue;
@@ -63,15 +65,16 @@ export function foundIn(amount: number, items: readonly AgentSessionItem[], read
     for (const row of answers.flatMap(answer => rowsOf(answer))) for (const [scope, applies] of [names(row.text), asked, true].entries()) {
       if (applies) for (const [key, figure] of [...(scope < 2 ? [["", 1] as const] : []), ...row.numbers]) {
         const id = JSON.stringify([tool, row.path, key]);
-        totals[scope].set(id, { tool, key, sum: (totals[scope].get(id)?.sum ?? 0) + figure });
+        const before = totals[scope].get(id);
+        totals[scope].set(id, { tool, key, sum: (before?.sum ?? 0) + figure, alone: !!before?.alone || (key !== "" && close(figure)) });
       }
     }
   }
-  const close = (figure: number) => Math.abs(figure - amount) <= Math.max(0.005, Math.abs(amount) * 1e-9), seen = new Set<string>();
-  return [...new Set(totals.flatMap((places, scope) => [...places].flatMap(([id, { sum, key, tool }]) => {
-    if (!close(sum) || seen.has(id)) return [];
+  const seen = new Set<string>();
+  return [...new Set(totals.flatMap((places, scope) => [...places].flatMap(([id, { sum, key, tool, alone }]) => {
+    if (!(alone || close(sum)) || seen.has(id)) return [];
     seen.add(id);
-    return [`${key ? `total of "${key}"` : "count"} over ${scopes[scope]}, from ${tool}`];
+    return [`${!key ? "count over" : close(sum) ? `total of "${key}" over` : `one "${key}" among`} ${scopes[scope]}, from ${tool}`];
   })))];
 }
 

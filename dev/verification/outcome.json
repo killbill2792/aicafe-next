@@ -19,7 +19,7 @@
     },
     "existing-records": {
       "expected": "Saved decisions and results are read as they are; one that was corrected, withdrawn or never accepted does not count.",
-      "negative": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café shows every place a figure can be found in the reads it names, whatever the tool calls its fields",
+      "negative": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café shows where a figure can be found in the reads it names, whatever the tool calls its fields",
       "positive": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café counts only a plan the owner accepted that was measured, while the finding stands",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization shows AI Cafe's admin what the checked results of several cafés have in common, naming none of them"
@@ -31,7 +31,7 @@
     "recovery": {
       "expected": "A chat that cannot be opened is said and can be read again; a deleted one counts for nothing.",
       "negative": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café shows results that read alike together, and shares only what a person confirmed, without any café's own figures",
-      "positive": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café shows every place a figure can be found in the reads it names, whatever the tool calls its fields",
+      "positive": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café shows where a figure can be found in the reads it names, whatever the tool calls its fields",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization shows AI Cafe's admin what the checked results of several cafés have in common, naming none of them"
       ]
@@ -50,7 +50,7 @@
     "connector": {
       "expected": "A figure is looked for in any tool's answer without knowing a provider's fields.",
       "negative": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café counts only a plan the owner accepted that was measured, while the finding stands",
-      "positive": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café shows every place a figure can be found in the reads it names, whatever the tool calls its fields",
+      "positive": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café shows where a figure can be found in the reads it names, whatever the tool calls its fields",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization shows AI Cafe's admin what the checked results of several cafés have in common, naming none of them"
       ]

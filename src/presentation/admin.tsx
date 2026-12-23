@@ -134,7 +134,7 @@ function Lessons({ read }: { read: () => Promise<AdminLessons> }) {
       <p className="help">Ideas owners accepted that were carried out and measured, in words that name no café. Reaching a target does not show the idea caused it.</p>
       <div className="btnrow"><button className="btn" disabled={data === "reading"} onClick={() => void load()}>{data === "reading" ? "Reading…" : data ? "Read again" : "Read lessons"}</button></div>
       {note && <p className="form-note" role="alert">{note}</p>}
-      {data && data !== "reading" && <p className="form-note" role="status">{data.lessons.length ? `A lesson needs ${enoughResults} confirmed results, and more that reached the target than missed. Tick a result only if it is the same idea and the figure found is what was promised: opposite ideas read alike, and an equal figure can be another quantity.` : "No café has a finished result yet."}
+      {data && data !== "reading" && <p className="form-note" role="status">{data.lessons.length ? `A lesson needs ${enoughResults} confirmed results, and more that reached the target than missed. Tick a result only if it is the same idea and the figure is what was promised: opposite ideas read alike, and an equal figure can be another quantity.` : "No café has a finished result yet."}
         {data.unread > 0 && ` ${data.unread} chat${data.unread === 1 ? "" : "s"} with checks could not be opened, so read again later.`}</p>}
     </section>
     {data && data !== "reading" && data.lessons.map(lesson => <Lesson key={lesson.id} lesson={lesson} file={data.file} />)}
@@ -153,10 +153,10 @@ function Lesson({ lesson, file }: { lesson: UniversalLesson; file: string }) {
     <p>{confirmed.length ? [`${met} reached the target`, `${missed} missed`, cafes === 1 ? "one café" : `${cafes} cafés`].join(" · ") : `${lesson.results.length} to check`}</p>
     {lesson.names.length > 0 && <p>Check for names: {lesson.names.join(", ")}</p>}
     <fieldset className="lesson-results"><legend>Results confirmed as this idea</legend>
-      {lesson.results.map(result => <label key={result.id}><input type="checkbox" checked={ticked.has(result.id)} disabled={!result.found.length} onChange={event => { const add = event.target.checked; setNote("");
+      {lesson.results.map(result => <label key={result.id}><input type="checkbox" checked={ticked.has(result.id)} onChange={event => { const add = event.target.checked; setNote("");
         setTicked(all => add ? new Set([...all, result.id]) : new Set([...all].filter(id => id !== result.id))); }} />
         <span>{`${result.day}, café ${result.cafe}${result.shared ? ", already shared" : ""}: ${result.text}. `}<b>{result.met ? "Reached" : "Missed"}</b>{` ${result.target}, measured ${result.amount}. How: ${result.how || "not said"}. `}
-          {result.found.length ? `The same figure is in its reads as: ${result.found.join("; ")}.` : "This figure is not in its reads, so it cannot count."}</span></label>)}
+          {result.found.length ? `The same figure is in its reads as: ${result.found.join("; ")}.` : "The same figure is not in its reads. An average or a share would not be, so check how it was measured."}</span></label>)}
     </fieldset>
     {ready && !shared && <div className="btnrow"><button className="btn" onClick={share}>Copy for review</button></div>}
     {note && <p className="form-note" role="status">{note}</p>}

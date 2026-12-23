@@ -17,7 +17,7 @@ describe("a lesson one café learned, for every café", () => {
     expect(possibleNames("Offer a savory snack from Layla's on Friday, or ask Sysco. Then post it")).toEqual(["Layla's", "Sysco"]);
   });
 
-  it("shows every place a figure can be found in the reads it names, whatever the tool calls its fields", () => {
+  it("shows where a figure can be found in the reads it names, whatever the tool calls its fields", () => {
     const orders = [call("a", { orders: [{ id: "1", total: 9, items: [{ item: { name: "Samosa" }, quantity: 20 }, { item: { name: "Latte" }, quantity: 4 }] }] }),
       call("b", { orders: [{ id: "2", total: 12, items: [{ item: { name: "Beef Samosa" }, quantity: 13 }] }] }), call("bad", { orders: [{ total: 500 }] }, { status: "failed" })];
     const reads = [{ call: "a", tool: "list_orders" }, { call: "b", tool: "list_orders" }, { call: "bad", tool: "list_orders" }];
@@ -31,6 +31,10 @@ describe("a lesson one café learned, for every café", () => {
     expect(foundIn(33, only, [{ call: "d", tool: "item_sales" }], ["Samosa"])).toEqual(['total of "quantity" over every row of a call that asked for it, from item_sales']);
     expect(foundIn(33, only, [{ call: "e", tool: "item_sales" }], ["Samosa"])).toEqual(['total of "quantity" over every row, though nothing in the call names it, from item_sales']);
     expect(foundIn(37, orders, reads, ["Samosa"])).toEqual(['total of "quantity" over every row, though nothing in the call names it, from list_orders']);
+    // The best of several days is a figure in one row, not a total.
+    const days = [call("f", { days: [{ item: "Samosa", quantity: 12 }, { item: "Samosa", quantity: 21 }] })], day = [{ call: "f", tool: "daily_sales" }];
+    expect(foundIn(21, days, day, ["Samosa"])).toEqual(['one "quantity" among the rows naming it, from daily_sales']);
+    expect(foundIn(16.5, days, day, ["Samosa"])).toEqual([]);
     // An invented figure, one from a failed read, one from a read that was not named, and a bare count of everything.
     for (const [amount, used, about] of [[34, reads, ["Samosa"]], [500, reads, []], [33, reads.slice(0, 1), ["Samosa"]], [3, reads, []], [3, reads, ["Samosa"]]] as const) expect(foundIn(amount, orders, used, about), String(amount)).toEqual([]);
   });
@@ -73,6 +77,8 @@ describe("a lesson one café learned, for every café", () => {
     // Results measured in different ways are never put under one name.
     expect(expected).toBe("hot drinks sold: 110% to 110% of the target that was set; milk thrown away: 60% to 60% of the limit that was set");
     expect(limits).toBe("None of the checks missed. Few checks so far. 1 more that read alike was left out as another idea or not confirmed.");
+    // An average is in no row. A person can still confirm it, and the row says so.
+    expect(row(offered([result("1", "a", true, { found: [] }), result("2", "b"), result("3", "b")])[0]).at(-1)).toBe("3 of 3 checks reached the target, several cafés. 1 of the figures was not found in the saved reads and confirmed by a person. This does not show the idea caused it.");
     // Already shared, even when an earlier result joined since.
     expect(lessonTally(offered([result("0", "c"), result("1", "a")], [price, price], new Set([ready.id]))[0].results).shared).toBe(true);
     // One idea being shared does not keep a different one that reads like it from being shared too.

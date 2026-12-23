@@ -32297,14 +32297,14 @@
         },
         {
           "path": "src/application/universal-lessons.test.ts",
-          "observation": "Names, money and contacts are removed; every place an equal figure is found is named, or none; only confirmed results are counted, worded and measured in what is shared; a search brings only lessons close to it."
+          "observation": "Names, money and contacts are removed; where an equal figure is found is named, or that it is not; only confirmed results are counted, worded and measured in what is shared; a search brings only lessons close to it."
         }
       ],
       "changes": [
         {
           "id": "architecture-proposal:docs/intelligence-layer-plan.md",
           "before": "405c2fe9618511022f41ef3e613d34c001ba80e5b5e3c72fc9ee2c4d78eb0723",
-          "after": "5017e0f4c8d18e251210406162736ca5dbe650c43d828fd2165bff4280d8bfa7",
+          "after": "01a2b6cdc10acff30fac6ee1c08582f3785a8801a5b1a92384e4a605f4630e07",
           "locations": [
             "docs/intelligence-layer-plan.md"
           ]
@@ -32312,7 +32312,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "e13c5bdf072b45fd652f3ff0a8b48af04d2ee5e3bb0fb862e2c76e6e70f0df36",
-          "after": "9a22e112f3d177b97bd5956dd884f93c1806f0587ae5de8019cd4d3ae60b2f84",
+          "after": "b544e424f2544583bfd8806a5f913779b9bc814e16e33633c55f193b0a7010aa",
           "locations": [
             "dev/verification/outcome.json"
           ]
@@ -32320,7 +32320,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "03efc00a80aa14241d82e3620ece76f3ff95522bb52003732eb2e5ba3a822acf",
-          "after": "9f43d5927a38840f7f30f1495bf3081f4c5c027161b9a845719af505bc684ed9",
+          "after": "8a0925fc2949afaa7536e78beb59dd16bcee9f003cf4e1025b99ace106abdb82",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ]
@@ -32328,7 +32328,7 @@
         {
           "id": "artifact:docs/intelligence-layer-plan.md",
           "before": "405c2fe9618511022f41ef3e613d34c001ba80e5b5e3c72fc9ee2c4d78eb0723",
-          "after": "5017e0f4c8d18e251210406162736ca5dbe650c43d828fd2165bff4280d8bfa7",
+          "after": "01a2b6cdc10acff30fac6ee1c08582f3785a8801a5b1a92384e4a605f4630e07",
           "locations": [
             "docs/intelligence-layer-plan.md"
           ]
@@ -32376,7 +32376,7 @@
         {
           "id": "artifact:src/application/universal-lessons.test.ts",
           "before": null,
-          "after": "042b6a3fbe06ee24cc1613cd55de10727303f2f0ec4ff967613874c9a356243a",
+          "after": "cbd54669e05e8442abd387b309f403ec855c3c1b324517dc07fe0f5c8a7fad5d",
           "locations": [
             "src/application/universal-lessons.test.ts"
           ]
@@ -32384,7 +32384,7 @@
         {
           "id": "artifact:src/application/universal-lessons.ts",
           "before": null,
-          "after": "37e83a8f6a830581179fa2e648d2b95bfc8eff07a98ce673f77d1a30c4ff02d2",
+          "after": "c6c072ad55b8b8b1f823cf062b4f71e61cf2912a5037e1f0f5128d8327951f9f",
           "locations": [
             "src/application/universal-lessons.ts"
           ]
@@ -32400,7 +32400,7 @@
         {
           "id": "artifact:src/application/workspace-contract.ts",
           "before": "6b8160a2f76cf75eb02dd227da57a7d24c2e0af28642994bc12359c6487677d3",
-          "after": "93396b2ea81b12488d9e408da62e31930c419be45a19c3cc5a448694c5570941",
+          "after": "e6a25f70617bf9600d9addf38a9e186cf2b9b2f3c631eca5f3c3405f41b396e2",
           "locations": [
             "src/application/workspace-contract.ts"
           ]
@@ -32424,7 +32424,7 @@
         {
           "id": "artifact:src/presentation/admin.tsx",
           "before": "1157495088dd10c3cdb4b2b51a5e20b23f9bb75d72a310bb7d9600ceedf11766",
-          "after": "6dd4c6c0b84ba78dee9668d2ef0e980095a747fc973d3c87cd680dc2e33e8c72",
+          "after": "42758df591ae2d4e3a6211f72e9241e52b46ea977abab8b3775331e9b5abe9c2",
           "locations": [
             "src/presentation/admin.tsx"
           ]
@@ -32546,7 +32546,7 @@
         {
           "id": "public-interface:src/application/workspace-contract.ts",
           "before": "770f0023d56fbe7e5f9ee73e5b7c94fc03007b3d7a080ffaba8d48234758b56a",
-          "after": "16f5b326b8c3ab6d0b7c4a79977615658cf4e6f8dffcf0d95fdde8d96ec8f648",
+          "after": "c8d3251f050dcd3b809522459e15ee4505bd4bc422938a252cdee5c50e9468af",
           "locations": [
             "src/application/workspace-contract.ts"
           ]

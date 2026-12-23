@@ -3719,11 +3719,11 @@ test("a new owner signs up, is approved, enters a code and gets a café with its
   await adminPage.getByRole("button", { name: "Read again" }).click();
   await expect(adminPage.getByRole("status").filter({ hasText: "A lesson needs 3 confirmed results" })).toContainText("1 chat with checks could not be opened");
   const lesson = adminPage.getByRole("region", { name: "Stop offering a savory snack with a hot drink" });
-  // Nothing counts until the person ticks it, and a figure that is nowhere in its reads cannot be ticked.
+  // Nothing counts until the person ticks it. A figure that is not in its reads says so, and is still theirs to judge.
   await expect(lesson).toContainText("5 to check");
   await expect(lesson).toContainText("Check for names: Sysco");
   await expect(lesson.getByRole("button")).toHaveCount(0);
-  await expect(lesson.getByRole("checkbox", { name: /2026-12-10.*not in its reads/ })).toBeDisabled();
+  await expect(lesson.getByRole("checkbox", { name: /2026-12-10.*not in its reads/ })).toBeEnabled();
   // The opposite idea is already shared. That does not stop this one.
   await expect(lesson.getByRole("checkbox", { name: /2026-12-01, café 1, already shared/ })).toBeEnabled();
   for (const day of ["2026-12-09", "2026-12-12", "2026-12-14"]) await lesson.getByRole("checkbox", { name: new RegExp(day) }).check();
