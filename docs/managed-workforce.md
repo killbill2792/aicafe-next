@@ -151,6 +151,23 @@ A new owner signs up on the sign-in page with an email, a password and the café
 
 A café's team works only while AI Cafe's admin allows it. A new café waits for approval, and the owner sees a pop-up saying so. After approval the owner chooses a package (`packages`: $349, $499 or $699 a month) and enters a code; no payment is taken. A code gives 0 to 365 free days (0 starts the package at once, with no end) and can lower the price. The admin does the same without a code, pauses a café and makes codes on `/admin`. An admin is an account whose Supabase Auth app metadata has `aicafe_admin: true`, which only the service role can set. The rules are in `public.cafe_access` and `public.free_access_codes`; `aicafe_workforce.cafe_access` gives the one answer everyone reads. PostgreSQL refuses to hire or start an employee for a café without access, and the minute check pauses the team when access ends and starts the same employees again when it returns, through the owner's own pause and start. Everything the café has stays readable. Cafés from before approval existed keep their access.
 
+### Weekly AI limit
+
+Each café may spend a set amount a week, from Monday to Sunday where the café is. The admin changes it per café on `/admin`, where this week's spending is shown. PostgreSQL refuses limits above $10 together.
+
+| Part | Default | What counts | At the limit |
+|---|---|---|---|
+| AI | $3 | OpenAI sessions, notebook forms and images | The team pauses until Monday, or until the admin raises the limit |
+| Computer | $1.50 | CPU time and memory of the café computer (Vercel Sandbox) | It does not start or open pages; reading what is on it still works |
+| Meetings | $2 | Transcription, speech, and the models that choose and speak in a meeting | Meetings end; chats go on |
+
+- **Where the cost comes from.** OpenAI reports what a session has cost in whole cents (`spend_control.consumed`) and its tokens. The app uses the first and fills in the part of a cent from the tokens (`src/ai/spend.ts`). It records the cost on OpenAI's existing webhooks, and the minute check reads running sessions again every three minutes. The computer's time comes from Vercel. The speaking service publishes no price, so $15 per million characters is assumed.
+- **How work is stopped.** Every session gets OpenAI's own `spend_control.limit`: what was left of the café's week. OpenAI stops the session there, even in the middle of work. Sessions running at the same time each got what was left when they started, so together they can pass the limit by a little before the next check pauses the team.
+- **Owners** see a percentage from 75%, then a note that the team is paused and when it starts again, never a dollar amount.
+- **Not counted:** search embeddings (fractions of a cent), and paid third-party tools inside a session beyond what OpenAI includes in its own figure.
+
+`aicafe_workforce.ai_spend` holds one number per café, week and part. `aicafe_workforce.ai_meters` holds the last total read from each session and computer, so the same cost is never counted twice.
+
 The authenticated workspace calls `POST /api/workforce/initialize` before its first catalog read. The application connects the existing editable starter roster to the existing native provisioning flow. A single transaction reserves the initial five employee identities; provider creation and standing work reuse the same dispatch receipts and native SDK. Previously provisioned, paused or removed employees are not recreated, and existing custom teams are preserved. Failed initialization can be retried without a duplicate native agent.
 
 ## Remote thread list and feedback adapter contract

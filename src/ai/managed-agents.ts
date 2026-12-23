@@ -1,4 +1,5 @@
 import OpenAI, { toFile } from "openai";
+import { imageSpend, sessionSpend } from "./spend";
 import type { MemoryNote, MemoryNoteMetadata, NoteCreateParams } from "openai/resources/beta/agents/memory-stores/notes";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -40,12 +41,13 @@ type ConversationInput = {
   metadata: Record<string, string>;
   /** Required: a session without a provider environment starts with its input. */
   input: string | AgentInput;
+  /** What this session may cost before OpenAI stops it: what is left of its café's week. */
+  spendLimitCents?: number;
 };
 
 /** Optional provider-native limits; unset fields retain OpenAI defaults. */
 export type NativeSessionOptions = {
   promptCacheTtl?: "30m" | "12h";
-  spendLimitCents?: number;
   sessionFunctions?: (metadata: Record<string, string>) => Extract<PersistedAgentToolParam, { type: "function" }>[];
 };
 
@@ -124,7 +126,7 @@ export class ManagedAgents {
 
   standingConfiguration() {
     return [this.model, this.learningTools(this.tools(), { memory: "", history: "" }), this.delegation, this.sessionOptions.sessionFunctions?.({ kind: "work" }) ?? [],
-      this.sessionOptions.promptCacheTtl, this.sessionOptions.spendLimitCents];
+      this.sessionOptions.promptCacheTtl];
   }
 
   saveEmployee(profile: { name: string; instructions: string; id: string; businessId: string; autonomous: boolean }) {
@@ -480,26 +482,35 @@ export class ManagedAgents {
       ...(this.sessionVaultIds(input).length ? { vault_ids: this.sessionVaultIds(input) } : {}),
       environment: { type: "none" },
       ...(this.sessionOptions.promptCacheTtl ? { prompt_cache_options: { ttl: this.sessionOptions.promptCacheTtl } } : {}),
-      ...(this.sessionOptions.spendLimitCents !== undefined ? { spend_control: { limit: this.sessionOptions.spendLimitCents } } : {}),
+      ...(input.spendLimitCents === undefined ? {} : { spend_control: { limit: input.spendLimitCents } }),
       metadata: input.metadata,
       input: typeof input.input === "string" ? input.input : [message(input.input)],
     }, { maxRetries: 0 });
   }
 
   /** A short run of the same employee that only answers a form: no tools, and an answer that matches the schema. */
-  createForm(input: { agentId: string; instructions: string; input: string; schema: Record<string, unknown>; metadata: Record<string, string> }) {
+  createForm(input: { agentId: string; instructions: string; input: string; schema: Record<string, unknown>; metadata: Record<string, string>; spendLimitCents: number }) {
     return this.api.sessions.create({
       agent_id: input.agentId,
       agent: { model: this.model, multi_agent: this.delegation, instructions: input.instructions, tools: [],
         text: { format: { type: "json_schema", schema: input.schema } } },
       environment: { type: "none" },
-      ...(this.sessionOptions.spendLimitCents !== undefined ? { spend_control: { limit: this.sessionOptions.spendLimitCents } } : {}),
+      spend_control: { limit: input.spendLimitCents },
       metadata: input.metadata,
       input: input.input,
     }, { maxRetries: 0 });
   }
 
-  /** OpenAI's image API (Agents have no hosted image tool). References are photos or a prior image to build on. */
+  /** What an OpenAI session has cost so far (src/ai/spend.ts); null while it runs. */
+  sessionSpend(session: AgentSession) {
+    return sessionSpend(session, this.sessionOptions.promptCacheTtl);
+  }
+
+  /** OpenAI stops the session at this total and lets it run again once the total is raised. */
+  async setSpendLimit(id: string, limit: number) {
+    await this.api.sessions.update(id, { spend_control: { limit } }, { maxRetries: 0 });
+  }
+
   /** One vector per text, in order. A search waits for this, so it is given up quickly. The model refuses a whole
    * request when one text is over 8,192 tokens. No token is shorter than a byte, so a long text is cut by bytes. */
   async meanings(texts: string[]) {
@@ -509,6 +520,7 @@ export class ManagedAgents {
     return result.data.sort((a, b) => a.index - b.index).map(item => item.embedding);
   }
 
+  /** OpenAI's image API (Agents have no hosted image tool). References are photos or a prior image to build on. */
   async createImage(prompt: string, size: "1024x1024" | "1024x1536" | "1536x1024", references: { data: Buffer; type: string }[]) {
     const common = { model: imageModel, prompt, size, output_format: "jpeg" as const, output_compression: 85, n: 1 };
     const result = references.length
@@ -517,7 +529,7 @@ export class ManagedAgents {
       : await this.client.images.generate(common);
     const encoded = result.data?.[0]?.b64_json;
     if (!encoded) throw new Error("The image service returned no image.");
-    return { data: Buffer.from(encoded, "base64"), type: "image/jpeg" };
+    return { data: Buffer.from(encoded, "base64"), type: "image/jpeg", spend: imageSpend(result.usage) };
   }
 
   session(id: string, signal?: AbortSignal) {

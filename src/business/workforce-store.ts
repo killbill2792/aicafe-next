@@ -41,11 +41,14 @@ export type Employee = {
 /** Owner-chosen presentation of an employee. Grants no authority. */
 export type Appearance = { kind?: string; color?: string | null };
 /** Whether a café may use its employees: `waiting` for the admin, `choose` a first package, `ended` free days,
- * `paused` by the admin, or `open`, `until` a day when it has one. Prices are cents a month. */
+ * `paused` by the admin, this week's AI `limit` reached, or `open`, `until` a day when it has one. Prices are cents
+ * a month. `used` is the percent of the week's AI its employees have used. */
 export type CafeAccess = {
-  state: "waiting" | "choose" | "ended" | "paused" | "open";
-  until: string | null; packageCents: number | null; priceCents: number | null;
+  state: "waiting" | "choose" | "ended" | "paused" | "limit" | "open";
+  until: string | null; packageCents: number | null; priceCents: number | null; used: number;
 };
+/** What a café's week of AI is spent on: its employees' OpenAI work, its computer, and its meetings. */
+export type SpendKind = "openai" | "computer" | "meeting";
 export type BusinessProfile = { name: string | null; timezone: string | null; currency: string | null };
 type VersionedEmployee = Employee & { row_version: string };
 export type GrantedEmployee = Employee & { authorization_version: string };
@@ -1678,7 +1681,8 @@ export class WorkforceStore {
 
   /** Whether the café may use its employees now (supabase/migrations/20261227010000_cafe_approval.sql). */
   async cafeAccess(businessId: string) {
-    return (await this.pool.query<CafeAccess>(`select state, until::text, package_cents as "packageCents", price_cents as "priceCents"
+    return (await this.pool.query<CafeAccess>(`select state, until::text, package_cents as "packageCents", price_cents as "priceCents",
+        coalesce((select least(100, floor(100.0 * micros / nullif(limit_cents * 10000::bigint, 0)))::int from aicafe_workforce.cafe_spend($1) where kind = 'openai'), 0) as used
       from aicafe_workforce.cafe_access($1)`, [businessId])).rows[0];
   }
 
@@ -1693,6 +1697,35 @@ export class WorkforceStore {
     await this.pool.query(`update aicafe_workforce.employees set access_pause = case state when 'paused' then 'stopped' end
       where business_id = $1 and id = $2 and state = $3 and access_pause = case $3 when 'paused' then 'stopping' else 'starting' end`,
     [businessId, employeeId, state]);
+  }
+
+  /** Adds a cost, in millionths of a dollar, to the café's week and returns what is `left` of it. With a meter the
+   * amount is its running `total`, null while that is unknown, read again after `recheckSeconds`
+   * (supabase/migrations/20261228000000_weekly_ai_limits.sql). */
+  async recordSpend(businessId: string, kind: SpendKind, micros: number | null,
+    meter?: { id: string; started: Date; recheckSeconds: number | null }) {
+    const row = (await this.pool.query<{ left_micros: string; total_micros: string | null }>(
+      "select * from aicafe_workforce.record_spend($1,$2,$3,$4,$5,make_interval(secs => $6))",
+      [businessId, kind, micros, meter?.id ?? null, meter?.started ?? null, meter?.recheckSeconds ?? null])).rows[0];
+    return { left: Number(row.left_micros), total: row.total_micros === null ? null : Number(row.total_micros) };
+  }
+
+  /** What is left of the café's week, in millionths of a dollar. */
+  async spendLeft(businessId: string, kind: SpendKind) {
+    return Number((await this.pool.query<{ left_micros: string }>(
+      "select limit_cents * 10000::bigint - micros as left_micros from aicafe_workforce.cafe_spend($1) where kind = $2", [businessId, kind])).rows[0]?.left_micros ?? 0);
+  }
+
+  async noteHeadroom(meter: string, cents: number) {
+    await this.pool.query("select aicafe_workforce.note_headroom($1,$2)", [meter, cents]);
+  }
+
+  async metersDue() {
+    return (await this.pool.query<{ meter: string; business_id: string; kind: "openai" | "computer" }>("select * from aicafe_workforce.meters_due()")).rows;
+  }
+
+  async forgetMeter(meter: string) {
+    await this.pool.query("select aicafe_workforce.forget_meter($1)", [meter]);
   }
 
   /** The café's own name, time zone, currency, and where and when it is open (supabase/migrations/20261227000000_owner_sign_up.sql). */

@@ -2,7 +2,7 @@
  * Response shapes of the owner application endpoints. The presentation block
  * depends on these types only, never on application internals.
  */
-import type { CafeAccess } from "../business/workforce-store";
+import type { CafeAccess, SpendKind } from "../business/workforce-store";
 import type { ConversationHistory, OwnerPrompt } from "./conversation-contract";
 
 // Only aggregate observations are offered for sharing. Provider identities,
@@ -117,12 +117,17 @@ export type CafeOpening = {
 /** What a café pays each month, in cents. The admin or a code can lower the price. */
 export const packages = [34900, 49900, 69900] as const;
 export type { CafeAccess };
-export type AdminCafe = CafeAccess & { id: string; name: string | null; city: string | null; region: string | null; owner: string | null; openedAt: string };
+export type AdminCafe = CafeAccess & { id: string; name: string | null; city: string | null; region: string | null; owner: string | null; openedAt: string;
+  /** What this week's AI cost so far, and may cost. */
+  week: Record<SpendKind, { spentCents: number; limitCents: number }> };
+/** The most a café's three weekly limits may add up to. */
+export const weekLimitCents = 1000;
 export type AdminCode = { id: string; hint: string; note: string | null; trialDays: number; percentOff: number; maxCafes: number; used: number; active: boolean };
 export type AdminOverview = { cafes: AdminCafe[]; codes: AdminCode[] };
 export type AdminAction =
   | { action: "approve" | "pause"; cafe: string }
   | { action: "start"; cafe: string; packageCents: number; priceCents: number; trialDays: number }
+  | { action: "limits"; cafe: string; openaiCents: number; computerCents: number; meetingCents: number }
   | { action: "create-code"; code?: string; trialDays: number; percentOff: number; maxCafes: number; note?: string }
   | { action: "stop-code"; code: string };
 

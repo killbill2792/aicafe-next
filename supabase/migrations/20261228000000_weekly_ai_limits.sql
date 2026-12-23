@@ -1,0 +1,183 @@
+-- What each café may spend on AI in a week, and what it has spent. A café that reaches its employees' limit is
+-- paused until the next week through the access rules it already has (20261227010000_cafe_approval.sql).
+alter table public.cafe_access
+  add column openai_cents integer not null default 300 check (openai_cents > 0),
+  add column computer_cents integer not null default 150 check (computer_cents >= 0),
+  add column meeting_cents integer not null default 200 check (meeting_cents >= 0),
+  -- Work from before this moment is not counted against the first week.
+  add column metered_from timestamptz not null default now(),
+  add constraint cafe_access_weekly_total_check check (openai_cents + computer_cents + meeting_cents <= 1000);
+
+-- Amounts are millionths of a dollar, because most single answers cost less than a cent.
+create table aicafe_workforce.ai_spend (
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  week date not null,
+  kind text not null check (kind in ('openai', 'computer', 'meeting')),
+  micros bigint not null default 0,
+  primary key (business_id, week, kind)
+);
+-- OpenAI sessions and café computers report one running total for their whole life, often over many weeks.
+-- This is the total last read, so only what is new counts for the current week.
+create table aicafe_workforce.ai_meters (
+  meter text primary key,
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  kind text not null check (kind in ('openai', 'computer')),
+  micros bigint not null,
+  -- What a session could still spend when its own OpenAI limit was last set.
+  headroom_cents integer,
+  check_at timestamptz
+);
+create index ai_meters_business on aicafe_workforce.ai_meters (business_id);
+create index ai_meters_check_at on aicafe_workforce.ai_meters (check_at) where check_at is not null;
+create index ai_meters_low_headroom on aicafe_workforce.ai_meters (business_id) where headroom_cents < 20;
+alter table aicafe_workforce.ai_spend enable row level security;
+alter table aicafe_workforce.ai_meters enable row level security;
+revoke all on aicafe_workforce.ai_spend, aicafe_workforce.ai_meters from public, aicafe_workforce_app;
+
+-- A week starts on Monday where the café is.
+create function aicafe_workforce.cafe_week(business uuid) returns date
+language sql stable security definer set search_path = '' as $week$
+  select pg_catalog.date_trunc('week', pg_catalog.now() at time zone coalesce(nullif(b.timezone, ''), 'UTC'))::date
+  from public.businesses b where b.id = business
+$week$;
+revoke all on function aicafe_workforce.cafe_week(uuid) from public;
+
+create function aicafe_workforce.cafe_spend(business uuid)
+returns table(kind text, micros bigint, limit_cents integer)
+language sql stable security definer set search_path = '' as $spend$
+  select k.kind, coalesce(s.micros, 0), k.limit_cents
+  from public.cafe_access a
+  cross join lateral (values ('openai', a.openai_cents), ('computer', a.computer_cents), ('meeting', a.meeting_cents)) k(kind, limit_cents)
+  left join aicafe_workforce.ai_spend s on s.business_id = a.business_id and s.kind = k.kind
+    and s.week = aicafe_workforce.cafe_week(a.business_id)
+  where a.business_id = business
+$spend$;
+revoke all on function aicafe_workforce.cafe_spend(uuid) from public;
+grant execute on function aicafe_workforce.cafe_spend(uuid) to aicafe_workforce_app;
+
+-- Adds a cost to the café's week and returns what is left of it, below zero when passed. With a meter, `amount` is
+-- the meter's whole total and only the new part is added, so reading the same total again adds nothing. A running
+-- session reports no total yet: `amount` is null and the last one read is returned.
+create function aicafe_workforce.record_spend(business uuid, spend_kind text, amount bigint, meter_id text default null,
+  started timestamptz default null, recheck interval default null, out left_micros bigint, out total_micros bigint)
+language plpgsql volatile security definer set search_path = '' as $record$
+declare v_seen bigint; v_added bigint := coalesce(amount, 0);
+begin
+  if v_added < 0 or amount is null and meter_id is null then raise exception 'invalid_spend' using errcode = '22023'; end if;
+  if meter_id is not null then
+    -- What was spent before the café was metered is remembered, never counted. Without its total it cannot be known yet.
+    insert into aicafe_workforce.ai_meters (meter, business_id, kind, micros)
+      select meter_id, business, spend_kind, case when started < a.metered_from then amount else 0 end
+      from public.cafe_access a where a.business_id = business and (amount is not null or started >= a.metered_from)
+      on conflict (meter) do nothing;
+    select m.micros into v_seen from aicafe_workforce.ai_meters m
+      where m.meter = meter_id and m.business_id = business and m.kind = spend_kind for update;
+    if found then
+      total_micros := greatest(v_seen, coalesce(amount, 0));
+      v_added := total_micros - v_seen;
+      update aicafe_workforce.ai_meters m set micros = total_micros, check_at = pg_catalog.now() + recheck where m.meter = meter_id;
+    elsif amount is not null then raise exception 'unknown_meter' using errcode = '22023';
+    end if;
+  end if;
+  if v_added > 0 then
+    insert into aicafe_workforce.ai_spend as s (business_id, week, kind, micros)
+      values (business, aicafe_workforce.cafe_week(business), spend_kind, v_added)
+      on conflict (business_id, week, kind) do update set micros = s.micros + excluded.micros;
+  end if;
+  select c.limit_cents * 10000::bigint - c.micros into left_micros from aicafe_workforce.cafe_spend(business) c where c.kind = spend_kind;
+end $record$;
+revoke all on function aicafe_workforce.record_spend(uuid, text, bigint, text, timestamptz, interval) from public;
+grant execute on function aicafe_workforce.record_spend(uuid, text, bigint, text, timestamptz, interval) to aicafe_workforce_app;
+
+create function aicafe_workforce.note_headroom(meter_id text, cents integer) returns void
+language sql volatile security definer set search_path = '' as $headroom$
+  update aicafe_workforce.ai_meters m set headroom_cents = cents where m.meter = meter_id and m.headroom_cents is distinct from cents
+$headroom$;
+revoke all on function aicafe_workforce.note_headroom(text, integer) from public;
+grant execute on function aicafe_workforce.note_headroom(text, integer) to aicafe_workforce_app;
+
+-- Totals to read again: work that was running or had just ended, and sessions whose own OpenAI limit is almost
+-- used although their café may spend again. A row taken here returns in two minutes if its reader fails.
+create function aicafe_workforce.meters_due()
+returns table(meter text, business_id uuid, kind text)
+language sql volatile security definer set search_path = '' as $due$
+  update aicafe_workforce.ai_meters m set check_at = pg_catalog.now() + interval '2 minutes'
+  where m.meter in (
+    select d.meter from aicafe_workforce.ai_meters d
+    where d.check_at <= pg_catalog.now()
+      or d.check_at is null and d.headroom_cents < 20 and exists (select 1 from aicafe_workforce.cafe_spend(d.business_id) c
+        where c.kind = 'openai' and c.limit_cents * 10000::bigint - c.micros > (d.headroom_cents + 20) * 10000::bigint)
+    order by d.check_at nulls last limit 20 for update skip locked)
+  returning m.meter, m.business_id, m.kind
+$due$;
+revoke all on function aicafe_workforce.meters_due() from public;
+grant execute on function aicafe_workforce.meters_due() to aicafe_workforce_app;
+
+-- A session or computer that no longer exists is not read again. What it spent stays in its week.
+create function aicafe_workforce.forget_meter(meter_id text) returns void
+language sql volatile security definer set search_path = '' as $forget$
+  delete from aicafe_workforce.ai_meters m where m.meter = meter_id
+$forget$;
+revoke all on function aicafe_workforce.forget_meter(text) from public;
+grant execute on function aicafe_workforce.forget_meter(text) to aicafe_workforce_app;
+
+-- The one answer to whether a café may use its employees now also knows the week's limit: `limit` until Monday.
+create or replace function aicafe_workforce.cafe_access(business uuid)
+returns table(state text, until date, package_cents integer, price_cents integer)
+language sql stable security definer set search_path = '' as $access$
+  select case when s.state = 'open' and w.reached then 'limit' else s.state end,
+    case when s.state = 'open' and w.reached then aicafe_workforce.cafe_week(business) + 7 else s.access_end end,
+    s.package_cents, s.price_cents
+  from (select case
+      when a.approved_at is null then 'waiting'
+      when a.mode = 'paused' then 'paused'
+      when a.mode in ('grandfathered', 'package') then 'open'
+      when a.access_end >= (pg_catalog.now() at time zone coalesce(nullif(b.timezone, ''), 'UTC'))::date then 'open'
+      when a.package_cents is null then 'choose'
+      else 'ended' end as state,
+    a.access_end, a.package_cents, a.price_cents
+    from public.businesses b left join public.cafe_access a on a.business_id = b.id where b.id = business) s
+  left join lateral (select c.micros >= c.limit_cents * 10000::bigint as reached
+    from aicafe_workforce.cafe_spend(business) c where c.kind = 'openai') w on true
+$access$;
+
+-- The refusal names the week's limit, so the owner is not sent to choose a package.
+create or replace function aicafe_workforce.employee_cafe_access() returns trigger
+language plpgsql security definer set search_path = '' as $guard$
+declare v_state text;
+begin
+  if tg_op = 'UPDATE' and new.state is not distinct from old.state then return new; end if;
+  v_state := coalesce((select a.state from aicafe_workforce.cafe_access(new.business_id) a), 'waiting');
+  if new.state in ('provisioning', 'active') and v_state <> 'open' then
+    raise exception using errcode = '42501', message = case v_state when 'limit' then 'cafe_limit_reached' else 'cafe_access_closed' end;
+  end if;
+  new.access_pause := case when tg_op = 'UPDATE' then case
+    when new.state = 'paused' and old.state = 'active' and v_state <> 'open' then 'stopping'
+    when new.state = 'active' and old.access_pause is not null then 'starting' end end;
+  return new;
+end $guard$;
+
+-- The admin page shows each café's week next to its terms.
+create or replace function public.admin_cafes() returns jsonb
+language sql stable security definer set search_path = '' as $admin$
+  select pg_catalog.jsonb_build_object(
+    'cafes', coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+        'id', b.id, 'name', b.name, 'city', l.city, 'region', l.region, 'owner', u.email, 'openedAt', m.created_at,
+        'state', s.state, 'until', s.until, 'packageCents', s.package_cents, 'priceCents', s.price_cents,
+        'week', (select pg_catalog.jsonb_object_agg(c.kind, pg_catalog.jsonb_build_object(
+          'spentCents', pg_catalog.ceil(c.micros / 10000.0), 'limitCents', c.limit_cents)) from aicafe_workforce.cafe_spend(b.id) c))
+        order by s.state = 'waiting' desc, m.created_at desc, b.id)
+      from public.businesses b
+      cross join lateral aicafe_workforce.cafe_access(b.id) s
+      join lateral (select o.user_id, o.created_at from public.memberships o
+        where o.business_id = b.id and o.role = 'owner' order by o.created_at, o.user_id limit 1) m on true
+      left join auth.users u on u.id = m.user_id
+      left join lateral (select p.city, p.region from public.locations p
+        where p.business_id = b.id order by p.name, p.id limit 1) l on true
+      where not b.is_demo), '[]'::jsonb),
+    'codes', coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+        'id', c.id, 'hint', c.code_hint, 'note', c.note, 'trialDays', c.trial_days, 'percentOff', c.percent_off,
+        'maxCafes', c.max_cafes, 'active', c.active,
+        'used', (select pg_catalog.count(*) from public.free_access_code_uses x where x.code_id = c.id))
+        order by c.active desc, c.created_at desc) from public.free_access_codes c), '[]'::jsonb))
+$admin$;

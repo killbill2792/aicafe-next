@@ -1,4 +1,5 @@
 import { openMeetingSocket, realtimeMeeting } from "../ai/realtime-meeting";
+import { decisionSpend, listenSpend, speechSpend } from "../ai/spend";
 import { withMeetingTools } from "../integration/business-mcp";
 import { promptUserTool } from "./generative-ui";
 import { ownerQuestions, readQuote } from "./conversation-contract";
@@ -117,6 +118,7 @@ export async function meetingRequest(request: Request) {
     mark("authorized");
     const clock = (op: "usage" | "join" | "renew" | "leave" | "check", id?: string) =>
       workforce.withOwnerRead(owner, c => workforce.store.meetingClock(c, owner, op, id));
+    const spend = (micros: number) => workforce.store.recordSpend(owner.businessId, "meeting", micros);
     if (data.operation === "usage") return json(await clock("usage"));
     if (data.operation === "leave") return json(await clock("leave", data.call));
     if (data.operation === "join" || data.operation === "renew") {
@@ -125,6 +127,11 @@ export async function meetingRequest(request: Request) {
       if (!time.remaining_ms) throw new AccessError(429, "Today’s meeting time is used up.");
       if (!time.lease_ms) throw new AccessError(409, data.operation === "join" ?
         "A meeting is already open. Close it or wait a few seconds." : "This meeting has ended.");
+      // The browser renews every ten seconds, and listens all that time.
+      if ((await spend(listenSpend(10))).left <= 0) {
+        await clock("leave", call);
+        throw new AccessError(429, "This week’s meetings are used up. They start again on Monday.");
+      }
       return json({ ...time, call });
     }
     const check = async () => {
@@ -187,6 +194,7 @@ export async function meetingRequest(request: Request) {
             ...continuation,
           ] }, ...reference],
       }, { signal });
+      await spend(decisionSpend(decision.usage));
       const answer = decision.answers[0];
       const source = decision.answers[1];
       mark("floor.selected", { confidence: answer?.type === "choice" ? answer.confidence : null,
@@ -226,6 +234,7 @@ export async function meetingRequest(request: Request) {
             live.throwIfAborted();
             controller.enqueue(encoder.encode("data: " + JSON.stringify(event) + "\n\n"));
           };
+          let cost = 0;
           try {
             const { history, instructions, deliver } = employee;
             const type = history === null ? "managed" : await withMeetingTools(employee.tools, (catalog, invoke) => {
@@ -241,6 +250,7 @@ export async function meetingRequest(request: Request) {
                   await deliver(send);
                   mark("grant.check", { durationMs: Math.round(performance.now() - start) });
                 },
+                spent: micros => { cost += micros; },
                 output: part => emit({ type: "speech", ...part }), text: current.text || data.text, draft: data.draft }, live, socket);
             });
             await deliver(() => emit({ type }));
@@ -249,6 +259,8 @@ export async function meetingRequest(request: Request) {
             mark(live.aborted ? "cancelled" : "failed");
             if (!live.aborted) emit({ type: error instanceof AccessError ? "revoked" : "failed" });
           } finally {
+            // Before the answer ends, because nothing is sure to run after it.
+            if (cost) await spend(cost).catch(() => mark("spend.unrecorded"));
             if (!live.aborted) controller.close();
             cancel.abort();
           }
@@ -268,6 +280,7 @@ export async function meetingRequest(request: Request) {
     if (index < 0) throw new AccessError(403, "That employee is unavailable.");
     return await workforce.withEmployeeEvidence(owner, data.employee, async (employee, _, deliver) => {
       if (!ready(employee)) throw new AccessError(409, "That employee is unavailable.");
+      await spend(speechSpend(data.text));
       return speech(data.text, voices[index % voices.length], signal, async send => {
         await check();
         return deliver(send);

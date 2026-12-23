@@ -52,7 +52,10 @@ function fixtureOpenAI(options: ConstructorParameters<typeof OpenAI>[0], onCrede
       return Response.json({ id: (path.endsWith("/credentials") ? "cred_" : "vault_") + suffix, metadata: body.metadata });
     }
     if (!original) throw new Error("Unexpected fixture request");
-    return original(request, init);
+    const response = await original(request, init);
+    // Every real session says when it was created and keeps the spending limit it was given.
+    if (!/\/agents\/sessions\/[^/]+$/.test(path) || !response.ok || !response.headers.get("content-type")?.includes("json")) return response;
+    return Response.json({ created_at: Math.floor(Date.now() / 1000), spend_control: { consumed: null, limit: 300 }, ...await response.json() }, { status: response.status });
   } });
 }
 
@@ -310,6 +313,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261224000000_knowledge_evidence.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261225000000_owner_effects.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261226000000_cafe_knowledge_meaning.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261228000000_weekly_ai_limits.sql", import.meta.url), "utf8"));
     await admin.query(`
       create role aicafe_fixture_auth login in role aicafe_workforce_app;
       create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -494,7 +498,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           expect(body.input).toBeTruthy();
           expect(body.agent.instructions).toContain("Café professional guidance");
           expect(body.prompt_cache_options).toEqual({ ttl: "12h" });
-          expect(body.spend_control).toEqual({ limit: 100 });
+          expect(body.spend_control).toEqual({ limit: 300 });
           expect(body.agent.instructions).toContain("Investigate verified outcomes");
           expect(body.agent.multi_agent).toEqual({ enabled: false });
           expect(body.agent.tools.some((tool: {type:string}) => tool.type === "automations")).toBe(false);
@@ -591,7 +595,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         throw Error("Unexpected native learning fixture route " + path);
       } });
     const workforce = new Workforce(new ManagedAgents(client, "fixture-model", "https://fixture.test/mcp", [], undefined, undefined,
-      {promptCacheTtl:"12h",spendLimitCents:100}), store, secret, undefined, true);
+      {promptCacheTtl:"12h"}), store, secret, undefined, true);
     const profile = { name: "Native learning employee", role: "Operations", objectives: "Investigate verified outcomes", autonomous: true };
     for (let i = 0; i < ids.length; i++) await workforce.provision(i === 2 ? foreign : principal, ids[i], profile);
     // One routine for each standing session: what is learned is kept when work ends, not by a nightly review.
@@ -5147,14 +5151,18 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(new Headers(init?.headers).get("apikey")).toBe("fixture-service-role");
     const names = Object.keys(body), values = names.map(name => body[name] && typeof body[name] === "object" ? JSON.stringify(body[name]) : body[name]);
     const call = url.pathname.match(/^\/rest\/v1\/rpc\/([a-z_]+)$/)?.[1];
-    if (!call) expect(url.pathname).toBe("/rest/v1/free_access_codes");
+    const access = url.pathname === "/rest/v1/cafe_access";
+    if (!call && !access) expect(url.pathname).toBe("/rest/v1/free_access_codes");
     await admin.query("begin");
     try {
       await admin.query("set local role service_role");
       const { rows } = call ? await admin.query(`select public.${call}(${names.map((name, n) => `${name} => $${n + 1}`).join(", ")}) as result`, values)
+        : access ? await admin.query(`update public.cafe_access set ${names.map((name, n) => `${name} = $${n + 2}`).join(", ")} where business_id = $1 returning business_id`,
+          [url.searchParams.get("business_id")!.slice(3), ...values])
         : init?.method === "PATCH" ? await admin.query("update public.free_access_codes set active=$1 where id=$2", [body.active, url.searchParams.get("id")!.slice(3)])
         : await admin.query(`insert into public.free_access_codes (${names.join(", ")}) values (${names.map((_, n) => "$" + (n + 1)).join(", ")})`, values);
       await admin.query("commit");
+      if (access) return Response.json(rows);
       return call ? Response.json(rows[0].result || null) : new Response(null, { status: 201 });
     } catch (error) {
       await admin.query("rollback");
@@ -5282,7 +5290,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect((await redeem(code)).status).toBe(400);
       expect((await manage({ action: "create-code", code: "stay with us 1", trialDays: 0, percentOff: 0, maxCafes: 5 })).body.code).toBe("STAYWITHUS1");
       expect((await manage({ action: "create-code", code: "STAY-WITH-US-1", trialDays: 90, percentOff: 0, maxCafes: 5 })).status).toBe(409);
-      expect((await redeem("staywithus1", 34900)).body.access).toEqual({ state: "open", until: null, packageCents: 34900, priceCents: 34900 });
+      expect((await redeem("staywithus1", 34900)).body.access).toEqual({ state: "open", until: null, packageCents: 34900, priceCents: 34900, used: 0 });
       // A start that OpenAI did not finish is tried again, although the employee already counts as active.
       const standing = vi.spyOn(workforce, "ensureStandingWork").mockRejectedValueOnce(new Error("unavailable"));
       expect(await workforce.applyAccessChanges()).toBe(false);
@@ -5325,6 +5333,121 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await store.cafeAccess(businessId)).toMatchObject({ state: "open", until: null });
       for (const role of ["anon", "authenticated", "aicafe_workforce_app"]) for (const name of ["redeem_free_access_code(uuid,text,integer)", "admin_change_cafe_access(uuid,uuid,text,integer,integer,integer)", "admin_cafes()"])
         expect((await admin.query("select has_function_privilege($1,$2,'execute') as allowed", [role, "public." + name])).rows).toEqual([{ allowed: false }]);
+    } finally { runtime.mockRestore(); network.mockRestore(); vi.unstubAllEnvs(); }
+  }, 20_000);
+
+  it("holds a café to its week of AI: counts each cost once, pauses at the limit, and starts again", async () => {
+    const cafeOwner = randomUUID(), adminId = randomUUID(), runner = randomUUID();
+    const sessions = new Map<string, any>();
+    const limits: [string, number][] = [];
+    const agents = new ManagedAgents(fixtureOpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0, fetch: async (request, init) => {
+      const session = sessions.get(new URL(String(request)).pathname.split("/").at(-1)!);
+      if (new URL(String(request)).pathname.endsWith("/automations")) return Response.json({ data: [], has_more: false });
+      if (!session) return Response.json(init?.method === "GET" && String(request).includes("?") ? { data: [], has_more: false } : { error: { message: "gone" } }, { status: String(request).includes("?") ? 200 : 404 });
+      if (init?.method === "POST") {
+        const { limit } = JSON.parse(String(init.body)).spend_control;
+        limits.push([session.id, limit]); session.spend_control.limit = limit;
+      }
+      return Response.json(session);
+    } }), "fixture-model", "https://fixture.test/mcp");
+    const workforce = new Workforce(agents, store, "disposable-secret");
+    vi.spyOn(workforce, "ensureStandingWork").mockImplementation(async (_owner, employee) => employee);
+    const runtime = vi.spyOn(workforceRuntime, "configuredWorkforce").mockImplementation(() => ({ workforce, membership: { user: async () => ({ id: adminId, app_metadata: { aicafe_admin: true } }) } } as never));
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://fixture.test"); vi.stubEnv("SUPABASE_SERVICE_ROLE", "fixture-service-role");
+    const network = databaseApi();
+    const manage = async (body?: unknown) => { const response = await adminRequest(new Request("https://fixture.test/api/admin", { method: body ? "POST" : "GET",
+      headers: { Authorization: "Bearer fixture" }, ...(body ? { body: JSON.stringify(body) } : {}) })); return { status: response.status, body: await response.json() }; };
+    let cafe = "";
+    const session = (id: string, consumed: number | null, more: object = {}) => sessions.set(id, { id, object: "agent.session", status: consumed === null ? "in_progress" : "idle",
+      created_at: Math.floor(Date.now() / 1000) + 60, metadata: { business_id: cafe, employee_id: runner, kind: "conversation" }, agent: { id: "agent-" + runner, tools: [] },
+      usage: null, spend_control: { consumed, limit: sessions.get(id)?.spend_control.limit ?? 300 }, ...more }).get(id);
+    const week = async () => (await manage()).body.cafes.find((row: { id: string }) => row.id === cafe).week;
+    const due = (id: string) => admin.query("update aicafe_workforce.ai_meters set check_at = now() where meter = $1", [id]);
+    const state = async () => (await admin.query("select state from aicafe_workforce.employees where id=$1", [runner])).rows[0].state;
+    try {
+      await admin.query("insert into auth.users (id,email) values ($1,'week-owner@example.test'),($2,'week-admin@example.test')", [cafeOwner, adminId]);
+      cafe = (await admin.query("select public.open_owner_cafe($1,'Weekly Coffee','America/Chicago','Chicago','IL','{}',false) as id", [cafeOwner])).rows[0].id;
+      await manage({ action: "start", cafe, packageCents: 49900, priceCents: 49900, trialDays: 0 });
+      await store.lock(runner, async connection => {
+        const hired = await store.reserve(connection, { businessId: cafe, userId: cafeOwner }, runner, { name: "Runner", role: "Tester", objectives: "Check", autonomous: false }, "grant-" + runner);
+        return store.setState(connection, await store.providerReference(connection, hired, "agent_id", "agent-" + runner), "active");
+      });
+      expect(await week()).toEqual({ openai: { spentCents: 0, limitCents: 300 }, computer: { spentCents: 0, limitCents: 150 }, meeting: { spentCents: 0, limitCents: 200 } });
+
+      // Reading the same total again adds nothing; only what is new counts. Before a session reports, nothing does.
+      session("chat", null);
+      await workforce.recordSessionSpend("chat", true);
+      expect((await week()).openai.spentCents).toBe(0);
+      session("chat", 100);
+      for (let i = 0; i < 2; i++) await workforce.recordSessionSpend("chat", true);
+      expect((await week()).openai.spentCents).toBe(100);
+      session("chat", 120);
+      await workforce.recordSessionSpend("chat", true);
+      expect((await week()).openai.spentCents).toBe(120);
+      expect(limits).toEqual([]);
+
+      // Work from before the café was metered is not charged to this week, even when it is first seen while running.
+      const earlier = { created_at: 1_000_000 };
+      session("old", null, earlier); await workforce.recordSessionSpend("old", true);
+      session("old", 900, earlier); await workforce.recordSessionSpend("old", true);
+      expect((await week()).openai.spentCents).toBe(120);
+      session("old", 910, earlier); await workforce.recordSessionSpend("old", true);
+      expect((await week()).openai.spentCents).toBe(130);
+      // Its own OpenAI limit becomes what it already cost plus what the café has left.
+      expect(limits.splice(0)).toEqual([["old", 1080]]);
+
+      // Another session's spending lowers what this one may still use. The minute check reads what ran or just ended.
+      session("chat", 250); await due("chat");
+      expect(await workforce.settleSpend()).toBe(true);
+      expect((await week()).openai.spentCents).toBe(260);
+      expect((await store.cafeAccess(cafe))).toMatchObject({ state: "open", used: 86 });
+      session("old", null, earlier);
+      await workforce.recordSessionSpend("old", true);
+      expect(limits.splice(0)).toEqual([["old", 950]]);
+
+      // At the limit the café's employees are paused until Monday, and nothing new starts.
+      session("old", 950, { ...earlier, status: "budget_reached", spend_control: { consumed: 950, limit: 950 } }); await due("old");
+      await workforce.settleSpend();
+      const monday = (await admin.query("select (date_trunc('week', now() at time zone 'America/Chicago')::date + 7)::text as day")).rows[0].day;
+      expect(await store.cafeAccess(cafe)).toMatchObject({ state: "limit", until: monday, used: 100 });
+      expect(await workforce.applyAccessChanges()).toBe(true);
+      expect(await state()).toBe("paused");
+      await expect(store.lock(runner, async connection => store.setState(connection, (await store.employee({ businessId: cafe, userId: cafeOwner }, runner, connection))!, "active"))).rejects.toThrow("cafe_limit_reached");
+      limits.length = 0;
+      await workforce.settleSpend();
+      expect(limits).toEqual([]);
+
+      // The admin raises it, never past ten dollars together. Sessions get room first, then the employee starts again.
+      for (const wrong of [{ openaiCents: 700 }, { openaiCents: 0 }, { meetingCents: -1 }])
+        expect((await manage({ action: "limits", cafe, openaiCents: 500, computerCents: 150, meetingCents: 200, ...wrong })).status).toBe(400);
+      expect((await manage({ action: "limits", cafe: randomUUID(), openaiCents: 500, computerCents: 150, meetingCents: 200 })).status).toBe(404);
+      expect((await manage({ action: "limits", cafe, openaiCents: 500, computerCents: 150, meetingCents: 200 })).status).toBe(200);
+      expect(await workforce.settleSpend()).toBe(true);
+      expect(limits.sort()).toEqual([["old", 1150]]);
+      expect(await workforce.applyAccessChanges()).toBe(true);
+      expect(await state()).toBe("active");
+
+      // A new week starts at zero, although the sessions go on.
+      await admin.query("update aicafe_workforce.ai_spend set week = week - 7 where business_id=$1", [cafe]);
+      expect((await week()).openai.spentCents).toBe(0);
+      session("old", 960, earlier); await workforce.recordSessionSpend("old", true);
+      expect((await week()).openai.spentCents).toBe(10);
+
+      // The computer's total and each part of a meeting have their own limits, and do not stop the employees.
+      const computer = (micros: number) => store.recordSpend(cafe, "computer", micros, { id: "desk@1", started: new Date(Date.now() + 60_000), recheckSeconds: null });
+      expect(await computer(1_000_000)).toEqual({ left: 500_000, total: 1_000_000 });
+      expect(await computer(1_600_000)).toEqual({ left: -100_000, total: 1_600_000 });
+      expect((await store.recordSpend(cafe, "meeting", 1_500_000)).left).toBe(500_000);
+      expect((await store.recordSpend(cafe, "meeting", 1_500_000)).left).toBe(-1_000_000);
+      expect((await store.cafeAccess(cafe)).state).toBe("open");
+      // One café's meter is never another's, and a session that is gone is not read again.
+      await expect(store.recordSpend(businessId, "computer", 5, { id: "desk@1", started: new Date(), recheckSeconds: null })).rejects.toThrow("unknown_meter");
+      sessions.delete("old"); await due("old"); await workforce.settleSpend();
+      expect((await admin.query("select 1 from aicafe_workforce.ai_meters where meter='old'")).rowCount).toBe(0);
+      expect((await week()).openai.spentCents).toBe(10);
+      for (const table of ["ai_spend", "ai_meters"]) for (const role of ["anon", "authenticated", "aicafe_workforce_app"])
+        expect((await admin.query("select has_table_privilege($1,$2,'select') as allowed", [role, "aicafe_workforce." + table])).rows).toEqual([{ allowed: false }]);
+      await admin.query("delete from aicafe_workforce.ai_meters where business_id=$1", [cafe]);
     } finally { runtime.mockRestore(); network.mockRestore(); vi.unstubAllEnvs(); }
   }, 20_000);
 

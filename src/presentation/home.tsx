@@ -180,7 +180,7 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
 </div> : threadWelcome,
     BeforeMessages: showingHome ? undefined : beforeMessages,
     AfterMessages: afterMessages,
-    BeforeComposer: startFailure ? <div className="banner bad" role="alert"><Icon n="alert"/><span>{startFailure}</span></div> : showingHome ? (active.length===0 && data.catalog==="confirmed" ? <div className="notice plain"><Icon n="userplus"/><div>Add an employee to start. <button className="link" onClick={()=>nav.go({name:"team"})}>Open Team</button></div></div> : undefined) : threadStatus,
+    BeforeComposer: startFailure ? <div className="banner bad" role="alert"><Icon n="alert"/><span>{startFailure}</span></div> : showingHome ? (active.length===0 && data.catalog==="confirmed" && (!data.access || data.access.state==="open") ? <div className="notice plain"><Icon n="userplus"/><div>Add an employee to start. <button className="link" onClick={()=>nav.go({name:"team"})}>Open Team</button></div></div> : undefined) : threadStatus,
     AfterComposer: showingHome ? undefined : threadNote,
     BelowComposer: showingHome ? <div className="home">
       {data.employees.length > 0 && (

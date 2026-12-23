@@ -125,7 +125,7 @@ describe("when learning fails", () => {
       const workforce = {
         store: { claimSessionEvents: async () => [{ receipt: 1, attempt: 1, payload: { delivery: "d1", kind: "agent.session.failed", session: "s1" } }],
           finishSessionEvent: async (_receipt: number, _delivery: string, delay: number) => { delays.push(delay); } },
-        stopRevokedNativeSession: async () => true, reconcileGoogleNativeSession: async () => true,
+        stopRevokedNativeSession: async () => true, reconcileGoogleNativeSession: async () => true, recordSessionSpend: async () => {},
         learn, renewStandingWork: async (id: string) => { renewed.push(id); return true; },
       } as unknown as Workforce;
       expect(await drainSessionEvents(workforce)).toBe(settled);

@@ -30640,6 +30640,468 @@
           ]
         }
       ]
+    },
+    {
+      "id": "weekly-ai-limit-20261223",
+      "title": "Each café has a weekly AI spending limit that the admin sets",
+      "owner": "application",
+      "necessity": "OpenAI limits one session or one whole project, Vercel one whole team. No provider knows which café a cost belongs to across OpenAI, the café computer and meetings, or starts a new allowance every Monday in the café's time zone. That sum is the only thing the app keeps.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI session spend_control",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions",
+          "result": "Used. Each session gets what is left of its café's week, and OpenAI stops it there. A test on Dec 23, 2026 with made-up data showed that a session past its limit ends its work and takes new work again once the limit is raised. It covers one session, not a week or a café."
+        },
+        {
+          "name": "OpenAI project budgets and organization costs",
+          "reference": "https://platform.openai.com/docs/api-reference/usage/costs",
+          "result": "Not used. They cover a whole project and arrive in daily totals. One project per café would need its own key, webhooks and stored state for every café."
+        },
+        {
+          "name": "OpenAI webhooks",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/webhooks",
+          "result": "Used as they are. There is no event for a reached limit, so running sessions are read again by the minute check that already exists."
+        },
+        {
+          "name": "Vercel Sandbox usage and spend management",
+          "reference": "https://vercel.com/docs/vercel-sandbox/pricing",
+          "result": "The computer's own CPU and running time are used. Vercel's spending limit covers the whole team, not one café."
+        }
+      ],
+      "ownership": "AI prices what providers report only as tokens, seconds or characters (src/ai/spend.ts). Business adds costs by café and week and gives the one answer whether a café may use its employees (cafe_access). Application records costs where they arrive and passes OpenAI each session's allowance. Integration reports the computer's use and does not start it past the limit. Presentation shows the notes and the admin's form.",
+      "capabilities": [
+        "identity-and-session-mapping",
+        "business-auth-data-storage-sync"
+      ],
+      "replacementImpact": "One migration adds three limits and a start time to the existing cafe_access table, two small tables and six functions, and replaces the cafe_access and admin_cafes functions. The existing webhook, minute check, employee pause and admin route are reused. No schedule, tool or employee instruction is added. The migration must be applied before the merge; the version already running keeps working with it.",
+      "authorization": "Owner request in the project chat, Dec 23, 2026: \"The weekly limit each cafe can spend on their ai usage. I can increase usage for some cafes if I want\", with $3 a week for OpenAI, $1.50 for the computer, $2 for meetings and \"I can go total of 10 for full. But shouldn't be more\". Applying the migration and merging wait for the owner's yes.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Real PostgreSQL: one cost read twice counts once, older work is not counted, sessions get only what is left, the team pauses at the limit and starts again when it is raised or the week changes, limits above $10 are refused, and one café's session never counts for another."
+        },
+        {
+          "path": "src/ai/spend.test.ts",
+          "observation": "Prices follow the providers' published lists and never leave the whole cent OpenAI reports."
+        },
+        {
+          "path": "src/integration/vercel-desktop.test.ts",
+          "observation": "The computer's running total is recorded, and it does not start past the café's limit."
+        },
+        {
+          "path": "src/application/meeting.test.ts",
+          "observation": "Listening and speaking are counted, and a meeting ends with the reason once the week's limit is reached."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "In a real browser at desktop and phone size: a note at 80%, the pause at the limit with the day it ends, the limit raised on the admin page, a total above $10 not accepted, and the team working again."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:ARCHITECTURE.md",
+          "before": "82f6b89e40f254728d1d7134d1dcfbc0727fc8969f91b0c51165de0f98395d6d",
+          "after": "0810786ab89ba13bec34be63508780967a33bf5bac45ff99fc05489999b7afd0",
+          "locations": [
+            "ARCHITECTURE.md"
+          ]
+        },
+        {
+          "id": "architecture-proposal:docs/managed-workforce.md",
+          "before": "6e0c9b0e4979a75dcfb30a33de5a637dae413fdc094a52bf784294d56ab1f9c1",
+          "after": "96fd1417928e95768aacad6ce463b8c7d8711418269fd12ec5083b1cee4c1ab3",
+          "locations": [
+            "docs/managed-workforce.md"
+          ]
+        },
+        {
+          "id": "artifact:ARCHITECTURE.md",
+          "before": "82f6b89e40f254728d1d7134d1dcfbc0727fc8969f91b0c51165de0f98395d6d",
+          "after": "0810786ab89ba13bec34be63508780967a33bf5bac45ff99fc05489999b7afd0",
+          "locations": [
+            "ARCHITECTURE.md"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "77e103b9dde1b73ca2c5f48ead0147e192e63f3398b6d378196703dfc61ffbd2",
+          "after": "53052ca06d03f70cbba2c2b72bc93453b06875d37e7f2e8b037450616a4dd251",
+          "locations": [
+            "dev/verification/app-fixture.cjs"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/feature-map.json",
+          "before": "8007d90fb09c57cf715d6511538c87b4281fd0090d8da92dfeba43ebf7fc396a",
+          "after": "b72beb91ca316e2bab7f6dd6360fe407745055b7e71a6288de9ac99d5a5d9d9a",
+          "locations": [
+            "dev/verification/feature-map.json"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "97e4d1891d035774854ebc7626a35dbfce1c5565ac62b6e32902f75f467cfb4b",
+          "after": "3c0f6db4f87e7619760b2c1bb6951917df741909ed91675f802187d8ebe533a1",
+          "locations": [
+            "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "e67ccd18916dafd3f8107ce6eb4f71dfea39eaf18fb2ffed36e95c7ba85853dc",
+          "after": "1a35ab3cc2ac6bb84c59d6a779b3dc780210f703553246ec72deef091e9ac547",
+          "locations": [
+            "dev/verification/owner-app.spec.cjs"
+          ]
+        },
+        {
+          "id": "artifact:docs/managed-workforce.md",
+          "before": "6e0c9b0e4979a75dcfb30a33de5a637dae413fdc094a52bf784294d56ab1f9c1",
+          "after": "96fd1417928e95768aacad6ce463b8c7d8711418269fd12ec5083b1cee4c1ab3",
+          "locations": [
+            "docs/managed-workforce.md"
+          ]
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "5b9523368559f1817b68d010500b9540b77a56b0e5640ae90b531cdb3b50c6f0",
+          "after": "b9c681569e918965b3b3ac9bcccaa70c0b75040797e7a5c159749ca92ecc0632",
+          "locations": [
+            "src/ai/managed-agents.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/ai/realtime-meeting.test.ts",
+          "before": "47de15439066b84401f68ff531a5ad0323335964bcfcc4b8b816b111e1566525",
+          "after": "7f876fcfe671f8f5c9e5a0d3698fdd5fa805756a8433dbc3a28ffac7a0ecd246",
+          "locations": [
+            "src/ai/realtime-meeting.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/ai/realtime-meeting.ts",
+          "before": "5c939a3a41d7ea4ea11725ab95e679d9118f98dc33efad4c9b9c61978ff264d4",
+          "after": "9f368d77f749a835963b4797e9c872946f6dc3a1396517cc39ab2dbf15ace918",
+          "locations": [
+            "src/ai/realtime-meeting.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/ai/spend.test.ts",
+          "before": null,
+          "after": "5c62a3a673acf83fb456f39ab014c11c207a9c71ee880a3511145393a3f0b00b",
+          "locations": [
+            "src/ai/spend.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/ai/spend.ts",
+          "before": null,
+          "after": "10a33bd001941280b09498454c1d8f3b1c265acc94e11db444b0e74f56150cb1",
+          "locations": [
+            "src/ai/spend.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/cafe-access.ts",
+          "before": "56590eec156f13a22d0ae48fa8ebe853416b8754d0006ee9b4ffd141ba7376a7",
+          "after": "cc473310d548bcd26104c23113eaa1727865118bf519c60de68fa32889f9769c",
+          "locations": [
+            "src/application/cafe-access.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/http.ts",
+          "before": "2af8b77f7db64b00c5d286ca9f964898ccebe7edfa9b70cb55dd196673798b78",
+          "after": "cefd12169b50041ea9e88f69a6f0d983a8506da6290067cb3bf183c891f1bd98",
+          "locations": [
+            "src/application/http.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/learning.test.ts",
+          "before": "230b1bf7ca853535ee3cbaf1c8b717687f8f1bcdcccf1e9bd940808ebe491049",
+          "after": "e85b50125dc49bdbc6aa83bf30eb1f4045ba9cf3e05aa302924dd6a7563bc325",
+          "locations": [
+            "src/application/learning.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/managed-lifecycle.ts",
+          "before": "b18d7ec955555643d000098f916435e84e10179f9df5d0f93160b30a76a5741a",
+          "after": "8c5f7d64ddbfbf4edc56a34d87a0ff12d6c92e12566d1dedfede50208e0b5699",
+          "locations": [
+            "src/application/managed-lifecycle.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/meeting.test.ts",
+          "before": "e89b642a335e8c61f5478442f3af88a84795d1bb7dac081cc80792861f4f4abe",
+          "after": "804e6ee5bff3419832514a9fdab8b02667eee893587ae4600921e784a0232427",
+          "locations": [
+            "src/application/meeting.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/meeting.ts",
+          "before": "28093e42bf9382445c7011ee9e50847e9dd6b6c99df3e9f9658ffe29a7a285ba",
+          "after": "61333e39186ba1d3e2209d0b35abc664913d853dbed2545eaf7ded9b4f6965d5",
+          "locations": [
+            "src/application/meeting.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "f169004259c1e9e7ffed5076179a1f165742b2ad0500e365d5618d8683098bea",
+          "after": "e1f0538007994199b8a09af80b3f2c20830f5c5234df7b8228a64ba1ba33c6c6",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workspace-contract.ts",
+          "before": "9a0761c8a515dac58d1787dab46e68de2132fb370687aa2c4142180329288d8b",
+          "after": "16a76d4cd51afb28aa2bb3555bbd610d298653b20ef25376f9d9e50aff42768e",
+          "locations": [
+            "src/application/workspace-contract.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "2bef81b6496a3748e2a0ac9d1a2b1e941bbe8864b199a789c356dafaccc16fb7",
+          "after": "33692e9d782065b39ac8a2d1bd2aa36f169c6ca06713f4575a17072a066e0a99",
+          "locations": [
+            "src/business/business-records.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "6cef7b5b61e9dda4edceb136fba9411466a5b645219428053db6aaa7f3222046",
+          "after": "e3891485ddd27389880409067cef1cae4bf179c87123fa8012eb44a2ac8330aa",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/vercel-desktop.test.ts",
+          "before": "72f848954947831f09508cad7b4ed22e74a0211d7eedb26a51343c0bfb31af6c",
+          "after": "7c72fb3c100cfe90754b5f0f3aa79bf2c75b01165b4c1a1c149fbc1615a7bfdd",
+          "locations": [
+            "src/integration/vercel-desktop.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/vercel-desktop.ts",
+          "before": "0d563419b4791753f2b749e81cb32abbe78c79ef513c0867b565d34a65cc1fc2",
+          "after": "f5d8c4335b1f3e45db4371a9b47c7e5b43cd21d94c5b5a45e36e90bfc0589bb2",
+          "locations": [
+            "src/integration/vercel-desktop.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/admin.tsx",
+          "before": "cb60a3d9f378c56412534d483b72797822bfacfde1289643a92cda0ea947cfc7",
+          "after": "55cdcd210754fe2ba7518d7fcbe9e9f599feb9b81afa66da3553075669ae73e5",
+          "locations": [
+            "src/presentation/admin.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/cafe-opening.tsx",
+          "before": "e5c4de79a90f75655ee0afd67998d5526e7678118e5580c36c61358b8612d141",
+          "after": "f77fed6fd2b97f7448a46c1d989b6c854e9ba7fbdac2f840dcc3ba649222fde4",
+          "locations": [
+            "src/presentation/cafe-opening.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/home.tsx",
+          "before": "26068a3c0d2e0cf1d956416a7954b857bd552f8a4b36fbc62b1ddb05d5a2d385",
+          "after": "8a0dbbd555d26f99484c9002a929f1701a9cb8c7d0c304ef8459a0d5a7c7ab3d",
+          "locations": [
+            "src/presentation/home.tsx"
+          ]
+        },
+        {
+          "id": "artifact:supabase/migrations/20261228000000_weekly_ai_limits.sql",
+          "before": null,
+          "after": "e87a9ea1f3ee2bd545303a11c39f9cdc1ead821a731c17346a5bfcaa60f10df3",
+          "locations": [
+            "supabase/migrations/20261228000000_weekly_ai_limits.sql"
+          ]
+        },
+        {
+          "id": "contract:application->src/ai/spend.ts",
+          "before": null,
+          "after": "a9cd6ed4441d2f6c6b05d32a2911a8aaca51f36316659599a838447f05bfb4c8",
+          "locations": [
+            "dev/verification/feature-map.json"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/ai/spend.ts",
+          "before": null,
+          "after": "20d367987ddcfb1be08495e8e2b176252c80b57b01d32f0ecc02b9ae55d5f3e3",
+          "locations": [
+            "src/application/meeting.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/business/workforce-store.ts",
+          "before": "d839da85e31dafabef41d9a06aa7ab933521205ea0f1e7f778833b62a831cdcf",
+          "after": "2ca9b15dbd8d1d5e649ad05c674f281c920d08d4e8581a2e7f45d692326ebd23",
+          "locations": [
+            "src/application/conversation-contract.ts",
+            "src/application/conversations.ts",
+            "src/application/decision-review.test.ts",
+            "src/application/decision-review.ts",
+            "src/application/follow-up.test.ts",
+            "src/application/follow-up.ts",
+            "src/application/managed-lifecycle.ts",
+            "src/application/staff-http.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce.ts",
+            "src/application/workspace-contract.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/integration/vercel-desktop.ts",
+          "before": "95f511568f87e4772fc303d108df301a7ab4be5904f8000f9b168170866c4948",
+          "after": "f55f5ce63cd7cc738fc7218311db25979ac7d23c3814d604654166f0788986fa",
+          "locations": [
+            "src/application/workforce-http.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/workspace-contract.ts",
+          "before": "b376da00d97d9618388bf958505acc4155fb581842a1bb75db435e234f538243",
+          "after": "76f4c555645caf3708570c037c36b6ed3cb9b1a0bd35e52d858b8bcd6f6265d4",
+          "locations": [
+            "src/presentation/admin.tsx",
+            "src/presentation/cafe-opening.tsx",
+            "src/presentation/computer-panel.tsx",
+            "src/presentation/conversation-runtime.tsx",
+            "src/presentation/live-browser.tsx",
+            "src/presentation/managed-thread-list-adapter.ts",
+            "src/presentation/meeting-audio.ts",
+            "src/presentation/meeting-call.ts",
+            "src/presentation/rich.tsx",
+            "src/presentation/team.tsx",
+            "src/presentation/thread.tsx",
+            "src/presentation/ui.tsx",
+            "src/presentation/work.tsx",
+            "src/presentation/workspace-data.tsx",
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "external-interface:ai:vitest",
+          "before": "9841e29c0f8e2515c8901b74404b35d462bf02f7166fe8d7f3ef1b9fb5d28871",
+          "after": "7d08b4c65d100e4b8b31ea4ef84a9941f2ac473b0257271afcf9025f3087010f",
+          "locations": [
+            "src/ai/realtime-meeting.test.ts",
+            "src/ai/spend.test.ts"
+          ]
+        },
+        {
+          "id": "external-interface:application:node:timers/promises",
+          "before": null,
+          "after": "5a77854c5e0abcd89eff6c9b369d30aa74e48490a6ae35625444619fe03cab7e",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "native-capability-candidate:src/ai/managed-agents.ts",
+          "before": "c94434348507c2f148adff3b3dce82fee48b060c8e4989eb5094d5ee86c7f6a7",
+          "after": "501b915aae46ae6ac3cd1f61ce6c7d250f0d4f006a5dbe68e654c2aee6493f6e",
+          "locations": [
+            "src/ai/managed-agents.ts"
+          ]
+        },
+        {
+          "id": "native-capability-candidate:src/application/cafe-access.ts",
+          "before": "863b1439d8ba879424d33f12a430aef9d7339f1ab227b7631882680766b29904",
+          "after": "468e39783c25da2f408ea2b9df878f89c8278618b8ec5d15998f8c70e7c8d29a",
+          "locations": [
+            "src/application/cafe-access.ts"
+          ]
+        },
+        {
+          "id": "native-capability-candidate:src/application/workforce.ts",
+          "before": "43c679a5ffe431d96c51a0e706635d249a71ef05539bd04ca2d5dab17652cbf1",
+          "after": "fa5da9b99a6b428c6109606f2118635e81e053fd6719fa9b91be13d801d6e66e",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "f1e6499e665065000770b36620b5ff2c01646916fcfa5b2076c8eb01b9897472",
+          "after": "bad027eb963cda8b1c75bc2ba3b69190bc6561c2bd6945a7acfb189189f5a32e",
+          "locations": [
+            "src/ai/managed-agents.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/ai/realtime-meeting.ts",
+          "before": "bde44ad945734e0ec9a445f2088cf231fcd7a2329e65bc6ff43ce3f76b0242b5",
+          "after": "8804026d363cab6cf9435fc74f791b0fc12ee15fadf269a4354772c79d97558c",
+          "locations": [
+            "src/ai/realtime-meeting.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/ai/spend.ts",
+          "before": null,
+          "after": "08750a2697fb8c0976e07ec06ed86b6d48c0f9101e4b4560962d9dd5865e5e1d",
+          "locations": [
+            "src/ai/spend.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/application/workspace-contract.ts",
+          "before": "f245f95107b6b18cfa46df5dede4b4ef4256bbd144b599d5acc5e7b4c829e47b",
+          "after": "81230ac37c10c4aad776c60578771292782aa3e2a6b8bbfc18bc5a84eea2af24",
+          "locations": [
+            "src/application/workspace-contract.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "db9ef716b09692115c0ac84ed74be39abae1dec6df0ac00caf581fc7abdb3f74",
+          "after": "8214a0b0922915679547fbaf4e27e274757af13fe9aec6212be8ed6cb3601ee6",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/integration/vercel-desktop.ts",
+          "before": "d0ccfd1aa859303d6df9572447e9facfe8e2e812bf88fa2c86d5e6222b044118",
+          "after": "bda01067aca94feaac8e12900aea01b8789623854f731ff0a5e00e917aa242f0",
+          "locations": [
+            "src/integration/vercel-desktop.ts"
+          ]
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261228000000_weekly_ai_limits.sql",
+          "before": null,
+          "after": "e87a9ea1f3ee2bd545303a11c39f9cdc1ead821a731c17346a5bfcaa60f10df3",
+          "locations": [
+            "supabase/migrations/20261228000000_weekly_ai_limits.sql"
+          ]
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "e26671e6163d908a878c0de13b434a4100221c9a403507676144c39965d55201",
+          "after": "a2926c437210fd639c1ff2ed2816d3ef2dd77dad9e9228849358ebe835c8141a",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        }
+      ]
     }
   ]
 }

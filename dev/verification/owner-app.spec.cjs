@@ -3572,7 +3572,7 @@ test("A saved daily brief and one interrupted source survive reload",async({page
 // Last: it adds a second café to the shared stand-ins.
 test("a new owner signs up, is approved, enters a code and gets a café with its own team", async ({ page, request, browser }, testInfo) => {
   // Two people, and the owner's page waits for its regular check to notice the approval.
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
   const email = "new-owner-" + testInfo.project.name + "@fixture.test", password = "a-new-password-1";
   const shot = (name) => page.screenshot({ path: path.join(shots, name + "-" + testInfo.project.name + ".png"), fullPage: true });
   await page.goto(url() + "/");
@@ -3681,7 +3681,6 @@ test("a new owner signs up, is approved, enters a code and gets a café with its
   await row.getByRole("button", { name: "Save and start" }).click();
   await expect(row).toContainText("$250 per month (package $699)");
   await expect(row).toContainText("Running");
-  await adminPage.context().close();
   await page.reload();
   await expect(page.locator(".aui-composer-root textarea")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText("AI Cafe paused your café")).toHaveCount(0);
@@ -3690,13 +3689,61 @@ test("a new owner signs up, is approved, enters a code and gets a café with its
   await expect(page.locator(".rail .emp-item")).toHaveCount(5, { timeout: 60_000 });
   await shot("new-cafe");
 
-  // The same account later opens the same café, and the first owner still sees their own.
   const token = async (login) => (await (await request.post(process.env.OWNER_APP_SUPABASE + "/auth/v1/token?grant_type=password", { data: login })).json()).access_token;
   const read = async (bearer, route) => {
     const response = await request.get(url() + route, { headers: { Authorization: "Bearer " + bearer } });
     expect(response.ok()).toBe(true);
     return response.json();
   };
+  // The week of AI: the owner is told before it runs out and when it did, and the admin can give the café more.
+  await expect(row).toContainText("This week: AI $0 of $3 · Computer $0 of $1.50 · Meetings $0 of $2");
+  const bearer = await token({ email, password });
+  // Vercel runs this check every minute. It stops and starts the team.
+  const teamBecomes = (state) => expect.poll(async () => {
+    await request.get(url() + "/api/managed-lifecycle/supabase", { headers: { Authorization: "Bearer fixture-cron-secret" } });
+    return [...new Set((await read(bearer, "/api/workforce")).employees.map(person => person.state))];
+  }, { timeout: 60_000 }).toEqual([state]);
+  await page.goto(url() + "/");
+  await page.locator(".aui-composer-root textarea").fill("What should we prepare for tomorrow?");
+  await page.locator(".aui-composer-root textarea").press("Enter");
+  await expect(page).toHaveURL(/sess_[a-f0-9]+/, { timeout: 60_000 });
+  const working = page.url().match(/sess_[a-f0-9]+/)[0];
+  const cost = async (cents) => {
+    const response = await request.post(process.env.OWNER_APP_AGENTS.replace(/\/v1$/, "") + "/fixture/spend", { data: { id: working, cents } });
+    expect((await response.json()).limit).toBeGreaterThan(0);
+  };
+  const banner = page.getByRole("status").filter({ hasText: "this week's AI" });
+  await cost(240);
+  await page.goto(url() + "/");
+  await expect(banner).toContainText("Your team has used 80% of this week's AI", { timeout: 60_000 });
+  await cost(300);
+  await teamBecomes("paused");
+  await page.reload();
+  await expect(banner).toContainText("so it's paused. It starts again on", { timeout: 60_000 });
+  await expect(banner).toBeInViewport();
+  await expect(page.getByText("Add an employee to start")).toHaveCount(0);
+  await noHorizontalScroll(page);
+  await shot("week-limit");
+  await adminPage.reload();
+  await expect(row).toContainText("Weekly limit reached", { timeout: 30_000 });
+  await expect(row).toContainText("AI $3 of $3");
+  await row.getByRole("button", { name: "Weekly limits" }).click();
+  const save = row.getByRole("button", { name: "Save limits" });
+  await row.getByLabel("AI per week ($)").fill("7");
+  await expect(save).toBeDisabled();
+  await row.getByLabel("AI per week ($)").fill("5");
+  await noHorizontalScroll(adminPage);
+  await adminShot("admin-limits");
+  await save.click();
+  await expect(row).toContainText("Running");
+  await expect(row).toContainText("AI $3 of $5");
+  await teamBecomes("active");
+  await page.reload();
+  await expect(page.locator(".aui-composer-root textarea")).toBeEnabled({ timeout: 60_000 });
+  await expect(banner).toHaveCount(0);
+  await adminPage.context().close();
+
+  // The same account later opens the same café, and the first owner still sees their own.
   const [opened, first] = await Promise.all([{ email, password }, { email: ownerEmail, password: ownerPassword }].map(async login => {
     const bearer = await token(login);
     return { business: (await read(bearer, "/api/workspace")).business, team: (await read(bearer, "/api/workforce")).employees,

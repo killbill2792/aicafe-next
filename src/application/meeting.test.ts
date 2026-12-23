@@ -12,7 +12,8 @@ const membership = { authorize: vi.fn() };
 const deliver = vi.fn(async (send: () => unknown) => send());
 const workforce = {
   prepareConversation: vi.fn(async () => undefined),
-  store: { employees, allEmployeeIds: async () => [paused.id, active.id], meetingClock: vi.fn(async () => ({ lease_ms: 30000, remaining_ms: 1800000, busy: true })) },
+  store: { employees, allEmployeeIds: async () => [paused.id, active.id], meetingClock: vi.fn(async () => ({ lease_ms: 30000, remaining_ms: 1800000, busy: true })),
+    recordSpend: vi.fn(async (_business: string, _kind: string, _micros: number) => ({ left: 1, total: null })) },
   withOwnerRead: (_: unknown, read: () => unknown) => read(),
   withEmployeeEvidence: (_: unknown, id: string, read: (e: typeof active, peer: unknown, release: EvidenceDelivery) => unknown) =>
     read(active, null, deliver as EvidenceDelivery),
@@ -51,6 +52,22 @@ it("rejects unauthenticated, staff, inactive participants and unavailable speech
     expect((await request(body)).status).toBe(403);
   }
   expect(provider).not.toHaveBeenCalled();
+});
+
+it("ends meetings for the week once their limit is reached", async () => {
+  expect((await request({ operation: "join" })).status).toBe(200);
+  expect(workforce.store.recordSpend).toHaveBeenCalledWith(owner.businessId, "meeting", 75);
+  for (const operation of ["join", "renew"]) {
+    workforce.store.recordSpend.mockResolvedValueOnce({ left: 0, total: null });
+    workforce.store.meetingClock.mockClear();
+    const response = await request({ operation });
+    expect([response.status, (await response.json()).error]).toEqual([429, expect.stringContaining("Monday")]);
+    // The meeting it would have opened is closed again, so it does not block the next one.
+    expect(workforce.store.meetingClock).toHaveBeenLastCalledWith(undefined, owner, "leave", expect.any(String));
+  }
+  provider.mockResolvedValueOnce(new Response(Uint8Array.of(1, 2)));
+  await request({ operation: "speak", text: "Good morning", employee: active.id });
+  expect(workforce.store.recordSpend).toHaveBeenLastCalledWith(owner.businessId, "meeting", 180);
 });
 
 it("uses the configured NVIDIA speech URL on Vercel production for an authorized live call", async () => {

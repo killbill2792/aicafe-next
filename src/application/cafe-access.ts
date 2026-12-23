@@ -3,7 +3,7 @@ import { z } from "zod";
 import { authorized, bearer, failure, json } from "./http";
 import { adminAuth } from "./staff-http";
 import { AccessError, configuredWorkforce } from "./workforce";
-import { packages, type AdminAction } from "./workspace-contract";
+import { packages, weekLimitCents, type AdminAction } from "./workspace-contract";
 
 const packageCents = z.literal(packages);
 /** Codes are compared without spaces, dashes or letter case, so one read out over the phone still works. */
@@ -32,6 +32,8 @@ const action = z.discriminatedUnion("action", [
   z.object({ action: z.enum(["approve", "pause"]), cafe: z.uuid() }).strict(),
   z.object({ action: z.literal("start"), cafe: z.uuid(), packageCents, priceCents: z.int().min(0), trialDays: days })
     .strict().refine(value => value.priceCents <= value.packageCents),
+  z.object({ action: z.literal("limits"), cafe: z.uuid(), openaiCents: z.int().min(1), computerCents: z.int().min(0), meetingCents: z.int().min(0) })
+    .strict().refine(value => value.openaiCents + value.computerCents + value.meetingCents <= weekLimitCents),
   z.object({ action: z.literal("create-code"), code: code.optional(), trialDays: days, percentOff: z.int().min(0).max(100),
     maxCafes: z.int().min(1).max(100000), note: z.string().trim().max(500).optional() }).strict(),
   z.object({ action: z.literal("stop-code"), code: z.uuid() }).strict(),
@@ -69,6 +71,13 @@ export async function adminRequest(request: Request) {
     if (change.action === "stop-code") {
       const { error } = await admin.from("free_access_codes").update({ active: false }).eq("id", change.code);
       if (error) throw error;
+      return json({ changed: true });
+    }
+    if (change.action === "limits") {
+      const { data, error } = await admin.from("cafe_access").update({ openai_cents: change.openaiCents, computer_cents: change.computerCents,
+        meeting_cents: change.meetingCents }).eq("business_id", change.cafe).select("business_id");
+      if (error) throw error;
+      if (!data?.length) throw new AccessError(404, "Café unavailable.");
       return json({ changed: true });
     }
     const { error } = await admin.rpc("admin_change_cafe_access", { p_admin: user.id, p_business: change.cafe, p_action: change.action,

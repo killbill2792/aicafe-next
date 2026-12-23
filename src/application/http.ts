@@ -1,6 +1,6 @@
 import OpenAI from "openai";
 import { z } from "zod";
-import { AccessError, cafeAccessClosed, configuredWorkforce } from "./workforce";
+import { AccessError, cafeAccessClosed, configuredWorkforce, weekLimitReached } from "./workforce";
 
 export const noCache = { "Cache-Control": "private, no-store" };
 export const json = (data: unknown, status = 200) => Response.json(data, { status, headers: noCache });
@@ -34,6 +34,7 @@ export function failure(error: unknown) {
   if (error instanceof AccessError) return json({ error: error.message }, error.status);
   // The database refuses to hire or start an employee for a café without access.
   if (error instanceof Error && error.message === "cafe_access_closed") return json({ error: cafeAccessClosed }, 403);
+  if (error instanceof Error && error.message === "cafe_limit_reached") return json({ error: weekLimitReached }, 403);
   if (error instanceof OpenAI.APIError) {
     // Use the request ID for provider diagnostics without exposing input, output or credentials.
     // SDK identifiers work across provider errors, including future codes. Raw
