@@ -10,11 +10,15 @@ import { packages, type CafeAccess, type CafeOpening } from "../application/work
 
 const days = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu", "Thursday"], ["fri", "Friday"], ["sat", "Saturday"], ["sun", "Sunday"]] as const;
 
-/** The café's details, as the owner enters them. Times start empty: nobody's hours are guessed. */
-export function useCafeDetails(saved?: CafeOpening) {
+/** The café's details, as the owner enters them. Times start empty: nobody's hours are guessed. What was saved with the
+ * account fills the fields this form has, whichever version of the form saved it. */
+export function useCafeDetails(saved?: Partial<CafeOpening>) {
   const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const [cafe, setCafe] = useState<CafeOpening>(() => saved ?? { name: "", address: "", suite: "", city: "", region: "", postalCode: "", timezone: here,
-    openHours: Object.fromEntries(days.map(([day]) => [day, [["", ""]]])) as CafeOpening["openHours"] });
+  const [cafe, setCafe] = useState<CafeOpening>(() => {
+    const empty: CafeOpening = { name: "", address: "", suite: "", city: "", region: "", postalCode: "", timezone: here,
+    openHours: Object.fromEntries(days.map(([day]) => [day, [["", ""]]])) as CafeOpening["openHours"] };
+    return Object.fromEntries(Object.entries(empty).map(([field, value]) => [field, saved?.[field as keyof CafeOpening] ?? value])) as CafeOpening;
+  });
   return [cafe, setCafe] as const;
 }
 
@@ -59,7 +63,9 @@ export function OpenCafe() {
   const account = useAccount();
   const { openCafe } = useWorkspace();
   const [cafe, setCafe] = useCafeDetails(account.cafe);
-  const [busy, setBusy] = useState(!!account.cafe);
+  // Opened at once only when sign-up asked for everything a café needs now. Otherwise the owner completes it here.
+  const [complete] = useState(() => !!account.cafe && Object.keys(cafe).every(field => field in account.cafe!));
+  const [busy, setBusy] = useState(complete);
   const [failure, setFailure] = useState<string | null>(null);
   const started = useRef(false);
   async function open() {
@@ -72,7 +78,7 @@ export function OpenCafe() {
     }
   }
   useEffect(() => {
-    if (started.current || !account.cafe) return;
+    if (started.current || !complete) return;
     started.current = true;
     void open();
     // Once, for the details that came with the account.
@@ -84,9 +90,9 @@ export function OpenCafe() {
       <Ambient />
       <div className="auth-card">
         <span className="biz-mark" style={{ width: 40, height: 40, borderRadius: 12, fontSize: 15 }} aria-hidden="true">AI</span>
-        <h1 className="greet">{busy && account.cafe ? "Opening your café" : "Tell us about your café"}</h1>
-        <p>{busy && account.cafe ? "This takes a moment." : "Your team works from these details."}</p>
-        {busy && account.cafe ? <div className="skeleton" style={{ height: 140 }} /> : <form onSubmit={event => { event.preventDefault(); void open(); }}>
+        <h1 className="greet">{busy && complete ? "Opening your café" : "Tell us about your café"}</h1>
+        <p>{busy && complete ? "This takes a moment." : "Your team works from these details."}</p>
+        {busy && complete ? <div className="skeleton" style={{ height: 140 }} /> : <form onSubmit={event => { event.preventDefault(); void open(); }}>
           <CafeDetails cafe={cafe} onChange={setCafe} />
           {failure && <p className="form-error" role="alert">{failure}</p>}
           <button className="btn primary" disabled={busy}>{busy ? "Please wait…" : "Open my café"}</button>

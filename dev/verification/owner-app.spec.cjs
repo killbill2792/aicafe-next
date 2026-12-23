@@ -3755,6 +3755,22 @@ test("a new owner signs up, is approved, enters a code and gets a café with its
   }
 });
 
+test("an account that signed up before the address was asked for adds it and opens its café", async ({ page, request }, testInfo) => {
+  const email = "earlier-" + testInfo.project.name + "@fixture.test", password = "a-new-password-1";
+  const openHours = Object.fromEntries(["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map(day => [day, [["07:00", "17:00"]]]));
+  await request.post(process.env.OWNER_APP_SUPABASE + "/auth/v1/signup?redirect_to=" + encodeURIComponent(url()), { data: { email, password,
+    data: { cafe: { name: "Earlier Coffee", city: "Chicago", region: "Illinois", timezone: "America/Chicago", sharesLessons: false, openHours } } } });
+  await page.goto(process.env.OWNER_APP_SUPABASE + "/auth/v1/verify?email=" + encodeURIComponent(email));
+  await expect(page.getByRole("heading", { name: "Tell us about your café" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".form-error")).toHaveCount(0);
+  await expect(page.getByLabel("Café name")).toHaveValue("Earlier Coffee");
+  await expect(page.getByLabel("Monday opens")).toHaveValue("07:00");
+  await page.getByLabel("Street address").fill("12 River St");
+  await page.getByLabel("ZIP code").fill("60601");
+  await page.getByRole("button", { name: "Open my café" }).click();
+  await expect(page.getByRole("dialog", { name: "Waiting for admin approval" })).toContainText("Earlier Coffee", { timeout: 30_000 });
+});
+
 test("an account without a café is asked for its details", async ({ page, request }, testInfo) => {
   const email = "no-cafe-" + testInfo.project.name + "@fixture.test", password = "a-new-password-1";
   await request.post(process.env.OWNER_APP_SUPABASE + "/auth/v1/signup?redirect_to=" + encodeURIComponent(url()), { data: { email, password } });
