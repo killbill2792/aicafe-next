@@ -668,7 +668,7 @@ function Settings({ close, themeState, preferenceAction }: { close: () => void; 
               <label htmlFor="new-password">Change password</label>
               <div className="add-row" style={{ marginTop: 0 }}><input id="new-password" className="input" type="password" autoComplete="new-password" minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} /><button className="btn" disabled={busy || password.length < 8}><Icon n="lock" sm />Save</button></div>
             </form>
-            <div className="btnrow">{account.admin && <a className="btn" href="/admin"><Icon n="store" sm />Manage cafés</a>}<button className="btn" onClick={() => {
+            <div className="btnrow">{account.admin && <a className="btn" href="/killbill2792"><Icon n="store" sm />Manage cafés</a>}<button className="btn" onClick={() => {
               clearUnconfirmedConversationInputs(window.sessionStorage);
               void account.signOut();
             }}><Icon n="logout" sm />Sign out</button></div>

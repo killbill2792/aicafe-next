@@ -1340,7 +1340,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       // advances beyond the original validity without moving the review earlier.
       const proposals = [randomUUID(),randomUUID(),randomUUID()];
       const due = Math.floor(Date.now()/1000)+3600;
-      const labels = ["Change opening hours","Try a paired item","Change the sign"];
+      // The accepted plan is longer than the name OpenAI allows a scheduled check.
+      const labels = ["Change opening hours","Try a paired item. "+"Every step in detail. ".repeat(20).trim(),"Change the sign"];
       const method = "Compare paired units over comparable weeks";
       const review = {metric:"paired units",unit:"pairs",employeeId:ids[1],due,method,target:94};
       for (const [i,id] of proposals.entries()) {
@@ -1350,7 +1351,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       }
       const choose = (optionIds:string[]) => workforce.recordChoice(first,ids[1],"trial-chat",{
         call_id:"trial-choice",turn_id:"trial-turn",arguments:{questions:[{id:"choice",prompt:"Which trial?",
-          options:proposals.map((id,i)=>({id:String(i),label:labels[i],description:method,proposal:{id,revision:1}}))}]}},
+          options:proposals.map((id,i)=>({id:String(i),label:"Accept option "+(i+1),description:"In the employee's own words",proposal:{id,revision:1}}))}]}},
         {answers:{choice:{optionIds}}});
       await choose([]);
       await choose(["0","1"]);
@@ -1367,6 +1368,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect(schedule).toHaveBeenCalledTimes(1);
         expect(schedule).toHaveBeenCalledWith(work,expect.objectContaining({type:"once",run_at:due}),
           expect.stringContaining(proposals[1]),undefined);
+        const {name} = schedule.mock.calls[0]![1] as {name:string};
+        expect(name).toHaveLength(256);
+        expect(labels[1].startsWith(name.slice(0,-1))).toBe(true);
       } finally {
         schedule.mockRestore(); sessions.mockRestore(); lookup.mockRestore();
         await admin.query("update aicafe_workforce.employees set autonomous=false,work_session_id=null where id=$1",[ids[1]]);
@@ -5529,6 +5533,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await workforce.recordSessionSpend("chat", true);
       expect((await week()).spentCents).toBe(120);
       expect(limits).toEqual([]);
+
+      // A meeting's cost that is tried again under the same meter is counted once.
+      const answer = { id: "meeting:one", started: new Date(), recheckSeconds: null };
+      for (let i = 0; i < 2; i++) await store.recordSpend(cafe, "meeting", 10_000, answer);
+      expect((await week()).parts.meeting).toBe(1);
+      await store.forgetMeter(answer.id);
+      await admin.query("delete from aicafe_workforce.ai_spend where business_id=$1 and kind='meeting'", [cafe]);
 
       // Work from before the café was metered is not charged to this week, even when it is first seen while running.
       const earlier = { created_at: 1_000_000 };

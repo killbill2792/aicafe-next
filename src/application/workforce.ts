@@ -12,7 +12,7 @@ import OpenAI from "openai";
 import { v5 as uuidv5 } from "uuid";
 import { z } from "zod";
 import { emailApprovalId, emailFunctions, emailRequestToolName, parseEmailRequest } from "./email";
-import { parseRoutineAction, parseRoutineRequest, routineApprovalId, routineFunctions, routineRequestToolName, routineToolName } from "./routines";
+import { parseRoutineAction, parseRoutineRequest, routineApprovalId, routineFunctions, routineNameLimit, routineRequestToolName, routineToolName } from "./routines";
 import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
 import { ManagedAgents, RetiredSessionError, type AgentInput, type AgentSession, type AgentSessionItem, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
 import { evidenceNeighbors, knowledgeReferences, Membership, WorkforceStore, searchTopic, widenable, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type EmployeeProfile, type LearningForm, type LearningState, type DecisionCheck, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery, type KnowledgeEvidence, type CafeKnowledgeInput, type KnowledgeVersion, type GrantedEmployee } from "../business/workforce-store";
@@ -3392,7 +3392,7 @@ export class Workforce {
               continue;
             }
             const routine = await this.createRoutineLocked(connection,owner,employeeId,shared.id,
-              {type:"once",name:row.lesson,run_at:review.due},this.reviewObjective(row));
+              this.reviewSchedule(row),this.reviewObjective(row));
             await send({status:routine.status,routine,decision});
             continue;
           }
@@ -3787,6 +3787,13 @@ export class Workforce {
     } catch { return false; }
   }
 
+  // The plan's own words name its check. A longer plan is shortened to the name OpenAI accepts; the check reads the whole plan by ID.
+  private reviewSchedule(row: CafeKnowledge): Routine {
+    const words = [...row.lesson];
+    return {type:"once",name:words.length>routineNameLimit ? words.slice(0,routineNameLimit-1).join("")+"…" : row.lesson,
+      run_at:row.evidence!.review!.due};
+  }
+
   private reviewObjective(row: CafeKnowledge) {
     const {review,basis} = row.evidence!;
     const {metric,unit,period} = review!;
@@ -3811,9 +3818,8 @@ export class Workforce {
       const option = matches.length === 1 ? matches[0] : undefined;
       const ref = option?.proposal;
       if (!ref || !option) continue;
-      const response = option.label;
       const receipt = this.digest(JSON.stringify([sessionId,call.turn_id,call.call_id,question.id,option.id]));
-      await this.choosePlan(owner, employeeId, ref, true, receipt, { response, method: option.description });
+      await this.choosePlan(owner, employeeId, ref, true, receipt);
     }
   }
 
@@ -3849,7 +3855,7 @@ export class Workforce {
   // Both the original chat option and the Work approval resolve the exact
   // stored proposal. Neither grants permission to send, post or purchase.
   private async choosePlan(owner: Owner, employeeId: string, ref: KnowledgeVersion, accept: boolean,
-    receipt: string, displayed?: {response:string; method?:string}, goal?:ReviewGoal) {
+    receipt: string, goal?:ReviewGoal) {
     if (goal?.period && !reviewDayCount(goal.period))
       throw new AccessError(400,"Choose both trial dates in order.");
     if (accept) await this.checkDecision(owner,employeeId,ref,"proposal");
@@ -3863,8 +3869,7 @@ export class Workforce {
       const candidate = row?.evidence?.suggestion;
       const proposed = row?.evidence?.review;
       if (!row || row.kind !== "decision" || row.role || row.contributor_id !== employeeId ||
-          row.basis_changed || !row.evidence || (proposed ?? candidate)?.employeeId !== employeeId ||
-          (displayed && (!proposed || row.lesson !== displayed.response || proposed.method !== displayed.method)))
+          row.basis_changed || !row.evidence || (proposed ?? candidate)?.employeeId !== employeeId)
         throw new AccessError(409,"This proposal or its evidence has changed.");
       if (row.revision === ref.revision + 1 && row.author_id === owner.userId &&
           row.evidence.choice?.receipt === receipt && row.evidence.choice.accepted === accept) return row;
@@ -3907,8 +3912,7 @@ export class Workforce {
   private async ensureReview(owner: Owner, decision: CafeKnowledge) {
     const review = decision.evidence!.review!;
     const request = this.reviewRequest(owner,decision);
-    await this.createRoutine(owner,review.employeeId,request.id,{type:"once",name:decision.lesson,run_at:review.due},
-      this.reviewObjective(decision));
+    await this.createRoutine(owner,review.employeeId,request.id,this.reviewSchedule(decision),this.reviewObjective(decision));
   }
 
   // This path can only read Gmail. Rebuild the outbound correlation from
@@ -4287,7 +4291,7 @@ export class Workforce {
     if (adoptionDay && action!=="observed") throw conflict();
     if (action === "accept" || action === "decline")
       return this.choosePlan(owner,assignment.employeeId,ref,action === "accept",
-        this.digest(JSON.stringify(["work",owner.userId,ref.id,ref.revision,action,goal])),undefined,goal);
+        this.digest(JSON.stringify(["work",owner.userId,ref.id,ref.revision,action,goal])),goal);
     if (!review || goal) throw conflict();
     const accepted = await this.withOwnerRead(owner,async c=>{
       const employee = await this.dispatchEmployee(c,owner,review.employeeId);

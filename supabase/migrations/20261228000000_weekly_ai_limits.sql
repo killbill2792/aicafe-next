@@ -14,11 +14,12 @@ create table aicafe_workforce.ai_spend (
   primary key (business_id, week, kind)
 );
 -- OpenAI sessions and café computers report one running total for their whole life, often over many weeks.
--- This is the total last read, so only what is new counts for the current week.
+-- This is the total last read, so only what is new counts for the current week. A meeting's cost has a row only while
+-- it is being saved, so trying again never counts it twice.
 create table aicafe_workforce.ai_meters (
   meter text primary key,
   business_id uuid not null references public.businesses(id) on delete cascade,
-  kind text not null check (kind in ('openai', 'computer')),
+  kind text not null check (kind in ('openai', 'computer', 'meeting')),
   micros bigint not null,
   -- What a session could still spend when its own OpenAI limit was last set.
   headroom_cents integer,

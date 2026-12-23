@@ -977,7 +977,7 @@ function useWorkspaceState(account: Account) {
       throw new Error("Refresh this decision before answering.");
     }
     const response = await postNativeToolResult(fetchAuthorized, conversationEndpoint(conversationId), call.call_id, call, output);
-    if (!response.ok) throw new Error("Your answer was not confirmed. Try again.");
+    if (!response.ok) throw new Error((await response.json().catch(() => null) as { error?: string } | null)?.error ?? "Your answer was not confirmed. Try again.");
     // The provider accepted the answer: it stops waiting at once, and saved history confirms it on the next read.
     setAcknowledged((current) => new Set(current).add(nativePromptKey(conversationId, call.turn_id, call.call_id)));
     const employeeId = state.conversations.find(c => c.id === conversationId)?.employee.id;

@@ -2,7 +2,7 @@
 
 import {ShareSource} from "./live-browser";
 import { useState, useEffect } from "react";
-import { type Report,type FollowUp,workspaceEndpoints, type PlanAction, type ReviewEntry, type RoutineSummary, type RoutineDetailSummary } from "../application/workspace-contract";
+import { type Report,type FollowUp,planTarget,workspaceEndpoints, type PlanAction, type ReviewEntry, type RoutineSummary, type RoutineDetailSummary } from "../application/workspace-contract";
 import { ClipboardCheck } from "lucide-react";
 import { ApprovalCard } from "./assistant-ui/elements/approval-card";
 import { Icon, StatusIcon } from "./icons";
@@ -187,10 +187,6 @@ function RecordResult({item,brief,refresh}:{item:{id:string;revision?:number;fol
   });
 }
 
-function target(entry: ReviewEntry) {
-  return (entry.direction === "at_least" ? "At least " : entry.direction === "at_most" ? "At most " : "") + entry.target;
-}
-
 function PlanReview({entry, timeZone, refresh, pending = false}: {
   entry:ReviewEntry; timeZone:string; refresh:()=>void; pending?:boolean;
 }) {
@@ -255,7 +251,7 @@ function PlanReview({entry, timeZone, refresh, pending = false}: {
         title={entry.suggested && canApprove ? "Approve this plan and review" : entry.proposal} subtitle={[employee?.name,entry.state].filter(Boolean).join(" · ")}
         description={entry.method} details={[
           entry.suggested ? {label:entry.metric,value:"Baseline "+entry.suggested.baseline+" "+entry.suggested.unit}
-            : {label:entry.metric,value:target(entry)},
+            : {label:entry.metric,value:planTarget(entry)},
           ...(entry.suggested && direction && amount ? [{label:"Target",value:(direction==="at_least"?"At least ":"At most ")+amount+" "+entry.suggested.unit}] : []),
           ...(displayPeriod ? [{label:"Trial days",value:displayPeriod.from+" through "+displayPeriod.through}] : []),
           ...(entry.limitations ? [{label:"Coverage",value:entry.limitations}] : []),
@@ -370,7 +366,7 @@ export function Work() {
               <details>
                 <summary>
                   <b>{entry.proposal}</b> · {entry.state}
-                  <span style={{display:"block",color:"var(--fg-2)",marginTop:4}}>{entry.metric} · {target(entry)}{entry.actual && " · "+entry.actual}</span>
+                  <span style={{display:"block",color:"var(--fg-2)",marginTop:4}}>{entry.metric} · {planTarget(entry)}{entry.actual && " · "+entry.actual}</span>
                 </summary>
                 <p>{entry.finding ?? entry.comparison ?? entry.method}</p>
                 {entry.state !== "Declined" && <p>{entry.comparison ? "Scheduled for " : "Review due "}

@@ -13,7 +13,8 @@ const deliver = vi.fn(async (send: () => unknown) => send());
 const workforce = {
   prepareConversation: vi.fn(async () => undefined),
   store: { employees, allEmployeeIds: async () => [paused.id, active.id], meetingClock: vi.fn(async () => ({ lease_ms: 30000, remaining_ms: 1800000, busy: true })),
-    recordSpend: vi.fn(async (_business: string, _kind: string, _micros: number) => ({ left: 1, total: null })) },
+    recordSpend: vi.fn(async (_business: string, _kind: string, _micros: number, _meter?: object) => ({ left: 1, total: null })),
+    forgetMeter: vi.fn(async () => {}) },
   withOwnerRead: (_: unknown, read: () => unknown) => read(),
   withEmployeeEvidence: (_: unknown, id: string, read: (e: typeof active, peer: unknown, release: EvidenceDelivery) => unknown) =>
     read(active, null, deliver as EvidenceDelivery),
@@ -22,6 +23,9 @@ vi.mock("./workforce", async original => ({
   ...await original<typeof import("./workforce")>(),
   configuredWorkforce: () => ({ membership, workforce }),
 }));
+
+// Waits between tries pass at once.
+vi.mock("node:timers/promises", async original => ({ ...await original<object>(), setTimeout: vi.fn(async () => {}) }));
 
 const provider = vi.fn<typeof fetch>();
 function request(body: object, headers: Record<string, string> = { authorization: "Bearer test" }) {
@@ -110,6 +114,18 @@ it("only falls back to an account default when it confirms manual segmentation",
     expect((await request({ operation: "listen" })).status).toBe(detection === null ? 200 : 503);
     expect(JSON.parse(String(provider.mock.calls.at(-1)?.[1]?.body)).session.audio.input.turn_detection).toBeUndefined();
   }
+});
+
+it("keeps trying to save what an answer already cost, under one meter, without holding the answer", async () => {
+  provider.mockResolvedValueOnce(Response.json({ answers: [{ type: "choice", choice: "clarify", confidence: 1 }],
+    usage: { input_tokens: 48, output_tokens: 0, total_tokens: 48, input_tokens_details: { cached_tokens: 12 } } }));
+  for (let i = 0; i < 3; i++) workforce.store.recordSpend.mockRejectedValueOnce(new Error("PostgreSQL unavailable"));
+  expect((await request({ operation: "floor", text: "Rio?" })).status).toBe(200);
+  await vi.waitFor(() => expect(workforce.store.forgetMeter).toHaveBeenCalledOnce());
+  const tries = workforce.store.recordSpend.mock.calls;
+  expect(tries).toHaveLength(4);
+  expect(new Set(tries.map(call => JSON.stringify(call))).size).toBe(1);
+  expect(workforce.store.forgetMeter).toHaveBeenCalledWith((tries[0]![3] as { id: string }).id);
 });
 
 it("uses native choice and rechecks the roster after the decision", async () => {

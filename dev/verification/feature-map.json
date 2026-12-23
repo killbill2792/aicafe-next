@@ -265,7 +265,7 @@
         "skills/workforce/",
         "supabase/migrations/",
         "app/api/",
-        "app/admin/",
+        "app/killbill2792/",
         "app/owner-app.tsx",
         "src/presentation/",
         "lib/luna/"

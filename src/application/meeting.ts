@@ -4,6 +4,8 @@ import { withMeetingTools } from "../integration/business-mcp";
 import { promptUserTool } from "./generative-ui";
 import { ownerQuestions, readQuote } from "./conversation-contract";
 import type { MeetingEvent } from "./workspace-contract";
+import { setTimeout as delay } from "node:timers/promises";
+import { waitUntil } from "@vercel/functions";
 import OpenAI from "openai";
 import { z } from "zod";
 import { authorized, failure, json, noCache } from "./http";
@@ -118,7 +120,24 @@ export async function meetingRequest(request: Request) {
     mark("authorized");
     const clock = (op: "usage" | "join" | "renew" | "leave" | "check", id?: string) =>
       workforce.withOwnerRead(owner, c => workforce.store.meetingClock(c, owner, op, id));
+    // Asked before the work: when it cannot be recorded, the work does not start.
     const spend = (micros: number) => workforce.store.recordSpend(owner.businessId, "meeting", micros);
+    // Already spent, and nothing at the provider can be read again later. Its own meter lets it be tried until it is
+    // saved without counting twice, after the answer has ended if need be.
+    const spent = (micros: number) => {
+      const id = "meeting:" + crypto.randomUUID(), started = new Date();
+      const save = async () => {
+        await workforce.store.recordSpend(owner.businessId, "meeting", micros, { id, started, recheckSeconds: null });
+        await workforce.store.forgetMeter(id).catch(() => {});
+      };
+      return save().catch(() => waitUntil((async () => {
+        for (const seconds of [1, 5, 15, 45, 120]) {
+          await delay(seconds * 1000);
+          if (await save().then(() => true, () => false)) return;
+        }
+        mark("spend.unrecorded");
+      })()));
+    };
     if (data.operation === "usage") return json(await clock("usage"));
     if (data.operation === "leave") return json(await clock("leave", data.call));
     if (data.operation === "join" || data.operation === "renew") {
@@ -194,7 +213,7 @@ export async function meetingRequest(request: Request) {
             ...continuation,
           ] }, ...reference],
       }, { signal });
-      await spend(decisionSpend(decision.usage));
+      await spent(decisionSpend(decision.usage));
       const answer = decision.answers[0];
       const source = decision.answers[1];
       mark("floor.selected", { confidence: answer?.type === "choice" ? answer.confidence : null,
@@ -260,7 +279,7 @@ export async function meetingRequest(request: Request) {
             if (!live.aborted) emit({ type: error instanceof AccessError ? "revoked" : "failed" });
           } finally {
             // Before the answer ends, because nothing is sure to run after it.
-            if (cost) await spend(cost).catch(() => mark("spend.unrecorded"));
+            if (cost) await spent(cost);
             if (!live.aborted) controller.close();
             cancel.abort();
           }
