@@ -252,7 +252,7 @@ export function repeatedEntries(answer: LearningAnswer, status: readonly (string
 
 /** A published name a menu word can stand for, such as "oat milk". */
 export type Concept = { id: string; label: string };
-const plainName = (name: string) => name.toLowerCase().normalize("NFKD").replace(/\p{M}+/gu, "").match(/[\p{L}\p{N}]+/gu)?.join(" ") ?? "";
+export const plainName = (name: string) => name.toLowerCase().normalize("NFKD").replace(/\p{M}+/gu, "").match(/[\p{L}\p{N}]+/gu)?.join(" ") ?? "";
 /** The concept with exactly this name, in the singular or plural. A part of a name is never matched: rose water is not water. */
 export function namedConcept(name: string, concepts: ReadonlyMap<string, Concept>) {
   const plain = plainName(name);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { packages, weekLimitCents, workspaceEndpoints, type AdminAction, type AdminCafe, type AdminOverview } from "../application/workspace-contract";
+import { packages, weekLimitCents, workspaceEndpoints, type AdminAction, type AdminCafe, type AdminLessons, type AdminOverview } from "../application/workspace-contract";
 import { dayOf, dollars } from "./cafe-opening";
 import { Icon } from "./icons";
 import type { Account } from "./workspace-data";
@@ -15,8 +15,8 @@ export function AdminScreen({ account }: { account: Account }) {
   const [data, setData] = useState<AdminOverview | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const call = useCallback(async <T,>(body?: AdminAction): Promise<T> => {
-    const response = await account.fetch(workspaceEndpoints.admin, body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const call = useCallback(async <T,>(body?: AdminAction, path: string = workspaceEndpoints.admin): Promise<T> => {
+    const response = await account.fetch(path, body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const value = await response.json().catch(() => null);
     if (!response.ok) throw new Error(value?.error ?? "The request could not be completed.");
     return value as T;
@@ -40,6 +40,7 @@ export function AdminScreen({ account }: { account: Account }) {
     {data && <>
       {data.cafes.map(cafe => <Cafe key={cafe.id} cafe={cafe} busy={busy} change={change} />)}
       <Codes codes={data.codes} busy={busy} change={change} />
+      <Lessons read={() => call<AdminLessons>(undefined, workspaceEndpoints.adminLessons)} />
     </>}
   </main>;
 }
@@ -115,6 +116,35 @@ function Codes({ codes, busy, change }: { codes: AdminOverview["codes"]; busy: b
       <div className="top"><b>…{code.hint}</b><span className="state">{code.active ? `Used ${code.used} of ${code.maxCafes}` : "Off"}</span></div>
       <p>{[code.trialDays ? `${code.trialDays} free days` : "No free days", code.percentOff ? `${code.percentOff}% off` : "Full price", code.note].filter(Boolean).join(" · ")}</p>
       {code.active && <div className="btnrow"><button className="btn danger" disabled={busy} onClick={() => void change({ action: "stop-code", code: code.id })}>Turn off</button></div>}
+    </section>)}
+  </>;
+}
+
+/** What cafés' own checked results show, before anyone decides it should reach every café. Nothing is changed from here. */
+function Lessons({ read }: { read: () => Promise<AdminLessons> }) {
+  const [data, setData] = useState<AdminLessons | "reading" | null>(null);
+  const [note, setNote] = useState<{ id?: string; text: string } | null>(null);
+  const load = async () => {
+    setData("reading"); setNote(null);
+    try { setData(await read()); } catch (error) { setData(null); setNote({ text: error instanceof Error ? error.message : "The lessons could not be read." }); }
+  };
+  return <>
+    <h2>Lessons from cafés</h2>
+    <section className="card" aria-label="Lessons from cafés">
+      <p className="help">Ideas owners accepted that were carried out and measured, in words that name no café. Reaching a target does not show the idea caused it.</p>
+      <div className="btnrow"><button className="btn" disabled={data === "reading"} onClick={() => void load()}>{data === "reading" ? "Reading…" : data ? "Read again" : "Read lessons"}</button></div>
+      {note && !note.id && <p className="form-note" role="alert">{note.text}</p>}
+      {data && data !== "reading" && <p className="form-note" role="status">{data.lessons.length ? `${data.lessons.filter(lesson => lesson.ready).length} of ${data.lessons.length} ready to share. A lesson needs ${data.needed} checks worked out again from their reads, and more that reached the target than missed.` : "No café has a finished result yet."}
+        {data.unread > 0 && ` ${data.unread} chat${data.unread === 1 ? "" : "s"} with checks could not be opened, so read again later.`}</p>}
+    </section>
+    {data && data !== "reading" && data.lessons.map(lesson => <section key={lesson.id} className="card admin-cafe" aria-label={lesson.text}>
+      <div className="top"><b>{lesson.text}</b><span className="state">{lesson.shared ? "Shared" : lesson.ready ? "Ready to share" : "Not enough yet"}</span></div>
+      <p>{[`${lesson.met} reached the target`, `${lesson.missed} missed`, lesson.unchecked && `${lesson.unchecked} not worked out again`, lesson.cafes && (lesson.cafes === 1 ? "one café" : `${lesson.cafes} cafés`)].filter(Boolean).join(" · ")}</p>
+      {lesson.names.length > 0 && <p>Check for names: {lesson.names.join(", ")}</p>}
+      <details><summary>Results</summary><ul>{lesson.results.map((result, i) => <li key={i}>{`${result.day}: ${result.met ? "reached" : "missed"}. ${result.target}; measured ${result.amount}. ${result.recomputed ?? "Not worked out again"}.`}</li>)}</ul></details>
+      {lesson.ready && !lesson.shared && <div className="btnrow"><button className="btn" onClick={() => void navigator.clipboard.writeText(lesson.row).then(
+        () => setNote({ id: lesson.id, text: `Copied. Check the wording, then add it to ${data.file} in a reviewed change.` }), () => setNote({ id: lesson.id, text: lesson.row }))}>Copy for review</button></div>}
+      {note?.id === lesson.id && <p className="form-note" role="status">{note.text}</p>}
     </section>)}
   </>;
 }

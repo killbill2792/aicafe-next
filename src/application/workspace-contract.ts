@@ -141,6 +141,10 @@ export type AdminCafe = CafeAccess & { id: string; name: string | null; city: st
 /** The most a café's three weekly limits may add up to. */
 export const weekLimitCents = 1000;
 export type AdminCode = { id: string; hint: string; note: string | null; trialDays: number; percentOff: number; maxCafes: number; used: number; active: boolean };
+/** What cafés' own checked results say about one idea, in words that name no café. */
+export type UniversalLesson = { id: string; text: string; met: number; missed: number; unchecked: number; cafes: number; ready: boolean; shared: boolean; names: string[];
+  results: { text: string; metric: string; target: string; amount: number; reached: number; met: boolean; recomputed: string | null; day: string }[] };
+export type AdminLessons = { lessons: (UniversalLesson & { row: string })[]; needed: number; file: string; unread: number };
 export type AdminOverview = { cafes: AdminCafe[]; codes: AdminCode[] };
 export type AdminAction =
   | { action: "approve" | "pause"; cafe: string }
@@ -173,6 +177,7 @@ export const workspaceEndpoints = {
   workspace: "/api/workspace",
   access: "/api/workspace/access",
   admin: "/api/admin",
+  adminLessons: "/api/admin?lessons=1",
   meeting: "/api/workspace/meeting",
   google: "/api/workspace/google",
   instagram: "/api/workspace/instagram",

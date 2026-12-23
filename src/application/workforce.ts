@@ -4,6 +4,7 @@ import {isDeepStrictEqual} from "node:util";
 import {calculateReport,type ReportInput,availableReports,ownerMeasurement} from "./follow-up";
 import { acceptedBy, acceptedMeasure,dailySummary,proposes,resultsNote,reviewAt,reviewDayCount,reviewFinding,trialDays,whoActs,withResults,type Person } from "./decision-review";
 import { interrupts, McpCalls } from "./mcp-calls";
+import { cafeResults, enoughResults, lessonFile, lessonRow, recomputed, universalLessons, type CafeResult } from "./universal-lessons";
 import { checkedResult, checkReads, conceptNames, isLog, learnedNotes, learnedPath, learningForm, learningInput, learningInstructions, menuFacts, noteShown, recordTopic, repeatedEntries, resultsPath, savedEntries, workRecord, type Concept, type LearningAnswer } from "./learning";
 import { createHash, createHmac, randomBytes, timingSafeEqual, randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -22,7 +23,7 @@ import { computerSpend } from "../ai/spend";
 import { DesktopFailure, desktopAvailable, desktopError, desktopHandoffTool, desktopUse, ownerDesktopAction, vercelDesktop, type DesktopMeter, type DesktopTools, type WorkspaceFile } from "../integration/vercel-desktop";
 import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleTools, googleSessionTool, canSendEmail, inspectGoogleEmail, reconcileGoogleEmail, sendGoogleEmail, revokeGoogleGrant, GoogleSendFailure, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
 import { ComposioInstagram, InstagramProviderError, instagramLabel, instagramRuntimeEndpoint } from "../integration/composio-instagram";
-import type { ReviewGoal, PlanAction, ConversationSummary, GoogleConnectionSummary, InstagramConnectionSummary } from "./workspace-contract";
+import type { AdminLessons, ReviewGoal, PlanAction, ConversationSummary, GoogleConnectionSummary, InstagramConnectionSummary } from "./workspace-contract";
 import { publication, publicationFunctions, assertWindow, type Publication } from "./publication";
 import { publicationApprovalId, ownerQuestions, colleaguePrefix, connectionStep, questionKey, questionTitle } from "./conversation-contract";
 // The existing AES-256-GCM token encryption (TOKEN_ENCRYPTION_KEY), loaded where the Google send grant is used:
@@ -2931,6 +2932,43 @@ export class Workforce {
       notes: notes.map(note => ({ id: note.id, revision: note.revision, whole: !isLog(note.content) })),
       shared: shared.map(entry => ({ id: entry.id, revision: entry.revision, whole: !isLog(entry.lesson) })),
     } };
+  }
+
+  /** What cafés' own checked results have shown, in words that name no café. It reads what is already saved, writes nothing,
+   * and is for AI Cafe's admin, who decides what every café should start with. */
+  async provenLessons(businesses: readonly string[]): Promise<AdminLessons> {
+    const results: CafeResult[] = [], kinds = new Map([...menuRoles().values()].map(({ id, label }) => [id, label.toLowerCase()]));
+    let unread = 0;
+    for (const businessId of businesses) {
+      const { records, people, staff, profile } = await this.store.withConnection(connection => this.store.transaction(connection, async () => {
+        const found = await this.store.cafeKnowledge(businessId, { reviewHistory: true }, connection), records = Array.isArray(found) ? found : found.knowledge;
+        const owners = [...new Set(records.flatMap(row => row.author === "owner" && row.author_id ? [row.author_id] : []))];
+        return { records, staff: await this.store.staffMembers(businessId, connection), profile: await this.store.cafeProfile(businessId, connection),
+          people: (await Promise.all(owners.map(userId => this.store.employees({ businessId, userId }, connection)))).flat() };
+      }));
+      const checks = records.filter(row => row.evidence?.outcome && row.evidence.check?.reads.length);
+      if (!checks.length) continue;
+      const items = new Map<string, AgentSessionItem[]>();
+      for (const session of new Set(checks.map(row => row.evidence!.check!.session))) try {
+        items.set(session, (await Array.fromAsync(this.agents.items(session))).filter(item => item.type === "mcp_call"));
+      } catch (error) {
+        // A deleted chat has no reads left: its results are shown as not worked out again.
+        if (!(error instanceof OpenAI.APIError) || error.status !== 404) unread++;
+      }
+      const names = new Map([...(profile ? [[profile.name, "the café"], ...profile.locations.flatMap(place => [[place.name, "the café"], [place.city ?? "", "the area"]])] : []),
+        ...people.map(person => [person.name, "the " + person.role.toLowerCase()]), ...staff.flatMap(({ name }) => [[name, "a staff member"], [name.split(" ")[0], "a staff member"]])] as [string, string][]);
+      const menu = new Map(records.flatMap(row => {
+        const sold = (row.concept_ids ?? []).flatMap(id => kinds.get(id) ?? []);
+        return sold.length ? [[row.subject, sold.join(" or ")] as const] : [];
+      }));
+      results.push(...cafeResults({ cafe: businessId, records, menu, names }, (finding, about) => {
+        const { check, measurement } = finding.evidence!;
+        return check && recomputed(measurement!.amount, items.get(check.session) ?? [], check.reads, about);
+      }));
+    }
+    const shared = new Set(referenceRecords().flatMap(({ record }) => typeof record !== "string" && record.concept_id ? [record.concept_id] : []));
+    const lessons = universalLessons(results, results.length ? await this.agents.meanings(results.map(result => result.text + ". " + result.metric)) : [], shared);
+    return { lessons: lessons.map(lesson => ({ ...lesson, row: lessonRow(lesson) })), needed: enoughResults, file: lessonFile, unread };
   }
 
   /** Everyone a plan can name. */

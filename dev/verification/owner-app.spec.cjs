@@ -3708,6 +3708,26 @@ test("a new owner signs up, is approved, enters a code and gets a café with its
   const code = await adminPage.getByRole("status").locator(".code").textContent();
   await noHorizontalScroll(adminPage);
   await adminShot("admin");
+  // What cafés' results have in common is read only when asked for. No café has one here, so a full answer is then stood in for.
+  await adminPage.getByRole("button", { name: "Read lessons" }).click();
+  await expect(adminPage.getByText("No café has a finished result yet.")).toBeVisible({ timeout: 30_000 });
+  const seen = (day, met, recomputed) => ({ text: "Offer a savoury snack with a hot drink", metric: "savoury snacks sold", target: "savoury snacks sold: at least 30 savoury snacks", amount: met ? 34 : 21, reached: met ? 113 : 70, met, recomputed, day });
+  await adminPage.route("**/api/admin?lessons=1", route => route.fulfill({ json: { needed: 3, file: "skills/workforce/cafe-general-management/references/cafe-lessons.tsv", unread: 1, lessons: [
+    { id: "AICAFE:lesson-1", text: "Offer a savoury snack with a hot drink", met: 3, missed: 1, unchecked: 1, cafes: 2, ready: true, shared: false, names: ["Sysco"], row: "AICAFE:lesson-1\tOffer a savoury snack",
+      results: [seen("2026-12-01", true, "Total of quantity over the rows naming it, from list_orders"), seen("2026-12-09", false, "Total of quantity over the rows naming it, from list_orders"), seen("2026-12-12", true, null)] },
+    { id: "AICAFE:lesson-2", text: "Paint the sign", met: 1, missed: 0, unchecked: 0, cafes: 1, ready: false, shared: false, names: [], row: "", results: [seen("2026-12-02", true, "Total of guests over every row, from read_guests")] }] } }));
+  await adminPage.getByRole("button", { name: "Read again" }).click();
+  await expect(adminPage.getByRole("status").filter({ hasText: "1 of 2 ready to share" })).toContainText("1 chat with checks could not be opened");
+  const lesson = adminPage.getByRole("region", { name: "Offer a savoury snack with a hot drink" });
+  await expect(lesson).toContainText("3 reached the target · 1 missed · 1 not worked out again · 2 cafés");
+  await expect(lesson).toContainText("Check for names: Sysco");
+  await lesson.getByText("Results", { exact: true }).click();
+  await expect(lesson.getByRole("listitem")).toHaveCount(3);
+  await expect(adminPage.getByRole("region", { name: "Paint the sign" }).getByRole("button")).toHaveCount(0);
+  await noHorizontalScroll(adminPage);
+  await adminShot("admin-lessons");
+  await lesson.getByRole("button", { name: "Copy for review" }).click();
+  await expect(lesson.getByRole("status")).toContainText(/cafe-lessons\.tsv|Offer a savoury snack/);
   await row.getByRole("button", { name: "Approve" }).click();
   await expect(row).toContainText("Approved, not started");
 
