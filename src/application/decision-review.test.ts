@@ -1,6 +1,6 @@
 import { describe,expect,it } from "vitest";
 import type { CafeKnowledge, KnowledgeEvidence } from "../business/workforce-store";
-import { dailySummary,employeeMeasured,resultsNote,reviewDayCount,reviewFinding,withResults } from "./decision-review";
+import { dailySummary,employeeMeasured,resultsNote,reviewDayCount,reviewFinding,withResults,reviewAt,whoActs} from "./decision-review";
 
 const decision = {id:"plan",revision:2};
 const initial = {id:"before",revision:1};
@@ -138,16 +138,38 @@ describe("what came of earlier decisions",()=>{
   });
 });
 
+describe("a plan",()=>{
+  it("is checked the morning after its last day on the café's clock, across a clock change",()=>{
+    const at=(through:string,zone:string)=>new Date(reviewAt({from:through,through},zone)*1000).toISOString();
+    expect(at("2026-01-06","America/Los_Angeles")).toBe("2026-01-07T18:00:00.000Z");
+    // The clock moves forward on the night of March 7 and back on October 31.
+    expect(at("2026-03-07","America/Los_Angeles")).toBe("2026-03-08T17:00:00.000Z");
+    expect(at("2026-10-31","America/Los_Angeles")).toBe("2026-11-01T18:00:00.000Z");
+    expect(at("2026-12-31","Pacific/Auckland")).toBe("2026-12-31T21:00:00.000Z");
+  });
+  it("names one person the app knows, or nobody",()=>{
+    const people=[{id:"o",name:"The owner",role:"Owner",kind:"owner" as const},{id:"m",name:"Maya",role:"Operations",kind:"employee" as const},
+      {id:"1",name:"Pat",role:"Staff member",kind:"staff" as const},{id:"2",name:"Pat",role:"Staff member",kind:"staff" as const}];
+    expect(whoActs({name:" maya "},people)?.id).toBe("m");
+    expect(whoActs({name:"owner"},people)?.kind).toBe("owner");
+    expect(whoActs({name:"Pat"},people)).toBeUndefined();
+    expect(whoActs({name:"Pat",id:"2"},people)?.id).toBe("2");
+    // Someone who left is nobody, even when another person has the same name.
+    expect(whoActs({name:"Maya",id:"gone"},people)).toBeUndefined();
+    expect(whoActs(undefined,people)).toBeUndefined();
+  });
+});
+
 describe("daily summary",()=>{
   const date=new Intl.DateTimeFormat("sv-SE",{timeZone:"UTC"});
   it("lists an accepted plan whose review is not yet concluded",()=>{
     const accepted={...plan,evidence:{...plan.evidence!,choice:{proposal:decision,response:"Yes",accepted:true,receipt:"r"}}};
-    const summary=dailySummary([accepted],"2026-01-05",date,"owner");
+    const summary=dailySummary([accepted],"2026-01-05",date);
     expect(summary.lesson).toContain("Pickup · review due 2026-01-11.");
     expect(summary.basis).toContainEqual({id:"plan",revision:2});
   });
   it("keeps a non-empty brief on a quiet day",()=>{
-    const summary=dailySummary([],"2026-01-05",date,"owner");
+    const summary=dailySummary([],"2026-01-05",date);
     expect(summary.lesson).toBe("Nothing new to report.");
     expect(summary.basis).toEqual([]);
   });
@@ -155,6 +177,6 @@ describe("daily summary",()=>{
     const accepted={...plan,evidence:{...plan.evidence!,choice:{proposal:decision,response:"Yes",accepted:true,receipt:"r"}}};
     const finding={...record("finding",{basis:[decision],outcome:{decision,adoption:"observed",result:"met",comparison:"Owner reported 4 minutes."}}),
       recorded_at:"2026-01-05"};
-    expect(dailySummary([accepted,finding],"2026-01-05",date,"owner").lesson).not.toContain("review due");
+    expect(dailySummary([accepted,finding],"2026-01-05",date).lesson).not.toContain("review due");
   });
 });

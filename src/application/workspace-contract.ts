@@ -14,10 +14,16 @@ export type Report={kind:string;values:Record<string,string|number>;date:string;
   revision:number;summary:string;id:string;basis:{id:string;revision:number};stale?:boolean};
 
 export type PlanAction = "accept" | "decline" | "retry" | "observed" | "unimplemented";
-export type ReviewGoal = {due:number; target:number; direction:"at_least"|"at_most"; period?:{from:string;through:string}};
+/** What the owner may change before accepting. The app works out when it is checked from the last day. */
+export type ReviewGoal = {target:number; direction:"at_least"|"at_most"; period:{from:string;through:string}};
 export type ReviewEntry = {
   linkable?:boolean;needsSource?:boolean;
-  suggested?: {unit:string; baseline:number};
+  /** The target as numbers, for a proposal the owner can still change. */
+  goal?: {target:number; unit:string};
+  /** Who carries it out, and for a staff member asked by the app, whether they answered. */
+  who?: {name:string; kind?:"employee"|"owner"|"staff"; asked?:"waiting"|"replied"};
+  /** The revision an open question may still name: the app has since added only the measure. */
+  of?: number;
   followUps?:FollowUp[]; revision: number; actions: PlanAction[]; direction?: "at_least" | "at_most";
   deliveries: {post?:boolean;metrics?:string;followUps?:FollowUp[];revision?:number;channel?:"Instagram";state: "sent" | "discarded" | "unknown"; id: string; receipt?: string}[];
   implementation?: string;
@@ -29,6 +35,13 @@ export type ReviewEntry = {
 /** A plan's target in words, such as "At least 94 pairs". */
 export function planTarget(entry: ReviewEntry) {
   return (entry.direction === "at_least" ? "At least " : entry.direction === "at_most" ? "At most " : "") + entry.target;
+}
+
+/** Who carries a plan out, and what an approval sends them. */
+export function whoLine({name,kind,asked}: NonNullable<ReviewEntry["who"]>, pending = true) {
+  const you = kind === "owner" ? "You" : name;
+  if (pending) return you + (kind === "staff" ? " · gets this plan as a message when you approve" : kind === "employee" ? " · starts when you approve" : "");
+  return you + (asked === "replied" ? " · replied" : asked ? " · asked, no reply yet" : "");
 }
 
 export type EmployeeAppearance = { kind?: string; color?: string | null };

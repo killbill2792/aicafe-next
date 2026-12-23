@@ -14,6 +14,8 @@ import { useAuiState } from "@assistant-ui/react";
 import type { ManagedConversation } from "./managed-conversation-adapter";
 import { useConversationRuntime } from "./conversation-runtime";
 import { AccessBanner } from "./cafe-opening";
+import { useBrief } from "./work";
+import { planTarget } from "../application/workspace-contract";
 
 function greeting() {
   const h = new Date().getHours();
@@ -50,6 +52,7 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
   const switching = nav.view.name === "thread" ? remoteId !== nav.view.id : showingHome && !!remoteId;
   const { employee: selected, chooseEmployee } = useConversationRuntime();
   useEffect(() => { if (showingHome && preselect) chooseEmployee(preselect); }, [showingHome, preselect, chooseEmployee]);
+  const { brief } = useBrief(showingHome);
   const [leaving, setLeaving] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [since, setSince] = useState(() => {
@@ -113,6 +116,7 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
       <button className="link" onClick={() => nav.go({ name: "thread", id: top.conversationId })}>Open chat</button></div>
   ) : null;
 
+  const proposals = (brief?.plans ?? []).filter(plan => plan.actions.includes("accept"));
   // Only confirmed state may say nothing is waiting or that there is no team.
   const summary = decisionSummary(data.decisions, data.catalog, active.length);
   const recorded = data.recordedQuestions.reduce((sum, group) => sum + group.count, 0);
@@ -129,7 +133,7 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
     incomplete: <><b>Some of your workspace couldn&apos;t be checked.</b> There may be decisions waiting.</>,
     paused: summary.kind === "paused" && <><b>Nothing needs you right now.</b> {summary.count === 1 ? "One decision waits" : `${summary.count} decisions wait`} for a paused employee.</>,
     "no-team": <>Add your first employee to get started.</>,
-    clear: data.startupFailure ? <><b>Your team is saved.</b> Standing work has not finished starting.</> : <><b>You&apos;re all caught up.</b> Your team is handling the rest.</>,
+    clear: proposals.length ? <><b>{proposals.length === 1 ? "One plan needs your approval." : `${proposals.length} plans need your approval.`}</b> Everything else is handled.</> : data.startupFailure ? <><b>Your team is saved.</b> Standing work has not finished starting.</> : <><b>You&apos;re all caught up.</b> Your team is handling the rest.</>,
   }[summary.kind];
   const gaps = data.decisions.unchecked.length;
 
@@ -160,6 +164,21 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
             {top.kind === "prompt" && !answerable && <p role="status">Refresh this decision before answering.</p>}
           </div>
         </div>
+      )}
+
+      {proposals.length > 0 && (
+        <ul className="feed" aria-label="Plans to approve" style={{ marginTop: 12 }}>
+          {proposals.map((plan) => {
+            const e = data.employees.find((x) => x.id === plan.employeeId);
+            return (
+              <li key={plan.id}><button className="feed-row" onClick={() => nav.go({ name: "work" })}>
+                {e ? <EmployeeMark employee={e} size={34} /> : <span />}
+                <span style={{ minWidth: 0 }}><span className="who"><b>{e?.name ?? "Your team"}</b>proposes a plan</span><span className="what">{plan.proposal}</span></span>
+                <span className="when">{plan.state === "Dates have passed" ? plan.state : planTarget(plan)}</span>
+              </button></li>
+            );
+          })}
+        </ul>
       )}
 
       {waitingOnStaff.length > 0 && (

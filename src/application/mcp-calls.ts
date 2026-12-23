@@ -2,6 +2,18 @@ import type { AgentSessionItem } from "../ai/managed-agents";
 import { connectionStep } from "./conversation-contract";
 import { nativeToolResult } from "./generative-ui";
 
+/** Tools that answer from the app's own memory or team, so nothing they return was measured. */
+export const ownTools: ReadonlySet<string> = new Set(["cafe_knowledge","remember_cafe_knowledge","revise_cafe_knowledge",
+  "universal_reference","employee_profile","list_coworkers","message_coworker"]);
+
+/** Whether a failed call can leave work for the owner to check. The app's own tools refuse before anything is saved or
+ * sent and tell the employee why, and a service that did not connect started nothing. */
+export const interrupts = (tool: string) => tool !== connectionStep && !ownTools.has(tool);
+
+/** The interrupted calls a saved source check is still about. */
+export const interruptedCalls = (handoff: { source: string; calls?: [string, string][] }) =>
+  [...new Set(handoff.calls ? handoff.calls.map(([, name]) => name) : handoff.source.split(", "))].filter(interrupts);
+
 function decoded(value:unknown) {
   if (typeof value !== "string") return value;
   try { return JSON.parse(value) as unknown; } catch { return undefined; }
@@ -21,8 +33,7 @@ export class McpCalls {
 
   accept(item: AgentSessionItem) {
     if (item.type !== "mcp_call" || !item.turn_id || !item.name) return;
-    // A service that did not connect interrupted no work, and no later call could show it recovered.
-    if (item.name === connectionStep) return;
+    if (!interrupts(item.name)) return;
     const result = nativeToolResult(decoded(item.output));
     const failed = mcpCallFailed(item, result);
     const args=decoded(item.arguments);

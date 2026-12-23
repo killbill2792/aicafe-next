@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { CafeKnowledge, CafeKnowledgeInput, KnowledgeEvidence, KnowledgeVersion, ReviewPeriod } from "../business/workforce-store";
 import { cut } from "./learning";
+import { addCalendarDays, clockTime } from "../integration/pos/toast/sourceDates";
 
 type Review = NonNullable<KnowledgeEvidence["review"]>;
 type Adoption = NonNullable<KnowledgeEvidence["outcome"]>["adoption"];
@@ -18,6 +19,22 @@ export function reviewDayCount(period: ReviewPeriod) {
   if (!z.iso.date().safeParse(period.from).success || !z.iso.date().safeParse(period.through).success ||
       period.from > period.through) return 0;
   return (Date.parse(period.through)-Date.parse(period.from))/86400000+1;
+}
+
+/** When a trial is checked: the morning after its last day, on the café's clock. */
+export const reviewAt = (period: ReviewPeriod, zone: string) => Math.floor(clockTime(addCalendarDays(period.through, 1), 10, zone) / 1000);
+
+/** Whether this reference is to the proposal as it stands. The app may since have added its measure, never its words. */
+export const proposes = (row: CafeKnowledge, ref: KnowledgeVersion) => row.id === ref.id && (row.revision === ref.revision ||
+  (row.author === "employee" && row.revision === ref.revision + 1 && row.evidence?.review?.of === ref.revision));
+
+export type Person = { id: string; name: string; role: string; kind: "employee" | "owner" | "staff" };
+/** The one person a plan names, if the app knows them. A name two people share is nobody's. */
+export function whoActs(who: Review["who"], people: readonly Person[]) {
+  if (!who) return;
+  if (who.id) return people.find(person => person.id === who.id);
+  const name = who.name.trim().toLowerCase(), named = people.filter(person => person.name.toLowerCase() === name || (person.kind === "owner" && name === "owner"));
+  return named.length === 1 ? named[0] : undefined;
 }
 
 /** Shown with every figure an employee measured itself. */
@@ -153,10 +170,10 @@ export function resultsNote(employeeId:string,records:readonly CafeKnowledge[],
 
 // Preserve the period the source actually measured. Never add income,
 // changes in sales and owner estimates into one alleged savings figure.
-export function dailySummary(rows:CafeKnowledge[],day:string,date:Intl.DateTimeFormat,owner:string){
+export function dailySummary(rows:CafeKnowledge[],day:string,date:Intl.DateTimeFormat){
   const basis=new Map<string,KnowledgeVersion>();
   const current=rows.filter(r=>!r.role && !r.retired && !r.basis_changed && r.status!=="contradicted" &&
-    !r.evidence?.daily && (!r.evidence?.suggestion || r.evidence.suggestion.owner===owner));
+    !r.evidence?.daily);
   const conclusions=new Set(current.flatMap(r=>r.evidence?.outcome ? [r.evidence.outcome.decision.id]:[]));
   const lines:string[]=[];
   const include=(row:KnowledgeVersion)=>basis.set(row.id,{id:row.id,revision:row.revision});
@@ -168,7 +185,7 @@ export function dailySummary(rows:CafeKnowledge[],day:string,date:Intl.DateTimeF
       lines.push(row.subject+" · review due "+date.format(new Date(e.review.due*1000))+".");
     }else if(today && (e.outcome || e.report || e.implementation || e.mail || e.delivery)){
       lines.push(row.subject+" · "+row.lesson);
-    }else if((e.suggestion || e.review) && !e.choice && row.kind==="decision" &&
+    }else if(e.review && !e.choice && row.kind==="decision" &&
       (!row.effective_until || Date.parse(row.effective_until)>Date.now())){
       lines.push(row.subject+" · awaiting your decision.");
     }else continue;

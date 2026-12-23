@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { AgentSessionItem } from "../ai/managed-agents";
-import { colleaguePrefix, promptUserName, standingInputs } from "./conversation-contract";
-import { mcpCallFailed } from "./mcp-calls";
+import { appInput, colleaguePrefix, promptUserName } from "./conversation-contract";
+import { mcpCallFailed, ownTools } from "./mcp-calls";
 import type { CafeKnowledge, DecisionCheck } from "../business/workforce-store";
 
 // What an employee keeps from a piece of work that just ended. The app writes the record of that work from the
@@ -20,9 +20,6 @@ export const isLog = (content: string) => content.length > noteShown;
 export const learnedPath = "learned/";
 /** The one note the app writes from its own records, so no form may replace it. */
 export const resultsPath = learnedPath + "results.md";
-
-/** Tools that answer from the app's own memory or team, so nothing they return was measured. */
-const ownTools = new Set(["remember_cafe_knowledge", "revise_cafe_knowledge", "universal_reference", "employee_profile", "list_coworkers", "message_coworker"]);
 
 export const cut = (text: string, limit: number) => text.length > limit ? text.slice(0, limit) + "…" : text;
 const json = (value: unknown) => {
@@ -69,7 +66,7 @@ export function workRecord(items: readonly AgentSessionItem[], keep: ReadonlySet
       const text = words(item);
       if (item.role === "assistant") {
         if (text && item.phase !== "commentary") turn.entries.push({ me: cut(text, replyShown) });
-      } else if (item.role === "user" && !standingInputs.includes(text)) {
+      } else if (item.role === "user" && !appInput(text)) {
         turn.written = true;
         if (text && !text.startsWith(colleaguePrefix)) { turn.owner = true; turn.entries.push({ owner: text }); }
       }
@@ -116,6 +113,18 @@ export function workRecord(items: readonly AgentSessionItem[], keep: ReadonlySet
   return { record, to, reads };
 }
 
+/** Shared entries this work saved or changed, by ID, each with the turn it happened in. */
+export function savedEntries(items: readonly AgentSessionItem[]) {
+  const saved = new Map<string, string>();
+  for (const item of items) {
+    if ("status" in item && item.status === "in_progress") break;
+    if (item.type !== "mcp_call" || !item.turn_id || !["remember_cafe_knowledge", "revise_cafe_knowledge"].includes(item.name ?? "") || mcpCallFailed(item)) continue;
+    const args = json(item.arguments);
+    if (args && typeof args === "object" && "id" in args && typeof args.id === "string") saved.set(args.id.toLowerCase(), item.turn_id);
+  }
+  return saved;
+}
+
 /** What the record is about, in words only: a quote, a number or a date would turn a search into an exact lookup. */
 export const recordTopic = (record: readonly Entry[]) => cut([...record.filter(e => e.owner), ...record.filter(e => !e.owner)]
   .map(e => [e.asked, e.owner, e.me, e.args].filter(Boolean).join(" ")).join(" ").match(/\p{L}{2,}/gu)?.join(" ") ?? "", 6_000);
@@ -123,7 +132,7 @@ export const recordTopic = (record: readonly Entry[]) => cut([...record.filter(e
 /** The form for exactly this record. The provider holds the answer to this schema, so no owner message can be skipped
  * and nothing can cite a message, a read or a note that was not given. */
 export function learningForm(record: readonly Entry[], notes: readonly { whole: boolean }[], shared: readonly { whole: boolean }[],
-  checks: readonly (readonly string[])[] = []) {
+  checks: readonly (readonly string[])[] = [], plans = 0, people = 0) {
   const ids = record.map(entry => entry.id);
   const from = z.array(ids.length ? z.enum(ids) : z.string());
   const oneOf = (names: string[], description: string) => (names.length ? z.enum(names).nullable() : z.null()).describe(description);
@@ -159,6 +168,14 @@ export function learningForm(record: readonly Entry[], notes: readonly { whole: 
       coverage: z.enum(["complete", "partial"]).describe("Whether the reads cover the whole period"),
       how: z.string().describe("How the figure was worked out, or what could not be read"),
     })]))),
+    plans: z.strictObject(Object.fromEntries(Array.from({ length: plans }, (_, i) => ["plan-" + (i + 1), z.strictObject({
+      measure: z.strictObject({
+        metric: z.string(), unit: z.string(), direction: z.enum(["at_least", "at_most"]), target: z.number(),
+        from: z.iso.date().describe("The first whole day it can be in practice"), through: z.iso.date().describe("The last day to count"),
+        how: z.string().describe("Which reads give the figure for those days, and how it is worked out"),
+      }).nullable().describe("The one figure that will show whether it worked, or null when no figure can"),
+      who: oneOf(Array.from({ length: people }, (_, j) => "person-" + (j + 1)), "Who carries it out, or null when that is not known"),
+    })]))),
   });
 }
 export type LearningAnswer = z.infer<ReturnType<typeof learningForm>>;
@@ -167,13 +184,15 @@ export const learningInstructions = (employee: { name: string; role: string }) =
   `You are a cafe's ${employee.role} (${employee.name}). Complete the form about the work that just ended.`;
 
 export const learningInput = (record: readonly Entry[], notes: readonly { content: string }[], shared: readonly { subject: string; lesson: string }[],
-  checks: readonly CafeKnowledge[] = []) => [
+  checks: readonly CafeKnowledge[] = [], plans?: { rows: readonly CafeKnowledge[]; people: readonly { name: string; role: string }[]; today: string }) => [
   "Related notes from your notebook:\n" + JSON.stringify(notes.map((note, i) => ({ id: "note-" + (i + 1), note: cut(note.content, noteShown) }))),
   ...(shared.length ? ["Related shared entries you wrote:\n" + JSON.stringify(shared.map((entry, i) => ({ id: "shared-" + (i + 1), title: entry.subject, lesson: cut(entry.lesson, noteShown) })))] : []),
   ...(checks.length ? ["Decisions this work was to measure:\n" + JSON.stringify(checks.map(({ lesson, evidence }, i) => {
     const { metric, unit, period, method } = evidence!.review!;
     return { id: "check-" + (i + 1), decision: lesson, metric, unit, period, method };
   }))] : []),
+  ...(plans?.rows.length ? ["Proposals from this work that have no measure yet, on " + plans.today + ":\n" + JSON.stringify(plans.rows.map((row, i) => ({ id: "plan-" + (i + 1), title: row.subject, proposal: row.lesson }))),
+    "People:\n" + JSON.stringify(plans.people.map(({ name, role }, i) => ({ id: "person-" + (i + 1), name, role })))] : []),
   "Record of the work that just ended:\n" + JSON.stringify(record),
 ].join("\n");
 
