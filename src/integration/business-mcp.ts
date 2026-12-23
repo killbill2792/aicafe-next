@@ -5,7 +5,7 @@ import { McpServer, InMemoryTransport, WebStandardStreamableHTTPServerTransport 
 import type { Tool } from "@modelcontextprotocol/server";
 import { getToolUiResourceUri, McpUiToolMetaSchema } from "@modelcontextprotocol/ext-apps/app-bridge";
 import { RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
-import { computerTool, computerAction, desktopError, shellAction, shellLimit, shellTool, uploadsFolder, workspaceFolder, type DesktopTools } from "./vercel-desktop";
+import { computerTool, computerAction, desktopError, sharedImage, shellAction, shellLimit, shellTool, uploadsFolder, downloadsFolder, workspaceFolder, type DesktopTools } from "./vercel-desktop";
 import { z } from "zod";
 import { createPresentationTools, ownerPresentationObjective, restorePresentationTools } from "../application/generative-ui";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/server/validators/ajv";
@@ -252,11 +252,16 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
     const heldText = (held: unknown) => Array.isArray(held) && held.length
       ? " The page tried to send data to " + [...new Set(held.map(h => String(h).split(" ").at(-1)?.replace(/^https?:\/\//, "")))].join(", ") + ". It was not sent."
       : "";
+    // What Chrome downloaded since the last answer, and what is still coming.
+    const downloadText = ({ downloads, downloading }: Record<string, unknown>) =>
+      (Array.isArray(downloads) ? downloads as { path?: string; failed?: string }[] : [])
+        .map(file => file.path ? " Downloaded to " + file.path + "." : " The download of " + file.failed + " failed.").join("")
+      + (downloading ? " A download is still under way." : "");
     server.registerTool(computerTool, {
       description: "The café's computer: a Linux desktop with Google Chrome, shared by the café's employees. "
         + "Sign-ins made on it stay between uses and conversations. "
         + "Actions: screenshot returns the screen and its size in pixels (share: true also shows it to the owner in chat); "
-        + "open loads a web address in Chrome; click and double_click take x and y in pixels of the last screenshot; "
+        + "open loads a web address in Chrome; files Chrome downloads are kept in " + downloadsFolder + "; click and double_click take x and y in pixels of the last screenshot; "
         + "type enters text into the focused field; key presses key combinations in order, such as ctrl+l, Enter or alt+Left; "
         + "scroll takes x, y and dx, dy steps; close turns the computer off. "
         + "Data a page tries to send (form submissions, posts, purchases, deletes) is held and reported. "
@@ -269,10 +274,10 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
         const result = await desktop.agent({ ...rest, type: kind === "close" ? "stop" : kind });
         if (kind === "screenshot") {
           if (typeof result.image !== "string") throw Error();
-          return { content: [{ type: "text" as const, text: "Screen " + result.width + "×" + result.height + " pixels." + page(result.url) + heldText(result.held) },
+          return { content: [{ type: "text" as const, text: (typeof result.imageId === "string" ? sharedImage(result.imageId) + " " : "") + "Screen " + result.width + "×" + result.height + " pixels." + page(result.url) + heldText(result.held) + downloadText(result) },
             { type: "image" as const, data: result.image, mimeType: "image/png" }] };
         }
-        return { content: [{ type: "text" as const, text: (kind === "close" ? "The computer is off." : "Done." + page(result.url)) + heldText(result.held) }] };
+        return { content: [{ type: "text" as const, text: (kind === "close" ? "The computer is off." : "Done." + page(result.url)) + heldText(result.held) + downloadText(result) }] };
       } catch (error) {
         return { isError: true, content: [{ type: "text" as const, text: desktopError(error) }] };
       }

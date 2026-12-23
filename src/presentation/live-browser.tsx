@@ -88,7 +88,8 @@ export const checkInEvery = 10_000;
 export const startingCheck = 3_000;
 /** When to check the café computer again. The screen holding control checks in, and a screen that sees control on another
  * screen keeps checking, so it shows the computer again once control comes back. Otherwise a viewer pass is renewed
- * shortly before it runs out. Nothing more for a computer that is off. */
+ * shortly before it runs out. Nothing more for a computer that is off. Every check keeps the computer on for another
+ * five minutes (idleTime in src/integration/vercel-desktop.ts), so a tab nobody sees stops checking, except in control. */
 export function nextCheck(view: View, holding: boolean, now = Date.now()) {
   if (view.expired) return undefined;
   // A computer that is still starting is checked again shortly; it answers once it is ready.
@@ -193,27 +194,33 @@ export function BrowserControl({ managed, employee, callId, reason, url, restart
   useEffect(() => {
     if (busy) return;
     const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: ReturnType<typeof setTimeout>, unseen = false;
+    const next = () => {
+      unseen = !lease && document.visibilityState !== "visible";
+      if (!unseen) void connect();
+    };
+    const seen = () => { if (unseen) next(); };
     const connect = async () => {
       try {
-        const next: View = await current.current.desktop({ type: "view", lease }, callId, controller.signal);
+        const now: View = await current.current.desktop({ type: "view", lease }, callId, controller.signal);
         if (controller.signal.aborted) return;
         setError("");
-        setView(next);
+        setView(now);
         // Control ended for this screen: another screen took it, it came back to the employee, or the computer is off.
-        const holding = !!lease && next.private === true;
+        const holding = !!lease && now.private === true;
         if (lease && !holding) setLease(undefined);
-        const wait = nextCheck(next, holding);
-        if (wait !== undefined) timer = setTimeout(connect, wait);
+        const wait = nextCheck(now, holding);
+        if (wait !== undefined) timer = setTimeout(next, wait);
       } catch {
         if (controller.signal.aborted) return;
         setError("The connection to the café computer was lost.");
         // A screen holding control keeps checking in through a short outage, so it keeps control.
-        if (lease) timer = setTimeout(connect, checkInEvery);
+        if (lease) timer = setTimeout(next, checkInEvery);
       }
     };
     void connect();
-    return () => { controller.abort(); clearTimeout(timer); };
+    document.addEventListener("visibilitychange", seen);
+    return () => { controller.abort(); clearTimeout(timer); document.removeEventListener("visibilitychange", seen); };
   }, [busy, lease, callId, version]);
 
   async function act(type: string, data?: Record<string, unknown>) {

@@ -610,6 +610,14 @@ it("publishes one computer tool with plain-sentence results and no owner control
     expect(agent).toHaveBeenLastCalledWith({ type: "key", keys: ["Enter"] });
     expect(held.content).toEqual([{ type: "text", text: "Done. The page tried to send data to shop.example. It was not sent." }]);
     expect(JSON.stringify(held.content)).not.toMatch(/applied|done|POST|https:/);
+    // A shared screenshot is named first, where the stored result keeps it, and downloads are told as sentences.
+    agent.mockResolvedValueOnce({ image: "YWJj", width: 1280, height: 800, imageId: "0b8f5a52-7a43-4c38-9f0a-2f3a8a0f1c11" });
+    expect((await client.callTool({ name: "computer", arguments: { action: "screenshot", share: true } })).content)
+      .toEqual([{ type: "text", text: "Shown to the owner as image 0b8f5a52-7a43-4c38-9f0a-2f3a8a0f1c11. Screen 1280×800 pixels." }, { type: "image", data: "YWJj", mimeType: "image/png" }]);
+    expect(described.description).toContain("/home/tools/workspace/Downloads");
+    agent.mockResolvedValueOnce({ done: true, downloads: [{ path: "/home/tools/workspace/Downloads/invoice.pdf" }, { failed: "menu.zip" }], downloading: 1 });
+    expect((await client.callTool({ name: "computer", arguments: { action: "click", x: 1, y: 1 } })).content)
+      .toEqual([{ type: "text", text: "Done. Downloaded to /home/tools/workspace/Downloads/invoice.pdf. The download of menu.zip failed. A download is still under way." }]);
     agent.mockResolvedValueOnce({ stopped: true });
     expect((await client.callTool({ name: "computer", arguments: { action: "close" } })).content)
       .toEqual([{ type: "text", text: "The computer is off." }]);

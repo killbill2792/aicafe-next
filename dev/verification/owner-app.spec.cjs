@@ -1501,9 +1501,13 @@ test("the café computer is one Computer panel: live screen with Take control, c
       {id:"shell-run",turn_id,type:"mcp_call",status:"completed",name:"shell",server_label:"aicafe",
         command:"python3 -c 'print(sum(i*i for i in range(1,51))*37)'",cwd:"/home/tools/workspace",exit_code:0,duration_ms:41,output:"Exit code 0.\n1588225\n"},
       {id:"computer-step",turn_id,type:"mcp_call",status:"completed",name:"computer",server_label:"aicafe",
-        arguments:{action:"open",url:"https://fixture.test"},output:{content:[{type:"text",text:"Done. Chrome shows fixture.test."}]}});
+        arguments:{action:"open",url:"https://fixture.test"},output:{content:[{type:"text",text:"Done. Chrome shows fixture.test."}]}},
+      {id:"computer-shared",turn_id,type:"mcp_call",status:"completed",name:"computer",server_label:"aicafe",
+        arguments:{action:"screenshot",share:true},output:{imageId:"0b8f5a52-7a43-4c38-9f0a-2f3a8a0f1c11"}});
     await route.fulfill({contentType:"text/event-stream",body:"data: "+JSON.stringify({type:"aicafe.session.snapshot",history})+"\n\n"});
   });
+  await page.route("**/api/workforce/images/0b8f5a52-7a43-4c38-9f0a-2f3a8a0f1c11",route=>route.fulfill({contentType:"image/png",
+    body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==","base64")}));
   const actions=[];
   let off=false;
   let files=[{path:"uploads/abc--menu.pdf",size:2048,modified:2},{path:"report.csv",size:21,modified:1}];
@@ -1527,6 +1531,9 @@ test("the café computer is one Computer panel: live screen with Take control, c
   // The command stays visible in chat as a terminal step; the computer step is one line that opens the panel.
   await expect(thread.locator('[data-slot="terminal-block"]')).toContainText("1588225",{timeout:30_000});
   await expect(thread.getByText(/1 step on the café computer · fixture\.test/)).toBeVisible();
+  // A screenshot the employee shared is a picture in chat.
+  await expect(thread.getByRole("img",{name:"Screenshot shared by your employee"})).toBeVisible();
+  await expect(thread.getByText("The browser screenshot is unavailable.")).toHaveCount(0);
   await expect(page.locator("iframe.desktop-viewer")).toHaveCount(0);
   await expect(page.getByRole("button",{name:/^(Larger|Smaller|Show computer)$/})).toHaveCount(0);
   await expect(page.getByRole("button",{name:/Check a source in the shared browser/})).toHaveCount(0);

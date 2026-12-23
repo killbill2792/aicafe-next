@@ -1,3 +1,4 @@
+import { sharedImage } from "../integration/vercel-desktop";
 import { createHash } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { AccessError, Workforce } from "./workforce";
@@ -1307,6 +1308,7 @@ it.each([false, true])("only previews a verified root answer while a single long
 });
 
 it("only publishes successful explicitly shared browser images from our server", async () => {
+  const picture = "0b8f5a52-7a43-4c38-9f0a-2f3a8a0f1c11";
   const image = { type: "image", mimeType: "image/png", data: "YWJj" };
   const call = { type: "mcp_call", turn_id: "turn", name: "computer", server_label: "aicafe",
     status: "completed", arguments: '{"action":"screenshot","share":true}', output: JSON.stringify({ content: [image] }) };
@@ -1315,6 +1317,11 @@ it("only publishes successful explicitly shared browser images from our server",
     async *items() {
       yield { ...call, id: "open", arguments: '{"action":"open","url":"https://shop.example"}', output: "{}" };
       yield { ...call, id: "result" };
+      // Kept as a café picture: found also where OpenAI cut the result off, in the middle of the picture.
+      yield { ...call, id: "kept", output: JSON.stringify({ _meta: null, structuredContent: null,
+        content: [{ type: "text", text: '[{"type":"text","text":"' + sharedImage(picture) + ' Screen 1920×1080 pixels."},{"type":"image","data":"iVBORw0' }] }) };
+      yield { ...call, id: "cut", output: sharedImage(picture) + " Screen 1920×1080 pixels. iVBORw0" };
+      yield { ...call, id: "unshared", arguments: '{"action":"screenshot"}', output: JSON.stringify({ content: [{ type: "text", text: sharedImage(picture) }] }) };
       yield { ...call, id: "private", arguments: '{"action":"screenshot"}' };
       yield { ...call, id: "clicked", arguments: '{"action":"click","x":1,"y":1,"share":true}' };
       yield { ...call, id: "failed", output: JSON.stringify({ content: [image], isError: true }) };
@@ -1328,7 +1335,9 @@ it("only publishes successful explicitly shared browser images from our server",
     async *turns() {},
   } } as unknown as Parameters<typeof conversationHistory>[0];
   const { items } = await conversationHistory(workforce, "s");
-  expect(items).toHaveLength(8);
+  expect(items).toHaveLength(11);
+  for (const id of ["kept", "cut"]) expect(items.find(item => item.id === id)).toMatchObject({ output: { imageId: picture } });
+  expect(items.find(item => item.id === "unshared")).not.toHaveProperty("output");
   expect(items.find(item => item.id === "legacy")).toMatchObject({ name: "computer", output: { screenshot: "data:image/jpeg;base64,ZGVm" } });
   expect(JSON.stringify(items)).not.toContain("Z2hp");
   expect(items.find(item => item.id === "result")).toMatchObject({ output: { screenshot: "data:image/png;base64,YWJj" } });

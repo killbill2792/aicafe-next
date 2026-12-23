@@ -1,10 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, symlinkSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { computerAction, desktopAvailable, desktopDeadline, desktopName, desktopRetention, desktopUrl, desktopUse, shellAction, shellLimit, signInWait, uploadsFolder, vercelDesktop, workspaceFolder, workspacePath, type DesktopUse } from "./vercel-desktop";
-import { CAFE, CARRY_SCRIPT, CHROME_CLOSE_WAIT, OWNER, OWNER_PROFILE, OUTPUT_LIMIT, PROFILE, SHELL_SCRIPT, TOOLS, WORKSPACE, cafeMachine, desktopController, employeePolicy, inWorkspace, ownerPolicy, pngSize, relayGrants, setupScript } from "./desktop/browser.mjs";
+import { computerAction, desktopAvailable, desktopDeadline, desktopName, desktopRetention, desktopUrl, desktopUse, downloadsFolder, idleTime, sharedImage, sharedImageId, sharingScreenshots, shellAction, shellLimit, uploadsFolder, vercelDesktop, workspaceFolder, workspacePath, type DesktopUse } from "./vercel-desktop";
+import { CAFE, CARRY_SCRIPT, CHROME_CLOSE_WAIT, DOWNLOADED, DOWNLOADS, DOWNLOAD_WAIT, KEEP_SCRIPT, OWNER, OWNER_PROFILE, OUTPUT_LIMIT, PROFILE, SHELL_SCRIPT, TOOLS, WORKSPACE, cafeMachine, desktopController, employeePolicy, fileName, inWorkspace, ownerPolicy, pngSize, relayGrants, setupScript } from "./desktop/browser.mjs";
 
 const site = "https://shop.example";
 const scope = { businessId: "cafe-a", ownerId: "owner-a", employeeId: "employee-a", sessionId: "session-a", authorizationVersion: "v1" };
@@ -27,7 +27,7 @@ function chrome(url = site) {
   let handler: (route: Route) => Promise<void> = async () => {};
   let socket: (ws: { connectToServer: () => void; close: () => void }) => void = () => {};
   const makePage = () => {
-    const page: any = { address: url, url: () => page.address, goto: vi.fn(async (to: string) => { page.address = to; }), on: vi.fn(),
+    const page: any = { address: url, url: () => page.address, goto: vi.fn(async (to: string) => { page.address = to; }), on: vi.fn((event: string, fn: (value: unknown) => void) => { if (event === "download") page.download = fn; }),
       close: vi.fn(async () => { pages.splice(pages.indexOf(page), 1); }), bringToFront: vi.fn(async () => {}), isClosed: () => !pages.includes(page) };
     return page;
   };
@@ -73,8 +73,10 @@ async function fixture(options?: { checkInWait?: number }) {
   const control = await desktopController(m.machine, m.connect, options);
   const vm = { networkPolicy: "allow-all" as unknown, domain: (port: number) => port === 8080 ? "https://sb-relay.vercel.run" : "https://sb-worker.vercel.run",
     sessionId: "vm-1", stop: vi.fn(), writeFiles: vi.fn(), runCommand: vi.fn(),
-    startedAt: new Date(), createdAt: new Date(), timeout: 900_000, extendTimeout: vi.fn(async (_ms: number) => {}) };
-  const box = { name: desktopName(scope, "secret"), createdAt: new Date(1_000), totalActiveCpuDurationMs: 60_000, totalDurationMs: 300_000, persistent: true, status: "running", currentSession: () => vm, networkPolicy: "allow-all" as unknown, delete: vi.fn() };
+    startedAt: new Date(), createdAt: new Date(), timeout: idleTime, extendTimeout: vi.fn(async (_ms: number) => {}) };
+  const box = { name: desktopName(scope, "secret"), createdAt: new Date(1_000), totalActiveCpuDurationMs: 60_000, totalDurationMs: 300_000, persistent: true, status: "running", currentSession: () => vm, networkPolicy: "allow-all" as unknown, delete: vi.fn(),
+    timeout: idleTime, keepLastSnapshots: { count: 1 } as { count: number } | undefined, update: vi.fn(async (_settings: object) => {}), currentSnapshotId: "snap_new",
+    listSnapshots: vi.fn(async () => ({ snapshots: [{ id: "snap_new", status: "created", sizeBytes: 1e9, createdAt: 2_000 }, { id: "snap_old", status: "deleted", sizeBytes: 1e9, createdAt: 1_500 }] })) };
   const provider = { getOrCreate: vi.fn(async () => box), get: vi.fn(async () => box) };
   const authorize = vi.fn(async () => {});
   const fetcher = vi.fn(async (_url, init) => {
@@ -95,7 +97,8 @@ describe("Café computer", () => {
   it("counts what the computer used, and does not start past the café's weekly limit", async () => {
     const { agent, owner, meter, provider, box } = await fixture();
     await agent({ type: "open", url: "https://example.test" });
-    const use = { id: box.name + "@1000", started: new Date(1_000), activeCpuMs: 60_000, runningMs: 300_000, running: true };
+    const use = { id: box.name + "@1000", started: new Date(1_000), activeCpuMs: 60_000, runningMs: 300_000, running: true,
+      saved: [{ id: "snap_new", bytes: 1e9, since: new Date(2_000) }] };
     expect(meter.record).toHaveBeenCalledWith(use);
     meter.admit.mockRejectedValue(new Error("limit"));
     provider.getOrCreate.mockClear();
@@ -163,22 +166,67 @@ describe("Café computer", () => {
     expect(f.machine.toOwner).toHaveBeenCalledWith(site + "/login");
     await expect(f.agent({ type: "screenshot" })).rejects.toThrow("private control");
   });
-  it("keeps the VM running for a full sign-in wait when the owner takes control", async () => {
+  it("turns off five minutes after the last use: every use by the employee or the owner's open screen moves the deadline", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const f = await fixture();
+      Object.assign(f.machine, { shell: vi.fn(async () => ({ exitCode: 0 })), files: vi.fn(() => ({ files: [] })) });
+      f.vm.extendTimeout.mockImplementation(async ms => { f.vm.timeout += ms; });
+      const left = () => f.vm.startedAt.getTime() + f.vm.timeout - Date.now();
+      expect(f.vm.timeout).toBe(300_000);
+      await f.agent({ type: "open", url: site });
+      const uses = [() => f.agent({ type: "screenshot" }), () => f.owner({ type: "view" }), () => f.owner({ type: "files" }), () => f.owner({ type: "take" })];
+      for (const use of uses) {
+        vi.setSystemTime(Date.now() + 200_000);
+        await use();
+        expect(left()).toBe(idleTime + 60_000);
+      }
+      // A run of actions asks Vercel to move it about once a minute.
+      f.vm.extendTimeout.mockClear();
+      const { lease } = await f.owner({ type: "take" });
+      await f.owner({ type: "view", lease });
+      expect(f.vm.extendTimeout).not.toHaveBeenCalled();
+      await f.owner({ type: "release", lease });
+      // A command's own time comes before the idle time, so it is never cut off.
+      await f.agent({ type: "shell", command: "make report", timeout_seconds: 240 });
+      expect(left()).toBe(240_000 + idleTime + 60_000);
+      // Asking whether it is on, or turning it off, is not a use.
+      vi.setSystemTime(Date.now() + 500_000);
+      f.vm.extendTimeout.mockClear();
+      await f.owner({ type: "status" });
+      expect(f.vm.extendTimeout).not.toHaveBeenCalled();
+      // Past the café's weekly limit what is open can be used until its deadline, which stays.
+      f.meter.admit.mockRejectedValue(Error("limit"));
+      expect(await f.agent({ type: "screenshot" })).toHaveProperty("image");
+      expect(f.vm.extendTimeout).not.toHaveBeenCalled();
+      f.meter.admit.mockResolvedValue(undefined);
+      // At the longest a session may run, what is open is used until it ends.
+      f.vm.extendTimeout.mockRejectedValueOnce(Error("maximum"));
+      expect(await f.agent({ type: "screenshot" })).toHaveProperty("image");
+      f.vm.extendTimeout.mockRejectedValueOnce(Error("maximum"));
+      await expect(f.agent({ type: "shell", command: "make report", timeout_seconds: 240 })).rejects.toThrow("maximum");
+      f.vm.extendTimeout.mockClear();
+      await f.agent({ type: "stop" });
+      expect(f.vm.extendTimeout).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+  it("keeps one saved copy of the disk, also for a computer made before that was its setting", async () => {
     const f = await fixture();
-    // Started 10 minutes ago with a 15-minute timeout: 5 minutes left, less than the sign-in wait.
-    f.vm.startedAt = new Date(Date.now() - 600_000);
-    const { lease } = await f.owner({ type: "take" });
-    const extended = f.vm.extendTimeout.mock.calls[0]![0] as number;
-    expect(extended).toBeGreaterThanOrEqual(signInWait + 60_000 - 300_000 - 1000);
-    expect(extended).toBeLessThanOrEqual(signInWait + 60_000 - 300_000 + 1000);
-    await f.owner({ type: "release", lease });
-    // A computer with plenty of time left is not extended; the employee's actions never extend it.
-    f.vm.extendTimeout.mockClear();
-    f.vm.startedAt = new Date();
-    f.vm.timeout = 3_600_000;
-    await f.owner({ type: "take" });
-    expect(f.vm.extendTimeout).not.toHaveBeenCalled();
-    expect(signInWait).toBe(20 * 60 * 1000);
+    const settings = { timeout: idleTime, snapshotExpiration: desktopRetention, keepLastSnapshots: { count: 1 } };
+    await f.agent({ type: "open", url: site });
+    expect(f.provider.getOrCreate).toHaveBeenCalledWith(expect.objectContaining(settings));
+    expect(f.box.update).not.toHaveBeenCalled();
+    Object.assign(f.box, { timeout: 900_000, keepLastSnapshots: undefined });
+    await f.agent({ type: "screenshot" });
+    expect(f.box.update).not.toHaveBeenCalled();
+    await f.agent({ type: "open", url: site });
+    expect(f.box.update).toHaveBeenCalledExactlyOnceWith(settings);
+  });
+  it("starts a computer that turned itself off while a request waited, when the owner allows the send", async () => {
+    const f = await fixture();
+    f.box.status = "stopped";
+    f.provider.getOrCreate.mockImplementationOnce(async () => { f.box.status = "running"; return f.box; });
+    expect(await f.owner({ type: "allow" })).toEqual({ allowed: true });
   });
   it("turns the computer off keeping its sign-ins, and erases it only when the owner asks", async () => {
     const f = await fixture();
@@ -455,6 +503,64 @@ describe("Café computer tool", () => {
     expect(f.screen.scroll).toHaveBeenCalledWith(0, 0, { dx: 0, dy: 3 });
     await expect(f.agent({ type: "click", x: 1280, y: 10 })).rejects.toThrow();
   });
+  it("keeps what Chrome downloads in the workspace and tells the employee once, also a slow or failed one", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = await fixture();
+      const keepDownload = vi.fn(async (_path: string, name: string) => DOWNLOADED + "/" + name);
+      Object.assign(f.machine, { keepDownload });
+      await f.agent({ type: "open", url: site });
+      const page = f.latest().pages.at(-1);
+      const file = (name: string, failure: unknown = null) => ({ suggestedFilename: () => name, failure: async () => failure, path: async () => DOWNLOADS + "/guid" });
+      // An address that is a file: Chrome downloads it and the page stays.
+      page.goto.mockImplementationOnce(async () => { page.download(file("../March invoice.pdf")); throw Error("page.goto: Download is starting"); });
+      expect(await f.agent({ type: "open", url: site + "/invoice" })).toMatchObject({ downloads: [{ path: DOWNLOADED + "/March invoice.pdf" }] });
+      expect(keepDownload).toHaveBeenCalledWith(DOWNLOADS + "/guid", "March invoice.pdf");
+      expect(await f.agent({ type: "screenshot" })).not.toHaveProperty("downloads");
+      page.download(file("b.csv", "canceled"));
+      expect(await f.agent({ type: "screenshot" })).toMatchObject({ downloads: [{ failed: "b.csv" }] });
+      // A long download is waited for once, and does not hold up the actions after it.
+      let finish!: (value: null) => void;
+      page.download({ ...file("big.zip"), failure: () => new Promise(resolve => { finish = resolve; }) });
+      const waiting = f.agent({ type: "screenshot" });
+      // The request reaches the computer first, then the wait begins.
+      await vi.waitFor(() => expect(f.screen.screenshot).toHaveBeenCalledTimes(3));
+      await vi.advanceTimersByTimeAsync(DOWNLOAD_WAIT);
+      expect(await waiting).toMatchObject({ downloading: 1 });
+      expect(await f.agent({ type: "screenshot" })).toMatchObject({ downloading: 1 });
+      finish(null);
+      await vi.advanceTimersByTimeAsync(0);
+      const done = await f.agent({ type: "screenshot" });
+      expect(done).toMatchObject({ downloads: [{ path: DOWNLOADED + "/big.zip" }] });
+      expect(done).not.toHaveProperty("downloading");
+      expect(desktopDeadline("open")).toBeGreaterThan(15_000 + DOWNLOAD_WAIT);
+    } finally { vi.useRealTimers(); }
+  });
+  it("keeps a screenshot only when the employee shares it", async () => {
+    const f = await fixture();
+    await f.agent({ type: "open", url: site });
+    const keep = vi.fn(async (_png: Buffer) => "0b8f5a52-7a43-4c38-9f0a-2f3a8a0f1c11");
+    const agent = sharingScreenshots(f.make().agent, keep);
+    expect(await agent({ type: "screenshot" })).not.toHaveProperty("imageId");
+    expect(await agent({ type: "click", x: 1, y: 1, share: true })).not.toHaveProperty("imageId");
+    expect(keep).not.toHaveBeenCalled();
+    const { imageId, image } = await agent({ type: "screenshot", share: true });
+    expect(keep).toHaveBeenCalledExactlyOnceWith(png());
+    expect(image).toBe(png().toString("base64"));
+    expect(sharedImageId(sharedImage(String(imageId)) + " Screen")).toBe(imageId);
+  });
+  it("turns off the same way when Vercel ends the computer, bringing an owner's sign-in home", async () => {
+    const f = await fixture();
+    await f.agent({ type: "open", url: site });
+    const employee = f.latest();
+    await f.owner({ type: "take" });
+    expect(await f.control.turnOff()).toEqual({ stopped: true });
+    expect(employee.context.close).toHaveBeenCalled();
+    expect(f.machine.stop).toHaveBeenCalledOnce();
+    // Asked for by the owner first, the end that follows has nothing left to do.
+    await f.control.turnOff();
+    expect(f.machine.stop).toHaveBeenCalledOnce();
+  });
   it("starts Chrome again after the employee quits it", async () => {
     const f = await fixture();
     await f.agent({ type: "open", url: site });
@@ -552,7 +658,7 @@ describe("Café computer accounts", () => {
     await f.m.boot();
     await f.m.employee();
     // The employee's Chrome reloads its sign-ins but not its old tabs: their saved list is removed before it starts.
-    expect(f.calls).toContain("sudo -n -u " + CAFE + " sh -c rm -rf " + PROFILE + "/Singleton* " + PROFILE + "/Default/Sessions");
+    expect(f.calls).toContain("sudo -n -u " + CAFE + " sh -c rm -rf " + PROFILE + "/Singleton* " + PROFILE + "/Default/Sessions " + DOWNLOADS + "/*");
     expect(f.launch).toHaveBeenCalled();
     f.calls.length = 0;
     expect(await f.m.toOwner(site)).toEqual({ base: "http://127.0.0.1:4002", token: "relay-token" });
@@ -583,7 +689,7 @@ describe("Café computer accounts", () => {
     await expect(f.m.toOwner(site)).rejects.toThrow("policy");
     expect(f.calls.some(c => c.startsWith("start sudo -n -u " + OWNER))).toBe(false);
     expect(JSON.parse(f.run.mock.calls.find(c => c[1]?.[1] === "tee")![2]!.input!)).toEqual(employeePolicy);
-    expect(ownerPolicy).toEqual({ ...employeePolicy, DeveloperToolsAvailability: 2 });
+    expect(ownerPolicy).toEqual({ ExtensionInstallBlocklist: ["*"], RestoreOnStartup: 1, DeveloperToolsAvailability: 2 });
     // Both Chromes continue where they left off, so sign-in cookies without an expiry are saved and reloaded.
     expect(employeePolicy).toMatchObject({ RestoreOnStartup: 1 });
   });
@@ -634,8 +740,10 @@ describe("Café computer accounts", () => {
     expect(index("kill -TERM 900")).toBeGreaterThan(-1);
     expect(back(off.calls)).toBeGreaterThan(index("pkill -KILL -u " + OWNER));
     expect(back(off.calls)).toBeLessThan(index("sudo -n rm -rf -- " + OWNER_PROFILE));
-    // The employee stays paused and its Chrome is not started again.
-    expect(off.calls.some(c => c.includes("pkill -CONT"))).toBe(false);
+    // The employee is not continued and its Chrome is not started again. All its programs end, and the sudo each was
+    // started through is continued so it ends too: Vercel waits for programs that do not.
+    expect(off.calls.some(c => c.includes("pkill -CONT -u"))).toBe(false);
+    expect(off.calls.slice(-3)).toEqual(["sudo -n pkill -KILL -u " + CAFE, "sudo -n pkill -KILL -u " + TOOLS, "sudo -n pkill -CONT -x sudo"]);
     expect(off.launch).toHaveBeenCalledTimes(0);
     // A Chrome that will not close does not keep the computer on: it is ended and what it last wrote comes back.
     const stuck = machine({ ownerIgnoresTerm: true });
@@ -715,6 +823,33 @@ describe("Café computer commands and files (one computer, no OpenAI hosted envi
       expect(workspacePath(value)).toBeUndefined();
     }
     expect(workspacePath(WORKSPACE + "/uploads/x.pdf")).toBe("uploads/x.pdf");
+  });
+  // The script runs on the café computer (Linux, GNU tools), so it is run as it is only on Linux.
+  it.runIf(process.platform === "linux")("keeps a download whole, under its own name, beside an earlier one of that name", () => {
+    expect(DOWNLOADED).toBe(downloadsFolder);
+    const dir = join(mkdtempSync(join(tmpdir(), "keep-")), "Downloads");
+    const keep = (name: string, data: string, size = data.length) =>
+      execFileSync("sh", ["-ec", KEEP_SCRIPT, "sh", name, dir, String(size)], { input: data, stdio: ["pipe", "pipe", "ignore"] }).toString();
+    expect([keep("invoice.pdf", "one"), keep("invoice.pdf", "two"), keep("README", "1"), keep("README", "2")])
+      .toEqual(["invoice.pdf", "invoice (2).pdf", "README", "README (2)"]);
+    expect(readFileSync(join(dir, "invoice.pdf"), "utf8")).toBe("one");
+    // Cut off on the way: nothing is kept, not even a part.
+    expect(() => keep("menu.pdf", "half", 9)).toThrow();
+    expect(readdirSync(dir).sort()).toEqual(["README", "README (2)", "invoice (2).pdf", "invoice.pdf"]);
+    expect(["../../etc/passwd", "in\nvoice.pdf", ".bashrc", "", "C:\\x\\y.csv", "a".repeat(300) + ".pdf"].map(fileName))
+      .toEqual(["passwd", "invoice.pdf", "bashrc", "download", "y.csv", "a".repeat(100) + ".pdf"]);
+  });
+  it("passes a download from Chrome's account to the workspace's, and removes Chrome's copy", async () => {
+    let code = 0;
+    const exec = vi.fn(async (_cmd: string, _args: string[]) => code), run = vi.fn((_cmd: string, _args: string[]) => "");
+    const m = cafeMachine({ run, start: vi.fn(), exec, relay: "relay", publicUrl: "https://sb-relay.vercel.run", state: "/s", sessionFile: "/s.json",
+      launch: vi.fn(), worker: "ubuntu", files: { exists: () => true, read: () => "menu (2).pdf" } } as never);
+    expect(await m.keepDownload(DOWNLOADS + "/guid", "menu.pdf")).toBe(DOWNLOADED + "/menu (2).pdf");
+    expect(exec.mock.calls[0]![1].slice(3, 9)).toEqual([CAFE, DOWNLOADS + "/guid", TOOLS, KEEP_SCRIPT, "menu.pdf", DOWNLOADED]);
+    expect(run).toHaveBeenCalledWith("sudo", ["-n", "-u", CAFE, "rm", "-f", "--", DOWNLOADS + "/guid"], {});
+    code = 1;
+    await expect(m.keepDownload(DOWNLOADS + "/guid", "menu.pdf")).rejects.toThrow("download");
+    for (const path of ["/etc/passwd", DOWNLOADS + "/../profile/Cookies"]) await expect(m.keepDownload(path, "x")).rejects.toThrow("denied");
   });
   it("sets up the tools account without admin rights, with its own workspace", () => {
     const script = setupScript("ubuntu");

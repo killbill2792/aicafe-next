@@ -50,8 +50,11 @@ const SUDOERS = "/etc/sudoers.d/aicafe";
 // Chrome, because that policy also refuses the DevTools Protocol that Playwright drives the employee's Chrome with.
 // Both Chromes continue where they left off (RestoreOnStartup 1): Chrome then saves sign-in cookies that have no
 // expiry and reloads them at the next start, so those sign-ins survive the switch between the two Chromes.
-export const employeePolicy = { ExtensionInstallBlocklist: ["*"], RestoreOnStartup: 1 };
-export const ownerPolicy = { ...employeePolicy, DeveloperToolsAvailability: 2 };
+const cafePolicy = { ExtensionInstallBlocklist: ["*"], RestoreOnStartup: 1 };
+// Translation is off here, not with a --disable-features argument: Chrome keeps only the last one, and Playwright's own
+// also stops Chrome fetching tens of megabytes of its own models in the background.
+export const employeePolicy = { ...cafePolicy, TranslateEnabled: false };
+export const ownerPolicy = { ...cafePolicy, DeveloperToolsAvailability: 2 };
 // Copies one sign-in file ($1) over another ($2) for account $3. The destination is replaced only by a valid source,
 // in one rename, so a missing or half-made source never costs the sign-ins already there. Only a plain file at
 // exactly that path is read, and the destination folder is a real folder, so a link the employee planted in its
@@ -59,6 +62,23 @@ export const ownerPolicy = { ...employeePolicy, DeveloperToolsAvailability: 2 };
 export const CARRY_SCRIPT = 'd=$(dirname -- "$2"); [ -L "$d" ] && rm -f -- "$d"; install -d -o "$3" -g "$3" -m 700 -- "$d"; ' +
   'if [ "$(realpath -m -- "$1")" = "$1" ] && [ -f "$1" ] && [ ! -L "$1" ]; then ' +
   'rm -f -- "$2.new"; install -o "$3" -g "$3" -m 600 -- "$1" "$2.new"; mv -f -- "$2.new" "$2"; rm -f -- "$2-journal"; fi';
+// Chrome saves the employee's downloads here as `cafe`; each finished one is copied into the workspace's Downloads
+// folder by `tools`, so the two accounts still never write in each other's folders.
+export const DOWNLOADS = "/srv/aicafe/downloads";
+export const DOWNLOADED = WORKSPACE + "/Downloads";
+// Keeps a download from its input as `tools`, under its own name ($1) in DOWNLOADED ($2) and beside an earlier one of
+// that name as a browser does, and prints the name it got. It is named only once all its bytes ($3) are there.
+export const KEEP_SCRIPT = 'mkdir -p -- "$2"; part=$(mktemp -- "$2/.part-XXXXXX"); cat > "$part"; ' +
+  '[ "$(stat -c %s -- "$part")" = "$3" ] || { rm -f -- "$part"; exit 1; }; ' +
+  'stem=${1%.*} ext=${1##*.}; if [ "$stem" = "$1" ]; then ext=; else ext=.$ext; fi; name=$1 n=1; ' +
+  'until ln -T -- "$part" "$2/$name" 2>/dev/null; do [ -e "$2/$name" ] || { rm -f -- "$part"; exit 1; }; n=$((n+1)); name="$stem ($n)$ext"; done; ' +
+  'rm -f -- "$part"; printf %s "$name"';
+// A download's own name as one plain file name.
+export function fileName(value) {
+  const name = String(value ?? "").split(/[/\\]/).at(-1).replace(/[\x00-\x1f\x7f]/g, "").replace(/^[.\s]+|[.\s]+$/g, "");
+  const dot = name.lastIndexOf("."), ext = dot > 0 && name.length - dot <= 12 ? name.slice(dot) : "";
+  return (name.slice(0, name.length - ext.length).slice(0, 100) + ext) || "download";
+}
 // How long Chrome is given to close as it does from its own menu before a switch fails (or, turning off, ends it).
 export const CHROME_CLOSE_WAIT = 30_000;
 
@@ -103,7 +123,7 @@ export function setupScript(worker) {
     "chmod 750 /home/" + CAFE + " /home/" + OWNER + " /home/" + TOOLS,
     "install -d -o " + TOOLS + " -g " + TOOLS + " -m 750 " + WORKSPACE + " " + WORKSPACE + "/uploads",
     "install -d -o root -g root -m 711 " + PROFILE.slice(0, PROFILE.lastIndexOf("/")),
-    "install -d -o " + CAFE + " -g " + CAFE + " -m 700 " + PROFILE,
+    "install -d -o " + CAFE + " -g " + CAFE + " -m 700 " + PROFILE + " " + DOWNLOADS,
     "printf 'Defaults:" + worker + " closefrom_override\\n' > " + SUDOERS + ".new && chmod 440 " + SUDOERS + ".new && visudo -cqf " + SUDOERS + ".new && mv " + SUDOERS + ".new " + SUDOERS,
     "printf '#!/bin/sh\\nexec sudo -n -C 5 -u " + CAFE + " -H -- env DISPLAY=" + EMPLOYEE_DISPLAY + " XAUTHORITY=/home/" + CAFE + "/.Xauthority " + CHROME + " \"$@\"\\n' > " + WRAPPER + " && chmod 755 " + WRAPPER,
     "install -d -m 755 " + POLICY.slice(0, POLICY.lastIndexOf("/")),
@@ -175,6 +195,20 @@ export function cafeMachine({ run, start, exec = () => Promise.reject(Error("exe
       if (round === 4) throw Error("pause");
     }
   }
+  // `sudo` stops itself when the program it started is stopped, and is not continued with it. One left stopped keeps a
+  // command from ever ending, and holds up turning the computer off until Vercel gives up on it.
+  const wakeSudo = () => quiet(() => sudo(["pkill", "-CONT", "-x", "sudo"]));
+  function resume() {
+    quiet(() => sudo(["pkill", "-CONT", "-u", CAFE]));
+    quiet(() => sudo(["pkill", "-CONT", "-u", TOOLS]));
+    wakeSudo();
+  }
+  // Every program of the employee ends.
+  function endEmployee() {
+    quiet(() => sudo(["pkill", "-KILL", "-u", CAFE]));
+    quiet(() => sudo(["pkill", "-KILL", "-u", TOOLS]));
+    wakeSudo();
+  }
   // Never follow a link the employee may have planted: ownership changes apply to links themselves.
   const own = user => sudo(["chown", "-R", "-P", "-h", user + ":" + user, PROFILE]);
   // Copies one file between the two profiles as root while the employee is paused (CARRY_SCRIPT).
@@ -228,8 +262,7 @@ export function cafeMachine({ run, start, exec = () => Promise.reject(Error("exe
       sudo(["sh", "-ec", setupScript(worker)]);
       relayDown();
       await endChrome(true);
-      quiet(() => sudo(["pkill", "-KILL", "-u", CAFE]));
-      quiet(() => sudo(["pkill", "-KILL", "-u", TOOLS]));
+      endEmployee();
       await bringHome(true);
       quiet(() => run("pkill", ["-f", "^Xvfb " + OWNER_DISPLAY + " "]));
       quiet(() => sudo(["rm", "-f", ownerCookie]));
@@ -246,8 +279,20 @@ export function cafeMachine({ run, start, exec = () => Promise.reject(Error("exe
       await endChrome();
       // Chrome continues where it left off only for the sign-in cookies: its saved tabs are removed, so it opens
       // one page, which the controller sends where the work continues.
-      quiet(() => sudo(["-u", CAFE, "sh", "-c", "rm -rf " + PROFILE + "/Singleton* " + PROFILE + "/Default/Sessions"]));
-      return launch(WRAPPER, PROFILE);
+      quiet(() => sudo(["-u", CAFE, "sh", "-c", "rm -rf " + PROFILE + "/Singleton* " + PROFILE + "/Default/Sessions " + DOWNLOADS + "/*"]));
+      return launch(WRAPPER, PROFILE, DOWNLOADS);
+    },
+    // Keeps a file Chrome finished downloading in the workspace's Downloads folder and returns its path there.
+    async keepDownload(path, name) {
+      if (!path.startsWith(DOWNLOADS + "/") || path.slice(DOWNLOADS.length + 1).includes("/")) throw Error("denied");
+      const kept = state + "/kept-" + randomUUID();
+      const code = await exec("bash", ["-c", 'size=$(sudo -n -u "$1" stat -c %s -- "$2") && sudo -n -u "$1" cat -- "$2" | sudo -n -u "$3" -H -- sh -ec "$4" sh "$5" "$6" "$size" > "$7"',
+        "aicafe-keep", CAFE, path, TOOLS, KEEP_SCRIPT, fileName(name), DOWNLOADED, kept]);
+      quiet(() => sudo(["-u", CAFE, "rm", "-f", "--", path]));
+      try {
+        if (code !== 0) throw Error("download");
+        return DOWNLOADED + "/" + files.read(kept);
+      } finally { quiet(() => run("rm", ["-f", kept])); }
     },
     // The owner's clean screen (plan section 4).
     async toOwner(url) {
@@ -279,8 +324,7 @@ export function cafeMachine({ run, start, exec = () => Promise.reject(Error("exe
       sudo(["rm", "-f", ownerCookie, cookie(OWNER_DISPLAY)]);
       policy(employeePolicy);
       const relayed = relayOn(EMPLOYEE_DISPLAY);
-      quiet(() => sudo(["pkill", "-CONT", "-u", CAFE]));
-      quiet(() => sudo(["pkill", "-CONT", "-u", TOOLS]));
+      resume();
       const url = ownerPage;
       ownerPage = undefined;
       return { ...relayed, url };
@@ -334,9 +378,12 @@ export function cafeMachine({ run, start, exec = () => Promise.reject(Error("exe
     },
     // Turning the computer off keeps a sign-in the owner made in private control. The employee stays paused; a
     // Chrome that does not close in time is ended so the computer still turns off, keeping what it last wrote.
+    // Nothing of the employee's is left running: Vercel waits 20 seconds for a program that does not end.
     async stop() {
-      relayDown();
-      await bringHome(true);
+      try {
+        relayDown();
+        await bringHome(true);
+      } finally { endEmployee(); }
     },
   };
 }
@@ -345,6 +392,9 @@ export function cafeMachine({ run, start, exec = () => Promise.reject(Error("exe
 // owner's tab checks in with its "view" every 10 seconds while it holds control (src/presentation/live-browser.tsx),
 // so this is about three missed check-ins: a closed tab, not an owner who is reading a code off their phone.
 export const OWNER_CHECK_IN = 30_000;
+
+// How long an action waits for a download it started before it answers.
+export const DOWNLOAD_WAIT = 8_000;
 
 // One process owns the café computer. All callers (different Vercel functions and conversations) cross this
 // queue before touching it. `machine` provides the screens and Chrome; `connect({base, token})` returns the
@@ -367,6 +417,9 @@ export async function desktopController(machine, connect, { checkInWait = OWNER_
   let tail = Promise.resolve();
   // One conversation uses the computer at a time; another waits until it has been idle for five minutes.
   let holder;
+  // Downloads: those under way, and those finished or failed that the employee has not been told about.
+  const arriving = new Set(), waitedFor = new Set();
+  let arrived = [];
   let watchers = [], controlGrant;
   // The size of the employee's last screenshot: click and scroll positions are its pixels.
   let shown;
@@ -390,6 +443,7 @@ export async function desktopController(machine, connect, { checkInWait = OWNER_
     await next.routeWebSocket("**/*", socket => Date.now() < allowedUntil ? socket.connectToServer() : socket.close());
     const select = opened => {
       page = opened;
+      opened.on("download", receive);
       opened.on("close", () => { if (opened === page) page = next.pages().at(-1); });
     };
     next.on("page", select);
@@ -399,16 +453,30 @@ export async function desktopController(machine, connect, { checkInWait = OWNER_
     next.on("close", () => { if (context === next) context = undefined; });
     context = next;
   }
+  // Any file the employee's Chrome downloads, however it started, ends up in the workspace.
+  function receive(download) {
+    const name = fileName(download.suggestedFilename());
+    const work = (async () => {
+      if (await download.failure()) throw Error("download");
+      return { path: await machine.keepDownload(await download.path(), name) };
+    })().catch(() => ({ failed: name })).then(result => { arrived.push(result); arriving.delete(work); waitedFor.delete(work); });
+    arriving.add(work);
+  }
   async function current() {
     if (!context) { page = undefined; await attach(await machine.employee()); }
     if (!page || page.isClosed()) page = context.pages().at(-1) ?? await context.newPage();
     return page;
   }
-  function report(result) {
-    if (!held.length) return result;
-    const sends = [...new Set(held)];
+  async function report(result) {
+    // A download that just started is waited for a little, once; a longer one is told with a later action.
+    const started = [...arriving].filter(work => !waitedFor.has(work));
+    if (started.length) await Promise.race([Promise.all(started), new Promise(resolve => setTimeout(resolve, DOWNLOAD_WAIT))]);
+    for (const work of arriving) waitedFor.add(work);
+    const sends = [...new Set(held)], downloads = arrived;
     held = [];
-    return { ...result, held: sends };
+    arrived = [];
+    return { ...result, ...(sends.length ? { held: sends } : {}), ...(downloads.length ? { downloads } : {}),
+      ...(arriving.size ? { downloading: arriving.size } : {}) };
   }
   async function endControl() {
     if (!controlGrant) return;
@@ -437,7 +505,9 @@ export async function desktopController(machine, connect, { checkInWait = OWNER_
   const controlPass = () => controlGrant && controlGrant.expiresAt - now() > 60_000 ? pass(controlGrant) : controller();
   async function navigate(url) {
     if (!allowed(url)) throw Error("denied");
-    await (await current()).goto(url, { waitUntil: "domcontentloaded", timeout: 15000 });
+    // An address that is a file downloads it and leaves the page as it was.
+    await (await current()).goto(url, { waitUntil: "domcontentloaded", timeout: 15000 })
+      .catch(error => { if (!String(error?.message).includes("Download is starting")) throw error; });
   }
   const address = () => { const url = page && !page.isClosed() ? page.url() : undefined; return url && allowed(url) ? url : undefined; };
   async function frame() {
@@ -494,11 +564,19 @@ export async function desktopController(machine, connect, { checkInWait = OWNER_
   // An owner who closes the tab never presses give back. Once the tab holding the lease has not checked in for
   // checkInWait, control comes back to the employee through the same give-back, keeping the owner's sign-in. A
   // give-back that fails part-way is retried after another wait. While the tab stays open, the take-over can last
-  // as long as the computer's 20-minute sign-in window (signInWait in vercel-desktop.ts).
+  // as long as the owner needs: its check-ins keep the computer on (idleTime in vercel-desktop.ts).
   async function lapse() {
     if (stopped || !lease || now() - seen < checkInWait) return;
     seen = now();
     await giveBack().catch(() => {});
+  }
+  async function turnOff() {
+    if (!stopped) {
+      stopped = true;
+      await closeEmployee();
+      await machine.stop().catch(() => {});
+    }
+    return { stopped: true };
   }
   async function perform(actor, action, session) {
     // Turning off is answered the same way when it is asked again (a response lost to a time-out), so the
@@ -555,12 +633,7 @@ export async function desktopController(machine, connect, { checkInWait = OWNER_
     if (owner && action.type === "release" && !lease && lastRelease === action.lease && lastRelease)
       return { released: true };
     if (owner && (!lease || action.lease !== lease)) throw Error("stale");
-    if (action.type === "stop") {
-      stopped = true;
-      await closeEmployee();
-      await machine.stop().catch(() => {});
-      return { stopped: true };
-    }
+    if (action.type === "stop") return turnOff();
     if (owner && action.type === "release") return giveBack(session);
     if (owner) throw Error("denied");
     switch (action.type) {
@@ -624,7 +697,9 @@ export async function desktopController(machine, connect, { checkInWait = OWNER_
     return result;
   }
   setInterval(() => void enqueue(lapse), Math.min(5_000, checkInWait)).unref?.();
-  return async (actor, action, session) => (await workspace(actor, action)) ?? enqueue(() => perform(actor, action, session));
+  const control = async (actor, action, session) => (await workspace(actor, action)) ?? enqueue(() => perform(actor, action, session));
+  // The computer is ending, at its idle deadline or turned off by Vercel: the same turn-off as when it is asked for.
+  return Object.assign(control, { turnOff: () => enqueue(turnOff) });
 }
 
 export function desktopServer(control, token) {

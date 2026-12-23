@@ -28,13 +28,19 @@ const machine = cafeMachine({
   state: process.cwd(), sessionFile: home + "/.local/state/screen-relay/default/session.json",
   // The employee's Chrome: Playwright's control pipe for the send hold, Chrome's own sandbox on,
   // service workers blocked (they would bypass the request routes).
-  launch: (executablePath, profile) => chromium.launchPersistentContext(profile, {
-    executablePath, headless: false, viewport: null, acceptDownloads: false, chromiumSandbox: true, serviceWorkers: "block",
-    args: ["--start-maximized", "--no-first-run", "--no-default-browser-check", "--password-store=basic", "--disable-features=Translate",
-      // The computer stops without closing Chrome; reopen quietly instead of offering to restore pages.
+  // Signals stay this process's own: Playwright's handling closes Chrome and leaves the process running.
+  launch: (executablePath, profile, downloadsPath) => chromium.launchPersistentContext(profile, {
+    executablePath, headless: false, viewport: null, acceptDownloads: true, downloadsPath, chromiumSandbox: true, serviceWorkers: "block",
+    handleSIGTERM: false, handleSIGINT: false, handleSIGHUP: false,
+    args: ["--start-maximized", "--no-first-run", "--no-default-browser-check", "--password-store=basic",
+      // After a Chrome that was ended before it closed, reopen quietly instead of offering to restore pages.
       "--hide-crash-restore-bubble"],
   }),
 });
 await machine.boot();
 const connect = ({ base, token: relayToken }) => ({ grants: relayGrants(base, relayToken), screen: createClient({ url: base, token: relayToken }) });
-desktopServer(await desktopController(machine, connect), token).listen(8081, "0.0.0.0");
+const control = await desktopController(machine, connect);
+desktopServer(control, token).listen(8081, "0.0.0.0");
+// Vercel asks every program to end before it saves the disk, also at the idle deadline: Chrome closes and writes its
+// sign-ins first, and a program that ends on its own is not waited for.
+process.on("SIGTERM", () => void control.turnOff().finally(() => process.exit(0)));

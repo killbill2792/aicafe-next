@@ -1,4 +1,5 @@
 import { googleEndpoints } from "../integration/google-workspace";
+import type { DesktopMeter } from "../integration/vercel-desktop";
 import { employeeMeasured } from "../application/decision-review";
 import { lessonRow, lessonTally, workspaceEndpoints } from "../application/workspace-contract";
 import { responsibilityDays } from "../presentation/team";
@@ -5916,6 +5917,16 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const computer = (micros: number) => store.recordSpend(cafe, "computer", micros, { id: "desk@1", started: new Date(Date.now() + 60_000), recheckSeconds: null });
       expect(await computer(1_000_000)).toEqual({ left: 1_950_000, total: 1_000_000, newest: true });
       seen.push(await activity());
+      // Each saved copy of the computer's disk counts for as long as it is kept, once; a computer that is off but has
+      // one is read again the next day, and one with nothing saved is not.
+      const meter = (workforce as unknown as { computerMeter(id: string): DesktopMeter }).computerMeter(cafe);
+      const off = { id: "desk@2", started: new Date(Date.now() + 60_000), activeCpuMs: 0, runningMs: 0, running: false };
+      const copy = { id: "snap_a", bytes: 1e9, since: new Date(Date.now() - 1_000) };
+      await meter.record({ ...off, saved: [copy] });
+      const savedRows = async () => (await admin.query("select meter, micros, extract(epoch from check_at - now()) > 80000 as tomorrow from aicafe_workforce.ai_meters where meter like 'desk@2%' order by meter")).rows;
+      expect(await savedRows()).toEqual([{ meter: "desk@2", micros: "0", tomorrow: true }, { meter: "desk@2/snap_a", micros: expect.anything(), tomorrow: null }]);
+      await meter.record({ ...off, saved: [] });
+      expect((await savedRows())[0].tomorrow).toBeNull();
       expect(await computer(1_600_000)).toEqual({ left: 1_350_000, total: 1_600_000, newest: true }); seen.push(await activity());
       expect(new Set(seen).size).toBe(4);
       expect((await store.recordSpend(cafe, "meeting", 1_340_000)).left).toBe(10_000);

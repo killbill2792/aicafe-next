@@ -47,6 +47,8 @@ export type ComputerAction = z.infer<typeof computerAction>;
 export const shellTool = "shell";
 export const workspaceFolder = "/home/tools/workspace";
 export const uploadsFolder = workspaceFolder + "/uploads";
+// Where the files Chrome downloads are kept (DOWNLOADED in desktop/browser.mjs).
+export const downloadsFolder = workspaceFolder + "/Downloads";
 export const shellLimit = { defaultSeconds: 120, maxSeconds: 240 };
 export const shellAction = z.object({
   command: z.string().min(1),
@@ -69,7 +71,8 @@ export type WorkspaceFile = { path: string; data: string };
 // close (up to 30 seconds, CHROME_CLOSE_WAIT in desktop/browser.mjs), so they get longer than one Chrome step.
 export function desktopDeadline(type: string, seconds?: number) {
   if (type === "shell") return ((seconds ?? shellLimit.defaultSeconds) + 15) * 1000;
-  return ["take", "reopen", "release", "stop"].includes(type) ? 60_000 : type === "write" || type === "upload" ? 40_000 : 20_000;
+  return ["take", "reopen", "release", "stop"].includes(type) ? 60_000 : type === "write" || type === "upload" ? 40_000
+    : type === "open" ? 30_000 : 20_000;
 }
 export const ownerDesktopAction = z.discriminatedUnion("type", [
   z.object({ type: z.literal("view"), lease: z.uuid().optional() }),
@@ -84,6 +87,10 @@ export const ownerDesktopAction = z.discriminatedUnion("type", [
   z.object({ type: z.literal("download"), path: z.string().min(1) }),
   z.object({ type: z.literal("upload"), path: z.string().min(1), data: z.base64().max(4_100_000) }),
 ]);
+/** How a shared screenshot's result begins, naming the café picture it was kept as (conversations.ts reads it). */
+export const sharedImage = (id: string) => "Shown to the owner as image " + id + ".";
+export const sharedImageId = (output: unknown) =>
+  /Shown to the owner as image ([0-9a-f-]{36})\./.exec(typeof output === "string" ? output : JSON.stringify(output ?? ""))?.[1];
 export type DesktopAction = { type: string; [key: string]: unknown };
 export type DesktopTools = {
   agent(action: DesktopAction): Promise<Record<string, unknown>>;
@@ -100,14 +107,32 @@ export function desktopError(error: unknown) {
 // per-incarnation capability; neither it nor the relay's token reaches the UI or the model.
 // Files and sign-ins are restored between uses and forgotten 30 days after the last one.
 export const desktopRetention = 30 * 24 * 60 * 60 * 1000;
-// How long a take-over can wait for a sign-in. The running VM ends at its native timeout, so a
-// take-over first makes sure at least this much of the session is left.
-export const signInWait = 20 * 60 * 1000;
+/** Keeps a screenshot the employee shares as the café's other pictures are kept, and adds its imageId. OpenAI keeps only
+ * the start of a long tool result, so the picture inside it is gone by the time the chat is read. */
+export const sharingScreenshots = (agent: DesktopTools["agent"], keep: (png: Buffer) => Promise<string>): DesktopTools["agent"] => async action => {
+  const result = await agent(action);
+  return action.type === "screenshot" && action.share === true && typeof result.image === "string"
+    ? { ...result, imageId: await keep(Buffer.from(result.image, "base64")) } : result;
+};
+// The computer turns off once it has not been used for this long. Vercel has no idle timer: a session ends at its
+// deadline, so the deadline starts this far away and every use moves it (keepOn). The owner's open screen checks in
+// (src/presentation/live-browser.tsx), so watching and private control are uses too.
+export const idleTime = 5 * 60 * 1000;
+// Moved a minute further than needed, so a run of actions asks Vercel about once a minute.
+const idleSlack = 60 * 1000;
+// Saved with the computer: every session starts with the idle deadline, and turning off keeps one saved copy of the
+// disk, replacing the one before it.
+const savedSettings = { timeout: idleTime, snapshotExpiration: desktopRetention, keepLastSnapshots: { count: 1 } };
 /** What one computer has used since it was made. A computer that was erased and made again counts anew. */
-export type DesktopUse = { id: string; started: Date; activeCpuMs: number; runningMs: number; running: boolean };
+export type DesktopUse = { id: string; started: Date; activeCpuMs: number; runningMs: number; running: boolean;
+  saved: { id: string; bytes: number; since: Date }[] };
 export type DesktopMeter = { admit(): Promise<void>; record(use: DesktopUse): Promise<void> };
-const useOf = (box: Sandbox): DesktopUse => ({ id: box.name + "@" + box.createdAt.getTime(), started: box.createdAt,
-  activeCpuMs: box.totalActiveCpuDurationMs ?? 0, runningMs: box.totalDurationMs ?? 0, running: box.status !== "stopped" });
+async function useOf(box: Sandbox): Promise<DesktopUse> {
+  const copies = box.currentSnapshotId ? (await box.listSnapshots()).snapshots.filter(copy => copy.status === "created") : [];
+  return { id: box.name + "@" + box.createdAt.getTime(), started: box.createdAt, activeCpuMs: box.totalActiveCpuDurationMs ?? 0,
+    runningMs: box.totalDurationMs ?? 0, running: box.status !== "stopped",
+    saved: copies.map(copy => ({ id: copy.id, bytes: copy.sizeBytes, since: new Date(copy.createdAt) })) };
+}
 async function lookup(provider: Pick<typeof Sandbox, "get">, name: string) {
   try { return await provider.get({ name, resume: false }); }
   catch (error) {
@@ -117,7 +142,7 @@ async function lookup(provider: Pick<typeof Sandbox, "get">, name: string) {
 /** Reads a computer's use again without starting it; nothing once that computer was erased. */
 export async function desktopUse(id: string, provider: Pick<typeof Sandbox, "get"> = Sandbox) {
   const box = await lookup(provider, id.slice(0, id.lastIndexOf("@")));
-  const use = box && useOf(box);
+  const use = box && await useOf(box);
   return use?.id === id ? use : undefined;
 }
 export function vercelDesktop(scope: DesktopScope, secret: string, authorize: () => Promise<void>, meter: DesktopMeter,
@@ -125,8 +150,10 @@ export function vercelDesktop(scope: DesktopScope, secret: string, authorize: ()
   const name = desktopName(scope, secret);
   async function send(actor: "owner" | "agent", action: DesktopAction) {
     const reopen = actor === "owner" && action.type === "reopen";
-    // The employee's open, command or attachment, and the owner's upload, start the computer when it is off.
-    const opening = reopen || actor === "agent" && ["open", "shell", "write"].includes(action.type) || actor === "owner" && action.type === "upload";
+    // The employee's open, command or attachment, and the owner's upload or Allow, start the computer when it is off: a
+    // request can wait for the owner longer than an unused computer stays on.
+    const opening = reopen || actor === "agent" && ["open", "shell", "write"].includes(action.type)
+      || actor === "owner" && ["upload", "allow"].includes(action.type);
     if (opening && action.url && !desktopUrl(String(action.url))) throw new DesktopFailure("Only web addresses (http or https) can be opened.");
     await authorize();
     if (opening) await meter.admit();
@@ -134,7 +161,7 @@ export function vercelDesktop(scope: DesktopScope, secret: string, authorize: ()
     if (actor === "owner" && action.type === "forget") {
       // Erases the café computer: its files, sign-ins and saved state.
       if (existing) {
-        await meter.record(useOf(existing));
+        await meter.record(await useOf(existing));
         await existing.delete({ deleteOrphanSnapshots: true });
       }
       await authorize();
@@ -154,20 +181,28 @@ export function vercelDesktop(scope: DesktopScope, secret: string, authorize: ()
     }
     const box = opening ? await provider.getOrCreate({
       name, image: "vercel-labs/screen-relay/sandbox-desktop@sha256:4607f6e871c45b1394d5c4d3d8944e541423ff5b8b8c6bad019fe6434fd77454",
-      ports: [8080, 8081], resources: { vcpus: 2 }, timeout: 900_000, persistent: true, snapshotExpiration: desktopRetention,
-      networkPolicy: "allow-all", resume: true,
+      ports: [8080, 8081], resources: { vcpus: 2 }, persistent: true, networkPolicy: "allow-all", resume: true, ...savedSettings,
     }) : existing;
-    if (box && opening) await meter.record(useOf(box));
+    if (box && opening) {
+      // A computer made with other settings takes these from its next session on, and its older saved copies go.
+      if (box.keepLastSnapshots?.count !== savedSettings.keepLastSnapshots.count || box.timeout !== savedSettings.timeout) await box.update(savedSettings);
+      await meter.record(await useOf(box));
+    }
     if (box?.status !== "running") throw new DesktopFailure("The browser has stopped.");
     if (!box.persistent) throw new DesktopFailure("The café computer must keep its own storage.");
     const vm = box.currentSession();
     // Open web, like any hosted computer; never header injection or forwarding rules.
     if (box.networkPolicy !== "allow-all" || vm.networkPolicy !== "allow-all") throw new DesktopFailure("Unverified browser network policy.");
-    if (actor === "owner" && (action.type === "take" || action.type === "reopen")) {
-      const started = (vm.startedAt ?? vm.createdAt).getTime();
-      const left = started + vm.timeout - Date.now();
-      if (left < signInWait + 60_000) await vm.extendTimeout(signInWait + 60_000 - Math.max(left, 0));
-    }
+    const seconds = action.type === "shell" ? (typeof action.timeout_seconds === "number" ? action.timeout_seconds : shellLimit.defaultSeconds) : 0;
+    // Every use leaves the idle time after it, and a command its own time first. Past the café's weekly limit, what is
+    // open can still be used until its deadline, which no longer moves.
+    const keepOn = async () => {
+      const needed = idleTime + seconds * 1000, left = (vm.startedAt ?? vm.createdAt).getTime() + vm.timeout - Date.now();
+      if (left >= needed || !opening && !await meter.admit().then(() => true, () => false)) return;
+      // At the longest a session may run the deadline stays; the computer is used until then and starts anew after it.
+      await vm.extendTimeout(needed + idleSlack - Math.max(left, 0)).catch(error => { if (left < seconds * 1000) throw error; });
+    };
+    if (action.type !== "stop") await keepOn();
     const url = vm.domain(8081), relay = vm.domain(8080);
     if (![url, relay].every(u => /^https:\/\/[a-z0-9-]+\.vercel\.run$/.test(u))) throw new DesktopFailure("Unverified browser endpoint.");
     const token = createHmac("sha256", secret).update(JSON.stringify(["browser-worker", name, vm.sessionId])).digest("hex");
@@ -209,8 +244,7 @@ export function vercelDesktop(scope: DesktopScope, secret: string, authorize: ()
       throw new DesktopFailure("The café computer is still starting. Try again shortly.");
     }
     await authorize();
-    const seconds = action.type === "shell" && typeof action.timeout_seconds === "number" ? action.timeout_seconds : undefined;
-    const response = await request({ actor, action, session: scope.sessionId }, desktopDeadline(action.type, seconds));
+    const response = await request({ actor, action, session: scope.sessionId }, desktopDeadline(action.type, seconds || undefined));
     if (response.status === 423) throw new DesktopFailure("The owner has private control. Browser input and screenshots are paused.");
     if (response.status === 429) throw new DesktopFailure("The café computer is in use in another conversation. Try again in a few minutes.");
     if (response.status === 413) throw new DesktopFailure("The file is larger than 4 MB.");

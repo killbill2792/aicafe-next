@@ -355,7 +355,8 @@ const DesktopHandoffRequest: import("@assistant-ui/react").ToolCallMessagePartCo
 
 /** An email the employee proposes, sent from the owner's Gmail only by their Send (docs/owner-requests.md).
  * Shown with the upstream approval card; settled, it folds to one line with what happened to it. */
-/** A picture an employee made with create_image; the employee only knows its imageId, the owner sees it here. */
+/** A picture an employee made with create_image, or a screenshot they shared; the employee only knows its imageId, the
+ * owner sees it here. */
 const CafeImageCard: import("@assistant-ui/react").ToolCallMessagePartComponent = (props) => {
   const { args, result, status } = props;
   const account = useAccount();
@@ -363,6 +364,7 @@ const CafeImageCard: import("@assistant-ui/react").ToolCallMessagePartComponent 
   const output = parsed(result) as { imageId?: string; content?: { text?: string }[] } | undefined;
   const imageId = output?.imageId ?? (parsed(output?.content?.[0]?.text) as { imageId?: string } | undefined)?.imageId;
   const [src, setSrc] = useState<string>();
+  const [type, setType] = useState("");
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!imageId) return;
@@ -370,15 +372,15 @@ const CafeImageCard: import("@assistant-ui/react").ToolCallMessagePartComponent 
     let url: string | undefined;
     account.fetch("/api/workforce/images/" + encodeURIComponent(imageId), { signal: controller.signal })
       .then(response => { if (!response.ok) throw new Error(); return response.blob(); })
-      .then(blob => { url = URL.createObjectURL(blob); setSrc(url); })
+      .then(blob => { url = URL.createObjectURL(blob); setType(blob.type); setSrc(url); })
       .catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
   }, [account, imageId]);
   const description = typeof (args as { description?: unknown })?.description === "string" ? String((args as { description: string }).description) : "";
   if (!imageId) return status.type === "running" ? <div className="rich p-3" role="status">Creating the picture…</div> : <ToolFallback {...props}/>;
   return <figure className="rich cafe-image">
-    {src ? <img src={src} alt={description || "Picture for the café"}/> : <p className="p-3" role="status">{failed ? "This picture could not be loaded." : "Loading the picture…"}</p>}
-    {src && <figcaption><a href={src} download={"cafe-" + imageId + ".jpg"}>Download</a></figcaption>}
+    {src ? <img src={src} alt={description || (props.toolName === "shared_browser_screenshot" ? "Screenshot shared by your employee" : "Picture for the café")}/> : <p className="p-3" role="status">{failed ? "This picture could not be loaded." : "Loading the picture…"}</p>}
+    {src && <figcaption><a href={src} download={"cafe-" + imageId + (type === "image/png" ? ".png" : ".jpg")}>Download</a></figcaption>}
   </figure>;
 };
 
@@ -570,7 +572,9 @@ export const generativeToolkit = defineToolkit({
   shell: { type: "backend", display: "standalone", render: ShellPart },
   computer: { type: "backend", display: "standalone", render: ComputerPart },
   request_desktop_handoff: { type: "backend", display: "standalone", render: DesktopHandoffRequest },
-  shared_browser_screenshot: { type: "backend", display: "standalone", render: ({ result }: ToolPart) => {
+  shared_browser_screenshot: { type: "backend", display: "standalone", render: (props) => {
+    const { result } = props;
+    if (result && typeof result === "object" && "imageId" in result) return <CafeImageCard {...props}/>;
     const src = result && typeof result === "object" && "screenshot" in result ? result.screenshot : undefined;
     return typeof src === "string" && /^data:image\/(png|jpeg);base64,/.test(src)
       ? <a href={src} download="computer-screen.png" aria-label="Download screenshot">
