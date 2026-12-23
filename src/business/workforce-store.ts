@@ -37,6 +37,8 @@ export type Employee = {
   work_session_id: string | null;
   autonomous: boolean;
   appearance: Appearance;
+  /** Set while the café's access, not the owner, stopped this employee. */
+  access_pause?: "stopping" | "stopped" | "starting" | null;
 };
 /** Owner-chosen presentation of an employee. Grants no authority. */
 export type Appearance = { kind?: string; color?: string | null };

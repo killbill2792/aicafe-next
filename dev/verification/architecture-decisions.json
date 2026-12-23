@@ -30293,7 +30293,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "8c42eafdf4ab0e18b816881999fe2c16cf857f037e9f3e43f2dbc7da1430721f",
-          "after": "b40c6fcff56b0d6155876b9dd8a4d0bb8bc5d3a2f026b3b2c3711d5fd7ce85d7",
+          "after": "dcb8b9dd659e54a1dc9d96522e01092a1621ff32a1c28327e15a9f217989d5dd",
           "locations": [
             "dev/verification/outcome.json"
           ]
@@ -30328,6 +30328,14 @@
           "after": "93b414c4a65c974178b83788cd171c0426260d3f0741f6492f7ff1302e54ab1b",
           "locations": [
             "docs/owner-requests.md"
+          ]
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "5b9523368559f1817b68d010500b9540b77a56b0e5640ae90b531cdb3b50c6f0",
+          "after": "ae5798852de6deb98a562f00f2a03c81abc94798fceed35a79acba0b3fd28d8e",
+          "locations": [
+            "src/ai/managed-agents.ts"
           ]
         },
         {
@@ -30413,7 +30421,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "3cbc0e04d951ce74974a1f5948e608ed5c0486e69165fd7902a29543167a6017",
-          "after": "af1fc6beb1a18abef87ad0f05b34e60f253d81125ba240d0f3d7990300a7a00c",
+          "after": "98e83ba8b4d73b5c6f0e0047909924f21bd4d14eb3cd779e5bc848c69acb7549",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -30437,7 +30445,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "06963e0cdd674526f69741d994fc7c716120005569dcde3a59209db0d61cceb1",
-          "after": "c5ae0e9cbca28d26953c863f04509587939f728bdf1ce2ed999724c91ddab3a6",
+          "after": "bebc7b1db138bb32b630159254bfff2c2d83d5f6802ff72e3bd06e338066613a",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -30453,7 +30461,7 @@
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "5de48bd37ffd70619abecf8b6364b574662434a999c70e1eeb0ef3aeeb1bea6b",
-          "after": "e22db1a414a076005536a6c0e8239091fcaac57dd86c8ba2d08096478eb6b111",
+          "after": "6075d2c5cde0e546cab14bf2705b2569ae37f72486b22a36115a2ff8de1cd5e5",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -30560,6 +30568,23 @@
           "after": "5aad7e06968a3516f958750ac4fe6769be50efd4fb586fbdff8762ddc80de672",
           "locations": [
             "supabase/migrations/20261227010000_cafe_approval.sql"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/ai/managed-agents.ts",
+          "before": "bd8b40b2aa43d04800c7aba8ee59685f444c12d2446bd172475dfa0367e36786",
+          "after": "1bc39a687e04576938655e11567f86c79d30d77fe126d5f54d08ed9ed55a83c3",
+          "locations": [
+            "src/application/conversation-contract.ts",
+            "src/application/conversations.ts",
+            "src/application/generative-ui.test.ts",
+            "src/application/generative-ui.ts",
+            "src/application/google-session.test.ts",
+            "src/application/learning.test.ts",
+            "src/application/learning.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce.ts"
           ]
         },
         {
@@ -30819,6 +30844,14 @@
           ]
         },
         {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "f1e6499e665065000770b36620b5ff2c01646916fcfa5b2076c8eb01b9897472",
+          "after": "87b4ccabd785bb81b32337ad7d4e4b87f398c6a57c812e487d1c02d9433f7355",
+          "locations": [
+            "src/ai/managed-agents.ts"
+          ]
+        },
+        {
           "id": "public-interface:src/application/conversation-contract.ts",
           "before": "4e66ec7ac81e271d6c943ec2098cb6fc43f94e1b87739f30054c395585c2879c",
           "after": "8d1fc56b21f4a23e25ef854085c633a59fb9567acb58a84450e69765faaf1017",
@@ -30837,7 +30870,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "8c9c04ede8d084c3a54344776565efdd070d8969c1d508cf539439abc83dde12",
-          "after": "b28bb881a62b37adf5d193a9c25bbf9c143ece1ee95baa01773a2895d59be0fe",
+          "after": "1ae2fa9bd9ccbd2588c030fc9ed2081214782489d44c3413ebf96eb6e5c92f8a",
           "locations": [
             "src/business/workforce-store.ts"
           ]
