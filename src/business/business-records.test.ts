@@ -5112,15 +5112,18 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       vi.spyOn(ownerHttp, "authorized").mockResolvedValue({ owner: principal, workforce, business: async () => null });
       const readBrief = async (query = "") => (await workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge?brief=1" + query), ["cafe-knowledge"])).json();
       const act = (body: object) => workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge/decision", { method: "POST", body: JSON.stringify(body) }), ["cafe-knowledge", "decision"]);
-      const idea2 = async (text: string) => {
+      const idea2 = async (text: string, basis?: { id: string; revision: number }) => {
         const plan = randomUUID();
-        await change(connection => store.rememberCafeKnowledge(businessId, { kind: "employee", id }, plan, { ...seasoned, subject: text, lesson: text, kind: "decision" }, connection));
+        await change(connection => store.rememberCafeKnowledge(businessId, { kind: "employee", id }, plan, { ...seasoned, subject: text, lesson: text, kind: "decision", ...(basis ? { evidence: { basis: [basis] } } : {}) }, connection));
         return plan;
       };
       const revisions = async (plan: string) => (await admin.query("select revision,status,evidence from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2 order by revision", [businessId, plan])).rows;
       const [agreed, offered, vague, late, lids, board] = [await idea2("Offer chai refills"), await idea2("Label the shelves"), await idea2("Be friendlier"), await idea2("Move the tip jar"), await idea2("Sort the lids"), await idea2("Redo the menu board")];
+      const price = randomUUID(), priced = { ...seasoned, subject: "Bean price", lesson: "Beans cost $9.", kind: "fact" as const };
+      await change(connection => store.rememberCafeKnowledge(businessId, { kind: "employee", id }, price, priced, connection));
+      const [beans, rota] = [await idea2("Swap the beans", { id: price, revision: 1 }), await idea2("Print the rota")];
       const saves = (plan: string) => ({ id: "li-" + (++step), type: "mcp_call", turn_id: "ideas", server_label: "aicafe", name: "remember_cafe_knowledge", arguments: JSON.stringify({ id: plan }), output: "{}", status: "completed" });
-      const question = { questions: [agreed, lids, board].map((plan, i) => ({ id: "q" + i, prompt: "Try it?", options: [{ id: "yes", label: "Yes", proposal: { id: plan, revision: 1 } }, { id: "no", label: "No" }] })) };
+      const question = { questions: [agreed, lids, board, beans].map((plan, i) => ({ id: "q" + i, prompt: "Try it?", options: [{ id: "yes", label: "Yes", proposal: { id: plan, revision: 1 } }, { id: "no", label: "No" }] })) };
       const reply = { answers: Object.fromEntries(question.questions.map(({ id: asked }) => [asked, { optionIds: ["yes"] }])) };
       const prompt = { id: "li-" + (++step), type: "function_call", name: "prompt_user", turn_id: "ideas", call_id: "ask-plan", arguments: question, status: "completed" };
       // The chat card can show the idea before it has a measure. Nothing else lists it.
@@ -5135,15 +5138,17 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await revisions(agreed)).toMatchObject([{ status: "proposed" }, { status: "confirmed", evidence: { choice: { accepted: true } } }]);
       expect(schedule.mock.calls).toHaveLength(checksBefore);
       // The board is an older idea, only asked about here.
-      await work("ideas-chat", "conversation", says("ideas", "user", "Any ideas for next week?"), saves(agreed), saves(offered), saves(vague), saves(late), saves(lids), prompt);
+      await work("ideas-chat", "conversation", says("ideas", "user", "Any ideas for next week?"), saves(agreed), saves(offered), saves(vague), saves(late), saves(lids), saves(beans), saves(rota), prompt);
       await workforce.learn("ideas-chat");
       // The other answers come while the form is filled in, after the last item it covers.
       await workforce.recordChoice(principal, id, "ideas-chat", prompt as never, reply);
       await work("ideas-chat", "conversation", answered());
+      // So does a correction to what one of them rests on.
+      await change(connection => store.reviseCafeKnowledge(businessId, { kind: "employee", id }, price, 1, { ...priced, lesson: "Beans cost $14." }, connection));
       const ideas = forms()[0], people = JSON.parse(ideas.input!.split("People:\n")[1].split("\n")[0]) as { id: string; name: string }[];
       const listed = JSON.parse(ideas.input!.split(/no measure yet, on .*:\n/)[1].split("\n")[0]) as { id: string; proposal: string }[];
-      expect(listed.map(plan => plan.proposal).sort()).toEqual(["Be friendlier", "Label the shelves", "Move the tip jar", "Offer chai refills", "Redo the menu board", "Sort the lids"]);
-      const carries: Record<string, string> = { "Label the shelves": "Pat Doe", "Sort the lids": "Pat Doe", "Redo the menu board": "Luna" };
+      expect(listed.map(plan => plan.proposal).sort()).toEqual(["Be friendlier", "Label the shelves", "Move the tip jar", "Offer chai refills", "Print the rota", "Redo the menu board", "Sort the lids", "Swap the beans"]);
+      const carries: Record<string, string> = { "Label the shelves": "Pat Doe", "Sort the lids": "Pat Doe", "Redo the menu board": "Luna", "Print the rota": "Luna" };
       const whoIs = (name: string) => people.find(person => person.name === name)!.id, week = { from: day(-1), through: day(-3) };
       const measured = (target: number, who: string | null) => ({ measure: { metric: "refills sold", unit: "refills", direction: "at_least", target, ...week, how: "Count them in the sales by item." }, who });
       answers(ideas, { shared: Object.fromEntries((ideas.input!.match(/"id":"shared-\d+"/g) ?? []).map(found => [found.slice(6, -1), { repeats: null }])),
@@ -5157,13 +5162,21 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       for (const plan of [agreed, lids, board]) expect(await revisions(plan)).toMatchObject([{ status: "proposed" }, { status: "confirmed", evidence: { choice: { accepted: true } } },
         { status: "confirmed", evidence: { choice: { accepted: true, proposal: { id: plan, revision: 1 } }, review: { target: 20, period: week } } }]);
       expect(schedule.mock.calls).toHaveLength(checksBefore + 3);
+      // A plan whose evidence changed after the yes is shown that way and does not start.
+      expect(await revisions(beans)).toMatchObject([{}, { status: "confirmed" }, { status: "confirmed", evidence: { review: { target: 20 } } }]);
+      expect((await readBrief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({ id: beans, state: "Evidence changed" })]));
       // The proposing employee has the answer in their own chat. Anyone else who acts is told once. The same answer read once more changes nothing.
-      await workforce.recordChoice(principal, id, "ideas-chat", prompt as never, reply);
+      await workforce.recordChoice(principal, id, "ideas-chat", prompt as never, { answers: { ...reply.answers, q3: { optionIds: ["no"] } } });
       expect(told.mock.calls.map(([, to]) => to)).toEqual([managerId]);
       const agreedWords = (target: number, days: { from: string; through: string }) => "\nrefills sold: at least " + target + " refills\n" + days.from + " to " + days.through;
       expect((await store.staffMessages(businessId, staff)).map(message => message.body)).toEqual(["Sort the lids" + agreedWords(20, week)]);
       expect(await revisions(agreed)).toHaveLength(3);
       expect(await revisions(vague)).toHaveLength(1);
+      // An employee with no work open cannot be told, so the one who proposed it is, with who was meant to act.
+      await admin.query("update aicafe_workforce.employees set work_session_id=null where id=$1", [managerId]);
+      expect((await act({ id: rota, revision: 2, action: "accept" })).status).toBe(200);
+      expect(told.mock.calls.slice(1).map(([, to, , input]) => [to, JSON.stringify(input).includes("Luna")])).toEqual([[id, true]]);
+      await admin.query("update aicafe_workforce.employees set work_session_id='manager-work' where id=$1", [managerId]);
       // A yes that comes after the first day still gives a whole trial: the card shows the days it would run now, and those are kept.
       vi.spyOn(Date, "now").mockReturnValue((due + 600 + 2 * 86_400) * 1000);
       const moved = { from: day(-3), through: day(-5) };

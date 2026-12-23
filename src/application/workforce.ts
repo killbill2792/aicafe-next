@@ -2974,7 +2974,9 @@ export class Workforce {
         const row = (await this.currentEvidence(current, connection, [plan.id])).get(plan.id), accepted = !!row && acceptedBy(row, owner.userId);
         if (!row || (!accepted && row.author !== "employee")) return;
         // Measured by an earlier delivery of this answer, which may have stopped before the plan was started.
-        if (row.evidence?.review) return accepted ? row : undefined;
+        // One whose evidence changed keeps its measure and is shown that way in Work, but does not start.
+        const starts = accepted && await this.evidenceHolds(current, row, connection);
+        if (row.evidence?.review) return starts ? row : undefined;
         // A later correction, or the owner's no, stands. Their yes may have come while the form was filled in.
         if (!measure || (row.revision !== plan.revision && !(accepted && row.evidence!.choice!.proposal.revision === plan.revision))) return;
         const zone = (await this.store.cafeProfile(owner.businessId, connection))?.timezone ?? "UTC", { how, metric, unit, direction, target } = measure;
@@ -2985,13 +2987,13 @@ export class Workforce {
         const saved = await this.store.reviseCafeKnowledge(owner.businessId, accepted ? { kind: "owner", id: owner.userId } : { kind: "employee", id: current.id }, row.id, row.revision, {
           subject: row.subject, topic: row.topic, lesson: row.lesson, source: row.source, conceptIds: row.concept_ids, links: row.links,
           effectiveFrom: new Date(row.effective_from).toISOString(), ...(row.effective_until ? { effectiveUntil: new Date(row.effective_until).toISOString() } : {}),
-          kind: "decision", status: row.status, evidence: { basis: [], ...row.evidence,
+          kind: "decision", status: accepted ? "confirmed" : row.status, evidence: { basis: [], ...row.evidence,
             review: { metric: metric.trim(), unit: unit.trim(), direction, target, period, due, method: how.trim(), employeeId: current.id, of: row.revision, ...(person ? { who: person } : {}) } } }, connection);
         // Changed since it was read: the next delivery reads it again.
         if (!saved) throw conflict();
-        if (accepted) await this.tellStaff(owner, saved, connection);
+        if (starts) await this.tellStaff(owner, saved, connection);
         await this.store.signalActivity(connection, owner);
-        return accepted ? saved : undefined;
+        return starts ? saved : undefined;
       });
       if (started) await this.startPlan(owner, started, "chat").catch((error: unknown) => {
         if (!(error instanceof AccessError)) throw error;
@@ -4042,11 +4044,7 @@ export class Workforce {
       if (proposed && days && days !== proposed.period) evidence.review = {...proposed,...goal,period:days,due:reviewAt(days,zone)};
       if (accept && evidence.review && evidence.review.due <= Math.floor(Date.now()/1000))
         throw new AccessError(409,"The dates of this plan have passed. Choose new dates in Work.");
-      const inputs = await this.currentEvidence(employee,connection,evidence.basis.map(ref=>ref.id));
-      if (evidence.basis.some(input=>{
-        const current = inputs.get(input.id);
-        return current?.revision !== input.revision || current.role || current.basis_changed || current.status === "contradicted";
-      })) throw new AccessError(409,"The original evidence is no longer available.");
+      if (!await this.evidenceHolds(employee,row,connection)) throw new AccessError(409,"The original evidence is no longer available.");
       const review=evidence.review;
       const period=review?.period;
       if (accept && review && period) {
@@ -4068,6 +4066,15 @@ export class Workforce {
     return saved;
   }
 
+  /** Whether what a decision rests on is still as it was. No plan starts on evidence that has changed since. */
+  private async evidenceHolds(employee: Employee, row: CafeKnowledge, connection: WorkforceConnection) {
+    const basis = row.evidence?.basis ?? [], inputs = await this.currentEvidence(employee,connection,basis.map(ref=>ref.id));
+    return !row.basis_changed && basis.every(input=>{
+      const current = inputs.get(input.id);
+      return current?.revision === input.revision && !current.role && !current.basis_changed && current.status !== "contradicted";
+    });
+  }
+
   /** A plan reaches whoever acts once it has both the owner's yes and its measure. A staff member reads it in their chat, saved
    * in the same transaction whether or not the manager is working now. Their reply goes to her work as it is then. */
   private async tellStaff(owner: Owner, decision: CafeKnowledge, connection: WorkforceConnection) {
@@ -4083,11 +4090,12 @@ export class Workforce {
     const target = await this.withOwnerRead(owner,async c=>{
       if ((await this.store.workRequest(c,this.reviewRequest(owner,decision)))?.native_id) return;
       const people = await this.people(owner,c), person = whoActs(review.who,people);
-      // Someone the app cannot reach is the proposing employee's to involve.
-      const id = !person ? review.employeeId : person.kind === "employee" ? person.id : undefined;
+      if (person && person.kind !== "employee") return;
+      const acts = person && await this.store.employee(owner,person.id,c), reached = ready(acts) && acts.work_session_id ? acts : undefined;
       // Whoever proposed it in a chat has the owner's answer there.
-      if (!id || (from === "chat" && id === review.employeeId)) return;
-      return this.store.employee(owner,id,c);
+      if (from === "chat" && (person ? reached?.id === review.employeeId : true)) return;
+      // Someone the app cannot reach, or an employee with no work open, is the proposing employee's to involve.
+      return reached ?? this.store.employee(owner,review.employeeId,c);
     });
     if (ready(target) && target.work_session_id) {
       const {metric,unit,direction,target:amount,period} = review;
