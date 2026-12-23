@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { CafeKnowledge, CafeKnowledgeInput, KnowledgeEvidence, KnowledgeVersion, ReviewPeriod } from "../business/workforce-store";
+import { cut } from "./learning";
 
 type Review = NonNullable<KnowledgeEvidence["review"]>;
 type Adoption = NonNullable<KnowledgeEvidence["outcome"]>["adoption"];
@@ -19,8 +20,13 @@ export function reviewDayCount(period: ReviewPeriod) {
   return (Date.parse(period.through)-Date.parse(period.from))/86400000+1;
 }
 
-export function reviewFinding(decision:CafeKnowledge, related:CafeKnowledge[], invocation?:string,unavailable=false,
-  deliveryFailed=false): CafeKnowledgeInput {
+/** Shown with every figure an employee measured itself. */
+export const employeeMeasured = "Measured by the employee, not independently checked.";
+
+const targetOf = (review:Review) => (review.direction === "at_most" ? "at most " : "at least ")+review.target+" "+review.unit;
+
+export function reviewFinding(decision:CafeKnowledge, related:CafeKnowledge[],
+  {invocation,check}:Pick<KnowledgeEvidence,"invocation"|"check">={},unavailable=false,deliveryFailed=false): CafeKnowledgeInput {
   const review = decision.evidence!.review!;
   const basis = [version(decision)];
   const implementation = related.find(r=>r.author === "owner" && r.author_id === decision.author_id &&
@@ -28,7 +34,7 @@ export function reviewFinding(decision:CafeKnowledge, related:CafeKnowledge[], i
     same(r.evidence.implementation.decision,decision));
   const adoption:Adoption = implementation?.evidence?.implementation?.adoption ?? "unknown";
   if (implementation) basis.push(version(implementation));
-  const evidence:KnowledgeEvidence = {basis,invocation};
+  const evidence:KnowledgeEvidence = {basis,invocation,...(check ? {check} : {})};
   const reports=related.filter(row=>row.evidence?.report && row.author==="owner" && row.author_id===decision.author_id &&
     !row.role && !row.retired && !row.basis_changed && row.status!=="contradicted" && row.evidence.basis.some(b=>same(b,decision)));
   const period=review.period;
@@ -42,6 +48,15 @@ export function reviewFinding(decision:CafeKnowledge, related:CafeKnowledge[], i
   let result:NonNullable<KnowledgeEvidence["outcome"]>["result"] = "inconclusive";
   let comparison = "No single comparable measurement was available.";
   let basisChangedAtReview:true|undefined;
+  // The employee read this figure for the check. It is shown whether or not it settles the target.
+  const figure=check && check.amount!==null && check.reads.length ? check.amount : undefined;
+  const keepFigure=() => {
+    if(!check || figure===undefined)return check ? "The figure could not be read"+(check.how ? ": "+check.how : ".") : undefined;
+    if(period)evidence.measurement={metric:review.metric,amount:figure,unit:review.unit,method:check.how,grain:"total",
+      period:period.from+" through "+period.through,coverage:check.coverage,limitations:employeeMeasured};
+    return "The employee measured "+figure+" "+review.unit+(period ? " for "+period.from+" through "+period.through : "")+
+      (review.direction ? " against a target of "+targetOf(review) : "")+". Not independently checked.";
+  };
   if (adoption === "unimplemented") {
     result = "unimplemented";
     comparison = "The owner reported that the plan was not applied.";
@@ -51,7 +66,7 @@ export function reviewFinding(decision:CafeKnowledge, related:CafeKnowledge[], i
     if (invocation) basisChangedAtReview=true;
   } else if (!implementation) {
     result = "unknown";
-    comparison = "Implementation has not been verified.";
+    comparison = [keepFigure(),"Implementation has not been verified."].filter(Boolean).join(" ");
   } else if (unavailable && !assessed?.evidence?.report) comparison="Could not verify the original evidence.";
   else if (assessed && review.direction) {
     const actual = assessed.evidence!.measurement!;
@@ -62,6 +77,19 @@ export function reviewFinding(decision:CafeKnowledge, related:CafeKnowledge[], i
     comparison = "Owner reported "+actual.amount+" "+actual.unit+" against a target of "+
       (review.direction === "at_least" ? "at least " : "at most ")+review.target+
       " "+review.unit+". Source coverage, historical comparison and incremental impact unverified.";
+  } else if (check) {
+    comparison=keepFigure()!;
+    if(figure!==undefined){
+      const missing=!review.direction ? "No target direction was agreed." : !period ? "No trial dates were agreed." :
+        !adopted ? "The first day in practice has not been reported." :
+        adopted>period.from ? "The plan started after the trial began." :
+        check.coverage==="partial" ? "The reads cover only part of the trial." : undefined;
+      if(missing)comparison+=" "+missing;
+      else {
+        result=(review.direction==="at_least" ? figure>=review.target : figure<=review.target) ? "met" : "missed";
+        comparison+=" Reaching a target does not show what caused it.";
+      }
+    }
   }
   // The owner can document an effect independently of the target.
   // A supplier shortage, response count or actual hours is evidence, never
@@ -74,6 +102,53 @@ export function reviewFinding(decision:CafeKnowledge, related:CafeKnowledge[], i
   evidence.outcome = {decision:version(decision),adoption,result,comparison,...(basisChangedAtReview ? {basisChangedAtReview} : {})};
   return {subject:decision.subject,topic:"Review · "+review.metric,source:"Scheduled review",
     lesson:decision.lesson+" · "+result+" · "+comparison,effectiveFrom:new Date().toISOString(),status:"proposed",evidence};
+}
+
+/** Saved entries with what came of them: a decision with its finding, a playbook with how often decisions that cite it
+ * reached their target. Counted from the findings each time, so there is no tally to keep in step. */
+export function withResults<K extends CafeKnowledge>(rows:K[],records:readonly CafeKnowledge[]):(K & {result?:string;record?:{met:number;missed:number}})[] {
+  const findings=new Map(records.flatMap(r=>r.evidence?.outcome && !r.retired && !r.basis_changed && r.status!=="contradicted"
+    ? [[r.evidence.outcome.decision.id,r.evidence.outcome] as const] : []));
+  if(!findings.size)return rows;
+  // A finding belongs to the exact revision it measured, not to an earlier proposal or a later change.
+  const measured=(decision:CafeKnowledge)=>{
+    const outcome=findings.get(decision.id);
+    return outcome?.decision.revision===decision.revision ? outcome : undefined;
+  };
+  return rows.map(row=>{
+    if(row.kind==="decision"){
+      const outcome=measured(row);
+      return outcome ? {...row,result:outcome.result+": "+outcome.comparison} : row;
+    }
+    if(row.kind!=="playbook")return row;
+    const results=records.flatMap(r=>r.kind==="decision" && r.evidence?.choice?.accepted && r.evidence.basis.some(b=>b.id===row.id)
+      ? [measured(r)?.result] : []);
+    const met=results.filter(r=>r==="met").length, missed=results.filter(r=>r==="missed").length;
+    return met || missed ? {...row,record:{met,missed}} : row;
+  });
+}
+
+/** One long entry is shown cut, so it never takes the place of the others. The full text stays in its own record. */
+const entryShown=200;
+
+/** One employee's own record: what it suggested, what came of it, and what the owner said about its replies. Newest first. */
+export function resultsNote(employeeId:string,records:readonly CafeKnowledge[],
+  ratings:readonly {rating:"positive"|"negative";comment:string;at:Date}[],limit:number) {
+  const lines=[
+    ...withResults(records.filter(r=>r.kind==="decision" && r.contributor_id===employeeId && !r.retired && r.evidence?.choice),records).flatMap(r=>{
+      const accepted=r.evidence!.choice!.accepted;
+      return accepted && !r.result ? [] : [{at:new Date(r.recorded_at),text:cut(r.lesson,entryShown)+" · "+(accepted ? cut(r.result!,entryShown) : "declined by the owner")}];
+    }),
+    ...ratings.map(r=>({at:r.at,text:"The owner rated a reply "+(r.rating==="positive" ? "good" : "bad")+": "+cut(r.comment,entryShown)})),
+  ].sort((a,b)=>b.at.getTime()-a.at.getTime());
+  if(!lines.length)return;
+  let note="What came of my suggestions\nFor: deciding what to suggest next";
+  for(const {at,text} of lines){
+    const line="\n- "+at.toISOString().slice(0,10)+" · "+text.replace(/\s+/g," ").trim();
+    if(note.length+line.length>limit)break;
+    note+=line;
+  }
+  return note;
 }
 
 // Preserve the period the source actually measured. Never add income,

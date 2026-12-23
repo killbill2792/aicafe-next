@@ -1,9 +1,9 @@
 import {approvedText,orderTerms,standingHandover,standingContinuation,standingStart,standingInputs} from "./conversation-contract";
 import {isDeepStrictEqual} from "node:util";
 import {calculateReport,type ReportInput,availableReports,ownerMeasurement} from "./follow-up";
-import { dailySummary,reviewDayCount,reviewFinding } from "./decision-review";
+import { dailySummary,resultsNote,reviewDayCount,reviewFinding,withResults } from "./decision-review";
 import { McpCalls } from "./mcp-calls";
-import { isLog, learnedNotes, learnedPath, learningForm, learningInput, learningInstructions, recordTopic, repeatedEntries, workRecord, type LearningAnswer } from "./learning";
+import { checkedResult, checkReads, isLog, learnedNotes, learnedPath, learningForm, learningInput, learningInstructions, noteShown, recordTopic, repeatedEntries, resultsPath, workRecord, type LearningAnswer } from "./learning";
 import { createHash, createHmac, randomBytes, timingSafeEqual, randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -14,8 +14,8 @@ import { z } from "zod";
 import { emailApprovalId, emailFunctions, emailRequestToolName, parseEmailRequest } from "./email";
 import { parseRoutineAction, parseRoutineRequest, routineApprovalId, routineFunctions, routineRequestToolName, routineToolName } from "./routines";
 import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
-import { ManagedAgents, RetiredSessionError, type AgentInput, type AgentSession, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
-import { evidenceNeighbors, knowledgeReferences, Membership, WorkforceStore, searchTopic, widenable, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type EmployeeProfile, type LearningForm, type LearningState, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery, type KnowledgeEvidence, type CafeKnowledgeInput, type KnowledgeVersion, type GrantedEmployee } from "../business/workforce-store";
+import { ManagedAgents, RetiredSessionError, type AgentInput, type AgentSession, type AgentSessionItem, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
+import { evidenceNeighbors, knowledgeReferences, Membership, WorkforceStore, searchTopic, widenable, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type EmployeeProfile, type LearningForm, type LearningState, type DecisionCheck, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery, type KnowledgeEvidence, type CafeKnowledgeInput, type KnowledgeVersion, type GrantedEmployee } from "../business/workforce-store";
 import { connectLiveToast, localClock, sourceBusinessDay, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools, type Contribution } from "../integration/business-mcp";
 import { desktopAvailable, desktopError, desktopHandoffTool, ownerDesktopAction, vercelDesktop, type DesktopTools, type WorkspaceFile } from "../integration/vercel-desktop";
 import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleTools, googleSessionTool, canSendEmail, inspectGoogleEmail, reconcileGoogleEmail, sendGoogleEmail, revokeGoogleGrant, GoogleSendFailure, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
@@ -737,7 +737,7 @@ export class Workforce {
           .sort((a,b)=>Date.parse(b.recorded_at)-Date.parse(a.recorded_at))[0];
         if(feedback)hits.push(feedback);
       }
-      if (!hits.length) return { all, relevant: found };
+      if (!hits.length) return { all: withResults(all, all), relevant: found };
       const neighbors = evidenceNeighbors(all, employee.business_id);
       const visited = new Set<string>();
       const relevant = [];
@@ -761,7 +761,7 @@ export class Workforce {
         if (first) relevant.push(first);
         for (const other of others) remaining.push(other);
       }
-      return { all, relevant: relevant.concat(remaining) };
+      return { all: withResults(all, all), relevant: relevant.concat(remaining) };
     }), { all: [] as CafeKnowledge[], relevant: [] as CafeKnowledge[] });
     const owner = delegatedOwner(employee);
     const manager = employee.id.toLowerCase() === generalManagerId(owner).toLowerCase();
@@ -1304,7 +1304,7 @@ export class Workforce {
     if (upgrade && employee.work_session_id !== sessionId) return true;
     if (failed) {
       this.checkedStanding.delete(employee_id);
-      if(employee.work_session_id===sessionId)await this.settleReviews(owner,employee.id,sessionId,undefined,true);
+      if(employee.work_session_id===sessionId)await this.settleReviews(owner,employee.id,sessionId,{onlyFailed:true});
     }
     let ran = false;
     if (!failed) {
@@ -2672,16 +2672,19 @@ export class Workforce {
           if (item.id === state.form?.to) break;
         }
       }
-      const { record, to } = workRecord(unread);
+      // Decisions this work was scheduled to measure are answered in the same form.
+      const due = !state.form && kind === "work" && unread.length ? await this.checksIn(owner, employee_id, source.id, unread) : [];
+      const checks = state.form?.checks ?? due.map(check => check.shown);
+      const { record, to, reads } = workRecord(unread, new Set(checks.flatMap(check => check.turns)));
       const save = (next: Parameters<WorkforceStore["saveLearningState"]>[4]) => this.withEmployeeRead(owner, employee_id,
         (_employee, connection) => this.store.saveLearningState(owner, employee_id, source.id, state, next, connection));
       if (!state.form) {
         if (!to) return true;
         if (!record.length) return await save({ learned: to, form: null });
         const related = await this.relatedLessons(owner, employee, recordTopic(record));
-        const form = { id: randomUUID(), to, attempt: 1, at: Date.now(), ...related.shown };
+        const form = { id: randomUUID(), to, attempt: 1, at: Date.now(), ...related.shown, checks };
         // Only the delivery that saved this form starts it. The next one waits for its answer.
-        return await save({ learned: state.learned, form }) && this.startForm(owner, employee, source.id, { ...state, form }, record, related);
+        return await save({ learned: state.learned, form }) && this.startForm(owner, employee, source.id, { ...state, form }, record, related, due.map(check => check.row), checkReads(checks, reads));
       }
       const form = state.form;
       const session = form.session ? await this.sessionIfPresent(form.session)
@@ -2689,24 +2692,53 @@ export class Workforce {
       // The provider made this form but its reply was lost.
       if (session && !form.session) return await save({ learned: state.learned, form: { ...form, session: session.id } }) && this.learn(sessionId);
       if (session?.status === "in_progress") return true;
-      const answer = session?.status === "idle" ? await this.formAnswer(session.id, learningForm(record, form.notes, form.shared)) : undefined;
+      const usable = checkReads(checks, reads);
+      const answer = session?.status === "idle" ? await this.formAnswer(session.id, learningForm(record, form.notes, form.shared, usable)) : undefined;
       if (answer === "running") return true;
+      const settle = (result: (at: number) => DecisionCheck) => checks.length ? this.settleReviews(owner, employee_id, source.id,
+        { checks: new Map(checks.map((check, i) => [check.id + "/" + check.revision, result(i)])) }) : undefined;
+      if (answer) await settle(i => checkedResult(answer, i, usable[i], reads, source.id));
+      if (answer) await this.keepResults(owner, employee);
       if (answer && await this.keepLearned(owner, employee, source.id, state, answer, record)) return await finish(session!.id);
       // Another delivery may still be waiting for the provider to confirm this form.
       if (!session && !form.session && Date.now() - form.at < 60_000) return false;
       if (form.attempt > 1) {
         console.warn("aicafe.learning.missed", { employee: employee_id, session: source.id });
+        await settle(() => ({ amount: null, coverage: "partial", how: "The check gave no answer.", session: source.id, reads: [] }));
         if (!await save({ learned: form.to, form: null, missed: Date.now() })) return false;
         return session ? await finish(session.id) : await this.learn(source.id);
       }
       const related = await this.relatedLessons(owner, employee, recordTopic(record));
-      const again = { id: randomUUID(), to: form.to, attempt: 2, at: Date.now(), ...related.shown };
+      // What the first answer settled is no longer due.
+      const left = checks.length ? await this.checksIn(owner, employee_id, source.id, unread) : [];
+      const open = left.map(check => check.shown);
+      const again = { id: randomUUID(), to: form.to, attempt: 2, at: Date.now(), ...related.shown, checks: open };
+      const second = workRecord(unread, new Set(open.flatMap(check => check.turns)));
       if (!await save({ learned: state.learned, form: again })) return false;
-      return await this.startForm(owner, employee, source.id, { ...state, form: again }, record, related) && (!session || this.closeForm(session.id));
+      return await this.startForm(owner, employee, source.id, { ...state, form: again }, second.record, related, left.map(check => check.row), checkReads(open, second.reads)) && (!session || this.closeForm(session.id));
     } catch (error) {
       if (error instanceof AccessError) return error.status === 403 || error.status === 404;
       throw error;
     }
+  }
+
+  /** Writes the employee's own results note again from the app's records, so nothing in it depends on what was remembered. */
+  private async keepResults(owner: Owner, employee: Employee) {
+    const note = await this.withEmployeeRead(owner, employee.id, async (current, connection) => {
+      // Read for the owner: a suggestion the owner declined stays private to the two of them, so no employee lookup returns it.
+      const found = await this.store.cafeKnowledge(owner.businessId, { brief: true, reviewHistory: true, suggestionOwner: owner.userId }, connection);
+      return resultsNote(current.id, Array.isArray(found) ? found : found.knowledge, await this.store.ratedReplies(owner, current.id, connection), noteShown);
+    });
+    const { memory } = await this.learningResources(employee, connection => this.verifyOwner(connection, owner));
+    const saved = (await this.agents.nativeNotes(memory)).find(old => old.path === resultsPath);
+    if (saved?.content === note) return;
+    await this.withOwnerRead(owner, async connection => {
+      await this.dispatchEmployee(connection, owner, employee.id);
+      // Without a result that still holds, the note is removed.
+      await (saved ? this.agents.reviseNativeNote(memory, saved.id, saved.revision, note)
+        : this.agents.createNativeNote(memory, { path: resultsPath, content: note! }, AbortSignal.timeout(20_000)));
+      // Another delivery wrote it first, from the same records.
+    }).catch((error: unknown) => { if (!(error instanceof OpenAI.ConflictError || error instanceof OpenAI.NotFoundError)) throw error; });
   }
 
   private async closeForm(sessionId: string) {
@@ -2717,7 +2749,7 @@ export class Workforce {
   /** The employee's own notes and shared entries closest to the work: enough to replace what changed, never the whole notebook. */
   private async relatedLessons(owner: Owner, employee: Employee, topic: string) {
     const { memory } = await this.learningResources(employee, connection => this.verifyOwner(connection, owner));
-    const all = await this.agents.nativeNotes(memory);
+    const all = (await this.agents.nativeNotes(memory)).filter(note => note.path !== resultsPath);
     const notes = (await this.closest(all.map(note => note.content), topic)).slice(0, 5).map(i => all[i]);
     const query = { search: topic, pageSize: 20, asOf: latestRevision };
     const meaning = await this.searchMeaning(owner.businessId, query, read => this.withOwnerRead(owner, read));
@@ -2734,13 +2766,13 @@ export class Workforce {
   }
 
   private async startForm(owner: Owner, employee: Employee, sourceId: string, state: LearningState & { form: LearningForm },
-    record: ReturnType<typeof workRecord>["record"], related: Awaited<ReturnType<Workforce["relatedLessons"]>>) {
+    record: ReturnType<typeof workRecord>["record"], related: Awaited<ReturnType<Workforce["relatedLessons"]>>, checks: CafeKnowledge[], reads: string[][]) {
     const { form } = state;
     const session = await this.withOwnerRead(owner, async connection => {
       const current = await this.dispatchEmployee(connection, owner, employee.id);
       return this.agents.createForm({ agentId: current.agent_id, instructions: learningInstructions(current),
-        input: learningInput(record, related.notes, related.shared),
-        schema: z.toJSONSchema(learningForm(record, form.notes, form.shared)),
+        input: learningInput(record, related.notes, related.shared, checks),
+        schema: z.toJSONSchema(learningForm(record, form.notes, form.shared, reads)),
         metadata: { ...scope(current), kind: "learning", source: sourceId, request: form.id } });
     });
     return this.withEmployeeRead(owner, employee.id, (_employee, connection) =>
@@ -2754,7 +2786,8 @@ export class Workforce {
       if (item.type !== "message" || item.role !== "assistant" || item.phase === "commentary") continue;
       let value: unknown;
       try { value = JSON.parse(item.content.map(part => part.type === "output_text" ? part.text : "").join("")); } catch { return undefined; }
-      return form.safeParse(value).data;
+      // A form started before forms had results has none in its answer.
+      return form.safeParse(value && typeof value === "object" ? { results: {}, ...value } : value).data;
     }
   }
 
@@ -3659,9 +3692,20 @@ export class Workforce {
       id:starterId(owner,"decision-review:"+decision.id+":"+decision.revision)};
   }
 
+  /** Whether a routine's saved instructions are the check of exactly this decision. What else they say about it may be from an earlier release. */
+  private reviewsDecision(instructions: string, row: CafeKnowledge) {
+    const {basis,review} = row.evidence!, method = review!.method;
+    if (!instructions.startsWith(method+"\n")) return false;
+    try {
+      const bound = JSON.parse(instructions.slice(method.length+1)) as {decision?:unknown;basis?:unknown};
+      return JSON.stringify([bound.decision,bound.basis])===JSON.stringify([{id:row.id,revision:row.revision},basis]);
+    } catch { return false; }
+  }
+
   private reviewObjective(row: CafeKnowledge) {
     const {review,basis} = row.evidence!;
-    return review!.method+"\n"+JSON.stringify({decision:{id:row.id,revision:row.revision},basis});
+    const {metric,unit,period} = review!;
+    return review!.method+"\n"+JSON.stringify({decision:{id:row.id,revision:row.revision},basis,measure:{metric,unit,period}});
   }
 
   // Bind only an unambiguous option from the saved native question. Free
@@ -3859,12 +3903,13 @@ export class Workforce {
     return {id:delivery.id,at:delivery.scheduled_at};
   }
 
-  // Native delivery alone does not establish work completion. Check the
-  // occurrence snapshot outside the transaction, then recheck authority,
-  // original decision, receipt and outcome under the same review lock.
-  private async settleReviews(owner:Owner, employeeId:string, sessionId:string,standing?:{id:string;at:number}, onlyFailed=false) {
+  // Decisions that have come due and have no finding, each with the scheduled delivery that proves its check ran.
+  // Native delivery alone does not establish work completion. `ended` is work that has stopped being the employee's
+  // current session: what was delivered to it is still its own.
+  private async dueReviews(owner:Owner, employeeId:string, sessionId:string,
+    {standing,onlyFailed,ended}:{standing?:{id:string;at:number};onlyFailed?:boolean;ended?:boolean}={}) {
     const pending = await this.withEmployeeRead(owner,employeeId,async (employee,c)=>{
-      if (!ready(employee) || !employee.autonomous || employee.work_session_id !== sessionId ||
+      if (!ready(employee) || !employee.autonomous || (!ended && employee.work_session_id !== sessionId) ||
           employee.authorized_by !== owner.userId) return [];
       const rows = await this.store.cafeKnowledge(owner.businessId,{brief:true,reviewHistory:true,asOf:new Date().toISOString()},c,employee);
       const records = Array.isArray(rows) ? rows : rows.knowledge;
@@ -3887,6 +3932,10 @@ export class Workforce {
         if (receipt?.recipient_id && receipt.recipient_id!==employee.id)continue;
         if (receipt?.native_id || standing && standing.at>=review.due)
           due.push({row,request,nativeId:receipt?.native_id,digest:receipt?.input_digest,
+            // No figure could settle a plan that was not applied, or one whose own evidence has changed.
+            measurable:!row.basis_changed && !records.some(r=>r.evidence?.implementation?.adoption==="unimplemented" &&
+              r.evidence.implementation.decision.id===row.id && r.evidence.implementation.decision.revision===row.revision &&
+              r.author==="owner" && r.author_id===owner.userId && !r.retired),
             effects:records.filter(r=>{
               const effect=r.evidence?.delivery;
               return effect && effect.decision.id===row.id && effect.decision.revision===row.revision &&
@@ -3895,25 +3944,55 @@ export class Workforce {
       }
       return due;
     });
-    let reviewed=false;
-    for (const {row,request,nativeId,digest,effects} of pending) {
-      let invocation=standing?.id;
-      let deliveryFailed=false;
-      if(nativeId){
-        const delivery = await this.agents.latestRoutineDelivery(nativeId);
-        const due = row.evidence!.review!.due;
-        deliveryFailed=delivery?.status==="failed";
-        if (!delivery || (!deliveryFailed && (onlyFailed || delivery.status!=="completed")) || delivery.source.type !== "automation" ||
-            delivery.automation_id !== nativeId || (delivery.session_id!==sessionId && !(deliveryFailed && delivery.session_id===null)) ||
-            delivery.scheduled_at !== due) continue;
-        const routine = delivery.source.automation;
-        if (routine.id !== nativeId || routine.type !== "once" || routine.run_at !== due ||
-            routine.metadata?.aicafe_request_id !== request.id || routine.metadata.aicafe_request_digest !== digest ||
-            routine.target.type !== "existing_session" || routine.target.session_id !== sessionId ||
-            routine.target.instructions !== this.reviewObjective(row)) continue;
-        invocation=delivery.id;
+    const delivered=[];
+    for (const review of pending) {
+      const {row,request,nativeId,digest}=review;
+      if(!nativeId){
+        if(standing)delivered.push({...review,invocation:standing.id,since:standing.at,deliveryFailed:false});
+        continue;
       }
-      if(!invocation)continue;
+      const delivery = await this.agents.latestRoutineDelivery(nativeId);
+      const due = row.evidence!.review!.due;
+      const deliveryFailed=delivery?.status==="failed";
+      if (!delivery || (!deliveryFailed && (onlyFailed || delivery.status!=="completed")) || delivery.source.type !== "automation" ||
+          delivery.automation_id !== nativeId || (delivery.session_id!==sessionId && !(deliveryFailed && delivery.session_id===null)) ||
+          delivery.scheduled_at !== due) continue;
+      const routine = delivery.source.automation;
+      if (routine.id !== nativeId || routine.type !== "once" || routine.run_at !== due ||
+          routine.metadata?.aicafe_request_id !== request.id || routine.metadata.aicafe_request_digest !== digest ||
+          routine.target.type !== "existing_session" || routine.target.session_id !== sessionId ||
+          !this.reviewsDecision(routine.target.instructions, row)) continue;
+      delivered.push({...review,invocation:delivery.id,since:delivery.created_at,deliveryFailed});
+    }
+    return delivered;
+  }
+
+  /** The checks delivered in this work that the employee has worked on since, with the turns they could be answered from. */
+  private async checksIn(owner:Owner, employeeId:string, sessionId:string, unread:readonly AgentSessionItem[]) {
+    const due=(await this.dueReviews(owner,employeeId,sessionId,{ended:true})).filter(review=>review.measurable && !review.deliveryFailed);
+    if(!due.length)return [];
+    const read=new Set(unread.flatMap(item=>"turn_id" in item && item.turn_id ? [item.turn_id] : []));
+    const turns:{id:string;created_at:number}[]=[], first=Math.min(...due.map(review=>review.since));
+    for await(const turn of await this.agents.turns(sessionId,"desc")){
+      if(turn.created_at<first)break;
+      if(read.has(turn.id))turns.push(turn);
+    }
+    return due.flatMap(({row,since})=>{
+      const own=turns.filter(turn=>turn.created_at>=since).map(turn=>turn.id);
+      return own.length ? [{row,shown:{id:row.id,revision:row.revision,turns:own}}] : [];
+    });
+  }
+
+  // Check the occurrence snapshot outside the transaction, then recheck authority, original decision, receipt and
+  // outcome under the same review lock. A check that ran is recorded with the figure the employee read for it, which
+  // the form about that work returns (learn); until then it stays due.
+  private async settleReviews(owner:Owner, employeeId:string, sessionId:string,
+    options:{standing?:{id:string;at:number};onlyFailed?:boolean;checks?:ReadonlyMap<string,DecisionCheck>}={}) {
+    const {checks}=options;
+    let reviewed=false;
+    for (const {row,request,nativeId,digest,effects,invocation,deliveryFailed,measurable} of await this.dueReviews(owner,employeeId,sessionId,{...options,ended:!!checks})) {
+      const check=checks?.get(row.id+"/"+row.revision);
+      if(checks ? !check : nativeId && measurable && !deliveryFailed && this.nativeLearning)continue;
       for(const effect of deliveryFailed ? [] : effects){
         const ref={id:effect.id,revision:effect.revision};
         const sent=effect.evidence!.delivery!;
@@ -3925,7 +4004,7 @@ export class Workforce {
       let unavailable=false;
       if(!deliveryFailed)await this.checkDecision(owner,employeeId,row,"review").catch(()=>{unavailable=true;});
       const recorded=await this.withEmployeeRead(owner,employeeId,async (employee,c)=>{
-        if (!ready(employee) || !employee.autonomous || employee.work_session_id !== sessionId ||
+        if (!ready(employee) || !employee.autonomous || (!checks && employee.work_session_id !== sessionId) ||
             employee.authorized_by !== owner.userId) return;
         const ref = {id:row.id,revision:row.revision};
         await this.store.lockOutcome(owner.businessId,ref,c);
@@ -3936,7 +4015,7 @@ export class Workforce {
         const rows = await this.store.cafeKnowledge(owner.businessId,{reviewHistory:true,relatedTo:row.id,asOf:new Date().toISOString()},c,employee);
         const related:CafeKnowledge[] = Array.isArray(rows) ? rows : rows.knowledge;
         if (related.some(r=>r.evidence?.outcome?.decision.id===ref.id && r.evidence.outcome.decision.revision===ref.revision)) return;
-        const value = reviewFinding(decision,related,invocation,unavailable,deliveryFailed);
+        const value = reviewFinding(decision,related,{invocation,check},unavailable,deliveryFailed);
         const saved = await this.store.rememberCafeKnowledge(owner.businessId,{kind:"employee",id:employee.id},
           uuidv5("review-"+row.revision,row.id),value,c);
         if (!saved) throw conflict();
@@ -4100,7 +4179,7 @@ export class Workforce {
               r.author==="employee" && r.author_id===employee.id && r.evidence?.invocation);
             const exact=(await this.currentEvidence(employee,c,[decision.id],true)).get(decision.id);
             if(previous && exact?.revision===decision.revision && !exact.basis_changed && !exact.role){
-              const value=reviewFinding(exact,rows.filter(r=>!r.evidence?.outcome),previous.evidence!.invocation);
+              const value=reviewFinding(exact,rows.filter(r=>!r.evidence?.outcome),previous.evidence);
               value.effectiveFrom=previous.effective_from;
               const revised=await this.store.reviseCafeKnowledge(owner.businessId,{kind:"employee",id:employee.id},
                 previous.id,previous.revision,value,c);
@@ -4164,7 +4243,7 @@ export class Workforce {
           result.author_id === employee.id && result.author === "employee") {
         const found=await this.store.cafeKnowledge(owner.businessId,{reviewHistory:true,relatedTo:ref.id,asOf:new Date().toISOString()},c,employee);
         const related=(Array.isArray(found)?found:found.knowledge).filter(r=>!r.evidence?.outcome && r.id!==saved.id);
-        const value = reviewFinding(decision,[saved,...related],result.evidence.invocation);
+        const value = reviewFinding(decision,[saved,...related],result.evidence);
         value.effectiveFrom=result.effective_from;
         const revised = await this.store.reviseCafeKnowledge(owner.businessId,{kind:"employee",id:employee.id},
           result.id,result.revision,value,c);
@@ -4790,7 +4869,7 @@ export class Workforce {
         console.error("Google sign-in could not be checked after a failed connection", { session: session.id, status: error instanceof OpenAI.APIError ? error.status : undefined }));
       if (result && idleWork) {
         const standing=await this.standingDelivery(owner,employee_id,session.id);
-        const reviewed=await this.settleReviews(owner,employee_id,session.id,standing);
+        const reviewed=await this.settleReviews(owner,employee_id,session.id,{standing});
         if(standing && !reviewed)await this.publishBrief(owner,employee_id,session.id);
       }
       return result ?? false;
@@ -5142,8 +5221,16 @@ export class Workforce {
         discover: async query => {
           if (!query.version) {
             const meaning = await this.searchMeaning(admitted.business_id, query, read => withCurrent((_, connection) => read(connection)));
-            return withCurrent((employee,connection) =>
-              this.store.cafeKnowledge(employee.business_id, query, connection, employee, false, referenceLabels(query.search), meaning));
+            return withCurrent(async (employee,connection) => {
+              const found = await this.store.cafeKnowledge(employee.business_id, query, connection, employee, false, referenceLabels(query.search), meaning);
+              const rows = Array.isArray(found) ? found : found.knowledge;
+              if (!rows.some(row => row.kind === "decision" || row.kind === "playbook")) return found;
+              // Read at the same moment as the lookup itself: a past view never shows what came later, and today's
+              // results hold until a scheduled change takes effect.
+              const records = await this.store.cafeKnowledge(employee.business_id, { brief: true, reviewHistory: true, asOf: query.asOf }, connection, employee);
+              const shown = withResults(rows, Array.isArray(records) ? records : records.knowledge);
+              return Array.isArray(found) ? shown : { ...found, knowledge: shown };
+            });
           }
           const row = await withCurrent((employee,c) => this.store.knowledgeVersion(employee.business_id,query.version!,c,employee));
           return row ? [row] : [];

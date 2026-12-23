@@ -29925,6 +29925,228 @@
           ]
         }
       ]
+    },
+    {
+      "id": "results-from-employee-reads-20261223",
+      "title": "An accepted decision's result comes from the employee's own reads",
+      "owner": "application",
+      "necessity": "A decision could only be settled by a figure the owner typed in. Production had 99 active decisions and no result, so no employee could learn whether a suggestion worked. The provider runs the check and returns the answer; it does not compare a figure with a target the owner accepted or store it beside the decision.",
+      "nativeAlternatives": [
+        {
+          "name": "Native once automation on the employee's session",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/automations",
+          "result": "Used, unchanged, to wake the employee on the review date. Its delivery reports that the run ended, not what was measured."
+        },
+        {
+          "name": "Native session structured output (text.format json_schema)",
+          "reference": "https://developers.openai.com/api/docs/guides/structured-outputs",
+          "result": "Used through the form that already runs when work ends. It gains one section; no second run or session kind is added."
+        },
+        {
+          "name": "A tool the employee calls to report the figure",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/tools/mcp",
+          "result": "Not used. It depends on the employee choosing to call it, which is what left the records empty."
+        }
+      ],
+      "ownership": "OpenAI runs the routine, the reads and the form. Application owns which reads count, the comparison and the finding (learning.ts, decision-review.ts, Workforce.settleReviews). Business stores the finding in the existing café knowledge row.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "managed-scheduling-and-recovery",
+        "business-auth-data-storage-sync"
+      ],
+      "replacementImpact": "No migration, table, route, tool, schedule or employee instruction is added. The form is longer only when a check was delivered in that work. Each notebook gains one note the app writes, learned/results.md. Reading decisions and playbooks adds their result.",
+      "authorization": "Owner request in the project chat, Dec 23, 2026: \"Yes merge test and then start step 3\", after the seven-step plan with step 3, Results. Merging waits for the owner's yes.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Real PostgreSQL with a stand-in provider: an accepted decision's routine is delivered, earlier work does not settle it, the form offers only successful reads since the delivery, a failed save is repeated, the session is replaced before the answer, one finding is saved with its reads, the notebook note and the playbook count follow, two failed forms say so, and the owner's figure then decides."
+        },
+        {
+          "path": "src/application/learning.test.ts",
+          "observation": "The form lists the figure to measure without its target and rejects a read that was not made (portable)."
+        },
+        {
+          "path": "src/application/decision-review.test.ts",
+          "observation": "Missing figure, missing read, partial coverage, plan not applied or applied late, changed basis and the owner's own figure (portable)."
+        },
+        {
+          "path": "src/application/learning.ts",
+          "observation": "This file run against the real model on made-up work, 7 situations 3 times each: 21 of 21 saved as they should. Full reads gave the right total even when the reply stated a wrong one; a missing day was partial or no figure; other dates and no access gave no figure; an estimate with no read behind it was returned 3 of 3 times and dropped by the app 3 of 3 times. Since that run only the app's check of which reads count became stricter; the form is the same."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/intelligence-layer-plan.md",
+          "before": "e8ea268009a36cbaef93eedc1ef53cfbeacdd25d7f2b46f2b41f70a924efc3ec",
+          "after": "c3169b07aca394774743470fdeefccd8c6b162bab1ab707232a343c74e8b468f",
+          "locations": [
+            "docs/intelligence-layer-plan.md"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "6afc83d22bf7eb383b9687ab0ba04d2eb622a0b15099b108635b600e218d7b22",
+          "after": "6999ec771ecdbb6121eff929c4b9c970061ea4af9ba4eb1515cffe170aeaa513",
+          "locations": [
+            "dev/verification/app-fixture.cjs"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "d98481814806b8379262622e5d6292bca1438b3b104df3a28cfd7f436b2ba6c5",
+          "after": "8c42eafdf4ab0e18b816881999fe2c16cf857f037e9f3e43f2dbc7da1430721f",
+          "locations": [
+            "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "96d678e4ee4cbbfa90aa201a1a03fbd0758cfb4c91e4e7a4c49b91ea4b5825eb",
+          "after": "bb72541bb33028425e7ba3924230e4df70a4d4e3589a4bc1110d9c7244a82bd3",
+          "locations": [
+            "dev/verification/owner-app.spec.cjs"
+          ]
+        },
+        {
+          "id": "artifact:docs/intelligence-layer-plan.md",
+          "before": "e8ea268009a36cbaef93eedc1ef53cfbeacdd25d7f2b46f2b41f70a924efc3ec",
+          "after": "c3169b07aca394774743470fdeefccd8c6b162bab1ab707232a343c74e8b468f",
+          "locations": [
+            "docs/intelligence-layer-plan.md"
+          ]
+        },
+        {
+          "id": "artifact:src/application/decision-review.test.ts",
+          "before": "dca74e179e55c3c92a6b6955c9118fbd3a9768f3dfce54bbb1f01c7c9fdf017b",
+          "after": "7a3de6b14035a47c73fbdc87c9c9d6d22f5e8de973f29e4a60216baf91df3328",
+          "locations": [
+            "src/application/decision-review.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/decision-review.ts",
+          "before": "45fc712f29fbc08dbf65831dc20083c82ae0d6609210a674b821ae714ea16ddf",
+          "after": "4c087cb752cf0250af0aea076591249516c57cb8f9b0ca3ded38d59f55c2effb",
+          "locations": [
+            "src/application/decision-review.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/learning.test.ts",
+          "before": "230b1bf7ca853535ee3cbaf1c8b717687f8f1bcdcccf1e9bd940808ebe491049",
+          "after": "b34e0d136f673a6238693bd2a99e65c71dba76ad657fef4832e1418ce3c75371",
+          "locations": [
+            "src/application/learning.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/learning.ts",
+          "before": "88797b0c267a5b0d5d7f53366191d81e2f5fc31b68facd8aced75518d786b236",
+          "after": "ff20a25c9ec792ac47234bc4f5faf120ddcceb98c26c3a92e74c5468311df8ac",
+          "locations": [
+            "src/application/learning.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/mcp-calls.ts",
+          "before": "99e171f5a5ba74f73280711b8c5c13a4b1ea23c0b81ec8adcb4935739f842330",
+          "after": "1e725692b3f4b5deb104b2d00074b97802a9ffd9373154fe68613ac71daa0513",
+          "locations": [
+            "src/application/mcp-calls.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "54c9aea2551754d7ba0354aa91f57bfe59490b7136fd54aa0544950c0fce200d",
+          "after": "32fe46fa5302f2640463b7d1064b5dd1682d8b0c6466b6e1d543c5857e6ab01a",
+          "locations": [
+            "src/application/workforce-http.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "b7bbc3697b2d06a36d0656445e5fbe44ebdc30771763dc2e2d99451f80dcbe84",
+          "after": "3cbc0e04d951ce74974a1f5948e608ed5c0486e69165fd7902a29543167a6017",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "4e3b5976280870deeb1d72c0a93d66597f76135d10c5e75bf95a3e10e2308ae3",
+          "after": "06963e0cdd674526f69741d994fc7c716120005569dcde3a59209db0d61cceb1",
+          "locations": [
+            "src/business/business-records.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "3c576b5851e1eecc58a528c5bf18299985d7e4d79b6d40f0a371edeb6c2bd9d8",
+          "after": "5de48bd37ffd70619abecf8b6364b574662434a999c70e1eeb0ef3aeeb1bea6b",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/work.tsx",
+          "before": "36ab160540dcf195ed66629c512cc76d3a20d7c101aea981ae92545c90a7c24d",
+          "after": "22f20062a7c4e080edca0f32ef9b22c0a6d68abbfb0bc2803a179d75808eb1fb",
+          "locations": [
+            "src/presentation/work.tsx"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/ai/managed-agents.ts",
+          "before": "8596dd6cdd815b9dc2d82ea4b529de0652fd1a1afa86d301dffc56c8b9cb4c85",
+          "after": "bd8b40b2aa43d04800c7aba8ee59685f444c12d2446bd172475dfa0367e36786",
+          "locations": [
+            "src/application/conversation-contract.ts",
+            "src/application/conversations.ts",
+            "src/application/generative-ui.test.ts",
+            "src/application/generative-ui.ts",
+            "src/application/google-session.test.ts",
+            "src/application/learning.test.ts",
+            "src/application/learning.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/business/workforce-store.ts",
+          "before": "72f9c78de65602403c12bff597f4e5084ef6c6e616b188f194d61dca4e838c58",
+          "after": "13409b32c27c965eac747209ebd2117894cebdb9106c2c5b608190193bcddb52",
+          "locations": [
+            "src/application/conversation-contract.ts",
+            "src/application/conversations.ts",
+            "src/application/decision-review.test.ts",
+            "src/application/decision-review.ts",
+            "src/application/follow-up.test.ts",
+            "src/application/follow-up.ts",
+            "src/application/learning.ts",
+            "src/application/managed-lifecycle.ts",
+            "src/application/staff-http.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "4c1d3316401a251adc4f301b48663fabf1d29f785a9518c878a7554edcdd1d73",
+          "after": "8c9c04ede8d084c3a54344776565efdd070d8969c1d508cf539439abc83dde12",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "9721c9ca1b715f71ca606627a9fb0d4ae54b7c94100952667502066acbea1b03",
+          "after": "084f0a563bb720fbf0328d68b83d0714d2e06a981104d0054614517d27288ba9",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        }
+      ]
     }
   ]
 }
