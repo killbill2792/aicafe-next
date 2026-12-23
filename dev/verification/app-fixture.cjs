@@ -89,6 +89,9 @@ async function startPostgres() {
       public.employee_sales_rollup, public.hourly_sales_rollup, public.daily_rollups,
       public.processing_fee_daily_candidates, public.processing_fee_daily_facts restrict;
   `);
+  // The minute check starts with the revocation queue, which the workforce regression covers; here it is empty.
+  await db.query(`create function aicafe_workforce.claim_membership_revocations(uuid)
+    returns table(receipt text, business_id uuid, owner_id uuid) language sql as 'select null::text, null::uuid, null::uuid where false'`);
   await db.query(`
     create role aicafe_fixture_auth login in role aicafe_workforce_app;
     create role aicafe_fixture_read login in role aicafe_business_reader;
@@ -170,12 +173,15 @@ async function startSupabase(db) {
     if (url.pathname === "/auth/v1/recover") return send(res, 200, {});
     // Account administration: only the server, with the service role, reaches these.
     const call = url.pathname.match(/^\/rest\/v1\/rpc\/(open_owner_cafe|redeem_free_access_code|admin_change_cafe_access|admin_cafes)$/)?.[1];
-    if (call || url.pathname === "/rest/v1/free_access_codes") {
+    const access = req.method === "PATCH" && url.pathname === "/rest/v1/cafe_access";
+    if (call || access || url.pathname === "/rest/v1/free_access_codes") {
       if (bearer(req) !== serviceRole) return send(res, 403, { code: "42501", message: "permission denied" });
       const p = await body(req), names = Object.keys(p);
       const values = names.map(name => p[name] && typeof p[name] === "object" ? JSON.stringify(p[name]) : p[name]);
       try {
         if (call) return send(res, 200, (await db.query(`select public.${call}(${names.map((name, n) => `${name} => $${n + 1}`).join(", ")}) as result`, values)).rows[0].result || null);
+        if (access) return send(res, 200, (await db.query(`update public.cafe_access set ${names.map((name, n) => `${name} = $${n + 2}`).join(", ")} where business_id = $1 returning business_id`,
+          [url.searchParams.get("business_id").slice(3), ...values])).rows);
         if (req.method === "PATCH") await db.query("update public.free_access_codes set active = $1 where id = $2", [p.active, url.searchParams.get("id").slice(3)]);
         else await db.query(`insert into public.free_access_codes (${names.join(", ")}) values (${names.map((_, n) => "$" + (n + 1)).join(", ")})`, values);
         return send(res, 201);
@@ -229,7 +235,7 @@ function emulator() {
       return { ...tool, transport };
     }) }, created_at: s.created, last_active_at: s.active,
     environment: { type: "none" }, error: null, metadata: s.metadata, required_actions: s.required ?? [],
-    spend_control: { consumed: null, limit: null }, status: s.status, usage: null, vault_ids: s.vaultIds,
+    spend_control: { consumed: s.spent ?? null, limit: s.limit ?? null }, status: s.status, usage: null, vault_ids: s.vaultIds,
   });
   const text = (turn, role, value, phase = null) => ({ type: "message", id: id("msg"), turn_id: turn, role, status: "completed", content: [{ type: role === "user" ? "input_text" : "output_text", text: value }], phase });
   const userInput = (turn, input) => {
@@ -434,6 +440,13 @@ function emulator() {
     if (p === "/fixture/history" && req.method === "GET" && url.searchParams.has("activity")) {
       return send(200, { sessionPages, itemPages, observers: subscribers.get(url.searchParams.get("id"))?.size ?? 0 });
     }
+    // A finished turn's cost in whole cents, as the provider reports it, with its signed idle event.
+    if (p === "/fixture/spend" && req.method === "POST") {
+      const session = sessions.get(body.id);
+      if (!session) return send(404, { error: "No such session" });
+      session.spent = body.cents;
+      return send(200, { status: (await signDelivery(body.id, "agent.session.idle")()).status, limit: session.limit ?? null });
+    }
     if (p === "/fixture/history" && req.method === "POST" && body.completedWhileAway) {
       const session = sessions.get(body.id);
       if (!session?.historyProof || session.status !== "idle" || subscribers.get(body.id)?.size)
@@ -523,7 +536,7 @@ function emulator() {
     // OpenAI's hosted environment is retired here: the café computer (business MCP) is the only computer.
     if (p.startsWith("/agents/environments")) return send(400, { error: { message: "Hosted environments are not used" } });
     if (p === "/agents/sessions" && req.method === "POST") {
-      const s = { id: id("sess"), agentId: body.agent_id, model: body.agent?.model ?? agents.get(body.agent_id)?.model, vaultIds: body.vault_ids ?? [], metadata: body.metadata ?? {}, tools: body.agent?.tools ?? agents.get(body.agent_id)?.tools ?? [], created: now(), active: now(), status: "idle", items: [], turns: [] };
+      const s = { id: id("sess"), limit: body.spend_control?.limit, agentId: body.agent_id, model: body.agent?.model ?? agents.get(body.agent_id)?.model, vaultIds: body.vault_ids ?? [], metadata: body.metadata ?? {}, tools: body.agent?.tools ?? agents.get(body.agent_id)?.tools ?? [], created: now(), active: now(), status: "idle", items: [], turns: [] };
       const mcp = s.tools.find(t => t.type === "mcp" && t.server_label === "aicafe");
       const credential = credentials.get(mcp?.credential_id);
       if (mcp?.transport.authorization || !credential || !s.vaultIds.includes(credential.vault_id) ||
@@ -578,7 +591,7 @@ function emulator() {
       if (!s) return send(404, { error: { message: "No such session" } });
       const rest = m[2] ?? "";
       if (!rest && req.method === "GET") return send(200, sessionView(s));
-      if (!rest && req.method === "POST") { if (body.agent?.tools) s.tools = body.agent.tools; if (body.agent?.model) s.model = body.agent.model; if (body.metadata) s.metadata = body.metadata; return send(200, sessionView(s)); }
+      if (!rest && req.method === "POST") { if (body.spend_control) s.limit = body.spend_control.limit; if (body.agent?.tools) s.tools = body.agent.tools; if (body.agent?.model) s.model = body.agent.model; if (body.metadata) s.metadata = body.metadata; return send(200, sessionView(s)); }
       if (!rest && req.method === "DELETE") { sessions.delete(s.id); return send(200, { id: s.id, deleted: true, object: "agent.session.deleted" }); }
       if (rest === "items") {
         itemPages++;
@@ -748,6 +761,7 @@ async function startApp({ port, build = true } = {}) {
   const env = {
     ...process.env,
     OPENAI_WEBHOOK_SECRET: webhookSecret,
+    CRON_SECRET: "fixture-cron-secret",
     COMPOSIO_API_KEY: "isolated-fixture-only",
     NODE_ENV: "production",
     NEXT_TELEMETRY_DISABLED: "1",

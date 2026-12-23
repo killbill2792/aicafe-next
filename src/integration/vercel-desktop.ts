@@ -103,7 +103,24 @@ export const desktopRetention = 30 * 24 * 60 * 60 * 1000;
 // How long a take-over can wait for a sign-in. The running VM ends at its native timeout, so a
 // take-over first makes sure at least this much of the session is left.
 export const signInWait = 20 * 60 * 1000;
-export function vercelDesktop(scope: DesktopScope, secret: string, authorize: () => Promise<void>,
+/** What one computer has used since it was made. A computer that was erased and made again counts anew. */
+export type DesktopUse = { id: string; started: Date; activeCpuMs: number; runningMs: number; running: boolean };
+export type DesktopMeter = { admit(): Promise<void>; record(use: DesktopUse): Promise<void> };
+const useOf = (box: Sandbox): DesktopUse => ({ id: box.name + "@" + box.createdAt.getTime(), started: box.createdAt,
+  activeCpuMs: box.totalActiveCpuDurationMs ?? 0, runningMs: box.totalDurationMs ?? 0, running: box.status !== "stopped" });
+async function lookup(provider: Pick<typeof Sandbox, "get">, name: string) {
+  try { return await provider.get({ name, resume: false }); }
+  catch (error) {
+    if ((error as { json?: { error?: { code?: string } } })?.json?.error?.code !== "not_found") throw error;
+  }
+}
+/** Reads a computer's use again without starting it; nothing once that computer was erased. */
+export async function desktopUse(id: string, provider: Pick<typeof Sandbox, "get"> = Sandbox) {
+  const box = await lookup(provider, id.slice(0, id.lastIndexOf("@")));
+  const use = box && useOf(box);
+  return use?.id === id ? use : undefined;
+}
+export function vercelDesktop(scope: DesktopScope, secret: string, authorize: () => Promise<void>, meter: DesktopMeter,
   provider: Pick<typeof Sandbox, "get" | "getOrCreate"> = Sandbox, fetcher = fetch): DesktopTools {
   const name = desktopName(scope, secret);
   async function send(actor: "owner" | "agent", action: DesktopAction) {
@@ -112,16 +129,14 @@ export function vercelDesktop(scope: DesktopScope, secret: string, authorize: ()
     const opening = reopen || actor === "agent" && ["open", "shell", "write"].includes(action.type) || actor === "owner" && action.type === "upload";
     if (opening && action.url && !desktopUrl(String(action.url))) throw new DesktopFailure("Only web addresses (http or https) can be opened.");
     await authorize();
-    const lookup = async () => {
-      try { return await provider.get({ name, resume: false }); }
-      catch (error) {
-        if ((error as { json?: { error?: { code?: string } } })?.json?.error?.code !== "not_found") throw error;
-      }
-    };
-    const existing = !opening || reopen ? await lookup() : undefined;
+    if (opening) await meter.admit();
+    const existing = !opening || reopen ? await lookup(provider, name) : undefined;
     if (actor === "owner" && action.type === "forget") {
       // Erases the café computer: its files, sign-ins and saved state.
-      if (existing) await existing.delete({ deleteOrphanSnapshots: true });
+      if (existing) {
+        await meter.record(useOf(existing));
+        await existing.delete({ deleteOrphanSnapshots: true });
+      }
       await authorize();
       return { forgotten: true };
     }
@@ -142,6 +157,7 @@ export function vercelDesktop(scope: DesktopScope, secret: string, authorize: ()
       ports: [8080, 8081], resources: { vcpus: 2 }, timeout: 900_000, persistent: true, snapshotExpiration: desktopRetention,
       networkPolicy: "allow-all", resume: true,
     }) : existing;
+    if (box && opening) await meter.record(useOf(box));
     if (box?.status !== "running") throw new DesktopFailure("The browser has stopped.");
     if (!box.persistent) throw new DesktopFailure("The café computer must keep its own storage.");
     const vm = box.currentSession();

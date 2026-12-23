@@ -17,6 +17,15 @@ async function reconcileDelivery(workforce: Workforce, { delivery, kind, session
   // cancellation. Never take an owner or an instruction from the webhook.
   const stopped = await workforce.stopRevokedNativeSession(session, identified => { owner = identified; });
   if (owner) await workforce.signalActivity(owner, delivery, session);
+  // Like learning below, a cost that could not be read never holds back work: the delivery is repeated.
+  const metered = await workforce.recordSessionSpend(session).then(() => true, (error: unknown) => {
+    console.warn("aicafe.spend.retry", { error: error instanceof Error ? error.message.slice(0, 200) : "unknown" });
+    return false;
+  });
+  return await followSession(workforce, kind, session, stopped) && metered;
+}
+
+async function followSession(workforce: Workforce, kind: string, session: string, stopped: boolean) {
   if (!stopped || kind === "agent.session.created") return stopped;
   if (!await workforce.reconcileGoogleNativeSession(session)) return false;
   if (kind === "agent.session.in_progress") return true;
@@ -92,13 +101,15 @@ export async function managedLifecycleRequest(request: Request, source: string, 
         await workforce.store.acknowledgeMembershipRevocation(owner, claim.receipt);
         return true;
       }));
+      // First the limits of sessions whose café may spend again, then the employees who use them.
+      const spendSettled = await workforce.settleSpend();
       const accessSettled = await workforce.applyAccessChanges();
       const sessionsSettled = await drainSessionEvents(workforce);
       const messagesSettled = await workforce.reconcileColleagueMessages();
       // Only the canonical production deployment may upgrade cafés, and it upgrades every one.
       const revisionsSettled = process.env.VERCEL_ENV !== "production" || process.env.VERCEL_GIT_COMMIT_REF !== "main"
         || await workforce.reconcileStandingRevisions();
-      settled = accessSettled && sessionsSettled && revisionsSettled && messagesSettled && outcomes.every((outcome) => outcome.status === "fulfilled" && outcome.value);
+      settled = spendSettled && accessSettled && sessionsSettled && revisionsSettled && messagesSettled && outcomes.every((outcome) => outcome.status === "fulfilled" && outcome.value);
       if (settled && schedule && process.env.VERCEL_ENV === "production" && process.env.VERCEL_GIT_COMMIT_REF === "main") {
         schedule(async () => {
           try {

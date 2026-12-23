@@ -15,7 +15,7 @@ function fixture(draft = false, discovery = false) {
   const call = (name: string, call_id = "action") => ({ type: "function_call", name, call_id, arguments: "{}" });
   const invoke = vi.fn(async (_name: string, _args: Record<string, unknown>, _signal: AbortSignal) => "verified result");
   const release = vi.fn(async (send: () => void) => send());
-  const output = vi.fn();
+  const output = vi.fn(), spent = vi.fn();
   sockets.mockReturnValueOnce(socket);
   const remember = vi.fn(async (content: string) => ({ id: "native:" + content, revision: 1 }));
   const result = realtimeMeeting({
@@ -24,12 +24,22 @@ function fixture(draft = false, discovery = false) {
     catalog: [...(discovery ? [{ name: "orders", deferred: "List orders", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } }] : []),
       { name: "read", inputSchema: {}, annotations: { readOnlyHint: true } }, { name: "write", inputSchema: {} }],
     question: { name: "prompt_user", description: "ask", parameters: {}, speak: () => "How many?" },
-    invoke, output, release, remember,
+    invoke, output, release, remember, spent,
   }, abort.signal);
   event("session.created");
   event("session.updated", { session: { type: "realtime", model: "gpt-realtime-2.1-mini", output_modalities: ["text"], tools: Array(discovery ? 7 : 5) } });
-  return { event, done, call, result, invoke, remember, release, output, abort, socket };
+  return { event, done, call, result, invoke, remember, release, output, spent, abort, socket };
 }
+
+it("reports what each finished answer cost", async () => {
+  const f = fixture();
+  f.event("response.done", { response: { status: "completed", output: [f.call("read")],
+    usage: { input_tokens: 10_000, output_tokens: 100, input_token_details: { cached_tokens: 4_000 } } } });
+  await vi.waitFor(() => expect(f.invoke).toHaveBeenCalled());
+  expect(f.spent).toHaveBeenCalledWith(4_080);
+  f.abort.abort();
+  await f.result.catch(() => {});
+});
 
 it("starts a granted read during dictation and withholds all effects in a mixed batch", async () => {
   const f = fixture(true);
