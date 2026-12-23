@@ -32259,6 +32259,195 @@
           ]
         }
       ]
+    },
+    {
+      "id": "cards-teach-and-plans-ask-once-20261223",
+      "title": "A card is a reply, and one decision answers its question everywhere",
+      "owner": "application",
+      "necessity": "Cards are drawn by the app's own vocabulary and plans are decided on the app's own page. The provider knows neither, so it cannot read a card's words or close the question.",
+      "nativeAlternatives": [
+        {
+          "name": "Native tool result for the waiting question",
+          "reference": "https://developers.openai.com/api/docs/guides/agents",
+          "result": "Used. The decision goes back as the result of the prompt_user call, through the same function as an answer given in the chat."
+        },
+        {
+          "name": "Generative Frame spec resolver",
+          "reference": "https://github.com/assistant-ui/assistant-ui",
+          "result": "Resolves a whole registry to draw it. Reading only needs each saved call's props and data, so nothing is replayed."
+        },
+        {
+          "name": "Ask the employee to repeat a card in text",
+          "reference": "https://developers.openai.com/api/docs/guides/agents",
+          "result": "Not used. It would add an instruction and show the owner everything twice."
+        }
+      ],
+      "ownership": "Application reads a card beside the vocabulary it is drawn with (generative-ui.ts) and records it in learning.ts. Application answers the question (conversations.ts). Business lists the sessions still waiting, from the existing question records.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "business-mcp",
+        "business-auth-data-storage-sync"
+      ],
+      "replacementImpact": "No migration, table, route, schedule, session kind, tool or employee instruction is added.",
+      "authorization": "Owner request in the project chat, Dec 23, 2026: \"Do not wait for my approval. Consider this as approval. Do not stop until all steps are completed.\"",
+      "evidence": [
+        {
+          "path": "src/application/learning.test.ts",
+          "observation": "Words from every kind of card count as a reply, layout does not, a failed card is not a reply, and a menu item named only on a card is found."
+        },
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "A plan decided in Work answers only the question about that plan, also when the app added its measure later; an unreadable conversation does not stop the others."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Through real PostgreSQL, a session is listed as waiting only for its own owner and only until the question is answered."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/owner-requests.md",
+          "before": "93b414c4a65c974178b83788cd171c0426260d3f0741f6492f7ff1302e54ab1b",
+          "after": "a3683904d3810c376c24c1c0388cddb27b221ebf686d47072816fe38e3aa1949",
+          "locations": [
+            "docs/owner-requests.md"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "e13c5bdf072b45fd652f3ff0a8b48af04d2ee5e3bb0fb862e2c76e6e70f0df36",
+          "after": "faa97164c7ebd1eb23403fa4299e8d5b55cc7308170f3925ce6a3b4988071047",
+          "locations": [
+            "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:docs/owner-requests.md",
+          "before": "93b414c4a65c974178b83788cd171c0426260d3f0741f6492f7ff1302e54ab1b",
+          "after": "a3683904d3810c376c24c1c0388cddb27b221ebf686d47072816fe38e3aa1949",
+          "locations": [
+            "docs/owner-requests.md"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "096bb48f10effe1c87a82e41fe480f8c15ae0214d9b31e127f05453603db9696",
+          "after": "3078afaabb1bfdcc58ed39b05ce36032b9019b80568c98ac6d26ce92903be396",
+          "locations": [
+            "src/application/conversations.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "7c581d69ffc47625de4646b0bef560a05ad4893e893f13c3f33c179a16a99343",
+          "after": "baf43ea4b8bd8896b7e63c830042b2303f22cbf7aadd0c90299b60c55d096ddd",
+          "locations": [
+            "src/application/conversations.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/generative-ui.ts",
+          "before": "7337f3e336621d2498ab4078afebeca649003c9da74f209a66933768fa26c0da",
+          "after": "c0729049c88a7a22a7d6cd9637870ccb8516dc43fb17587419743569cf8c5076",
+          "locations": [
+            "src/application/generative-ui.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/learning.test.ts",
+          "before": "5c6c63ac0e72ae74a75367f2cc59dfc7e9ca2954f4db325ef452834f03d02c04",
+          "after": "c229267201e39e6b229da17c4a249d1db4ed9ef650255c15ada576b6dbb047c8",
+          "locations": [
+            "src/application/learning.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/learning.ts",
+          "before": "b7911934009cb05dc9c978231ebc2cc905f9f16fbecd84f6eb2fbd7dc424bbbf",
+          "after": "923f65b098aa1c9e8cdda6c7ea1987b254dd134d0117f1f0a9a38c48802a67ab",
+          "locations": [
+            "src/application/learning.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce-http.ts",
+          "before": "652e0776f3e1dd744ffd59454504d614f0f8e34e554f8672e02d7253f2c119bc",
+          "after": "edb1c8e4dd9a655796fcda98052506d1ca7365ef142554b1639b3fe8c91e7da9",
+          "locations": [
+            "src/application/workforce-http.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "eea8ce2b17f81d89f52fe02196808bfb0a6215adba54290d39f52c135eaa4dc4",
+          "after": "12e1fe77941cfe7dfd8245f395c59bf5f8f9a9e4255fc124877f426ffeee864f",
+          "locations": [
+            "src/business/business-records.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "d33d9998d698b3ce620fff8bb5c060ce3a57ef39e78527cc829dbdf562e79aed",
+          "after": "148e92639485a6db26ffd54ed9edc69a6e2ac43dca6120f637a995ca1f84718c",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/business/workforce-store.ts",
+          "before": "a7cf6d159b7be67d850a846961942ff0b0fbae22399d4c83cc147257dcef1e6b",
+          "after": "9c700e0b9d4aa78a5e51b2424c947af706dad31ef853dd47122309944e1746bd",
+          "locations": [
+            "src/application/charge.ts",
+            "src/application/conversation-contract.ts",
+            "src/application/conversations.ts",
+            "src/application/decision-review.test.ts",
+            "src/application/decision-review.ts",
+            "src/application/follow-up.test.ts",
+            "src/application/follow-up.ts",
+            "src/application/learning.ts",
+            "src/application/managed-lifecycle.ts",
+            "src/application/staff-http.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce.ts",
+            "src/application/workspace-contract.ts"
+          ]
+        },
+        {
+          "id": "external-interface:application:@vercel/functions",
+          "before": "f347c97e0a9805d1a0aad2d4cff854fb9e9c15cbff40e8d65eadfb212d7aa9b1",
+          "after": "d961a419c7691706c6910457eb5e6a5483e563002f98ffb16741a29ff7f9c7e5",
+          "locations": [
+            "src/application/charge.ts",
+            "src/application/conversations.ts",
+            "src/application/workforce-http.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/application/generative-ui.ts",
+          "before": "7cef9d40a4c103c064ba99f1723e410ada14b4c202c7e0084d9c6de4c999bd41",
+          "after": "20848f35bfdf1903a6f622e317c29082b3fc40cb0e808d38885203902071ba47",
+          "locations": [
+            "src/application/generative-ui.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "879d25cbd4d2b3cb69bd0f94c06d8afce9177a96878321f901ecd896a5c707bb",
+          "after": "3640483c9e95df03aa184ec9441f2bec02b1b7a1a736e160831bd9fe49f71371",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "353df0fa99d83a42adce373438973fdfb8a53a5beb9c2e265b033b18aa0a3a74",
+          "after": "43182bb272ddb9b3ffdfb7b5e21556a635cd8995e68fe469e6e71754b9419614",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        }
+      ]
     }
   ]
 }

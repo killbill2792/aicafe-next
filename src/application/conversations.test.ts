@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { AccessError, Workforce } from "./workforce";
 import { authorized } from "./http";
-import { prepareExistingCatalog, conversationHistory, openRequestsFromTail, projectColleagueMessages, managedConversationRequest } from "./conversations";
+import { answerDecidedPlan, prepareExistingCatalog, conversationHistory, openRequestsFromTail, projectColleagueMessages, managedConversationRequest } from "./conversations";
 import { conversationPreview, handoverTurns, sourceInterrupted, standingHandover, workFindingTitle, type ConversationItem } from "./conversation-contract";
 
 vi.mock("./http", async (load) => ({
@@ -295,6 +295,39 @@ it("accepts an open owner request after its turn ends, refuses one the owner sup
     { type: "function_call", id: prompt.id, call_id: prompt.call_id, output: answer },
     { type: "function_call", id: unrelated.id, call_id: unrelated.call_id },
   ]);
+});
+
+it("answers the chat question about a plan the owner already decided in Work, and no other question", async () => {
+  const plan = "11111111-1111-4111-8111-111111111111", other = "22222222-2222-4222-8222-222222222222";
+  const ask = (call_id: string, ...proposals: ({ id: string; revision: number } | undefined)[]) => ({ type: "function_call", id: "item-" + call_id, call_id, turn_id: "turn", name: "prompt_user", status: "completed",
+    arguments: { questions: proposals.map((proposal, i) => ({ id: "q" + i, prompt: "Try it?", options: [{ id: "yes", label: "Yes", ...(proposal && { proposal }) }, { id: "no", label: "No" }] })) } });
+  const items: Record<string, unknown[]> = {
+    gone: [], broken: [ask("unread", { id: plan, revision: 1 })],
+    chat: [ask("same", { id: plan, revision: 1 }), ask("another", { id: other, revision: 1 }), ask("older", { id: plan, revision: 3 }), ask("mixed", { id: plan, revision: 1 }, undefined)],
+  };
+  const submitToolResult = vi.fn(async () => {}), settleOwnerQuestion = vi.fn(async () => {});
+  const workforce = {
+    agents: { session: async () => ({ status: "idle", environment: { type: "none" }, metadata: { kind: "work" } }), async *turns() {}, async *items(id: string) { if (id === "broken") throw Error("offline"); yield* items[id]; } },
+    withOwnerRead: async (_: unknown, read: (c: unknown) => unknown) => read({}),
+    store: { askingSessions: async (_: unknown, employee: string) => employee === "alex" ? ["broken", "chat"] : [] },
+    conversation: async (_: unknown, id: string) => ({ session: { id }, employee: { id: "alex" } }),
+    submitToolResult, settleOwnerQuestion,
+  } as unknown as Parameters<typeof answerDecidedPlan>[0];
+  const owner = { businessId: "biz", userId: "owner" } as Parameters<typeof answerDecidedPlan>[1];
+  // The app added the plan's measure after the question was asked, so the owner decided revision 2 of the plan asked about.
+  const review = { employeeId: "alex", metric: "teas sold", unit: "teas", method: "Count them.", target: 5, direction: "at_least", due: 1, of: 1, period: { from: "2026-12-28", through: "2026-12-30" } };
+  const decided = (accepted: boolean) => ({ id: plan, revision: 3, author: "owner", contributor_id: "alex", evidence: { basis: [], review, choice: { accepted, response: "", receipt: "r", proposal: { id: plan, revision: 2 } } } }) as unknown as Parameters<typeof answerDecidedPlan>[2];
+  const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+  await answerDecidedPlan(workforce, owner, decided(true));
+  // One conversation that cannot be read does not keep the question in another open.
+  expect(warned).toHaveBeenCalledOnce();
+  expect(submitToolResult).toHaveBeenCalledExactlyOnceWith(owner, "alex", "chat", { callId: "same", turnId: "turn",
+    output: JSON.stringify({ answers: { q0: { text: "Approved in Work. Whoever carries it out has been told.\nteas sold: at least 5 teas\n2026-12-28 to 2026-12-30" } } }) });
+  expect(settleOwnerQuestion).toHaveBeenCalledExactlyOnceWith(owner, "alex", "chat", expect.objectContaining({ call_id: "same" }));
+  submitToolResult.mockClear();
+  await answerDecidedPlan(workforce, owner, decided(false));
+  expect(submitToolResult).toHaveBeenCalledExactlyOnceWith(owner, "alex", "chat", expect.objectContaining({ output: JSON.stringify({ answers: { q0: { text: "Declined in Work." } } }) }));
+  warned.mockRestore();
 });
 
 it("preserves native execution items and keeps provider-only fields private", async () => {

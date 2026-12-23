@@ -1,13 +1,14 @@
 import { createHash } from "node:crypto";
 import { getCache, waitUntil } from "@vercel/functions";
 import { z } from "zod";
-import type { Owner, ColleagueReceipt } from "../business/workforce-store";
+import type { CafeKnowledge, Owner, ColleagueReceipt } from "../business/workforce-store";
 import type { ConversationSummary } from "./workspace-contract";
 import type { AgentSession, AgentSessionEvent, AgentSessionItem } from "../ai/managed-agents";
 import { AccessError, desktopEnabled, desktopHandoffName, requiredActions, type Workforce, type EvidenceDelivery } from "./workforce";
+import { acceptedMeasure, proposes } from "./decision-review";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { nativeToolResult, retiredPresentTool } from "./generative-ui";
-import { conversationPreview, conversationKind, colleaguePrefix, openOwnerRequests, isOwnerRequest, workFindingTitle, isHandoverInput, findingRule, ownerMessage, pendingPreview } from "./conversation-contract";
+import { conversationPreview, conversationKind, colleaguePrefix, openOwnerRequests, isOwnerRequest, ownerQuestions, workFindingTitle, isHandoverInput, findingRule, ownerMessage, pendingPreview } from "./conversation-contract";
 import type {
   ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
   ConversationMessage, ConversationTurn, NativeTraceItem, NativeExecutionError, OwnerPrompt,
@@ -405,6 +406,36 @@ export async function openRequestsFromTail(workforce: Workforce, sessionId: stri
     if (isOwnerRequest(visible) && !answered.has(visible.call_id)) tail.push(visible);
   }
   return tail.reverse();
+}
+
+/** Gives the owner's answer to the employee who asked, and closes the question on every device. */
+async function answerQuestion(workforce: Workforce, owner: Owner, employeeId: string, sessionId: string, question: OwnerPrompt, output: unknown) {
+  await workforce.submitToolResult(owner, employeeId, sessionId, { callId: question.call_id, turnId: question.turn_id, output: JSON.stringify(output) });
+  // The answer is already delivered; a missed record only leaves older copies until they are scrapped.
+  await workforce.settleOwnerQuestion(owner, employeeId, sessionId, question).catch(error =>
+    console.warn("Owner question settlement unrecorded", { error: error instanceof Error ? error.message : String(error) }));
+}
+
+/** The owner decided a plan in Work: a question still open about that same plan gets the decision as its answer, so the
+ * owner is not asked again. The answer says when the plan was already handed over, so two conversations never carry it
+ * out. A question that also asks something else stays open for the owner. */
+export async function answerDecidedPlan(workforce: Workforce, owner: Owner, saved: CafeKnowledge) {
+  const choice = saved.evidence?.choice;
+  if (!choice) return;
+  const plan = { ...saved, revision: choice.proposal.revision, author: "employee" as const };
+  const employeeId = saved.contributor_id, review = saved.evidence?.review;
+  const text = !choice.accepted ? "Declined in Work." : "Approved in Work." + (review ? " Whoever carries it out has been told.\n" + acceptedMeasure(review) : "");
+  for (const id of await workforce.withOwnerRead(owner, c => workforce.store.askingSessions(owner, employeeId, c))) try {
+    const { session } = await workforce.conversation(owner, id);
+    for (const question of openOwnerRequests(await conversationHistory(workforce, session.id))) {
+      const asked = ownerQuestions.safeParse(question.name === "prompt_user" ? question.arguments : undefined);
+      if (!asked.success || !asked.data.questions.every(q => q.options?.some(o => o.proposal && proposes(plan, o.proposal)))) continue;
+      await answerQuestion(workforce, owner, employeeId, session.id, question, { answers: Object.fromEntries(asked.data.questions.map(q => [q.id, { text }])) });
+    }
+  } catch (error) {
+    // The decision itself is saved; this question stays open and says its plan has changed.
+    console.warn("Question about a decided plan left open", { session: id, error: error instanceof Error ? error.message : String(error) });
+  }
 }
 
 export async function conversationHistory(
@@ -1038,11 +1069,10 @@ export async function managedConversationRequest(request: Request, path: string[
         throw new AccessError(409, "This question is no longer waiting for an answer.");
       if (question && await workforce.ownerQuestionHeld(owner, employee.id, session.id, callId))
         throw new AccessError(409, "This question is on hold: the team already asked you about this. Answer the open question instead.");
-      if (question) await workforce.recordChoice(owner,employee.id,session.id,question,output);
-      await workforce.submitToolResult(owner, employee.id, session.id, { callId, turnId, output: JSON.stringify(output) });
-      // The answer is already delivered; a missed record only leaves older copies until they are scrapped.
-      if (question) await workforce.settleOwnerQuestion(owner, employee.id, session.id, question).catch(error =>
-        console.warn("Owner question settlement unrecorded", { error: error instanceof Error ? error.message : String(error) }));
+      if (question) {
+        await workforce.recordChoice(owner,employee.id,session.id,question,output);
+        await answerQuestion(workforce, owner, employee.id, session.id, question, output);
+      } else await workforce.submitToolResult(owner, employee.id, session.id, { callId, turnId, output: JSON.stringify(output) });
       return new Response(null, { status: 202, headers: noCache });
     }
     if (request.method === "POST" && operation === "approvals") {

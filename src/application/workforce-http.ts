@@ -2,11 +2,13 @@ import { employeeMeasured, reviewAt, trialDays, whoActs } from "./decision-revie
 import { interruptedCalls } from "./mcp-calls";
 import {reportInput,availableReports} from "./follow-up";
 import {publication} from "./publication";
+import { waitUntil } from "@vercel/functions";
 import { z } from "zod";
 import { routine } from "./routines";
 import { cafeKnowledgeInput, cafeKnowledgeQuery } from "../integration/business-mcp";
 import { workforceRoster } from "../../lib/luna/workforce/roster";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
+import { answerDecidedPlan } from "./conversations";
 import { ownerStaffRequest } from "./staff-http";
 import { configuredWorkforce, AccessError, employeeDisplay, planMessageId, referenceLabels, responsibilities, type Workforce } from "./workforce";
 import type { ReviewEntry } from "./workspace-contract";
@@ -186,6 +188,7 @@ export async function workforceRequest(request: Request, path: string[]) {
           action:z.enum(["accept","decline","retry","observed","unimplemented"]), note:text.optional(),
         }).strict());
         const saved = await workforce.planAction(owner,{id,revision},action,note,goal,adoptionDay);
+        if (action === "accept" || action === "decline") waitUntil(answerDecidedPlan(workforce,owner,saved));
         return json({id:saved.id,revision:saved.revision});
       }
       if (!operation && request.method === "GET") {

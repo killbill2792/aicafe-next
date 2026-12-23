@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { AgentSessionItem } from "../ai/managed-agents";
 import { appInput, colleaguePrefix, promptUserName } from "./conversation-contract";
+import { cardWords } from "./generative-ui";
 import { mcpCallFailed, ownTools } from "./mcp-calls";
 import type { CafeKnowledge, CafeKnowledgeInput, DecisionCheck } from "../business/workforce-store";
 
@@ -84,6 +85,8 @@ export function workRecord(items: readonly AgentSessionItem[], keep: ReadonlySet
     // Reading notes, history, saved café knowledge or a tool list is not work done, and what is saved keeps its own readers;
     // a question to the owner is recorded with its answer.
     if (/^(notes|history)\.|^list_mcp_|^cafe_knowledge$/.test(name) || name === promptUserName) continue;
+    const card = item.type === "mcp_call" && mcpCallFailed(item) ? "" : cardWords(item);
+    if (card) { turn.used = true; turn.entries.push({ me: cut(card, replyShown) }); continue; }
     const entry = { tool: name, ...("arguments" in item ? { args: cut(typeof item.arguments === "string" ? item.arguments : JSON.stringify(item.arguments ?? {}), shown) } : {}),
       ...("output" in item && item.output != null ? { result: cut(resultText(item.output), shown) }
         : "error" in item && item.error != null ? { result: "Failed: " + cut(JSON.stringify(item.error), shown) } : {}) };

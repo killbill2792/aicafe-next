@@ -102,6 +102,31 @@ export function nativeToolResult(raw: unknown) {
   return CallToolResultSchema.safeParse(envelope);
 }
 
+/** What a card says, without the layout it is drawn with; nothing for an item that shows the owner no card. A card is
+ * how an employee answers, so whoever reads its work reads this as its reply. */
+export function cardWords(item: AgentSessionItem) {
+  const draft = item.type === "function_call" && item.name === documentDraftTool.name;
+  if (!draft && !(item.type === "mcp_call" && item.server_label === "aicafe")) return "";
+  let args: unknown = item.arguments;
+  try { if (typeof args === "string") args = JSON.parse(args); } catch { return ""; }
+  if (!args || typeof args !== "object") return "";
+  const given = args as { spec?: { elements?: Record<string, unknown>; state?: unknown }; patches?: unknown; widget_code?: unknown; edits?: { new_string?: unknown }[] };
+  const line = (value: unknown) => typeof value === "string" ? value : JSON.stringify(value);
+  const code = (html: unknown) => String(html ?? "").replace(/<(style|script)\b[\s\S]*?(?:<\/\1>|$)/gi, " ").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  // An element is its props; anything else in a spec is data the elements show.
+  const part = (value: unknown) => value && typeof value === "object" && "type" in value && ("props" in value || "children" in value)
+    ? ("props" in value ? value.props : undefined) : value;
+  const words = (parts: unknown[]) => parts.filter(value => value != null && value !== "" && line(value) !== "{}").map(line).join("\n");
+  if (draft || item.name === "render_chart" || item.name === retiredPresentTool) return line(args);
+  if (item.name === "show_widget") return code(given.widget_code);
+  if (item.name === "edit_widget") return words((given.edits ?? []).map(edit => code(edit.new_string)));
+  if (item.name !== "render_spec") return "";
+  if (typeof given.patches !== "string") return words([...Object.values(given.spec?.elements ?? {}).map(part), given.spec?.state]);
+  return words(given.patches.split("\n").map(patch => {
+    try { const { path, value } = JSON.parse(patch) as { path?: string; value?: unknown }; return path === "/root" || path?.endsWith("/children") ? undefined : part(value); } catch { return undefined; }
+  }));
+}
+
 export async function restorePresentationTools(items: AsyncIterable<AgentSessionItem>) {
   const tools = createPresentationTools();
   for await (const item of items) {

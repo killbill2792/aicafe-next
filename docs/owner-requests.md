@@ -76,6 +76,11 @@ would start the run the hold avoids. A question in the owner's own chat is part 
 the team waits on: it never holds another question and never counts as a wait. A question whose conversation the owner
 archives is recorded as settled, so it stops holding the team's next question.
 
+A question about a plan is answered by the decision itself. When the owner approves or declines the plan in Work, the
+application sends that decision as the answer to every question in the employee's conversations that is only about that
+plan, and settles it. The answer says the plan was already handed over, so the chat does not carry it out again. A
+question that also asks something else stays open.
+
 Nothing else closes it. The employee finishing its reply, the turn ending, the owner closing the chat or app,
 a colleague's message and a scheduled wake-up all leave it open. This is how Grok and other assistants behave:
 the question stays in the chat until the person deals with it.
