@@ -87,6 +87,8 @@ export class RetiredSessionError extends Error {
 
 export class ManagedAgents {
   private readonly api;
+  /** Routines created in or moved to a session, until the provider lists them there. */
+  private readonly placed = new Map<string, string>();
 
   constructor(
     private readonly client: OpenAI,
@@ -732,8 +734,19 @@ export class ManagedAgents {
     }, { maxRetries: 0 });
   }
 
-  routines(sessionId: string) {
-    return this.api.automations.list({ session_id: sessionId, limit: 100 });
+  /** A session's routines. OpenAI lists a routine under its session seconds after it was created or moved there, while
+   * reading that routine is current at once, so those this process just placed are read directly until listed. */
+  async *routines(sessionId: string) {
+    for await (const routine of this.api.automations.list({ session_id: sessionId, limit: 100 })) {
+      if (this.placed.get(routine.id) === sessionId) this.placed.delete(routine.id);
+      yield routine;
+    }
+    for (const [id, target] of [...this.placed]) {
+      if (target !== sessionId) continue;
+      const routine = await this.routine(id).catch((error: unknown) => { if (!(error instanceof OpenAI.NotFoundError)) throw error; });
+      if (routine?.target.type === "existing_session" && routine.target.session_id === sessionId) yield routine;
+      else this.placed.delete(id);
+    }
   }
 
   routine(id: string) {
@@ -746,14 +759,18 @@ export class ManagedAgents {
 
   async schedule(sessionId: string, schedule: Routine, instructions: string, scope?: SessionMcpScope) {
     await this.ensureSessionModel(sessionId, scope);
-    return this.api.automations.create({
+    const routine = await this.api.automations.create({
       ...schedule,
       target: { type: "existing_session", session_id: sessionId, instructions },
     }, { maxRetries: 0 });
+    this.placed.set(routine.id, sessionId);
+    return routine;
   }
 
   /** The native automation update replaces the whole target: a routine moves to another session of the same employee. */
   moveRoutine(id: string, sessionId: string, instructions: string, metadata?: Record<string, string>) {
+    // Noted before the request: a move whose response was lost may still have happened.
+    this.placed.set(id, sessionId);
     return this.api.automations.update(id, { target: { type: "existing_session", session_id: sessionId, instructions }, ...(metadata ? { metadata } : {}) }, { maxRetries: 0 });
   }
 

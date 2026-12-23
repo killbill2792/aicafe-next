@@ -32840,6 +32840,95 @@
           ]
         }
       ]
+    },
+    {
+      "id": "routines-known-where-placed-20261223",
+      "title": "A routine is known where this app just placed it",
+      "owner": "integration",
+      "necessity": "OpenAI's list of a session's automations is behind by seconds after a move or creation, while reading one automation is current at once. The handover depends on finding exactly the routines it just moved.",
+      "nativeAlternatives": [
+        {
+          "name": "Automations list by session",
+          "reference": "https://developers.openai.com/api/reference/resources/beta/subresources/agents/subresources/automations",
+          "result": "Still the source. Measured Dec 23, 2026: a moved automation was never listed right after the move and appeared seconds later; a created one after about three seconds."
+        },
+        {
+          "name": "Retrieve one automation",
+          "reference": "https://developers.openai.com/api/reference/resources/beta/subresources/agents/subresources/automations",
+          "result": "Used for those just placed: right in every measured run, directly after the move."
+        },
+        {
+          "name": "Wait until the list is complete",
+          "reference": "https://developers.openai.com/api/reference/resources/beta/subresources/agents/subresources/automations",
+          "result": "Rejected. No bound is documented, and waiting would hold the employee's lock."
+        }
+      ],
+      "ownership": "Integration only: ManagedAgents.routines, moveRoutine and schedule. Every caller that lists routines gets it.",
+      "capabilities": [
+        "managed-sessions-and-history"
+      ],
+      "replacementImpact": "No store, table, route, schedule or instruction is added. If OpenAI's list becomes current at once, the note of placed routines can be removed without touching a caller.",
+      "authorization": "Owner request in the project chat, Dec 23, 2026: \"Yes go ahead and fix\" and \"Do not stop until all steps are completed.\" Scheduled checks of accepted plans do not run without it.",
+      "evidence": [
+        {
+          "path": "src/ai/managed-agents.test.ts",
+          "observation": "With a list that is behind, moved and created routines are returned once, a lost response included, and a deleted one is not."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "The daily handover and the return of a café's access start the right routines while the list is behind. Both fail on the earlier code."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "9a56f8e0427d9fa5301ff6b6f7febeec9e7b1deb1c3d4da08c2594c4474ee6de",
+          "after": "13b996716553a67423df0a64ab43658acb03870cbc3c10e8b4e364e68e7494f4",
+          "locations": [
+            "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.test.ts",
+          "before": "c038f598847eff6637b7de771ca94bea85e376e7386b75bfe7a48c99bacd74bd",
+          "after": "820f1d7a72a440b0cb1a12092f47e89de5a8031199c0c3936aa94f241e5907d2",
+          "locations": [
+            "src/ai/managed-agents.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "938022cfdc3ebe5857ddfa916ed6e6bfcb5d91ad4d1276eae8f912b32b29d034",
+          "after": "fcb02aabaabec7a16f4b31330b796230ca458bcf9a920daf094a3ce8c1966a89",
+          "locations": [
+            "src/ai/managed-agents.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "016695e00002af4e3c178e78a1cf4e4d91352aec3e5935346ec540deb9912299",
+          "after": "50885fdbd70d146cd4c46f544c8a9540bc2e26b2ad75dd4c5179d4f35320d49d",
+          "locations": [
+            "src/business/business-records.test.ts"
+          ]
+        },
+        {
+          "id": "native-capability-candidate:src/ai/managed-agents.ts",
+          "before": "501b915aae46ae6ac3cd1f61ce6c7d250f0d4f006a5dbe68e654c2aee6493f6e",
+          "after": "a07c5dc834e22e835013486af5083c4ee096582936cb8fec43bd46c8b3cb602e",
+          "locations": [
+            "src/ai/managed-agents.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "7451e70074de6da77459b7347986a5ecb4db02958511c2443515e7269e398e5b",
+          "after": "cd7c5db5f8c20ca27d6fc34fe0cb56562db58c9ed5c88936afded596b8d9b8de",
+          "locations": [
+            "src/ai/managed-agents.ts"
+          ]
+        }
+      ]
     }
   ]
 }

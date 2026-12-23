@@ -449,6 +449,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     let routineReadProbe: (() => Promise<void>) | undefined;
     let routineStatus = "active", routineDeleted = false, standingCreated = 0;
     const finishedRuns = new Set<string>(), deliveredTo = new Map<string, string>(), inputs = new Map<string, unknown>();
+    const unlisted = new Set<string>();
     const standing = new Map<string, { id: string; status: string; target: { type: string; session_id: string; instructions: string }; metadata: Record<string,string>; type: string; expression: string; timezone: string; name: string; run_at?: number }>();
     const noteReads: string[] = [];
     const privateNotes = new Map<string, { id: string; path: string; content: string; revision: number; updated_at: number }>();
@@ -537,6 +538,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           expect(body.target.instructions).not.toContain("subagents");
           const auto = { ...body, id: "standing-" + (++standingCreated), status: "active" };
           standing.set(auto.id, auto);
+          unlisted.add(auto.id);
           return Response.json(auto);
         }
         const standingMatch = /^\/v1\/agents\/automations\/(standing-(?:\d+|leftover|followup|due))(?:\/(pause|resume))?$/.exec(path);
@@ -555,6 +557,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           if (method === "POST" && !standingMatch[2] && auto.status === "completed")
             return Response.json({error:{message:"The one-time scheduled invocation already exists; create another automation",type:"conflict_error"}},{status:409});
           if (method === "POST" && !standingMatch[2]) {
+            if (body.target && body.target.session_id !== auto.target.session_id) unlisted.add(auto.id);
             Object.assign(auto, body, { pause_reason: null });
             if (loseMove) {
               loseMove = false;
@@ -567,7 +570,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         if (method === "GET" && path === "/v1/agents/automations") {
           const sessionId = new URL(String(request)).searchParams.get("session_id");
           await routineReadProbe?.();
-          return Response.json({data: [...standing.values()].filter(auto=>auto.target.session_id===sessionId).map(auto=>auto as unknown)
+          // As OpenAI does: a routine just created in or moved to a session is not yet on that session's list.
+          return Response.json({data: [...standing.values()].filter(auto=>auto.target.session_id===sessionId && !unlisted.delete(auto.id)).map(auto=>auto as unknown)
             .concat(sessionId===sessions[0]?.id && !routineDeleted ? [routine()] : []), has_more:false});
         }
         if (method === "POST" && path === "/v1/agents/automations/native-routine/pause") {
@@ -5946,6 +5950,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       target: { type: "existing_session", session_id: on, instructions: "Do " + id }, ...more });
     const routines: any[] = [routine("weekly", "access-work", {}), routine("check", "access-work", { type: "once", run_at: soon }), routine("chat", "access-chat", {}),
       routine("older", "access-older-work", {}), routine("owner-stopped", "access-work", { status: "paused" }), routine("done", "access-work", { type: "once", run_at: 1, status: "completed" })];
+    const unlisted = new Set<string>();
     const workforce = new Workforce(new ManagedAgents(fixtureOpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0, fetch: async (request, init) => {
       const url = new URL(String(request)), path = url.pathname, body = init?.body ? JSON.parse(String(init.body)) : {};
       const found = routines.find(row => path.includes("/automations/" + row.id));
@@ -5955,10 +5960,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         if (init?.method === "POST" && (found.status === "completed" || path.endsWith("/resume") && found.type === "once" && found.run_at * 1000 <= Date.now()))
           return Response.json({ error: { message: "refused" } }, { status: 400 });
         if (init?.method === "DELETE") { routines.splice(routines.indexOf(found), 1); return Response.json({ id: found.id, deleted: true }); }
+        if (body.target && body.target.session_id !== found.target.session_id) unlisted.add(found.id);
         if (init?.method === "POST") Object.assign(found, path.endsWith("/pause") ? { status: "paused" } : path.endsWith("/resume") ? { status: "active" } : body);
         return Response.json(found);
       }
-      if (path.endsWith("/automations")) return Response.json({ data: routines.filter(row => row.target.session_id === url.searchParams.get("session_id")), has_more: false });
+      // As OpenAI does: a routine just moved to a session is not yet on that session's list.
+      if (path.endsWith("/automations")) return Response.json({ data: routines.filter(row => row.target.session_id === url.searchParams.get("session_id") && !unlisted.delete(row.id)), has_more: false });
       const one = sessions.find(row => path.endsWith("/" + row.id));
       return Response.json(one ?? { data: path.endsWith("/sessions") ? sessions : [], has_more: false });
     } }), "fixture-model", "https://fixture.test/mcp"), store, "disposable-secret");
