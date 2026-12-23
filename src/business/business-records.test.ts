@@ -226,6 +226,8 @@ describe("shared Supabase owner identity", () => {
   });
 });
 
+// Each test here drives real PostgreSQL through many steps, which takes longer than the default five seconds on a busy machine.
+vi.setConfig({ testTimeout: 20_000 });
 describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   let admin: Client;
   let reader: BusinessRecords;

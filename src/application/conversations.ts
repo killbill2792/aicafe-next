@@ -408,8 +408,14 @@ export async function openRequestsFromTail(workforce: Workforce, sessionId: stri
   return tail.reverse();
 }
 
-/** Gives the owner's answer to the employee who asked, and closes the question on every device. */
-async function answerQuestion(workforce: Workforce, owner: Owner, employeeId: string, sessionId: string, question: OwnerPrompt, output: unknown) {
+/** Gives the owner's answer to the employee who asked, and closes the question on every device. Every answer comes through
+ * here, wherever the owner gave it, so one to a held question or a paused employee is always refused before anything is saved. */
+async function answerQuestion(workforce: Workforce, owner: Owner, employee: { id: string; state: string }, sessionId: string, question: OwnerPrompt, output: unknown) {
+  const employeeId = employee.id;
+  if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
+  if (await workforce.ownerQuestionHeld(owner, employeeId, sessionId, question.call_id))
+    throw new AccessError(409, "This question is on hold: the team already asked you about this. Answer the open question instead.");
+  await workforce.recordChoice(owner, employeeId, sessionId, question, output);
   await workforce.submitToolResult(owner, employeeId, sessionId, { callId: question.call_id, turnId: question.turn_id, output: JSON.stringify(output) });
   // The answer is already delivered; a missed record only leaves older copies until they are scrapped.
   await workforce.settleOwnerQuestion(owner, employeeId, sessionId, question).catch(error =>
@@ -425,17 +431,16 @@ export async function answerDecidedPlan(workforce: Workforce, owner: Owner, save
   const plan = { ...saved, revision: choice.proposal.revision, author: "employee" as const };
   const employeeId = saved.contributor_id, review = saved.evidence?.review;
   const text = !choice.accepted ? "Declined in Work." : "Approved in Work." + (review ? " Whoever carries it out has been told.\n" + acceptedMeasure(review) : "");
+  // The decision itself is saved. A question that cannot be answered stays open and says its plan has changed.
+  const open = (session: string) => (error: unknown) => console.warn("Question about a decided plan left open", { session, error: error instanceof Error ? error.message : String(error) });
   for (const id of await workforce.withOwnerRead(owner, c => workforce.store.askingSessions(owner, employeeId, c))) try {
-    const { session } = await workforce.conversation(owner, id);
+    const { session, employee } = await workforce.conversation(owner, id);
     for (const question of openOwnerRequests(await conversationHistory(workforce, session.id))) {
       const asked = ownerQuestions.safeParse(question.name === "prompt_user" ? question.arguments : undefined);
       if (!asked.success || !asked.data.questions.every(q => q.options?.some(o => o.proposal && proposes(plan, o.proposal)))) continue;
-      await answerQuestion(workforce, owner, employeeId, session.id, question, { answers: Object.fromEntries(asked.data.questions.map(q => [q.id, { text }])) });
+      await answerQuestion(workforce, owner, employee, session.id, question, { answers: Object.fromEntries(asked.data.questions.map(q => [q.id, { text }])) }).catch(open(id));
     }
-  } catch (error) {
-    // The decision itself is saved; this question stays open and says its plan has changed.
-    console.warn("Question about a decided plan left open", { session: id, error: error instanceof Error ? error.message : String(error) });
-  }
+  } catch (error) { open(id)(error); }
 }
 
 export async function conversationHistory(
@@ -1067,12 +1072,8 @@ export async function managedConversationRequest(request: Request, path: string[
       const question = openOwnerRequests(history).find(item => item.name === "prompt_user" && item.call_id === callId && item.turn_id === turnId);
       if (!question && !history.items.some(item => pendingPreview(item, history.activeTurnId) && "call_id" in item && item.call_id === callId && item.turn_id === turnId))
         throw new AccessError(409, "This question is no longer waiting for an answer.");
-      if (question && await workforce.ownerQuestionHeld(owner, employee.id, session.id, callId))
-        throw new AccessError(409, "This question is on hold: the team already asked you about this. Answer the open question instead.");
-      if (question) {
-        await workforce.recordChoice(owner,employee.id,session.id,question,output);
-        await answerQuestion(workforce, owner, employee.id, session.id, question, output);
-      } else await workforce.submitToolResult(owner, employee.id, session.id, { callId, turnId, output: JSON.stringify(output) });
+      if (question) await answerQuestion(workforce, owner, employee, session.id, question, output);
+      else await workforce.submitToolResult(owner, employee.id, session.id, { callId, turnId, output: JSON.stringify(output) });
       return new Response(null, { status: 202, headers: noCache });
     }
     if (request.method === "POST" && operation === "approvals") {

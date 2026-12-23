@@ -303,15 +303,17 @@ it("answers the chat question about a plan the owner already decided in Work, an
     arguments: { questions: proposals.map((proposal, i) => ({ id: "q" + i, prompt: "Try it?", options: [{ id: "yes", label: "Yes", ...(proposal && { proposal }) }, { id: "no", label: "No" }] })) } });
   const items: Record<string, unknown[]> = {
     gone: [], broken: [ask("unread", { id: plan, revision: 1 })],
-    chat: [ask("same", { id: plan, revision: 1 }), ask("another", { id: other, revision: 1 }), ask("older", { id: plan, revision: 3 }), ask("mixed", { id: plan, revision: 1 }, undefined)],
+    chat: [ask("same", { id: plan, revision: 1 }), ask("another", { id: other, revision: 1 }), ask("older", { id: plan, revision: 3 }), ask("held", { id: plan, revision: 1 }), ask("mixed", { id: plan, revision: 1 }, undefined)],
   };
-  const submitToolResult = vi.fn(async () => {}), settleOwnerQuestion = vi.fn(async () => {});
+  const submitToolResult = vi.fn(async () => {}), settleOwnerQuestion = vi.fn(async () => {}), recordChoice = vi.fn(async () => {});
+  let state = "active";
   const workforce = {
     agents: { session: async () => ({ status: "idle", environment: { type: "none" }, metadata: { kind: "work" } }), async *turns() {}, async *items(id: string) { if (id === "broken") throw Error("offline"); yield* items[id]; } },
     withOwnerRead: async (_: unknown, read: (c: unknown) => unknown) => read({}),
     store: { askingSessions: async (_: unknown, employee: string) => employee === "alex" ? ["broken", "chat"] : [] },
-    conversation: async (_: unknown, id: string) => ({ session: { id }, employee: { id: "alex" } }),
-    submitToolResult, settleOwnerQuestion,
+    conversation: async (_: unknown, id: string) => ({ session: { id }, employee: { id: "alex", state } }),
+    ownerQuestionHeld: async (_: unknown, _employee: string, _session: string, call: string) => call === "held",
+    submitToolResult, settleOwnerQuestion, recordChoice,
   } as unknown as Parameters<typeof answerDecidedPlan>[0];
   const owner = { businessId: "biz", userId: "owner" } as Parameters<typeof answerDecidedPlan>[1];
   // The app added the plan's measure after the question was asked, so the owner decided revision 2 of the plan asked about.
@@ -319,14 +321,17 @@ it("answers the chat question about a plan the owner already decided in Work, an
   const decided = (accepted: boolean) => ({ id: plan, revision: 3, author: "owner", contributor_id: "alex", evidence: { basis: [], review, choice: { accepted, response: "", receipt: "r", proposal: { id: plan, revision: 2 } } } }) as unknown as Parameters<typeof answerDecidedPlan>[2];
   const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
   await answerDecidedPlan(workforce, owner, decided(true));
-  // One conversation that cannot be read does not keep the question in another open.
-  expect(warned).toHaveBeenCalledOnce();
+  // Neither a conversation that cannot be read nor a held copy, which must start no run, keeps the question open.
+  expect(warned.mock.calls.map(([, detail]) => (detail as { session: string }).session)).toEqual(["broken", "chat"]);
   expect(submitToolResult).toHaveBeenCalledExactlyOnceWith(owner, "alex", "chat", { callId: "same", turnId: "turn",
     output: JSON.stringify({ answers: { q0: { text: "Approved in Work. Whoever carries it out has been told.\nteas sold: at least 5 teas\n2026-12-28 to 2026-12-30" } } }) });
   expect(settleOwnerQuestion).toHaveBeenCalledExactlyOnceWith(owner, "alex", "chat", expect.objectContaining({ call_id: "same" }));
   submitToolResult.mockClear();
   await answerDecidedPlan(workforce, owner, decided(false));
   expect(submitToolResult).toHaveBeenCalledExactlyOnceWith(owner, "alex", "chat", expect.objectContaining({ output: JSON.stringify({ answers: { q0: { text: "Declined in Work." } } }) }));
+  submitToolResult.mockClear(); recordChoice.mockClear(); state = "paused";
+  await answerDecidedPlan(workforce, owner, decided(true));
+  expect([submitToolResult, recordChoice].map(spy => spy.mock.calls.length)).toEqual([0, 0]);
   warned.mockRestore();
 });
 

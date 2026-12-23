@@ -32332,7 +32332,7 @@
         {
           "id": "artifact:src/application/conversations.test.ts",
           "before": "096bb48f10effe1c87a82e41fe480f8c15ae0214d9b31e127f05453603db9696",
-          "after": "3078afaabb1bfdcc58ed39b05ce36032b9019b80568c98ac6d26ce92903be396",
+          "after": "b7be1fdb59ce48e9729f69eb2b905f23eba766dd514d1b7e8aaff584a1ef856b",
           "locations": [
             "src/application/conversations.test.ts"
           ]
@@ -32340,7 +32340,7 @@
         {
           "id": "artifact:src/application/conversations.ts",
           "before": "7c581d69ffc47625de4646b0bef560a05ad4893e893f13c3f33c179a16a99343",
-          "after": "baf43ea4b8bd8896b7e63c830042b2303f22cbf7aadd0c90299b60c55d096ddd",
+          "after": "f07bd24742c82a689985a7da2e72567fb750162593ab1aa80e6d1a15a5df2c1f",
           "locations": [
             "src/application/conversations.ts"
           ]
@@ -32380,7 +32380,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "eea8ce2b17f81d89f52fe02196808bfb0a6215adba54290d39f52c135eaa4dc4",
-          "after": "12e1fe77941cfe7dfd8245f395c59bf5f8f9a9e4255fc124877f426ffeee864f",
+          "after": "b73ac5e5c8aac1ebc25fd1cf3802b7fd6ba519b6051392bdc2ba76ed9e52c699",
           "locations": [
             "src/business/business-records.test.ts"
           ]
