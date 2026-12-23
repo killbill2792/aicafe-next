@@ -912,7 +912,7 @@ export class Workforce {
   async applyAccessChanges() {
     const outcomes = await Promise.allSettled((await this.store.accessChanges()).map(async change => {
       await this.changeState({ businessId: change.business_id, userId: change.owner_id }, change.employee_id, change.state);
-      if (change.state === "paused") await this.store.confirmAccessPause(change.business_id, change.employee_id);
+      await this.store.confirmAccessChange(change.business_id, change.employee_id, change.state);
     }));
     return outcomes.every(outcome => outcome.status === "fulfilled");
   }

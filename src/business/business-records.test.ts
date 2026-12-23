@@ -5283,7 +5283,15 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect((await manage({ action: "create-code", code: "stay with us 1", trialDays: 0, percentOff: 0, maxCafes: 5 })).body.code).toBe("STAYWITHUS1");
       expect((await manage({ action: "create-code", code: "STAY-WITH-US-1", trialDays: 90, percentOff: 0, maxCafes: 5 })).status).toBe(409);
       expect((await redeem("staywithus1", 34900)).body.access).toEqual({ state: "open", until: null, packageCents: 34900, priceCents: 34900 });
+      // A start that OpenAI did not finish is tried again, although the employee already counts as active.
+      const standing = vi.spyOn(workforce, "ensureStandingWork").mockRejectedValueOnce(new Error("unavailable"));
+      expect(await workforce.applyAccessChanges()).toBe(false);
+      expect(await team()).toEqual({ [runner]: "active", [ownPause]: "paused" });
+      expect(await store.accessChanges()).toMatchObject([{ employee_id: runner, state: "active" }]);
       expect(await workforce.applyAccessChanges()).toBe(true);
+      expect(standing).toHaveBeenCalledTimes(2);
+      standing.mockRestore();
+      expect(await store.accessChanges()).toEqual([]);
       expect(await team()).toEqual({ [runner]: "active", [ownPause]: "paused" });
       expect((await redeem("staywithus1", 34900)).status).toBe(409);
 
@@ -5295,7 +5303,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect((await redeem("ANOTHER1")).status).toBe(409);
       for (const wrong of [{ priceCents: 70000 }, { packageCents: 10000 }, { trialDays: -1 }, { trialDays: 400 }])
         expect((await manage({ action: "start", cafe, packageCents: 69900, priceCents: 25000, trialDays: 14, ...wrong })).status).toBe(400);
+      // The owner's open page learns of new terms, even when no employee is working.
+      const activity = async () => (await admin.query("select revision from aicafe_workforce.workspace_activity where business_id=$1 and owner_id=$2", [cafe, cafeOwner])).rows[0].revision;
+      const before = await activity();
       expect((await manage({ action: "start", cafe, packageCents: 69900, priceCents: 25000, trialDays: 14 })).status).toBe(200);
+      expect(await activity()).not.toBe(before);
       expect((await manage()).body.cafes.find((row: { id: string }) => row.id === cafe)).toMatchObject({ state: "open", packageCents: 69900, priceCents: 25000 });
       expect(await workforce.applyAccessChanges()).toBe(true);
       expect(await team()).toEqual({ [runner]: "active", [ownPause]: "paused" });

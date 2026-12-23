@@ -51,7 +51,8 @@ grant execute on function aicafe_workforce.cafe_access(uuid) to aicafe_workforce
 
 -- No employee is hired or started for a café without access, whichever way the request came. An employee
 -- paused because access ended is remembered apart from one the owner paused, so only the first starts again.
-alter table aicafe_workforce.employees add column access_pause text check (access_pause in ('stopping', 'stopped'));
+-- 'stopping' and 'starting' stay until OpenAI confirmed the change, so an unconfirmed one is tried again.
+alter table aicafe_workforce.employees add column access_pause text check (access_pause in ('stopping', 'stopped', 'starting'));
 create function aicafe_workforce.employee_cafe_access() returns trigger
 language plpgsql security definer set search_path = '' as $guard$
 declare v_open boolean;
@@ -61,7 +62,9 @@ begin
   if new.state in ('provisioning', 'active') and not v_open then
     raise exception 'cafe_access_closed' using errcode = '42501';
   end if;
-  new.access_pause := case when tg_op = 'UPDATE' and new.state = 'paused' and old.state = 'active' and not v_open then 'stopping' end;
+  new.access_pause := case when tg_op = 'UPDATE' then case
+    when new.state = 'paused' and old.state = 'active' and not v_open then 'stopping'
+    when new.state = 'active' and old.access_pause is not null then 'starting' end end;
   return new;
 end $guard$;
 revoke all on function aicafe_workforce.employee_cafe_access() from public;
@@ -85,6 +88,18 @@ language sql volatile security definer set search_path = '' as $changes$
 $changes$;
 revoke all on function aicafe_workforce.access_changes() from public;
 grant execute on function aicafe_workforce.access_changes() to aicafe_workforce_app;
+
+-- An owner's open page learns of a changed package, price or trial like of any other change.
+create function aicafe_workforce.cafe_access_changed() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform aicafe_workforce.signal_activity(new.business_id, m.user_id)
+    from public.memberships m where m.business_id = new.business_id and m.role = 'owner';
+  return null;
+end $$;
+revoke all on function aicafe_workforce.cafe_access_changed() from public;
+create trigger cafe_access_activity after update on public.cafe_access
+  for each row execute function aicafe_workforce.cafe_access_changed();
 
 -- An owner starts an approved café with a package and a code.
 create function public.redeem_free_access_code(p_business uuid, p_code_hash text, p_package_cents integer)

@@ -1688,10 +1688,11 @@ export class WorkforceStore {
       "select * from aicafe_workforce.access_changes()")).rows;
   }
 
-  /** OpenAI confirmed that this employee's work stopped after access ended. */
-  async confirmAccessPause(businessId: string, employeeId: string) {
-    await this.pool.query(`update aicafe_workforce.employees set access_pause = 'stopped'
-      where business_id = $1 and id = $2 and state = 'paused' and access_pause = 'stopping'`, [businessId, employeeId]);
+  /** OpenAI confirmed that this employee's work stopped after access ended, or started again after it returned. */
+  async confirmAccessChange(businessId: string, employeeId: string, state: "paused" | "active") {
+    await this.pool.query(`update aicafe_workforce.employees set access_pause = case state when 'paused' then 'stopped' end
+      where business_id = $1 and id = $2 and state = $3 and access_pause = case $3 when 'paused' then 'stopping' else 'starting' end`,
+    [businessId, employeeId, state]);
   }
 
   /** The café's own name, time zone, currency, and where and when it is open (supabase/migrations/20261227000000_owner_sign_up.sql). */
