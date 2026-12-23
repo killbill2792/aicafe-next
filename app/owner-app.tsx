@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useOptimistic, useRef, useState } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { Workspace, type Account, type AuthActions, type OwnerSession } from "../src/presentation/workspace";
+import type { CafeOpening } from "../src/application/workspace-contract";
 import { auth, authorizedFetch, watchWorkspace } from "./session";
 
 type Preferences = Account["preferences"];
@@ -40,7 +41,13 @@ export function OwnerApp() {
   const actions: AuthActions = useMemo(() => ({
     signIn: async (email, password) => {
       const result = await auth?.signInWithPassword({ email, password });
+      if (result?.error?.code === "email_not_confirmed") return "Confirm your email address first. The link is in the email we sent you.";
       return result?.error ? "That email and password didn't match. Try again." : null;
+    },
+    signUp: async (email, password, cafe) => {
+      // The café's details travel with the account until its owner confirms the address (OpenCafe).
+      const result = await auth?.signUp({ email, password, options: { data: { cafe }, emailRedirectTo: location.origin } });
+      return result?.error ? "We couldn't create the account. Check the email address and use at least 8 characters for the password." : null;
     },
     requestReset: async (email) => {
       const result = await auth?.resetPasswordForEmail(email, { redirectTo: location.origin });
@@ -59,6 +66,7 @@ export function OwnerApp() {
     const client = auth;
     const account: Account = {
       email: user.email ?? null,
+      cafe: user.user_metadata?.cafe as CafeOpening | undefined,
       preferences,
       savePreferences: async (change) => {
         showPreferences(change);

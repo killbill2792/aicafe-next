@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { questionKey, workFindingTitle, handoverTurns, openOwnerRequests, ownerMessage, promptContext, promptQuestions, ownerRequestTools, ownerRequestApproval, type OwnerPrompt, type ConversationApproval, type ConversationHistory, type ConversationInput, type ConversationItem, type OwnerQuestionRecord } from "../application/conversation-contract";
 import {
   workspaceEndpoints as endpoints,
-  type ConversationSummary, type EmployeeAppearance, type EmployeeSummary, type EmployeeTemplate,
+  type CafeOpening, type ConversationSummary, type EmployeeAppearance, type EmployeeSummary, type EmployeeTemplate,
   type LessonSummary, type RoutineSummary, type WorkspaceSummary,
 } from "../application/workspace-contract";
 import { conversationEndpoint, postNativeToolResult, type ObservedSelection } from "./managed-conversation-adapter";
@@ -19,6 +19,8 @@ export type Account = {
   userId?: string;
   watchWorkspace?: (userId: string, wake: () => void) => (() => void) | undefined;
   email: string | null;
+  /** The café entered at sign-up, until it is open. */
+  cafe?: CafeOpening;
   preferences: OwnerPreferences;
   savePreferences: (change: OwnerPreferences) => Promise<void>;
   updatePassword: (password: string) => Promise<void>;
@@ -166,6 +168,8 @@ export type RoutineView = { certainty: Certainty; routines: RoutineSummary[] };
 type State = {
   activity?: string;
   loaded: boolean;
+  /** The account is signed in and has no café yet. */
+  noCafe?: boolean;
   failure: string | null;
   startupFailure: string | null;
   /** The employee and conversation catalog: confirmed, the last confirmed copy, or never read. */
@@ -711,7 +715,7 @@ function useWorkspaceState(account: Account) {
         request<{ employees: EmployeeSummary[] }>(endpoints.employees),
       ]);
       let team = confirmedTeam = initialTeam;
-      setState((s) => ({ ...s, loaded: true, business: workspace.business, meeting: workspace.meeting, recordedQuestions: workspace.recordedQuestions, employees: histories.current.catalogSuperseded() ? s.employees : team.employees }));
+      setState((s) => ({ ...s, loaded: true, noCafe: false, business: workspace.business, meeting: workspace.meeting, recordedQuestions: workspace.recordedQuestions, employees: histories.current.catalogSuperseded() ? s.employees : team.employees }));
       if (!startup.current.attempted) {
         startup.current.attempted = true;
         if (!team.employees.length || team.employees.some((e) => e.state === "provisioning" || (e.state === "active" && e.autonomous && !e.conversationId))) {
@@ -736,6 +740,10 @@ function useWorkspaceState(account: Account) {
         routines: mergeRoutineSnapshot(s.routines, read), loaded: true, failure: null, startupFailure: startup.current.failure, histories: histories.current.snapshot() }));
     } catch (error) {
       checked.current = undefined;
+      if (!confirmedTeam && error instanceof RequestFailure && error.status === 404) {
+        setState(s => ({ ...s, loaded: true, noCafe: true, failure: null }));
+        return;
+      }
       // A provider catalog outage must not hide the independently persisted employee list.
       // The already confirmed employee read does not need repeating just
       // because the independent conversation catalog failed.

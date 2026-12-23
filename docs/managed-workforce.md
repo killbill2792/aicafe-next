@@ -147,6 +147,8 @@ Employees can use native web search for public research and service-origin MCP f
 
 ## Initial workforce
 
+A new owner signs up on the sign-in page with an email, a password and the café's name, city, state, time zone, opening hours and sharing choice. Supabase Auth creates the account, holds these details with it and emails a confirmation link. Once the account is confirmed and signed in, `POST /api/workspace` opens its café: the server takes the account from Supabase Auth and calls `public.open_owner_cafe` (service role only), which creates the business, the owner's membership and the location in one transaction, once per owner. An account that signs in without a café is asked for the same details. Employees read the city, state and hours through `employee_profile`, and standing work starts at 9 AM in the café's own time zone. `CAFE_BUSINESS_ID` only picks a default for an account that owns several cafés; production upgrades the standing work of every café.
+
 The authenticated workspace calls `POST /api/workforce/initialize` before its first catalog read. The application connects the existing editable starter roster to the existing native provisioning flow. A single transaction reserves the initial five employee identities; provider creation and standing work reuse the same dispatch receipts and native SDK. Previously provisioned, paused or removed employees are not recreated, and existing custom teams are preserved. Failed initialization can be retried without a duplicate native agent.
 
 ## Remote thread list and feedback adapter contract

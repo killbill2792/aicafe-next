@@ -341,7 +341,7 @@ export class Membership {
     return data.user ?? null;
   }
 
-  async authorize(bearer: string, requestedBusinessId?: string): Promise<{ owner: Owner; business: () => Promise<BusinessProfile | null> } | "unauthenticated" | "forbidden"> {
+  async authorize(bearer: string, requestedBusinessId?: string): Promise<{ owner: Owner; business: () => Promise<BusinessProfile | null> } | "unauthenticated" | "forbidden" | "no-cafe"> {
     const supabase = createClient(this.url, this.key, {
       global: { headers: { Authorization: `Bearer ${bearer}` } },
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
@@ -362,7 +362,7 @@ export class Membership {
     // configured default is permitted only if membership independently proves it.
     const selected = eligible.length === 1 ? eligible[0]
       : eligible.find(row => row.business_id === this.defaultBusinessId && !requestedBusinessId);
-    if (!selected) return "forbidden";
+    if (!selected) return requestedBusinessId || eligible.length ? "forbidden" : "no-cafe";
     const businessId = selected.business_id;
     return {
       owner: { userId: data.user.id, businessId },
@@ -842,12 +842,12 @@ export class WorkforceStore {
   }
 
   /** Internal lifecycle only. Discovery grants no authority to perform a move. */
-  async standingAssignments(businessId: string) {
+  async standingAssignments(businessId?: string) {
     return (await this.pool.query<{ id: string; business_id: string; authorized_by: string; work_session_id: string; row_version: string }>(
       `select id, business_id, authorized_by, work_session_id, created_at::text || ':' || authority_version::text as row_version
-       from aicafe_workforce.employees where business_id = $1 and state = 'active' and autonomous and agent_id is not null
+       from aicafe_workforce.employees where ($1::uuid is null or business_id = $1) and state = 'active' and autonomous and agent_id is not null
        and work_session_id is not null and aicafe_workforce.owner_authorized(business_id, authorized_by)
-       order by id`, [businessId],
+       order by id`, [businessId ?? null],
     )).rows;
   }
 
@@ -1670,10 +1670,11 @@ export class WorkforceStore {
     return result.rows[0];
   }
 
-  /** The café's own name, time zone and currency (supabase/migrations/20261217000000_cafe_profile.sql). */
+  /** The café's own name, time zone, currency, and where and when it is open (supabase/migrations/20261227000000_owner_sign_up.sql). */
   async cafeProfile(businessId: string, connection?: WorkforceConnection) {
-    const read = (c: WorkforceConnection) => c.query<{ name: string; timezone: string | null; currency: string | null }>(
-      "select name, timezone, currency from aicafe_workforce.cafe_profile($1)", [businessId]).then(result => result.rows[0] ?? null);
+    const read = (c: WorkforceConnection) => c.query<{ name: string; timezone: string | null; currency: string | null;
+      locations: { name: string; city?: string; region?: string; open_hours?: Record<string, [string, string][]> }[] }>(
+      "select name, timezone, currency, locations from aicafe_workforce.cafe_profile($1)", [businessId]).then(result => result.rows[0] ?? null);
     return connection ? read(connection) : this.withConnection(read);
   }
 

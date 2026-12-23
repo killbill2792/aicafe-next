@@ -1,6 +1,7 @@
 "use client";
 
 import { StaffScreen, useStaffCheck } from "./staff";
+import { CafeDetails, OpenCafe, useCafeDetails } from "./cafe-opening";
 import "./design/index.css";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type Dispatch, type SetStateAction } from "react";
 import { CanvasSplit, CanvasSplitThread, CanvasSplitDocument } from "./assistant-ui/elements/canvas-split";
@@ -19,7 +20,7 @@ import { WorkspaceProvider, dueReminders, type ReminderClaim, useAccount, useWor
 import { ThreadListPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { clearUnconfirmedConversationInputs, conversationOpening, conversationEndpoint } from "./managed-conversation-adapter";
 import { ConversationRuntimeProvider, useConversationRuntime, useManagedConversationView } from "./conversation-runtime";
-import { workspaceEndpoints, type ConversationSummary, type GoogleConnectionSummary, type InstagramConnectionSummary } from "../application/workspace-contract";
+import { workspaceEndpoints, type CafeOpening, type ConversationSummary, type GoogleConnectionSummary, type InstagramConnectionSummary } from "../application/workspace-contract";
 import { Ambient, EmployeeMark, NavContext, hashToView, useNav, viewToHash, type Nav, type Panel, type ToastAction, type View } from "./ui";
 import { CommandPalette, type PaletteCommand } from "./assistant-ui/elements/command-palette";
 import { ThreadList, ThreadListItem, ThreadListNew } from "./assistant-ui/elements/thread-list.aui";
@@ -33,6 +34,7 @@ export type OwnerSession =
   | { status: "signed-in"; account: Account };
 export type AuthActions = {
   signIn: (email: string, password: string) => Promise<string | null>;
+  signUp: (email: string, password: string, cafe: CafeOpening) => Promise<string | null>;
   requestReset: (email: string) => Promise<string | null>;
   completeRecovery: (password: string) => Promise<string | null>;
 };
@@ -65,24 +67,33 @@ function SignedIn({ account, themeState }: { account: Account; themeState: Retur
   const staff = useStaffCheck(account);
   if (!staff.checked) return <main className="auth-screen"><div className="skeleton" style={{ height: 140, width: 320 }} /></main>;
   if (staff.chat) return <StaffScreen account={account} initial={staff.chat} />;
-  return <WorkspaceProvider account={account}><Shell themeState={themeState} /></WorkspaceProvider>;
+  return <WorkspaceProvider account={account}><OwnerWorkspace themeState={themeState} /></WorkspaceProvider>;
+}
+
+/** A new account opens its café first. */
+function OwnerWorkspace({ themeState }: { themeState: ReturnType<typeof useTheme> }) {
+  return useWorkspace().noCafe ? <OpenCafe /> : <Shell themeState={themeState} />;
 }
 
 function SignIn({ session, auth }: { session: OwnerSession; auth: AuthActions }) {
-  const [mode, setMode] = useState<"sign-in" | "reset">("sign-in");
+  const [mode, setMode] = useState<"sign-in" | "sign-up" | "reset">("sign-in");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [cafe, setCafe] = useCafeDetails();
   const recovery = session.status === "recovery";
+  const signUp = mode === "sign-up" && !recovery;
+  const change = (next: typeof mode) => { setMode(next); setFailure(null); setNote(null); };
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setBusy(true); setFailure(null); setNote(null);
     const error = recovery ? await auth.completeRecovery(password)
-      : mode === "reset" ? await auth.requestReset(email) : await auth.signIn(email, password);
+      : mode === "reset" ? await auth.requestReset(email) : signUp ? await auth.signUp(email, password, cafe) : await auth.signIn(email, password);
     setBusy(false);
     if (error) setFailure(error);
+    else if (signUp) setNote("Check your email for a link to confirm your address. Your café opens when you follow it.");
     else if (mode === "reset" && !recovery) setNote("Check your email for a link to choose a new password.");
   }
   return (
@@ -91,18 +102,20 @@ function SignIn({ session, auth }: { session: OwnerSession; auth: AuthActions })
       <Ambient />
       <div className="auth-card">
         <span className="biz-mark" style={{ width: 40, height: 40, borderRadius: 12, fontSize: 15 }} aria-hidden="true">AI</span>
-        <h1 className="greet">{recovery ? "Choose a new password" : mode === "reset" ? "Reset your password" : "Welcome back"}</h1>
-        <p>{recovery ? "Enter a new password for your AI Cafe account." : mode === "reset" ? "We'll email you a link to choose a new password." : "Sign in to your AI Cafe workspace."}</p>
+        <h1 className="greet">{recovery ? "Choose a new password" : mode === "reset" ? "Reset your password" : signUp ? "Open your café" : "Welcome back"}</h1>
+        <p>{recovery ? "Enter a new password for your AI Cafe account." : mode === "reset" ? "We'll email you a link to choose a new password." : signUp ? "Your team starts from these details." : "Sign in to your AI Cafe workspace."}</p>
         {session.status === "loading" ? <div className="skeleton" style={{ height: 140 }} /> : session.status === "unconfigured"
           ? <div className="banner bad" role="alert"><Icon n="alert" /><span>Sign-in isn&apos;t configured for this deployment yet.</span></div>
           : (
             <form onSubmit={submit}>
               {!recovery && <div className="field"><label htmlFor="email">Email</label><input id="email" className="input" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></div>}
-              {(mode === "sign-in" || recovery) && <div className="field"><label htmlFor="password">{recovery ? "New password" : "Password"}</label><input id="password" className="input" type="password" autoComplete={recovery ? "new-password" : "current-password"} required minLength={recovery ? 8 : undefined} value={password} onChange={(e) => setPassword(e.target.value)} /></div>}
+              {(mode !== "reset" || recovery) && <div className="field"><label htmlFor="password">{recovery ? "New password" : "Password"}</label><input id="password" className="input" type="password" minLength={recovery || signUp ? 8 : undefined} autoComplete={recovery || signUp ? "new-password" : "current-password"} required value={password} onChange={(e) => setPassword(e.target.value)} /></div>}
+              {signUp && <CafeDetails cafe={cafe} onChange={setCafe} />}
               {failure && <p className="form-error" role="alert">{failure}</p>}
               {note && <p className="form-note" role="status">{note}</p>}
-              <button className="btn primary" disabled={busy}>{busy ? "Please wait…" : recovery ? "Save password" : mode === "reset" ? "Send reset link" : "Sign in"}</button>
-              {!recovery && <button type="button" className="link" onClick={() => { setMode(mode === "reset" ? "sign-in" : "reset"); setFailure(null); setNote(null); }}>{mode === "reset" ? "Back to sign in" : "Forgot password?"}</button>}
+              <button className="btn primary" disabled={busy}>{busy ? "Please wait…" : recovery ? "Save password" : mode === "reset" ? "Send reset link" : signUp ? "Create account" : "Sign in"}</button>
+              {!recovery && <button type="button" className="link" onClick={() => change(mode === "sign-in" ? "reset" : "sign-in")}>{mode === "sign-in" ? "Forgot password?" : "Back to sign in"}</button>}
+              {!recovery && mode === "sign-in" && <button type="button" className="link" onClick={() => change("sign-up")}>New to AI Cafe? Open your café</button>}
             </form>
           )}
       </div>

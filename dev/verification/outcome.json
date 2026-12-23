@@ -1,77 +1,62 @@
 {
-  "goal": "Check the 1 failed again by yourself and see what's wrong and once diagnosed fix and test.",
-  "base": "c45502cd897898ee0449d916ebecfe185dc2bd63",
-  "prior": "78e47cb8115e3948d1a560a4d8bd73da8f0a57ac",
-  "reason": "The provider renews Google sign-ins itself, and any failed MCP call became a source check for the owner to clear.",
-  "failure": "On Dec 23, 2026 new chats showed '1 failed' under 'Working on a step' and asked the owner to check a pending action. The provider had not renewed Google Drive's sign-in since Dec 22 07:10 UTC, while it renewed the other four. Drive failed to connect in 14 of 18 signed-in test sessions and 0 of 16 without the sign-in. Each failure also saved a source check that no later call could clear.",
-  "preserve": "The provider keeps the tokens and renews them. Google consent, access rules, tools, send approval and disconnecting stay the same. A tool that fails is still shown and still becomes a source check.",
-  "retirement": "A failed connection no longer becomes a source check or asks the owner to check pending work. It stays visible, under the service's name.",
-  "measure": "After merge, open a new chat and have an employee use Google Drive once its hourly sign-in has expired, and check that no source check is saved for a failed connection.",
+  "goal": "Is there step 4 or something we can start simultaneously?",
+  "base": "a6536c578050e8187095f950ac16b1778a8a527f",
+  "prior": "a6536c578050e8187095f950ac16b1778a8a527f",
+  "reason": "A new owner could only be added by hand in the database, and daily work always ran on Los Angeles time.",
+  "failure": "On Dec 23, 2026 the sign-in page had no way to create an account. An account without a café was refused, the production upgrade of daily work covered only the café named in CAFE_BUSINESS_ID, and employees could not read their café's city or hours.",
+  "preserve": "Sign-in, password reset, staff accounts and existing cafés work as before. An owner's café, team, chats and daily work keep their records and times. Supabase Auth still decides who is signed in, and row security still decides what they read.",
+  "retirement": "Production no longer upgrades the daily work of only the café named in CAFE_BUSINESS_ID.",
+  "measure": "After merge, sign up with a test address, confirm it, check that the café opens with five employees, its own time zone and nothing of another café, then delete the test account and café.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "A Google sign-in the provider stopped renewing is asked to renew when Google is attached to a chat or reply, and after a scheduled run that could not connect.",
-      "negative": "src/application/conversations.test.ts::asks the owner to check interrupted work only when a tool failed, not when a service did not connect",
-      "positive": "src/presentation/tool-labels.test.ts::names the service that did not connect",
+      "expected": "A new owner creates an account with the café's details, confirms the address and gets that café with its own team, once.",
+      "negative": "src/application/cafe-opening.test.ts::opening a new owner's café opens nothing without a confirmed account, for another account, or with details missing",
+      "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
-      ]
-    },
-    "connector": {
-      "expected": "Only an expired sign-in is renewed, no token is read or sent, and reading the connection's state changes nothing.",
-      "negative": "src/application/conversations.test.ts::asks the owner to check interrupted work only when a tool failed, not when a service did not connect",
-      "positive": "src/presentation/tool-labels.test.ts::names the service that did not connect",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
-      ]
-    },
-    "conversation": {
-      "expected": "The owner's message goes through while a renewal is running or refused. A service that did not connect is named and does not ask the owner to check pending work.",
-      "negative": "src/application/conversations.test.ts::asks the owner to check interrupted work only when a tool failed, not when a service did not connect",
-      "positive": "src/presentation/tool-labels.test.ts::names the service that did not connect",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up"
       ]
     },
     "existing-records": {
-      "expected": "Existing chats and existing connections are repaired without reconnecting Google. Source checks for failed tools stay as they are.",
-      "negative": "src/application/conversations.test.ts::asks the owner to check interrupted work only when a tool failed, not when a service did not connect",
-      "positive": "src/presentation/tool-labels.test.ts::names the service that did not connect",
+      "expected": "Owners who already have a café open it as before, and a repeated request changes nothing.",
+      "negative": "src/application/cafe-opening.test.ts::opening a new owner's café tells a staff member to use another email",
+      "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
-      ]
-    },
-    "knowledge": {
-      "expected": "A failed connection saves nothing to café knowledge; a failed tool still saves one source check.",
-      "negative": "src/application/conversations.test.ts::asks the owner to check interrupted work only when a tool failed, not when a service did not connect",
-      "positive": "src/presentation/tool-labels.test.ts::names the service that did not connect",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives employees each café's own name, time zone and currency from its business record"
       ]
     },
     "owner": {
-      "expected": "The owner reads which service did not connect, and never an internal name.",
-      "negative": "src/presentation/tool-labels.test.ts::shows plain words for known tools and never an unknown tool's internal name",
-      "positive": "src/presentation/tool-labels.test.ts::names the service that did not connect",
+      "expected": "The account comes from Supabase Auth, never from the request. An account without a café is asked for its details.",
+      "negative": "src/application/cafe-opening.test.ts::opening a new owner's café opens nothing without a confirmed account, for another account, or with details missing",
+      "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up"
       ]
     },
     "recovery": {
-      "expected": "A renewal already running or refused leaves the work unaffected, and the next attach asks again.",
-      "negative": "src/application/conversations.test.ts::asks the owner to check interrupted work only when a tool failed, not when a service did not connect",
-      "positive": "src/presentation/tool-labels.test.ts::names the service that did not connect",
+      "expected": "A request repeated after a lost answer finds the same café. Production upgrades the daily work of every café.",
+      "negative": "src/application/cafe-opening.test.ts::opening a new owner's café opens nothing without a confirmed account, for another account, or with details missing",
+      "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door"
       ]
     },
     "routines": {
-      "expected": "A scheduled run that could not connect asks for the renewal the next run needs.",
-      "negative": "src/application/conversations.test.ts::asks the owner to check interrupted work only when a tool failed, not when a service did not connect",
-      "positive": "src/presentation/tool-labels.test.ts::names the service that did not connect",
+      "expected": "New daily work starts at nine in the café's own time zone. Existing schedules keep their time.",
+      "negative": "src/application/cafe-opening.test.ts::opening a new owner's café opens nothing without a confirmed account, for another account, or with details missing",
+      "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door"
+      ]
+    },
+    "staff": {
+      "expected": "A staff account cannot become an owner this way and is told to use another email.",
+      "negative": "src/application/cafe-opening.test.ts::opening a new owner's café tells a staff member to use another email",
+      "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up"
       ]
     },
     "verification": {
@@ -79,20 +64,26 @@
       "negative": "dev/verification/outcomes.test.cjs::reject missing journeys, missing tests, stale evidence and unsupported exclusions",
       "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
     },
+    "connector": {
+      "unaffected": "Only opening a café, its profile and the time zone of new daily work change; this journey's records, tools and messages are untouched."
+    },
+    "conversation": {
+      "unaffected": "Only opening a café, its profile and the time zone of new daily work change; this journey's records, tools and messages are untouched."
+    },
     "coworker": {
-      "unaffected": "Only the renewal of an expired Google sign-in and how a failed connection is shown change; this journey's records, tools and messages are untouched."
+      "unaffected": "Only opening a café, its profile and the time zone of new daily work change; this journey's records, tools and messages are untouched."
     },
     "deadlines": {
-      "unaffected": "Only the renewal of an expired Google sign-in and how a failed connection is shown change; this journey's records, tools and messages are untouched."
+      "unaffected": "Only opening a café, its profile and the time zone of new daily work change; this journey's records, tools and messages are untouched."
+    },
+    "knowledge": {
+      "unaffected": "Only opening a café, its profile and the time zone of new daily work change; this journey's records, tools and messages are untouched."
     },
     "meetings": {
-      "unaffected": "Only the renewal of an expired Google sign-in and how a failed connection is shown change; this journey's records, tools and messages are untouched."
-    },
-    "staff": {
-      "unaffected": "Only the renewal of an expired Google sign-in and how a failed connection is shown change; this journey's records, tools and messages are untouched."
+      "unaffected": "Only opening a café, its profile and the time zone of new daily work change; this journey's records, tools and messages are untouched."
     },
     "zero-staff": {
-      "unaffected": "Only the renewal of an expired Google sign-in and how a failed connection is shown change; this journey's records, tools and messages are untouched."
+      "unaffected": "Only opening a café, its profile and the time zone of new daily work change; this journey's records, tools and messages are untouched."
     }
   }
 }

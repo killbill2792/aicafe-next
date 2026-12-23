@@ -617,6 +617,14 @@ html{scrollbar-color:var(--line-strong) transparent}
 .auth-card .btn{height:44px;justify-content:center;font-size:15px}
 .auth-card .link{color:var(--fg-2);font-size:14px;align-self:center;padding:6px 10px;border-radius:8px}
 .auth-card .link:hover{background:var(--fill);color:var(--fg)}
+.cafe-place{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cafe-hours{border:0;padding:0;margin:0 0 16px;min-width:0}
+.cafe-hours legend{font-size:13px;font-weight:550;color:var(--fg-2);padding:0;margin-bottom:6px}
+.cafe-day{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px}
+.cafe-day label{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px}
+.cafe-day>span{display:flex;gap:6px}.cafe-day .input{width:122px;padding:8px 6px}
+.cafe-day .closed{color:var(--fg-3);font-size:14px}
+.cafe-share{display:flex;align-items:flex-start;gap:10px;font-size:14px;color:var(--fg-2)}.cafe-share input{margin-top:3px}
 .form-error{color:var(--bad);font-size:14px;margin:0}
 .form-note{color:var(--good);font-size:14px;margin:0}
 .skeleton{background:linear-gradient(90deg,var(--fill) 0%,var(--fill-hover) 50%,var(--fill) 100%);background-size:200% 100%;animation:shim 1.4s linear infinite;border-radius:12px}

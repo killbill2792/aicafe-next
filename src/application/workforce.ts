@@ -210,7 +210,7 @@ export const employeeDisplay = (e: Employee) => ({ id: e.id, name: e.name, role:
 export const ready = (employee: Employee | undefined): employee is Employee & { agent_id: string } =>
   employee?.state === "active" && !!employee.agent_id;
 // Initial product cadence, editable through the existing native routine controls.
-const standingSchedule: Routine = { type: "periodic", name: "Standing responsibilities", expression: "0 9 * * *", timezone: "America/Los_Angeles" };
+const standingSchedule = { type: "periodic", name: "Standing responsibilities", expression: "0 9 * * *", timezone: "America/Los_Angeles" } as const satisfies Routine;
 // Only this exact former default is replaceable. Owners can edit a built-in routine.
 const priorStandingReminder = "Carry out your delegated responsibilities for this run using current evidence. Something only a person can settle is asked of the owner once and then rests with them, not rechecked. Act or notify the owner when something material warrants attention; otherwise remain quiet.";
 const standingReminder = "Carry out your delegated responsibilities for this run using current evidence. An observation only a person can make is requested once from authorized staff or asked of the owner once. Pending replies return on their own. A deadline can still require action. Act or notify the owner when something material warrants attention; otherwise remain quiet.";
@@ -654,8 +654,10 @@ export class Workforce {
     // A confirmed receipt is also a tombstone if the owner later deletes the
     // native routine. Initialization must never silently recreate it.
     if (receipt?.native_id && !resume) return;
+    // The day starts at nine where the café is.
+    const timezone = (await this.store.cafeProfile(owner.businessId))?.timezone || cafeFallbackZone;
     try {
-      await this.createRoutine(owner, employee.id, requestId, standingSchedule, standingReminder, { sessionId, resume });
+      await this.createRoutine(owner, employee.id, requestId, { ...standingSchedule, timezone }, standingReminder, { sessionId, resume });
     } catch (error) {
       if (!(receipt?.native_id && error instanceof OpenAI.NotFoundError)) throw error;
     }
@@ -799,7 +801,8 @@ export class Workforce {
   // new assignment or authority revision always misses, including reactivation.
   private readonly checkedStanding = new Map<string, { revision: string; until: number }>();
 
-  async reconcileStandingRevisions(businessId: string) {
+  /** Every café, or one. */
+  async reconcileStandingRevisions(businessId?: string) {
     if (!this.nativeLearning) return true;
     const assignments = await this.store.standingAssignments(businessId);
     const active = new Set(assignments.map(a => a.id));

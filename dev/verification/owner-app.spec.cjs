@@ -3568,3 +3568,75 @@ test("A saved daily brief and one interrupted source survive reload",async({page
     await noHorizontalScroll(page);
   }
 });
+
+// Last: it adds a second café to the shared stand-ins.
+test("a new owner signs up, confirms the address and gets a café with its own team", async ({ page, request }, testInfo) => {
+  const email = "new-owner-" + testInfo.project.name + "@fixture.test", password = "a-new-password-1";
+  const shot = (name) => page.screenshot({ path: path.join(shots, name + "-" + testInfo.project.name + ".png"), fullPage: true });
+  await page.goto(url() + "/");
+  await page.getByRole("button", { name: "New to AI Cafe? Open your café" }).click();
+  await expect(page.getByRole("heading", { name: "Open your café" })).toBeVisible();
+  await page.fill("#email", email);
+  await page.fill("#password", password);
+  await page.getByLabel("Café name").fill("River Street Coffee");
+  await page.getByLabel("City").fill("Chicago");
+  await page.getByLabel("State").fill("Illinois");
+  await page.getByLabel("Time zone").selectOption("America/Chicago");
+  await page.getByLabel("Monday opens").fill("06:30");
+  await page.getByLabel("Monday closes").fill("18:00");
+  await page.getByRole("checkbox", { name: "Sunday" }).uncheck();
+  await page.getByRole("button", { name: "Use Monday's hours for every open day" }).click();
+  await expect(page.getByLabel("Saturday closes")).toHaveValue("18:00");
+  await expect(page.getByLabel("Sunday opens")).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: /Lessons that work here/ })).not.toBeChecked();
+  await noHorizontalScroll(page);
+  await shot("sign-up");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByRole("status")).toContainText("Check your email for a link");
+
+  // Nothing opens before the address is confirmed.
+  await page.getByRole("button", { name: "Back to sign in" }).click();
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.locator(".form-error")).toContainText("Confirm your email address first");
+
+  await page.goto(process.env.OWNER_APP_SUPABASE + "/auth/v1/verify?email=" + encodeURIComponent(email));
+  const menu = page.getByRole("button", { name: /Open menu/ });
+  await expect(page.locator(".aui-composer-root textarea")).toBeVisible({ timeout: 60_000 });
+  if (await menu.isVisible()) await menu.click();
+  await expect(page.locator(".rail .biz b")).toHaveText("River Street Coffee");
+  await expect(page.locator(".rail .emp-item")).toHaveCount(5, { timeout: 60_000 });
+  await shot("new-cafe");
+
+  // The same account later opens the same café, and the first owner still sees their own.
+  const token = async (login) => (await (await request.post(process.env.OWNER_APP_SUPABASE + "/auth/v1/token?grant_type=password", { data: login })).json()).access_token;
+  const read = async (bearer, route) => {
+    const response = await request.get(url() + route, { headers: { Authorization: "Bearer " + bearer } });
+    expect(response.ok()).toBe(true);
+    return response.json();
+  };
+  const [opened, first] = await Promise.all([{ email, password }, { email: ownerEmail, password: ownerPassword }].map(async login => {
+    const bearer = await token(login);
+    return { business: (await read(bearer, "/api/workspace")).business, team: (await read(bearer, "/api/workforce")).employees,
+      conversations: (await read(bearer, "/api/managed-conversations")).conversations };
+  }));
+  expect(opened.business).toMatchObject({ name: "River Street Coffee", timezone: "America/Chicago" });
+  expect(first.business).toMatchObject({ name: "Harbor Quay Café" });
+  // Neither café has any of the other's employees or conversations.
+  for (const key of ["team", "conversations"]) {
+    const ids = opened[key].map(row => row.id);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(first[key].length).toBeGreaterThan(0);
+    expect(first[key].filter(row => ids.includes(row.id))).toEqual([]);
+  }
+});
+
+test("an account without a café is asked for its details", async ({ page, request }, testInfo) => {
+  const email = "no-cafe-" + testInfo.project.name + "@fixture.test", password = "a-new-password-1";
+  await request.post(process.env.OWNER_APP_SUPABASE + "/auth/v1/signup?redirect_to=" + encodeURIComponent(url()), { data: { email, password } });
+  await page.goto(process.env.OWNER_APP_SUPABASE + "/auth/v1/verify?email=" + encodeURIComponent(email));
+  await expect(page.getByRole("heading", { name: "Tell us about your café" })).toBeVisible({ timeout: 30_000 });
+  await page.screenshot({ path: path.join(shots, "no-cafe-" + testInfo.project.name + ".png"), fullPage: true });
+  await noHorizontalScroll(page);
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+});

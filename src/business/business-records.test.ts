@@ -12,6 +12,7 @@ import { drainSessionEvents, managedLifecycleRequest } from "../application/mana
 import { managedConversationRequest } from "../application/conversations";
 import * as ownerHttp from "../application/http";
 import { workforceRequest } from "../application/workforce-http";
+import { workspaceRequest } from "../application/workspace-http";
 import { readFileSync } from "node:fs";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -204,6 +205,11 @@ describe("shared Supabase owner identity", () => {
       memberships.push({ business_id: otherBusiness, user_id: owner.userId, role: "owner", can_see_profit: true });
       const noDefault = new Membership("https://fixture.test", "fixture-key");
       expect(await noDefault.authorize(token)).toBe("forbidden");
+      // An account with no café at all is told apart from one that may not open this café.
+      const held = memberships.splice(0);
+      expect(await noDefault.authorize(token)).toBe("no-cafe");
+      expect(await noDefault.authorize(token, businessId)).toBe("forbidden");
+      memberships.push(...held);
       const access = await noDefault.authorize(token, otherBusiness);
       expect(access).toMatchObject({ owner: { userId: owner.userId, businessId: otherBusiness } });
       if (typeof access === "string") throw Error("Fixture authorization failed");
@@ -234,7 +240,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // Exact one-time additive DDL must preserve original ciphertext and deny
     // normal owner/employee roles. Never run this fixture against production.
     await admin.query(`
-      create role service_role nologin bypassrls;
       create table public.toast_api_credentials (
         business_id uuid primary key, client_secret_enc text not null,
         configuration_version bigint not null, state text not null
@@ -285,6 +290,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261218000000_employee_authority_version.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261219000000_colleague_message_depth.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261220000000_workforce_replies.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261227000000_owner_sign_up.sql", import.meta.url), "utf8"));
     // Minimal Supabase Broadcast SQL interface. Exercise the migration and
     // its real RLS predicate with separate account claims, without a socket.
     await admin.query(`
@@ -920,6 +926,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const upgrade = { owner: principal, employeeId: ids[1] };
     expect((await store.standingAssignments(businessId)).some(a => a.work_session_id === fresh.id)).toBe(true);
     expect((await store.standingAssignments(otherBusiness)).some(a => a.work_session_id === fresh.id)).toBe(false);
+    // Production upgrades every café, not one named in its configuration.
+    expect((await store.standingAssignments()).some(a => a.work_session_id === fresh.id)).toBe(true);
     // A new process has no checkedStanding hint. Unchanged declarations
     // must reuse the current native session, including after a deploy.
     const restarted = new Workforce(workforce.agents, store, secret, undefined, true);
@@ -999,7 +1007,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(live()).toEqual([...beforeUpgrade,expired.id].sort());
     // Native owns calendar evaluation. Every weekday and weekend shares one wildcard schedule.
     const morning = [...standing.values()].filter(r => r.status === "active" && r.target.session_id === replacement.id &&
-      r.type === "periodic" && r.expression === "0 9 * * *" && r.timezone === "America/Los_Angeles");
+      r.type === "periodic" && r.expression === "0 9 * * *" && r.timezone === cafeRecord!.timezone);
     expect(morning.map(r => r.id)).toEqual([builtIn.id]);
     expect(await workforce.reconcileRoutineAction(handover.id)).toBe(true);
     expect(actionResults).toEqual(["due-action"]);
@@ -5129,8 +5137,64 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   it("gives employees each café's own name, time zone and currency from its business record", async () => {
     const cafe = "abcdabcd-abcd-4bcd-8bcd-abcdabcdabcd";
     await admin.query("insert into public.businesses values ($1,'Corner Bakery Café','America/Chicago','USD')", [cafe]);
-    expect(await store.cafeProfile(cafe)).toEqual({ name: "Corner Bakery Café", timezone: "America/Chicago", currency: "USD" });
+    expect(await store.cafeProfile(cafe)).toEqual({ name: "Corner Bakery Café", timezone: "America/Chicago", currency: "USD", locations: [] });
     expect(await store.cafeProfile("efefefef-efef-4fef-8fef-efefefefefef")).toBeNull();
+  });
+
+  it("opens a new owner's café once, from the details given at sign-up", async () => {
+    const newOwner = randomUUID(), staff = randomUUID();
+    const week = (hours: [string, string][]) => Object.fromEntries(["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map(day => [day, day === "sun" ? [] : hours]));
+    const cafe = { name: "River Street Coffee", city: "Chicago", region: "IL", timezone: "America/Chicago", openHours: week([["06:30", "18:00"]]), sharesLessons: true };
+    let signedIn: { id: string } | null = { id: newOwner };
+    const user = vi.fn(async () => signedIn);
+    const runtime = vi.spyOn(workforceRuntime, "configuredWorkforce").mockReturnValue({ workforce: {} as never, membership: { user } as never });
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://fixture.test"); vi.stubEnv("SUPABASE_SERVICE_ROLE", "fixture-service-role");
+    // The database API runs the call as the role its key names.
+    const network = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      expect(new URL(String(input)).pathname).toBe("/rest/v1/rpc/open_owner_cafe");
+      expect(new Headers(init?.headers).get("apikey")).toBe("fixture-service-role");
+      const p = JSON.parse(String(init?.body));
+      await admin.query("begin");
+      try {
+        await admin.query("set local role service_role");
+        const { rows } = await admin.query("select public.open_owner_cafe($1,$2,$3,$4,$5,$6,$7) as id",
+          [p.p_owner, p.p_name, p.p_timezone, p.p_city, p.p_region, JSON.stringify(p.p_open_hours), p.p_shares_lessons]);
+        await admin.query("commit");
+        return Response.json(rows[0].id);
+      } catch (error) {
+        await admin.query("rollback");
+        const { code, message } = error as { code: string; message: string };
+        return Response.json({ code, message }, { status: 400 });
+      }
+    });
+    const open = (body: unknown) => workspaceRequest(new Request("https://fixture.test/api/workspace", { method: "POST",
+      headers: { Authorization: "Bearer fixture" }, body: JSON.stringify(body) }));
+    const cafes = async (id: string) => (await admin.query("select b.*, m.role, m.can_see_profit from public.businesses b join public.memberships m on m.business_id=b.id where m.user_id=$1", [id])).rows;
+    try {
+      await admin.query("grant usage on schema public to service_role; grant select, insert, update on public.businesses, public.memberships, public.locations, public.recovery_order, public.employees to service_role; grant execute on function public.ensure_owner_onboarding_business(uuid,text,text[]) to service_role");
+      expect((await open(cafe)).status).toBe(201);
+      const [opened, ...others] = await cafes(newOwner);
+      expect(others).toEqual([]);
+      expect(opened).toMatchObject({ name: "River Street Coffee", timezone: "America/Chicago", is_demo: false, role: "owner", can_see_profit: true });
+      expect(opened.shares_lessons_since).toBeInstanceOf(Date);
+      // What every employee of the café reads: where it is and when it is open.
+      expect(await store.cafeProfile(opened.id)).toEqual({ name: "River Street Coffee", timezone: "America/Chicago", currency: "USD",
+        locations: [{ name: "River Street Coffee", city: "Chicago", region: "IL", open_hours: cafe.openHours }] });
+      // A repeated or later request finds the same café and changes nothing.
+      expect((await open({ ...cafe, name: "Second try", sharesLessons: false })).status).toBe(201);
+      expect(await cafes(newOwner)).toEqual([opened]);
+      expect((await admin.query("select count(*)::int as n from public.locations where business_id=$1", [opened.id])).rows).toEqual([{ n: 1 }]);
+      // Staff of a café cannot become an owner this way.
+      await admin.query("insert into public.memberships (business_id,user_id,role,can_see_profit) values ($1,$2,'staff',false)", [opened.id, staff]);
+      signedIn = { id: staff };
+      expect((await open(cafe)).status).toBe(403);
+      expect(await cafes(staff)).toHaveLength(1);
+      signedIn = null;
+      expect((await open(cafe)).status).toBe(401);
+      for (const role of ["anon", "authenticated", "aicafe_workforce_app"]) {
+        expect((await admin.query("select has_function_privilege($1,'public.open_owner_cafe(uuid,text,text,text,text,jsonb,boolean)','execute') as allowed", [role])).rows).toEqual([{ allowed: false }]);
+      }
+    } finally { runtime.mockRestore(); network.mockRestore(); vi.unstubAllEnvs(); }
   });
 
   it("keeps each café's pictures to that café, with what a revision changed", async () => {

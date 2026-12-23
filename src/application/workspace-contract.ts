@@ -107,6 +107,12 @@ export type MeetingEvent =
   | { type: "speech"; id: string; text: string; complete: boolean; progress?: boolean }
   | { type: "done" | "managed" | "confirm" | "failed" | "revoked" };
 
+/** What an owner says about a new café. Hours are the café's local clock; a day without hours is closed. */
+export type CafeOpening = {
+  name: string; city: string; region: string; timezone: string; sharesLessons: boolean;
+  openHours: Record<"mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun", [string, string][]>;
+};
+
 export type WorkspaceSummary = {
   meeting?: boolean;
   recordedQuestions?: { employeeId: string; count: number }[];

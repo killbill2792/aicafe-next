@@ -106,15 +106,22 @@ async function startPostgres() {
 
 /* ---------------- Supabase Auth + REST stand-in ---------------- */
 function b64(value) { return Buffer.from(JSON.stringify(value)).toString("base64url"); }
-function token(sub) {
+function token(sub, email = ownerEmail) {
   const now = Math.floor(Date.now() / 1000);
-  return `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub, aud: "authenticated", role: "authenticated", exp: now + 3600, iat: now, email: ownerEmail })}.fixture`;
+  return `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub, aud: "authenticated", role: "authenticated", exp: now + 3600, iat: now, email })}.fixture`;
 }
+const serviceRole = "fixture-service-role";
 async function startSupabase(db) {
   // NEXT_PUBLIC_* values are compiled into the build, so the stand-in keeps a stable address.
   const port = Number(process.env.FIXTURE_SUPABASE_PORT) || 54329;
   const user = { id: ownerId, aud: "authenticated", role: "authenticated", email: ownerEmail, app_metadata: { provider: "email" }, user_metadata: {}, created_at: "2026-11-01T00:00:00Z" };
-  const valid = new Set();
+  // Accounts a test creates on the sign-up page, beside the seeded owner.
+  const accounts = new Map([[ownerEmail, { user, password: ownerPassword, confirmed: true }]]);
+  const valid = new Map();
+  const session = (account) => {
+    const access = token(account.user.id, account.user.email); valid.set(access, account);
+    return { access_token: access, token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: account.user.id, user: account.user };
+  };
   const body = (req) => new Promise((resolve) => { let s = ""; req.on("data", (c) => s += c); req.on("end", () => resolve(s ? JSON.parse(s) : {})); });
   const send = (res, status, value, headers = {}) => { res.writeHead(status, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "*", ...headers }); res.end(value === undefined ? "" : JSON.stringify(value)); };
   const bearer = (req) => (req.headers.authorization ?? "").replace(/^Bearer /i, "");
@@ -123,30 +130,57 @@ async function startSupabase(db) {
     if (req.method === "OPTIONS") return send(res, 204);
     if (url.pathname === "/auth/v1/token") {
       const input = await body(req);
-      if (url.searchParams.get("grant_type") === "password" && (input.email !== ownerEmail || input.password !== ownerPassword)) {
+      const account = url.searchParams.get("grant_type") === "password" ? accounts.get(input.email)
+        : [...accounts.values()].find(a => a.user.id === input.refresh_token) ?? accounts.get(ownerEmail);
+      if (!account || (url.searchParams.get("grant_type") === "password" && input.password !== account.password)) {
         return send(res, 400, { error: "invalid_grant", error_description: "Invalid login credentials", code: "invalid_credentials" });
       }
-      const access = token(ownerId); valid.add(access);
-      return send(res, 200, { access_token: access, token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: crypto.randomUUID(), user });
+      if (!account.confirmed) return send(res, 400, { code: "email_not_confirmed", error_code: "email_not_confirmed", msg: "Email not confirmed" });
+      return send(res, 200, session(account));
+    }
+    // As production is configured: a new account has no session until its owner follows the emailed link.
+    if (url.pathname === "/auth/v1/signup") {
+      const input = await body(req);
+      const created = { ...user, id: crypto.randomUUID(), email: input.email, user_metadata: input.data ?? {}, created_at: new Date().toISOString() };
+      accounts.set(input.email, { user: created, password: input.password, confirmed: false, link: url.searchParams.get("redirect_to") });
+      return send(res, 200, created);
+    }
+    // The link in that email.
+    if (url.pathname === "/auth/v1/verify") {
+      const account = accounts.get(url.searchParams.get("email"));
+      if (!account?.link) return send(res, 404, { message: "No link was sent" });
+      account.confirmed = true;
+      const { access_token, refresh_token, expires_in, expires_at, token_type } = session(account);
+      return send(res, 303, undefined, { Location: account.link + "#" + new URLSearchParams({ access_token, refresh_token, expires_in, expires_at, token_type, type: "signup" }) });
     }
     if (url.pathname === "/auth/v1/user") {
       if (!valid.has(bearer(req))) return send(res, 401, { code: 401, msg: "invalid JWT" });
       if (req.method === "PUT") {
         const input = await body(req);
-        if (input.data) user.user_metadata = { ...user.user_metadata, ...input.data };
+        const signedIn = valid.get(bearer(req)).user;
+        if (input.data) signedIn.user_metadata = { ...signedIn.user_metadata, ...input.data };
       }
-      return send(res, 200, user);
+      return send(res, 200, valid.get(bearer(req)).user);
     }
     if (url.pathname === "/auth/v1/logout") { valid.delete(bearer(req)); return send(res, 204); }
     if (url.pathname === "/auth/v1/recover") return send(res, 200, {});
+    if (url.pathname === "/rest/v1/rpc/open_owner_cafe") {
+      if (bearer(req) !== serviceRole) return send(res, 403, { code: "42501", message: "permission denied for function open_owner_cafe" });
+      const p = await body(req);
+      try {
+        const { rows } = await db.query("select public.open_owner_cafe($1,$2,$3,$4,$5,$6,$7) as id",
+          [p.p_owner, p.p_name, p.p_timezone, p.p_city, p.p_region, JSON.stringify(p.p_open_hours), p.p_shares_lessons]);
+        return send(res, 200, rows[0].id);
+      } catch (error) { return send(res, 400, { code: error.code, message: error.message }); }
+    }
     if (url.pathname.startsWith("/rest/v1/")) {
-      if (!valid.has(bearer(req))) return send(res, 401, { message: "JWT invalid" });
+      if (bearer(req) !== serviceRole && !valid.has(bearer(req))) return send(res, 401, { message: "JWT invalid" });
       const table = url.pathname.slice("/rest/v1/".length);
       const eq = (k) => (url.searchParams.get(k) ?? "").replace(/^eq\./, "");
       let rows = [];
       if (table === "memberships") rows = (await db.query(
-        "select business_id, role, can_see_profit from public.memberships where ($1::uuid is null or business_id = $1) and user_id = $2",
-        [eq("business_id") || null, eq("user_id")])).rows.filter(row =>
+        "select business_id, user_id, role, can_see_profit from public.memberships where ($1::uuid is null or business_id = $1) and ($2::uuid is null or user_id = $2)",
+        [eq("business_id") || null, eq("user_id") || null])).rows.filter(row =>
           (!eq("role") || row.role === eq("role")) && (!eq("can_see_profit") || String(row.can_see_profit) === eq("can_see_profit")));
       else if (table === "businesses") rows = (await db.query("select name, timezone, currency from public.businesses where id = $1", [eq("id")])).rows;
       const single = (req.headers.accept ?? "").includes("vnd.pgrst.object");
@@ -709,6 +743,7 @@ async function startApp({ port, build = true } = {}) {
     NEXT_TELEMETRY_DISABLED: "1",
     NEXT_PUBLIC_SUPABASE_URL: supabase.url,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: "fixture-anon-key",
+    SUPABASE_SERVICE_ROLE: serviceRole,
     CAFE_BUSINESS_ID: businessId,
     OPENAI_API_KEY: "fixture-key",
     NVIDIA_TTS_ENDPOINT: "https://speech.fixture.test/v1/audio/synthesize_online",

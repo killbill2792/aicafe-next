@@ -29925,6 +29925,476 @@
           ]
         }
       ]
+    },
+    {
+      "id": "new-cafe-sign-up-20261223",
+      "title": "A new owner opens a café from the sign-in page",
+      "owner": "application",
+      "necessity": "Supabase Auth can create an account, but not the café, membership and location that belong to it. A browser must not write those rows itself, and they must be created together and once.",
+      "nativeAlternatives": [
+        {
+          "name": "Supabase Auth sign-up with user metadata",
+          "reference": "https://supabase.com/docs/reference/javascript/auth-signup",
+          "result": "Used for the account, the confirmation email and for holding the café's details until the address is confirmed. No table or email service is added."
+        },
+        {
+          "name": "A trigger on auth.users that creates the café",
+          "reference": "https://supabase.com/docs/guides/auth/managing-user-data",
+          "result": "Not used. It would open a café for addresses nobody confirmed and for invited staff, and a failing trigger blocks sign-up."
+        },
+        {
+          "name": "Supabase database function called by the server",
+          "reference": "https://supabase.com/docs/guides/database/functions",
+          "result": "Used. It extends the existing ensure_owner_onboarding_business function, which already creates the business and the owner's membership once."
+        }
+      ],
+      "ownership": "Supabase Auth owns accounts. PostgreSQL creates the café in one transaction (open_owner_cafe, service role only). Application checks the details and takes the owner from Supabase Auth (cafe-opening.ts). Presentation shows the form (cafe-opening.tsx).",
+      "capabilities": [
+        "identity-and-session-mapping",
+        "business-auth-data-storage-sync"
+      ],
+      "replacementImpact": "One migration adds open_owner_cafe, businesses.shares_lessons_since and a locations column to the existing cafe_profile function. The existing workspace route gains POST. No table, tool, schedule or employee instruction is added. It must be applied before the merge; the version already running keeps working with it.",
+      "authorization": "Owner requests in the project chat: \"Yeah, I'm okay with the sign up page\" with a time zone drop-down and the city instead of paid address services, then on Dec 23, 2026 \"Is there step 4 or something we can start simultaneously?\", answered with this step. Applying the migration and merging wait for the owner's yes.",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Real PostgreSQL with the production onboarding function: one café per owner with its time zone, city, state, hours and sharing choice, a repeated request changes nothing, staff are refused, and anonymous, signed-in and workforce roles cannot call the function."
+        },
+        {
+          "path": "src/application/cafe-opening.test.ts",
+          "observation": "The owner comes from Supabase Auth, and an unconfirmed account, another account's ID, missing details or staff open nothing (portable)."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "In a real browser at desktop and phone size: sign up, blocked before confirmation, confirm, own café with five employees, no employee or conversation shared with the first café, and an account without a café is asked for its details."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/intelligence-layer-plan.md",
+          "before": "e8ea268009a36cbaef93eedc1ef53cfbeacdd25d7f2b46f2b41f70a924efc3ec",
+          "after": "89f36197107cf5ca3b299513284de6097c36d2ca7e73e67ba708da19b6277362",
+          "locations": [
+            "docs/intelligence-layer-plan.md"
+          ]
+        },
+        {
+          "id": "architecture-proposal:docs/managed-workforce.md",
+          "before": "79b06553952cc692563fead32d948eb8f92f1ca21c53c388aa01ca3333013ccd",
+          "after": "ff2f81e3fe9a51791e30ff3b0fecf32fbcbd28d9ebdf2ca6ef7bbb73b9f81eed",
+          "locations": [
+            "docs/managed-workforce.md"
+          ]
+        },
+        {
+          "id": "artifact:app/api/workspace/route.ts",
+          "before": "8e7829a83f8138709dc66636bd748168ecbb28497c225630653cbc43ffad17d4",
+          "after": "1d17dd059eaaa77dd7794a63e1f602870af9267277fda55d71d9dfd887db52a3",
+          "locations": [
+            "app/api/workspace/route.ts"
+          ]
+        },
+        {
+          "id": "artifact:app/owner-app.tsx",
+          "before": "e1ee6bba6f0aa74110cb54fdcbfe99ea0077ce1caf26792bfd1a22e7d8d50df3",
+          "after": "bcc9e883a7c23e0d580e02c9e419e04ba1808dc3104c0eeae221671328b0b9e8",
+          "locations": [
+            "app/owner-app.tsx"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/app-fixture.cjs",
+          "before": "6afc83d22bf7eb383b9687ab0ba04d2eb622a0b15099b108635b600e218d7b22",
+          "after": "e02e204926733201c48b3c2f3fffe4802a29107be8f58d75ca2bfb462efdd07e",
+          "locations": [
+            "dev/verification/app-fixture.cjs"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "d98481814806b8379262622e5d6292bca1438b3b104df3a28cfd7f436b2ba6c5",
+          "after": "ed63f0efd228824a9af03aa2b67aa7e295f8391fd245bd712b9081af8f72dacd",
+          "locations": [
+            "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "96d678e4ee4cbbfa90aa201a1a03fbd0758cfb4c91e4e7a4c49b91ea4b5825eb",
+          "after": "f565fed8687632f9111ac3bdddd404522c56f4eb3d636238e5935d5afa037d01",
+          "locations": [
+            "dev/verification/owner-app.spec.cjs"
+          ]
+        },
+        {
+          "id": "artifact:docs/intelligence-layer-plan.md",
+          "before": "e8ea268009a36cbaef93eedc1ef53cfbeacdd25d7f2b46f2b41f70a924efc3ec",
+          "after": "89f36197107cf5ca3b299513284de6097c36d2ca7e73e67ba708da19b6277362",
+          "locations": [
+            "docs/intelligence-layer-plan.md"
+          ]
+        },
+        {
+          "id": "artifact:docs/managed-workforce.md",
+          "before": "79b06553952cc692563fead32d948eb8f92f1ca21c53c388aa01ca3333013ccd",
+          "after": "ff2f81e3fe9a51791e30ff3b0fecf32fbcbd28d9ebdf2ca6ef7bbb73b9f81eed",
+          "locations": [
+            "docs/managed-workforce.md"
+          ]
+        },
+        {
+          "id": "artifact:src/application/cafe-opening.test.ts",
+          "before": null,
+          "after": "26338adc7983a8b51b9fce889273dd905a62c03ba5f1c0e142a0c4632396d987",
+          "locations": [
+            "src/application/cafe-opening.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/cafe-opening.ts",
+          "before": null,
+          "after": "f21c28ae8d4ecf98cc0c0e57b5407db0014217a133305e8ed007331583ce0ca4",
+          "locations": [
+            "src/application/cafe-opening.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/http.ts",
+          "before": "6333b890a3a980cfac63fd369358abae9bc8231fbdf1b547d50c61ec4e5521a9",
+          "after": "ca48e7d526aa3e8cd2373741eabc4c8ea36bce56cc5ed0ada04acecc39725c5e",
+          "locations": [
+            "src/application/http.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/managed-lifecycle.ts",
+          "before": "b243de60ee23cf18b002e7e6b8ecc57fc617fd0888ec0873e1af5a062bd8436a",
+          "after": "94bb4b74dd5f932a4b32847a6cf944d54a21237e5901d460b9bee8bf0e398f89",
+          "locations": [
+            "src/application/managed-lifecycle.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/staff-http.ts",
+          "before": "c975e47ab580079d2ba011af67b0cf4e79933db8259891b89f1eae86431c4a64",
+          "after": "c3b68195436f9660f04f4723ad9e8096ae0605ded5244b0db59a68061b33ec21",
+          "locations": [
+            "src/application/staff-http.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "b7bbc3697b2d06a36d0656445e5fbe44ebdc30771763dc2e2d99451f80dcbe84",
+          "after": "cc02c487ec749f8c25e2a8360dc4268985db367f47438b5004a994cb5fa8a9fe",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workspace-contract.ts",
+          "before": "fcb6bf240db71882ddf021a206081a6cdf83315d9f7b411981867cfb3ebba180",
+          "after": "d4eb90cd723c9ea288ee0d6947ec6bf94b04855d6ceaf939964e7087b806ccd2",
+          "locations": [
+            "src/application/workspace-contract.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workspace-http.ts",
+          "before": "9c65afdcd5a999a755ab3286365857a10df1bbc1b7cdad5e771889732bb124d5",
+          "after": "4711ff2073a373dfb1929395f53e01866f76b762129fb13500f11720aa36395b",
+          "locations": [
+            "src/application/workspace-http.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "4e3b5976280870deeb1d72c0a93d66597f76135d10c5e75bf95a3e10e2308ae3",
+          "after": "299e36b979252f6504aed0057b9d29714c6205211515fc6d238e424c1a71cf56",
+          "locations": [
+            "src/business/business-records.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/test/workforce-fixture.sql",
+          "before": "b5aaa0a60eabfbe0d07945cca64e2d94b8b4874b9ee8a5960cb2f32664d763ca",
+          "after": "8e5e04f7c44c855db9babad1f12453d01498c32b34aca774596ac76ac6dacadb",
+          "locations": [
+            "src/business/test/workforce-fixture.sql"
+          ]
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "3c576b5851e1eecc58a528c5bf18299985d7e4d79b6d40f0a371edeb6c2bd9d8",
+          "after": "b57552d0d07317f4a183d9c825561a8cd4b483ab58d729a11a62fb04f667d0e9",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/cafe-opening.tsx",
+          "before": null,
+          "after": "010784742f2df76c7d72b0043bc82fbb83c8143a957946e4a1e29477af21930f",
+          "locations": [
+            "src/presentation/cafe-opening.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/design/system.css",
+          "before": "86221fdc47925e50fc93329825a59a035f75e40d5bc3910cd4b56f27f3b6a63e",
+          "after": "3bc54aec808ccc3ea983f7855815fd3a5e49be381af03bff107c265b68eafe2a",
+          "locations": [
+            "src/presentation/design/system.css"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.tsx",
+          "before": "3c1dae501947f732da985ed1d60edf5afa03f268ad454987f2bfc94fac8830fd",
+          "after": "a474fd0cc11a90ae936304560c5c6c69ba182811ef9175fc306ae3468086c083",
+          "locations": [
+            "src/presentation/workspace-data.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/workspace.tsx",
+          "before": "f9ff11e50196145fc2055ad8820f948af012a0d7624d6f276b00b5d7ed684269",
+          "after": "f01e7fbec7923ba4e19119fb65a0aef59f791638f10623387904189c8dde8251",
+          "locations": [
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "artifact:supabase/migrations/20261227000000_owner_sign_up.sql",
+          "before": null,
+          "after": "f5e7d7c85b73b533e18821175ae7c080c6c4ec534a71d251d04c586b25efcc29",
+          "locations": [
+            "supabase/migrations/20261227000000_owner_sign_up.sql"
+          ]
+        },
+        {
+          "id": "cross-block-use:presentation->src/application/workspace-contract.ts",
+          "before": "8afc8989e94f229919faf9fa8b9b1ddd9ca6829dc244414726040b7f51b982d0",
+          "after": "86138c1fb2ecafa1ebea69399e5d0b7865bae0b97aa5b78a184e564d8108d99c",
+          "locations": [
+            "src/presentation/cafe-opening.tsx",
+            "src/presentation/computer-panel.tsx",
+            "src/presentation/conversation-runtime.tsx",
+            "src/presentation/live-browser.tsx",
+            "src/presentation/managed-thread-list-adapter.ts",
+            "src/presentation/meeting-audio.ts",
+            "src/presentation/meeting-call.ts",
+            "src/presentation/rich.tsx",
+            "src/presentation/team.tsx",
+            "src/presentation/thread.tsx",
+            "src/presentation/ui.tsx",
+            "src/presentation/work.tsx",
+            "src/presentation/workspace-data.tsx",
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "endpoint:app/api/workspace/route.ts",
+          "before": "30472059c864afcb563939bd4a9f5717f5eded46a16348d22ed7802a94e3a096",
+          "after": "06e28276110a5ed088a2f9014c32c2c7dded4bec96edbb39a27add66b254d695",
+          "locations": [
+            "app/api/workspace/route.ts"
+          ]
+        },
+        {
+          "id": "external-interface:application:vitest",
+          "before": "8f946d21a37f4bdf28993551935e0ba439b5b8cb21f0d1197a4ac28753f7e13e",
+          "after": "9b75f68152a0691591adfa86a5a901cb3da5f5607ebc54bab0aa2d29a8f7861f",
+          "locations": [
+            "app/api/employee-mcp/route.test.ts",
+            "src/application/cafe-opening.test.ts",
+            "src/application/decision-review.test.ts",
+            "src/application/diagrammatic.test.ts",
+            "src/application/follow-up.test.ts",
+            "src/application/generative-ui.test.ts",
+            "src/application/google-session.test.ts",
+            "src/application/learning.test.ts",
+            "src/application/staff-http.test.ts",
+            "src/application/workforce-reliability.test.ts"
+          ]
+        },
+        {
+          "id": "external-interface:application:zod",
+          "before": "fcd658eef1a9a772826f64fb1190e1349fa8232ed3b9737a93e2001db07d5520",
+          "after": "f6548da079016cb6274d0b5923f041575836ff59fda7955d50a017260c0a3610",
+          "locations": [
+            "src/application/cafe-opening.ts",
+            "src/application/conversation-contract.ts",
+            "src/application/conversations.ts",
+            "src/application/decision-review.ts",
+            "src/application/email.ts",
+            "src/application/follow-up.ts",
+            "src/application/generative-ui.test.ts",
+            "src/application/generative-ui.ts",
+            "src/application/google-http.ts",
+            "src/application/http.ts",
+            "src/application/instagram-http.ts",
+            "src/application/learning.test.ts",
+            "src/application/learning.ts",
+            "src/application/managed-lifecycle.ts",
+            "src/application/meeting.ts",
+            "src/application/publication.ts",
+            "src/application/routines.ts",
+            "src/application/staff-http.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "external-interface:presentation:react",
+          "before": "ff912e7c5a8f7c5b4a56c04259fe623e61748ee16d7ba58d81687b482bb7a94e",
+          "after": "8f6b52c1dcce6472d9479fb11d28ed40e6ecd3de919abfda4596b8d5c39df167",
+          "locations": [
+            "src/presentation/assistant-ui/elements/agent-status.aui.tsx",
+            "src/presentation/assistant-ui/elements/agent-status.tsx",
+            "src/presentation/assistant-ui/elements/approval-card.tsx",
+            "src/presentation/assistant-ui/elements/artifact-card.tsx",
+            "src/presentation/assistant-ui/elements/attachment.aui.tsx",
+            "src/presentation/assistant-ui/elements/canvas-split.tsx",
+            "src/presentation/assistant-ui/elements/collapsible-root.tsx",
+            "src/presentation/assistant-ui/elements/command-palette.tsx",
+            "src/presentation/assistant-ui/elements/composer-trigger-popover.aui.tsx",
+            "src/presentation/assistant-ui/elements/computer-use.tsx",
+            "src/presentation/assistant-ui/elements/connection-state.tsx",
+            "src/presentation/assistant-ui/elements/coworker-card.tsx",
+            "src/presentation/assistant-ui/elements/directive-text.aui.tsx",
+            "src/presentation/assistant-ui/elements/directive-text.tsx",
+            "src/presentation/assistant-ui/elements/file-tree.tsx",
+            "src/presentation/assistant-ui/elements/file.tsx",
+            "src/presentation/assistant-ui/elements/follow-up-suggestions.aui.tsx",
+            "src/presentation/assistant-ui/elements/generative-ui.tsx",
+            "src/presentation/assistant-ui/elements/geo-map.tsx",
+            "src/presentation/assistant-ui/elements/image.tsx",
+            "src/presentation/assistant-ui/elements/markdown-text.tsx",
+            "src/presentation/assistant-ui/elements/media-player.tsx",
+            "src/presentation/assistant-ui/elements/mermaid-diagram.tsx",
+            "src/presentation/assistant-ui/elements/reasoning.aui.tsx",
+            "src/presentation/assistant-ui/elements/reasoning.tsx",
+            "src/presentation/assistant-ui/elements/receipt-focus.ts",
+            "src/presentation/assistant-ui/elements/surfaces.tsx",
+            "src/presentation/assistant-ui/elements/task-card.aui.tsx",
+            "src/presentation/assistant-ui/elements/task-card.tsx",
+            "src/presentation/assistant-ui/elements/terminal-block.tsx",
+            "src/presentation/assistant-ui/elements/thread-list.aui.tsx",
+            "src/presentation/assistant-ui/elements/thread.aui.tsx",
+            "src/presentation/assistant-ui/elements/tool-fallback.aui.tsx",
+            "src/presentation/assistant-ui/elements/tool-group.aui.tsx",
+            "src/presentation/assistant-ui/elements/tooltip-icon-button.tsx",
+            "src/presentation/assistant-ui/hooks/use-attachment-src.ts",
+            "src/presentation/assistant-ui/hooks/use-copy-to-clipboard.ts",
+            "src/presentation/assistant-ui/ui/avatar.tsx",
+            "src/presentation/assistant-ui/ui/badge.tsx",
+            "src/presentation/assistant-ui/ui/button.tsx",
+            "src/presentation/assistant-ui/ui/dialog.tsx",
+            "src/presentation/assistant-ui/ui/input.tsx",
+            "src/presentation/assistant-ui/ui/popover.tsx",
+            "src/presentation/assistant-ui/ui/textarea.tsx",
+            "src/presentation/assistant-ui/ui/tooltip.tsx",
+            "src/presentation/assistant-ui/utils/task.ts",
+            "src/presentation/assistant-ui/utils/useIsomorphicLayoutEffect.ts",
+            "src/presentation/avatar.tsx",
+            "src/presentation/cafe-opening.tsx",
+            "src/presentation/computer-panel.tsx",
+            "src/presentation/conversation-runtime.tsx",
+            "src/presentation/documents.tsx",
+            "src/presentation/home.tsx",
+            "src/presentation/live-browser.tsx",
+            "src/presentation/managed-conversation-adapter.ts",
+            "src/presentation/meeting.tsx",
+            "src/presentation/rich.tsx",
+            "src/presentation/staff.tsx",
+            "src/presentation/team.tsx",
+            "src/presentation/thread.tsx",
+            "src/presentation/ui.tsx",
+            "src/presentation/work.tsx",
+            "src/presentation/workspace-data.tsx",
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "public-interface:src/application/workspace-contract.ts",
+          "before": "f6e9f7d300ae4b2dd1cd9b984d338506278d27674a8c28679fc2b74925f4f5ae",
+          "after": "b2ead62f84ae9f242837bb0f2ad2a5e319f78e4143d46fd64faa621857e4aea1",
+          "locations": [
+            "src/application/workspace-contract.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "4c1d3316401a251adc4f301b48663fabf1d29f785a9518c878a7554edcdd1d73",
+          "after": "f495ef3159334952e6531a86e42ef5b33ae3b0b628ffeac228cf9378823873eb",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/presentation/workspace.tsx",
+          "before": "3e0a3641100b1eed9d2d2b0651aaa24a01b0b1f20a6cc99fc720825528298aea",
+          "after": "2e6f302856d9d5fd465d3a963f4ec50fd7bdb0bd413e6e592689b060e17ff4d2",
+          "locations": [
+            "src/presentation/workspace.tsx"
+          ]
+        },
+        {
+          "id": "runtime-env:application:CAFE_BUSINESS_ID",
+          "before": "11dbfc788a09839009e39b56785ac7fc318c706cfd16bef1ed2f2506903a719b",
+          "after": null,
+          "locations": [
+            "src/application/managed-lifecycle.ts"
+          ]
+        },
+        {
+          "id": "service-or-data-config:supabase/migrations/20261227000000_owner_sign_up.sql",
+          "before": null,
+          "after": "f5e7d7c85b73b533e18821175ae7c080c6c4ec534a71d251d04c586b25efcc29",
+          "locations": [
+            "supabase/migrations/20261227000000_owner_sign_up.sql"
+          ]
+        },
+        {
+          "id": "transport:src/application/cafe-opening.test.ts",
+          "before": null,
+          "after": "ac266bc50fa01f6fee6564e0f48bfa5180a57e791fc8fc6a56b9186df09290b4",
+          "locations": [
+            "src/application/cafe-opening.test.ts"
+          ]
+        },
+        {
+          "id": "transport:src/application/cafe-opening.ts",
+          "before": null,
+          "after": "9175cdf03e8e0d5d554ac067c211d6c5496f32b28979d5c3490410b855a5d529",
+          "locations": [
+            "src/application/cafe-opening.ts"
+          ]
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "9721c9ca1b715f71ca606627a9fb0d4ae54b7c94100952667502066acbea1b03",
+          "after": "25736d77ff933706b173d7363775b806b77e286b2b05b2854c7e97d68abedfb7",
+          "locations": [
+            "src/business/workforce-store.ts"
+          ]
+        },
+        {
+          "id": "transport:src/presentation/cafe-opening.tsx",
+          "before": null,
+          "after": "ee25d335ae359301f96f2b14be79448cb2f72f6dc6be23b7565af9734a13e695",
+          "locations": [
+            "src/presentation/cafe-opening.tsx"
+          ]
+        },
+        {
+          "id": "unclassified-artifact:src/presentation/design/system.css",
+          "before": "08085c0156a4bd416c0adb44b4823894536ecb588cc425178f107a0de3b9a5f0",
+          "after": "512afc671f4db85835698fba5ad1834b665d621dfe3ecba760fba1bfda14d84c",
+          "locations": [
+            "src/presentation/design/system.css"
+          ]
+        }
+      ]
     }
   ]
 }

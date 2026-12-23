@@ -1,6 +1,7 @@
 -- Disposable PostgreSQL test only.
 create role authenticated nologin;
 create role anon nologin;
+create role service_role nologin bypassrls;
 -- Stock PostgreSQL CI has no Supabase Vault extension. This test-only
 -- contract double exercises the resolver, role DDL and grant boundaries;
 -- it does not claim encryption-at-rest or actual Vault integration coverage.
@@ -24,9 +25,10 @@ create function auth.email() returns text language sql stable as $$
   select coalesce(nullif(current_setting('request.jwt.claim.email', true), ''),
     nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'email')
 $$;
-create table public.businesses (id uuid primary key, name text, timezone text, currency text);
+create table public.businesses (id uuid primary key default gen_random_uuid(), name text, timezone text default 'America/Los_Angeles', currency text default 'USD', is_demo boolean not null default false);
 create table public.memberships (business_id uuid, user_id uuid, role text, can_see_profit boolean, created_at timestamptz not null default now());
-create table public.locations (id uuid, business_id uuid, name text, timezone text, open_hours jsonb);
+create table public.locations (id uuid default gen_random_uuid(), business_id uuid, name text, timezone text, open_hours jsonb, city text, region text);
+create table public.recovery_order (business_id uuid, bucket_code text, position integer, primary key (business_id, bucket_code));
 create table public.orders (
   id uuid primary key, business_id uuid, location_id uuid, closed_at timestamptz,
   business_date date, gross_sales_cents bigint, discounts_cents bigint, refunds_cents bigint,
@@ -329,3 +331,31 @@ select business_id,'toast',restaurant_guid::text,'order','modified-orders',
 from public.toast_location_mappings where verified_at is not null;
 
 grant select on all tables in schema public to authenticated;
+
+-- The onboarding function as production has it (it predates this repository's migrations).
+create function public.ensure_owner_onboarding_business(p_owner_user_id uuid, p_name text, p_recovery_order text[])
+returns uuid language plpgsql set search_path to '' as $function$
+declare v_business_id uuid;
+begin
+  if p_owner_user_id is null or p_name is null or btrim(p_name)='' or char_length(p_name)>80
+    or p_recovery_order is null or cardinality(p_recovery_order)=0 then
+    raise exception 'invalid_onboarding_input' using errcode='22023';
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('owner-onboarding:'||p_owner_user_id::text,0));
+  if exists(select 1 from public.employees where staff_auth_user_id=p_owner_user_id) then
+    raise exception 'staff_account_restricted' using errcode='42501';
+  end if;
+  select m.business_id into v_business_id from public.memberships m
+    join public.businesses b on b.id=m.business_id
+    where m.user_id=p_owner_user_id and b.is_demo=false
+    order by m.created_at,m.business_id limit 1;
+  if v_business_id is not null then return v_business_id; end if;
+  insert into public.businesses(name,is_demo) values(p_name,false) returning id into v_business_id;
+  insert into public.memberships(business_id,user_id,role,can_see_profit)
+    values(v_business_id,p_owner_user_id,'owner',true);
+  insert into public.recovery_order(business_id,bucket_code,position)
+    select v_business_id,bucket,(position-1)::integer
+    from unnest(p_recovery_order) with ordinality as r(bucket,position);
+  return v_business_id;
+end $function$;
+revoke all on function public.ensure_owner_onboarding_business(uuid,text,text[]) from public;

@@ -94,10 +94,9 @@ export async function managedLifecycleRequest(request: Request, source: string, 
       }));
       const sessionsSettled = await drainSessionEvents(workforce);
       const messagesSettled = await workforce.reconcileColleagueMessages();
-      // Only the canonical production deployment may upgrade its configured café.
-      const business = z.uuid().safeParse(process.env.CAFE_BUSINESS_ID);
+      // Only the canonical production deployment may upgrade cafés, and it upgrades every one.
       const revisionsSettled = process.env.VERCEL_ENV !== "production" || process.env.VERCEL_GIT_COMMIT_REF !== "main"
-        || !business.success || await workforce.reconcileStandingRevisions(business.data);
+        || await workforce.reconcileStandingRevisions();
       settled = sessionsSettled && revisionsSettled && messagesSettled && outcomes.every((outcome) => outcome.status === "fulfilled" && outcome.value);
       if (settled && schedule && process.env.VERCEL_ENV === "production" && process.env.VERCEL_GIT_COMMIT_REF === "main") {
         schedule(async () => {
