@@ -9,6 +9,20 @@ export function readQuote(text: string): { quote?: string; text: string } {
   return { quote: lines.slice(0, end).map((line) => line.replace(/^> ?/, "")).join("\n"), text: lines.slice(end + 1).join("\n") };
 }
 
+export type CardCall<K> = { key: K; name: string; title?: string; failed: boolean; ok?: unknown; spec: boolean; patches: boolean };
+/** The card calls, in the order they were made, that gave the owner no card: those that failed or were rejected. A rejected
+ * `render_spec` still counts as shown once a later valid patch repaired that card, because the patch completes it. */
+export function unshownCards<K>(calls: readonly CardCall<K>[]) {
+  const repaired = new Set<string>(), unshown = new Set<K>();
+  for (const { key, name, title = "", failed, ok, spec, patches } of [...calls].reverse()) {
+    const rejected = ok === false, frame = name === "render_spec";
+    if (failed || (rejected && !(frame && repaired.has(title)))) unshown.add(key);
+    else if (frame && spec) repaired.delete(title);
+    else if (frame && patches && !rejected) repaired.add(title);
+  }
+  return unshown;
+}
+
 export type MessagePart =
   | { type: "input_text" | "output_text"; text: string }
   | { type: "input_image"; image_url: string };

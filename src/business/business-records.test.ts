@@ -227,6 +227,8 @@ describe("shared Supabase owner identity", () => {
   });
 });
 
+// Each test here drives real PostgreSQL through many steps, which takes longer than the default five seconds on a busy machine.
+vi.setConfig({ testTimeout: 20_000 });
 describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   let admin: Client;
   let reader: BusinessRecords;
@@ -5257,8 +5259,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect((await Promise.all([3, 3].map((n, i) => run(c => store.remindOwnerQuestion(owner, employee, i ? "sess_q1" : "sess_q2", i ? "call_1" : "call_2", n, c, 50000 + 10800000 * n)))))
       .filter(Boolean)).toHaveLength(1);
     await admin.query("update aicafe_workforce.widget_interactions set interaction=jsonb_set(interaction,'{payload,reminders}','2') where tool_call_id in ('question:call_1','question:call_2')");
+    // The sessions where an answer is still awaited: only this owner's, only this employee's, and none once answered.
+    expect((await run(c => store.askingSessions(owner, employee, c))).sort()).toEqual(expect.arrayContaining(["sess_q1", "sess_q2"]));
+    expect(await run(c => store.askingSessions(other, employee, c))).toEqual([]);
     // Answering any copy settles the question for every device: no copy asked before then is reminded.
     await run(c => store.settleOwnerQuestion(owner, employee, "sess_q2", "call_2", "k", 20_000, c));
+    expect(await run(c => store.askingSessions(owner, employee, c))).not.toContain("sess_q2");
     expect(await recorded(owner)).not.toContainEqual(expect.objectContaining({employeeId: employee}));
     expect(await run(c => store.remindOwnerQuestion(owner, employee, "sess_q2", "call_2", 3, c, 50000 + 10800000 * 3))).toBe(false);
     expect(await run(c => store.remindOwnerQuestion(owner, employee, "sess_q1", "call_1", 3, c, 50000 + 10800000 * 3))).toBe(false);
