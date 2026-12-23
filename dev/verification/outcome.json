@@ -1,67 +1,69 @@
 {
-  "goal": "I want to approve before any can use it!",
-  "base": "92a90119c27f79f7a44a77dfd1ea55cf889a0f01",
-  "prior": "92a90119c27f79f7a44a77dfd1ea55cf889a0f01",
-  "reason": "A new owner could only be added by hand in the database, daily work always ran on Los Angeles time, and nobody could decide which cafés may use the paid employees.",
-  "failure": "On Dec 23, 2026 the sign-in page had no way to create an account. An account without a café was refused, the production upgrade of daily work covered only the café named in CAFE_BUSINESS_ID, and employees could not read their café's city or hours. The access table every café has was read by nothing, so any café could have started its team.",
-  "preserve": "Sign-in, password reset, staff accounts and existing cafés work as before. An owner's café, team, chats and daily work keep their records and times. Supabase Auth still decides who is signed in, and row security still decides what they read.",
-  "retirement": "Production no longer upgrades the daily work of only the café named in CAFE_BUSINESS_ID.",
-  "measure": "After merge, sign up with a test address, confirm it, see the waiting pop-up, approve it on the admin page, start it with a code, check that the café has five employees, its own time zone and nothing of another café, then delete the test account and café.",
+  "goal": "The weekly limit each cafe can spend on their ai usage.",
+  "base": "69383f7da14125b0e46875d47967760baaf618d7",
+  "prior": "69383f7da14125b0e46875d47967760baaf618d7",
+  "reason": "Every café shares one OpenAI, Vercel and speech account. Without a limit per café, one busy café or a stuck routine could spend any amount.",
+  "failure": "The only limit was one optional setting for each session, the same for every café. Nothing added up what a café spent in a week, and nothing stopped it. In the week of Dec 7, 2026 testing alone cost about $7, more than twice what the owner wants a café to spend.",
+  "preserve": "A café within its week works as before. Everything a paused café has stays readable. Existing employees, sessions, chats and routines are kept and go on when the week or the limit allows it.",
+  "retirement": "The per-session setting AICAFE_NATIVE_SESSION_SPEND_LIMIT_CENTS is removed. The café's own remaining allowance replaces it.",
+  "measure": "After merge, ask one question on the owner's café, see its cost on the admin page and compare it with the session's own cost at OpenAI. Then lower the limit under what was spent, see the team pause, raise it again and see the team start.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "A new owner creates an account, confirms the address and waits. An admin approves the café, a package and a code start it, and the owner gets that café with its own team, once.",
-      "negative": "src/application/cafe-access.test.ts::who may use a café's team, and on what terms keeps only the hash of a code and finds it however the owner types it",
-      "positive": "src/application/cafe-access.test.ts::who may use a café's team, and on what terms refuses terms that are not one of the packages, cost more than it, or are not whole free days",
+      "expected": "Each café's AI, computer and meeting costs are added up by week toward one limit, whichever part uses it. At the limit its team pauses; on Monday, or when the admin raises the limit, the same employees start again.",
+      "negative": "src/integration/vercel-desktop.test.ts::Café computer counts what the computer used, and does not start past the café's weekly limit",
+      "positive": "src/ai/spend.test.ts::prices a session from its tokens, inside the whole cents OpenAI reports",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization lets a café's team work only once an admin approved it, on its package and for its free days"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization holds a café to one weekly limit for everything: counts each cost once, pauses at the limit, and starts again"
       ]
     },
     "existing-records": {
-      "expected": "Owners who already have a café open it as before, and a repeated request changes nothing. Their access has no end.",
-      "negative": "src/application/cafe-opening.test.ts::opening a new owner's café tells a staff member to use another email",
-      "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
+      "expected": "Costs from before the limit existed are not counted. A session that goes on for weeks adds only its new cost to the current one.",
+      "negative": "src/ai/spend.test.ts::prices the computer, meetings and pictures at their published rates",
+      "positive": "src/ai/spend.test.ts::prices a session from its tokens, inside the whole cents OpenAI reports",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives employees each café's own name, time zone and currency from its business record",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization lets a café's team work only once an admin approved it, on its package and for its free days"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization holds a café to one weekly limit for everything: counts each cost once, pauses at the limit, and starts again"
       ]
     },
     "owner": {
-      "expected": "The account comes from Supabase Auth, never from the request. An account without a café is asked for its details. Only a marked admin account changes access.",
-      "negative": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
+      "expected": "Only the admin sees dollars and changes the limit, never above $10. The owner sees one percentage for everything, with a note from 75% and when the team starts again.",
+      "negative": "src/application/cafe-access.test.ts::who may use a café's team, and on what terms refuses terms that are not one of the packages, cost more than it, or are not whole free days",
       "positive": "src/application/cafe-access.test.ts::who may use a café's team, and on what terms lets only an account marked in Supabase app metadata read or change cafés",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization lets a café's team work only once an admin approved it, on its package and for its free days"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization holds a café to one weekly limit for everything: counts each cost once, pauses at the limit, and starts again"
       ]
     },
     "recovery": {
-      "expected": "A request repeated after a lost answer finds the same café. Production upgrades the daily work of every café. A pause OpenAI did not confirm is tried again.",
-      "negative": "src/application/cafe-opening.test.ts::opening a new owner's café opens nothing without a confirmed account, for another account, or with details missing",
-      "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
+      "expected": "A cost that could not be read never holds back the employee's work and is read again. The same total read twice counts once.",
+      "negative": "src/application/learning.test.ts::when learning fails still lets the employee's next work go on, and asks for the delivery again",
+      "positive": "src/ai/spend.test.ts::prices a session from its tokens, inside the whole cents OpenAI reports",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization lets a café's team work only once an admin approved it, on its package and for its free days"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization holds a café to one weekly limit for everything: counts each cost once, pauses at the limit, and starts again"
       ]
     },
     "routines": {
-      "expected": "New daily work starts at nine in the café's own time zone. Existing schedules keep their time. When access ends the team is paused, and the same employees start again when it returns.",
-      "negative": "src/application/cafe-opening.test.ts::opening a new owner's café opens nothing without a confirmed account, for another account, or with details missing",
-      "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
+      "expected": "A paused café's routines stop with its employees and start with them, as with any pause.",
+      "negative": "src/application/learning.test.ts::when learning fails still lets the employee's next work go on, and asks for the delivery again",
+      "positive": "src/application/cafe-access.test.ts::who may use a café's team, and on what terms lets only an account marked in Supabase app metadata read or change cafés",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization lets a café's team work only once an admin approved it, on its package and for its free days"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization lets a café's team work only once an admin approved it, on its package and for its free days",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization holds a café to one weekly limit for everything: counts each cost once, pauses at the limit, and starts again"
       ]
     },
-    "staff": {
-      "expected": "A staff account cannot become an owner this way and is told to use another email.",
-      "negative": "src/application/cafe-opening.test.ts::opening a new owner's café tells a staff member to use another email",
-      "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
+    "meetings": {
+      "expected": "Listening, choosing, speaking and spoken answers count for meetings. At the limit the meeting ends with the reason.",
+      "negative": "src/application/meeting.test.ts::ends meetings for the week once the limit is reached",
+      "positive": "src/ai/realtime-meeting.test.ts::reports what each finished answer cost",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization holds a café to one weekly limit for everything: counts each cost once, pauses at the limit, and starts again"
+      ]
+    },
+    "unmapped": {
+      "expected": "ARCHITECTURE.md states the limit the app keeps: one for everything, its default and at most $10.",
+      "negative": "src/integration/vercel-desktop.test.ts::Café computer counts what the computer used, and does not start past the café's weekly limit",
+      "positive": "src/application/cafe-access.test.ts::who may use a café's team, and on what terms refuses terms that are not one of the packages, cost more than it, or are not whole free days",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization holds a café to one weekly limit for everything: counts each cost once, pauses at the limit, and starts again"
       ]
     },
     "verification": {
@@ -70,25 +72,25 @@
       "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
     },
     "connector": {
-      "unaffected": "Only opening a café, its profile and the time zone of new daily work change; this journey's records, tools and messages are untouched."
+      "unaffected": "Only the cost of work is recorded and limited; this journey's records, tools and messages are untouched while the café is within its week."
     },
     "conversation": {
-      "unaffected": "Only opening a café, its profile and the time zone of new daily work change; this journey's records, tools and messages are untouched."
+      "unaffected": "Only the cost of work is recorded and limited; this journey's records, tools and messages are untouched while the café is within its week."
     },
     "coworker": {
-      "unaffected": "Only opening a café, its profile and the time zone of new daily work change; this journey's records, tools and messages are untouched."
+      "unaffected": "Only the cost of work is recorded and limited; this journey's records, tools and messages are untouched while the café is within its week."
     },
     "deadlines": {
-      "unaffected": "Only opening a café, its profile and the time zone of new daily work change; this journey's records, tools and messages are untouched."
+      "unaffected": "Only the cost of work is recorded and limited; this journey's records, tools and messages are untouched while the café is within its week."
     },
     "knowledge": {
-      "unaffected": "Only opening a café, its profile and the time zone of new daily work change; this journey's records, tools and messages are untouched."
+      "unaffected": "Only the cost of work is recorded and limited; this journey's records, tools and messages are untouched while the café is within its week."
     },
-    "meetings": {
-      "unaffected": "Only opening a café, its profile and the time zone of new daily work change; this journey's records, tools and messages are untouched."
+    "staff": {
+      "unaffected": "Only the cost of work is recorded and limited; this journey's records, tools and messages are untouched while the café is within its week."
     },
     "zero-staff": {
-      "unaffected": "Only opening a café, its profile and the time zone of new daily work change; this journey's records, tools and messages are untouched."
+      "unaffected": "Only the cost of work is recorded and limited; this journey's records, tools and messages are untouched while the café is within its week."
     }
   }
 }

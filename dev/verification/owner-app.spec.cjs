@@ -3717,7 +3717,8 @@ test("a new owner signs up, is approved, enters a code and gets a café with its
   const banner = page.getByRole("status").filter({ hasText: "this week's usage" });
   await cost(300);
   await page.goto(url() + "/");
-  await page.getByRole("button", { name: "Settings" }).first().click();
+  if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
+  await page.getByRole("button", { name: /Settings and account/ }).click();
   await page.getByRole("button", { name: "Business" }).click();
   await expect(page.getByRole("dialog")).toContainText("Usage this week40%, starts fresh on Monday", { timeout: 60_000 });
   await expect(page.getByRole("dialog")).not.toContainText(/Computer|Meetings/);
@@ -3728,7 +3729,7 @@ test("a new owner signs up, is approved, enters a code and gets a café with its
   await cost(750);
   await teamBecomes("paused");
   await page.reload();
-  await expect(banner).toContainText("so it's paused. It starts again on", { timeout: 60_000 });
+  await expect(banner).toContainText("so your team is paused. It starts again on", { timeout: 60_000 });
   await expect(banner).toBeInViewport();
   await expect(page.getByText("Add an employee to start")).toHaveCount(0);
   await noHorizontalScroll(page);
@@ -3750,7 +3751,7 @@ test("a new owner signs up, is approved, enters a code and gets a café with its
   await teamBecomes("active");
   await page.reload();
   await expect(page.locator(".aui-composer-root textarea")).toBeEnabled({ timeout: 60_000 });
-  await expect(banner).toHaveCount(0);
+  await expect(banner).toContainText("Your café has used 83% of this week's usage");
   await adminPage.context().close();
 
   // The same account later opens the same café, and the first owner still sees their own.

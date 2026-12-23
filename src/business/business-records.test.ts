@@ -499,7 +499,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           expect(body.input).toBeTruthy();
           expect(body.agent.instructions).toContain("Café professional guidance");
           expect(body.prompt_cache_options).toEqual({ ttl: "12h" });
-          expect(body.spend_control).toEqual({ limit: 300 });
+          expect(body.spend_control).toEqual({ limit: 750 });
           expect(body.agent.instructions).toContain("Investigate verified outcomes");
           expect(body.agent.multi_agent).toEqual({ enabled: false });
           expect(body.agent.tools.some((tool: {type:string}) => tool.type === "automations")).toBe(false);
