@@ -32072,6 +32072,193 @@
           ]
         }
       ]
+    },
+    {
+      "id": "menu-items-in-shared-words-20261223",
+      "title": "Menu items are known in words every café shares",
+      "owner": "application",
+      "necessity": "A lesson can move between cafés only if the item it is about can be found under another name. The provider has no food vocabulary and no record of a café's menu.",
+      "nativeAlternatives": [
+        {
+          "name": "Native session structured output (text.format json_schema)",
+          "reference": "https://developers.openai.com/api/docs/guides/structured-outputs",
+          "result": "Used through the form that already runs when work ends. It gains one section; no second run is added."
+        },
+        {
+          "name": "Search by meaning alone (text-embedding-3-small)",
+          "reference": "https://developers.openai.com/api/docs/guides/embeddings",
+          "result": "Already used and kept. It finds text, and before this nothing saved said what an item is, so there was nothing to find."
+        },
+        {
+          "name": "FoodOn, the published food ontology",
+          "reference": "https://github.com/FoodOntology/foodon/releases/tag/v2025-02-01",
+          "result": "Used for ingredients, from the same pinned release. It has no class for how a café sells an item, so seven such kinds are added beside it."
+        }
+      ],
+      "ownership": "Application matches the words the employee gave (learning.ts) and saves the entry with the rest of the form's answer (Workforce.keepLearned). Business keeps it in the existing café knowledge row, in its existing concept_ids. The reference files stay in Git under skills/workforce.",
+      "capabilities": [
+        "managed-sessions-and-history",
+        "business-mcp",
+        "business-auth-data-storage-sync"
+      ],
+      "replacementImpact": "No migration, table, route, schedule, session kind, tool or employee instruction is added. No menu is read from a point-of-sale system by the app.",
+      "authorization": "Owner request in the project chat, Dec 23, 2026: \"Step 4 and step 5 also same rules. Do not wait for my approval. Consider this as approval.\"",
+      "evidence": [
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Through real PostgreSQL: an item is saved once when its form is delivered twice, is found by its kind and by an ingredient, and stays as the owner left it after a correction or a withdrawal."
+        },
+        {
+          "path": "src/application/learning.test.ts",
+          "observation": "Items with no shared name meet in the same kind and ingredient; an item the work did not name or did not know is left out; a part of a name never matches."
+        },
+        {
+          "path": "lib/luna/workforce/foodon-reference.test.ts",
+          "observation": "The longer extract parses, keeps every earlier row and has no repeated identifier."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/intelligence-layer-plan.md",
+          "before": "ebefd10b99591550632a15f000fca584f9cf0ba285c7bf9b13cb18cae2325b24",
+          "after": "405c2fe9618511022f41ef3e613d34c001ba80e5b5e3c72fc9ee2c4d78eb0723",
+          "locations": [
+            "docs/intelligence-layer-plan.md"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "d951890d516ed033767ad234d877d81b43fe154bfea4864be19387acb4995b13",
+          "after": "e13c5bdf072b45fd652f3ff0a8b48af04d2ee5e3bb0fb862e2c76e6e70f0df36",
+          "locations": [
+            "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:docs/intelligence-layer-plan.md",
+          "before": "ebefd10b99591550632a15f000fca584f9cf0ba285c7bf9b13cb18cae2325b24",
+          "after": "405c2fe9618511022f41ef3e613d34c001ba80e5b5e3c72fc9ee2c4d78eb0723",
+          "locations": [
+            "docs/intelligence-layer-plan.md"
+          ]
+        },
+        {
+          "id": "artifact:lib/luna/workforce/foodon-reference.test.ts",
+          "before": "ec7e31065c75e208a8b7aff66ac85d37e114852005f1234d1f6ada831b4cf871",
+          "after": "4024f0d5212ecbfa139ce028519189190418c8c63f706852f9a8032aa434aa08",
+          "locations": [
+            "lib/luna/workforce/foodon-reference.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:lib/luna/workforce/native-skills.test.ts",
+          "before": "4cb1bbf3245f08dc51952f17ab3fd5c9dd8dd1c09db5e730fb3124e08c313178",
+          "after": "56b52fbb4258ae667513700e4070f326aa10f7d53f66fff27cdffce6ec8a035c",
+          "locations": [
+            "lib/luna/workforce/native-skills.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-operations/references/foodon-source.md",
+          "before": "62dc49878dcdd69917117e342908efb4947d45ca79df661bd2235e309375d281",
+          "after": "39d6133bcc04be5b006e14a025e52c719e68dff240a4084a0a7570e08d8ec5a5",
+          "locations": [
+            "skills/workforce/cafe-operations/references/foodon-source.md"
+          ]
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-operations/references/foodon-v2025-02-01.tsv",
+          "before": "e737e786160b9fea515bc4380afee9903d557619c2b740819f8d86be34c2e2a7",
+          "after": "93dbfff7c46830e8d6e139558021e3fda84c0bd28abf7cf0803cec3f4fe34473",
+          "locations": [
+            "skills/workforce/cafe-operations/references/foodon-v2025-02-01.tsv"
+          ]
+        },
+        {
+          "id": "artifact:skills/workforce/cafe-operations/references/menu-roles.tsv",
+          "before": null,
+          "after": "608be7c0e1c1846848262b72a224aca1572f42d5c3aa962dd2950c93113a7f6a",
+          "locations": [
+            "skills/workforce/cafe-operations/references/menu-roles.tsv"
+          ]
+        },
+        {
+          "id": "artifact:src/application/learning.test.ts",
+          "before": "7f224f135cf022734f71cade715fe9efdfc62b51bb5ee9a75f5184aa5514c837",
+          "after": "5c6c63ac0e72ae74a75367f2cc59dfc7e9ca2954f4db325ef452834f03d02c04",
+          "locations": [
+            "src/application/learning.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/learning.ts",
+          "before": "7feac1d059687a8cedf72d03dfde50db1a608089318d911a5eeaaeb8b888ad9b",
+          "after": "b7911934009cb05dc9c978231ebc2cc905f9f16fbecd84f6eb2fbd7dc424bbbf",
+          "locations": [
+            "src/application/learning.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "64119390deb57b4c0cc83215c27b21b8f10abbe2f3bbc50332446cbbd5cb1852",
+          "after": "f8a0084c38af0c61096c808264d27e4f824f286dbbccc790824682a61cd8cc0c",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "ee775f812b3fc9ec4bf5d24a4f2318ec079e8907a65c99ca5fa2528cda456abe",
+          "after": "eea8ce2b17f81d89f52fe02196808bfb0a6215adba54290d39f52c135eaa4dc4",
+          "locations": [
+            "src/business/business-records.test.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/business/workforce-store.ts",
+          "before": "fc4a84356705ef2d9bdd07383478f9fc34dfcd3caa1ce4143eea683119d4b0d7",
+          "after": "a7cf6d159b7be67d850a846961942ff0b0fbae22399d4c83cc147257dcef1e6b",
+          "locations": [
+            "src/application/charge.ts",
+            "src/application/conversation-contract.ts",
+            "src/application/conversations.ts",
+            "src/application/decision-review.test.ts",
+            "src/application/decision-review.ts",
+            "src/application/follow-up.test.ts",
+            "src/application/follow-up.ts",
+            "src/application/learning.ts",
+            "src/application/managed-lifecycle.ts",
+            "src/application/staff-http.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce.ts",
+            "src/application/workspace-contract.ts"
+          ]
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-operations/references/foodon-source.md",
+          "before": "a5239d8877cd1eb537d7f5b57266e8297c534bef071dd1c32147e6911790b600",
+          "after": "4e8e15fc5d00b7f92c56bcc4d779711855f7b59303770fb2669c002a22134ee3",
+          "locations": [
+            "skills/workforce/cafe-operations/references/foodon-source.md"
+          ]
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-operations/references/foodon-v2025-02-01.tsv",
+          "before": "7fc93ecad0fe0a34d157f50641cbb01ae67dbeb9e4e3f95f461964ba7f0b92cd",
+          "after": "73e49a7766203edc347745b1eeb05eaf48ce3b9e8f3381aa239c821da81a56a6",
+          "locations": [
+            "skills/workforce/cafe-operations/references/foodon-v2025-02-01.tsv"
+          ]
+        },
+        {
+          "id": "unclassified-artifact:skills/workforce/cafe-operations/references/menu-roles.tsv",
+          "before": null,
+          "after": "4ebae3a5892d06ef828f987e4db584027a30eff1b38452d26b22e6ebabaa3a25",
+          "locations": [
+            "skills/workforce/cafe-operations/references/menu-roles.tsv"
+          ]
+        }
+      ]
     }
   ]
 }

@@ -1,0 +1,8 @@
+concept_id	label	summary
+AICAFE:hot-drink	Hot drink	Served hot to drink
+AICAFE:cold-drink	Iced or cold drink	Served iced, blended or chilled to drink
+AICAFE:sweet-snack	Sweet snack	A pastry, cake, cookie or other sweet food
+AICAFE:savory-snack	Savory snack	A small savory food eaten alone or beside a drink
+AICAFE:meal	Meal	A sandwich, bowl, salad or other full plate
+AICAFE:add-on	Add-on	Added to another item, such as an extra shot, a milk or a syrup
+AICAFE:take-home	Take-home product	Beans, tea, gifts and other things sold to take home

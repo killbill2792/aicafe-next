@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { AgentSessionItem } from "../ai/managed-agents";
 import { appInput, colleaguePrefix, promptUserName } from "./conversation-contract";
 import { mcpCallFailed, ownTools } from "./mcp-calls";
-import type { CafeKnowledge, DecisionCheck } from "../business/workforce-store";
+import type { CafeKnowledge, CafeKnowledgeInput, DecisionCheck } from "../business/workforce-store";
 
 // What an employee keeps from a piece of work that just ended. The app writes the record of that work from the
 // session's saved items, a short run of the same employee returns this form, and the app saves it. Nothing here
@@ -132,7 +132,7 @@ export const recordTopic = (record: readonly Entry[]) => cut([...record.filter(e
 /** The form for exactly this record. The provider holds the answer to this schema, so no owner message can be skipped
  * and nothing can cite a message, a read or a note that was not given. */
 export function learningForm(record: readonly Entry[], notes: readonly { whole: boolean }[], shared: readonly { whole: boolean }[],
-  checks: readonly (readonly string[])[] = [], plans = 0, people = 0) {
+  checks: readonly (readonly string[])[] = [], plans = 0, people = 0, roles: readonly string[] = []) {
   const ids = record.map(entry => entry.id);
   const from = z.array(ids.length ? z.enum(ids) : z.string());
   const oneOf = (names: string[], description: string) => (names.length ? z.enum(names).nullable() : z.null()).describe(description);
@@ -176,6 +176,11 @@ export function learningForm(record: readonly Entry[], notes: readonly { whole: 
       }).nullable().describe("The one figure that would show whether it worked. The owner sees it as a proposal and can change its target and dates. Null when nothing that can be counted would show it"),
       who: oneOf(Array.from({ length: people }, (_, j) => "person-" + (j + 1)), "Who carries it out, or null when that is not known"),
     })]))),
+    menu: z.array(z.strictObject({
+      item: z.string().describe("Its name exactly as this café sells it"),
+      sold_as: z.array(roles.length ? z.enum(roles) : z.string()).describe("Every way it is sold. Empty when that is not known"),
+      ingredients: z.array(z.string()).describe("The few main ingredients an item like this is usually made with, whether or not the record says them, each as one plain everyday name. Empty when the item is not known"),
+    })).describe("Every food, drink and product this café sells that the record names, not supplies it buys"),
   });
 }
 export type LearningAnswer = z.infer<ReturnType<typeof learningForm>>;
@@ -243,4 +248,36 @@ export function repeatedEntries(answer: LearningAnswer, status: readonly (string
     repeated.push({ gone, kept });
   }
   return repeated;
+}
+
+/** A published name a menu word can stand for, such as "oat milk". */
+export type Concept = { id: string; label: string };
+const plainName = (name: string) => name.toLowerCase().normalize("NFKD").replace(/\p{M}+/gu, "").match(/[\p{L}\p{N}]+/gu)?.join(" ") ?? "";
+/** The concept with exactly this name, in the singular or plural. A part of a name is never matched: rose water is not water. */
+export function namedConcept(name: string, concepts: ReadonlyMap<string, Concept>) {
+  const plain = plainName(name);
+  return [plain, plain.replace(/s$/, ""), plain.replace(/es$/, ""), plain.replace(/ies$/, "y")].map(form => concepts.get(form)).find(Boolean);
+}
+/** Concepts by every plain name they go by. The first record to use a name keeps it. */
+export function conceptNames(records: readonly { concept_id: string; label: string; also_called?: string }[]) {
+  const names = new Map<string, Concept>();
+  for (const { concept_id: id, label, also_called } of records) for (const name of [label, ...(also_called?.split("|") ?? [])].map(plainName))
+    if (name && !names.has(name)) names.set(name, { id, label });
+  return names;
+}
+
+/** The menu items this work named, as shared facts that say what each one is in words every café shares. An item the work
+ * did not name is left out, and an ingredient with no published name keeps the word that was used. */
+export function menuFacts(answer: LearningAnswer, record: readonly Entry[], roles: ReadonlyMap<string, Concept>, concepts: ReadonlyMap<string, Concept>) {
+  const said = " " + plainName(record.map(({ owner, asked, me, args, result }) => [owner, asked, me, args, result].filter(Boolean).join(" ")).join(" ")) + " ";
+  const facts = new Map<string, Pick<CafeKnowledgeInput, "subject" | "topic" | "lesson" | "conceptIds">>();
+  for (const { item, sold_as, ingredients } of answer.menu) {
+    const name = plainName(item), sold = [...new Set(sold_as)].flatMap(role => roles.get(role) ?? []);
+    if (!name || !sold.length || facts.has(name) || !said.includes(" " + name + " ")) continue;
+    const parts = [...new Set(ingredients.map(part => part.trim().toLowerCase()).filter(Boolean))];
+    const found = [item, ...parts].flatMap(part => namedConcept(part, concepts) ?? []);
+    facts.set(name, { subject: item.trim(), topic: "Menu", conceptIds: [...new Set([...sold, ...found].map(concept => concept.id))],
+      lesson: item.trim() + ": " + sold.map(concept => concept.label.toLowerCase()).join(", ") + "." + (parts.length ? " Usual main ingredients: " + parts.join(", ") + "." : "") + " Not a recipe or an allergen check." });
+  }
+  return facts;
 }
