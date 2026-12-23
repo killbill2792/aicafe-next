@@ -2,9 +2,12 @@ import { z } from "zod";
 
 // One schedule contract for the existing owner route and native required actions.
 const text = z.string().trim().min(1);
+/** The longest name OpenAI accepts for an automation. */
+export const routineNameLimit = 256;
+const name = text.max(routineNameLimit);
 const runAt = z.number().int().positive().describe("A future Unix timestamp in seconds (not milliseconds).");
-const once = z.object({ type: z.literal("once"), name: text, run_at: runAt, instructions: text });
-const periodic = z.object({ type: z.literal("periodic"), name: text, expression: text, timezone: text, instructions: text });
+const once = z.object({ type: z.literal("once"), name, run_at: runAt, instructions: text });
+const periodic = z.object({ type: z.literal("periodic"), name, expression: text, timezone: text, instructions: text });
 export const routine = z.discriminatedUnion("type", [once, periodic]);
 const operations = [
   z.object({ operation: z.literal("list") }),

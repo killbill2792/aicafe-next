@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { renderGenerativeUI } from "@assistant-ui/generative-ui/react";
 import { employeeComponentSchemas } from "../application/generative-ui";
-import { generativeToolkit, ownerAnswers, ownerComponentLibrary } from "./rich";
+import { generativeToolkit, ownerAnswers, ownerComponentLibrary, PromptContext } from "./rich";
 import { WorkspaceProvider, type Account } from "./workspace-data";
 import { NavContext, type Nav } from "./ui";
 
@@ -68,6 +68,22 @@ it("shows an employee's email with Send and Discard, and says sent only on the s
   expect(render({ approval: { id: "email:t:c", approved: false } })).toContain("Email discarded · Menu");
   expect(render({ result: { status: "rejected", reason: "The email is incomplete" } })).toContain("Email not sent · Menu · The email is incomplete");
   expect(render({ approval: { id: "email:t:c", resolution: "closed" } })).toContain("Email closed without a decision · Menu");
+});
+
+it("holds a plan's answer controls until the saved plan is on screen, and not once it is answered", () => {
+  const ask = (proposal?: object) => ({ title: "Pickup shelf", questions: [{ id: "q", prompt: "Shall we try it?", options: [{ id: "yes", label: "Accept", proposal }] }] });
+  const render = (args: object, settled = false) => renderToStaticMarkup(
+    <WorkspaceProvider account={{fetch:vi.fn()} as unknown as Account}>
+      <PromptContext args={args} settled={settled}><button>Send</button></PromptContext>
+    </WorkspaceProvider>);
+  const plan = ask({ id: "7d4a3a0e-5f0e-4a35-9f0c-0e9a4c1f2b6d", revision: 1 });
+  expect(render(plan)).toContain("Loading the saved plan…");
+  expect(render(plan)).not.toContain("Send");
+  // A question without a plan, and one already answered, read no plan.
+  for (const html of [render(ask()), render(plan, true)]) {
+    expect(html).toContain("Send");
+    expect(html).not.toContain("Loading the saved plan…");
+  }
 });
 
 it("shows a routine request as one compact card: its name, its schedule in words, Add routine or Dismiss", () => {

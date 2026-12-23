@@ -1,3 +1,4 @@
+import { employeeMeasured } from "./decision-review";
 import {reportInput,availableReports} from "./follow-up";
 import {publication} from "./publication";
 import { z } from "zod";
@@ -251,9 +252,10 @@ export async function workforceRequest(request: Request, path: string[]) {
               employee.work_session_id && decision.contributor_id===employee.id;
             const due = review.due*1000 <= Date.now();
             const actions: ReviewEntry["actions"] = [];
+            const own = measurement?.limitations === employeeMeasured;
             const finding = evidence && {
-              met:"Reported target met", missed:"Reported target missed", unimplemented:"Not applied",
-              unknown:"Implementation unverified", inconclusive:"Reported inconclusive",
+              met:own ? "Target met" : "Reported target met", missed:own ? "Target missed" : "Reported target missed", unimplemented:"Not applied",
+              unknown:"Implementation unverified", inconclusive:!result?.evidence?.check ? "Reported inconclusive" : measurement ? "Inconclusive" : "Not measured",
             }[evidence.result];
             let state = "Review pending";
             if (choice && !choice.accepted) state = "Declined";
@@ -289,7 +291,7 @@ export async function workforceRequest(request: Request, path: string[]) {
               followUps:decision.author_id===owner.userId?availableReports(decision):[],direction:review.direction, implementation:implementation?.lesson,
               target:review.target+" "+review.unit, metric:review.metric, method:review.method, state,
               ...(measurement && measurement.unit === review.unit && measurement.metric === review.metric ?
-                {actual:measurement.amount+" "+measurement.unit+" · "+measurement.period+" · "+measurement.coverage} : {}),
+                {actual:(own ? "Measured " : "Reported ")+measurement.amount+" "+measurement.unit+" · "+measurement.period+" · "+measurement.coverage} : {}),
               adoption:implementation?.evidence?.implementation?.adoption ?? evidence?.adoption ?? "unknown",
               finding:result?.evidence?.invocation ? undefined : result?.lesson, comparison:evidence?.comparison,
               source:result?.source ?? decision.source, limitations:measurement?.limitations,

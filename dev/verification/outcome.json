@@ -1,106 +1,88 @@
 {
- "goal": "How we would make sure the agents write without giving into prompt. How app does it.",
- "base": "61cdfecab10d381e716d2030a45039fb3348478e",
- "prior": "1c4667e604e25e4b882dd757766a8ced8a380b01",
- "reason": "A nightly review asked each employee, in a reminder, to look back over the day and save what it learned if it judged that worthwhile.",
- "failure": "The notebooks in production held a few progress logs and no lessons, and nothing showed that a correction from the owner had been lost. New work opened with the newest notes: with made-up notebooks, 3 of 12 later tasks followed the owner's rule.",
- "preserve": "The native notes and café knowledge stay the only stores and keep their access rules. The size of what a new chat opens with, employee instructions and tools, standing work and its routine, owner questions and conversations stay the same.",
- "retirement": "The 02:30 learning review and its reminder are removed. Its routine is deleted when each standing session next hands over, unless the owner rewrote it.",
- "measure": "After merge, correct one employee in a live chat, then check that the note appears in its notebook, no extra chat appears, and a new chat follows the rule. A week later, count notes saved, notes missed and corrections repeated.",
- "acceptance": "production",
- "journeys": {
-  "primary": {
-   "expected": "When a piece of work ends, every message the owner sent in it is accounted for, and a correction or preference is in the employee's own notebook, whatever its role.",
-   "negative": "src/application/learning.test.ts::the form about it keeps a correction no note was made from in the owner's own words, under names a repeated save finds again",
-   "positive": "src/application/learning.test.ts::the form about it accepts only the messages, reads and notes that were shown, and no missing owner message",
-   "postgres": [
-    "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-   ]
-  },
-  "knowledge": {
-   "expected": "What the team should know is saved as a proposal through the café knowledge writer, and an entry that only repeats another of the same employee is retired.",
-   "negative": "src/application/learning.test.ts::the form about it drops only one of two entries that repeat each other, and never a confirmed one for one that is not",
-   "positive": "src/application/learning.test.ts::the form about it accepts only the messages, reads and notes that were shown, and no missing owner message",
-   "postgres": [
-    "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-   ]
-  },
-  "existing-records": {
-   "expected": "Work already read before this change is not learned from again. Notes and entries saved before are replaced only when the form was shown them whole and unchanged.",
-   "negative": "src/application/learning.test.ts::the form about it accepts only the messages, reads and notes that were shown, and no missing owner message",
-   "positive": "src/application/learning.test.ts::notes in the opening context shows the notes closest to the work before newer ones and logs, names the others, and stays within the same size",
-   "postgres": [
-    "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-   ]
-  },
-  "conversation": {
-   "expected": "A conversation's end starts one short run that is not listed as a chat, and new work opens with the notes closest to it in the same space.",
-   "negative": "src/application/learning.test.ts::notes in the opening context shows the notes closest to the work before newer ones and logs, names the others, and stays within the same size",
-   "positive": "src/application/learning.test.ts::the record of work that ended covers every role's owner conversation and tool-using routine, and never a colleague's message or the app's own notice",
-   "postgres": [
-    "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-   ]
-  },
-  "routines": {
-   "expected": "A standing session has one routine; scheduled work that used a tool is learned from when it ends.",
-   "negative": "src/application/learning.test.ts::the record of work that ended covers every role's owner conversation and tool-using routine, and never a colleague's message or the app's own notice",
-   "positive": "src/application/learning.test.ts::the form about it accepts only the messages, reads and notes that were shown, and no missing owner message",
-   "postgres": [
-    "src/business/business-records.test.ts::Disposable PostgreSQL authorization resumes the exact standing routine after the default reminder changes without weakening normal receipt conflicts",
-    "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-   ]
-  },
-  "recovery": {
-   "expected": "Repeated, simultaneous and lost deliveries save each note and entry once. A run that fails twice is shown to the owner as missing. A learning failure never holds back the employee's next work.",
-   "negative": "src/application/learning.test.ts::when learning fails still lets the employee's next work go on, and asks for the delivery again",
-   "positive": "src/application/learning.test.ts::the form about it accepts only the messages, reads and notes that were shown, and no missing owner message",
-   "postgres": [
-    "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-   ]
-  },
-  "owner": {
-   "expected": "The owner sees which work an employee's notes could not be saved for, and no new chat.",
-   "negative": "src/application/learning.test.ts::the form about it keeps a correction no note was made from in the owner's own words, under names a repeated save finds again",
-   "positive": "src/application/learning.test.ts::the record of work that ended covers every role's owner conversation and tool-using routine, and never a colleague's message or the app's own notice",
-   "postgres": [
-    "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-   ]
-  },
-  "coworker": {
-   "expected": "A message between employees starts no run of its own; the job it belongs to covers it.",
-   "negative": "src/application/learning.test.ts::the record of work that ended covers every role's owner conversation and tool-using routine, and never a colleague's message or the app's own notice",
-   "positive": "src/application/learning.test.ts::the form about it accepts only the messages, reads and notes that were shown, and no missing owner message",
-   "postgres": [
-    "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-   ]
-  },
-  "verification": {
-   "expected": "The evidence gate still rejects missing journeys and accepts linked passing regressions for this change.",
-   "negative": "dev/verification/outcomes.test.cjs::reject missing journeys, missing tests, stale evidence and unsupported exclusions",
-   "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
-  },
-  "unmapped": {
-   "expected": "The intelligence layer document describes learning when work ends, as the tests prove.",
-   "negative": "src/application/learning.test.ts::the form about it keeps a correction no note was made from in the owner's own words, under names a repeated save finds again",
-   "positive": "src/application/learning.test.ts::the form about it accepts only the messages, reads and notes that were shown, and no missing owner message",
-   "postgres": [
-    "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-   ]
-  },
-  "connector": {
-   "unaffected": "Only what an employee keeps after its work ends changes; this journey's records, tools and messages are untouched."
-  },
-  "deadlines": {
-   "unaffected": "Only what an employee keeps after its work ends changes; this journey's records, tools and messages are untouched."
-  },
-  "meetings": {
-   "unaffected": "Only what an employee keeps after its work ends changes; this journey's records, tools and messages are untouched."
-  },
-  "staff": {
-   "unaffected": "Only what an employee keeps after its work ends changes; this journey's records, tools and messages are untouched."
-  },
-  "zero-staff": {
-   "unaffected": "Only what an employee keeps after its work ends changes; this journey's records, tools and messages are untouched."
+  "goal": "With exact address our agents can tell about nearby events etc",
+  "base": "52d806f5d981aef9294f2934ddeae3429c730065",
+  "prior": "52d806f5d981aef9294f2934ddeae3429c730065",
+  "reason": "Employees knew only a café's city and state, so they could not look for events, suppliers or customers near it.",
+  "failure": "On Dec 23, 2026 the sign-up page asked for a city and a state but not an address. The database already had address columns, and the existing café's street address was in them, but employees' profile of the café left it out.",
+  "preserve": "Existing cafés, their addresses, hours and teams stay as they are. Signing up, approval and codes work as before.",
+  "retirement": "The sign-up choice about sharing lessons is removed: sharing is on for every café.",
+  "measure": "After merge, ask an employee of the owner's café for events within walking distance and see that the answer starts from the café's street address.",
+  "acceptance": "production",
+  "journeys": {
+    "primary": {
+      "expected": "Sign-up asks for the café's street address, suite, city, state and ZIP code, and every employee of that café reads them.",
+      "negative": "src/application/cafe-opening.test.ts::opening a new owner's café opens nothing without a confirmed account, for another account, or with details missing",
+      "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up"
+      ]
+    },
+    "existing-records": {
+      "expected": "A café that already has an address keeps it, and its employees now read it. A repeated sign-up changes nothing.",
+      "negative": "src/application/cafe-opening.test.ts::opening a new owner's café tells a staff member to use another email",
+      "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives employees each café's own name, time zone and currency from its business record"
+      ]
+    },
+    "owner": {
+      "expected": "An address without a street or with an incomplete ZIP code opens nothing. The account comes from Supabase Auth, never from the request.",
+      "negative": "src/application/cafe-opening.test.ts::opening a new owner's café opens nothing without a confirmed account, for another account, or with details missing",
+      "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up"
+      ]
+    },
+    "recovery": {
+      "expected": "A sign-up repeated after a lost answer finds the same café with the address it was given first.",
+      "negative": "src/application/cafe-opening.test.ts::opening a new owner's café opens nothing without a confirmed account, for another account, or with details missing",
+      "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up"
+      ]
+    },
+    "staff": {
+      "expected": "A staff account still cannot open a café this way.",
+      "negative": "src/application/cafe-opening.test.ts::opening a new owner's café tells a staff member to use another email",
+      "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up"
+      ]
+    },
+    "knowledge": {
+      "expected": "Lessons may help other cafés from every café, without names, prices, recipes or customers. Nothing is shared yet.",
+      "negative": "src/application/cafe-opening.test.ts::opening a new owner's café opens nothing without a confirmed account, for another account, or with details missing",
+      "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up"
+      ]
+    },
+    "verification": {
+      "expected": "The evidence gate still rejects missing journeys and accepts linked passing regressions for this change.",
+      "negative": "dev/verification/outcomes.test.cjs::reject missing journeys, missing tests, stale evidence and unsupported exclusions",
+      "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
+    },
+    "connector": {
+      "unaffected": "Only the address on sign-up and in the café's profile changes; this journey's records, tools and messages are untouched."
+    },
+    "conversation": {
+      "unaffected": "Only the address on sign-up and in the café's profile changes; this journey's records, tools and messages are untouched."
+    },
+    "coworker": {
+      "unaffected": "Only the address on sign-up and in the café's profile changes; this journey's records, tools and messages are untouched."
+    },
+    "deadlines": {
+      "unaffected": "Only the address on sign-up and in the café's profile changes; this journey's records, tools and messages are untouched."
+    },
+    "meetings": {
+      "unaffected": "Only the address on sign-up and in the café's profile changes; this journey's records, tools and messages are untouched."
+    },
+    "routines": {
+      "unaffected": "Only the address on sign-up and in the café's profile changes; this journey's records, tools and messages are untouched."
+    },
+    "zero-staff": {
+      "unaffected": "Only the address on sign-up and in the café's profile changes; this journey's records, tools and messages are untouched."
+    }
   }
- }
 }

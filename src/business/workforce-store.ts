@@ -37,9 +37,20 @@ export type Employee = {
   work_session_id: string | null;
   autonomous: boolean;
   appearance: Appearance;
+  /** Set while the café's access, not the owner, stopped this employee. */
+  access_pause?: "stopping" | "stopped" | "starting" | null;
 };
 /** Owner-chosen presentation of an employee. Grants no authority. */
 export type Appearance = { kind?: string; color?: string | null };
+/** Whether a café may use its employees: `waiting` for the admin, `choose` a first package, `ended` free days,
+ * `paused` by the admin, this week's `limit` reached, or `open`, `until` a day when it has one. Prices are cents
+ * a month. `used` is the percent of the week's limit that is spent. */
+export type CafeAccess = {
+  state: "waiting" | "choose" | "ended" | "paused" | "limit" | "open";
+  until: string | null; packageCents: number | null; priceCents: number | null; used: number;
+};
+/** What a café's week is spent on: its employees' OpenAI work, its computer, and its meetings. */
+export type SpendKind = "openai" | "computer" | "meeting";
 export type BusinessProfile = { name: string | null; timezone: string | null; currency: string | null };
 type VersionedEmployee = Employee & { row_version: string };
 export type GrantedEmployee = Employee & { authorization_version: string };
@@ -59,6 +70,8 @@ export type KnowledgeReference = { system: string; scope: string; kind: string; 
 export type KnowledgeLink = { from: KnowledgeReference; relation: string; to: KnowledgeReference };
 export type KnowledgeVersion = { id: string; revision: number };
 export type ReviewPeriod = { from: string; through: string };
+export type DecisionCheck = { amount: number | null; coverage: "complete" | "partial"; how: string;
+  session: string; reads: { call: string; tool: string }[] };
 export type KnowledgeEvidence = {
   basis: KnowledgeVersion[];
   measurement?: {
@@ -73,6 +86,8 @@ export type KnowledgeEvidence = {
   /** Owner confirmation of implementation, independent of a plan or a provider send. */
   implementation?: {decision: KnowledgeVersion; adoption: "observed" | "unimplemented"; day?: string};
   invocation?: string;
+  /** App-only: what the employee measured when this decision came due, and the successful reads it names. */
+  check?: DecisionCheck;
   report?: {assignment?:string;kind:string;source:string;date:string;values:Record<string,string|number>};
   mail?:{asOf:string;replies:number};
   delivery?: {post?:string;metrics?:{asOf:string;likes?:number;comments:number;answered:number;unverifiedAnswers?:number;averageMinutes?:number};purpose?:"order"|"event"|"outreach";terms?:{packs:number;total:number;currency:string};channel?:"Instagram"; decision: KnowledgeVersion; state: "sent" | "discarded" | "unknown"; request: string};
@@ -99,7 +114,9 @@ export type CafeKnowledgeQuery = { reviewHistory?:boolean; suggestionOwner?:stri
 /** The form run for one piece of work: `to` is the last item it covers. Positions in `notes` and `shared` are the ones
  * the form was shown, with the revisions it saw. No note text is kept here. */
 export type LearningForm = { id: string; to: string; attempt: number; at: number; session?: string;
-  notes: { id: string; revision: number; whole: boolean }[]; shared: { id: string; revision: number; whole: boolean }[] };
+  notes: { id: string; revision: number; whole: boolean }[]; shared: { id: string; revision: number; whole: boolean }[];
+  /** Decisions whose check was delivered in this work, and the turns that started since. */
+  checks?: (KnowledgeVersion & { turns: string[] })[] };
 export type LearningState = { learned: string | null; form: LearningForm | null };
 type KnowledgeActor = { id: string; kind: "employee" | "owner" };
 export type CafeKnowledge = {
@@ -341,7 +358,7 @@ export class Membership {
     return data.user ?? null;
   }
 
-  async authorize(bearer: string, requestedBusinessId?: string): Promise<{ owner: Owner; business: () => Promise<BusinessProfile | null> } | "unauthenticated" | "forbidden"> {
+  async authorize(bearer: string, requestedBusinessId?: string): Promise<{ owner: Owner; business: () => Promise<BusinessProfile | null> } | "unauthenticated" | "forbidden" | "no-cafe"> {
     const supabase = createClient(this.url, this.key, {
       global: { headers: { Authorization: `Bearer ${bearer}` } },
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
@@ -362,7 +379,7 @@ export class Membership {
     // configured default is permitted only if membership independently proves it.
     const selected = eligible.length === 1 ? eligible[0]
       : eligible.find(row => row.business_id === this.defaultBusinessId && !requestedBusinessId);
-    if (!selected) return "forbidden";
+    if (!selected) return requestedBusinessId || eligible.length ? "forbidden" : "no-cafe";
     const businessId = selected.business_id;
     return {
       owner: { userId: data.user.id, businessId },
@@ -803,6 +820,14 @@ export class WorkforceStore {
     )).rows[0];
   }
 
+  /** What the owner wrote when rating this employee's replies, newest first. */
+  async ratedReplies(owner: Owner, employeeId: string, connection: WorkforceConnection) {
+    return (await connection.query<{ rating: "positive" | "negative"; comment: string; at: Date }>(
+      `select rating, comment, updated_at as at from aicafe_workforce.conversation_feedback
+       where business_id=$1 and owner_id=$2 and employee_id=$3 and btrim(comment)<>'' order by updated_at desc limit 20`,
+      [owner.businessId, owner.userId, employeeId])).rows;
+  }
+
   async deleteConversationFeedback(owner: Owner, employeeId: string, sessionId: string, connection: WorkforceConnection) {
     await connection.query(
       "delete from aicafe_workforce.conversation_feedback where business_id = $1 and owner_id = $2 and employee_id = $3 and session_id = $4",
@@ -842,12 +867,12 @@ export class WorkforceStore {
   }
 
   /** Internal lifecycle only. Discovery grants no authority to perform a move. */
-  async standingAssignments(businessId: string) {
+  async standingAssignments(businessId?: string) {
     return (await this.pool.query<{ id: string; business_id: string; authorized_by: string; work_session_id: string; row_version: string }>(
       `select id, business_id, authorized_by, work_session_id, created_at::text || ':' || authority_version::text as row_version
-       from aicafe_workforce.employees where business_id = $1 and state = 'active' and autonomous and agent_id is not null
+       from aicafe_workforce.employees where ($1::uuid is null or business_id = $1) and state = 'active' and autonomous and agent_id is not null
        and work_session_id is not null and aicafe_workforce.owner_authorized(business_id, authorized_by)
-       order by id`, [businessId],
+       order by id`, [businessId ?? null],
     )).rows;
   }
 
@@ -1670,10 +1695,67 @@ export class WorkforceStore {
     return result.rows[0];
   }
 
-  /** The café's own name, time zone and currency (supabase/migrations/20261217000000_cafe_profile.sql). */
+  /** Whether the café may use its employees now (supabase/migrations/20261227010000_cafe_approval.sql). */
+  async cafeAccess(businessId: string) {
+    return (await this.pool.query<CafeAccess>(`select state, until::text, package_cents as "packageCents", price_cents as "priceCents",
+        coalesce((select c.used from aicafe_workforce.cafe_spend($1) c), 0) as used
+      from aicafe_workforce.cafe_access($1)`, [businessId])).rows[0];
+  }
+
+  /** Employees to stop because their café's access ended, or to start because it returned. */
+  async accessChanges() {
+    return (await this.pool.query<{ business_id: string; owner_id: string; employee_id: string; state: "paused" | "active" }>(
+      "select * from aicafe_workforce.access_changes()")).rows;
+  }
+
+  /** OpenAI confirmed that this employee's work stopped after access ended, or started again after it returned. */
+  async confirmAccessChange(businessId: string, employeeId: string, state: "paused" | "active") {
+    await this.pool.query(`update aicafe_workforce.employees set access_pause = case state when 'paused' then 'stopped' end
+      where business_id = $1 and id = $2 and state = $3 and access_pause = case $3 when 'paused' then 'stopping' else 'starting' end`,
+    [businessId, employeeId, state]);
+  }
+
+  /** Adds a cost, in millionths of a dollar, to the café's week and returns what is `left` of it. With a meter the
+   * amount is its running `total`, null while that is unknown, read again after `recheckSeconds`. `newest` is false
+   * when a `reading` begun later was recorded first
+   * (supabase/migrations/20261228000000_weekly_ai_limits.sql). */
+  async recordSpend(businessId: string, kind: SpendKind, micros: number | null,
+    meter?: { id: string; started: Date; recheckSeconds: number | null; reading?: string }) {
+    const row = (await this.pool.query<{ left_micros: string; total_micros: string | null; newest: boolean }>(
+      "select * from aicafe_workforce.record_spend($1,$2,$3,$4,$5,make_interval(secs => $6),$7)",
+      [businessId, kind, micros, meter?.id ?? null, meter?.started ?? null, meter?.recheckSeconds ?? null, meter?.reading ?? null])).rows[0];
+    return { left: Number(row.left_micros), total: row.total_micros === null ? null : Number(row.total_micros), newest: row.newest };
+  }
+
+  /** What is left of the café's week, in millionths of a dollar. */
+  async spendLeft(businessId: string) {
+    return Number((await this.pool.query<{ left_micros: string }>(
+      "select limit_cents * 10000::bigint - micros as left_micros from aicafe_workforce.cafe_spend($1)", [businessId])).rows[0]?.left_micros ?? 0);
+  }
+
+  /** Numbers a reading of a session. Taken before the session is read, so the highest number has seen the latest state. */
+  async beginReading() {
+    return (await this.pool.query<{ reading: string }>("select nextval('aicafe_workforce.ai_readings') as reading")).rows[0].reading;
+  }
+
+  /** Notes what a session may still spend, null when it is gone. Once `done`, it is not read again until it runs or needs room. */
+  async finishReading(meter: string, reading: string, headroom: number | null, done: boolean) {
+    await this.pool.query("select aicafe_workforce.finish_reading($1,$2,$3,$4)", [meter, reading, headroom, done]);
+  }
+
+  async metersDue() {
+    return (await this.pool.query<{ meter: string; business_id: string; kind: "openai" | "computer" }>("select * from aicafe_workforce.meters_due()")).rows;
+  }
+
+  async forgetMeter(meter: string) {
+    await this.pool.query("select aicafe_workforce.forget_meter($1)", [meter]);
+  }
+
+  /** The café's own name, time zone, currency, and where and when it is open (supabase/migrations/20261227000000_owner_sign_up.sql). */
   async cafeProfile(businessId: string, connection?: WorkforceConnection) {
-    const read = (c: WorkforceConnection) => c.query<{ name: string; timezone: string | null; currency: string | null }>(
-      "select name, timezone, currency from aicafe_workforce.cafe_profile($1)", [businessId]).then(result => result.rows[0] ?? null);
+    const read = (c: WorkforceConnection) => c.query<{ name: string; timezone: string | null; currency: string | null;
+      locations: { name: string; city?: string; region?: string; open_hours?: Record<string, [string, string][]> }[] }>(
+      "select name, timezone, currency, locations from aicafe_workforce.cafe_profile($1)", [businessId]).then(result => result.rows[0] ?? null);
     return connection ? read(connection) : this.withConnection(read);
   }
 

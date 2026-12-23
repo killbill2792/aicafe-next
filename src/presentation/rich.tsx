@@ -23,7 +23,7 @@ import { checkedChart, chartTool, documentComponent, documentDraftTool } from ".
 import { emailPurpose, approvedText, promptContext, promptQuestions } from "../application/conversation-contract";
 import { Icon } from "./icons";
 import { useNav } from "./ui";
-import { workspaceEndpoints, type GoogleConnectionSummary } from "../application/workspace-contract";
+import { planTarget, workspaceEndpoints, type GoogleConnectionSummary, type ReviewEntry } from "../application/workspace-contract";
 import { describeSchedule, useAccount, useWorkspace } from "./workspace-data";
 import { DocumentWorkspace } from "./documents";
 import { useConversationEmployee } from "./conversation-runtime";
@@ -122,14 +122,49 @@ export function OwnerCard({ ask, settled, after, children }: { ask: string; sett
   </CollapsibleRoot>{after}</>;
 }
 
-/** What a question is about and the facts to decide it, as label and value rows. */
-export function PromptContext({ args }: { args: unknown }) {
+/** The saved plans a question's choices accept, read as the Work page reads them, so the owner sees what they accept
+ * whatever words the employee used. The answer controls wait for them. */
+function SavedPlans({ refs, children }: { refs: { id: string; revision: number }[]; children: ReactNode }) {
+  const { request } = useWorkspace();
+  const [read, setRead] = useState<{ plans: ReviewEntry[]; timeZone: string } | "failed">();
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    setRead(undefined);
+    request<{ plans: ReviewEntry[]; timeZone: string }>(workspaceEndpoints.reviewBrief, { signal: controller.signal })
+      .then(data => { if (!controller.signal.aborted) setRead(data); })
+      .catch(() => { if (!controller.signal.aborted) setRead("failed"); });
+    return () => controller.abort();
+  }, [request, attempt]);
+  if (!read) return <p role="status" className="foot">Loading the saved plan…</p>;
+  if (read === "failed") return <p role="alert" className="owner-error">The saved plan could not be loaded.{" "}
+    <button type="button" className="chip-btn" onClick={() => setAttempt(n => n + 1)}>Retry</button></p>;
+  return <>
+    {refs.map(ref => {
+      const plan = read.plans.find(entry => entry.id === ref.id && entry.revision === ref.revision);
+      if (!plan) return <p key={ref.id} role="alert" className="owner-error">This plan has changed since you were asked, so it can no longer be accepted here.</p>;
+      const rows = [["Saved plan", plan.proposal], [plan.metric, planTarget(plan)],
+        ...(plan.period ? [["Trial days", plan.period.from + " through " + plan.period.through]] : []),
+        ...(plan.due ? [["Review", new Date(plan.due).toLocaleString(undefined, { timeZone: read.timeZone, dateStyle: "medium", timeStyle: "short" })]] : []),
+        ["How it is checked", plan.method]];
+      return <dl key={ref.id} className="owner-details">
+        {rows.map(([label, value], index) => <div key={index}><dt>{label}</dt><dd>{value}</dd></div>)}
+      </dl>;
+    })}
+    {children}
+  </>;
+}
+
+/** What a question is about and the facts to decide it, as label and value rows, then its answer controls. */
+export function PromptContext({ args, settled, children }: { args: unknown; settled?: boolean; children: ReactNode }) {
   const { title, details } = promptContext(args);
+  const refs = settled ? [] : promptQuestions(args).flatMap(question => (question.options ?? []).flatMap(option => option.proposal ?? []));
   return <>
     {title && <p className="owner-title">{title}</p>}
     {details.length > 0 && <dl className="owner-details">
       {details.map((row, index) => <div key={row.label + index}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}
     </dl>}
+    {refs.length ? <SavedPlans key={JSON.stringify(refs)} refs={refs}>{children}</SavedPlans> : children}
   </>;
 }
 
@@ -200,10 +235,11 @@ const OwnerQuestion: import("@assistant-ui/react").ToolCallMessagePartComponent 
   }).join(", ");
   const waiting = !!props.approval && props.approval.approved === undefined && props.approval.resolution === undefined;
   return <OwnerCard ask="needs your answer" settled={approvalSettled(props.approval, subject, said || "Answered")}>
-    <PromptContext args={props.args} />
-    <ToolFallback.Approval addResult={props.addResult} resume={props.resume} interrupt={props.interrupt}
-      approval={props.approval} respondToApproval={props.respondToApproval}
-      status={waiting ? { type: "requires-action", reason: "tool-calls" } : props.status} />
+    <PromptContext args={props.args} settled={!waiting}>
+      <ToolFallback.Approval addResult={props.addResult} resume={props.resume} interrupt={props.interrupt}
+        approval={props.approval} respondToApproval={props.respondToApproval}
+        status={waiting ? { type: "requires-action", reason: "tool-calls" } : props.status} />
+    </PromptContext>
   </OwnerCard>;
 };
 

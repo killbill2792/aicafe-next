@@ -2,6 +2,7 @@
  * Response shapes of the owner application endpoints. The presentation block
  * depends on these types only, never on application internals.
  */
+import type { CafeAccess, SpendKind } from "../business/workforce-store";
 import type { ConversationHistory, OwnerPrompt } from "./conversation-contract";
 
 // Only aggregate observations are offered for sharing. Provider identities,
@@ -24,6 +25,11 @@ export type ReviewEntry = {
   method:string; state:string; actual?:string; adoption:string; finding?:string; comparison?:string; period?:ReviewGoal["period"];
   source:string; limitations?:string; basis:{id:string;revision:number}[];
 };
+
+/** A plan's target in words, such as "At least 94 pairs". */
+export function planTarget(entry: ReviewEntry) {
+  return (entry.direction === "at_least" ? "At least " : entry.direction === "at_most" ? "At most " : "") + entry.target;
+}
 
 export type EmployeeAppearance = { kind?: string; color?: string | null };
 
@@ -107,7 +113,31 @@ export type MeetingEvent =
   | { type: "speech"; id: string; text: string; complete: boolean; progress?: boolean }
   | { type: "done" | "managed" | "confirm" | "failed" | "revoked" };
 
+/** What an owner says about a new café in the United States. Hours are the café's local clock; a day without hours is closed. */
+export type CafeOpening = {
+  name: string; address: string; suite: string; city: string; region: string; postalCode: string; timezone: string;
+  openHours: Record<"mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun", [string, string][]>;
+};
+
+/** What a café pays each month, in cents. The admin or a code can lower the price. */
+export const packages = [34900, 49900, 69900] as const;
+export type { CafeAccess };
+export type AdminCafe = CafeAccess & { id: string; name: string | null; city: string | null; region: string | null; owner: string | null; openedAt: string;
+  /** What this week cost so far and may cost, all together, and what each part of it cost. */
+  week: { spentCents: number; limitCents: number; parts: Partial<Record<SpendKind, number>> } };
+/** The most a café's three weekly limits may add up to. */
+export const weekLimitCents = 1000;
+export type AdminCode = { id: string; hint: string; note: string | null; trialDays: number; percentOff: number; maxCafes: number; used: number; active: boolean };
+export type AdminOverview = { cafes: AdminCafe[]; codes: AdminCode[] };
+export type AdminAction =
+  | { action: "approve" | "pause"; cafe: string }
+  | { action: "start"; cafe: string; packageCents: number; priceCents: number; trialDays: number }
+  | { action: "limit"; cafe: string; weeklyCents: number }
+  | { action: "create-code"; code?: string; trialDays: number; percentOff: number; maxCafes: number; note?: string }
+  | { action: "stop-code"; code: string };
+
 export type WorkspaceSummary = {
+  access?: CafeAccess;
   meeting?: boolean;
   recordedQuestions?: { employeeId: string; count: number }[];
   business: { name: string | null; timezone: string | null; currency: string | null } | null;
@@ -128,6 +158,8 @@ export type InstagramConnectionSummary = { state: "unavailable" | "disconnected"
 
 export const workspaceEndpoints = {
   workspace: "/api/workspace",
+  access: "/api/workspace/access",
+  admin: "/api/admin",
   meeting: "/api/workspace/meeting",
   google: "/api/workspace/google",
   instagram: "/api/workspace/instagram",

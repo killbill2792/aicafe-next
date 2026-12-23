@@ -109,7 +109,7 @@ export const ownerQuestions = z.object({
     prompt: words.describe("The question, as the owner reads it."),
     options: z.array(z.object({ id: words, label: words,
       proposal: z.object({id:z.uuid().toLowerCase(),revision:z.number().int().positive()}).optional()
-        .describe("Exact decision version for a single choice whose label is the proposal lesson and description is its review method"),
+        .describe("The saved decision proposal this choice accepts. The card shows the saved plan itself, and the owner accepts that exact version."),
       description: z.string().optional()
       .describe("A short note on what this choice means.") })).optional()
       .describe("The choices, when the answer is one of a few. Omit for an open answer."),
@@ -207,13 +207,16 @@ export type WorkspaceFileList = { files: WorkspaceFile[]; truncated?: boolean } 
 
 export type ApprovalDecision = "approve" | "deny" | "cancel";
 
+/** The native name of an MCP server's connection attempt, which the provider records as a call only when it fails. */
+export const connectionStep = "initialize";
+
 // Keep failed reads local to this turn. A successful retry clears the
 // failure for that tool. Never echo its input, error text or result.
 export function sourceInterrupted(history:ConversationHistory) {
   const turn=history.latestTurn?.id ?? history.items.at(-1)?.turn_id;
   const failed=new Set<string>();
   for(const item of history.items) {
-    if(item.turn_id!==turn || item.type!=="mcp_call" || !item.name)continue;
+    if(item.turn_id!==turn || item.type!=="mcp_call" || !item.name || item.name===connectionStep)continue;
     const key=JSON.stringify([item.server_label,item.name]);
     if(item.failed || item.status==="incomplete")failed.add(key);
     else if(item.status==="completed")failed.delete(key);

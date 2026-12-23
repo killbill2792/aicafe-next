@@ -114,6 +114,9 @@ Monday oat milk check · Mondays at 8:00 AM PST", "✓ Email sent · Meeting tom
 | Other yes/no permissions | Assistant UI `ApprovalCard` with Allow or Deny and the action's words. | Approved, dismissed or closed. |
 | Saved review proposal in Work | The same `ApprovalCard` with the employee, proposed change, metric, target, method, due time, source and separate permission notice. | A daily brief entry with the choice and review status. |
 
+A choice that carries a saved proposal shows that saved plan in the question card, read as Work reads it: the plan,
+target, trial days, review time and method. Its answer controls appear once the plan is on screen, and the owner accepts
+that exact revision whatever words the employee put on the choice (`SavedPlans` in `src/presentation/rich.tsx`).
 Work and the bound option in chat call the same decision handler. The Work buttons
 only accept or decline that revision. The owner can report what was actually applied
 on the accepted plan. A separate Send, Discard or native action remains necessary.

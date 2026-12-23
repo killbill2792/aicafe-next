@@ -1,6 +1,6 @@
 # The learning loop (Phase 7 of the intelligence layer plan)
 
-Status: plan only. Nothing here is built. This is the next phase of [the intelligence layer plan](intelligence-layer-plan.md),
+Status, December 23, 2026: steps 1, 2, 3 and 7 are live. Steps 4, 5 and 6 are not built. This is the next phase of [the intelligence layer plan](intelligence-layer-plan.md),
 not a second plan. Phases 1–6 built the layers. This phase makes results flow back through them.
 
 ## Goal
@@ -253,6 +253,8 @@ other four employees have not been checked live.
 - Daily numbers stay in the owner's daily log (#169) and stay searchable, but stop filling the opening context unless the question is about them.
 
 ### 3. Results
+**Built (#174), with the results note and the playbook counts from step 2.** The owner's word that the plan was carried out is still needed for met or missed.
+
 The result check above, for any POS. `reviewFinding()` and `validateBasis()` accept the employee's measurement when metric, unit
 and period match and the idea was carried out. Because the run exists only for this check, its reads belong to this check.
 Met means the target was reached, never that the idea caused it.
@@ -284,8 +286,13 @@ savoury snack with a hot drink" helps every café; "offer a samosa" helps only s
 - Starts as a read-only report. Combined figures need consent, an opt-out and a minimum number of cafés.
 
 ### 7. New café
-Sign-up page in the style of sign-in: name, email, password, café name, city and state, opening hours, time zone, sharing
-choice. Schedules follow the café's own time zone; they are fixed to Los Angeles today.
+**Built (#175, #176, #177).** The sign-up page asks for email, password, café name, full address, opening hours and time zone. The street address lets
+employees find what is near the café. Lessons may help other cafés for every café, so owners are not asked. Schedules follow the café's own time zone.
+- An admin approves each café. A package, a price and free days come from the admin or a code. No payment is connected.
+- One weekly limit covers a café's AI, computer and meetings together. The owner sees a percentage only.
+- Checked live on December 23 with test cafés, since deleted: waiting for approval, a refused and an accepted code, five employees starting, a pause
+  at the limit and a restart after it was raised, and nearby events found from the street address alone.
+- Open: a chat says only "Paused" at the limit, while Home gives the reason. One chat ran without the café's tools after its connection failed; cause not found.
 
 Each step is its own PR with its own decision record, tests and Codex review of the code.
 

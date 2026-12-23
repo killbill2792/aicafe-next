@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { AccessError, Workforce } from "./workforce";
 import { authorized } from "./http";
 import { prepareExistingCatalog, conversationHistory, openRequestsFromTail, projectColleagueMessages, managedConversationRequest } from "./conversations";
-import { conversationPreview, handoverTurns, standingHandover, workFindingTitle, type ConversationItem } from "./conversation-contract";
+import { conversationPreview, handoverTurns, sourceInterrupted, standingHandover, workFindingTitle, type ConversationItem } from "./conversation-contract";
 
 vi.mock("./http", async (load) => ({
   ...await load<typeof import("./http")>(),
@@ -1314,4 +1314,10 @@ it("opens a waiting browser request without scanning for an unpublished call", a
   expect(first.approvals).toMatchObject([{ id: "desktop:signin", message: "Please sign in." }]);
   expect(read).toBeLessThanOrEqual(32);
   expect(first.page).toEqual({ oldest: "item8", hasEarlier: true });
+});
+
+it("asks the owner to check interrupted work only when a tool failed, not when a service did not connect", () => {
+  const call = (name: string): ConversationItem => ({ type: "mcp_call", id: name, turn_id: "t", status: "incomplete", name, server_label: "google_drive", failed: true });
+  expect(sourceInterrupted({ status: "idle", artifacts: [], items: [call("initialize")] })).toBe(false);
+  expect(sourceInterrupted({ status: "idle", artifacts: [], items: [call("initialize"), call("search_files")] })).toBe(true);
 });

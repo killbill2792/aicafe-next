@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, symlinkSync, writeFileSync, existsSync, mkdi
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { computerAction, desktopAvailable, desktopDeadline, desktopName, desktopRetention, desktopUrl, shellAction, shellLimit, signInWait, uploadsFolder, vercelDesktop, workspaceFolder, workspacePath } from "./vercel-desktop";
+import { computerAction, desktopAvailable, desktopDeadline, desktopName, desktopRetention, desktopUrl, desktopUse, shellAction, shellLimit, signInWait, uploadsFolder, vercelDesktop, workspaceFolder, workspacePath, type DesktopUse } from "./vercel-desktop";
 import { CAFE, CARRY_SCRIPT, CHROME_CLOSE_WAIT, OWNER, OWNER_PROFILE, OUTPUT_LIMIT, PROFILE, SHELL_SCRIPT, TOOLS, WORKSPACE, cafeMachine, desktopController, employeePolicy, inWorkspace, ownerPolicy, pngSize, relayGrants, setupScript } from "./desktop/browser.mjs";
 
 const site = "https://shop.example";
@@ -74,7 +74,7 @@ async function fixture(options?: { checkInWait?: number }) {
   const vm = { networkPolicy: "allow-all" as unknown, domain: (port: number) => port === 8080 ? "https://sb-relay.vercel.run" : "https://sb-worker.vercel.run",
     sessionId: "vm-1", stop: vi.fn(), writeFiles: vi.fn(), runCommand: vi.fn(),
     startedAt: new Date(), createdAt: new Date(), timeout: 900_000, extendTimeout: vi.fn(async (_ms: number) => {}) };
-  const box = { persistent: true, status: "running", currentSession: () => vm, networkPolicy: "allow-all" as unknown, delete: vi.fn() };
+  const box = { name: desktopName(scope, "secret"), createdAt: new Date(1_000), totalActiveCpuDurationMs: 60_000, totalDurationMs: 300_000, persistent: true, status: "running", currentSession: () => vm, networkPolicy: "allow-all" as unknown, delete: vi.fn() };
   const provider = { getOrCreate: vi.fn(async () => box), get: vi.fn(async () => box) };
   const authorize = vi.fn(async () => {});
   const fetcher = vi.fn(async (_url, init) => {
@@ -83,14 +83,36 @@ async function fixture(options?: { checkInWait?: number }) {
     try { return Response.json(await control(actor, action, session)); }
     catch (error) { const e = (error as Error).message; return new Response(null, { status: e === "private" ? 423 : e === "busy" ? 429 : 409 }); }
   });
-  const make = (s = scope) => vercelDesktop(s, "secret", authorize, provider as never, fetcher as never);
+  const meter = { admit: vi.fn(async () => {}), record: vi.fn(async (_use: DesktopUse) => {}) };
+  const make = (s = scope) => vercelDesktop(s, "secret", authorize, meter, provider as never, fetcher as never);
   const desktop = make();
   const owner = async (action: { type: string; [key: string]: unknown }) => await desktop.owner(action, scope.sessionId) as Record<string, any>;
   const agent = async (action: { type: string; [key: string]: unknown }) => await desktop.agent(action) as Record<string, any>;
-  return { ...m, owner, agent, make, control, vm, provider, box, authorize, fetcher };
+  return { ...m, owner, agent, make, control, vm, provider, box, meter, authorize, fetcher };
 }
 
 describe("Café computer", () => {
+  it("counts what the computer used, and does not start past the café's weekly limit", async () => {
+    const { agent, owner, meter, provider, box } = await fixture();
+    await agent({ type: "open", url: "https://example.test" });
+    const use = { id: box.name + "@1000", started: new Date(1_000), activeCpuMs: 60_000, runningMs: 300_000, running: true };
+    expect(meter.record).toHaveBeenCalledWith(use);
+    meter.admit.mockRejectedValue(new Error("limit"));
+    provider.getOrCreate.mockClear();
+    for (const action of [{ type: "open", url: "https://example.test" }, { type: "shell", command: "date" }]) await expect(agent(action)).rejects.toThrow("limit");
+    expect(provider.getOrCreate).not.toHaveBeenCalled();
+    // What is already open can still be looked at, turned off and erased; erasing keeps what it cost.
+    await owner({ type: "status" });
+    meter.record.mockClear();
+    await owner({ type: "forget" });
+    expect(meter.record).toHaveBeenCalledWith(use);
+    // A later read finds the same computer, never one made anew under its name.
+    expect(await desktopUse(use.id, provider as never)).toEqual(use);
+    expect(await desktopUse(box.name + "@999", provider as never)).toBeUndefined();
+    provider.get.mockRejectedValue({ json: { error: { code: "not_found" } } });
+    expect(await desktopUse(use.id, provider as never)).toBeUndefined();
+  });
+
   it("gives each café owner one computer, separate from every other café and owner", () => {
     const name = desktopName(scope, "secret");
     const other = { ...scope, employeeId: "employee-b", sessionId: "session-b", authorizationVersion: "v2" };

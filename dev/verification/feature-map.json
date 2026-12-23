@@ -69,6 +69,7 @@
   "publicInterfaces": [
     "src/ai/managed-agents.ts",
     "src/ai/realtime-meeting.ts",
+    "src/ai/spend.ts",
     "src/integration/business-mcp.ts",
     "src/business/workforce-store.ts",
     "src/business/business-records.ts",
@@ -101,6 +102,16 @@
       "identity": "Server-only Realtime credential. Application rechecks membership, employee revision and meeting lease before release and effects.",
       "errors": "Provider failures terminate the turn without replaying business effects",
       "replacementImpact": "Replace the Realtime transport and retire meeting-only model selection without migrating employee state",
+      "from": "application"
+    },
+    {
+      "to": "src/ai/spend.ts",
+      "reason": "Price AI use that its provider reports as tokens, seconds or CPU time instead of money",
+      "inputs": "The usage each provider returned",
+      "outputs": "Millionths of a dollar",
+      "identity": "None; pure arithmetic on published prices",
+      "errors": "None",
+      "replacementImpact": "Change a published price or remove a line when the provider reports money itself",
       "from": "application"
     },
     {
@@ -254,6 +265,7 @@
         "skills/workforce/",
         "supabase/migrations/",
         "app/api/",
+        "app/killbill2792/",
         "app/owner-app.tsx",
         "src/presentation/",
         "lib/luna/"
