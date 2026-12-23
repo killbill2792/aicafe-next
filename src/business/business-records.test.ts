@@ -5669,7 +5669,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     } finally { runtime.mockRestore(); network.mockRestore(); vi.unstubAllEnvs(); }
   }, 20_000);
 
-  it("starts again only the routines a café's access ended, and runs a check that came due meanwhile once", async () => {
+  it("puts a café's team back as it was when its access returns: the routines that ran, with their connections, and nothing the owner had stopped", async () => {
     const cafeOwner = randomUUID(), runner = randomUUID(), agent = "agent_" + runner;
     await admin.query("insert into auth.users (id,email) values ($1,'routine-owner@example.test')", [cafeOwner]);
     const cafe = (await admin.query("select public.open_owner_cafe($1,'Routine Coffee','America/Chicago','Chicago','IL','{}',false) as id", [cafeOwner])).rows[0].id;
@@ -5691,6 +5691,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         // OpenAI refuses to change a finished routine, and to resume a one-time one whose time has passed.
         if (init?.method === "POST" && (found.status === "completed" || path.endsWith("/resume") && found.type === "once" && found.run_at * 1000 <= Date.now()))
           return Response.json({ error: { message: "refused" } }, { status: 400 });
+        if (init?.method === "DELETE") { routines.splice(routines.indexOf(found), 1); return Response.json({ id: found.id, deleted: true }); }
         if (init?.method === "POST") Object.assign(found, path.endsWith("/pause") ? { status: "paused" } : path.endsWith("/resume") ? { status: "active" } : body);
         return Response.json(found);
       }
@@ -5705,9 +5706,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       employee = await store.providerReference(connection, employee, "work_session_id", "access-work");
       return store.setState(connection, employee, "active");
     });
-    // Starting standing work has its own tests. A replaced work session's routines are cleaned up in it.
-    const standing = vi.spyOn(workforce as any, "ensureStandingWork").mockImplementation(async (_owner: any, employee: any) => {
-      await (workforce as any).deleteRetiredRoutines(owned, employee); return employee; });
+    // Google and Instagram have their own tests. Here a routine must not start before its session has them again.
+    Object.defineProperty(workforce, "externalConfigured", { get: () => true });
+    vi.spyOn(workforce as any, "externalBinding").mockResolvedValue({ tools: [], endpoints: {} });
+    const connected: string[] = [];
+    vi.spyOn(workforce as any, "applyExternalBinding").mockImplementation(async (_employee: any, session: any) => {
+      expect(routines.filter(row => row.target.session_id === session.id && row.metadata.aicafe_access_paused).map(row => row.status)).not.toContain("active");
+      connected.push(session.id); return true; });
+    const start = vi.spyOn(workforce as any, "ensureStandingWork");
     const states = () => Object.fromEntries(routines.map(row => [row.id, row.status]));
     try {
       await access("paused");
@@ -5718,14 +5724,29 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await workforce.applyAccessChanges()).toBe(true);
       expect(states()).toEqual({ weekly: "active", check: "active", chat: "active", older: "active", "owner-stopped": "paused", done: "completed" });
       expect(routines.find(row => row.id === "check").run_at * 1000).toBeGreaterThan(Date.now());
-      expect(routines.find(row => row.id === "older").target).toEqual({ type: "existing_session", session_id: "access-work", instructions: "Do older" });
+      expect(connected.sort()).toEqual(["access-chat", "access-older-work", "access-work"]);
       // Nothing of the pause is left, so one the owner stops now stays stopped after the next pause.
       expect(routines.map(row => row.metadata)).toEqual(routines.map(row => ({ own: row.id })));
       routines.find(row => row.id === "weekly").status = "paused";
       await access("paused"); await workforce.applyAccessChanges();
       await access("package"); await workforce.applyAccessChanges();
       expect(states()).toMatchObject({ weekly: "paused", check: "active", chat: "active", older: "active" });
-    } finally { standing.mockRestore(); await admin.query("delete from aicafe_workforce.employees where business_id=$1", [cafe]).catch(() => {}); }
+      expect(start.mock.calls.map(call => call[2])).toEqual([false, false]);
+      // A work session that failed meanwhile is replaced. Its running routines move to the new one and start there.
+      await access("paused"); await workforce.applyAccessChanges();
+      Object.assign(sessions[0], { status: "failed" });
+      sessions.push(session("access-new-work", "work"));
+      start.mockImplementationOnce(async (_owner: any, employee: any, reconcile: any) => {
+        expect(reconcile).toBe(true);
+        await admin.query("update aicafe_workforce.employees set work_session_id='access-new-work' where id=$1", [runner]);
+        const current = { ...employee, work_session_id: "access-new-work" };
+        await (workforce as any).deleteRetiredRoutines(owned, current);
+        return current;
+      });
+      await access("package");
+      expect(await workforce.applyAccessChanges()).toBe(true);
+      expect(routines.find(row => row.id === "check")).toMatchObject({ status: "active", target: { session_id: "access-new-work" }, metadata: { own: "check" } });
+    } finally { await admin.query("delete from aicafe_workforce.employees where business_id=$1", [cafe]).catch(() => {}); }
   }, 20_000);
 
   it("keeps each café's pictures to that café, with what a revision changed", async () => {

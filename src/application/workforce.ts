@@ -564,11 +564,7 @@ export class Workforce {
         if (prior.status !== "failed" && prior.agent.multi_agent?.enabled !== true && this.agents.hasCurrentEnvironment(prior) &&
             !!prior.agent.instructions?.includes(professionalGuidance()) &&
             (!this.nativeLearning || !!prior.metadata.aicafe_learning_scope)) {
-          const binding = await this.confirmedSessionMcpScope(current, prior, connection);
-          const reconciled = await this.agents.ensureSessionModel(prior.id, binding);
-          await this.restoreNativeLearning(current, reconciled, async () => { await this.dispatchEmployee(connection, owner, id); }, true);
-          const google = this.externalConfigured ? await this.externalBinding(owner, connection) : undefined;
-          if (google && !await this.applyExternalBinding(current, await this.agents.session(prior.id), google, connection)) throw conflict();
+          await this.restoreSession(owner, current, prior, connection);
           return { current, replace: false };
         }
         if (prior.status !== "idle" && prior.status !== "failed")
@@ -626,7 +622,7 @@ export class Workforce {
   /** Owner activation that replaces the standing session recreates the standing routines under owner
    * authority, so any routine still left on another work session is deleted natively, each under owner
    * authority; a later activation retries an interrupted cleanup. Per-run renewal moves routines instead
-   * (renewStandingWork), and so does this for one that ran until the café's access ended. */
+   * (renewStandingWork), and so does this for one that ran until the café's access ended (restartEmployee). */
   private async deleteRetiredRoutines(owner: Owner, employee: Employee) {
     const current = employee.work_session_id;
     if (!employee.agent_id || !current) return;
@@ -902,7 +898,7 @@ export class Workforce {
     return result;
   }
 
-  async changeState(owner: Owner, id: string, state: "paused" | "active" | "removed") {
+  async changeState(owner: Owner, id: string, state: "paused" | "active" | "removed", asBefore = false) {
     const result = await this.store.lock(id, async (connection) => {
       let employee: Employee | undefined = await this.store.employee(owner, id, connection);
       if (!employee || (employee.state === "removed" && state !== "removed")) throw missing();
@@ -916,7 +912,8 @@ export class Workforce {
       return this.reconcilePause(connection, owner, employee);
     });
     if (!result) throw conflict();
-    return state === "active" ? this.ensureStandingWork(owner, result, true) : result;
+    if (state !== "active") return result;
+    return asBefore ? this.restartEmployee(owner, result) : this.ensureStandingWork(owner, result, true);
   }
 
   /** Adds what an OpenAI session cost to its café's week, and keeps the session's own OpenAI limit at what the café
@@ -992,40 +989,59 @@ export class Workforce {
     return outcomes.every(outcome => outcome.status === "fulfilled");
   }
 
-  /** Stops the employees of cafés whose access ended and starts them again where it returned, through the same
-   * pause and start the owner has. False when one could not be confirmed; the next check repeats it. */
+  /** Stops the employees of cafés whose access ended and starts them again, as they were, where it returned.
+   * False when one could not be confirmed; the next check repeats it. */
   async applyAccessChanges() {
     const outcomes = await Promise.allSettled((await this.store.accessChanges()).map(async change => {
       const owner = { businessId: change.business_id, userId: change.owner_id };
-      const employee = await this.changeState(owner, change.employee_id, change.state);
-      if (change.state === "active") await this.resumeAccessRoutines(owner, employee);
+      await this.changeState(owner, change.employee_id, change.state, true);
       await this.store.confirmAccessChange(change.business_id, change.employee_id, change.state);
     }));
     return outcomes.every(outcome => outcome.status === "fulfilled");
   }
 
-  /** Starts the routines again that ran until the café's access ended. One the owner had paused has no mark. */
-  private async resumeAccessRoutines(owner: Owner, employee: Employee) {
-    if (!employee.agent_id || !employee.autonomous) return;
-    const { id, agent_id } = employee;
+  /** Puts an employee back to work as it was when the café's access ended: only the routines that ran then start again,
+   * each in a session with its tools and connections. The owner's own Start is different: it always starts daily work. */
+  private async restartEmployee(owner: Owner, employee: Employee) {
+    const before = employee.work_session_id ? await this.sessionIfPresent(employee.work_session_id) : undefined;
+    // Only a failed session needs a new one. A new café day or changed instructions are the daily handover's.
+    employee = await this.ensureStandingWork(owner, employee, before?.status === "failed");
+    const { id, agent_id, work_session_id } = employee;
+    if (!agent_id) return employee;
     const done = await this.store.lock(id, async connection => {
-      for await (const session of this.agents.sessions(agent_id, scope(employee))) for await (const routine of this.agents.routines(session.id)) {
-        if (routine.target.type !== "existing_session" || routine.target.session_id !== session.id ||
-            routine.status === "completed" || !routine.metadata?.[accessPause]) continue;
+      for await (const session of this.agents.sessions(agent_id, scope(employee))) {
+        const held: Automation[] = [];
+        if (employee.autonomous) for await (const routine of this.agents.routines(session.id)) {
+          if (routine.target.type === "existing_session" && routine.target.session_id === session.id &&
+              routine.status !== "completed" && routine.metadata?.[accessPause]) held.push(routine);
+        }
+        // Other conversations get theirs back when they are next used.
+        if (!held.length && (session.id !== work_session_id || session.status !== "idle")) continue;
         await this.withOwnerAuthority(connection, owner, async () => {
           const current = await this.dispatchEmployee(connection, owner, id);
-          if (routine.status === "paused") {
-            const binding = await this.restoreNativeLearning(current, session, async () => { await this.dispatchEmployee(connection, owner, id); }, true);
-            await this.resumeHeldRoutine(routine, binding);
+          const binding = await this.restoreSession(owner, current, session, connection);
+          for (const routine of held) {
+            if (routine.status === "paused") await this.resumeHeldRoutine(routine, binding);
+            const metadata = { ...routine.metadata };
+            delete metadata[accessPause];
+            await this.agents.editRoutine(routine.id, { metadata });
           }
-          const metadata = { ...routine.metadata };
-          delete metadata[accessPause];
-          await this.agents.editRoutine(routine.id, { metadata });
         });
       }
       return true;
     });
     if (!done) throw conflict();
+    return employee;
+  }
+
+  /** Gives a session what a pause took from it: current tools, the employee's notes and history, and the owner's
+   * connections. Returns the binding its routines run with. */
+  private async restoreSession(owner: Owner, employee: Employee, session: AgentSession, connection: WorkforceConnection) {
+    const reconciled = await this.agents.ensureSessionModel(session.id, await this.confirmedSessionMcpScope(employee, session, connection));
+    await this.restoreNativeLearning(employee, reconciled, async () => { await this.dispatchEmployee(connection, owner, employee.id); }, true);
+    const external = this.externalConfigured ? await this.externalBinding(owner, connection) : undefined;
+    if (external && !await this.applyExternalBinding(employee, await this.agents.session(session.id), external, connection)) throw conflict();
+    return this.confirmedSessionMcpScope(employee, await this.agents.session(session.id), connection);
   }
 
   /** Starts a routine again that this app had paused. A one-time routine that came due meanwhile was never delivered

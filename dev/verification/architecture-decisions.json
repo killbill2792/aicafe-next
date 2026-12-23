@@ -30221,7 +30221,7 @@
         {
           "id": "architecture-proposal:docs/managed-workforce.md",
           "before": "79b06553952cc692563fead32d948eb8f92f1ca21c53c388aa01ca3333013ccd",
-          "after": "188e2e7ed668faf1a9c460cece0f59ced8d7da8155fb4f91bf719f1592d130c9",
+          "after": "e945d0f85b46c676d824651b6b6a1fdb2ad45887def584f64168418634eb2fb1",
           "locations": [
             "docs/managed-workforce.md"
           ]
@@ -30293,7 +30293,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "8c42eafdf4ab0e18b816881999fe2c16cf857f037e9f3e43f2dbc7da1430721f",
-          "after": "dcb8b9dd659e54a1dc9d96522e01092a1621ff32a1c28327e15a9f217989d5dd",
+          "after": "f2538dcff4584c130f6fedba9364475ffc323f17efb5abda1df2b58ccfa8a21d",
           "locations": [
             "dev/verification/outcome.json"
           ]
@@ -30317,7 +30317,7 @@
         {
           "id": "artifact:docs/managed-workforce.md",
           "before": "79b06553952cc692563fead32d948eb8f92f1ca21c53c388aa01ca3333013ccd",
-          "after": "188e2e7ed668faf1a9c460cece0f59ced8d7da8155fb4f91bf719f1592d130c9",
+          "after": "e945d0f85b46c676d824651b6b6a1fdb2ad45887def584f64168418634eb2fb1",
           "locations": [
             "docs/managed-workforce.md"
           ]
@@ -30421,7 +30421,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "3cbc0e04d951ce74974a1f5948e608ed5c0486e69165fd7902a29543167a6017",
-          "after": "98e83ba8b4d73b5c6f0e0047909924f21bd4d14eb3cd779e5bc848c69acb7549",
+          "after": "8176cd20ed821afbe36c3a3a5d3e95b33ac2c4b40df7eec9afefb71911b33608",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -30445,7 +30445,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "06963e0cdd674526f69741d994fc7c716120005569dcde3a59209db0d61cceb1",
-          "after": "bebc7b1db138bb32b630159254bfff2c2d83d5f6802ff72e3bd06e338066613a",
+          "after": "4912dd27681d05f97a3fd3418b8ee205d30e77771d1d65b1d760a2959437d250",
           "locations": [
             "src/business/business-records.test.ts"
           ]
