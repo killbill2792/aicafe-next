@@ -52,12 +52,14 @@ language sql stable security definer set search_path = '' as $week$
 $week$;
 revoke all on function aicafe_workforce.cafe_week(uuid) from public;
 
+-- `used` is the whole percentage the owner sees.
 create function aicafe_workforce.cafe_spend(business uuid)
-returns table(micros bigint, limit_cents integer)
+returns table(micros bigint, limit_cents integer, used integer)
 language sql stable security definer set search_path = '' as $spend$
-  select coalesce((select sum(s.micros) from aicafe_workforce.ai_spend s
-    where s.business_id = a.business_id and s.week = aicafe_workforce.cafe_week(a.business_id)), 0)::bigint, a.weekly_cents
-  from public.cafe_access a where a.business_id = business
+  select w.micros, a.weekly_cents, least(100, floor(w.micros / (a.weekly_cents * 100.0)))::integer
+  from public.cafe_access a cross join lateral (select coalesce(sum(s.micros), 0)::bigint as micros from aicafe_workforce.ai_spend s
+    where s.business_id = a.business_id and s.week = aicafe_workforce.cafe_week(a.business_id)) w
+  where a.business_id = business
 $spend$;
 revoke all on function aicafe_workforce.cafe_spend(uuid) from public;
 grant execute on function aicafe_workforce.cafe_spend(uuid) to aicafe_workforce_app;
@@ -66,11 +68,12 @@ grant execute on function aicafe_workforce.cafe_spend(uuid) to aicafe_workforce_
 -- the meter's whole total and only the new part is added, so reading the same total again adds nothing. A running
 -- session reports no total yet: `amount` is null and the last one read is returned. `reading_no` was taken before the
 -- total was read: when a newer reading was here first, only the cost is added and `newest` is false.
+-- The owner's open page learns of a new percentage, and of a new week, like of any other change.
 create function aicafe_workforce.record_spend(business uuid, spend_kind text, amount bigint, meter_id text default null,
   started timestamptz default null, recheck interval default null, reading_no bigint default null,
   out left_micros bigint, out total_micros bigint, out newest boolean)
 language plpgsql volatile security definer set search_path = '' as $record$
-declare v_seen bigint; v_reading bigint; v_added bigint := coalesce(amount, 0);
+declare v_seen bigint; v_reading bigint; v_added bigint := coalesce(amount, 0); v_shown integer; v_used integer;
 begin
   newest := true;
   if v_added < 0 or amount is null and meter_id is null then raise exception 'invalid_spend' using errcode = '22023'; end if;
@@ -92,11 +95,16 @@ begin
     end if;
   end if;
   if v_added > 0 then
+    select c.used into v_shown from aicafe_workforce.cafe_spend(business) c where exists (select 1 from aicafe_workforce.ai_spend s
+      where s.business_id = business and s.week = aicafe_workforce.cafe_week(business));
     insert into aicafe_workforce.ai_spend as s (business_id, week, kind, micros)
       values (business, aicafe_workforce.cafe_week(business), spend_kind, v_added)
       on conflict (business_id, week, kind) do update set micros = s.micros + excluded.micros;
   end if;
-  select c.limit_cents * 10000::bigint - c.micros into left_micros from aicafe_workforce.cafe_spend(business) c;
+  select c.limit_cents * 10000::bigint - c.micros, c.used into left_micros, v_used from aicafe_workforce.cafe_spend(business) c;
+  if v_added > 0 and v_used is distinct from v_shown then
+    perform aicafe_workforce.signal_activity(business, m.user_id) from public.memberships m where m.business_id = business and m.role = 'owner';
+  end if;
 end $record$;
 revoke all on function aicafe_workforce.record_spend(uuid, text, bigint, text, timestamptz, interval, bigint) from public;
 grant execute on function aicafe_workforce.record_spend(uuid, text, bigint, text, timestamptz, interval, bigint) to aicafe_workforce_app;

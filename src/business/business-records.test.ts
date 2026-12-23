@@ -5675,13 +5675,20 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       // A new week starts at zero, although the sessions go on.
       await admin.query("update aicafe_workforce.ai_spend set week = week - 7 where business_id=$1", [cafe]);
       expect((await week()).spentCents).toBe(0);
-      session("old", 960, earlier); await workforce.recordSessionSpend("old");
+      // The owner's open page learns of the new week and of each new percentage, not of a cost that leaves it the same.
+      const activity = async () => (await admin.query("select revision from aicafe_workforce.workspace_activity where business_id=$1 and owner_id=$2", [cafe, cafeOwner])).rows[0].revision;
+      const seen = [await activity()];
+      session("old", 960, earlier); await workforce.recordSessionSpend("old"); seen.push(await activity());
       expect((await week()).spentCents).toBe(10);
+      await store.recordSpend(cafe, "meeting", 1); expect(await activity()).toBe(seen[1]);
+      await admin.query("delete from aicafe_workforce.ai_spend where business_id=$1 and kind='meeting'", [cafe]);
 
       // The computer and meetings count toward the same limit, and either can end the week for everyone.
       const computer = (micros: number) => store.recordSpend(cafe, "computer", micros, { id: "desk@1", started: new Date(Date.now() + 60_000), recheckSeconds: null });
       expect(await computer(1_000_000)).toEqual({ left: 1_950_000, total: 1_000_000, newest: true });
-      expect(await computer(1_600_000)).toEqual({ left: 1_350_000, total: 1_600_000, newest: true });
+      seen.push(await activity());
+      expect(await computer(1_600_000)).toEqual({ left: 1_350_000, total: 1_600_000, newest: true }); seen.push(await activity());
+      expect(new Set(seen).size).toBe(4);
       expect((await store.recordSpend(cafe, "meeting", 1_340_000)).left).toBe(10_000);
       expect(await store.cafeAccess(cafe)).toMatchObject({ state: "open", used: 99 });
       expect((await store.recordSpend(cafe, "meeting", 10_000)).left).toBe(0);

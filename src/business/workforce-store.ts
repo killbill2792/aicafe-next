@@ -1698,7 +1698,7 @@ export class WorkforceStore {
   /** Whether the café may use its employees now (supabase/migrations/20261227010000_cafe_approval.sql). */
   async cafeAccess(businessId: string) {
     return (await this.pool.query<CafeAccess>(`select state, until::text, package_cents as "packageCents", price_cents as "priceCents",
-        coalesce((select least(100, floor(100.0 * micros / nullif(limit_cents * 10000::bigint, 0)))::int from aicafe_workforce.cafe_spend($1)), 0) as used
+        coalesce((select c.used from aicafe_workforce.cafe_spend($1) c), 0) as used
       from aicafe_workforce.cafe_access($1)`, [businessId])).rows[0];
   }
 
