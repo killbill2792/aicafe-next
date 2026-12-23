@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { AgentSessionItem } from "../ai/managed-agents";
 import { colleaguePrefix, promptUserName, standingHandover, standingInputs } from "./conversation-contract";
-import { learnedNotes, learningForm, learningInput, recordTopic, repeatedEntries, workRecord, type LearningAnswer } from "./learning";
+import { checkedResult, checkReads, learnedNotes, learningForm, learningInput, recordTopic, repeatedEntries, workRecord, type LearningAnswer } from "./learning";
 import { workingContext, type Workforce } from "./workforce";
 
 let n = 0;
@@ -50,7 +50,7 @@ describe("the record of work that ended", () => {
 
 describe("the form about it", () => {
   const record = [{ id: "owner-1", owner: "Round up to full cases." }, { id: "owner-2", owner: "Thanks" }, { id: "read-1", tool: "inventory" }];
-  const answer = (value: Partial<LearningAnswer>) => ({ status: "learned", reason: "", notebook: [], team: [], shared: {},
+  const answer = (value: Partial<LearningAnswer>) => ({ status: "learned", reason: "", notebook: [], team: [], shared: {}, results: {},
     owner_messages: { "owner-1": { kind: "correction", applies_to: "Every supply order" }, "owner-2": { kind: "other", applies_to: "" } }, ...value }) as LearningAnswer;
   const note = (value = {}) => ({ kind: "how_i_do_it", title: "Ordering milk", note: "Round up.", applies_to: "Any order", from: ["owner-1"], replaces: null, ...value }) as LearningAnswer["notebook"][number];
 
@@ -72,6 +72,34 @@ describe("the form about it", () => {
     const schema = JSON.stringify(z.toJSONSchema(form));
     expect(schema).not.toContain("$ref");
     expect(learningInput(record, [{ content: "x".repeat(9_000) }], []).length).toBeLessThan(2_000);
+  });
+
+  it("asks for each decision's figure and accepts it only from reads made since its check was delivered", () => {
+    const failed = item({ type: "mcp_call", turn_id: "check", name: "orders", arguments: "{}", output: { isError: true, content: [{ type: "text", text: "No access" }] } });
+    const items = [reads("before", "orders", "9 cups"), failed, reads("check", "remember_cafe_knowledge", "Saved"), reads("check", "orders", "40 cups"),
+      says("check", "assistant", "40 cups."), says("silent", "assistant", "I could not open the report.")];
+    // A turn that had a check to do is kept even when nothing was read in it.
+    expect(workRecord(items).record.some(entry => entry.me === "I could not open the report.")).toBe(false);
+    const work = workRecord(items, new Set(["check", "silent"]));
+    expect(work.record.some(entry => entry.me === "I could not open the report.")).toBe(true);
+    const usable = checkReads([{ turns: ["check"] }, { turns: ["silent"] }], work.reads);
+    expect(usable.map(ids => ids.map(id => work.record.find(entry => entry.id === id)!.result))).toEqual([["40 cups"], []]);
+    const form = learningForm(work.record, [], [], usable), [read] = usable[0], early = work.record.find(entry => entry.result === "9 cups")!.id;
+    const filled = (first: object, second = {}) => ({ ...answer({ results: {
+      "check-1": { amount: 40, coverage: "complete", how: " Added the days ", from: [read], ...first },
+      "check-2": { amount: 7, coverage: "complete", how: "A guess", from: [], ...second } } }), owner_messages: {} });
+    const value = form.parse(filled({}));
+    expect(checkedResult(value, 0, usable[0], work.reads, "work")).toEqual({ amount: 40, coverage: "complete", how: "Added the days", session: "work",
+      reads: [{ call: items[3].id, tool: "orders" }] });
+    // A figure that names no read is not a measurement.
+    expect(checkedResult(value, 1, usable[1], work.reads, "work")).toMatchObject({ amount: null, reads: [] });
+    // Nor is one that names a read made before this check, or for another one.
+    for (const other of [early, read]) {
+      const cited = form.parse(filled({}, { from: [other] }));
+      expect(checkedResult(cited, 1, usable[1], work.reads, "work")).toMatchObject({ amount: null, reads: [] });
+    }
+    expect(form.safeParse(filled({ from: [early] })).success).toBe(false);
+    expect(form.safeParse({ ...answer({}), owner_messages: {} }).success).toBe(false);
   });
 
   it("keeps a correction no note was made from in the owner's own words, under names a repeated save finds again", () => {

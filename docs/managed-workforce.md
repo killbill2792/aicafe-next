@@ -153,17 +153,13 @@ A café's team works only while AI Cafe's admin allows it. A new café waits for
 
 ### Weekly AI limit
 
-Each café may spend a set amount a week, from Monday to Sunday where the café is. The admin changes it per café on `/admin`, where this week's spending is shown. PostgreSQL refuses limits above $10 together.
+Each café has one weekly limit, from Monday to Sunday where the café is. Everything counts toward it: OpenAI sessions, notebook forms and images; the CPU time and memory of the café computer (Vercel Sandbox); and a meeting's transcription, speech and models. It does not matter which of them uses it up. The default is $7.50. The admin changes it per café on `/admin`, up to $10, which PostgreSQL also enforces.
 
-| Part | Default | What counts | At the limit |
-|---|---|---|---|
-| AI | $3 | OpenAI sessions, notebook forms and images | The team pauses until Monday, or until the admin raises the limit |
-| Computer | $1.50 | CPU time and memory of the café computer (Vercel Sandbox) | It does not start or open pages; reading what is on it still works |
-| Meetings | $2 | Transcription, speech, and the models that choose and speak in a meeting | Meetings end; chats go on |
+At the limit the team pauses until Monday, or until the admin raises it. The computer does not start or open pages, though what is on it can still be read, and meetings end.
 
 - **Where the cost comes from.** OpenAI reports what a session has cost in whole cents (`spend_control.consumed`) and its tokens. The app uses the first and fills in the part of a cent from the tokens (`src/ai/spend.ts`). It records the cost on OpenAI's existing webhooks, and the minute check reads running sessions again every three minutes. The computer's time comes from Vercel. The speaking service publishes no price, so $15 per million characters is assumed.
 - **How work is stopped.** Every session gets OpenAI's own `spend_control.limit`: what was left of the café's week. OpenAI stops the session there, even in the middle of work. Sessions running at the same time each got what was left when they started, so together they can pass the limit by a little before the next check pauses the team.
-- **Owners** see a percentage from 75%, then a note that the team is paused and when it starts again, never a dollar amount.
+- **Owners** see one percentage for everything together in Settings → Business, a note from 75%, and at the limit when the team starts again. Never dollars, the limit or its parts. Only the admin page shows those.
 - **Not counted:** search embeddings (fractions of a cent), and paid third-party tools inside a session beyond what OpenAI includes in its own figure.
 
 `aicafe_workforce.ai_spend` holds one number per café, week and part. `aicafe_workforce.ai_meters` holds the last total read from each session and computer, so the same cost is never counted twice.

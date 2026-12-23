@@ -1,12 +1,9 @@
--- What each café may spend on AI in a week, and what it has spent. A café that reaches its employees' limit is
--- paused until the next week through the access rules it already has (20261227010000_cafe_approval.sql).
+-- What each café may spend in a week, on its employees' OpenAI work, its computer and its meetings together, and what
+-- it has spent. A café that reaches its limit is paused until the next week through the access rules it already has (20261227010000_cafe_approval.sql).
 alter table public.cafe_access
-  add column openai_cents integer not null default 300 check (openai_cents > 0),
-  add column computer_cents integer not null default 150 check (computer_cents >= 0),
-  add column meeting_cents integer not null default 200 check (meeting_cents >= 0),
+  add column weekly_cents integer not null default 750 check (weekly_cents between 1 and 1000),
   -- Work from before this moment is not counted against the first week.
-  add column metered_from timestamptz not null default now(),
-  add constraint cafe_access_weekly_total_check check (openai_cents + computer_cents + meeting_cents <= 1000);
+  add column metered_from timestamptz not null default now();
 
 -- Amounts are millionths of a dollar, because most single answers cost less than a cent.
 create table aicafe_workforce.ai_spend (
@@ -43,14 +40,11 @@ $week$;
 revoke all on function aicafe_workforce.cafe_week(uuid) from public;
 
 create function aicafe_workforce.cafe_spend(business uuid)
-returns table(kind text, micros bigint, limit_cents integer)
+returns table(micros bigint, limit_cents integer)
 language sql stable security definer set search_path = '' as $spend$
-  select k.kind, coalesce(s.micros, 0), k.limit_cents
-  from public.cafe_access a
-  cross join lateral (values ('openai', a.openai_cents), ('computer', a.computer_cents), ('meeting', a.meeting_cents)) k(kind, limit_cents)
-  left join aicafe_workforce.ai_spend s on s.business_id = a.business_id and s.kind = k.kind
-    and s.week = aicafe_workforce.cafe_week(a.business_id)
-  where a.business_id = business
+  select coalesce((select sum(s.micros) from aicafe_workforce.ai_spend s
+    where s.business_id = a.business_id and s.week = aicafe_workforce.cafe_week(a.business_id)), 0)::bigint, a.weekly_cents
+  from public.cafe_access a where a.business_id = business
 $spend$;
 revoke all on function aicafe_workforce.cafe_spend(uuid) from public;
 grant execute on function aicafe_workforce.cafe_spend(uuid) to aicafe_workforce_app;
@@ -84,7 +78,7 @@ begin
       values (business, aicafe_workforce.cafe_week(business), spend_kind, v_added)
       on conflict (business_id, week, kind) do update set micros = s.micros + excluded.micros;
   end if;
-  select c.limit_cents * 10000::bigint - c.micros into left_micros from aicafe_workforce.cafe_spend(business) c where c.kind = spend_kind;
+  select c.limit_cents * 10000::bigint - c.micros into left_micros from aicafe_workforce.cafe_spend(business) c;
 end $record$;
 revoke all on function aicafe_workforce.record_spend(uuid, text, bigint, text, timestamptz, interval) from public;
 grant execute on function aicafe_workforce.record_spend(uuid, text, bigint, text, timestamptz, interval) to aicafe_workforce_app;
@@ -107,7 +101,7 @@ language sql volatile security definer set search_path = '' as $due$
     select d.meter from aicafe_workforce.ai_meters d
     where d.check_at <= pg_catalog.now()
       or d.check_at is null and d.headroom_cents < 20 and exists (select 1 from aicafe_workforce.cafe_spend(d.business_id) c
-        where c.kind = 'openai' and d.headroom_cents < least(20, ceil((c.limit_cents * 10000::bigint - c.micros) / 10000.0)))
+        where d.headroom_cents < least(20, ceil((c.limit_cents * 10000::bigint - c.micros) / 10000.0)))
     order by d.check_at nulls last limit 20 for update skip locked)
   returning m.meter, m.business_id, m.kind
 $due$;
@@ -139,7 +133,7 @@ language sql stable security definer set search_path = '' as $access$
     a.access_end, a.package_cents, a.price_cents
     from public.businesses b left join public.cafe_access a on a.business_id = b.id where b.id = business) s
   left join lateral (select c.micros >= c.limit_cents * 10000::bigint as reached
-    from aicafe_workforce.cafe_spend(business) c where c.kind = 'openai') w on true
+    from aicafe_workforce.cafe_spend(business) c) w on true
 $access$;
 
 -- The refusal names the week's limit, so the owner is not sent to choose a package.
@@ -165,8 +159,9 @@ language sql stable security definer set search_path = '' as $admin$
     'cafes', coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
         'id', b.id, 'name', b.name, 'city', l.city, 'region', l.region, 'owner', u.email, 'openedAt', m.created_at,
         'state', s.state, 'until', s.until, 'packageCents', s.package_cents, 'priceCents', s.price_cents,
-        'week', (select pg_catalog.jsonb_object_agg(c.kind, pg_catalog.jsonb_build_object(
-          'spentCents', pg_catalog.ceil(c.micros / 10000.0), 'limitCents', c.limit_cents)) from aicafe_workforce.cafe_spend(b.id) c))
+        'week', (select pg_catalog.jsonb_build_object('spentCents', pg_catalog.ceil(c.micros / 10000.0), 'limitCents', c.limit_cents,
+          'parts', coalesce((select pg_catalog.jsonb_object_agg(p.kind, pg_catalog.ceil(p.micros / 10000.0)) from aicafe_workforce.ai_spend p
+            where p.business_id = b.id and p.week = aicafe_workforce.cafe_week(b.id)), '{}'::jsonb)) from aicafe_workforce.cafe_spend(b.id) c))
         order by s.state = 'waiting' desc, m.created_at desc, b.id)
       from public.businesses b
       cross join lateral aicafe_workforce.cafe_access(b.id) s

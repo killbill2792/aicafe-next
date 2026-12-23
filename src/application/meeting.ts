@@ -130,7 +130,7 @@ export async function meetingRequest(request: Request) {
       // The browser renews every ten seconds, and listens all that time.
       if ((await spend(listenSpend(10))).left <= 0) {
         await clock("leave", call);
-        throw new AccessError(429, "This week’s meetings are used up. They start again on Monday.");
+        throw new AccessError(429, "This week’s usage is used up. Meetings start again on Monday.");
       }
       return json({ ...time, call });
     }

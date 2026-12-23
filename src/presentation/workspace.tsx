@@ -658,7 +658,8 @@ function Settings({ close, themeState, preferenceAction }: { close: () => void; 
           </>}
           {tab === "business" && <>
             <h2>Business</h2>
-            <dl className="kv"><dt>Name</dt><dd>{data.business?.name ?? "—"}</dd><dt>Time zone</dt><dd>{data.business?.timezone ?? "—"}</dd><dt>Currency</dt><dd>{data.business?.currency ?? "—"}</dd>{data.access?.priceCents != null && <><dt>Package</dt><dd>{dollars(data.access.priceCents)} per month{data.access.state === "open" && data.access.until ? `, free until ${dayOf(data.access.until)}` : ""}</dd></>}</dl>
+            <dl className="kv"><dt>Name</dt><dd>{data.business?.name ?? "—"}</dd><dt>Time zone</dt><dd>{data.business?.timezone ?? "—"}</dd><dt>Currency</dt><dd>{data.business?.currency ?? "—"}</dd>{data.access?.priceCents != null && <><dt>Package</dt><dd>{dollars(data.access.priceCents)} per month{data.access.state === "open" && data.access.until ? `, free until ${dayOf(data.access.until)}` : ""}</dd></>}
+              {data.access && <><dt>Usage this week</dt><dd>{data.access.used}%, starts fresh on Monday</dd></>}</dl>
           </>}
           {tab === "account" && <>
             <h2>Account</h2>

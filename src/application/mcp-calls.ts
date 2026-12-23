@@ -7,6 +7,11 @@ function decoded(value:unknown) {
   try { return JSON.parse(value) as unknown; } catch { return undefined; }
 }
 
+/** MCP can complete the transport successfully while the tool returns an error, for every connector alike. */
+export function mcpCallFailed(item: Extract<AgentSessionItem, { type: "mcp_call" }>, result = nativeToolResult(decoded(item.output))) {
+  return item.error != null || item.status === "failed" || !!(result.success && result.data.isError);
+}
+
 /** Which MCP calls in a session's history failed and which later succeeded with the same arguments, for every MCP
  * server alike. It reads no provider data: the result envelope is only checked for an error. */
 export class McpCalls {
@@ -18,10 +23,8 @@ export class McpCalls {
     if (item.type !== "mcp_call" || !item.turn_id || !item.name) return;
     // A service that did not connect interrupted no work, and no later call could show it recovered.
     if (item.name === connectionStep) return;
-    // MCP can complete the transport successfully while the tool returns an error.
-    // Read the same native result envelope for every connector.
     const result = nativeToolResult(decoded(item.output));
-    const failed = item.error != null || item.status === "failed" || (result.success && result.data.isError);
+    const failed = mcpCallFailed(item, result);
     const args=decoded(item.arguments);
     // The SDK delivers arguments as unknown. Compare complete JSON objects
     // regardless of encoding or property order. Missing arguments cannot

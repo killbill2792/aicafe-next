@@ -3469,6 +3469,8 @@ test("names a service that did not connect, without asking the owner to check pe
   await expect(page.getByText("A tool failed")).toHaveCount(0);
   await noHorizontalScroll(page);
   await page.screenshot({ path: testInfo.outputPath("service-not-connected.png") });
+  // The app reads the conversation again on its own; let a read already under way finish before the page closes.
+  await page.unrouteAll({ behavior: "wait" });
 });
 
 test("A failed source offers one private handoff and an owner can share only a verified fact",async({page},testInfo)=>{
@@ -3695,8 +3697,8 @@ test("a new owner signs up, is approved, enters a code and gets a café with its
     expect(response.ok()).toBe(true);
     return response.json();
   };
-  // The week of AI: the owner is told before it runs out and when it did, and the admin can give the café more.
-  await expect(row).toContainText("This week: AI $0 of $3 · Computer $0 of $1.50 · Meetings $0 of $2");
+  // One weekly limit for everything. The owner sees only a percentage, the admin the dollars, and can give more.
+  await expect(row).toContainText("This week: $0 of $7.50 used (AI $0 · Computer $0 · Meetings $0)");
   const bearer = await token({ email, password });
   // Vercel runs this check every minute. It stops and starts the team.
   const teamBecomes = (state) => expect.poll(async () => {
@@ -3712,11 +3714,18 @@ test("a new owner signs up, is approved, enters a code and gets a café with its
     const response = await request.post(process.env.OWNER_APP_AGENTS.replace(/\/v1$/, "") + "/fixture/spend", { data: { id: working, cents } });
     expect((await response.json()).limit).toBeGreaterThan(0);
   };
-  const banner = page.getByRole("status").filter({ hasText: "this week's AI" });
-  await cost(240);
-  await page.goto(url() + "/");
-  await expect(banner).toContainText("Your team has used 80% of this week's AI", { timeout: 60_000 });
+  const banner = page.getByRole("status").filter({ hasText: "this week's usage" });
   await cost(300);
+  await page.goto(url() + "/");
+  await page.getByRole("button", { name: "Settings" }).first().click();
+  await page.getByRole("button", { name: "Business" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Usage this week40%, starts fresh on Monday", { timeout: 60_000 });
+  await expect(page.getByRole("dialog")).not.toContainText(/Computer|Meetings/);
+  await shot("usage");
+  await cost(600);
+  await page.goto(url() + "/");
+  await expect(banner).toContainText("Your café has used 80% of this week's usage", { timeout: 60_000 });
+  await cost(750);
   await teamBecomes("paused");
   await page.reload();
   await expect(banner).toContainText("so it's paused. It starts again on", { timeout: 60_000 });
@@ -3726,17 +3735,18 @@ test("a new owner signs up, is approved, enters a code and gets a café with its
   await shot("week-limit");
   await adminPage.reload();
   await expect(row).toContainText("Weekly limit reached", { timeout: 30_000 });
-  await expect(row).toContainText("AI $3 of $3");
-  await row.getByRole("button", { name: "Weekly limits" }).click();
-  const save = row.getByRole("button", { name: "Save limits" });
-  await row.getByLabel("AI per week ($)").fill("7");
-  await expect(save).toBeDisabled();
-  await row.getByLabel("AI per week ($)").fill("5");
+  await expect(row).toContainText("$7.50 of $7.50 used (AI $7.50 · Computer $0 · Meetings $0)");
+  await row.getByRole("button", { name: "Weekly limit", exact: true }).click();
+  const save = row.getByRole("button", { name: "Save limit" });
+  const limit = row.getByLabel("Weekly limit ($)");
+  await limit.fill("11");
+  expect(await limit.evaluate(field => field.validity.valid)).toBe(false);
+  await limit.fill("9");
   await noHorizontalScroll(adminPage);
   await adminShot("admin-limits");
   await save.click();
   await expect(row).toContainText("Running");
-  await expect(row).toContainText("AI $3 of $5");
+  await expect(row).toContainText("$7.50 of $9 used");
   await teamBecomes("active");
   await page.reload();
   await expect(page.locator(".aui-composer-root textarea")).toBeEnabled({ timeout: 60_000 });

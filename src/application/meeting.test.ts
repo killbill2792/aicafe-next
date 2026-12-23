@@ -54,7 +54,7 @@ it("rejects unauthenticated, staff, inactive participants and unavailable speech
   expect(provider).not.toHaveBeenCalled();
 });
 
-it("ends meetings for the week once their limit is reached", async () => {
+it("ends meetings for the week once the limit is reached", async () => {
   expect((await request({ operation: "join" })).status).toBe(200);
   expect(workforce.store.recordSpend).toHaveBeenCalledWith(owner.businessId, "meeting", 75);
   for (const operation of ["join", "renew"]) {

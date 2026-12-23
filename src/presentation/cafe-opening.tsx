@@ -145,7 +145,7 @@ export function StartCafe({ access }: { access: CafeAccess }) {
   return <main className="auth-screen"><AvatarDefs /><Ambient /><CafeStart key={access.state} access={access} /></main>;
 }
 
-/** A café whose team is paused because its access ended or this week's AI is used. Everything it has stays readable. */
+/** A café whose team is paused because its access ended or this week's usage is used up. Everything it has stays readable. */
 export function AccessBanner() {
   const { access } = useWorkspace();
   const [open, setOpen] = useState(false);
@@ -154,8 +154,8 @@ export function AccessBanner() {
   const left = access.state === "open" && access.until ? Math.round((Date.parse(access.until + "T12:00:00") - Date.now()) / 86_400_000) : null;
   if (access.state === "limit" || access.state === "open" && (left === null || left > 3))
     return access.state === "open" && access.used < 75 ? null : <div className="banner warn" role="status"><Icon n="alert" /><span>{access.state === "limit"
-      ? `Your team has used this week's AI, so it's paused. It starts again on ${dayOf(access.until!)}.`
-      : `Your team has used ${access.used}% of this week's AI. It starts fresh on Monday.`}</span></div>;
+      ? `Your café has used all of this week's usage, so your team is paused. It starts again on ${dayOf(access.until!)}.`
+      : `Your café has used ${access.used}% of this week's usage. It starts fresh on Monday.`}</span></div>;
   return <>
     <div className="banner warn" role="status"><Icon n="alert" /><span>{access.state === "open" ? `Your free days end on ${dayOf(access.until!)}.`
       : access.state === "paused" ? "AI Cafe paused your café, so your team is paused." : access.state === "waiting" ? "Your team starts once AI Cafe approves your café."
