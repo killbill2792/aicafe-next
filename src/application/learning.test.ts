@@ -78,6 +78,9 @@ describe("the record of work that ended", () => {
     expect(said(show("edit_widget", { title: "c", edits: [{ old_string: "9", new_string: "Matcha" }] }, refused), show("render_chart", { spec: 1 }, refused))).toEqual(['edit_widget: {"ok":false,"error":"No match"}', 'render_chart: {"ok":false,"error":"No match"}']);
     const patch = (title: string, item: string) => ({ title, patches: JSON.stringify({ op: "add", path: "/state/rows", value: item }) });
     expect(said(show("render_spec", patch("a", "Tart"), refused), show("render_spec", patch("b", "Scone"), refused), show("render_spec", patch("a", "Pie")))).toEqual(["Tart", expect.stringContaining("render_spec: "), "Pie"]);
+    // The patch that completes a card can say nothing itself.
+    const root = { title: "a", patches: JSON.stringify({ op: "replace", path: "/root", value: "table" }) };
+    expect(said(show("render_spec", patch("a", "Tart"), refused), show("render_spec", root))).toEqual(["Tart", expect.stringContaining("render_spec: ")]);
     expect(record.filter(entry => entry.tool).map(entry => entry.tool)).toEqual(["render_spec", "notes_app"]);
     // A menu item named only on a card is an item the work named.
     expect([...menuFacts({ ...({} as LearningAnswer), menu: [{ item: "Honeycomb", sold_as: ["sweet-snack"], ingredients: [] }] }, record, menuRoles(), foodNames()).keys()]).toEqual(["honeycomb"]);

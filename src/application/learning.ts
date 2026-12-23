@@ -35,18 +35,17 @@ const resultText = (output: unknown) => {
   const content = value && typeof value === "object" && "content" in value && Array.isArray(value.content) ? words(value as { content: object[] }) : "";
   return content || (typeof value === "string" ? value : JSON.stringify(value ?? null));
 };
-/** The cards among these items the owner was shown, with what each says. A drawing tool can refuse inside a successful call. */
+/** The cards among these items the owner was shown, with what each says. A drawing tool can refuse inside a successful
+ * call, and a call that says nothing itself can complete an earlier card, so every drawing call is looked at. */
 function shownCards(items: readonly AgentSessionItem[]) {
-  const cards = new Map(items.flatMap(item => { const said = cardWords(item); return said ? [[item, said] as const] : []; }));
-  const unshown = unshownCards([...cards.keys()].flatMap(item => {
-    if (item.type !== "mcp_call") return [];
-    const args = json(item.arguments) as { title?: unknown; spec?: unknown; patches?: unknown }, output = json(item.output) as { structuredContent?: unknown } | null;
+  const unshown = unshownCards(items.flatMap(item => {
+    if (item.type !== "mcp_call" || item.server_label !== "aicafe") return [];
+    const args = (json(item.arguments) ?? {}) as { title?: unknown; spec?: unknown; patches?: unknown }, output = json(item.output) as { structuredContent?: unknown } | null;
     const answer = output?.structuredContent ?? json(resultText(item.output));
     return [{ key: item as AgentSessionItem, name: item.name ?? "", title: typeof args.title === "string" ? args.title : undefined, failed: mcpCallFailed(item) || item.status === "incomplete",
       spec: !!args.spec, patches: !!args.patches, ok: answer && typeof answer === "object" && "ok" in answer ? answer.ok : undefined }];
   }));
-  for (const item of unshown) cards.delete(item);
-  return cards;
+  return new Map(items.flatMap(item => { const said = unshown.has(item) ? "" : cardWords(item); return said ? [[item, said] as const] : []; }));
 }
 /** The owner's reply to a question the employee asked arrives as that call's result, not as a message. */
 function ownerAnswers(output: unknown) {
