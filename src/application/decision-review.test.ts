@@ -111,6 +111,11 @@ describe("what came of earlier decisions",()=>{
     expect(shown.get("a")?.result).toBe("met: 4 minutes.");
     expect(shown.get("d")).not.toHaveProperty("result");
     expect(shown.get("how")?.record).toEqual({met:1,missed:1});
+    // The proposal as it was before the owner accepted it, or a decision changed since, has no result of its own.
+    for(const other of [accepted("a",1),accepted("a",3)]){
+      expect(withResults([other],records)).toEqual([other]);
+      expect(withResults([playbook],[playbook,other,ended("a","met")])).toEqual([playbook]);
+    }
     expect(withResults([playbook],[playbook])).toEqual([playbook]);
     expect(withResults([playbook],[playbook,accepted("a"),{...ended("a","met"),basis_changed:true}])[0]).not.toHaveProperty("record");
   });

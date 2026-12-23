@@ -4978,8 +4978,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const note = () => [...notes.values()].find(saved => saved.path === "learned/results.md")!;
       expect(note().content).toContain("Offer samosa with drinks · met: The employee measured 48 samosas");
       const token = id + "." + createHmac("sha256", "learning-fixture").update(id).digest("base64url");
-      const found = await (await workforce.tools(token))!.knowledge!.discover({ subject: "Pairing" });
-      expect(found).toMatchObject([{ id: playbook, record: { met: 1, missed: 0 } }]);
+      const knowledge = (await workforce.tools(token))!.knowledge!;
+      expect(await knowledge.discover({ subject: "Pairing" })).toMatchObject([{ id: playbook, record: { met: 1, missed: 0 } }]);
+      // Read as it stood before the finding, the same playbook has no result yet.
+      const { rows: [{ before }] } = await admin.query(`select (max(effective_from) - interval '1 millisecond') as before from aicafe_workforce.cafe_knowledge
+        where business_id=$1 and evidence->'outcome'->'decision'->>'id'=$2`, [businessId, pairing.ref.id]);
+      const [past] = await knowledge.discover({ subject: "Pairing", asOf: before.toISOString() }) as { id: string }[];
+      expect(past.id).toBe(playbook);
+      expect(past).not.toHaveProperty("record");
 
       // The check gives no usable answer twice: that is what the record says, and the owner can still report the figure.
       clock.mockRestore();

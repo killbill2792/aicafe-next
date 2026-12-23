@@ -5223,7 +5223,8 @@ export class Workforce {
               const found = await this.store.cafeKnowledge(employee.business_id, query, connection, employee, false, referenceLabels(query.search), meaning);
               const rows = Array.isArray(found) ? found : found.knowledge;
               if (!rows.some(row => row.kind === "decision" || row.kind === "playbook")) return found;
-              const records = await this.store.cafeKnowledge(employee.business_id, { brief: true, reviewHistory: true, asOf: latestRevision }, connection, employee);
+              // Results known at the date asked about, so a past view never shows what came later.
+              const records = await this.store.cafeKnowledge(employee.business_id, { brief: true, reviewHistory: true, asOf: query.asOf ?? latestRevision }, connection, employee);
               const shown = withResults(rows, Array.isArray(records) ? records : records.knowledge);
               return Array.isArray(found) ? shown : { ...found, knowledge: shown };
             });

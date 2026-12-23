@@ -109,14 +109,19 @@ export function withResults<K extends CafeKnowledge>(rows:K[],records:readonly C
   const findings=new Map(records.flatMap(r=>r.evidence?.outcome && !r.retired && !r.basis_changed && r.status!=="contradicted"
     ? [[r.evidence.outcome.decision.id,r.evidence.outcome] as const] : []));
   if(!findings.size)return rows;
+  // A finding belongs to the exact revision it measured, not to an earlier proposal or a later change.
+  const measured=(decision:CafeKnowledge)=>{
+    const outcome=findings.get(decision.id);
+    return outcome?.decision.revision===decision.revision ? outcome : undefined;
+  };
   return rows.map(row=>{
     if(row.kind==="decision"){
-      const outcome=findings.get(row.id);
+      const outcome=measured(row);
       return outcome ? {...row,result:outcome.result+": "+outcome.comparison} : row;
     }
     if(row.kind!=="playbook")return row;
     const results=records.flatMap(r=>r.kind==="decision" && r.evidence?.choice?.accepted && r.evidence.basis.some(b=>b.id===row.id)
-      ? [findings.get(r.id)?.result] : []);
+      ? [measured(r)?.result] : []);
     const met=results.filter(r=>r==="met").length, missed=results.filter(r=>r==="missed").length;
     return met || missed ? {...row,record:{met,missed}} : row;
   });
