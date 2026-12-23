@@ -2,9 +2,10 @@ import { drainSessionEvents } from "./managed-lifecycle";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { AgentSessionItem } from "../ai/managed-agents";
-import { colleaguePrefix, promptUserName, standingHandover, standingInputs } from "./conversation-contract";
-import { checkedResult, checkReads, learnedNotes, learningForm, learningInput, recordTopic, repeatedEntries, workRecord, type LearningAnswer } from "./learning";
-import { workingContext, type Workforce } from "./workforce";
+import { colleaguePrefix, planPrefix, promptUserName, standingHandover, standingInputs } from "./conversation-contract";
+import { checkedResult, checkReads, learnedNotes, learningForm, learningInput, menuFacts, namedConcept, recordTopic, repeatedEntries, savedEntries, workRecord, type LearningAnswer } from "./learning";
+import { interruptedCalls, McpCalls } from "./mcp-calls";
+import { foodNames, menuRoles, workingContext, type Workforce } from "./workforce";
 
 let n = 0;
 const item = (value: Record<string, unknown>) => ({ id: "item-" + ++n, status: "completed", ...value }) as unknown as AgentSessionItem;
@@ -30,6 +31,9 @@ describe("the record of work that ended", () => {
       ["read-1", "sales_summary", "Net 210"], ["reply-1", "Sales are normal.", undefined],
       ["owner-1", "Order milk. Always round up to full cases.", undefined], ["reply-2", "Ordered 5 cases.", undefined]]);
     expect(to).toBe("item-" + n);
+    // An approved plan arrives in the app's words: the work on it is learned from, and none of it is the owner's own words.
+    expect(workRecord([says("plan", "user", planPrefix + "Post the drink on Friday\n{}"), reads("plan", "calendar", "Free"), says("plan", "assistant", "Drafted.")])
+      .record.map(entry => entry.id)).toEqual(["read-1", "reply-1"]);
     for (const text of standingInputs) expect(workRecord([says("start", "user", text), says("start", "assistant", "Ready.")]).record).toEqual([]);
   });
 
@@ -46,11 +50,46 @@ describe("the record of work that ended", () => {
     expect(JSON.stringify(long).length).toBeLessThan(30_000);
     expect(recordTopic(long)).not.toMatch(/\d|"/);
   });
+
+  it("reads what a card told the owner as the employee's reply, whichever way the card was drawn", () => {
+    const show = (name: string, args: unknown, more = {}) => item({ type: "mcp_call", server_label: "aicafe", turn_id: "e", name, arguments: args, output: { content: [{ type: "text", text: "{\"ok\":true}" }] }, ...more });
+    const layout = Array.from({ length: 6 }, (_, i) => ({ op: "add", path: "/elements/box" + i, value: { type: "Col", props: {}, children: ["box" + (i + 1)] } }));
+    const table = { op: "add", path: "/elements/table", value: { type: "Table", props: { columns: [{ key: "item", label: "Food item" }], rows: [{ item: "Honeycomb", sold: 3 }] }, children: [] } };
+    const rows = { op: "add", path: "/state/rows", value: [{ item: "Sabaya", sold: 4 }] };
+    const patches = [{ op: "add", path: "/root", value: "box0" }, ...layout, table, rows].map(patch => JSON.stringify(patch)).join("\n");
+    // Its first words come after more layout than a tool call is shown with.
+    expect(patches.indexOf("Honeycomb")).toBeGreaterThan(300);
+    const { record, reads: sources } = workRecord([says("e", "user", "What sold least?"), show("render_spec", { title: "least_sold", patches }),
+      show("render_spec", JSON.stringify({ title: "b", spec: { root: "a", elements: { a: { type: "Fact", props: { label: "Net sales", value: 210 } } } } })),
+      show("show_widget", { title: "c", widget_code: "<style>.x{color:red}</style><p class='x'>Samosa <b>7</b></p><script>run()</script>" }),
+      show("edit_widget", { title: "c", edits: [{ old_string: "7", new_string: "<b>8</b>" }] }),
+      show("render_chart", { spec: { data: [{ item: "Cake", sold: 0 }] } }),
+      item({ type: "function_call", turn_id: "e", name: "document_draft", call_id: "d", arguments: { title: "Plan", markdown: "Offer a samosa" } }),
+      show("render_spec", { title: "gone", patches: JSON.stringify(table) }, { status: "failed" }), show("notes_app", { patches }),
+      says("e", "assistant", "The card shows it.")]);
+    expect(record.map(({ id, me }) => [id, me]).filter(([, me]) => me)).toEqual([
+      ["reply-1", JSON.stringify(table.value.props) + "\n" + JSON.stringify(rows.value)], ["reply-2", '{"label":"Net sales","value":210}'], ["reply-3", "Samosa 7"], ["reply-4", "8"],
+      ["reply-5", '{"spec":{"data":[{"item":"Cake","sold":0}]}}'], ["reply-6", '{"title":"Plan","markdown":"Offer a samosa"}'], ["reply-7", "The card shows it."]]);
+    // Drawing a card reads nothing, so no result can rest on one. A card that failed was never shown.
+    expect([...sources.values()].map(({ tool }) => tool)).toEqual(["notes_app"]);
+    // A drawing tool refuses inside a successful call. Its words were never on a card, unless a later valid patch completed that card.
+    const refused = { output: { content: [{ type: "text", text: '{"ok":false,"error":"No match"}' }] } };
+    const said = (...items: ReturnType<typeof show>[]) => workRecord([says("e", "user", "Show it."), ...items]).record.slice(1).map(({ me, tool, result }) => me ?? tool + ": " + result);
+    expect(said(show("edit_widget", { title: "c", edits: [{ old_string: "9", new_string: "Matcha" }] }, refused), show("render_chart", { spec: 1 }, refused))).toEqual(['edit_widget: {"ok":false,"error":"No match"}', 'render_chart: {"ok":false,"error":"No match"}']);
+    const patch = (title: string, item: string) => ({ title, patches: JSON.stringify({ op: "add", path: "/state/rows", value: item }) });
+    expect(said(show("render_spec", patch("a", "Tart"), refused), show("render_spec", patch("b", "Scone"), refused), show("render_spec", patch("a", "Pie")))).toEqual(["Tart", expect.stringContaining("render_spec: "), "Pie"]);
+    // The patch that completes a card can say nothing itself.
+    const root = { title: "a", patches: JSON.stringify({ op: "replace", path: "/root", value: "table" }) };
+    expect(said(show("render_spec", patch("a", "Tart"), refused), show("render_spec", root))).toEqual(["Tart", expect.stringContaining("render_spec: ")]);
+    expect(record.filter(entry => entry.tool).map(entry => entry.tool)).toEqual(["render_spec", "notes_app"]);
+    // A menu item named only on a card is an item the work named.
+    expect([...menuFacts({ ...({} as LearningAnswer), menu: [{ item: "Honeycomb", sold_as: ["sweet-snack"], ingredients: [] }] }, record, menuRoles(), foodNames()).keys()]).toEqual(["honeycomb"]);
+  });
 });
 
 describe("the form about it", () => {
   const record = [{ id: "owner-1", owner: "Round up to full cases." }, { id: "owner-2", owner: "Thanks" }, { id: "read-1", tool: "inventory" }];
-  const answer = (value: Partial<LearningAnswer>) => ({ status: "learned", reason: "", notebook: [], team: [], shared: {}, results: {},
+  const answer = (value: Partial<LearningAnswer>) => ({ status: "learned", reason: "", notebook: [], team: [], shared: {}, results: {}, plans: {}, menu: [],
     owner_messages: { "owner-1": { kind: "correction", applies_to: "Every supply order" }, "owner-2": { kind: "other", applies_to: "" } }, ...value }) as LearningAnswer;
   const note = (value = {}) => ({ kind: "how_i_do_it", title: "Ordering milk", note: "Round up.", applies_to: "Any order", from: ["owner-1"], replaces: null, ...value }) as LearningAnswer["notebook"][number];
 
@@ -102,6 +141,35 @@ describe("the form about it", () => {
     expect(form.safeParse({ ...answer({}), owner_messages: {} }).success).toBe(false);
   });
 
+  it("asks how each unmeasured proposal is checked and who acts, by the people the app knows", () => {
+    const call = (id: string, more = {}) => item({ type: "mcp_call", turn_id: "work", name: "remember_cafe_knowledge", arguments: JSON.stringify({ id }), output: "{}", ...more });
+    expect([...savedEntries([call("AB"), call("cd", { output: { isError: true } }), call("ef", { status: "in_progress" }), call("gh")])]).toEqual([["ab", "work"]]);
+    const plan = { id: "p", subject: "Pairing", lesson: "Offer samosa with chai" } as never;
+    const shown = learningInput(record, [], [], [], { rows: [plan], people: [{ name: "The owner", role: "Owner" }, { name: "Pat", role: "Staff member" }], today: "2026-01-05" });
+    expect(shown).toContain('no measure yet, on 2026-01-05:\n[{"id":"plan-1","title":"Pairing","proposal":"Offer samosa with chai"}]');
+    expect(shown).toContain('{"id":"person-2","name":"Pat","role":"Staff member"}');
+    const form = learningForm(record, [], [], [], 1, 2);
+    const measure = { metric: "samosas sold", unit: "samosas", direction: "at_least", target: 40, from: "2026-01-06", through: "2026-01-07", how: "Count them in the sales by item." };
+    const plans = (value: object) => form.safeParse(answer({ plans: { "plan-1": { measure, who: "person-2", ...value } } as never })).success;
+    expect(plans({})).toBe(true);
+    // Not measurable, and nobody in particular.
+    expect(plans({ measure: null, who: null })).toBe(true);
+    expect(plans({ who: "person-3" })).toBe(false);
+    expect(plans({ measure: { ...measure, from: "next week" } })).toBe(false);
+    expect(form.safeParse(answer({})).success).toBe(false);
+  });
+
+  it("hands the owner only work that a connected source interrupted, never a refusal by the app's own tools", () => {
+    const failed = (name: string) => item({ type: "mcp_call", turn_id: "t", server_label: "aicafe", name, arguments: "{}", status: "failed", error: "refused" });
+    const calls = new McpCalls(identity => identity);
+    for (const name of ["remember_cafe_knowledge", "revise_cafe_knowledge", "initialize", "cafe_knowledge"]) calls.accept(failed(name));
+    expect(calls.failures.size).toBe(0);
+    calls.accept(failed("sales_summary"));
+    expect([...calls.failures.values()]).toMatchObject([{ name: "sales_summary" }]);
+    // A record saved before this rule held shows nothing either.
+    expect(interruptedCalls({ source: "remember_cafe_knowledge, sales_summary", calls: [["a", "remember_cafe_knowledge"], ["b", "sales_summary"]] })).toEqual(["sales_summary"]);
+  });
+
   it("keeps a correction no note was made from in the owner's own words, under names a repeated save finds again", () => {
     const key = { work: "talk/item-1", form: "form-1" };
     const kept = learnedNotes(answer({ notebook: [note({ from: ["read-1"] })] }), record, key);
@@ -123,6 +191,46 @@ describe("the form about it", () => {
     expect(repeatedEntries(both, ["proposed", "proposed"])).toEqual([{ gone: 0, kept: 1 }]);
     expect(repeatedEntries(both, ["confirmed", "proposed"])).toEqual([{ gone: 1, kept: 0 }]);
     expect(repeatedEntries(both, ["proposed", undefined])).toEqual([]);
+  });
+});
+
+describe("what a café sells, in words every café shares", () => {
+  const sells = (item: string, sold_as: string[], ingredients: string[]) => ({ item, sold_as, ingredients });
+  const facts = (record: object[], menu: LearningAnswer["menu"]) =>
+    [...menuFacts({ menu } as LearningAnswer, record as never, menuRoles(), foodNames()).values()];
+  const names = (ids: readonly string[] = []) => ids.map(id => [...menuRoles().values(), ...foodNames().values()].find(concept => concept.id === id)?.label);
+
+  it("finds the same kind of item in cafés whose menus share no name", () => {
+    const [samosa] = facts([{ me: "Samosa sold 12." }], [sells("Samosa", ["savory-snack"], ["Potato", "peas", "potato"])]);
+    const [roll] = facts([{ me: "Push the Knysz roll" }], [sells("Knysz Roll", ["savory-snack"], ["potatoes", "pastry"])]);
+    expect(samosa).toMatchObject({ subject: "Samosa", topic: "Menu", lesson: "Samosa: savory snack. Usual main ingredients: potato, peas. Not a recipe or an allergen check." });
+    expect(names(samosa.conceptIds?.filter(id => roll.conceptIds?.includes(id)))).toEqual(["Savory snack", "potato food product"]);
+  });
+
+  it("keeps only items the work named and knew, once each, whatever the accents and letter case", () => {
+    const record = [{ tool: "orders", result: "{\"n\":\"Café Noisette\"}" }, { me: "The Number 7 sold 22. Hot and iced Dirty Chai." }];
+    expect(facts(record, [sells("cafe noisette", ["hot-drink"], []), sells("Café Noisette", ["cold-drink"], []), sells("Latte", ["hot-drink"], ["milk"]),
+      sells("Number 7", [], []), sells("Dirty Chai", ["hot-drink", "cold-drink"], ["Wild moon root"]), sells("chai", ["not-a-role"], [])])
+      .map(fact => [fact.subject, names(fact.conceptIds), fact.lesson.split(". ")[1]])).toEqual([
+      ["cafe noisette", ["Hot drink"], "Not a recipe or an allergen check."],
+      ["Dirty Chai", ["Hot drink", "Iced or cold drink"], "Usual main ingredients: wild moon root"]]);
+  });
+
+  it("matches an ingredient by a whole published name, never a part of one", () => {
+    expect(namedConcept("Whole Milk", foodNames())?.label).toBe("cow whole milk (pasteurized)");
+    expect(namedConcept("tomatoes", foodNames())).toEqual(namedConcept("tomato", foodNames()));
+    for (const name of ["rose water", "coconut chips", "milk jug", "nut free", "", "🥐"]) expect(namedConcept(name, foodNames()), name).toBeUndefined();
+  });
+
+  it("asks which items the work was about with the few ways any café sells one, and never repeats them in an opening they do not concern", () => {
+    const form = learningForm([], [], [], [], 0, 0, [...menuRoles().keys()]);
+    const given = (sold_as: string[]) => form.safeParse({ status: "nothing_new", reason: "", notebook: [], team: [], shared: {}, results: {}, plans: {}, owner_messages: {}, menu: [sells("Samosa", sold_as, [])] }).success;
+    expect([given(["savory-snack"]), given([]), given(["dessert"])]).toEqual([true, true, false]);
+    const entry = (id: string, more = {}) => ({ id, kind: "fact" as const, status: "proposed" as const, role: null, subject: id, lesson: id, recorded_at: "2026-01-02T00:00:00Z", ...more });
+    const menu = entry("samosa", { recorded_at: "2026-01-03T00:00:00Z", concept_ids: ["AICAFE:savory-snack"] }), rule = entry("deliveries");
+    const opening = (related: never[]) => workingContext([], [menu, rule] as never, "Any role", Date.parse("2026-01-04"), 12_000, [], related);
+    expect(opening([])).toMatch(/deliveries[\s\S]*samosa/);
+    expect(opening([menu] as never)).toMatch(/samosa[\s\S]*deliveries/);
   });
 });
 

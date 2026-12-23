@@ -3,7 +3,7 @@ import { z } from "zod";
 import { authorized, bearer, failure, json } from "./http";
 import { adminAuth } from "./staff-http";
 import { AccessError, configuredWorkforce } from "./workforce";
-import { packages, weekLimitCents, type AdminAction } from "./workspace-contract";
+import { packages, weekLimitCents, type AdminAction, type AdminOverview } from "./workspace-contract";
 
 const packageCents = z.literal(packages);
 /** Codes are compared without spaces, dashes or letter case, so one read out over the phone still works. */
@@ -52,6 +52,8 @@ export async function adminRequest(request: Request) {
     if (request.method === "GET") {
       const { data, error } = await admin.rpc("admin_cafes");
       if (error) throw error;
+      if (new URL(request.url).searchParams.has("lessons"))
+        return json(await configuredWorkforce().workforce.provenLessons((data as AdminOverview).cafes.map(cafe => cafe.id)));
       return json(data);
     }
     if (request.method !== "POST") throw new AccessError(405, "Admin operation unavailable.");

@@ -630,6 +630,7 @@ html{scrollbar-color:var(--line-strong) transparent}
 .packages input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}.packages b{font-size:20px}.packages small{color:var(--fg-2)}
 .cafe-start .btnrow{display:flex;gap:8px}
 .admin{width:min(720px,100%);margin:0 auto;padding:24px 16px 64px;height:100%;overflow-y:auto}
+.lesson-results{border:0;padding:0;margin:10px 0 0;display:grid;gap:8px}.lesson-results legend{font-weight:600;margin-bottom:6px;padding:0}.lesson-results label{display:flex;align-items:flex-start;gap:8px}.lesson-results input{flex:none;margin-top:3px}
 .admin header,.admin-cafe .top{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .admin a.btn{color:inherit;text-decoration:none}.admin h1{font-size:26px;margin:0}.admin h2{font-size:20px;margin:28px 0 10px}
 .admin .card{padding:16px;margin:12px 0;border-radius:18px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--edge)}.admin .card p{margin:4px 0;color:var(--fg-2);font-size:14px;overflow-wrap:anywhere}

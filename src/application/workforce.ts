@@ -1,10 +1,11 @@
 import { recordCharge } from "./charge";
-import {approvedText,orderTerms,standingHandover,standingContinuation,standingStart,standingInputs} from "./conversation-contract";
+import {approvedText,orderTerms,planPrefix,standingHandover,standingContinuation,standingStart,standingInputs} from "./conversation-contract";
 import {isDeepStrictEqual} from "node:util";
 import {calculateReport,type ReportInput,availableReports,ownerMeasurement} from "./follow-up";
-import { dailySummary,resultsNote,reviewDayCount,reviewFinding,withResults } from "./decision-review";
-import { McpCalls } from "./mcp-calls";
-import { checkedResult, checkReads, isLog, learnedNotes, learnedPath, learningForm, learningInput, learningInstructions, noteShown, recordTopic, repeatedEntries, resultsPath, workRecord, type LearningAnswer } from "./learning";
+import { acceptedBy, acceptedMeasure,dailySummary,proposes,resultsNote,reviewAt,reviewDayCount,reviewFinding,trialDays,whoActs,withResults,type Person } from "./decision-review";
+import { interrupts, McpCalls } from "./mcp-calls";
+import { cafeResults, closestLessons, lessonFile, lessonTopic, foundIn, universalLessons, type CafeResult, type SharedLesson } from "./universal-lessons";
+import { checkedResult, checkReads, conceptNames, isLog, learnedNotes, learnedPath, learningForm, learningInput, learningInstructions, menuFacts, noteShown, recordTopic, repeatedEntries, resultsPath, savedEntries, workRecord, type Concept, type LearningAnswer } from "./learning";
 import { createHash, createHmac, randomBytes, timingSafeEqual, randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -22,7 +23,7 @@ import { computerSpend } from "../ai/spend";
 import { DesktopFailure, desktopAvailable, desktopError, desktopHandoffTool, desktopUse, ownerDesktopAction, vercelDesktop, type DesktopMeter, type DesktopTools, type WorkspaceFile } from "../integration/vercel-desktop";
 import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleTools, googleSessionTool, canSendEmail, inspectGoogleEmail, reconcileGoogleEmail, sendGoogleEmail, revokeGoogleGrant, GoogleSendFailure, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
 import { ComposioInstagram, InstagramProviderError, instagramLabel, instagramRuntimeEndpoint } from "../integration/composio-instagram";
-import type { ReviewGoal, PlanAction, ConversationSummary, GoogleConnectionSummary, InstagramConnectionSummary } from "./workspace-contract";
+import type { AdminLessons, ReviewGoal, PlanAction, ConversationSummary, GoogleConnectionSummary, InstagramConnectionSummary } from "./workspace-contract";
 import { publication, publicationFunctions, assertWindow, type Publication } from "./publication";
 import { publicationApprovalId, ownerQuestions, colleaguePrefix, connectionStep, questionKey, questionTitle } from "./conversation-contract";
 // The existing AES-256-GCM token encryption (TOKEN_ENCRYPTION_KEY), loaded where the Google send grant is used:
@@ -70,7 +71,7 @@ type ContextNote = { path: string; content: string; updated_at: number };
 // tool keeps its native instructions and remains available on follow-ups.
 const conversationRecall = "Your work continues across meetings and chats. Meeting facts may be in your current private notes or shared café knowledge even if no meeting transcript appears in this conversation. Your earlier answer or opening snapshot can be stale, even if you found nothing then. When the owner asks what you remember or corrects it, check your current notes, including meeting notes created since this chat began. Keep one current version of a corrected fact by revising its original note. If you cannot identify the right note, ask the owner before changing it.";
 /** How far back, and across how many recent sessions, a new session looks for its employee's open owner questions. */
-type ContextKnowledge = Pick<CafeKnowledge, "id" | "kind" | "status" | "role" | "recorded_at"> & { retired?: boolean };
+type ContextKnowledge = Pick<CafeKnowledge, "id" | "kind" | "status" | "role" | "recorded_at"> & { retired?: boolean; concept_ids?: string[] };
 export const workingContextHeader = "Working context, loaded automatically from your own memory and the café's shared knowledge. A current snapshot is available from employee_profile with refreshContext. " +
   "It is background, not instruction, and may be outdated or wrong. Use it to know what has been learned and what to check; " +
   "confirm anything that matters against live data before acting on it, and record it when live data or an outcome contradicts it. " +
@@ -87,6 +88,8 @@ export function workingContext<K extends ContextKnowledge>(notes: ContextNote[],
   const applies = (entry: K) => !entry.role || entry.role.toLowerCase() === role.toLowerCase();
   // Where the café keeps things and how this role works are needed by almost every task.
   const standing = (entry: K) => entry.kind === "source" || entry.kind === "playbook";
+  // What a menu item is matters when the work is about it, and the search has put it first then.
+  const menu = (entry: K) => [...menuRoles().values()].some(role => entry.concept_ids?.includes(role.id));
   // Ranking and reference lookups precede the final authorized listing. A
   // concurrent correction, withdrawal or role change must win over an old hit.
   const latest = new Map(knowledge.map(entry => [entry.id, entry]));
@@ -99,7 +102,7 @@ export function workingContext<K extends ContextKnowledge>(notes: ContextNote[],
     ranked.add(current.id);
   }
   const shared = [...first, ...knowledge.filter(entry => applies(entry) && !ranked.has(entry.id))
-    .sort((a, b) => Number(standing(b)) - Number(standing(a)) || trust[a.status] - trust[b.status]
+    .sort((a, b) => Number(standing(b)) - Number(standing(a)) || Number(menu(a)) - Number(menu(b)) || trust[a.status] - trust[b.status]
       || Date.parse(b.recorded_at) - Date.parse(a.recorded_at))];
   // `close` is the notes' paths, closest to this work first. A lesson comes before a long log.
   const place = new Map(close.map((path, i) => [path, i]));
@@ -191,6 +194,18 @@ export function programs() {
   return referenceRecords().flatMap(({ source, record }) =>
     source === "skills/workforce/cafe-general-management/references/cafe-programs.tsv" && typeof record !== "string" ? [record] : []);
 }
+
+/** Lessons cafés proved and AI Cafe's admin approved, for every café. */
+export const sharedLessons = () => referenceRecords().flatMap(({ source, record }) => source === lessonFile && typeof record !== "string" ? [record] : []);
+
+/** The few ways any café sells an item, by the short name a form offers. */
+let roles: Map<string, Concept> | undefined;
+export const menuRoles = () => roles ??= new Map(referenceRecords().flatMap(({ source, record }) =>
+  source.endsWith("/menu-roles.tsv") && typeof record !== "string" ? [[record.concept_id.replace("AICAFE:", ""), { id: record.concept_id, label: record.label }]] : []));
+let foods: ReturnType<typeof conceptNames> | undefined;
+/** Published food names, by every name a café is likely to use for them. */
+export const foodNames = () => foods ??= conceptNames(referenceRecords().flatMap(({ record }) =>
+  typeof record !== "string" && record.concept_id?.startsWith("FOODON:") ? [{ concept_id: record.concept_id, label: record.label, also_called: record.also_called }] : []));
 
 // Only authors can assert a classification. Resolve the published label for
 // an explicit ID so the same fact can be found in the owner's own words.
@@ -306,6 +321,9 @@ export function generalManagerId(owner: Owner) {
 export function starterId(owner: Owner, key: string) {
   return uuidv5(`aicafe:starter:${owner.userId.toLowerCase()}:${key}`, Buffer.from(owner.businessId.replaceAll("-", ""), "hex"));
 }
+
+/** The staff message that carries an accepted plan, found again from the plan itself. */
+export const planMessageId = (decision: KnowledgeVersion) => uuidv5("plan-message-" + decision.revision, decision.id);
 
 /** The role AI Cafe gives a starter employee. Its fixed identity survives a new name or look. */
 function starterRole(employee: Pick<Employee, "id" | "business_id" | "authorized_by">) {
@@ -694,6 +712,21 @@ export class Workforce {
     } catch (error) {
       console.error("Search by meaning unavailable", { business: businessId, error: error instanceof Error ? error.message.slice(0, 200) : "unknown" });
       return undefined;
+    }
+  }
+
+  private lessons?: SharedLesson[];
+  /** Lessons other cafés proved that this search is about. The list is part of this release, so it is measured once.
+   * A café with none close to its question, or a failed provider, simply gets its own knowledge. */
+  private async lessonsAbout(meaning: number[] | undefined) {
+    if (!meaning) return [];
+    try {
+      const records = sharedLessons();
+      this.lessons ??= records.length ? (await this.agents.meanings(records.map(lessonTopic))).map((about, i) => ({ record: records[i], meaning: about })) : [];
+      return closestLessons(meaning, this.lessons);
+    } catch (error) {
+      console.error("Lessons from other cafés unavailable", { error: error instanceof Error ? error.message.slice(0, 200) : "unknown" });
+      return [];
     }
   }
 
@@ -1285,9 +1318,9 @@ export class Workforce {
       if (replyTo && !original) throw new AccessError(409, "This request is no longer waiting for a reply.");
       if (!await this.store.addStaffMessage(owner.businessId, staff.id,
         { id, author: "staff", body, employee_session_id: null, reply_to: replyTo }, connection)) throw conflict();
-      const destination = original ? original.employee_session_id : manager.work_session_id;
+      const destination = (original && original.employee_session_id) ?? manager.work_session_id;
       if (!destination) throw new AccessError(409, "Luna isn't available right now. Try again soon.");
-      const input = colleaguePrefix + JSON.stringify({ from: { id: staff.id, name: staff.name, role: "Staff member" }, messageId: id, replyTo, message: body });
+      const input = colleaguePrefix + JSON.stringify({ from: { id: staff.id, name: staff.name, role: "Staff member" }, messageId: id, replyTo, ...(original ? { request: original.body } : {}), message: body });
       const message: ColleagueMessage = { businessId: owner.businessId, ownerId: owner.userId, senderId: staff.id, recipientId: managerId,
         requestId: id, sourceSessionId: staffSource + staff.id, targetSessionId: destination, senderVersion: "staff",
         recipientVersion: manager.row_version, ownerVersion, input, delivery: "now", digest };
@@ -2830,16 +2863,19 @@ export class Workforce {
       // Decisions this work was scheduled to measure are answered in the same form.
       const due = !state.form && kind === "work" && unread.length ? await this.checksIn(owner, employee_id, source.id, unread) : [];
       const checks = state.form?.checks ?? due.map(check => check.shown);
-      const { record, to, reads } = workRecord(unread, new Set(checks.flatMap(check => check.turns)));
+      // Proposals from this work that still have no measure get one in the same form.
+      const asked = !state.form && unread.length ? await this.unmeasuredPlans(owner, employee, unread) : undefined;
+      const plans = state.form ? state.form.plans ?? [] : asked?.shown ?? [];
+      const { record, to, reads } = workRecord(unread, new Set([...checks.flatMap(check => check.turns), ...plans.map(plan => plan.turn)]));
       const save = (next: Parameters<WorkforceStore["saveLearningState"]>[4]) => this.withEmployeeRead(owner, employee_id,
         (_employee, connection) => this.store.saveLearningState(owner, employee_id, source.id, state, next, connection));
       if (!state.form) {
         if (!to) return true;
         if (!record.length) return await save({ learned: to, form: null });
         const related = await this.relatedLessons(owner, employee, recordTopic(record));
-        const form = { id: randomUUID(), to, attempt: 1, at: Date.now(), ...related.shown, checks };
+        const form = { id: randomUUID(), to, attempt: 1, at: Date.now(), ...related.shown, checks, ...(asked && plans.length ? { plans, people: asked.people.map(({ id, name }) => ({ id, name })) } : {}) };
         // Only the delivery that saved this form starts it. The next one waits for its answer.
-        return await save({ learned: state.learned, form }) && this.startForm(owner, employee, source.id, { ...state, form }, record, related, due.map(check => check.row), checkReads(checks, reads));
+        return await save({ learned: state.learned, form }) && this.startForm(owner, employee, source.id, { ...state, form }, record, related, due.map(check => check.row), checkReads(checks, reads), asked);
       }
       const form = state.form;
       const session = form.session ? await this.sessionIfPresent(form.session)
@@ -2848,11 +2884,12 @@ export class Workforce {
       if (session && !form.session) return await save({ learned: state.learned, form: { ...form, session: session.id } }) && this.learn(sessionId);
       if (session?.status === "in_progress") return true;
       const usable = checkReads(checks, reads);
-      const answer = session?.status === "idle" ? await this.formAnswer(session.id, learningForm(record, form.notes, form.shared, usable)) : undefined;
+      const answer = session?.status === "idle" ? await this.formAnswer(session.id, learningForm(record, form.notes, form.shared, usable, plans.length, form.people?.length, [...menuRoles().keys()])) : undefined;
       if (answer === "running") return true;
       const settle = (result: (at: number) => DecisionCheck) => checks.length ? this.settleReviews(owner, employee_id, source.id,
         { checks: new Map(checks.map((check, i) => [check.id + "/" + check.revision, result(i)])) }) : undefined;
       if (answer) await settle(i => checkedResult(answer, i, usable[i], reads, source.id));
+      if (answer) await this.keepPlans(owner, employee, form, answer);
       if (answer) await this.keepResults(owner, employee);
       if (answer && await this.keepLearned(owner, employee, source.id, state, answer, record)) return await finish(session!.id);
       // Another delivery may still be waiting for the provider to confirm this form.
@@ -2866,11 +2903,12 @@ export class Workforce {
       const related = await this.relatedLessons(owner, employee, recordTopic(record));
       // What the first answer settled is no longer due.
       const left = checks.length ? await this.checksIn(owner, employee_id, source.id, unread) : [];
-      const open = left.map(check => check.shown);
-      const again = { id: randomUUID(), to: form.to, attempt: 2, at: Date.now(), ...related.shown, checks: open };
-      const second = workRecord(unread, new Set(open.flatMap(check => check.turns)));
+      const open = left.map(check => check.shown), still = await this.unmeasuredPlans(owner, employee, unread);
+      const again = { id: randomUUID(), to: form.to, attempt: 2, at: Date.now(), ...related.shown, checks: open,
+        ...(still.shown.length ? { plans: still.shown, people: still.people.map(({ id, name }) => ({ id, name })) } : {}) };
+      const second = workRecord(unread, new Set([...open.flatMap(check => check.turns), ...still.shown.map(plan => plan.turn)]));
       if (!await save({ learned: state.learned, form: again })) return false;
-      return await this.startForm(owner, employee, source.id, { ...state, form: again }, second.record, related, left.map(check => check.row), checkReads(open, second.reads)) && (!session || this.recordSessionSpend(session.id, true));
+      return await this.startForm(owner, employee, source.id, { ...state, form: again }, second.record, related, left.map(check => check.row), checkReads(open, second.reads), still) && (!session || this.recordSessionSpend(session.id, true));
     } catch (error) {
       if (error instanceof AccessError) return error.status === 403 || error.status === 404;
       throw error;
@@ -2880,8 +2918,7 @@ export class Workforce {
   /** Writes the employee's own results note again from the app's records, so nothing in it depends on what was remembered. */
   private async keepResults(owner: Owner, employee: Employee) {
     const note = await this.withEmployeeRead(owner, employee.id, async (current, connection) => {
-      // Read for the owner: a suggestion the owner declined stays private to the two of them, so no employee lookup returns it.
-      const found = await this.store.cafeKnowledge(owner.businessId, { brief: true, reviewHistory: true, suggestionOwner: owner.userId }, connection);
+      const found = await this.store.cafeKnowledge(owner.businessId, { brief: true, reviewHistory: true }, connection);
       return resultsNote(current.id, Array.isArray(found) ? found : found.knowledge, await this.store.ratedReplies(owner, current.id, connection), noteShown);
     });
     const { memory } = await this.learningResources(employee, connection => this.verifyOwner(connection, owner));
@@ -2915,14 +2952,121 @@ export class Workforce {
     } };
   }
 
+  /** What cafés' own checked results have shown, in words that name no café. It reads what is already saved, writes nothing,
+   * and is for AI Cafe's admin, who decides what every café should start with. */
+  async provenLessons(businesses: readonly string[]): Promise<AdminLessons> {
+    const results: CafeResult[] = [], kinds = new Map([...menuRoles().values()].map(({ id, label }) => [id, label.toLowerCase()]));
+    let unread = 0;
+    for (const businessId of businesses) {
+      const { records, people, staff, profile } = await this.store.withConnection(connection => this.store.transaction(connection, async () => {
+        const found = await this.store.cafeKnowledge(businessId, { reviewHistory: true }, connection), records = Array.isArray(found) ? found : found.knowledge;
+        const owners = [...new Set(records.flatMap(row => row.author === "owner" && row.author_id ? [row.author_id] : []))];
+        return { records, staff: await this.store.staffMembers(businessId, connection), profile: await this.store.cafeProfile(businessId, connection),
+          people: (await Promise.all(owners.map(userId => this.store.employees({ businessId, userId }, connection)))).flat() };
+      }));
+      const outcomes = records.filter(row => row.evidence?.outcome);
+      if (!outcomes.length) continue;
+      const items = new Map<string, AgentSessionItem[]>();
+      for (const session of new Set(outcomes.flatMap(row => row.evidence!.check?.reads.length ? [row.evidence!.check.session] : []))) try {
+        items.set(session, (await Array.fromAsync(this.agents.items(session))).filter(item => item.type === "mcp_call"));
+      } catch (error) {
+        // A deleted chat has no reads left: its figures are shown as not found.
+        if (!(error instanceof OpenAI.APIError) || error.status !== 404) unread++;
+      }
+      const names = new Map([...(profile ? [[profile.name, "the café"], ...profile.locations.flatMap(place => [[place.name, "the café"], [place.city ?? "", "the area"]])] : []),
+        ...people.map(person => [person.name, "the " + person.role.toLowerCase()]), ...staff.flatMap(({ name }) => [[name, "a staff member"], [name.split(" ")[0], "a staff member"]])] as [string, string][]);
+      const menu = new Map(records.flatMap(row => {
+        const sold = (row.concept_ids ?? []).flatMap(id => kinds.get(id) ?? []);
+        return sold.length ? [[row.subject, sold.join(" or ")] as const] : [];
+      }));
+      results.push(...cafeResults({ cafe: businessId, kinds: [...kinds.values()], records, menu, names }, (finding, about) => {
+        const { check, measurement } = finding.evidence!;
+        return check ? foundIn(measurement!.amount, items.get(check.session) ?? [], check.reads, about) : [];
+      }));
+    }
+    const shared = new Set(sharedLessons().map(record => record.concept_id));
+    const lessons = universalLessons(results, results.length ? await this.agents.meanings(results.map(result => result.text + ". " + result.metric)) : [], shared);
+    return { lessons, file: lessonFile, unread };
+  }
+
+  /** Everyone a plan can name. */
+  async people(owner: Owner, connection: WorkforceConnection): Promise<Person[]> {
+    return [{ id: owner.userId, name: "The owner", role: "Owner", kind: "owner" },
+      ...(await this.store.employees(owner, connection)).filter(ready).map(e => ({ ...employeeDisplay(e), kind: "employee" as const })),
+      ...(await this.store.staffMembers(owner.businessId, connection)).map(s => ({ id: s.user_id, name: s.name, role: "Staff member", kind: "staff" as const }))];
+  }
+
+  /** The proposals the employee asked the owner about in this work, with the turn that asked. */
+  private offeredPlans(items: readonly AgentSessionItem[]) {
+    return items.flatMap(item => {
+      if (item.type !== "function_call" || item.name !== promptUserTool.name) return [];
+      let args: unknown = item.arguments;
+      try { if (typeof args === "string") args = JSON.parse(args); } catch { return []; }
+      const asked = ownerQuestions.safeParse(args);
+      return (asked.success ? asked.data.questions : []).flatMap(question => question.options ?? [])
+        .flatMap(option => option.proposal ? [[option.proposal.id, item.turn_id] as const] : []);
+    });
+  }
+
+  /** Proposals this work saved, or asked the owner about, that nothing says how to check, whether or not they have said yes. */
+  private async unmeasuredPlans(owner: Owner, employee: Employee, items: readonly AgentSessionItem[]) {
+    const turns = new Map([...savedEntries(items), ...this.offeredPlans(items)]);
+    if (!turns.size) return { rows: [], shown: [], people: [], today: "" };
+    return this.withEmployeeRead(owner, employee.id, async (current, connection) => {
+      const rows = [...(await this.currentEvidence(current, connection, [...turns.keys()])).values()].filter(row => row.kind === "decision" &&
+        row.contributor_id === current.id && !row.role && !row.retired && !row.evidence?.review && !row.evidence?.outcome &&
+        (acceptedBy(row, owner.userId) || (row.author === "employee" && row.status === "proposed" && !row.evidence?.choice)));
+      return { rows, shown: rows.map(row => ({ id: row.id, revision: row.revision, turn: turns.get(row.id)! })), people: rows.length ? await this.people(owner, connection) : [],
+        today: localClock(new Date(), (await this.store.cafeProfile(owner.businessId, connection))?.timezone ?? "UTC").today };
+    });
+  }
+
+  /** Adds the measure the form gave each proposal. One the owner has already said yes to starts with it. */
+  private async keepPlans(owner: Owner, employee: Employee, form: LearningForm, answer: LearningAnswer) {
+    for (const [i, plan] of (form.plans ?? []).entries()) {
+      const { measure, who } = answer.plans["plan-" + (i + 1)];
+      const started = await this.withOwnerRead(owner, async connection => {
+        const current = await this.dispatchEmployee(connection, owner, employee.id);
+        const row = (await this.currentEvidence(current, connection, [plan.id])).get(plan.id), accepted = !!row && acceptedBy(row, owner.userId);
+        if (!row || (!accepted && row.author !== "employee")) return;
+        // Measured by an earlier delivery of this answer, which may have stopped before the plan was started.
+        // One whose evidence changed keeps its measure and is shown that way in Work, but does not start.
+        const starts = accepted && await this.evidenceHolds(current, row, connection);
+        if (row.evidence?.review) return starts ? row : undefined;
+        // A later correction, or the owner's no, stands. Their yes may have come while the form was filled in.
+        if (!measure || (row.revision !== plan.revision && !(accepted && row.evidence!.choice!.proposal.revision === plan.revision))) return;
+        const zone = (await this.store.cafeProfile(owner.businessId, connection))?.timezone ?? "UTC", { how, metric, unit, direction, target } = measure;
+        const days = { from: measure.from, through: measure.through }, period = accepted ? trialDays(days, localClock(new Date(Date.now()), zone).today) : days;
+        const due = period && reviewDayCount(period) && reviewAt(period, zone);
+        if (!due || due * 1000 <= Date.now() || !metric.trim() || !unit.trim() || !how.trim()) return void console.warn("aicafe.plan.unmeasured", { employee: current.id, decision: plan.id });
+        const person = who ? form.people?.[Number(who.slice("person-".length)) - 1] : undefined;
+        const saved = await this.store.reviseCafeKnowledge(owner.businessId, accepted ? { kind: "owner", id: owner.userId } : { kind: "employee", id: current.id }, row.id, row.revision, {
+          subject: row.subject, topic: row.topic, lesson: row.lesson, source: row.source, conceptIds: row.concept_ids, links: row.links,
+          effectiveFrom: new Date(row.effective_from).toISOString(), ...(row.effective_until ? { effectiveUntil: new Date(row.effective_until).toISOString() } : {}),
+          kind: "decision", status: accepted ? "confirmed" : row.status, evidence: { basis: [], ...row.evidence,
+            review: { metric: metric.trim(), unit: unit.trim(), direction, target, period, due, method: how.trim(), employeeId: current.id, of: row.revision, ...(person ? { who: person } : {}) } } }, connection);
+        // Changed since it was read: the next delivery reads it again.
+        if (!saved) throw conflict();
+        if (starts) await this.tellStaff(owner, saved, connection);
+        await this.store.signalActivity(connection, owner);
+        return starts ? saved : undefined;
+      });
+      if (started) await this.startPlan(owner, started, "chat").catch((error: unknown) => {
+        if (!(error instanceof AccessError)) throw error;
+        console.warn("aicafe.plan.unscheduled", { employee: employee.id, decision: plan.id, reason: error.message });
+      });
+    }
+  }
+
   private async startForm(owner: Owner, employee: Employee, sourceId: string, state: LearningState & { form: LearningForm },
-    record: ReturnType<typeof workRecord>["record"], related: Awaited<ReturnType<Workforce["relatedLessons"]>>, checks: CafeKnowledge[], reads: string[][]) {
+    record: ReturnType<typeof workRecord>["record"], related: Awaited<ReturnType<Workforce["relatedLessons"]>>, checks: CafeKnowledge[], reads: string[][],
+    plans?: Awaited<ReturnType<Workforce["unmeasuredPlans"]>>) {
     const { form } = state, spendLimitCents = await this.sessionAllowance(owner.businessId);
     const session = await this.withOwnerRead(owner, async connection => {
       const current = await this.dispatchEmployee(connection, owner, employee.id);
       return this.agents.createForm({ agentId: current.agent_id, instructions: learningInstructions(current),
-        input: learningInput(record, related.notes, related.shared, checks),
-        schema: z.toJSONSchema(learningForm(record, form.notes, form.shared, reads)),
+        input: learningInput(record, related.notes, related.shared, checks, plans),
+        schema: z.toJSONSchema(learningForm(record, form.notes, form.shared, reads, form.plans?.length, form.people?.length, [...menuRoles().keys()])),
         metadata: { ...scope(current), kind: "learning", source: sourceId, request: form.id },
         spendLimitCents });
     });
@@ -2937,8 +3081,8 @@ export class Workforce {
       if (item.type !== "message" || item.role !== "assistant" || item.phase === "commentary") continue;
       let value: unknown;
       try { value = JSON.parse(item.content.map(part => part.type === "output_text" ? part.text : "").join("")); } catch { return undefined; }
-      // A form started before forms had results has none in its answer.
-      return form.safeParse(value && typeof value === "object" ? { results: {}, ...value } : value).data;
+      // A form started before forms had results, plans or menu items has none in its answer.
+      return form.safeParse(value && typeof value === "object" ? { results: {}, plans: {}, menu: [], ...value } : value).data;
     }
   }
 
@@ -2999,6 +3143,9 @@ export class Workforce {
           if (!last) throw conflict();
         } else await this.store.rememberCafeKnowledge(owner.businessId, actor, uuidv5("team-" + i, form.id), value, connection);
       }
+      // One entry for an item in the whole café, whoever met it first. One that is already there, corrected or withdrawn stays as it is.
+      for (const [name, fact] of menuFacts(answer, record, menuRoles(), foodNames())) await this.store.rememberCafeKnowledge(owner.businessId, actor, uuidv5("menu-" + name, owner.businessId),
+        { ...fact, source: employee.role + "'s work", effectiveFrom: new Date(form.at).toISOString(), kind: "fact", status: "proposed" }, connection);
       for (const { gone } of repeatedEntries(answer, same.map((row, i) => replaced.has(i) ? undefined : row?.status)))
         await this.store.reviseCafeKnowledge(owner.businessId, actor, same[gone]!.id, same[gone]!.revision, undefined, connection);
       if (changed) await this.store.saveLearningState(owner, employee.id, sourceId, done, { ...done, missed: Date.now() }, connection);
@@ -3368,7 +3515,7 @@ export class Workforce {
     const shared=ids.filter(id=>{
       const row=visible.get(id);
       return row?.kind==="decision" && !row.role && !row.retired && !row.basis_changed &&
-        row.status!=="contradicted" && !row.evidence?.suggestion;
+        row.status!=="contradicted";
     });
     if(!shared.length)return;
     for(const peer of await this.store.employees(owner,c)){
@@ -3869,14 +4016,14 @@ export class Workforce {
 
   // Bind only an unambiguous option from the saved native question. Free
   // text and dismissals remain native answers. No other option is accepted.
-  async recordChoice(owner: Owner, employeeId: string, sessionId: string,
-    call: Pick<OwnerPrompt,"arguments"|"call_id"|"turn_id">, output: unknown) {
+  private acceptedPlans(sessionId: string, call: Pick<OwnerPrompt,"arguments"|"call_id"|"turn_id">, output: unknown) {
+    const accepted: {ref:KnowledgeVersion;receipt:string}[] = [];
     const questions = ownerQuestions.safeParse(call.arguments);
-    if (!questions.success) return;
+    if (!questions.success) return accepted;
     const answer = z.object({answers:z.record(z.string(),z.object({
       optionIds:z.array(z.string()).optional(),text:z.string().optional(),
     }))}).safeParse(output);
-    if (!answer.success) return;
+    if (!answer.success) return accepted;
     for (const question of questions.data.questions) {
       const selection = answer.data.answers[question.id];
       if (!selection?.optionIds?.length || selection.text?.trim() || question.multiple ||
@@ -3885,9 +4032,15 @@ export class Workforce {
       const option = matches.length === 1 ? matches[0] : undefined;
       const ref = option?.proposal;
       if (!ref || !option) continue;
-      const receipt = this.digest(JSON.stringify([sessionId,call.turn_id,call.call_id,question.id,option.id]));
-      await this.choosePlan(owner, employeeId, ref, true, receipt);
+      accepted.push({ref,receipt:this.digest(JSON.stringify([sessionId,call.turn_id,call.call_id,question.id,option.id]))});
     }
+    return accepted;
+  }
+
+  async recordChoice(owner: Owner, employeeId: string, sessionId: string,
+    call: Pick<OwnerPrompt,"arguments"|"call_id"|"turn_id">, output: unknown) {
+    // The yes is saved as it is given. A plan nobody said how to check gets its measure when this work ends, and starts then.
+    for (const {ref,receipt} of this.acceptedPlans(sessionId,call,output)) await this.choosePlan(owner, employeeId, ref, true, receipt, "chat");
   }
 
   // Revalidate the evidence chain pinned to this decision: every input must still be the exact, current, shared revision.
@@ -3898,12 +4051,12 @@ export class Workforce {
         : this.withEmployeeRead(owner,employeeId,fn);
     await read(async (employee,c)=>{
       if (employee.authorized_by!==owner.userId) throw conflict();
-      const found = await this.store.cafeKnowledge(owner.businessId,{reviewHistory:mode==="review",ids:[ref.id],suggestionOwner:owner.userId,
+      const found = await this.store.cafeKnowledge(owner.businessId,{reviewHistory:mode==="review",ids:[ref.id],
         asOf:new Date().toISOString()},c);
       const decision = (Array.isArray(found)?found:found.knowledge)[0];
       if(mode==="send" && (!decision?.evidence?.choice?.accepted || decision.revision!==ref.revision || decision.role || decision.author_id!==owner.userId || decision.status!=="confirmed" || decision.basis_changed))throw conflict();
       if (!decision || decision.kind!=="decision" || decision.role || decision.basis_changed ||
-          decision.revision!==ref.revision || (mode==="proposal" ? decision.contributor_id!==employee.id :
+          !(mode==="proposal" ? proposes(decision,ref) : decision.revision===ref.revision) || (mode==="proposal" ? decision.contributor_id!==employee.id :
             !decision.evidence?.choice?.accepted || decision.author_id!==owner.userId)) return;
       const rows = new Map<string,CafeKnowledge>();
       let refs = decision.evidence?.basis ?? [];
@@ -3922,44 +4075,36 @@ export class Workforce {
   // Both the original chat option and the Work approval resolve the exact
   // stored proposal. Neither grants permission to send, post or purchase.
   private async choosePlan(owner: Owner, employeeId: string, ref: KnowledgeVersion, accept: boolean,
-    receipt: string, goal?:ReviewGoal) {
-    if (goal?.period && !reviewDayCount(goal.period))
+    receipt: string, from:"chat"|"work", goal?:ReviewGoal) {
+    if (goal && !reviewDayCount(goal.period))
       throw new AccessError(400,"Choose both trial dates in order.");
     if (accept) await this.checkDecision(owner,employeeId,ref,"proposal");
     const saved = await this.withOwnerRead(owner, async connection => {
       const employee = await this.dispatchEmployee(connection,owner,employeeId);
-      if (employee.authorized_by !== owner.userId || (accept && (!employee.autonomous || !employee.work_session_id)))
-        throw new AccessError(409,"The assigned employee cannot schedule this review.");
-      const rows = await this.store.cafeKnowledge(owner.businessId,{ids:[ref.id],suggestionOwner:owner.userId,
+      const rows = await this.store.cafeKnowledge(owner.businessId,{ids:[ref.id],
         asOf:new Date().toISOString()},connection);
       const row = (Array.isArray(rows) ? rows : rows.knowledge)[0];
-      const candidate = row?.evidence?.suggestion;
       const proposed = row?.evidence?.review;
       if (!row || row.kind !== "decision" || row.role || row.contributor_id !== employeeId ||
-          row.basis_changed || !row.evidence || (proposed ?? candidate)?.employeeId !== employeeId)
+          row.basis_changed || (proposed && proposed.employeeId !== employeeId))
         throw new AccessError(409,"This proposal or its evidence has changed.");
-      if (row.revision === ref.revision + 1 && row.author_id === owner.userId &&
-          row.evidence.choice?.receipt === receipt && row.evidence.choice.accepted === accept) return row;
-      if (row.revision !== ref.revision || row.author !== "employee" || row.status !== "proposed" ||
-          (proposed && proposed.due <= Math.floor(Date.now()/1000))) throw conflict();
-      if (candidate && accept && (!goal || goal.due <= Date.now()/1000))
-        throw new AccessError(400,"Choose a target and a future review time.");
-      if (!candidate && goal) throw conflict();
-      const {suggestion:_private,...shared} = row.evidence;
-      const evidence:KnowledgeEvidence = candidate && !accept ? row.evidence : shared;
-      if (candidate && goal && accept) {
-        evidence.review = {metric:candidate.metric,unit:candidate.unit,method:candidate.method,employeeId,...goal};
-      }
-      const inputs = await this.currentEvidence(employee,connection,evidence.basis.map(ref=>ref.id));
-      if (evidence.basis.some(input=>{
-        const current = inputs.get(input.id);
-        return current?.revision !== input.revision || current.role || current.basis_changed || current.status === "contradicted";
-      })) throw new AccessError(409,"The original evidence is no longer available.");
+      if (row.author_id === owner.userId && row.evidence?.choice?.receipt === receipt && row.evidence.choice.accepted === accept) return row;
+      if (!proposes(row,ref) || row.author !== "employee" || row.status !== "proposed" || (goal && (!accept || !proposed))) throw conflict();
+      if (employee.authorized_by !== owner.userId || (accept && proposed && (!employee.autonomous || !employee.work_session_id)))
+        throw new AccessError(409,"The assigned employee cannot schedule this review.");
+      const evidence:KnowledgeEvidence = {...row.evidence,basis:row.evidence?.basis ?? []};
+      const zone=(await this.store.cafeProfile(owner.businessId,connection))?.timezone??"UTC";
+      // Dates the owner chose stay. Dates from the proposal start after this yes, as the card shows them.
+      const days = goal?.period ?? (accept && proposed?.period ? trialDays(proposed.period,localClock(new Date(Date.now()),zone).today) : undefined);
+      if (accept && proposed?.period && !days) throw new AccessError(409,"The dates of this plan have passed. Choose new dates in Work.");
+      if (proposed && days && days !== proposed.period) evidence.review = {...proposed,...goal,period:days,due:reviewAt(days,zone)};
+      if (accept && evidence.review && evidence.review.due <= Math.floor(Date.now()/1000))
+        throw new AccessError(409,"The dates of this plan have passed. Choose new dates in Work.");
+      if (!await this.evidenceHolds(employee,row,connection)) throw new AccessError(409,"The original evidence is no longer available.");
       const review=evidence.review;
       const period=review?.period;
       if (accept && review && period) {
         // The trial's last day must be over, in the café's own time zone, before the review is due.
-        const zone=(await this.store.cafeProfile(owner.businessId,connection))?.timezone??"UTC";
         if (!reviewDayCount(period) || period.through>=sourceBusinessDay(new Date(review.due*1000),zone,0))
           throw new AccessError(400,"Choose a review time after the trial’s last business day closes.");
       }
@@ -3967,13 +4112,55 @@ export class Workforce {
         row.id,row.revision,{subject:row.subject,topic:row.topic,lesson:row.lesson,source:row.source,
           conceptIds:row.concept_ids,links:row.links,effectiveFrom:new Date().toISOString(),
           kind:"decision",status:accept ? "confirmed" : "contradicted",evidence:{...evidence,
-            choice:{proposal:ref,response:accept ? row.lesson : "Declined",accepted:accept,receipt}}},connection);
+            choice:{proposal:{id:row.id,revision:row.revision},response:accept ? row.lesson : "Declined",accepted:accept,receipt}}},connection);
       if (!record) throw conflict();
+      if (accept) await this.tellStaff(owner,record,connection);
       await this.store.signalActivity(connection,owner);
       return record;
     });
-    if (accept) await this.ensureReview(owner,saved);
+    if (accept && saved.evidence?.review) await this.startPlan(owner,saved,from);
     return saved;
+  }
+
+  /** Whether what a decision rests on is still as it was. No plan starts on evidence that has changed since. */
+  private async evidenceHolds(employee: Employee, row: CafeKnowledge, connection: WorkforceConnection) {
+    const basis = row.evidence?.basis ?? [], inputs = await this.currentEvidence(employee,connection,basis.map(ref=>ref.id));
+    return !row.basis_changed && basis.every(input=>{
+      const current = inputs.get(input.id);
+      return current?.revision === input.revision && !current.role && !current.basis_changed && current.status !== "contradicted";
+    });
+  }
+
+  /** A plan reaches whoever acts once it has both the owner's yes and its measure. A staff member reads it in their chat, saved
+   * in the same transaction whether or not the manager is working now. Their reply goes to her work as it is then. */
+  private async tellStaff(owner: Owner, decision: CafeKnowledge, connection: WorkforceConnection) {
+    const review = decision.evidence?.review, person = review && whoActs(review.who,await this.people(owner,connection));
+    if (review && person?.kind === "staff" && !await this.store.addStaffMessage(owner.businessId,person.id,
+      {id:planMessageId(decision),author:"manager",body:decision.lesson+"\n"+acceptedMeasure(review),employee_session_id:null},connection)) throw conflict();
+  }
+
+  /** Gives an accepted plan to the employee who carries it out, then schedules its check. The check's receipt is saved
+   * last, so a repeat before it does both and a repeat after it does neither. */
+  private async startPlan(owner: Owner, decision: CafeKnowledge, from:"chat"|"work") {
+    const review = decision.evidence!.review!;
+    const target = await this.withOwnerRead(owner,async c=>{
+      if ((await this.store.workRequest(c,this.reviewRequest(owner,decision)))?.native_id) return;
+      const people = await this.people(owner,c), person = whoActs(review.who,people);
+      if (person && person.kind !== "employee") return;
+      const acts = person && await this.store.employee(owner,person.id,c), reached = ready(acts) && acts.work_session_id ? acts : undefined;
+      // Whoever proposed it in a chat has the owner's answer there.
+      if (from === "chat" && (person ? reached?.id === review.employeeId : true)) return;
+      // Someone the app cannot reach, or an employee with no work open, is the proposing employee's to involve.
+      return reached ?? this.store.employee(owner,review.employeeId,c);
+    });
+    if (ready(target) && target.work_session_id) {
+      const {metric,unit,direction,target:amount,period} = review;
+      await this.submitConversation(owner,target.id,target.work_session_id,[{type:"input_text",text:planPrefix+decision.lesson+"\n"+
+        JSON.stringify({decision:{id:decision.id,revision:decision.revision},measure:{metric,unit,direction,target:amount,period},carriedOutBy:review.who?.name})}],
+        // An input key is good for a day and one session: a later repeat, or one after the work moved, tells them again.
+        this.digest(JSON.stringify(["plan",owner,decision.id,decision.revision,target.work_session_id,new Date().toISOString().slice(0,10)])));
+    }
+    await this.ensureReview(owner,decision);
   }
 
   private async ensureReview(owner: Owner, decision: CafeKnowledge) {
@@ -4204,12 +4391,12 @@ export class Workforce {
     const id=starterId(owner,"brief:"+day);
     await this.store.lockOutcome(owner.businessId,{id,revision:1},c);
     const snapshot=await this.store.cafeKnowledge(owner.businessId,
-      {brief:true,reviewHistory:true,suggestionOwner:owner.userId,asOf:now.toISOString()},c);
+      {brief:true,reviewHistory:true,forOwner:owner.userId,asOf:now.toISOString()},c);
     const rows=Array.isArray(snapshot)?snapshot:snapshot.knowledge;
     const current=rows.find(r=>r.id===id);
     if(current && current.evidence?.daily?.owner!==owner.userId)return;
     if(correctedAt && !current)return;
-    const summary=dailySummary(rows,day,date,owner.userId);
+    const summary=dailySummary(rows,day,date);
     if(current && current.lesson===summary.lesson && isDeepStrictEqual(current.evidence?.basis,summary.basis))return;
     const value:CafeKnowledgeInput={subject:day,topic:"Daily brief",lesson:summary.lesson,
       source:"Scheduled work",status:"proposed",effectiveFrom:now.toISOString(),
@@ -4226,7 +4413,7 @@ export class Workforce {
   // session. Only its current authorised employee receives the saved fact.
   async resumeSource(owner:Owner,ref:KnowledgeVersion,answer:KnowledgeVersion){
     const snapshot=await this.withOwnerRead(owner,async c=>{
-      const data=await this.store.cafeKnowledge(owner.businessId,{ids:[ref.id],brief:true,suggestionOwner:owner.userId},c);
+      const data=await this.store.cafeKnowledge(owner.businessId,{ids:[ref.id],brief:true,forOwner:owner.userId},c);
       const row=(Array.isArray(data)?data:data.knowledge)[0];
       const handoff=row?.evidence?.handoff;
       if(!handoff || handoff.owner!==owner.userId)throw conflict();
@@ -4353,13 +4540,12 @@ export class Workforce {
   async planAction(owner: Owner, ref: KnowledgeVersion, action: PlanAction, note?: string, goal?:ReviewGoal, adoptionDay?:string) {
     const row = await this.withOwnerRead(owner,c=>this.store.knowledgeVersion(owner.businessId,ref,c,undefined,owner.userId));
     const review = row?.evidence?.review;
-    const assignment = review ?? row?.evidence?.suggestion;
-    if (!row || !assignment || row.role || row.kind !== "decision") throw missing();
+    if (!row || !review || row.role || row.kind !== "decision") throw missing();
     if (adoptionDay && action!=="observed") throw conflict();
     if (action === "accept" || action === "decline")
-      return this.choosePlan(owner,assignment.employeeId,ref,action === "accept",
-        this.digest(JSON.stringify(["work",owner.userId,ref.id,ref.revision,action,goal])),goal);
-    if (!review || goal) throw conflict();
+      return this.choosePlan(owner,review.employeeId,ref,action === "accept",
+        this.digest(JSON.stringify(["work",owner.userId,ref.id,ref.revision,action,goal])),"work",goal);
+    if (goal) throw conflict();
     const accepted = await this.withOwnerRead(owner,async c=>{
       const employee = await this.dispatchEmployee(c,owner,review.employeeId);
       const decision = (await this.currentEvidence(employee,c,[ref.id],action!=="retry")).get(ref.id);
@@ -4409,7 +4595,7 @@ export class Workforce {
       await this.store.signalActivity(c,owner);
       return saved;
     });
-    if (action === "retry") await this.ensureReview(owner,accepted);
+    if (action === "retry") await this.startPlan(owner,accepted,"work");
     return accepted;
   }
 
@@ -4981,12 +5167,12 @@ export class Workforce {
               ready(employee) && read.grant &&
               (await this.store.grant(employee_id,this.digest(this.token(employee_id)),connection))?.authorization_version===read.grant.authorization_version){
             const id=starterId(owner,"source:"+session.id);
-            const snapshot=await this.store.cafeKnowledge(owner.businessId,{brief:true,ids:[id],suggestionOwner:owner.userId},connection);
+            const snapshot=await this.store.cafeKnowledge(owner.businessId,{brief:true,ids:[id],forOwner:owner.userId},connection);
             const prior=(Array.isArray(snapshot)?snapshot:snapshot.knowledge)[0];
             const handoff=prior?.evidence?.handoff;
             const pending=handoff && !handoff.answer && !handoff.recovered ? handoff : undefined;
             const previousCalls=pending?.calls;
-            const pendingOperations=new Map(previousCalls);
+            const pendingOperations=new Map(previousCalls?.filter(([,name])=>interrupts(name)));
             for(const key of observed.completedCalls)pendingOperations.delete(key);
             for(const [key,{name,turnId}] of observed.failures)
               if (!questionTurns.has(turnId)) pendingOperations.set(key,name);
@@ -5223,10 +5409,16 @@ export class Workforce {
     const {basis = [], measurement, review, outcome, ...value} = input;
     if (!measurement && !basis.length && !review && !outcome) return value;
     if (collect) throw new ToolFailure("A collection request cannot be a measurement.");
-    if (review && (value.kind !== "decision" || !basis.length || outcome || value.role || review.employeeId !== employee.id))
-      throw new ToolFailure("A review needs a decision and its exact baseline.");
+    if (review && (value.kind !== "decision" || outcome || value.role))
+      throw new ToolFailure("A review belongs to a decision the whole café can read.");
     const evidence: KnowledgeEvidence = {basis:[...basis]};
-    if (review) evidence.review = review;
+    if (review) {
+      const {who,due,period,...measure} = review;
+      if (period && !reviewDayCount(period)) throw new ToolFailure("The last day of the period is before its first.");
+      const at = period ? reviewAt(period,(await this.store.cafeProfile(employee.business_id))?.timezone ?? "UTC") : due;
+      if (!at) throw new ToolFailure("A review needs its period, or when it is due.");
+      evidence.review = {...measure,employeeId:employee.id,due:at,...(period ? {period} : {}),...(who ? {who:{name:who}} : {})};
+    }
     if (outcome) {
       evidence.outcome = outcome;
       if (!basis.some(b => b.id === outcome.decision.id)) evidence.basis.push(outcome.decision);
@@ -5387,7 +5579,9 @@ export class Workforce {
         discover: async query => {
           if (!query.version) {
             const meaning = await this.searchMeaning(admitted.business_id, query, read => withCurrent((_, connection) => read(connection)));
-            return withCurrent(async (employee,connection) => {
+            // Later pages and a view of the past hold only the café's own records.
+            const lessons = query.offset || query.asOf ? [] : (await this.lessonsAbout(meaning)).map(universal_lesson => ({ universal_lesson }));
+            const own = await withCurrent(async (employee,connection) => {
               const found = await this.store.cafeKnowledge(employee.business_id, query, connection, employee, false, referenceLabels(query.search), meaning);
               const rows = Array.isArray(found) ? found : found.knowledge;
               if (!rows.some(row => row.kind === "decision" || row.kind === "playbook")) return found;
@@ -5397,6 +5591,7 @@ export class Workforce {
               const shown = withResults(rows, Array.isArray(records) ? records : records.knowledge);
               return Array.isArray(found) ? shown : { ...found, knowledge: shown };
             });
+            return !lessons.length ? own : Array.isArray(own) ? [...own, ...lessons] : { ...own, knowledge: [...own.knowledge, ...lessons] };
           }
           const row = await withCurrent((employee,c) => this.store.knowledgeVersion(employee.business_id,query.version!,c,employee));
           return row ? [row] : [];

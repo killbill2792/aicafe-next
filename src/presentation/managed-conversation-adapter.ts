@@ -9,7 +9,7 @@ import {
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import { WorkspaceDocumentAttachmentAdapter, workspaceDocumentFiles, fileBase64 } from "./document-attachment";
 import {
-  readQuote, conversationPreview, openOwnerRequests, ownerRequestApproval, promptQuestions, promptDecision, promptResult, pendingPreview, isBrowserPresentationTool, type FrontendDocumentTool, type ConversationColleagueMessage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
+  readQuote, conversationPreview, openOwnerRequests, ownerRequestApproval, promptQuestions, promptDecision, promptResult, pendingPreview, isBrowserPresentationTool, unshownCards, type FrontendDocumentTool, type ConversationColleagueMessage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
 } from "../application/conversation-contract";
 
 
@@ -440,18 +440,9 @@ export function toAssistantMessages(
   // rejected trailing patch must stay visible as an error without hiding
   // the last valid card. A subsequent repair patch still needs its native
   // base, including invalid intermediate edits. Never replay a tool here.
-  const repair=new Set<string>();
-  const errors=new Set<string>();
-  for(let i=rootItems.length-1;i>=0;i--){
-    const call=rootItems[i];
-    if(call.type!=="mcp_call" || call.server_label!=="aicafe" || call.name!=="render_spec")continue;
-    const title=call.arguments?.title;
-    if(typeof title!=="string")continue;
-    const invalid=call.output && typeof call.output==="object" && "ok" in call.output && call.output.ok===false;
-    if(call.failed || call.status==="incomplete" || (invalid && !repair.has(title)))errors.add(call.id);
-    else if(call.arguments?.spec)repair.delete(title);
-    else if(call.arguments?.patches && !invalid)repair.add(title);
-  }
+  const errors = unshownCards(rootItems.flatMap(call => call.type === "mcp_call" && call.server_label === "aicafe" && call.name === "render_spec" && typeof call.arguments?.title === "string"
+    ? [{ key: call.id, name: call.name, title: call.arguments.title, failed: !!call.failed || call.status === "incomplete", spec: !!call.arguments.spec, patches: !!call.arguments.patches,
+      ok: call.output && typeof call.output === "object" && "ok" in call.output ? call.output.ok : undefined }] : []));
   const seenTurns = new Set<string>();
   const rows: ThreadMessageLike[] = rootItems.flatMap(item => {
     if(item.type==="mcp_call" && errors.has(item.id))item={...item,name:"presentation_error",failed:true};

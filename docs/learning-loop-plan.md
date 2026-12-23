@@ -1,6 +1,7 @@
 # The learning loop (Phase 7 of the intelligence layer plan)
 
-Status, December 23, 2026: steps 1, 2, 3 and 7 are live. Steps 4, 5 and 6 are not built. This is the next phase of [the intelligence layer plan](intelligence-layer-plan.md),
+Status, December 23, 2026: all seven steps are live. One fix is still in review: daily work
+and scheduled checks stopped after a new day's chat (#183, see step 3). This is the next phase of [the intelligence layer plan](intelligence-layer-plan.md),
 not a second plan. Phases 1–6 built the layers. This phase makes results flow back through them.
 
 ## Goal
@@ -259,12 +260,24 @@ The result check above, for any POS. `reviewFinding()` and `validateBasis()` acc
 and period match and the idea was carried out. Because the run exists only for this check, its reads belong to this check.
 Met means the target was reached, never that the idea caused it.
 
+**The scheduled checks did not run (found December 23, fix in #183).** At each new café day the app pauses an employee's routines, moves them
+to the new work chat and starts them again. OpenAI's list of the new chat is behind by 1.6 to 3.6 seconds after a move, so the app found none to
+start. No employee has done the nine o'clock work since December 21, and the samosa checks due December 25 are paused too. #183 reads a routine
+that was just moved directly. The routines already paused need the owner's go-ahead to start again.
+
 ### 4. Decisions
+**Built (#179, #182).** The owner can change the target or dates while accepting. Checked live on December 23: a plan approved in Work also closes
+the question in the chat, and the employee did not do the work twice.
+
 Every proposal gets a measure, target and date, from the employee or from the learning form. The owner accepts it or edits the target and
 dates first; today an edit is refused unless the unused `suggestion` field is present. Who must act is saved, and the message that tells them is linked. `evidence.suggestion` is removed: it is read in
 several places, written by none, and no stored entry has it (0 of 582, production, Dec 22).
 
 ### 5. The food dictionary: making cafés comparable
+**Built (#180, #182).** The learning form names the menu items a piece of work was about; there is no separate matching run. Checked live on December 23:
+after one question about top foods, four items were saved with their kind and ingredients, and one the employee did not know was left out. In the test
+with made-up menus, 61 of 64 entries had sensible ingredients.
+
 It is a translator, not the universal layer. Playbooks say what works; the dictionary finds the matching item elsewhere. "Offer a
 savoury snack with a hot drink" helps every café; "offer a samosa" helps only some.
 
@@ -279,6 +292,14 @@ savoury snack with a hot drink" helps every café; "offer a samosa" helps only s
 - Never the only basis for an allergen answer. Add only ingredients cafés use, not all of FoodOn.
 
 ### 6. Lessons go up to universal
+**Built (#181).** The admin page lists results in general words with names, money and contacts removed. A person ticks those that are the same idea. After
+three, it offers a row for a reviewed Git change; nothing is published by itself. A close lesson then follows the café's own records in a search.
+- Tested with made-up cafés: on three related questions, five runs each, the lesson arrived in 11 of 15 and was used in 8. Without this step, 0 of 15.
+- A question about one product by name found the lesson in 1 of 5. A lesson only in the reference file was found in 0 of 16.
+- Production has no measured result on an accepted plan yet, so the report starts empty.
+
+What was planned:
+
 - A playbook with enough results, each recomputed from its saved reads, becomes a candidate, reworded by role and
   without names, people, prices, recipes or customers.
 - The product owner approves each one. It ships as a reviewed Git change under `skills/workforce/`, with its expected result, when
@@ -292,7 +313,7 @@ employees find what is near the café. Lessons may help other cafés for every c
 - One weekly limit covers a café's AI, computer and meetings together. The owner sees a percentage only.
 - Checked live on December 23 with test cafés, since deleted: waiting for approval, a refused and an accepted code, five employees starting, a pause
   at the limit and a restart after it was raised, and nearby events found from the street address alone.
-- Open: a chat says only "Paused" at the limit, while Home gives the reason. One chat ran without the café's tools after its connection failed; cause not found.
+- A paused chat now gives the reason (#178, not checked live). Open: one chat ran without the café's tools after its connection failed; cause not found.
 
 Each step is its own PR with its own decision record, tests and Codex review of the code.
 
@@ -336,6 +357,7 @@ If a step does not beat today's behaviour, it is not kept.
 
 ## Not verified
 
+- One full round in production: accepted plan, scheduled check, measured result, lesson. It waits for #183 and the first due check.
 - The form's cost at real volume. Starting it from the idle event works live (step 2).
 - The form with real café data. The longest test record had 63 entries; real ones can be longer.
 - Picking among many real notes for the opening context. The live check had two notes, so nothing had to be left out.

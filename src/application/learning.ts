@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { AgentSessionItem } from "../ai/managed-agents";
-import { colleaguePrefix, promptUserName, standingInputs } from "./conversation-contract";
-import { mcpCallFailed } from "./mcp-calls";
-import type { CafeKnowledge, DecisionCheck } from "../business/workforce-store";
+import { appInput, colleaguePrefix, promptUserName, unshownCards } from "./conversation-contract";
+import { cardWords } from "./generative-ui";
+import { mcpCallFailed, ownTools } from "./mcp-calls";
+import type { CafeKnowledge, CafeKnowledgeInput, DecisionCheck } from "../business/workforce-store";
 
 // What an employee keeps from a piece of work that just ended. The app writes the record of that work from the
 // session's saved items, a short run of the same employee returns this form, and the app saves it. Nothing here
@@ -21,9 +22,6 @@ export const learnedPath = "learned/";
 /** The one note the app writes from its own records, so no form may replace it. */
 export const resultsPath = learnedPath + "results.md";
 
-/** Tools that answer from the app's own memory or team, so nothing they return was measured. */
-const ownTools = new Set(["remember_cafe_knowledge", "revise_cafe_knowledge", "universal_reference", "employee_profile", "list_coworkers", "message_coworker"]);
-
 export const cut = (text: string, limit: number) => text.length > limit ? text.slice(0, limit) + "…" : text;
 const json = (value: unknown) => {
   if (typeof value !== "string") return value;
@@ -37,6 +35,18 @@ const resultText = (output: unknown) => {
   const content = value && typeof value === "object" && "content" in value && Array.isArray(value.content) ? words(value as { content: object[] }) : "";
   return content || (typeof value === "string" ? value : JSON.stringify(value ?? null));
 };
+/** The cards among these items the owner was shown, with what each says. A drawing tool can refuse inside a successful
+ * call, and a call that says nothing itself can complete an earlier card, so every drawing call is looked at. */
+function shownCards(items: readonly AgentSessionItem[]) {
+  const unshown = unshownCards(items.flatMap(item => {
+    if (item.type !== "mcp_call" || item.server_label !== "aicafe") return [];
+    const args = (json(item.arguments) ?? {}) as { title?: unknown; spec?: unknown; patches?: unknown }, output = json(item.output) as { structuredContent?: unknown } | null;
+    const answer = output?.structuredContent ?? json(resultText(item.output));
+    return [{ key: item as AgentSessionItem, name: item.name ?? "", title: typeof args.title === "string" ? args.title : undefined, failed: mcpCallFailed(item) || item.status === "incomplete",
+      spec: !!args.spec, patches: !!args.patches, ok: answer && typeof answer === "object" && "ok" in answer ? answer.ok : undefined }];
+  }));
+  return new Map(items.flatMap(item => { const said = unshown.has(item) ? "" : cardWords(item); return said ? [[item, said] as const] : []; }));
+}
 /** The owner's reply to a question the employee asked arrives as that call's result, not as a message. */
 function ownerAnswers(output: unknown) {
   const value = json(output);
@@ -58,6 +68,7 @@ export function workRecord(items: readonly AgentSessionItem[], keep: ReadonlySet
   const sources = new Map<Omit<Entry, "id">, { call: string; tool: string; turn: string }>();
   const turns = new Map<string, Turn>();
   const calls = new Map<string, Omit<Entry, "id">>();
+  const cards = shownCards(items);
   let to: string | undefined;
   for (const item of items) {
     if ("status" in item && item.status === "in_progress") break;
@@ -69,7 +80,7 @@ export function workRecord(items: readonly AgentSessionItem[], keep: ReadonlySet
       const text = words(item);
       if (item.role === "assistant") {
         if (text && item.phase !== "commentary") turn.entries.push({ me: cut(text, replyShown) });
-      } else if (item.role === "user" && !standingInputs.includes(text)) {
+      } else if (item.role === "user" && !appInput(text)) {
         turn.written = true;
         if (text && !text.startsWith(colleaguePrefix)) { turn.owner = true; turn.entries.push({ owner: text }); }
       }
@@ -87,6 +98,8 @@ export function workRecord(items: readonly AgentSessionItem[], keep: ReadonlySet
     // Reading notes, history, saved café knowledge or a tool list is not work done, and what is saved keeps its own readers;
     // a question to the owner is recorded with its answer.
     if (/^(notes|history)\.|^list_mcp_|^cafe_knowledge$/.test(name) || name === promptUserName) continue;
+    const card = cards.get(item);
+    if (card) { turn.used = true; turn.entries.push({ me: cut(card, replyShown) }); continue; }
     const entry = { tool: name, ...("arguments" in item ? { args: cut(typeof item.arguments === "string" ? item.arguments : JSON.stringify(item.arguments ?? {}), shown) } : {}),
       ...("output" in item && item.output != null ? { result: cut(resultText(item.output), shown) }
         : "error" in item && item.error != null ? { result: "Failed: " + cut(JSON.stringify(item.error), shown) } : {}) };
@@ -116,6 +129,18 @@ export function workRecord(items: readonly AgentSessionItem[], keep: ReadonlySet
   return { record, to, reads };
 }
 
+/** Shared entries this work saved or changed, by ID, each with the turn it happened in. */
+export function savedEntries(items: readonly AgentSessionItem[]) {
+  const saved = new Map<string, string>();
+  for (const item of items) {
+    if ("status" in item && item.status === "in_progress") break;
+    if (item.type !== "mcp_call" || !item.turn_id || !["remember_cafe_knowledge", "revise_cafe_knowledge"].includes(item.name ?? "") || mcpCallFailed(item)) continue;
+    const args = json(item.arguments);
+    if (args && typeof args === "object" && "id" in args && typeof args.id === "string") saved.set(args.id.toLowerCase(), item.turn_id);
+  }
+  return saved;
+}
+
 /** What the record is about, in words only: a quote, a number or a date would turn a search into an exact lookup. */
 export const recordTopic = (record: readonly Entry[]) => cut([...record.filter(e => e.owner), ...record.filter(e => !e.owner)]
   .map(e => [e.asked, e.owner, e.me, e.args].filter(Boolean).join(" ")).join(" ").match(/\p{L}{2,}/gu)?.join(" ") ?? "", 6_000);
@@ -123,7 +148,7 @@ export const recordTopic = (record: readonly Entry[]) => cut([...record.filter(e
 /** The form for exactly this record. The provider holds the answer to this schema, so no owner message can be skipped
  * and nothing can cite a message, a read or a note that was not given. */
 export function learningForm(record: readonly Entry[], notes: readonly { whole: boolean }[], shared: readonly { whole: boolean }[],
-  checks: readonly (readonly string[])[] = []) {
+  checks: readonly (readonly string[])[] = [], plans = 0, people = 0, roles: readonly string[] = []) {
   const ids = record.map(entry => entry.id);
   const from = z.array(ids.length ? z.enum(ids) : z.string());
   const oneOf = (names: string[], description: string) => (names.length ? z.enum(names).nullable() : z.null()).describe(description);
@@ -159,6 +184,19 @@ export function learningForm(record: readonly Entry[], notes: readonly { whole: 
       coverage: z.enum(["complete", "partial"]).describe("Whether the reads cover the whole period"),
       how: z.string().describe("How the figure was worked out, or what could not be read"),
     })]))),
+    plans: z.strictObject(Object.fromEntries(Array.from({ length: plans }, (_, i) => ["plan-" + (i + 1), z.strictObject({
+      measure: z.strictObject({
+        metric: z.string(), unit: z.string(), direction: z.enum(["at_least", "at_most"]), target: z.number(),
+        from: z.iso.date().describe("The first whole day it can be in practice after the owner agrees"), through: z.iso.date().describe("The last day to count"),
+        how: z.string().describe("Which reads give the figure for those days, and how it is worked out"),
+      }).nullable().describe("The one figure that would show whether it worked. The owner sees it as a proposal and can change its target and dates. Null when nothing that can be counted would show it"),
+      who: oneOf(Array.from({ length: people }, (_, j) => "person-" + (j + 1)), "Who carries it out, or null when that is not known"),
+    })]))),
+    menu: z.array(z.strictObject({
+      item: z.string().describe("Its name exactly as this café sells it"),
+      sold_as: z.array(roles.length ? z.enum(roles) : z.string()).describe("Every way it is sold. Empty when that is not known"),
+      ingredients: z.array(z.string()).describe("The few main ingredients an item like this is usually made with, whether or not the record says them, each as one plain everyday name. Empty when the item is not known"),
+    })).describe("Every food, drink and product this café sells that the record names, not supplies it buys"),
   });
 }
 export type LearningAnswer = z.infer<ReturnType<typeof learningForm>>;
@@ -167,13 +205,15 @@ export const learningInstructions = (employee: { name: string; role: string }) =
   `You are a cafe's ${employee.role} (${employee.name}). Complete the form about the work that just ended.`;
 
 export const learningInput = (record: readonly Entry[], notes: readonly { content: string }[], shared: readonly { subject: string; lesson: string }[],
-  checks: readonly CafeKnowledge[] = []) => [
+  checks: readonly CafeKnowledge[] = [], plans?: { rows: readonly CafeKnowledge[]; people: readonly { name: string; role: string }[]; today: string }) => [
   "Related notes from your notebook:\n" + JSON.stringify(notes.map((note, i) => ({ id: "note-" + (i + 1), note: cut(note.content, noteShown) }))),
   ...(shared.length ? ["Related shared entries you wrote:\n" + JSON.stringify(shared.map((entry, i) => ({ id: "shared-" + (i + 1), title: entry.subject, lesson: cut(entry.lesson, noteShown) })))] : []),
   ...(checks.length ? ["Decisions this work was to measure:\n" + JSON.stringify(checks.map(({ lesson, evidence }, i) => {
     const { metric, unit, period, method } = evidence!.review!;
     return { id: "check-" + (i + 1), decision: lesson, metric, unit, period, method };
   }))] : []),
+  ...(plans?.rows.length ? ["Proposals from this work that have no measure yet, on " + plans.today + ":\n" + JSON.stringify(plans.rows.map((row, i) => ({ id: "plan-" + (i + 1), title: row.subject, proposal: row.lesson }))),
+    "People:\n" + JSON.stringify(plans.people.map(({ name, role }, i) => ({ id: "person-" + (i + 1), name, role })))] : []),
   "Record of the work that just ended:\n" + JSON.stringify(record),
 ].join("\n");
 
@@ -224,4 +264,36 @@ export function repeatedEntries(answer: LearningAnswer, status: readonly (string
     repeated.push({ gone, kept });
   }
   return repeated;
+}
+
+/** A published name a menu word can stand for, such as "oat milk". */
+export type Concept = { id: string; label: string };
+export const plainName = (name: string) => name.toLowerCase().normalize("NFKD").replace(/\p{M}+/gu, "").match(/[\p{L}\p{N}]+/gu)?.join(" ") ?? "";
+/** The concept with exactly this name, in the singular or plural. A part of a name is never matched: rose water is not water. */
+export function namedConcept(name: string, concepts: ReadonlyMap<string, Concept>) {
+  const plain = plainName(name);
+  return [plain, plain.replace(/s$/, ""), plain.replace(/es$/, ""), plain.replace(/ies$/, "y")].map(form => concepts.get(form)).find(Boolean);
+}
+/** Concepts by every plain name they go by. The first record to use a name keeps it. */
+export function conceptNames(records: readonly { concept_id: string; label: string; also_called?: string }[]) {
+  const names = new Map<string, Concept>();
+  for (const { concept_id: id, label, also_called } of records) for (const name of [label, ...(also_called?.split("|") ?? [])].map(plainName))
+    if (name && !names.has(name)) names.set(name, { id, label });
+  return names;
+}
+
+/** The menu items this work named, as shared facts that say what each one is in words every café shares. An item the work
+ * did not name is left out, and an ingredient with no published name keeps the word that was used. */
+export function menuFacts(answer: LearningAnswer, record: readonly Entry[], roles: ReadonlyMap<string, Concept>, concepts: ReadonlyMap<string, Concept>) {
+  const said = " " + plainName(record.map(({ owner, asked, me, args, result }) => [owner, asked, me, args, result].filter(Boolean).join(" ")).join(" ")) + " ";
+  const facts = new Map<string, Pick<CafeKnowledgeInput, "subject" | "topic" | "lesson" | "conceptIds">>();
+  for (const { item, sold_as, ingredients } of answer.menu) {
+    const name = plainName(item), sold = [...new Set(sold_as)].flatMap(role => roles.get(role) ?? []);
+    if (!name || !sold.length || facts.has(name) || !said.includes(" " + name + " ")) continue;
+    const parts = [...new Set(ingredients.map(part => part.trim().toLowerCase()).filter(Boolean))];
+    const found = [item, ...parts].flatMap(part => namedConcept(part, concepts) ?? []);
+    facts.set(name, { subject: item.trim(), topic: "Menu", conceptIds: [...new Set([...sold, ...found].map(concept => concept.id))],
+      lesson: item.trim() + ": " + sold.map(concept => concept.label.toLowerCase()).join(", ") + "." + (parts.length ? " Usual main ingredients: " + parts.join(", ") + "." : "") + " Not a recipe or an allergen check." });
+  }
+  return facts;
 }

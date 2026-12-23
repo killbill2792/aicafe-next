@@ -26,6 +26,7 @@ import { TaskCard, TaskGroup } from "./assistant-ui/elements/task-card.aui";
 import { useWorkspace } from "./workspace-data";
 import { EmployeeMark, useNav } from "./ui";
 import { Home } from "./home";
+import { AccessBanner } from "./cafe-opening";
 import { BrowserApprovalHistory } from "./computer-panel";
 
 /** Product-only adapters into the maintained registry composer. */
@@ -146,11 +147,13 @@ function MessageFooter(){return <><MessageBrowserApprovals/><MessageArtifacts/><
 const conversationComponents = { ReasoningGroup: () => null, TaskGroup, ToolFallback: NativeToolFallback, ComposerExtra: EmployeePicker, ComposerTriggers: ConversationTriggers, MessageHeader: ProactiveHeader, MessageFooter, UserText: DirectiveText };
 
 // Employee availability is business state, not the conversation execution state.
-function EmployeeStatus({ employee }: { employee: EmployeeSummary }) {
-  const { employeeStatePending } = useWorkspace();
+export function EmployeeStatus({ employee }: { employee: EmployeeSummary }) {
+  const { employeeStatePending, access } = useWorkspace();
   const pending = employeeStatePending[employee.id];
   const label = pending === "paused" ? "Pausing…" : pending === "active" ? "Resuming…"
     : employee.state === "paused" ? "Paused" : null;
+  // The café's own pause is not the owner's: say why, and what starts the team again.
+  if (label === "Paused" && access && access.state !== "open") return <AccessBanner />;
   return label ? <div className="status-line working-pill" role="status">{label}</div> : null;
 }
 

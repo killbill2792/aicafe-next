@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { packages, weekLimitCents, workspaceEndpoints, type AdminAction, type AdminCafe, type AdminOverview } from "../application/workspace-contract";
+import { enoughResults, lessonRow, lessonTally, packages, weekLimitCents, workspaceEndpoints, type AdminAction, type AdminCafe, type AdminLessons, type AdminOverview, type UniversalLesson } from "../application/workspace-contract";
 import { dayOf, dollars } from "./cafe-opening";
 import { Icon } from "./icons";
 import type { Account } from "./workspace-data";
@@ -15,8 +15,8 @@ export function AdminScreen({ account }: { account: Account }) {
   const [data, setData] = useState<AdminOverview | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const call = useCallback(async <T,>(body?: AdminAction): Promise<T> => {
-    const response = await account.fetch(workspaceEndpoints.admin, body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const call = useCallback(async <T,>(body?: AdminAction, path: string = workspaceEndpoints.admin): Promise<T> => {
+    const response = await account.fetch(path, body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const value = await response.json().catch(() => null);
     if (!response.ok) throw new Error(value?.error ?? "The request could not be completed.");
     return value as T;
@@ -40,6 +40,7 @@ export function AdminScreen({ account }: { account: Account }) {
     {data && <>
       {data.cafes.map(cafe => <Cafe key={cafe.id} cafe={cafe} busy={busy} change={change} />)}
       <Codes codes={data.codes} busy={busy} change={change} />
+      <Lessons read={() => call<AdminLessons>(undefined, workspaceEndpoints.adminLessons)} />
     </>}
   </main>;
 }
@@ -117,4 +118,47 @@ function Codes({ codes, busy, change }: { codes: AdminOverview["codes"]; busy: b
       {code.active && <div className="btnrow"><button className="btn danger" disabled={busy} onClick={() => void change({ action: "stop-code", code: code.id })}>Turn off</button></div>}
     </section>)}
   </>;
+}
+
+/** What cafés' own checked results show, before anyone decides it should reach every café. Nothing is changed from here. */
+function Lessons({ read }: { read: () => Promise<AdminLessons> }) {
+  const [data, setData] = useState<AdminLessons | "reading" | null>(null);
+  const [note, setNote] = useState("");
+  const load = async () => {
+    setData("reading"); setNote("");
+    try { setData(await read()); } catch (error) { setData(null); setNote(error instanceof Error ? error.message : "The lessons could not be read."); }
+  };
+  return <>
+    <h2>Lessons from cafés</h2>
+    <section className="card" aria-label="Lessons from cafés">
+      <p className="help">Ideas owners accepted that were carried out and measured, in words that name no café. Reaching a target does not show the idea caused it.</p>
+      <div className="btnrow"><button className="btn" disabled={data === "reading"} onClick={() => void load()}>{data === "reading" ? "Reading…" : data ? "Read again" : "Read lessons"}</button></div>
+      {note && <p className="form-note" role="alert">{note}</p>}
+      {data && data !== "reading" && <p className="form-note" role="status">{data.lessons.length ? `A lesson needs ${enoughResults} confirmed results, and more that reached the target than missed. Tick a result only if it is the same idea and the figure is what was promised: opposite ideas read alike, and an equal figure can be another quantity.` : "No café has a finished result yet."}
+        {data.unread > 0 && ` ${data.unread} chat${data.unread === 1 ? "" : "s"} with checks could not be opened, so read again later.`}</p>}
+    </section>
+    {data && data !== "reading" && data.lessons.map(lesson => <Lesson key={lesson.id} lesson={lesson} file={data.file} />)}
+  </>;
+}
+
+/** One idea and every result that reads like it. Only what the person ticks is counted, and only that is shared. */
+function Lesson({ lesson, file }: { lesson: UniversalLesson; file: string }) {
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const [note, setNote] = useState("");
+  const confirmed = lesson.results.filter(result => ticked.has(result.id)), { met, missed, cafes, shared, ready } = lessonTally(confirmed), [first, ...others] = confirmed;
+  const share = () => { const row = lessonRow(lesson, [first, ...others]); void navigator.clipboard.writeText(row).then(
+    () => setNote(`Copied. Check the wording, then add it to ${file} in a reviewed change.`), () => setNote(row)); };
+  return <section className="card admin-cafe" aria-label={lesson.text}>
+    <div className="top"><b>{lesson.text}</b><span className="state">{shared ? "Shared" : ready ? "Ready to share" : "Not enough yet"}</span></div>
+    <p>{confirmed.length ? [`${met} reached the target`, `${missed} missed`, cafes === 1 ? "one café" : `${cafes} cafés`].join(" · ") : `${lesson.results.length} to check`}</p>
+    {lesson.names.length > 0 && <p>Check for names: {lesson.names.join(", ")}</p>}
+    <fieldset className="lesson-results"><legend>Results confirmed as this idea</legend>
+      {lesson.results.map(result => <label key={result.id}><input type="checkbox" checked={ticked.has(result.id)} onChange={event => { const add = event.target.checked; setNote("");
+        setTicked(all => add ? new Set([...all, result.id]) : new Set([...all].filter(id => id !== result.id))); }} />
+        <span>{`${result.day}, café ${result.cafe}${result.shared ? ", already shared" : ""}: ${result.text}. `}<b>{result.met ? "Reached" : "Missed"}</b>{` ${result.target}, measured ${result.amount}${result.byOwner ? " by the owner" : ""}. How: ${result.how || "not said"}. `}
+          {result.found.length ? `The same figure is in its reads as: ${result.found.join("; ")}.` : result.byOwner ? "" : "The same figure is not in its reads. An average or a share would not be, so check how it was measured."}</span></label>)}
+    </fieldset>
+    {ready && !shared && <div className="btnrow"><button className="btn" onClick={share}>Copy for review</button></div>}
+    {note && <p className="form-note" role="status">{note}</p>}
+  </section>;
 }

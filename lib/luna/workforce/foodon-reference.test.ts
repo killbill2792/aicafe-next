@@ -16,7 +16,7 @@ it("parses pinned FoodOn release references through the installed ExcelJS reader
     parserOptions: { delimiter: "\t" },
     map: (value) => value,
   });
-  const header = ["concept_id", "label", "parent_labels", "source_template", "parent_ids"];
+  const header = ["concept_id", "label", "parent_labels", "source_template", "parent_ids", "also_called"];
   expect(header.map((_, i) => sheet.getRow(1).getCell(i + 1).value)).toEqual(header);
   const concepts: Array<{ id: string; label: string; parentIds: string[]; source: string }> = [];
   sheet.eachRow((row, index) => {
@@ -29,7 +29,7 @@ it("parses pinned FoodOn release references through the installed ExcelJS reader
     expect(parentIds.every(parent => /^FOODON:\d{8}$/.test(parent))).toBe(true);
     concepts.push({ id, label, parentIds, source });
   });
-  expect(concepts).toHaveLength(83);
+  expect(concepts).toHaveLength(256);
   expect(new Set(concepts.map(entry => entry.id)).size).toBe(concepts.length);
   const byId = (id: string) => concepts.find(entry => entry.id === id);
   expect(byId("FOODON:00005575")).toMatchObject({ label: "espresso", parentIds: ["FOODON:00001244"] });

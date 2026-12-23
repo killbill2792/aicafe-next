@@ -78,11 +78,14 @@ export type KnowledgeEvidence = {
     metric: string; amount: number; unit: string; method: string; period: string; grain: string;
     assumptions?: string; limitations?: string; coverage: "complete" | "partial"; variant?: string;
   };
-  review?: { direction?: "at_least" | "at_most"; employeeId: string; due: number; method: string; target: number; unit: string; metric: string; period?: ReviewPeriod };
+  review?: { direction?: "at_least" | "at_most"; employeeId: string; due: number; method: string; target: number; unit: string; metric: string; period?: ReviewPeriod;
+    /** Who carries the decision out. The ID is set when the name is one person the app knows. */
+    who?: { name: string; id?: string };
+    /** The revision this was added to by the form about that work. The proposal's own words are unchanged. */
+    of?: number };
   /** App-only private proposal metadata. */
   handoff?:{owner:string;employee:string;session:string;source:string;calls?:[string,string][];answer?:KnowledgeVersion;recovered?:true};
   daily?:{owner:string;day:string};
-  suggestion?: {owner:string; employeeId:string; metric:string; unit:string; method:string};
   /** Owner confirmation of implementation, independent of a plan or a provider send. */
   implementation?: {decision: KnowledgeVersion; adoption: "observed" | "unimplemented"; day?: string};
   invocation?: string;
@@ -110,13 +113,15 @@ export type CafeKnowledgeInput = Learning & {
 };
 export type KnowledgeKind = "fact" | "decision" | "playbook" | "source";
 export type KnowledgeStatus = "proposed" | "confirmed" | "contradicted";
-export type CafeKnowledgeQuery = { reviewHistory?:boolean; suggestionOwner?:string; brief?: boolean; ids?: string[]; relatedTo?: string; subject?: string; search?: string; otherNames?: string[]; reference?: KnowledgeReference; asOf?: string; pageSize?: number; offset?: number };
+export type CafeKnowledgeQuery = { reviewHistory?:boolean; forOwner?:string; brief?: boolean; ids?: string[]; relatedTo?: string; subject?: string; search?: string; otherNames?: string[]; reference?: KnowledgeReference; asOf?: string; pageSize?: number; offset?: number };
 /** The form run for one piece of work: `to` is the last item it covers. Positions in `notes` and `shared` are the ones
  * the form was shown, with the revisions it saw. No note text is kept here. */
 export type LearningForm = { id: string; to: string; attempt: number; at: number; session?: string;
   notes: { id: string; revision: number; whole: boolean }[]; shared: { id: string; revision: number; whole: boolean }[];
   /** Decisions whose check was delivered in this work, and the turns that started since. */
-  checks?: (KnowledgeVersion & { turns: string[] })[] };
+  checks?: (KnowledgeVersion & { turns: string[] })[];
+  /** Proposals saved in this work without a figure to check them by, and the people the form may name, in its order. */
+  plans?: (KnowledgeVersion & { turn: string })[]; people?: { id: string; name: string }[] };
 export type LearningState = { learned: string | null; form: LearningForm | null };
 type KnowledgeActor = { id: string; kind: "employee" | "owner" };
 export type CafeKnowledge = {
@@ -684,6 +689,15 @@ export class WorkforceStore {
        on conflict(business_id,owner_id,employee_id,session_id,tool_call_id) do update
        set interaction=jsonb_set(widget_interactions.interaction,'{payload,settledAt}',to_jsonb($7::bigint)),updated_at=now()`,
       [owner.businessId, owner.userId, employeeId, sessionId, callId, key, now]);
+  }
+
+  /** The sessions in which an employee's question to the owner is still open, newest question first. */
+  async askingSessions(owner: Owner, employeeId: string, connection: WorkforceConnection) {
+    return (await connection.query<{ session_id: string }>(
+      `select session_id from aicafe_workforce.widget_interactions
+       where business_id=$1 and owner_id=$2 and employee_id=$3 and tool_call_id like 'question:%'
+         and interaction#>>'{payload,settledAt}' is null and interaction#>'{payload,held}' is null
+       group by session_id order by max((interaction#>>'{payload,askedAt}')::bigint) desc`, [owner.businessId, owner.userId, employeeId])).rows.map(row => row.session_id);
   }
 
   /** The owner archived a conversation, closing its open questions unanswered (docs/owner-requests.md): they no longer
@@ -1322,7 +1336,7 @@ export class WorkforceStore {
     await this.knowledgeScope(businessId, connection);
     const rows = (await connection.query<{ id: string; revision: number; text: string }>(
       `select id,revision,left(subject || '. ' || topic || '. ' || lesson,8000) as text from aicafe_workforce.cafe_knowledge k
-       where business_id=$1 and not coalesce(evidence ?| array['suggestion','handoff','daily'],false)
+       where business_id=$1 and not coalesce(evidence ?| array['handoff','daily'],false)
          and not exists (select from aicafe_workforce.cafe_knowledge_meaning m
            where m.business_id=k.business_id and m.id=k.id and m.revision=k.revision)
        order by recorded_at desc,id limit 1000`, [businessId])).rows;
@@ -1367,8 +1381,6 @@ export class WorkforceStore {
           -- retired rather than unknown and is not re-learned from older conversations.
           (not retired or $3::text is not null or $4::text is not null or $7::jsonb is not null or $8::text is not null) and
           ($10::text is null or role is null or lower(role)=lower($10)) and
-          (not coalesce(evidence ? 'suggestion',false) or
-            ($10::text is null and evidence->'suggestion'->>'owner'=$16::text)) and
           (not coalesce(evidence ? 'handoff',false) or
             ($10::text is null and $15::boolean and evidence->'handoff'->>'owner'=$16::text)) and
           (not coalesce(evidence ? 'daily',false) or
@@ -1454,12 +1466,12 @@ export class WorkforceStore {
         coalesce(bool_or(author='owner') filter (where not retired) over (partition by subject,topic),false) as owner_evidence
       from active join relevant using(subject,topic)
       where ($14::uuid[] is null or id=any($14))
-        and (not $15::boolean or evidence ?| array['daily','handoff','mail','report','review','choice','outcome','implementation','delivery','suggestion','projection'])
+        and (not $15::boolean or evidence ?| array['daily','handoff','mail','report','review','choice','outcome','implementation','delivery','projection'])
       order by observed_day desc nulls last,relevant.precise desc,dated desc,relevance desc,closeness desc,retired,subject,topic,(author='owner') desc,id
       limit $5::bigint offset $6::bigint`,
       [businessId, query.asOf ?? null, query.subject ?? null, terms ?? null,
         query.relatedTo || query.pageSize === undefined ? null : query.pageSize + 1, query.relatedTo ? 0 : query.offset ?? 0,
-        query.reference === undefined ? null : JSON.stringify(query.reference), period ?? null, words ?? null, reader?.role ?? null, subjectDate, query.search?.trim() ?? null, labels ? JSON.stringify(labels) : null, query.ids ?? null,query.brief ?? false,query.suggestionOwner ?? null,query.reviewHistory ?? false,meaning ? JSON.stringify(meaning) : query.otherNames?.join(" ") ?? null,
+        query.reference === undefined ? null : JSON.stringify(query.reference), period ?? null, words ?? null, reader?.role ?? null, subjectDate, query.search?.trim() ?? null, labels ? JSON.stringify(labels) : null, query.ids ?? null,query.brief ?? false,query.forOwner ?? null,query.reviewHistory ?? false,meaning ? JSON.stringify(meaning) : query.otherNames?.join(" ") ?? null,
         query.pageSize === undefined ? relatedLimit : null],
     )).rows;
     for (const row of snapshot) {
@@ -1524,7 +1536,7 @@ export class WorkforceStore {
 
   /** Exact historical lookup, including expired decisions. A later role
    * restriction or withdrawal cannot be bypassed with an old revision. */
-  async knowledgeVersion(business: string, ref: KnowledgeVersion, connection: WorkforceConnection, reader?: Pick<Employee,"role">, suggestionOwner?:string) {
+  async knowledgeVersion(business: string, ref: KnowledgeVersion, connection: WorkforceConnection, reader?: Pick<Employee,"role">, forOwner?:string) {
     await this.knowledgeScope(business,connection);
     return (await connection.query<CafeKnowledge>(
       `select ${knowledgeFields} from aicafe_workforce.cafe_knowledge k
@@ -1533,12 +1545,10 @@ export class WorkforceStore {
             ($4::text is null and k.evidence->'handoff'->>'owner'=$5::text))
           and (not coalesce(k.evidence ? 'daily',false) or
             ($4::text is null and k.evidence->'daily'->>'owner'=$5::text))
-          and (not coalesce(k.evidence ? 'suggestion',false) or
-            ($4::text is null and k.evidence->'suggestion'->>'owner'=$5::text))
           and ($4::text is null or not exists (
             select from aicafe_workforce.cafe_knowledge v where v.business_id=k.business_id and v.id=k.id
             and v.revision>=k.revision and (v.retired or lower(v.role)<>lower($4))))`,
-      [business,ref.id,ref.revision,reader?.role ?? null,suggestionOwner ?? null])).rows[0];
+      [business,ref.id,ref.revision,reader?.role ?? null,forOwner ?? null])).rows[0];
   }
 
   async lockOutcome(business: string, decision: KnowledgeVersion, connection: WorkforceConnection) {
@@ -1594,8 +1604,6 @@ export class WorkforceStore {
            ($4='owner' and k.evidence->'daily'->>'owner'=($3::uuid)::text))
          and (not coalesce(k.evidence ? 'handoff',false) or
            ($4='owner' and k.evidence->'handoff'->>'owner'=($3::uuid)::text))
-         and (not coalesce(k.evidence ? 'suggestion',false) or
-           ($4='owner' and k.evidence->'suggestion'->>'owner'=($3::uuid)::text))
          and ($4='owner' or (author='employee' and contributor_kind='employee' and contributor_id=$3))
          and not exists (select 1 from aicafe_workforce.cafe_knowledge newer
            where newer.business_id=k.business_id and newer.id=k.id and newer.revision>k.revision)
@@ -1659,7 +1667,7 @@ export class WorkforceStore {
 
   async pendingStaff(businessId: string, connection: WorkforceConnection, since = 0, staffId?: string) {
     await connection.query("select set_config('aicafe.staff_business',$1,true)", [businessId]);
-    return (await connection.query<{ id: string; staff_user_id: string; employee_session_id: string; body: string; created_at: Date }>(
+    return (await connection.query<{ id: string; staff_user_id: string; employee_session_id: string | null; body: string; created_at: Date }>(
       `select m.id, m.staff_user_id, m.employee_session_id, m.body, m.created_at
        from aicafe_workforce.staff_messages m join aicafe_workforce.staff_members($1) s on s.user_id=m.staff_user_id
        where m.business_id=$1 and m.request and m.created_at >= to_timestamp($2::float8/1000)
