@@ -2726,7 +2726,7 @@ export class Workforce {
   private async keepResults(owner: Owner, employee: Employee) {
     const note = await this.withEmployeeRead(owner, employee.id, async (current, connection) => {
       // Read for the owner: a suggestion the owner declined stays private to the two of them, so no employee lookup returns it.
-      const found = await this.store.cafeKnowledge(owner.businessId, { brief: true, reviewHistory: true, asOf: latestRevision, suggestionOwner: owner.userId }, connection);
+      const found = await this.store.cafeKnowledge(owner.businessId, { brief: true, reviewHistory: true, suggestionOwner: owner.userId }, connection);
       return resultsNote(current.id, Array.isArray(found) ? found : found.knowledge, await this.store.ratedReplies(owner, current.id, connection), noteShown);
     });
     const { memory } = await this.learningResources(employee, connection => this.verifyOwner(connection, owner));
@@ -5225,8 +5225,9 @@ export class Workforce {
               const found = await this.store.cafeKnowledge(employee.business_id, query, connection, employee, false, referenceLabels(query.search), meaning);
               const rows = Array.isArray(found) ? found : found.knowledge;
               if (!rows.some(row => row.kind === "decision" || row.kind === "playbook")) return found;
-              // Results known at the date asked about, so a past view never shows what came later.
-              const records = await this.store.cafeKnowledge(employee.business_id, { brief: true, reviewHistory: true, asOf: query.asOf ?? latestRevision }, connection, employee);
+              // Read at the same moment as the lookup itself: a past view never shows what came later, and today's
+              // results hold until a scheduled change takes effect.
+              const records = await this.store.cafeKnowledge(employee.business_id, { brief: true, reviewHistory: true, asOf: query.asOf }, connection, employee);
               const shown = withResults(rows, Array.isArray(records) ? records : records.knowledge);
               return Array.isArray(found) ? shown : { ...found, knowledge: shown };
             });

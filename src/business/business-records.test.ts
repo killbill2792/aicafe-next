@@ -4986,6 +4986,17 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const [past] = await knowledge.discover({ subject: "Pairing", asOf: before.toISOString() }) as { id: string }[];
       expect(past.id).toBe(playbook);
       expect(past).not.toHaveProperty("record");
+      // A change announced for later leaves today's result in place, in the lookup and in the notebook.
+      await change(connection => store.reviseCafeKnowledge(businessId, { kind: "employee", id }, playbook, 1, { ...seasoned, lesson: "Offer it before noon.",
+        effectiveFrom: new Date(Date.now() + 30 * 86_400_000).toISOString() }, connection));
+      expect(await knowledge.discover({ subject: "Pairing" })).toMatchObject([{ revision: 1, record: { met: 1, missed: 0 } }]);
+      ran.push({ id: "announced", created_at: due + 20, status: "completed" });
+      await work("standing", "work", sale("announced", "30 samosas"), says("announced", "assistant", "30 samosas today."));
+      await workforce.learn("standing");
+      answers(forms()[0], {});
+      await expect(workforce.learn(forms()[0].id)).resolves.toBe(true);
+      expect(note().content).toContain("Offer samosa with drinks · met");
+      await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2 and revision=2", [businessId, playbook]);
 
       // The check gives no usable answer twice: that is what the record says, and the owner can still report the figure.
       clock.mockRestore();
