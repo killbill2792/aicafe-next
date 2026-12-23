@@ -2,7 +2,7 @@
   "goal": "Say what each menu item is in words every café shares, so a lesson about a kind of item finds the matching item on any menu",
   "base": "a1b472910e999243763a6c35b3a9c2e07655d2b9",
   "prior": "a1b472910e999243763a6c35b3a9c2e07655d2b9",
-  "reason": "Every café names its food differently. What one café learned about a samosa cannot help one that sells sausage rolls unless both are known as a savoury snack.",
+  "reason": "Every café names its food differently. What one café learned about a samosa cannot help one that sells sausage rolls unless both are known as a savory snack.",
   "failure": "On Dec 23, 2026, none of the 619 saved entries in production named a concept, and the food reference held 83 rows that matched 4 of 45 item names and 8 of 33 ingredient words checked.",
   "preserve": "The café's own names stay as they are. Corrected or withdrawn entries are not rewritten. The food reference keeps its 83 source rows unchanged. Nothing is ever offered as an allergen check.",
   "retirement": "None. The unused concept field, the reference files and their search already existed and are now filled.",

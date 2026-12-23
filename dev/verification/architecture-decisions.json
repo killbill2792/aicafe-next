@@ -32121,7 +32121,7 @@
         {
           "id": "architecture-proposal:docs/intelligence-layer-plan.md",
           "before": "ebefd10b99591550632a15f000fca584f9cf0ba285c7bf9b13cb18cae2325b24",
-          "after": "10cd3ed5d64fd1209fb946ccbf777ca0d34465998f4e7c9a0726c1e1bc2d6fe8",
+          "after": "405c2fe9618511022f41ef3e613d34c001ba80e5b5e3c72fc9ee2c4d78eb0723",
           "locations": [
             "docs/intelligence-layer-plan.md"
           ]
@@ -32129,7 +32129,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "d951890d516ed033767ad234d877d81b43fe154bfea4864be19387acb4995b13",
-          "after": "e27825b1857e0f28cd738a4d6cce2ef5592bdb48175057b8d0042619d37e7c0f",
+          "after": "e13c5bdf072b45fd652f3ff0a8b48af04d2ee5e3bb0fb862e2c76e6e70f0df36",
           "locations": [
             "dev/verification/outcome.json"
           ]
@@ -32137,7 +32137,7 @@
         {
           "id": "artifact:docs/intelligence-layer-plan.md",
           "before": "ebefd10b99591550632a15f000fca584f9cf0ba285c7bf9b13cb18cae2325b24",
-          "after": "10cd3ed5d64fd1209fb946ccbf777ca0d34465998f4e7c9a0726c1e1bc2d6fe8",
+          "after": "405c2fe9618511022f41ef3e613d34c001ba80e5b5e3c72fc9ee2c4d78eb0723",
           "locations": [
             "docs/intelligence-layer-plan.md"
           ]
@@ -32153,7 +32153,7 @@
         {
           "id": "artifact:lib/luna/workforce/native-skills.test.ts",
           "before": "4cb1bbf3245f08dc51952f17ab3fd5c9dd8dd1c09db5e730fb3124e08c313178",
-          "after": "f8bfa75e79ebf4a47ff1b4b48af578485a2f7b064f60e45acb37638c0940d5f1",
+          "after": "56b52fbb4258ae667513700e4070f326aa10f7d53f66fff27cdffce6ec8a035c",
           "locations": [
             "lib/luna/workforce/native-skills.test.ts"
           ]
@@ -32161,7 +32161,7 @@
         {
           "id": "artifact:skills/workforce/cafe-operations/references/foodon-source.md",
           "before": "62dc49878dcdd69917117e342908efb4947d45ca79df661bd2235e309375d281",
-          "after": "ec1387b53454200026952764e355d74add43fc17ee50de348d90037e1f65ee8d",
+          "after": "39d6133bcc04be5b006e14a025e52c719e68dff240a4084a0a7570e08d8ec5a5",
           "locations": [
             "skills/workforce/cafe-operations/references/foodon-source.md"
           ]
@@ -32177,7 +32177,7 @@
         {
           "id": "artifact:skills/workforce/cafe-operations/references/menu-roles.tsv",
           "before": null,
-          "after": "7d5f361919aea1b5ad3472a1bb29631df071666be56f22a70155302cf9e92df3",
+          "after": "608be7c0e1c1846848262b72a224aca1572f42d5c3aa962dd2950c93113a7f6a",
           "locations": [
             "skills/workforce/cafe-operations/references/menu-roles.tsv"
           ]
@@ -32185,7 +32185,7 @@
         {
           "id": "artifact:src/application/learning.test.ts",
           "before": "7f224f135cf022734f71cade715fe9efdfc62b51bb5ee9a75f5184aa5514c837",
-          "after": "5ce97f070d090e279e07865bce8bd86aff96cfe0252afc6fdaf748d98c3a3065",
+          "after": "5c6c63ac0e72ae74a75367f2cc59dfc7e9ca2954f4db325ef452834f03d02c04",
           "locations": [
             "src/application/learning.test.ts"
           ]
@@ -32209,7 +32209,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "ee775f812b3fc9ec4bf5d24a4f2318ec079e8907a65c99ca5fa2528cda456abe",
-          "after": "cc831addb1b57141017d866fe1478a262e800901f5d72fc7f2386ef81a3ac6d9",
+          "after": "eea8ce2b17f81d89f52fe02196808bfb0a6215adba54290d39f52c135eaa4dc4",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -32237,7 +32237,7 @@
         {
           "id": "unclassified-artifact:skills/workforce/cafe-operations/references/foodon-source.md",
           "before": "a5239d8877cd1eb537d7f5b57266e8297c534bef071dd1c32147e6911790b600",
-          "after": "1e0a9acb156da756f7a818ac97085c0ed3a0347fee266cff7f9702b522c540cc",
+          "after": "4e8e15fc5d00b7f92c56bcc4d779711855f7b59303770fb2669c002a22134ee3",
           "locations": [
             "skills/workforce/cafe-operations/references/foodon-source.md"
           ]
@@ -32253,7 +32253,7 @@
         {
           "id": "unclassified-artifact:skills/workforce/cafe-operations/references/menu-roles.tsv",
           "before": null,
-          "after": "50b5e5dc4c13a8660502df91b9d7e40c057d33142db964636a162a1221c4d6c0",
+          "after": "4ebae3a5892d06ef828f987e4db584027a30eff1b38452d26b22e6ebabaa3a25",
           "locations": [
             "skills/workforce/cafe-operations/references/menu-roles.tsv"
           ]

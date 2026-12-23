@@ -166,10 +166,10 @@ describe("what a café sells, in words every café shares", () => {
   const names = (ids: readonly string[] = []) => ids.map(id => [...menuRoles().values(), ...foodNames().values()].find(concept => concept.id === id)?.label);
 
   it("finds the same kind of item in cafés whose menus share no name", () => {
-    const [samosa] = facts([{ me: "Samosa sold 12." }], [sells("Samosa", ["savoury-snack"], ["Potato", "peas", "potato"])]);
-    const [roll] = facts([{ me: "Push the Knysz roll" }], [sells("Knysz Roll", ["savoury-snack"], ["potatoes", "pastry"])]);
-    expect(samosa).toMatchObject({ subject: "Samosa", topic: "Menu", lesson: "Samosa: savoury snack. Usual main ingredients: potato, peas. Not a recipe or an allergen check." });
-    expect(names(samosa.conceptIds?.filter(id => roll.conceptIds?.includes(id)))).toEqual(["Savoury snack", "potato food product"]);
+    const [samosa] = facts([{ me: "Samosa sold 12." }], [sells("Samosa", ["savory-snack"], ["Potato", "peas", "potato"])]);
+    const [roll] = facts([{ me: "Push the Knysz roll" }], [sells("Knysz Roll", ["savory-snack"], ["potatoes", "pastry"])]);
+    expect(samosa).toMatchObject({ subject: "Samosa", topic: "Menu", lesson: "Samosa: savory snack. Usual main ingredients: potato, peas. Not a recipe or an allergen check." });
+    expect(names(samosa.conceptIds?.filter(id => roll.conceptIds?.includes(id)))).toEqual(["Savory snack", "potato food product"]);
   });
 
   it("keeps only items the work named and knew, once each, whatever the accents and letter case", () => {
@@ -190,9 +190,9 @@ describe("what a café sells, in words every café shares", () => {
   it("asks which items the work was about with the few ways any café sells one, and never repeats them in an opening they do not concern", () => {
     const form = learningForm([], [], [], [], 0, 0, [...menuRoles().keys()]);
     const given = (sold_as: string[]) => form.safeParse({ status: "nothing_new", reason: "", notebook: [], team: [], shared: {}, results: {}, plans: {}, owner_messages: {}, menu: [sells("Samosa", sold_as, [])] }).success;
-    expect([given(["savoury-snack"]), given([]), given(["dessert"])]).toEqual([true, true, false]);
+    expect([given(["savory-snack"]), given([]), given(["dessert"])]).toEqual([true, true, false]);
     const entry = (id: string, more = {}) => ({ id, kind: "fact" as const, status: "proposed" as const, role: null, subject: id, lesson: id, recorded_at: "2026-01-02T00:00:00Z", ...more });
-    const menu = entry("samosa", { recorded_at: "2026-01-03T00:00:00Z", concept_ids: ["AICAFE:savoury-snack"] }), rule = entry("deliveries");
+    const menu = entry("samosa", { recorded_at: "2026-01-03T00:00:00Z", concept_ids: ["AICAFE:savory-snack"] }), rule = entry("deliveries");
     const opening = (related: never[]) => workingContext([], [menu, rule] as never, "Any role", Date.parse("2026-01-04"), 12_000, [], related);
     expect(opening([])).toMatch(/deliveries[\s\S]*samosa/);
     expect(opening([menu] as never)).toMatch(/samosa[\s\S]*deliveries/);

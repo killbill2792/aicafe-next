@@ -4814,12 +4814,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     };
     const onMenu = async () => (await admin.query(`select distinct on (id) id,subject,lesson,status,retired,revision,concept_ids from aicafe_workforce.cafe_knowledge
       where business_id=$1 and topic='Menu' order by id,revision desc`, [businessId])).rows.sort((a, b) => a.subject.localeCompare(b.subject));
-    await sold("m1", "talk", [sells("Knysz", ["savoury-snack"], ["potato"]), sells("Basbousa", ["sweet-snack"], ["semolina", "sugar"]), sells("Espresso", ["hot-drink"]), sells("9", [])]);
+    await sold("m1", "talk", [sells("Knysz", ["savory-snack"], ["potato"]), sells("Basbousa", ["sweet-snack"], ["semolina", "sugar"]), sells("Espresso", ["hot-drink"]), sells("9", [])]);
     expect(await onMenu()).toMatchObject([{ subject: "Basbousa", status: "proposed", revision: 1 },
-      { subject: "Knysz", lesson: "Knysz: savoury snack. Usual main ingredients: potato. Not a recipe or an allergen check.", concept_ids: ["AICAFE:savoury-snack", "FOODON:00001148"] }]);
+      { subject: "Knysz", lesson: "Knysz: savory snack. Usual main ingredients: potato. Not a recipe or an allergen check.", concept_ids: ["AICAFE:savory-snack", "FOODON:00001148"] }]);
     // Another café's playbook names the kind of item and never this café's word for it.
     const like = async (search: string) => ((await store.withConnection(connection => store.transaction(connection, () => store.cafeKnowledge(businessId, { search, asOf: new Date().toISOString() }, connection)))) as { subject: string }[]).map(row => row.subject);
-    expect(await like("savoury snack")).toContain("Knysz");
+    expect(await like("savory snack")).toContain("Knysz");
     expect(await like("potato")).toContain("Knysz");
     // The owner corrects one and withdraws the other. Later work changes neither.
     const [basbousa, knysz] = await onMenu();
