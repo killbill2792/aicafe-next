@@ -1,7 +1,7 @@
 {
   "goal": "Let what cafés' own checked results prove become knowledge every café starts with, once AI Cafe's admin approves it, and with nothing private in it",
-  "base": "a1b472910e999243763a6c35b3a9c2e07655d2b9",
-  "prior": "a1b472910e999243763a6c35b3a9c2e07655d2b9",
+  "base": "d3c183dd06e9d9bcafe217f708ad46edc7e51877",
+  "prior": "d3c183dd06e9d9bcafe217f708ad46edc7e51877",
   "reason": "What one café proves stays in that café. A new café starts from the same fixed file as the first one, however many cafés have learned since.",
   "failure": "On Dec 23, 2026, no path existed from a café's measured result to the reference every café reads. In 16 made-up runs where such a lesson was in the reference file, no employee found it.",
   "preserve": "Nothing in any café is changed or written. No café, person, place, price or figure reaches the shared file. Chat openings carry nothing new. Only AI Cafe's admin can read the report.",
