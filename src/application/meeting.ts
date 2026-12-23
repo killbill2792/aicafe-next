@@ -1,11 +1,10 @@
 import { openMeetingSocket, realtimeMeeting } from "../ai/realtime-meeting";
 import { decisionSpend, listenSpend, speechSpend } from "../ai/spend";
+import { recordCharge } from "./charge";
 import { withMeetingTools } from "../integration/business-mcp";
 import { promptUserTool } from "./generative-ui";
 import { ownerQuestions, readQuote } from "./conversation-contract";
 import type { MeetingEvent } from "./workspace-contract";
-import { setTimeout as delay } from "node:timers/promises";
-import { waitUntil } from "@vercel/functions";
 import OpenAI from "openai";
 import { z } from "zod";
 import { authorized, failure, json, noCache } from "./http";
@@ -122,22 +121,7 @@ export async function meetingRequest(request: Request) {
       workforce.withOwnerRead(owner, c => workforce.store.meetingClock(c, owner, op, id));
     // Asked before the work: when it cannot be recorded, the work does not start.
     const spend = (micros: number) => workforce.store.recordSpend(owner.businessId, "meeting", micros);
-    // Already spent, and nothing at the provider can be read again later. Its own meter lets it be tried until it is
-    // saved without counting twice, after the answer has ended if need be.
-    const spent = (micros: number) => {
-      const id = "meeting:" + crypto.randomUUID(), started = new Date();
-      const save = async () => {
-        await workforce.store.recordSpend(owner.businessId, "meeting", micros, { id, started, recheckSeconds: null });
-        await workforce.store.forgetMeter(id).catch(() => {});
-      };
-      return save().catch(() => waitUntil((async () => {
-        for (const seconds of [1, 5, 15, 45, 120]) {
-          await delay(seconds * 1000);
-          if (await save().then(() => true, () => false)) return;
-        }
-        mark("spend.unrecorded");
-      })()));
-    };
+    const spent = (micros: number) => recordCharge(workforce.store, owner.businessId, "meeting", micros);
     if (data.operation === "usage") return json(await clock("usage"));
     if (data.operation === "leave") return json(await clock("leave", data.call));
     if (data.operation === "join" || data.operation === "renew") {

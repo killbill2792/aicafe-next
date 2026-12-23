@@ -1,3 +1,4 @@
+import { recordCharge } from "./charge";
 import {approvedText,orderTerms,standingHandover,standingContinuation,standingStart,standingInputs} from "./conversation-contract";
 import {isDeepStrictEqual} from "node:util";
 import {calculateReport,type ReportInput,availableReports,ownerMeasurement} from "./follow-up";
@@ -248,6 +249,8 @@ const messageRequest = (message: ColleagueMessage): WorkRequest => ({ businessId
 export const desktopHandoffName = desktopHandoffTool.name;
 // Marks a routine the handover paused on its predecessor, so only those are resumed on the successor (never one the owner paused).
 const handoverPause = "aicafe_handover_paused";
+/** A chat its owner deleted before its last cost was known. To everyone it is gone; the minute check deletes it. */
+const deletedMark = "aicafe_deleted";
 
 /** The café computer (browser, commands and files) in a conversation or the employee's own work. Sessions made by the
  * retired OpenAI hosted task path (aicafe_hosted_parent) stay read-only history. */
@@ -912,18 +915,20 @@ export class Workforce {
   /** Adds what an OpenAI session cost to its café's week, and keeps the session's own OpenAI limit at what the café
    * has left, so OpenAI stops it there. OpenAI reports no cost while a session runs and tells no one when it reached
    * its limit, so a running session is read again, and one that just ended once more when its cost is complete.
-   * False when the cost of a finished form is not complete yet: a form is deleted once it is read, so it is kept until
-   * the repeated delivery finds it. */
-  async recordSessionSpend(sessionId: string, event = false) {
-    const session = await this.sessionIfPresent(sessionId);
+   * False when it is not complete yet, because a deleted session cannot be read again. */
+  async recordSessionSpend(sessionId: string) {
+    const session = await this.nativeSession(sessionId);
     const business = z.uuid().safeParse(session?.metadata.business_id);
     if (!session || !business.success) { await this.store.forgetMeter(sessionId); return true; }
-    // OpenAI adds the tokens a few seconds after the end. After a minute its whole cents are all there will be.
-    const complete = session.metadata.kind !== "learning" || session.status !== "idle" || !!session.usage
-      || Date.now() / 1000 - session.last_active_at > 60;
+    // OpenAI adds the cost a few seconds after the end. A form has one turn, so its tokens show that; a chat may still
+    // show those of its earlier turns. After a minute the whole cents are all there will be.
+    const running = session.status === "in_progress";
+    const complete = !running && (session.metadata.kind === "learning" && (session.status !== "idle" || !!session.usage)
+      || Date.now() / 1000 - session.last_active_at > 60);
     const { left, total } = await this.store.recordSpend(business.data, "openai", this.agents.sessionSpend(session),
-      { id: sessionId, started: new Date(session.created_at * 1000), recheckSeconds: session.status === "in_progress" ? 180 : event ? 60 : null });
-    if (total === null) return complete;
+      { id: sessionId, started: new Date(session.created_at * 1000), recheckSeconds: running ? 180 : complete ? null : 60 });
+    // From before the café was metered, with no cost known: nothing to count, and no meter to read again.
+    if (total === null) return true;
     const spent = session.spend_control?.consumed ?? Math.ceil(total / 10_000), cents = Math.max(0, Math.ceil(left / 10_000));
     let headroom = session.spend_control?.limit == null ? Infinity : session.spend_control.limit - spent;
     // A session should have 20 cents, or all the café has left when that is less (the same rule as meters_due). Too
@@ -933,6 +938,10 @@ export class Workforce {
       headroom = cents;
     }
     await this.store.noteHeadroom(sessionId, headroom);
+    if (complete && session.metadata[deletedMark] === "true") {
+      await this.agents.deleteSession(sessionId);
+      await this.store.forgetMeter(sessionId);
+    }
     return complete;
   }
 
@@ -983,7 +992,12 @@ export class Workforce {
     return outcomes.every(outcome => outcome.status === "fulfilled");
   }
 
-  private sessionIfPresent(id: string, signal?: AbortSignal) {
+  private async sessionIfPresent(id: string, signal?: AbortSignal) {
+    const session = await this.nativeSession(id, signal);
+    return session?.metadata?.[deletedMark] === "true" ? undefined : session;
+  }
+
+  private nativeSession(id: string, signal?: AbortSignal) {
     return this.agents.session(id, signal).catch((error: unknown) => {
       if (!(error instanceof OpenAI.NotFoundError)) throw error;
       return undefined;
@@ -4451,7 +4465,7 @@ export class Workforce {
   private catalogSession(owner: Owner, employee: Employee, session: AgentSession) {
     return session.agent.id === employee.agent_id && session.metadata.business_id === owner.businessId
       && session.metadata.employee_id === employee.id && session.metadata.requester === owner.userId
-      && ["work", "conversation"].includes(session.metadata.kind);
+      && ["work", "conversation"].includes(session.metadata.kind) && session.metadata[deletedMark] !== "true";
   }
 
   private receiptSession(owner: Owner, employee: Employee, receipt: { native_id: string | null; request_id: string }, session: AgentSession) {
@@ -4777,10 +4791,13 @@ export class Workforce {
         }
       }
       const result = await this.deleteSession(session.id);
-      if (!result?.deleted) throw new AccessError(502, "OpenAI has not confirmed deletion.");
+      if (!result) {
+        await this.agents.updateSessionMetadata(session.id, { ...session.metadata, aicafe_archived: "true", [deletedMark]: "true" });
+        await this.store.closeSessionQuestions(owner, session.id, Date.now(), connection);
+      } else if (!result.deleted) throw new AccessError(502, "OpenAI has not confirmed deletion.");
       await this.store.deleteConversationFeedback(owner, employee.id, session.id, connection);
       await this.store.deleteWidgetInteractions(owner,employee.id,session.id,connection);
-      return result;
+      return { deleted: true };
     });
   }
 
@@ -5269,7 +5286,7 @@ export class Workforce {
         }
         await this.sessionAllowance(employee.business_id);
         const image = await this.agents.createImage(description, size, references);
-        await this.store.recordSpend(employee.business_id, "openai", image.spend);
+        await recordCharge(this.store, employee.business_id, "openai", image.spend);
         const id = randomUUID();
         await this.store.addCafeImage(employee.business_id, { id, employee_id: employee.id, revises: revises?.toLowerCase() ?? null,
           description, content_type: image.type, data: image.data });

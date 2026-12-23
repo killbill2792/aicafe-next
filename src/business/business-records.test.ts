@@ -4921,12 +4921,16 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await store.withConnection(connection => store.saveQuestionHistoryCursor(principal, id, "broken", "later", connection));
     expect(await store.withConnection(connection => store.learningState(principal, id, "broken", connection))).toMatchObject({ learned: null, form: { session: broken.id } });
     sessions.delete("broken");
+    // While the form still runs its cost is not known, so its own end removes it.
+    await expect(workforce.learn(broken.id)).resolves.toBe(false);
+    Object.assign(sessions.get(broken.id)!, { status: "idle", usage: { input_tokens: 0, output_tokens: 0 } });
     await expect(workforce.learn(broken.id)).resolves.toBe(true);
     // A paused employee starts nothing. A deleted conversation takes its form with it.
     await admin.query("update aicafe_workforce.employees set state='paused' where id=$1", [id]);
     await expect(workforce.learn("earlier")).resolves.toBe(true);
     await admin.query("update aicafe_workforce.employees set state='active' where id=$1", [id]);
     sessions.delete("earlier");
+    Object.assign(forms()[0], { status: "idle", usage: { input_tokens: 0, output_tokens: 0 } });
     await expect(workforce.learn(forms()[0].id)).resolves.toBe(true);
     expect(forms()).toEqual([]);
     expect([...notes.keys()]).toEqual(kept);
@@ -5492,8 +5496,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       if (!session) return Response.json(init?.method === "GET" && String(request).includes("?") ? { data: [], has_more: false } : { error: { message: "gone" } }, { status: String(request).includes("?") ? 200 : 404 });
       if (init?.method === "DELETE") { sessions.delete(session.id); return Response.json({ id: session.id, deleted: true }); }
       if (init?.method === "POST") {
-        const { limit } = JSON.parse(String(init.body)).spend_control;
-        limits.push([session.id, limit]); session.spend_control.limit = limit;
+        const { metadata, spend_control } = JSON.parse(String(init.body));
+        if (metadata) session.metadata = metadata;
+        else { limits.push([session.id, spend_control.limit]); session.spend_control.limit = spend_control.limit; }
       }
       return Response.json(session);
     } }), "fixture-model", "https://fixture.test/mcp");
@@ -5507,7 +5512,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     let cafe = "";
     const session = (id: string, consumed: number | null, more: object = {}) => sessions.set(id, { id, object: "agent.session", status: consumed === null ? "in_progress" : "idle",
       created_at: Math.floor(Date.now() / 1000) + 60, metadata: { business_id: cafe, employee_id: runner, kind: "conversation" }, agent: { id: "agent-" + runner, tools: [] },
-      usage: null, spend_control: { consumed, limit: sessions.get(id)?.spend_control.limit ?? 300 }, ...more }).get(id);
+      usage: null, last_active_at: 1, spend_control: { consumed, limit: sessions.get(id)?.spend_control.limit ?? 300 }, ...more }).get(id);
     const week = async () => (await manage()).body.cafes.find((row: { id: string }) => row.id === cafe).week;
     const due = (id: string) => admin.query("update aicafe_workforce.ai_meters set check_at = now() where meter = $1", [id]);
     const state = async () => (await admin.query("select state from aicafe_workforce.employees where id=$1", [runner])).rows[0].state;
@@ -5524,13 +5529,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
 
       // Reading the same total again adds nothing; only what is new counts. Before a session reports, nothing does.
       session("chat", null);
-      await workforce.recordSessionSpend("chat", true);
+      await workforce.recordSessionSpend("chat");
       expect((await week()).spentCents).toBe(0);
       session("chat", 100);
-      for (let i = 0; i < 2; i++) await workforce.recordSessionSpend("chat", true);
+      for (let i = 0; i < 2; i++) await workforce.recordSessionSpend("chat");
       expect((await week()).spentCents).toBe(100);
       session("chat", 120);
-      await workforce.recordSessionSpend("chat", true);
+      await workforce.recordSessionSpend("chat");
       expect((await week()).spentCents).toBe(120);
       expect(limits).toEqual([]);
 
@@ -5543,10 +5548,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
 
       // Work from before the café was metered is not charged to this week, even when it is first seen while running.
       const earlier = { created_at: 1_000_000 };
-      session("old", null, earlier); await workforce.recordSessionSpend("old", true);
-      session("old", 900, earlier); await workforce.recordSessionSpend("old", true);
+      session("old", null, earlier); await workforce.recordSessionSpend("old");
+      session("old", 900, earlier); await workforce.recordSessionSpend("old");
       expect((await week()).spentCents).toBe(120);
-      session("old", 910, earlier); await workforce.recordSessionSpend("old", true);
+      session("old", 910, earlier); await workforce.recordSessionSpend("old");
       expect((await week()).spentCents).toBe(130);
       // Its own OpenAI limit becomes what it already cost plus what the café has left.
       expect(limits.splice(0)).toEqual([["old", 1080]]);
@@ -5557,7 +5562,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect((await week()).spentCents).toBe(260);
       expect((await store.cafeAccess(cafe))).toMatchObject({ state: "open", used: 86 });
       session("old", null, earlier);
-      await workforce.recordSessionSpend("old", true);
+      await workforce.recordSessionSpend("old");
       expect(limits.splice(0)).toEqual([["old", 950]]);
 
       // At the limit the café's employees are paused until Monday, and nothing new starts.
@@ -5605,10 +5610,26 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect((await week()).spentCents).toBe(303);
       expect((await admin.query("select 1 from aicafe_workforce.ai_meters where meter='form'")).rowCount).toBe(0);
 
+      // A chat deleted right after its answer is gone for the owner at once, and at OpenAI once its last cost is counted.
+      const owned = { businessId: cafe, userId: cafeOwner };
+      const chat = (consumed: number, last_active_at: number) => session("quick", consumed, { last_active_at, usage: { input_tokens: 0, output_tokens: 0 },
+        metadata: sessions.get("quick")?.metadata ?? { business_id: cafe, employee_id: runner, kind: "conversation", requester: cafeOwner, title: "Quick" } });
+      chat(0, now);
+      expect(await workforce.conversationThread(owned, "quick")).toMatchObject({ id: "quick" });
+      await workforce.deleteConversationThread(owned, "quick");
+      await expect(workforce.conversationThread(owned, "quick")).rejects.toMatchObject({ status: 404 });
+      expect(sessions.has("quick")).toBe(true);
+      expect((await admin.query("select check_at > now() as again from aicafe_workforce.ai_meters where meter='quick'")).rows).toEqual([{ again: true }]);
+      chat(1, now - 120); await due("quick");
+      expect(await workforce.settleSpend()).toBe(true);
+      expect(sessions.has("quick")).toBe(false);
+      expect((await week()).spentCents).toBe(304);
+      expect((await admin.query("select 1 from aicafe_workforce.ai_meters where meter='quick'")).rowCount).toBe(0);
+
       // A new week starts at zero, although the sessions go on.
       await admin.query("update aicafe_workforce.ai_spend set week = week - 7 where business_id=$1", [cafe]);
       expect((await week()).spentCents).toBe(0);
-      session("old", 960, earlier); await workforce.recordSessionSpend("old", true);
+      session("old", 960, earlier); await workforce.recordSessionSpend("old");
       expect((await week()).spentCents).toBe(10);
 
       // The computer and meetings count toward the same limit, and either can end the week for everyone.

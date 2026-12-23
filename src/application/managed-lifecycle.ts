@@ -18,7 +18,7 @@ async function reconcileDelivery(workforce: Workforce, { delivery, kind, session
   const stopped = await workforce.stopRevokedNativeSession(session, identified => { owner = identified; });
   if (owner) await workforce.signalActivity(owner, delivery, session);
   // Like learning below, a cost that could not be read never holds back work: the delivery is repeated.
-  const metered = await workforce.recordSessionSpend(session, true).catch((error: unknown) => {
+  const metered = await workforce.recordSessionSpend(session).then(() => true, (error: unknown) => {
     console.warn("aicafe.spend.retry", { error: error instanceof Error ? error.message.slice(0, 200) : "unknown" });
     return false;
   });
