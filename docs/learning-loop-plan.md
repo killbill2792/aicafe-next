@@ -1,7 +1,7 @@
 # The learning loop (Phase 7 of the intelligence layer plan)
 
-Status, December 23, 2026: all seven steps are live. One fix is still in review: daily work
-and scheduled checks stopped after a new day's chat (#183, see step 3). This is the next phase of [the intelligence layer plan](intelligence-layer-plan.md),
+Status, December 23, 2026: all seven steps are live, and so is the fix for daily work
+and scheduled checks that stopped after a new day's chat (#183, see step 3). This is the next phase of [the intelligence layer plan](intelligence-layer-plan.md),
 not a second plan. Phases 1–6 built the layers. This phase makes results flow back through them.
 
 ## Goal
@@ -260,10 +260,11 @@ The result check above, for any POS. `reviewFinding()` and `validateBasis()` acc
 and period match and the idea was carried out. Because the run exists only for this check, its reads belong to this check.
 Met means the target was reached, never that the idea caused it.
 
-**The scheduled checks did not run (found December 23, fix in #183).** At each new café day the app pauses an employee's routines, moves them
+**The scheduled checks did not run (found and fixed on December 23, #183).** At each new café day the app pauses an employee's routines, moves them
 to the new work chat and starts them again. OpenAI's list of the new chat is behind by 1.6 to 3.6 seconds after a move, so the app found none to
 start. No employee has done the nine o'clock work since December 21, and the samosa checks due December 25 are paused too. #183 reads a routine
-that was just moved directly. The routines already paused need the owner's go-ahead to start again.
+that was just moved directly. The first live proof is the next café-day change with a running
+routine. The routines already paused need the owner's go-ahead to start again.
 
 ### 4. Decisions
 **Built (#179, #182).** The owner can change the target or dates while accepting. Checked live on December 23: a plan approved in Work also closes
@@ -357,7 +358,8 @@ If a step does not beat today's behaviour, it is not kept.
 
 ## Not verified
 
-- One full round in production: accepted plan, scheduled check, measured result, lesson. It waits for #183 and the first due check.
+- One full round in production: accepted plan, scheduled check, measured result, lesson. It waits for the owner to restart the
+  paused checks, and for the first one due (December 25).
 - The form's cost at real volume. Starting it from the idle event works live (step 2).
 - The form with real café data. The longest test record had 63 entries; real ones can be longer.
 - Picking among many real notes for the opening context. The live check had two notes, so nothing had to be left out.
