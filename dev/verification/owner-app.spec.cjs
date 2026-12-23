@@ -2,7 +2,7 @@
 const path = require("node:path");
 const fs = require("node:fs");
 const { test, expect } = require("playwright/test");
-const { ownerEmail, ownerPassword } = require("./app-fixture.cjs");
+const { adminEmail, ownerEmail, ownerPassword } = require("./app-fixture.cjs");
 
 const shots = process.env.OWNER_APP_SCREENSHOTS || path.resolve(__dirname, "../../.next/owner-app-screenshots");
 fs.mkdirSync(shots, { recursive: true });
@@ -3387,6 +3387,45 @@ test("Work shows a saved plan in the shared approval card and records adoption s
     {id:plan.id, revision:2, action:"observed", note, adoptionDay:"2026-05-12"}]);
 });
 
+test("an employee's question shows the saved plan it accepts, whatever words the employee used", async ({ page }, testInfo) => {
+  const plan = { id: "7d4a3a0e-5f0e-4a35-9f0c-0e9a4c1f2b6d", revision: 1, employeeId: "assigned",
+    proposal: "Try a second pickup shelf during the morning rush", method: "Compare pickup times over two similar weeks.",
+    metric: "Median wait", target: "4 minutes", direction: "at_most", source: "Pickup times", day: "2026-05-12",
+    due: "2026-05-19T18:00:00Z", period: { from: "2026-05-12", through: "2026-05-18" }, actions: ["accept", "decline"],
+    state: "Needs approval", basis: [], deliveries: [], adoption: "unknown" };
+  await page.route("**/api/managed-conversations", async route => {
+    const response = await route.fetch();
+    const catalog = await response.json();
+    const source = catalog.conversations.find(c => c.kind === "work");
+    await route.fulfill({ json: { activity: catalog.activity, questions: [], conversations: [{ ...source, status: "idle",
+      ownerActions: { approvals: [], requests: [{ type: "function_call", id: "plan-question", turn_id: "opening", call_id: "plan-question",
+        status: "completed", name: "prompt_user", arguments: { title: "Pickup shelf", questions: [{ id: "q", prompt: "Shall we try it?",
+          options: [{ id: "yes", label: "Accept", description: "Start on Tuesday", proposal: { id: plan.id, revision: 1 } }] }] } }] } }] } });
+  });
+  let reads = 0;
+  await page.route("**/cafe-knowledge?brief=1", route => ++reads === 1 ? route.fulfill({ status: 503, json: { error: "Unavailable" } })
+    : route.fulfill({ json: { plans: [plan], entries: [], timeZone: "UTC" } }));
+  const answers = [];
+  await page.route("**/tool-results", route => { answers.push(route.request().postDataJSON());
+    return route.fulfill(answers.length === 1 ? { status: 409, json: { error: "This proposal or its evidence has changed." } } : { status: 202 }); });
+  await signIn(page);
+  const card = page.locator(".deck");
+  // Nothing can be accepted before the owner can read the saved plan.
+  await expect(card.getByText("The saved plan could not be loaded.")).toBeVisible();
+  await expect(card.getByRole("button", { name: "Send" })).toHaveCount(0);
+  await card.getByRole("button", { name: "Retry" }).click();
+  for (const text of [plan.proposal, "At most 4 minutes", "2026-05-12 through 2026-05-18", plan.method]) await expect(card).toContainText(text);
+  await noHorizontalScroll(page);
+  await capture(page, "plan-question", testInfo);
+  await card.getByRole("button", { name: /^Accept/ }).click();
+  await card.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByText("This proposal or its evidence has changed.").first()).toBeVisible();
+  await card.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => answers.length).toBe(2);
+  expect(answers[1]).toMatchObject({ callId: "plan-question", output: { answers: { q: { optionIds: ["yes"] } } } });
+  await page.unrouteAll({ behavior: "wait" });
+});
+
 test("Work shows a saved plan suggestion privately and collects its review goal", async ({page},testInfo)=>{
   await signIn(page);
   const plan={id:"355476bd-9b7e-4c64-93f1-cd2a4e02ae86",revision:1,employeeId:"assigned",proposal:"Move the display nearer the register.",
@@ -3569,4 +3608,159 @@ test("A saved daily brief and one interrupted source survive reload",async({page
     await expect(page.getByRole("button",{name:"Open original work"})).toHaveCount(1);
     await noHorizontalScroll(page);
   }
+});
+
+// Last: it adds a second café to the shared stand-ins.
+test("a new owner signs up, is approved, enters a code and gets a café with its own team", async ({ page, request, browser }, testInfo) => {
+  // Two people, and the owner's page waits for its regular check to notice the approval.
+  test.setTimeout(180_000);
+  const email = "new-owner-" + testInfo.project.name + "@fixture.test", password = "a-new-password-1";
+  const shot = (name) => page.screenshot({ path: path.join(shots, name + "-" + testInfo.project.name + ".png"), fullPage: true });
+  await page.goto(url() + "/");
+  await page.getByRole("button", { name: "New to AI Cafe? Open your café" }).click();
+  await expect(page.getByRole("heading", { name: "Open your café" })).toBeVisible();
+  await page.fill("#email", email);
+  await page.fill("#password", password);
+  await page.getByLabel("Café name").fill("River Street Coffee");
+  await page.getByLabel("City").fill("Chicago");
+  await page.getByLabel("State").fill("Illinois");
+  await page.getByLabel("Time zone").selectOption("America/Chicago");
+  await page.getByLabel("Monday opens").fill("06:30");
+  await page.getByLabel("Monday closes").fill("18:00");
+  await page.getByRole("checkbox", { name: "Sunday" }).uncheck();
+  await page.getByRole("button", { name: "Use Monday's hours for every open day" }).click();
+  await expect(page.getByLabel("Saturday closes")).toHaveValue("18:00");
+  await expect(page.getByLabel("Sunday opens")).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: /Lessons that work here/ })).not.toBeChecked();
+  await noHorizontalScroll(page);
+  await shot("sign-up");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByRole("status")).toContainText("Check your email for a link");
+
+  // Nothing opens before the address is confirmed.
+  await page.getByRole("button", { name: "Back to sign in" }).click();
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.locator(".form-error")).toContainText("Confirm your email address first");
+
+  // The café opens but its team cannot be read yet: the owner sees that and can try again.
+  let outage = false;
+  await page.route("**/api/workspace", async route => {
+    const response = await route.fetch();
+    if (route.request().method() === "POST" && response.ok()) outage = true;
+    await route.fulfill({ response });
+  });
+  await page.route("**/api/workforce", route => outage
+    ? route.fulfill({ status: 500, json: { error: "The team could not be read." } }) : route.fallback());
+  await page.goto(process.env.OWNER_APP_SUPABASE + "/auth/v1/verify?email=" + encodeURIComponent(email));
+  const menu = page.getByRole("button", { name: /Open menu/ });
+  const unread = page.getByRole("alert").filter({ hasText: "The team could not be read." });
+  await expect(unread).toBeVisible({ timeout: 60_000 });
+  await shot("opened-unread");
+  outage = false;
+  await unread.getByRole("button", { name: "Retry" }).click();
+  await expect(unread).toBeHidden({ timeout: 60_000 });
+
+  // Confirming the address is not approval: the owner waits for AI Cafe's admin, and nothing else is there.
+  const waiting = page.getByRole("dialog", { name: "Waiting for admin approval" });
+  await expect(waiting).toContainText("River Street Coffee");
+  await page.keyboard.press("Escape");
+  await expect(waiting).toBeVisible();
+  await expect(page.locator(".aui-composer-root textarea")).toHaveCount(0);
+  await noHorizontalScroll(page);
+  await shot("waiting");
+  const refused = await page.evaluate(async () => {
+    const bearer = JSON.parse(Object.entries(localStorage).find(([key]) => key.endsWith("-auth-token"))[1]).access_token;
+    const send = (route, body) => fetch(route, { method: "POST", headers: { Authorization: "Bearer " + bearer, "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) }).then(r => r.status);
+    return [await send("/api/workforce/initialize"), await send("/api/admin", { action: "create-code", trialDays: 7, percentOff: 100, maxCafes: 1 })];
+  });
+  expect(refused).toEqual([403, 403]);
+
+  const adminPage = await (await browser.newContext(testInfo.project.use)).newPage();
+  const adminShot = (name) => adminPage.screenshot({ path: path.join(shots, name + "-" + testInfo.project.name + ".png"), fullPage: true });
+  await adminPage.goto(url() + "/killbill2792");
+  await adminPage.fill("#email", adminEmail);
+  await adminPage.fill("#password", ownerPassword);
+  await adminPage.getByRole("button", { name: "Sign in" }).click();
+  const row = adminPage.getByRole("region", { name: "River Street Coffee" }).filter({ hasText: email });
+  await expect(row).toContainText("Waiting for approval", { timeout: 30_000 });
+  await adminPage.getByLabel("Free days").fill("7");
+  await adminPage.getByLabel("Percent off").fill("20");
+  await adminPage.getByRole("button", { name: "Create code" }).click();
+  const code = await adminPage.getByRole("status").locator(".code").textContent();
+  await noHorizontalScroll(adminPage);
+  await adminShot("admin");
+  await row.getByRole("button", { name: "Approve" }).click();
+  await expect(row).toContainText("Approved, not started");
+
+  // The owner's page notices by itself. It asks for a package and a code, never a payment.
+  const start = page.getByRole("dialog", { name: "Your café is approved" });
+  await expect(start).toBeVisible({ timeout: 45_000 });
+  await start.getByRole("radio", { name: /\$349/ }).check();
+  await start.getByLabel("Code").fill("NOT-A-CODE");
+  await start.getByRole("button", { name: "Start my team" }).click();
+  await expect(start.getByRole("alert")).toContainText("can't be used");
+  await noHorizontalScroll(page);
+  await shot("package");
+  await start.getByLabel("Code").fill(code);
+  await start.getByRole("button", { name: "Start my team" }).click();
+  await expect(start).toBeHidden({ timeout: 60_000 });
+  await expect(page.locator(".aui-composer-root textarea")).toBeVisible({ timeout: 60_000 });
+  await adminPage.reload();
+  await expect(row).toContainText("$279.20 per month (package $349), free until", { timeout: 30_000 });
+
+  // A café the admin pauses stays readable and says why; the admin's own price starts it again.
+  await row.getByRole("button", { name: "Pause" }).click();
+  await expect(row).toContainText("Paused");
+  await page.reload();
+  await expect(page.getByRole("status").filter({ hasText: "AI Cafe paused your café" })).toBeInViewport({ timeout: 60_000 });
+  await shot("paused");
+  await row.getByRole("button", { name: "Set package" }).click();
+  await row.getByLabel("Package").selectOption("$699");
+  await row.getByLabel("Monthly price ($)").fill("250");
+  await row.getByLabel("Free days").fill("0");
+  await adminShot("admin-package");
+  await row.getByRole("button", { name: "Save and start" }).click();
+  await expect(row).toContainText("$250 per month (package $699)");
+  await expect(row).toContainText("Running");
+  await adminPage.context().close();
+  await page.reload();
+  await expect(page.locator(".aui-composer-root textarea")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("AI Cafe paused your café")).toHaveCount(0);
+  if (await menu.isVisible()) await menu.click();
+  await expect(page.locator(".rail .biz b")).toHaveText("River Street Coffee");
+  await expect(page.locator(".rail .emp-item")).toHaveCount(5, { timeout: 60_000 });
+  await shot("new-cafe");
+
+  // The same account later opens the same café, and the first owner still sees their own.
+  const token = async (login) => (await (await request.post(process.env.OWNER_APP_SUPABASE + "/auth/v1/token?grant_type=password", { data: login })).json()).access_token;
+  const read = async (bearer, route) => {
+    const response = await request.get(url() + route, { headers: { Authorization: "Bearer " + bearer } });
+    expect(response.ok()).toBe(true);
+    return response.json();
+  };
+  const [opened, first] = await Promise.all([{ email, password }, { email: ownerEmail, password: ownerPassword }].map(async login => {
+    const bearer = await token(login);
+    return { business: (await read(bearer, "/api/workspace")).business, team: (await read(bearer, "/api/workforce")).employees,
+      conversations: (await read(bearer, "/api/managed-conversations")).conversations };
+  }));
+  expect(opened.business).toMatchObject({ name: "River Street Coffee", timezone: "America/Chicago" });
+  expect(first.business).toMatchObject({ name: "Harbor Quay Café" });
+  // Neither café has any of the other's employees or conversations.
+  for (const key of ["team", "conversations"]) {
+    const ids = opened[key].map(row => row.id);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(first[key].length).toBeGreaterThan(0);
+    expect(first[key].filter(row => ids.includes(row.id))).toEqual([]);
+  }
+});
+
+test("an account without a café is asked for its details", async ({ page, request }, testInfo) => {
+  const email = "no-cafe-" + testInfo.project.name + "@fixture.test", password = "a-new-password-1";
+  await request.post(process.env.OWNER_APP_SUPABASE + "/auth/v1/signup?redirect_to=" + encodeURIComponent(url()), { data: { email, password } });
+  await page.goto(process.env.OWNER_APP_SUPABASE + "/auth/v1/verify?email=" + encodeURIComponent(email));
+  await expect(page.getByRole("heading", { name: "Tell us about your café" })).toBeVisible({ timeout: 30_000 });
+  await page.screenshot({ path: path.join(shots, "no-cafe-" + testInfo.project.name + ".png"), fullPage: true });
+  await noHorizontalScroll(page);
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
 });

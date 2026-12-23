@@ -12,6 +12,8 @@ import { drainSessionEvents, managedLifecycleRequest } from "../application/mana
 import { managedConversationRequest } from "../application/conversations";
 import * as ownerHttp from "../application/http";
 import { workforceRequest } from "../application/workforce-http";
+import { adminRequest, cafeAccessRequest } from "../application/cafe-access";
+import { workspaceRequest } from "../application/workspace-http";
 import { readFileSync } from "node:fs";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -204,6 +206,11 @@ describe("shared Supabase owner identity", () => {
       memberships.push({ business_id: otherBusiness, user_id: owner.userId, role: "owner", can_see_profit: true });
       const noDefault = new Membership("https://fixture.test", "fixture-key");
       expect(await noDefault.authorize(token)).toBe("forbidden");
+      // An account with no café at all is told apart from one that may not open this café.
+      const held = memberships.splice(0);
+      expect(await noDefault.authorize(token)).toBe("no-cafe");
+      expect(await noDefault.authorize(token, businessId)).toBe("forbidden");
+      memberships.push(...held);
       const access = await noDefault.authorize(token, otherBusiness);
       expect(access).toMatchObject({ owner: { userId: owner.userId, businessId: otherBusiness } });
       if (typeof access === "string") throw Error("Fixture authorization failed");
@@ -234,7 +241,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // Exact one-time additive DDL must preserve original ciphertext and deny
     // normal owner/employee roles. Never run this fixture against production.
     await admin.query(`
-      create role service_role nologin bypassrls;
       create table public.toast_api_credentials (
         business_id uuid primary key, client_secret_enc text not null,
         configuration_version bigint not null, state text not null
@@ -276,8 +282,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261211000000_cafe_knowledge_learning_state.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261212000000_cafe_knowledge_source_kind.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261213000000_google_send_grants.sql", import.meta.url), "utf8"));
-    // Supabase Auth's user table, as the staff directory reads it.
-    await admin.query("create table auth.users (id uuid primary key, email text, raw_app_meta_data jsonb, raw_user_meta_data jsonb not null default '{}')");
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261214000000_staff_screen.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261215000000_staff_messages.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261216000000_cafe_images.sql", import.meta.url), "utf8"));
@@ -285,6 +289,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261218000000_employee_authority_version.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261219000000_colleague_message_depth.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261220000000_workforce_replies.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261227000000_owner_sign_up.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261227010000_cafe_approval.sql", import.meta.url), "utf8"));
     // Minimal Supabase Broadcast SQL interface. Exercise the migration and
     // its real RLS predicate with separate account claims, without a socket.
     await admin.query(`
@@ -920,6 +926,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const upgrade = { owner: principal, employeeId: ids[1] };
     expect((await store.standingAssignments(businessId)).some(a => a.work_session_id === fresh.id)).toBe(true);
     expect((await store.standingAssignments(otherBusiness)).some(a => a.work_session_id === fresh.id)).toBe(false);
+    // Production upgrades every café, not one named in its configuration.
+    expect((await store.standingAssignments()).some(a => a.work_session_id === fresh.id)).toBe(true);
     // A new process has no checkedStanding hint. Unchanged declarations
     // must reuse the current native session, including after a deploy.
     const restarted = new Workforce(workforce.agents, store, secret, undefined, true);
@@ -999,7 +1007,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(live()).toEqual([...beforeUpgrade,expired.id].sort());
     // Native owns calendar evaluation. Every weekday and weekend shares one wildcard schedule.
     const morning = [...standing.values()].filter(r => r.status === "active" && r.target.session_id === replacement.id &&
-      r.type === "periodic" && r.expression === "0 9 * * *" && r.timezone === "America/Los_Angeles");
+      r.type === "periodic" && r.expression === "0 9 * * *" && r.timezone === cafeRecord!.timezone);
     expect(morning.map(r => r.id)).toEqual([builtIn.id]);
     expect(await workforce.reconcileRoutineAction(handover.id)).toBe(true);
     expect(actionResults).toEqual(["due-action"]);
@@ -1327,7 +1335,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       // advances beyond the original validity without moving the review earlier.
       const proposals = [randomUUID(),randomUUID(),randomUUID()];
       const due = Math.floor(Date.now()/1000)+3600;
-      const labels = ["Change opening hours","Try a paired item","Change the sign"];
+      // The accepted plan is longer than the name OpenAI allows a scheduled check.
+      const labels = ["Change opening hours","Try a paired item. "+"Every step in detail. ".repeat(20).trim(),"Change the sign"];
       const method = "Compare paired units over comparable weeks";
       const review = {metric:"paired units",unit:"pairs",employeeId:ids[1],due,method,target:94};
       for (const [i,id] of proposals.entries()) {
@@ -1337,7 +1346,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       }
       const choose = (optionIds:string[]) => workforce.recordChoice(first,ids[1],"trial-chat",{
         call_id:"trial-choice",turn_id:"trial-turn",arguments:{questions:[{id:"choice",prompt:"Which trial?",
-          options:proposals.map((id,i)=>({id:String(i),label:labels[i],description:method,proposal:{id,revision:1}}))}]}},
+          options:proposals.map((id,i)=>({id:String(i),label:"Accept option "+(i+1),description:"In the employee's own words",proposal:{id,revision:1}}))}]}},
         {answers:{choice:{optionIds}}});
       await choose([]);
       await choose(["0","1"]);
@@ -1354,6 +1363,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect(schedule).toHaveBeenCalledTimes(1);
         expect(schedule).toHaveBeenCalledWith(work,expect.objectContaining({type:"once",run_at:due}),
           expect.stringContaining(proposals[1]),undefined);
+        const {name} = schedule.mock.calls[0]![1] as {name:string};
+        expect(name).toHaveLength(256);
+        expect(labels[1].startsWith(name.slice(0,-1))).toBe(true);
       } finally {
         schedule.mockRestore(); sessions.mockRestore(); lookup.mockRestore();
         await admin.query("update aicafe_workforce.employees set autonomous=false,work_session_id=null where id=$1",[ids[1]]);
@@ -5270,9 +5282,276 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
   it("gives employees each café's own name, time zone and currency from its business record", async () => {
     const cafe = "abcdabcd-abcd-4bcd-8bcd-abcdabcdabcd";
     await admin.query("insert into public.businesses values ($1,'Corner Bakery Café','America/Chicago','USD')", [cafe]);
-    expect(await store.cafeProfile(cafe)).toEqual({ name: "Corner Bakery Café", timezone: "America/Chicago", currency: "USD" });
+    expect(await store.cafeProfile(cafe)).toEqual({ name: "Corner Bakery Café", timezone: "America/Chicago", currency: "USD", locations: [] });
     expect(await store.cafeProfile("efefefef-efef-4fef-8fef-efefefefefef")).toBeNull();
   });
+
+  /** Supabase's database API in front of the test database: it runs each call as the role its key names. */
+  const databaseApi = () => vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = new URL(String(input)), body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+    expect(new Headers(init?.headers).get("apikey")).toBe("fixture-service-role");
+    const names = Object.keys(body), values = names.map(name => body[name] && typeof body[name] === "object" ? JSON.stringify(body[name]) : body[name]);
+    const call = url.pathname.match(/^\/rest\/v1\/rpc\/([a-z_]+)$/)?.[1];
+    if (!call) expect(url.pathname).toBe("/rest/v1/free_access_codes");
+    await admin.query("begin");
+    try {
+      await admin.query("set local role service_role");
+      const { rows } = call ? await admin.query(`select public.${call}(${names.map((name, n) => `${name} => $${n + 1}`).join(", ")}) as result`, values)
+        : init?.method === "PATCH" ? await admin.query("update public.free_access_codes set active=$1 where id=$2", [body.active, url.searchParams.get("id")!.slice(3)])
+        : await admin.query(`insert into public.free_access_codes (${names.join(", ")}) values (${names.map((_, n) => "$" + (n + 1)).join(", ")})`, values);
+      await admin.query("commit");
+      return call ? Response.json(rows[0].result || null) : new Response(null, { status: 201 });
+    } catch (error) {
+      await admin.query("rollback");
+      const { code, message } = error as { code: string; message: string };
+      return Response.json({ code, message }, { status: 400 });
+    }
+  });
+
+  it("opens a new owner's café once, from the details given at sign-up", async () => {
+    const newOwner = randomUUID(), staff = randomUUID();
+    const week = (hours: [string, string][]) => Object.fromEntries(["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map(day => [day, day === "sun" ? [] : hours]));
+    const cafe = { name: "River Street Coffee", city: "Chicago", region: "IL", timezone: "America/Chicago", openHours: week([["06:30", "18:00"]]), sharesLessons: true };
+    let signedIn: { id: string } | null = { id: newOwner };
+    const user = vi.fn(async () => signedIn);
+    const runtime = vi.spyOn(workforceRuntime, "configuredWorkforce").mockReturnValue({ workforce: {} as never, membership: { user } as never });
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://fixture.test"); vi.stubEnv("SUPABASE_SERVICE_ROLE", "fixture-service-role");
+    const network = databaseApi();
+    const open = (body: unknown) => workspaceRequest(new Request("https://fixture.test/api/workspace", { method: "POST",
+      headers: { Authorization: "Bearer fixture" }, body: JSON.stringify(body) }));
+    const cafes = async (id: string) => (await admin.query("select b.*, m.role, m.can_see_profit from public.businesses b join public.memberships m on m.business_id=b.id where m.user_id=$1", [id])).rows;
+    try {
+      await admin.query("grant usage on schema public to service_role; grant select, insert, update on public.businesses, public.memberships, public.locations, public.recovery_order, public.employees to service_role; grant execute on function public.ensure_owner_onboarding_business(uuid,text,text[]) to service_role");
+      expect((await open(cafe)).status).toBe(201);
+      const [opened, ...others] = await cafes(newOwner);
+      expect(others).toEqual([]);
+      expect(opened).toMatchObject({ name: "River Street Coffee", timezone: "America/Chicago", is_demo: false, role: "owner", can_see_profit: true });
+      expect(opened.shares_lessons_since).toBeInstanceOf(Date);
+      // What every employee of the café reads: where it is and when it is open.
+      expect(await store.cafeProfile(opened.id)).toEqual({ name: "River Street Coffee", timezone: "America/Chicago", currency: "USD",
+        locations: [{ name: "River Street Coffee", city: "Chicago", region: "IL", open_hours: cafe.openHours }] });
+      // A repeated or later request finds the same café and changes nothing.
+      expect((await open({ ...cafe, name: "Second try", sharesLessons: false })).status).toBe(201);
+      expect(await cafes(newOwner)).toEqual([opened]);
+      expect((await admin.query("select count(*)::int as n from public.locations where business_id=$1", [opened.id])).rows).toEqual([{ n: 1 }]);
+      // Staff of a café cannot become an owner this way.
+      await admin.query("insert into public.memberships (business_id,user_id,role,can_see_profit) values ($1,$2,'staff',false)", [opened.id, staff]);
+      signedIn = { id: staff };
+      expect((await open(cafe)).status).toBe(403);
+      expect(await cafes(staff)).toHaveLength(1);
+      signedIn = null;
+      expect((await open(cafe)).status).toBe(401);
+      for (const role of ["anon", "authenticated", "aicafe_workforce_app"]) {
+        expect((await admin.query("select has_function_privilege($1,'public.open_owner_cafe(uuid,text,text,text,text,jsonb,boolean)','execute') as allowed", [role])).rows).toEqual([{ allowed: false }]);
+      }
+    } finally { runtime.mockRestore(); network.mockRestore(); vi.unstubAllEnvs(); }
+  });
+
+  it("lets a café's team work only once an admin approved it, on its package and for its free days", async () => {
+    const cafeOwner = randomUUID(), adminId = randomUUID(), runner = randomUUID(), ownPause = randomUUID(), late = randomUUID();
+    let user: { id: string; app_metadata?: Record<string, unknown> } | null = { id: adminId, app_metadata: { aicafe_admin: true } };
+    let cafe = "", providerDown = false;
+    const agents = new ManagedAgents(fixtureOpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0,
+      fetch: async () => providerDown ? Response.json({ error: { message: "unavailable" } }, { status: 503 }) : Response.json({ data: [], has_more: false }) }),
+    "fixture-model", "https://fixture.test/mcp");
+    const workforce = new Workforce(agents, store, "disposable-secret");
+    const runtime = vi.spyOn(workforceRuntime, "configuredWorkforce").mockImplementation(() => ({ workforce, membership: { user: async () => user,
+      authorize: async () => ({ owner: { businessId: cafe, userId: cafeOwner }, business: async () => null }) } as never }));
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://fixture.test"); vi.stubEnv("SUPABASE_SERVICE_ROLE", "fixture-service-role");
+    const network = databaseApi();
+    const request = (body?: unknown) => new Request("https://fixture.test/api/admin", { method: body ? "POST" : "GET",
+      headers: { Authorization: "Bearer fixture" }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    const manage = async (body?: unknown) => { const response = await adminRequest(request(body)); return { status: response.status, body: await response.json() }; };
+    const redeem = async (code: string, packageCents = 49900) => { const response = await cafeAccessRequest(request({ code, packageCents })); return { status: response.status, body: await response.json() }; };
+    const access = async () => (await store.cafeAccess(cafe)).state;
+    const team = async () => Object.fromEntries((await admin.query("select id, state from aicafe_workforce.employees where business_id=$1", [cafe])).rows.map(row => [row.id, row.state]));
+    const hire = (id: string) => store.lock(id, async connection => {
+      const hired = await store.reserve(connection, { businessId: cafe, userId: cafeOwner }, id, { name: "Runner", role: "Tester", objectives: "Check", autonomous: false }, "grant-" + id);
+      return store.setState(connection, await store.providerReference(connection, hired, "agent_id", "agent-" + id), "active");
+    });
+    const today = "(now() at time zone 'America/Chicago')::date";
+    const ends = (days: number) => admin.query(`update public.cafe_access set access_end=${today}+$2::int where business_id=$1`, [cafe, days]);
+    try {
+      await admin.query("grant usage on schema public to service_role; grant select, insert, update on public.businesses, public.memberships, public.locations, public.recovery_order, public.employees to service_role; grant execute on function public.ensure_owner_onboarding_business(uuid,text,text[]) to service_role");
+      await admin.query("insert into auth.users (id,email) values ($1,'new-owner@example.test'),($2,'admin@example.test')", [cafeOwner, adminId]);
+      cafe = (await admin.query("select public.open_owner_cafe($1,'Approval Coffee','America/Chicago','Chicago','IL','{}',false) as id", [cafeOwner])).rows[0].id;
+
+      // A new café waits: nobody can be hired, and no code starts it.
+      expect(await access()).toBe("waiting");
+      await expect(hire(runner)).rejects.toThrow("cafe_access_closed");
+      expect((await manage()).body.cafes[0]).toMatchObject({ id: cafe, name: "Approval Coffee", city: "Chicago", owner: "new-owner@example.test", state: "waiting" });
+      const code = (await manage({ action: "create-code", trialDays: 7, percentOff: 20, maxCafes: 1, note: "First" })).body.code;
+      expect(code).toMatch(/^[A-Z2-9]{10}$/);
+      expect((await redeem(code)).status).toBe(403);
+      // The code itself is never stored or listed.
+      expect(JSON.stringify([(await manage()).body, (await admin.query("select * from public.free_access_codes")).rows])).not.toContain(code);
+
+      // Only an admin decides: not the owner, not someone who says so in what they can edit, and not a signed-out visitor.
+      for (const [someone, status] of [[{ id: cafeOwner, app_metadata: {}, user_metadata: { aicafe_admin: true } }, 403], [{ id: cafeOwner, app_metadata: { aicafe_admin: "true" } }, 403], [null, 401]] as const) {
+        user = someone as never;
+        for (const body of [undefined, { action: "approve", cafe }, { action: "create-code", trialDays: 7, percentOff: 100, maxCafes: 9 }]) expect((await manage(body)).status).toBe(status);
+      }
+      expect(await access()).toBe("waiting");
+      user = { id: adminId, app_metadata: { aicafe_admin: true } };
+      expect((await manage({ action: "approve", cafe })).status).toBe(200);
+      expect(await access()).toBe("choose");
+      await expect(hire(runner)).rejects.toThrow("cafe_access_closed");
+
+      // The owner chooses a package and enters the code, typed any way.
+      expect((await redeem("WRONG-CODE")).status).toBe(400);
+      expect((await redeem(code, 12300)).status).toBe(400);
+      expect((await redeem(code.slice(0, 5).toLowerCase() + " - " + code.slice(5))).body.access).toMatchObject({ state: "open", packageCents: 49900, priceCents: 39920 });
+      expect((await admin.query(`select access_end - ${today} as days from public.cafe_access where business_id=$1`, [cafe])).rows).toEqual([{ days: 7 }]);
+      await hire(runner); await hire(ownPause);
+      await workforce.changeState({ businessId: cafe, userId: cafeOwner }, ownPause, "paused");
+
+      // The last free day still works; the day after, the team stops. A stop OpenAI did not confirm is tried again.
+      await ends(0);
+      expect(await access()).toBe("open");
+      expect(await store.accessChanges()).toEqual([]);
+      await ends(-1);
+      expect(await access()).toBe("ended");
+      providerDown = true;
+      expect(await workforce.applyAccessChanges()).toBe(false);
+      expect(await team()).toEqual({ [runner]: "paused", [ownPause]: "paused" });
+      expect(await store.accessChanges()).toMatchObject([{ employee_id: runner, state: "paused" }]);
+      providerDown = false;
+      expect(await workforce.applyAccessChanges()).toBe(true);
+      expect(await store.accessChanges()).toEqual([]);
+      const resumed = await workforceRequest(new Request("https://fixture.test/api/workforce/" + runner + "/state", { method: "POST", headers: { Authorization: "Bearer fixture" }, body: JSON.stringify({ state: "active" }) }), [runner, "state"]);
+      expect([resumed.status, (await resumed.json()).error]).toEqual([403, expect.stringContaining("Choose a package")]);
+      await expect(hire(late)).rejects.toThrow("cafe_access_closed");
+
+      // The same code gives no more free days. A new one without free days starts the package at once, with no end,
+      // and only the employee that stopped because of it starts again.
+      expect((await redeem(code)).status).toBe(400);
+      expect((await manage({ action: "create-code", code: "stay with us 1", trialDays: 0, percentOff: 0, maxCafes: 5 })).body.code).toBe("STAYWITHUS1");
+      expect((await manage({ action: "create-code", code: "STAY-WITH-US-1", trialDays: 90, percentOff: 0, maxCafes: 5 })).status).toBe(409);
+      expect((await redeem("staywithus1", 34900)).body.access).toEqual({ state: "open", until: null, packageCents: 34900, priceCents: 34900 });
+      // A start that OpenAI did not finish is tried again, although the employee already counts as active.
+      const standing = vi.spyOn(workforce, "ensureStandingWork").mockRejectedValueOnce(new Error("unavailable"));
+      expect(await workforce.applyAccessChanges()).toBe(false);
+      expect(await team()).toEqual({ [runner]: "active", [ownPause]: "paused" });
+      expect(await store.accessChanges()).toMatchObject([{ employee_id: runner, state: "active" }]);
+      expect(await workforce.applyAccessChanges()).toBe(true);
+      expect(standing).toHaveBeenCalledTimes(2);
+      standing.mockRestore();
+      expect(await store.accessChanges()).toEqual([]);
+      expect(await team()).toEqual({ [runner]: "active", [ownPause]: "paused" });
+      expect((await redeem("staywithus1", 34900)).status).toBe(409);
+
+      // The admin pauses a café, which no code undoes, and sets its own price and free days.
+      expect((await manage({ action: "pause", cafe })).status).toBe(200);
+      expect(await workforce.applyAccessChanges()).toBe(true);
+      expect(await team()).toEqual({ [runner]: "paused", [ownPause]: "paused" });
+      await manage({ action: "create-code", code: "ANOTHER1", trialDays: 7, percentOff: 0, maxCafes: 5 });
+      expect((await redeem("ANOTHER1")).status).toBe(409);
+      for (const wrong of [{ priceCents: 70000 }, { packageCents: 10000 }, { trialDays: -1 }, { trialDays: 400 }])
+        expect((await manage({ action: "start", cafe, packageCents: 69900, priceCents: 25000, trialDays: 14, ...wrong })).status).toBe(400);
+      // The owner's open page learns of new terms, even when no employee is working.
+      const activity = async () => (await admin.query("select revision from aicafe_workforce.workspace_activity where business_id=$1 and owner_id=$2", [cafe, cafeOwner])).rows[0].revision;
+      const before = await activity();
+      expect((await manage({ action: "start", cafe, packageCents: 69900, priceCents: 25000, trialDays: 14 })).status).toBe(200);
+      expect(await activity()).not.toBe(before);
+      expect((await manage()).body.cafes.find((row: { id: string }) => row.id === cafe)).toMatchObject({ state: "open", packageCents: 69900, priceCents: 25000 });
+      expect(await workforce.applyAccessChanges()).toBe(true);
+      expect(await team()).toEqual({ [runner]: "active", [ownPause]: "paused" });
+      expect((await manage({ action: "approve", cafe: randomUUID() })).status).toBe(404);
+
+      // A code that is turned off starts nothing. On a running trial, a code never shortens the free days left.
+      const another = (await manage()).body.codes.find((row: { hint: string }) => row.hint === "HER1");
+      await manage({ action: "stop-code", code: another.id });
+      expect((await redeem("ANOTHER1")).status).toBe(400);
+      await manage({ action: "create-code", code: "SHORTER1", trialDays: 1, percentOff: 0, maxCafes: 5 });
+      expect((await redeem("SHORTER1")).status).toBe(200);
+      expect((await admin.query(`select access_end - ${today} as days from public.cafe_access where business_id=$1`, [cafe])).rows).toEqual([{ days: 14 }]);
+
+      // A café from before approval existed is untouched, and no browser role reaches any of this.
+      expect(await store.cafeAccess(businessId)).toMatchObject({ state: "open", until: null });
+      for (const role of ["anon", "authenticated", "aicafe_workforce_app"]) for (const name of ["redeem_free_access_code(uuid,text,integer)", "admin_change_cafe_access(uuid,uuid,text,integer,integer,integer)", "admin_cafes()"])
+        expect((await admin.query("select has_function_privilege($1,$2,'execute') as allowed", [role, "public." + name])).rows).toEqual([{ allowed: false }]);
+    } finally { runtime.mockRestore(); network.mockRestore(); vi.unstubAllEnvs(); }
+  }, 20_000);
+
+  it("puts a café's team back as it was when its access returns: the routines that ran, with their connections, and nothing the owner had stopped", async () => {
+    const cafeOwner = randomUUID(), runner = randomUUID(), agent = "agent_" + runner;
+    await admin.query("insert into auth.users (id,email) values ($1,'routine-owner@example.test')", [cafeOwner]);
+    const cafe = (await admin.query("select public.open_owner_cafe($1,'Routine Coffee','America/Chicago','Chicago','IL','{}',false) as id", [cafeOwner])).rows[0].id;
+    const access = (mode: string) => admin.query("update public.cafe_access set approved_at = now(), mode = $2 where business_id = $1", [cafe, mode]);
+    await access("package");
+    const session = (id: string, kind: string) => ({ id, status: "idle", environment: { type: "none" }, agent: { id: agent, model: "fixture-model", tools: [businessTool] },
+      metadata: { kind, business_id: cafe, employee_id: runner, requester: cafeOwner, request: runner } });
+    const sessions = [session("access-work", "work"), session("access-chat", "conversation"), session("access-older-work", "work")];
+    const soon = Math.floor(Date.now() / 1000) + 3600;
+    const routine = (id: string, on: string, more: object) => ({ id, type: "periodic", status: "active", metadata: { own: id },
+      target: { type: "existing_session", session_id: on, instructions: "Do " + id }, ...more });
+    const routines: any[] = [routine("weekly", "access-work", {}), routine("check", "access-work", { type: "once", run_at: soon }), routine("chat", "access-chat", {}),
+      routine("older", "access-older-work", {}), routine("owner-stopped", "access-work", { status: "paused" }), routine("done", "access-work", { type: "once", run_at: 1, status: "completed" })];
+    const workforce = new Workforce(new ManagedAgents(fixtureOpenAI({ apiKey: "disposable-key", baseURL: "https://fixture.test/v1", maxRetries: 0, fetch: async (request, init) => {
+      const url = new URL(String(request)), path = url.pathname, body = init?.body ? JSON.parse(String(init.body)) : {};
+      const found = routines.find(row => path.includes("/automations/" + row.id));
+      if (found) {
+        if (path.endsWith("/invocations")) return Response.json({ data: [], has_more: false });
+        // OpenAI refuses to change a finished routine, and to resume a one-time one whose time has passed.
+        if (init?.method === "POST" && (found.status === "completed" || path.endsWith("/resume") && found.type === "once" && found.run_at * 1000 <= Date.now()))
+          return Response.json({ error: { message: "refused" } }, { status: 400 });
+        if (init?.method === "DELETE") { routines.splice(routines.indexOf(found), 1); return Response.json({ id: found.id, deleted: true }); }
+        if (init?.method === "POST") Object.assign(found, path.endsWith("/pause") ? { status: "paused" } : path.endsWith("/resume") ? { status: "active" } : body);
+        return Response.json(found);
+      }
+      if (path.endsWith("/automations")) return Response.json({ data: routines.filter(row => row.target.session_id === url.searchParams.get("session_id")), has_more: false });
+      const one = sessions.find(row => path.endsWith("/" + row.id));
+      return Response.json(one ?? { data: path.endsWith("/sessions") ? sessions : [], has_more: false });
+    } }), "fixture-model", "https://fixture.test/mcp"), store, "disposable-secret");
+    const owned = { businessId: cafe, userId: cafeOwner };
+    await store.lock(runner, async connection => {
+      let employee = await store.reserve(connection, owned, runner, { name: "Runner", role: "Tester", objectives: "Check", autonomous: true }, "grant-" + runner);
+      employee = await store.providerReference(connection, employee, "agent_id", agent);
+      employee = await store.providerReference(connection, employee, "work_session_id", "access-work");
+      return store.setState(connection, employee, "active");
+    });
+    // Google and Instagram have their own tests. Here a routine must not start before its session has them again.
+    Object.defineProperty(workforce, "externalConfigured", { get: () => true });
+    vi.spyOn(workforce as any, "externalBinding").mockResolvedValue({ tools: [], endpoints: {} });
+    const connected: string[] = [];
+    vi.spyOn(workforce as any, "applyExternalBinding").mockImplementation(async (_employee: any, session: any) => {
+      expect(routines.filter(row => row.target.session_id === session.id && row.metadata.aicafe_access_paused).map(row => row.status)).not.toContain("active");
+      connected.push(session.id); return true; });
+    const start = vi.spyOn(workforce as any, "ensureStandingWork");
+    const states = () => Object.fromEntries(routines.map(row => [row.id, row.status]));
+    try {
+      await access("paused");
+      expect(await workforce.applyAccessChanges()).toBe(true);
+      expect(states()).toEqual({ weekly: "paused", check: "paused", chat: "paused", older: "paused", "owner-stopped": "paused", done: "completed" });
+      routines.find(row => row.id === "check").run_at = 1000;
+      await access("package");
+      expect(await workforce.applyAccessChanges()).toBe(true);
+      expect(states()).toEqual({ weekly: "active", check: "active", chat: "active", older: "active", "owner-stopped": "paused", done: "completed" });
+      expect(routines.find(row => row.id === "check").run_at * 1000).toBeGreaterThan(Date.now());
+      expect(connected.sort()).toEqual(["access-chat", "access-older-work", "access-work"]);
+      // Nothing of the pause is left, so one the owner stops now stays stopped after the next pause.
+      expect(routines.map(row => row.metadata)).toEqual(routines.map(row => ({ own: row.id })));
+      routines.find(row => row.id === "weekly").status = "paused";
+      await access("paused"); await workforce.applyAccessChanges();
+      await access("package"); await workforce.applyAccessChanges();
+      expect(states()).toMatchObject({ weekly: "paused", check: "active", chat: "active", older: "active" });
+      expect(start.mock.calls.map(call => call[2])).toEqual([false, false]);
+      // A work session that failed meanwhile is replaced. Its running routines move to the new one and start there.
+      await access("paused"); await workforce.applyAccessChanges();
+      Object.assign(sessions[0], { status: "failed" });
+      sessions.push(session("access-new-work", "work"));
+      start.mockImplementationOnce(async (_owner: any, employee: any, reconcile: any) => {
+        expect(reconcile).toBe(true);
+        await admin.query("update aicafe_workforce.employees set work_session_id='access-new-work' where id=$1", [runner]);
+        const current = { ...employee, work_session_id: "access-new-work" };
+        await (workforce as any).deleteRetiredRoutines(owned, current);
+        return current;
+      });
+      await access("package");
+      expect(await workforce.applyAccessChanges()).toBe(true);
+      expect(routines.find(row => row.id === "check")).toMatchObject({ status: "active", target: { session_id: "access-new-work" }, metadata: { own: "check" } });
+    } finally { await admin.query("delete from aicafe_workforce.employees where business_id=$1", [cafe]).catch(() => {}); }
+  }, 20_000);
 
   it("keeps each café's pictures to that café, with what a revision changed", async () => {
     const first = "abababab-abab-4bab-8bab-abababababab", revision = "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd";

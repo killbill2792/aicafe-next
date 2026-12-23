@@ -13,6 +13,7 @@ import { EmployeeMark, relativeTime, useNav } from "./ui";
 import { useAuiState } from "@assistant-ui/react";
 import type { ManagedConversation } from "./managed-conversation-adapter";
 import { useConversationRuntime } from "./conversation-runtime";
+import { AccessBanner } from "./cafe-opening";
 
 function greeting() {
   const h = new Date().getHours();
@@ -139,6 +140,7 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
     WelcomeContent: showingHome ? <div className="home">
       <h1 className="greet">{greeting()}</h1>
       <p className="lede">{lede ?? <span className="skeleton" style={{ display: "inline-block", width: 280, height: 20 }} />}</p>
+      <AccessBanner />
 
       {top && topEmployee && (
         <div className="deck">
@@ -148,10 +150,10 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
             <fieldset className="closed-prompt" disabled={top.kind === "prompt" && (!answerable || leaving === pendingKey(top))}>
               {top.kind === "prompt"
                 // The same Assistant UI question card as in the conversation; its answer is the call's native result.
-                ? <><PromptContext args={top.call.arguments} /><ToolFallback.Approval status={{ type: "requires-action", reason: "tool-calls" }}
+                ? <PromptContext args={top.call.arguments}><ToolFallback.Approval status={{ type: "requires-action", reason: "tool-calls" }}
                     approval={{ id: "prompt:" + top.call.call_id, display: "questions", dismissible: true, questions: promptQuestions(top.call.arguments) }}
                     respondToApproval={(response) => answer(promptResult(promptQuestions(top.call.arguments),
-                      "approved" in response ? response.approved : true, "answers" in response ? response.answers as never : undefined))} /></>
+                      "approved" in response ? response.approved : true, "answers" in response ? response.answers as never : undefined))} /></PromptContext>
                 : <div data-aui="root">{renderGenerativeUI(approvalCard(topEmployee.name, pendingTitle(top)), ownerComponentLibrary,
                     { status: "done", imageOrigins: [], dispatch: () => nav.go({ name: "thread", id: top.conversationId }) })}</div>}
             </fieldset>

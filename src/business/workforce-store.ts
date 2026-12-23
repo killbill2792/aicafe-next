@@ -37,9 +37,17 @@ export type Employee = {
   work_session_id: string | null;
   autonomous: boolean;
   appearance: Appearance;
+  /** Set while the café's access, not the owner, stopped this employee. */
+  access_pause?: "stopping" | "stopped" | "starting" | null;
 };
 /** Owner-chosen presentation of an employee. Grants no authority. */
 export type Appearance = { kind?: string; color?: string | null };
+/** Whether a café may use its employees: `waiting` for the admin, `choose` a first package, `ended` free days,
+ * `paused` by the admin, or `open`, `until` a day when it has one. Prices are cents a month. */
+export type CafeAccess = {
+  state: "waiting" | "choose" | "ended" | "paused" | "open";
+  until: string | null; packageCents: number | null; priceCents: number | null;
+};
 export type BusinessProfile = { name: string | null; timezone: string | null; currency: string | null };
 type VersionedEmployee = Employee & { row_version: string };
 export type GrantedEmployee = Employee & { authorization_version: string };
@@ -347,7 +355,7 @@ export class Membership {
     return data.user ?? null;
   }
 
-  async authorize(bearer: string, requestedBusinessId?: string): Promise<{ owner: Owner; business: () => Promise<BusinessProfile | null> } | "unauthenticated" | "forbidden"> {
+  async authorize(bearer: string, requestedBusinessId?: string): Promise<{ owner: Owner; business: () => Promise<BusinessProfile | null> } | "unauthenticated" | "forbidden" | "no-cafe"> {
     const supabase = createClient(this.url, this.key, {
       global: { headers: { Authorization: `Bearer ${bearer}` } },
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
@@ -368,7 +376,7 @@ export class Membership {
     // configured default is permitted only if membership independently proves it.
     const selected = eligible.length === 1 ? eligible[0]
       : eligible.find(row => row.business_id === this.defaultBusinessId && !requestedBusinessId);
-    if (!selected) return "forbidden";
+    if (!selected) return requestedBusinessId || eligible.length ? "forbidden" : "no-cafe";
     const businessId = selected.business_id;
     return {
       owner: { userId: data.user.id, businessId },
@@ -856,12 +864,12 @@ export class WorkforceStore {
   }
 
   /** Internal lifecycle only. Discovery grants no authority to perform a move. */
-  async standingAssignments(businessId: string) {
+  async standingAssignments(businessId?: string) {
     return (await this.pool.query<{ id: string; business_id: string; authorized_by: string; work_session_id: string; row_version: string }>(
       `select id, business_id, authorized_by, work_session_id, created_at::text || ':' || authority_version::text as row_version
-       from aicafe_workforce.employees where business_id = $1 and state = 'active' and autonomous and agent_id is not null
+       from aicafe_workforce.employees where ($1::uuid is null or business_id = $1) and state = 'active' and autonomous and agent_id is not null
        and work_session_id is not null and aicafe_workforce.owner_authorized(business_id, authorized_by)
-       order by id`, [businessId],
+       order by id`, [businessId ?? null],
     )).rows;
   }
 
@@ -1684,10 +1692,30 @@ export class WorkforceStore {
     return result.rows[0];
   }
 
-  /** The café's own name, time zone and currency (supabase/migrations/20261217000000_cafe_profile.sql). */
+  /** Whether the café may use its employees now (supabase/migrations/20261227010000_cafe_approval.sql). */
+  async cafeAccess(businessId: string) {
+    return (await this.pool.query<CafeAccess>(`select state, until::text, package_cents as "packageCents", price_cents as "priceCents"
+      from aicafe_workforce.cafe_access($1)`, [businessId])).rows[0];
+  }
+
+  /** Employees to stop because their café's access ended, or to start because it returned. */
+  async accessChanges() {
+    return (await this.pool.query<{ business_id: string; owner_id: string; employee_id: string; state: "paused" | "active" }>(
+      "select * from aicafe_workforce.access_changes()")).rows;
+  }
+
+  /** OpenAI confirmed that this employee's work stopped after access ended, or started again after it returned. */
+  async confirmAccessChange(businessId: string, employeeId: string, state: "paused" | "active") {
+    await this.pool.query(`update aicafe_workforce.employees set access_pause = case state when 'paused' then 'stopped' end
+      where business_id = $1 and id = $2 and state = $3 and access_pause = case $3 when 'paused' then 'stopping' else 'starting' end`,
+    [businessId, employeeId, state]);
+  }
+
+  /** The café's own name, time zone, currency, and where and when it is open (supabase/migrations/20261227000000_owner_sign_up.sql). */
   async cafeProfile(businessId: string, connection?: WorkforceConnection) {
-    const read = (c: WorkforceConnection) => c.query<{ name: string; timezone: string | null; currency: string | null }>(
-      "select name, timezone, currency from aicafe_workforce.cafe_profile($1)", [businessId]).then(result => result.rows[0] ?? null);
+    const read = (c: WorkforceConnection) => c.query<{ name: string; timezone: string | null; currency: string | null;
+      locations: { name: string; city?: string; region?: string; open_hours?: Record<string, [string, string][]> }[] }>(
+      "select name, timezone, currency, locations from aicafe_workforce.cafe_profile($1)", [businessId]).then(result => result.rows[0] ?? null);
     return connection ? read(connection) : this.withConnection(read);
   }
 

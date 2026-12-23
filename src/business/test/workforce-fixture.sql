@@ -1,6 +1,7 @@
 -- Disposable PostgreSQL test only.
 create role authenticated nologin;
 create role anon nologin;
+create role service_role nologin bypassrls;
 -- Stock PostgreSQL CI has no Supabase Vault extension. This test-only
 -- contract double exercises the resolver, role DDL and grant boundaries;
 -- it does not claim encryption-at-rest or actual Vault integration coverage.
@@ -24,9 +25,39 @@ create function auth.email() returns text language sql stable as $$
   select coalesce(nullif(current_setting('request.jwt.claim.email', true), ''),
     nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'email')
 $$;
-create table public.businesses (id uuid primary key, name text, timezone text, currency text);
+create table public.businesses (id uuid primary key default gen_random_uuid(), name text, timezone text default 'America/Los_Angeles', currency text default 'USD', is_demo boolean not null default false);
+-- Supabase Auth's user table, as the staff directory and the admin page read it.
+create table auth.users (id uuid primary key, email text, raw_app_meta_data jsonb, raw_user_meta_data jsonb not null default '{}');
+-- Café access as production has it (it predates this repository's migrations).
+create table public.free_access_codes (
+  id uuid primary key default gen_random_uuid(), code_hash text not null unique check (code_hash ~ '^[a-f0-9]{64}$'), code_hint text not null,
+  duration_months integer check (duration_months between 1 and 120), fixed_end_date date,
+  max_cafes integer not null check (max_cafes between 1 and 100000), note text check (note is null or char_length(note) <= 500),
+  active boolean not null default true, created_by uuid references auth.users(id) on delete set null, created_at timestamptz not null default now(),
+  constraint free_access_codes_check check ((duration_months is not null) <> (fixed_end_date is not null))
+);
+create table public.cafe_access (
+  business_id uuid primary key references public.businesses(id) on delete cascade,
+  mode text not null default 'grandfathered', code_id uuid references public.free_access_codes(id) on delete set null,
+  access_end date, updated_at timestamptz not null default now(),
+  constraint cafe_access_mode_check check (mode in ('grandfathered','code','paused')),
+  constraint cafe_access_check check (mode <> 'code' or access_end is not null)
+);
+alter table public.free_access_codes enable row level security;
+alter table public.cafe_access enable row level security;
+grant select, insert, update, delete on public.free_access_codes, public.cafe_access to service_role;
+create function public.initialize_new_cafe_access() returns trigger language plpgsql security definer set search_path to 'public' as $function$
+begin
+  insert into public.cafe_access(business_id,mode,access_end)
+    values(new.id,'code',(now() at time zone coalesce(nullif(new.timezone,''),'UTC'))::date - 1) on conflict (business_id) do nothing;
+  return new;
+end $function$;
+create trigger initialize_cafe_access after insert on public.businesses for each row execute function public.initialize_new_cafe_access();
+create function public.admin_change_cafe_access(p_business_id uuid, p_action text, p_access_end date default null) returns jsonb language sql as $$ select null::jsonb $$;
+create function public.guard_ai_team_rule_cafe_access() returns trigger language plpgsql as $$ begin return new; end $$;
 create table public.memberships (business_id uuid, user_id uuid, role text, can_see_profit boolean, created_at timestamptz not null default now());
-create table public.locations (id uuid, business_id uuid, name text, timezone text, open_hours jsonb);
+create table public.locations (id uuid default gen_random_uuid(), business_id uuid, name text, timezone text, open_hours jsonb, city text, region text);
+create table public.recovery_order (business_id uuid, bucket_code text, position integer, primary key (business_id, bucket_code));
 create table public.orders (
   id uuid primary key, business_id uuid, location_id uuid, closed_at timestamptz,
   business_date date, gross_sales_cents bigint, discounts_cents bigint, refunds_cents bigint,
@@ -61,6 +92,7 @@ create view public.cv_running_cost_months with (security_invoker=true) as
 insert into public.businesses values
   ('11111111-1111-4111-8111-111111111111', 'Fixture cafe', 'Asia/Aden', 'YER'),
   ('22222222-2222-4222-8222-222222222222', 'Another tenant', 'Europe/London', 'GBP');
+update public.cafe_access set mode='grandfathered', access_end=null;
 insert into public.memberships values
   ('11111111-1111-4111-8111-111111111111', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'owner', true);
 insert into public.orders (id, business_id, business_date, net_sales_cents, customer_ref) values
@@ -329,3 +361,31 @@ select business_id,'toast',restaurant_guid::text,'order','modified-orders',
 from public.toast_location_mappings where verified_at is not null;
 
 grant select on all tables in schema public to authenticated;
+
+-- The onboarding function as production has it (it predates this repository's migrations).
+create function public.ensure_owner_onboarding_business(p_owner_user_id uuid, p_name text, p_recovery_order text[])
+returns uuid language plpgsql set search_path to '' as $function$
+declare v_business_id uuid;
+begin
+  if p_owner_user_id is null or p_name is null or btrim(p_name)='' or char_length(p_name)>80
+    or p_recovery_order is null or cardinality(p_recovery_order)=0 then
+    raise exception 'invalid_onboarding_input' using errcode='22023';
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('owner-onboarding:'||p_owner_user_id::text,0));
+  if exists(select 1 from public.employees where staff_auth_user_id=p_owner_user_id) then
+    raise exception 'staff_account_restricted' using errcode='42501';
+  end if;
+  select m.business_id into v_business_id from public.memberships m
+    join public.businesses b on b.id=m.business_id
+    where m.user_id=p_owner_user_id and b.is_demo=false
+    order by m.created_at,m.business_id limit 1;
+  if v_business_id is not null then return v_business_id; end if;
+  insert into public.businesses(name,is_demo) values(p_name,false) returning id into v_business_id;
+  insert into public.memberships(business_id,user_id,role,can_see_profit)
+    values(v_business_id,p_owner_user_id,'owner',true);
+  insert into public.recovery_order(business_id,bucket_code,position)
+    select v_business_id,bucket,(position-1)::integer
+    from unnest(p_recovery_order) with ordinality as r(bucket,position);
+  return v_business_id;
+end $function$;
+revoke all on function public.ensure_owner_onboarding_business(uuid,text,text[]) from public;

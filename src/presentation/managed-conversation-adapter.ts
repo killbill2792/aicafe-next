@@ -1226,8 +1226,9 @@ export function useManagedConversation(
     if (!call || !open) throw new Error("This question is no longer waiting for an answer.");
     const response = await postNativeToolResult(postAction, endpoint, callId, {turn_id:call.turn_id}, output);
     if (!response.ok) {
-      report("Your answer was not confirmed. Try again.");
-      throw new Error("Your answer was not confirmed. Try again.");
+      const reason = (await response.json().catch(() => null) as { error?: string } | null)?.error ?? "Your answer was not confirmed. Try again.";
+      report(reason);
+      throw new Error(reason);
     }
     setAnsweredPrompts((answered) => ({ ...answered, [callId]: output }));
   }

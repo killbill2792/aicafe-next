@@ -109,7 +109,7 @@ export const ownerQuestions = z.object({
     prompt: words.describe("The question, as the owner reads it."),
     options: z.array(z.object({ id: words, label: words,
       proposal: z.object({id:z.uuid().toLowerCase(),revision:z.number().int().positive()}).optional()
-        .describe("Exact decision version for a single choice whose label is the proposal lesson and description is its review method"),
+        .describe("The saved decision proposal this choice accepts. The card shows the saved plan itself, and the owner accepts that exact version."),
       description: z.string().optional()
       .describe("A short note on what this choice means.") })).optional()
       .describe("The choices, when the answer is one of a few. Omit for an open answer."),

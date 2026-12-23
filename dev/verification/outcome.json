@@ -1,80 +1,69 @@
 {
-  "goal": "Yes merge test and then start step 3",
-  "base": "a6536c578050e8187095f950ac16b1778a8a527f",
-  "prior": "c03b4710044cb7402ed3d630acfbe465366f0756",
-  "reason": "Only a figure the owner typed in could settle an accepted decision, so an employee could suggest and measure an idea and never learn whether it worked.",
-  "failure": "On Dec 23, 2026 production held 99 active decisions and no review, measurement or outcome for any of them. An employee reading a past decision or playbook could not see whether it had worked.",
-  "preserve": "The native once routine still wakes the employee on the review date. The owner's own report still decides when there is one. Met or missed still needs the plan to have been applied for the whole period. Access rules, the form's other sections and employee instructions stay the same.",
-  "retirement": "A completed check no longer ends as inconclusive just because the owner has not typed in a figure.",
-  "measure": "After merge, accept one short-dated test decision on the live café, let its routine run, and read the figure, its reads and the finding; then delete the test records.",
+  "goal": "I want to approve before any can use it!",
+  "base": "92a90119c27f79f7a44a77dfd1ea55cf889a0f01",
+  "prior": "92a90119c27f79f7a44a77dfd1ea55cf889a0f01",
+  "reason": "A new owner could only be added by hand in the database, daily work always ran on Los Angeles time, and nobody could decide which cafés may use the paid employees.",
+  "failure": "On Dec 23, 2026 the sign-in page had no way to create an account. An account without a café was refused, the production upgrade of daily work covered only the café named in CAFE_BUSINESS_ID, and employees could not read their café's city or hours. The access table every café has was read by nothing, so any café could have started its team. In a live test the same day, accepting a plan in chat was refused because the button did not repeat the whole plan, and a plan longer than 256 characters was accepted without its check.",
+  "preserve": "Sign-in, password reset, staff accounts and existing cafés work as before. An owner's café, team, chats and daily work keep their records and times. Supabase Auth still decides who is signed in, and row security still decides what they read.",
+  "retirement": "Production no longer upgrades the daily work of only the café named in CAFE_BUSINESS_ID.",
+  "measure": "After merge, sign up with a test address, confirm it, see the waiting pop-up, approve it on the admin page, start it with a code, check that the café has five employees, its own time zone and nothing of another café, then delete the test account and café.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "When the check of an accepted decision ends, the employee's figure and the reads it came from are saved once and compared with the target.",
-      "negative": "src/application/decision-review.test.ts::a figure the employee measured itself is no measurement without a figure, a read, trial dates or the original basis",
-      "positive": "src/application/learning.test.ts::the form about it asks for each decision's figure and accepts it only from reads made since its check was delivered",
+      "expected": "A new owner creates an account, confirms the address and waits. An admin approves the café, a package and a code start it, and the owner gets that café with its own team, once.",
+      "negative": "src/application/cafe-access.test.ts::who may use a café's team, and on what terms keeps only the hash of a code and finds it however the owner types it",
+      "positive": "src/application/cafe-access.test.ts::who may use a café's team, and on what terms refuses terms that are not one of the packages, cost more than it, or are not whole free days",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization lets a café's team work only once an admin approved it, on its package and for its free days"
       ]
     },
     "existing-records": {
-      "expected": "Decisions, findings and owner reports already saved read and settle as before.",
-      "negative": "src/application/decision-review.test.ts::decision review does not treat delivery or approval as implementation",
-      "positive": "src/application/decision-review.test.ts::a figure the employee measured itself lets the owner's own figure decide",
+      "expected": "Owners who already have a café open it as before, and a repeated request changes nothing. Their access has no end.",
+      "negative": "src/application/cafe-opening.test.ts::opening a new owner's café tells a staff member to use another email",
+      "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
-      ]
-    },
-    "knowledge": {
-      "expected": "Decisions carry their result and playbooks count the decisions built on them that met or missed.",
-      "negative": "src/application/decision-review.test.ts::a figure the employee measured itself is no measurement without a figure, a read, trial dates or the original basis",
-      "positive": "src/application/decision-review.test.ts::what came of earlier decisions is shown on the decision, and counted on the playbook it followed",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives employees each café's own name, time zone and currency from its business record",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization lets a café's team work only once an admin approved it, on its package and for its free days"
       ]
     },
     "owner": {
-      "expected": "The owner sees the figure, who measured it and that it was not independently checked. The owner's own figure replaces it, and applying the plan later turns the same figure into met or missed.",
-      "negative": "src/application/decision-review.test.ts::a figure the employee measured itself shows the figure but claims nothing until the plan is known to be in practice for the whole trial",
-      "positive": "src/application/decision-review.test.ts::a figure the employee measured itself lets the owner's own figure decide",
+      "expected": "The account comes from Supabase Auth, never from the request. An account without a café is asked for its details. Only a marked admin account changes access.",
+      "negative": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
+      "positive": "src/application/cafe-access.test.ts::who may use a café's team, and on what terms lets only an account marked in Supabase app metadata read or change cafés",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization lets a café's team work only once an admin approved it, on its package and for its free days"
       ]
     },
     "recovery": {
-      "expected": "A failed save is repeated without a second finding, a session replaced in between still settles, and two failed forms leave a finding that says the check gave no answer.",
-      "negative": "src/application/decision-review.test.ts::a figure the employee measured itself is no measurement without a figure, a read, trial dates or the original basis",
-      "positive": "src/application/learning.test.ts::the form about it asks for each decision's figure and accepts it only from reads made since its check was delivered",
+      "expected": "A request repeated after a lost answer finds the same café. Production upgrades the daily work of every café. A pause OpenAI did not confirm is tried again.",
+      "negative": "src/application/cafe-opening.test.ts::opening a new owner's café opens nothing without a confirmed account, for another account, or with details missing",
+      "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization lets a café's team work only once an admin approved it, on its package and for its free days"
       ]
     },
     "routines": {
-      "expected": "The once routine names what to measure. A delivery the employee has not worked on yet settles nothing.",
-      "negative": "src/application/decision-review.test.ts::a figure the employee measured itself is no measurement without a figure, a read, trial dates or the original basis",
-      "positive": "src/application/learning.test.ts::the form about it asks for each decision's figure and accepts it only from reads made since its check was delivered",
+      "expected": "New daily work starts at nine in the café's own time zone. Existing schedules keep their time. When access ends the team is paused, and the same employees and the routines that were running start again when it returns; one the owner had stopped stays stopped, and a check that came due meanwhile runs once. An accepted plan whose words are longer than the name OpenAI allows still gets its check.",
+      "negative": "src/application/cafe-opening.test.ts::opening a new owner's café opens nothing without a confirmed account, for another account, or with details missing",
+      "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization lets a café's team work only once an admin approved it, on its package and for its free days",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization puts a café's team back as it was when its access returns: the routines that ran, with their connections, and nothing the owner had stopped"
       ]
     },
-    "conversation": {
-      "expected": "The next work opens with what came of the employee's earlier suggestions, inside the same size.",
-      "negative": "src/application/decision-review.test.ts::a figure the employee measured itself is no measurement without a figure, a read, trial dates or the original basis",
-      "positive": "src/application/decision-review.test.ts::what came of earlier decisions fills one note with the employee's own suggestions and the owner's ratings, newest first",
+    "staff": {
+      "expected": "A staff account cannot become an owner this way and is told to use another email.",
+      "negative": "src/application/cafe-opening.test.ts::opening a new owner's café tells a staff member to use another email",
+      "positive": "src/application/cafe-opening.test.ts::opening a new owner's café uses the account Supabase Auth confirmed and the details the owner gave",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-      ]
-    },
-    "deadlines": {
-      "expected": "The check runs on the accepted review date, and a delivery that fails is still reported as failed.",
-      "negative": "src/application/decision-review.test.ts::decision review does not treat delivery or approval as implementation",
-      "positive": "src/application/learning.test.ts::the form about it asks for each decision's figure and accepts it only from reads made since its check was delivered",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role",
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization opens a new owner's café once, from the details given at sign-up"
       ]
     },
     "verification": {
@@ -82,20 +71,41 @@
       "negative": "dev/verification/outcomes.test.cjs::reject missing journeys, missing tests, stale evidence and unsupported exclusions",
       "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
     },
+    "conversation": {
+      "expected": "A question that accepts a saved plan shows that plan, and the owner accepts that exact version whatever words the employee put on the choice.",
+      "negative": "src/presentation/rich.test.tsx::holds a plan's answer controls until the saved plan is on screen, and not once it is answered",
+      "positive": "src/application/conversations.test.ts::accepts an open owner request after its turn ends, refuses one the owner superseded, and recovers its result",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
+    },
+    "deadlines": {
+      "expected": "The check of an accepted plan is scheduled at its time, also when the plan is longer than 256 characters.",
+      "negative": "src/application/workforce-reliability.test.ts::refuses a scheduled name longer than OpenAI accepts before anything is sent",
+      "positive": "src/application/workforce-reliability.test.ts::retains one native deadline while the same employee waits on staff",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
+    },
+    "knowledge": {
+      "expected": "Accepting in a chat records the saved plan itself. A changed plan is still refused.",
+      "negative": "src/presentation/rich.test.tsx::holds a plan's answer controls until the saved plan is on screen, and not once it is answered",
+      "positive": "src/application/conversations.test.ts::accepts an open owner request after its turn ends, refuses one the owner superseded, and recovers its result",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+      ]
+    },
     "connector": {
-      "unaffected": "Only the check of an accepted decision and where its result is shown change; this journey's records, tools and messages are untouched."
+      "unaffected": "Only opening a café, its profile and the time zone of new daily work change; this journey's records, tools and messages are untouched."
     },
     "coworker": {
-      "unaffected": "Only the check of an accepted decision and where its result is shown change; this journey's records, tools and messages are untouched."
+      "unaffected": "Only opening a café, its profile and the time zone of new daily work change; this journey's records, tools and messages are untouched."
     },
     "meetings": {
-      "unaffected": "Only the check of an accepted decision and where its result is shown change; this journey's records, tools and messages are untouched."
-    },
-    "staff": {
-      "unaffected": "Only the check of an accepted decision and where its result is shown change; this journey's records, tools and messages are untouched."
+      "unaffected": "Only opening a café, its profile and the time zone of new daily work change; this journey's records, tools and messages are untouched."
     },
     "zero-staff": {
-      "unaffected": "Only the check of an accepted decision and where its result is shown change; this journey's records, tools and messages are untouched."
+      "unaffected": "Only opening a café, its profile and the time zone of new daily work change; this journey's records, tools and messages are untouched."
     }
   }
 }

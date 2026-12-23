@@ -26,7 +26,7 @@ export type Routine = Omit<
 > | Omit<Extract<AutomationCreateParams, { type: "once" }>, "target">;
 
 export type ExternalMcpBinding = { vaultId?: string; tools: Extract<AgentToolParam, { type: "mcp" }>[] };
-type SessionMcpScope = { header: string; value: string; external?: ExternalMcpBinding };
+export type SessionMcpScope = { header: string; value: string; external?: ExternalMcpBinding };
 
 type ConversationInput = {
   agentId: string;

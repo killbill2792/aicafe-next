@@ -40,9 +40,9 @@ export async function staffRequest(request: Request) {
 
 const invite = z.object({ email: z.email(), name: z.string().trim().min(1).max(120) });
 
-function adminAuth() {
+export function adminAuth() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE;
-  if (!url || !key) throw new AccessError(503, "Staff invitations are not configured.");
+  if (!url || !key) throw new AccessError(503, "Account administration is not configured.");
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 

@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { questionKey, workFindingTitle, handoverTurns, openOwnerRequests, ownerMessage, promptContext, promptQuestions, ownerRequestTools, ownerRequestApproval, type OwnerPrompt, type ConversationApproval, type ConversationHistory, type ConversationInput, type ConversationItem, type OwnerQuestionRecord } from "../application/conversation-contract";
 import {
   workspaceEndpoints as endpoints,
-  type ConversationSummary, type EmployeeAppearance, type EmployeeSummary, type EmployeeTemplate,
+  type CafeAccess, type CafeOpening, type ConversationSummary, type EmployeeAppearance, type EmployeeSummary, type EmployeeTemplate,
   type LessonSummary, type RoutineSummary, type WorkspaceSummary,
 } from "../application/workspace-contract";
 import { conversationEndpoint, postNativeToolResult, type ObservedSelection } from "./managed-conversation-adapter";
@@ -19,6 +19,10 @@ export type Account = {
   userId?: string;
   watchWorkspace?: (userId: string, wake: () => void) => (() => void) | undefined;
   email: string | null;
+  /** The café entered at sign-up, until it is open. */
+  cafe?: CafeOpening;
+  /** An AI Cafe admin: the server decides again on every request. */
+  admin?: boolean;
   preferences: OwnerPreferences;
   savePreferences: (change: OwnerPreferences) => Promise<void>;
   updatePassword: (password: string) => Promise<void>;
@@ -166,6 +170,10 @@ export type RoutineView = { certainty: Certainty; routines: RoutineSummary[] };
 type State = {
   activity?: string;
   loaded: boolean;
+  /** The account is signed in and has no café yet. */
+  noCafe?: boolean;
+  /** Whether the café may use its team now. Without a team yet, starting the café is the owner's only screen. */
+  access?: WorkspaceSummary["access"];
   failure: string | null;
   startupFailure: string | null;
   /** The employee and conversation catalog: confirmed, the last confirmed copy, or never read. */
@@ -700,6 +708,7 @@ function useWorkspaceState(account: Account) {
       setSelectedCheck(value => value + 1);
     setRecheck(value => value + 1);
   }, []);
+  const opened = useRef(false);
   const loadOnce = useCallback(async () => {
     const started = histories.current.begin();
     let confirmedTeam: { employees: EmployeeSummary[] } | undefined;
@@ -711,8 +720,15 @@ function useWorkspaceState(account: Account) {
         request<{ employees: EmployeeSummary[] }>(endpoints.employees),
       ]);
       let team = confirmedTeam = initialTeam;
-      setState((s) => ({ ...s, loaded: true, business: workspace.business, meeting: workspace.meeting, recordedQuestions: workspace.recordedQuestions, employees: histories.current.catalogSuperseded() ? s.employees : team.employees }));
-      if (!startup.current.attempted) {
+      setState((s) => ({ ...s, loaded: true, noCafe: false, access: workspace.access ?? s.access, business: workspace.business, meeting: workspace.meeting, recordedQuestions: workspace.recordedQuestions, employees: histories.current.catalogSuperseded() ? s.employees : team.employees }));
+      const closed = !!workspace.access && workspace.access.state !== "open";
+      if (closed && !team.employees.length) {
+        // Nothing to read until the café starts. The regular check asks again, so an approval shows by itself.
+        checked.current = undefined;
+        setState(s => ({ ...s, failure: null }));
+        return;
+      }
+      if (!startup.current.attempted && !closed) {
         startup.current.attempted = true;
         if (!team.employees.length || team.employees.some((e) => e.state === "provisioning" || (e.state === "active" && e.autonomous && !e.conversationId))) {
           startup.current.failure = await initializeWorkspace(request);
@@ -736,6 +752,10 @@ function useWorkspaceState(account: Account) {
         routines: mergeRoutineSnapshot(s.routines, read), loaded: true, failure: null, startupFailure: startup.current.failure, histories: histories.current.snapshot() }));
     } catch (error) {
       checked.current = undefined;
+      if (!opened.current && !confirmedTeam && error instanceof RequestFailure && error.status === 404) {
+        setState(s => ({ ...s, loaded: true, noCafe: true, failure: null }));
+        return;
+      }
       // A provider catalog outage must not hide the independently persisted employee list.
       // The already confirmed employee read does not need repeating just
       // because the independent conversation catalog failed.
@@ -755,6 +775,18 @@ function useWorkspaceState(account: Account) {
   }, [request, notify]);
   // One refresh runs at a time, so an older response can never replace newer state.
   const load = useMemo(() => coalesced(loadOnce), [loadOnce]);
+  // Once the café exists the workspace is the owner's screen, whether or not its first read succeeds.
+  const openCafe = useCallback(async (cafe: CafeOpening) => {
+    await request(endpoints.workspace, { method: "POST", json: cafe });
+    opened.current = true;
+    setState(s => ({ ...s, loaded: false, noCafe: false }));
+    await load();
+  }, [request, load]);
+  const startCafe = useCallback(async (packageCents: number, code: string) => {
+    const { access } = await request<{ access: CafeAccess }>(endpoints.access, { method: "POST", json: { packageCents, code } });
+    setState(s => ({ ...s, access }));
+    await load();
+  }, [request, load]);
   const retryStartup = useCallback(() => {
     if (startup.current.failure) startup.current.attempted = false;
     return load();
@@ -945,7 +977,7 @@ function useWorkspaceState(account: Account) {
       throw new Error("Refresh this decision before answering.");
     }
     const response = await postNativeToolResult(fetchAuthorized, conversationEndpoint(conversationId), call.call_id, call, output);
-    if (!response.ok) throw new Error("Your answer was not confirmed. Try again.");
+    if (!response.ok) throw new Error((await response.json().catch(() => null) as { error?: string } | null)?.error ?? "Your answer was not confirmed. Try again.");
     // The provider accepted the answer: it stops waiting at once, and saved history confirms it on the next read.
     setAcknowledged((current) => new Set(current).add(nativePromptKey(conversationId, call.turn_id, call.call_id)));
     const employeeId = state.conversations.find(c => c.id === conversationId)?.employee.id;
@@ -1075,7 +1107,7 @@ function useWorkspaceState(account: Account) {
     historyAvailable: (c: ConversationSummary) => state.catalog === "confirmed" && !!state.histories[c.id]
       && !state.superseded.includes(c.id) && (!histories.current.needsRead(c.id, c.lastActiveAt)
         || (c.lastActiveAt == null && filesRead?.employeeId === c.employee.id && filesRead.list === state.conversations && !filesRead.gaps.includes(c.id))),
-    refresh: load, retryStartup, refreshCatalog: changed, request, mutate, saveEmployee, removeEmployee, changeRoutine, changeEmployeeState, employeeStatePending,
+    refresh: load, openCafe, startCafe, retryStartup, refreshCatalog: changed, request, mutate, saveEmployee, removeEmployee, changeRoutine, changeEmployeeState, employeeStatePending,
     templates: () => request<{ templates: EmployeeTemplate[] }>(endpoints.templates),
     lessons: (employeeId: string) => request<{ lessons: LessonSummary[]; missed: { sessionId: string; at: number }[] }>(endpoints.employee(employeeId) + "/lessons"),
     setAppearance: (employeeId: string, appearance: EmployeeAppearance) =>

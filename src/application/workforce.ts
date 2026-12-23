@@ -12,9 +12,9 @@ import OpenAI from "openai";
 import { v5 as uuidv5 } from "uuid";
 import { z } from "zod";
 import { emailApprovalId, emailFunctions, emailRequestToolName, parseEmailRequest } from "./email";
-import { parseRoutineAction, parseRoutineRequest, routineApprovalId, routineFunctions, routineRequestToolName, routineToolName } from "./routines";
+import { parseRoutineAction, parseRoutineRequest, routineApprovalId, routineFunctions, routineNameLimit, routineRequestToolName, routineToolName } from "./routines";
 import { ownerPresentationObjective, presentationInstructions, presentationScopeHeader, promptUserTool, previewWidgetTool, documentDraftTool } from "./generative-ui";
-import { ManagedAgents, RetiredSessionError, type AgentInput, type AgentSession, type AgentSessionItem, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
+import { ManagedAgents, RetiredSessionError, type AgentInput, type AgentSession, type AgentSessionItem, type SessionMcpScope, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
 import { evidenceNeighbors, knowledgeReferences, Membership, WorkforceStore, searchTopic, widenable, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type EmployeeProfile, type LearningForm, type LearningState, type DecisionCheck, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery, type KnowledgeEvidence, type CafeKnowledgeInput, type KnowledgeVersion, type GrantedEmployee } from "../business/workforce-store";
 import { connectLiveToast, localClock, sourceBusinessDay, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools, type Contribution } from "../integration/business-mcp";
 import { desktopAvailable, desktopError, desktopHandoffTool, ownerDesktopAction, vercelDesktop, type DesktopTools, type WorkspaceFile } from "../integration/vercel-desktop";
@@ -33,6 +33,8 @@ export class AccessError extends Error {
     super(message);
   }
 }
+
+export const cafeAccessClosed = "Your team is paused. Choose a package and enter a code from AI Cafe to start it.";
 
 class RoutineRejected extends AccessError {
   constructor(message: string) { super(502, message); }
@@ -210,7 +212,7 @@ export const employeeDisplay = (e: Employee) => ({ id: e.id, name: e.name, role:
 export const ready = (employee: Employee | undefined): employee is Employee & { agent_id: string } =>
   employee?.state === "active" && !!employee.agent_id;
 // Initial product cadence, editable through the existing native routine controls.
-const standingSchedule: Routine = { type: "periodic", name: "Standing responsibilities", expression: "0 9 * * *", timezone: "America/Los_Angeles" };
+const standingSchedule = { type: "periodic", name: "Standing responsibilities", expression: "0 9 * * *", timezone: "America/Los_Angeles" } as const satisfies Routine;
 // Only this exact former default is replaceable. Owners can edit a built-in routine.
 const priorStandingReminder = "Carry out your delegated responsibilities for this run using current evidence. Something only a person can settle is asked of the owner once and then rests with them, not rechecked. Act or notify the owner when something material warrants attention; otherwise remain quiet.";
 const standingReminder = "Carry out your delegated responsibilities for this run using current evidence. An observation only a person can make is requested once from authorized staff or asked of the owner once. Pending replies return on their own. A deadline can still require action. Act or notify the owner when something material warrants attention; otherwise remain quiet.";
@@ -244,6 +246,8 @@ const messageRequest = (message: ColleagueMessage): WorkRequest => ({ businessId
 export const desktopHandoffName = desktopHandoffTool.name;
 // Marks a routine the handover paused on its predecessor, so only those are resumed on the successor (never one the owner paused).
 const handoverPause = "aicafe_handover_paused";
+/** Marks a routine that ran until the café's access ended, so only those start again when it returns. */
+const accessPause = "aicafe_access_paused";
 
 /** The café computer (browser, commands and files) in a conversation or the employee's own work. Sessions made by the
  * retired OpenAI hosted task path (aicafe_hosted_parent) stay read-only history. */
@@ -555,11 +559,7 @@ export class Workforce {
         if (prior.status !== "failed" && prior.agent.multi_agent?.enabled !== true && this.agents.hasCurrentEnvironment(prior) &&
             !!prior.agent.instructions?.includes(professionalGuidance()) &&
             (!this.nativeLearning || !!prior.metadata.aicafe_learning_scope)) {
-          const binding = await this.confirmedSessionMcpScope(current, prior, connection);
-          const reconciled = await this.agents.ensureSessionModel(prior.id, binding);
-          await this.restoreNativeLearning(current, reconciled, async () => { await this.dispatchEmployee(connection, owner, id); }, true);
-          const google = this.externalConfigured ? await this.externalBinding(owner, connection) : undefined;
-          if (google && !await this.applyExternalBinding(current, await this.agents.session(prior.id), google, connection)) throw conflict();
+          await this.restoreSession(owner, current, prior, connection);
           return { current, replace: false };
         }
         if (prior.status !== "idle" && prior.status !== "failed")
@@ -617,23 +617,28 @@ export class Workforce {
   /** Owner activation that replaces the standing session recreates the standing routines under owner
    * authority, so any routine still left on another work session is deleted natively, each under owner
    * authority; a later activation retries an interrupted cleanup. Per-run renewal moves routines instead
-   * (renewStandingWork). */
+   * (renewStandingWork), and so does this for one that ran until the café's access ended (restartEmployee). */
   private async deleteRetiredRoutines(owner: Owner, employee: Employee) {
     const current = employee.work_session_id;
     if (!employee.agent_id || !current) return;
-    const retired: string[] = [];
+    const retired: Automation[] = [];
     for await (const session of this.agents.sessions(employee.agent_id, scope(employee))) {
       if (session.metadata.kind !== "work" || session.id === current) continue;
       for await (const routine of this.agents.routines(session.id)) {
-        if (routine.target.type === "existing_session" && routine.target.session_id === session.id) retired.push(routine.id);
+        if (routine.target.type === "existing_session" && routine.target.session_id === session.id) retired.push(routine);
       }
     }
     if (!retired.length) return;
     const done = await this.store.lock(employee.id, async connection => {
-      for (const routineId of retired) {
+      for (const routine of retired) {
         await this.withOwnerAuthority(connection, owner, async () => {
           if ((await this.store.employee(owner, employee.id, connection))?.work_session_id !== current) throw conflict();
-          await this.agents.deleteRoutine(routineId).catch((error: unknown) => { if (!(error instanceof OpenAI.NotFoundError)) throw error; });
+          if (routine.target.type === "existing_session" && routine.metadata?.[accessPause] && routine.status === "paused" &&
+              routine.metadata.aicafe_request_id !== starterId(owner, standingKey + routine.target.session_id)) {
+            await this.agents.moveRoutine(routine.id, current, routine.target.instructions);
+            return;
+          }
+          await this.agents.deleteRoutine(routine.id).catch((error: unknown) => { if (!(error instanceof OpenAI.NotFoundError)) throw error; });
         });
       }
       return true;
@@ -654,8 +659,10 @@ export class Workforce {
     // A confirmed receipt is also a tombstone if the owner later deletes the
     // native routine. Initialization must never silently recreate it.
     if (receipt?.native_id && !resume) return;
+    // The day starts at nine where the café is.
+    const timezone = (await this.store.cafeProfile(owner.businessId))?.timezone || cafeFallbackZone;
     try {
-      await this.createRoutine(owner, employee.id, requestId, standingSchedule, standingReminder, { sessionId, resume });
+      await this.createRoutine(owner, employee.id, requestId, { ...standingSchedule, timezone }, standingReminder, { sessionId, resume });
     } catch (error) {
       if (!(receipt?.native_id && error instanceof OpenAI.NotFoundError)) throw error;
     }
@@ -799,7 +806,8 @@ export class Workforce {
   // new assignment or authority revision always misses, including reactivation.
   private readonly checkedStanding = new Map<string, { revision: string; until: number }>();
 
-  async reconcileStandingRevisions(businessId: string) {
+  /** Every café, or one. */
+  async reconcileStandingRevisions(businessId?: string) {
     if (!this.nativeLearning) return true;
     const assignments = await this.store.standingAssignments(businessId);
     const active = new Set(assignments.map(a => a.id));
@@ -885,7 +893,7 @@ export class Workforce {
     return result;
   }
 
-  async changeState(owner: Owner, id: string, state: "paused" | "active" | "removed") {
+  async changeState(owner: Owner, id: string, state: "paused" | "active" | "removed", asBefore = false) {
     const result = await this.store.lock(id, async (connection) => {
       let employee: Employee | undefined = await this.store.employee(owner, id, connection);
       if (!employee || (employee.state === "removed" && state !== "removed")) throw missing();
@@ -899,7 +907,76 @@ export class Workforce {
       return this.reconcilePause(connection, owner, employee);
     });
     if (!result) throw conflict();
-    return state === "active" ? this.ensureStandingWork(owner, result, true) : result;
+    if (state !== "active") return result;
+    return asBefore ? this.restartEmployee(owner, result) : this.ensureStandingWork(owner, result, true);
+  }
+
+  /** Stops the employees of cafés whose access ended and starts them again, as they were, where it returned.
+   * False when one could not be confirmed; the next check repeats it. */
+  async applyAccessChanges() {
+    const outcomes = await Promise.allSettled((await this.store.accessChanges()).map(async change => {
+      const owner = { businessId: change.business_id, userId: change.owner_id };
+      await this.changeState(owner, change.employee_id, change.state, true);
+      await this.store.confirmAccessChange(change.business_id, change.employee_id, change.state);
+    }));
+    return outcomes.every(outcome => outcome.status === "fulfilled");
+  }
+
+  /** Puts an employee back to work as it was when the café's access ended: only the routines that ran then start again,
+   * each in a session with its tools and connections. The owner's own Start is different: it always starts daily work. */
+  private async restartEmployee(owner: Owner, employee: Employee) {
+    const before = employee.work_session_id ? await this.sessionIfPresent(employee.work_session_id) : undefined;
+    // Only a failed session needs a new one. A new café day or changed instructions are the daily handover's.
+    employee = await this.ensureStandingWork(owner, employee, before?.status === "failed");
+    const { id, agent_id, work_session_id } = employee;
+    if (!agent_id) return employee;
+    const done = await this.store.lock(id, async connection => {
+      for await (const session of this.agents.sessions(agent_id, scope(employee))) {
+        const held: Automation[] = [];
+        if (employee.autonomous) for await (const routine of this.agents.routines(session.id)) {
+          if (routine.target.type === "existing_session" && routine.target.session_id === session.id &&
+              routine.status !== "completed" && routine.metadata?.[accessPause]) held.push(routine);
+        }
+        // Other conversations get theirs back when they are next used.
+        if (!held.length && (session.id !== work_session_id || session.status !== "idle")) continue;
+        await this.withOwnerAuthority(connection, owner, async () => {
+          const current = await this.dispatchEmployee(connection, owner, id);
+          const binding = await this.restoreSession(owner, current, session, connection);
+          for (const routine of held) {
+            if (routine.status === "paused") await this.resumeHeldRoutine(routine, binding);
+            const metadata = { ...routine.metadata };
+            delete metadata[accessPause];
+            await this.agents.editRoutine(routine.id, { metadata });
+          }
+        });
+      }
+      return true;
+    });
+    if (!done) throw conflict();
+    return employee;
+  }
+
+  /** Gives a session what a pause took from it: current tools, the employee's notes and history, and the owner's
+   * connections. Returns the binding its routines run with. */
+  private async restoreSession(owner: Owner, employee: Employee, session: AgentSession, connection: WorkforceConnection) {
+    const reconciled = await this.agents.ensureSessionModel(session.id, await this.confirmedSessionMcpScope(employee, session, connection));
+    await this.restoreNativeLearning(employee, reconciled, async () => { await this.dispatchEmployee(connection, owner, employee.id); }, true);
+    const external = this.externalConfigured ? await this.externalBinding(owner, connection) : undefined;
+    if (external && !await this.applyExternalBinding(employee, await this.agents.session(session.id), external, connection)) throw conflict();
+    return this.confirmedSessionMcpScope(employee, await this.agents.session(session.id), connection);
+  }
+
+  /** Starts a routine again that this app had paused. A one-time routine that came due meanwhile was never delivered
+   * (the pause came first). OpenAI resumes a one-time routine without a pending invocation only with a future time, and
+   * accepts a new time only while no invocation exists, so its delivery evidence decides: none means it runs now. */
+  private async resumeHeldRoutine(routine: Automation, binding?: SessionMcpScope) {
+    if (routine.type === "once" && !(routine.run_at * 1000 > Date.now()) && !await this.agents.latestRoutineDelivery(routine.id)) {
+      const due = await this.agents.editRoutine(routine.id, { run_at: Math.ceil(Date.now() / 1000) + 60 });
+      if (due.id !== routine.id || due.type !== "once" || !(due.run_at * 1000 > Date.now())) throw conflict();
+    }
+    const resumed = await this.agents.resumeRoutine(routine.id, binding);
+    if (resumed.status !== "active" || resumed.id !== routine.id || resumed.target.type !== "existing_session" ||
+        routine.target.type !== "existing_session" || resumed.target.session_id !== routine.target.session_id) throw conflict();
   }
 
   private sessionIfPresent(id: string, signal?: AbortSignal) {
@@ -927,8 +1004,11 @@ export class Workforce {
     const knownRoutines = new Set(routineReceipts.flatMap(({ native_id }) => native_id ? [native_id] : []));
     const pendingRoutines = new Map(routineReceipts.filter(({ native_id, dispatched }) => dispatched && !native_id).map((request) => [request.request_id, request]));
     let unsettled = false;
-    const pauseRoutine = async (id: string) => {
-      const stopped = await withAuthority(() => this.agents.pauseRoutine(id));
+    const pauseRoutine = async (routine: Automation) => {
+      const stopped = await withAuthority(async () => {
+        if (employee.access_pause) await this.agents.editRoutine(routine.id, { metadata: { ...routine.metadata, [accessPause]: "true" } });
+        return this.agents.pauseRoutine(routine.id);
+      });
       if (stopped.status !== "paused") unsettled = true;
     };
     const pauseRoutines = async (sessionId: string) => {
@@ -937,7 +1017,7 @@ export class Workforce {
         if (automation.target.type !== "existing_session" || automation.target.session_id !== sessionId) continue;
         if (automation.status === "active") {
           active = true;
-          await pauseRoutine(automation.id);
+          await pauseRoutine(automation);
         }
         knownRoutines.delete(automation.id);
         const key = automation.metadata?.aicafe_request_id;
@@ -1005,7 +1085,7 @@ export class Workforce {
       try {
         const automation = await this.agents.routine(id);
         if (automation.target.type === "existing_session" && automation.target.session_id === employee.work_session_id
-            && automation.status === "active") await pauseRoutine(id);
+            && automation.status === "active") await pauseRoutine(automation);
       } catch (error) {
         if (!(error instanceof OpenAI.NotFoundError)) throw error;
       }
@@ -1427,18 +1507,9 @@ export class Workforce {
             const fenced = moved.metadata?.[handoverPause] === session.id;
             if (moved.target.type !== "existing_session" || moved.target.session_id !== successor.id || moved.status !== "paused" ||
                 !(fenced || (failed && moved.type === "periodic" && moved.metadata?.aicafe_failed_target === session.id))) continue;
-            // A one-time routine that came due while fenced was never delivered (the fence paused it first). OpenAI resumes
-            // a one-time routine without a pending invocation only with a future time, and accepts a new time only while
-            // no invocation exists, so its delivery evidence decides: none means it runs now on the successor.
-            if (fenced && moved.type === "once" && !(moved.run_at * 1000 > Date.now()) && !await this.agents.latestRoutineDelivery(moved.id)) {
-              const due = await this.agents.editRoutine(moved.id, { run_at: Math.ceil(Date.now() / 1000) + 60 });
-              if (due.id !== moved.id || due.type !== "once" || !(due.run_at * 1000 > Date.now())) throw conflict();
-            }
             const binding = await this.confirmedSessionMcpScope({ ...checked, work_session_id: successor.id }, successor, connection);
             if (!binding) throw conflict();
-            const resumed = await this.agents.resumeRoutine(moved.id, binding);
-            if (resumed.status !== "active" || resumed.target.type !== "existing_session" ||
-                resumed.target.session_id !== successor.id || resumed.id !== moved.id) throw conflict();
+            await this.resumeHeldRoutine(moved, binding);
           }
         }
         // The standing receipt follows its moved routine, so activation neither duplicates nor recreates it.
@@ -3307,7 +3378,7 @@ export class Workforce {
               continue;
             }
             const routine = await this.createRoutineLocked(connection,owner,employeeId,shared.id,
-              {type:"once",name:row.lesson,run_at:review.due},this.reviewObjective(row));
+              this.reviewSchedule(row),this.reviewObjective(row));
             await send({status:routine.status,routine,decision});
             continue;
           }
@@ -3702,6 +3773,13 @@ export class Workforce {
     } catch { return false; }
   }
 
+  // The plan's own words name its check. A longer plan is shortened to the name OpenAI accepts; the check reads the whole plan by ID.
+  private reviewSchedule(row: CafeKnowledge): Routine {
+    const words = [...row.lesson];
+    return {type:"once",name:words.length>routineNameLimit ? words.slice(0,routineNameLimit-1).join("")+"…" : row.lesson,
+      run_at:row.evidence!.review!.due};
+  }
+
   private reviewObjective(row: CafeKnowledge) {
     const {review,basis} = row.evidence!;
     const {metric,unit,period} = review!;
@@ -3726,9 +3804,8 @@ export class Workforce {
       const option = matches.length === 1 ? matches[0] : undefined;
       const ref = option?.proposal;
       if (!ref || !option) continue;
-      const response = option.label;
       const receipt = this.digest(JSON.stringify([sessionId,call.turn_id,call.call_id,question.id,option.id]));
-      await this.choosePlan(owner, employeeId, ref, true, receipt, { response, method: option.description });
+      await this.choosePlan(owner, employeeId, ref, true, receipt);
     }
   }
 
@@ -3764,7 +3841,7 @@ export class Workforce {
   // Both the original chat option and the Work approval resolve the exact
   // stored proposal. Neither grants permission to send, post or purchase.
   private async choosePlan(owner: Owner, employeeId: string, ref: KnowledgeVersion, accept: boolean,
-    receipt: string, displayed?: {response:string; method?:string}, goal?:ReviewGoal) {
+    receipt: string, goal?:ReviewGoal) {
     if (goal?.period && !reviewDayCount(goal.period))
       throw new AccessError(400,"Choose both trial dates in order.");
     if (accept) await this.checkDecision(owner,employeeId,ref,"proposal");
@@ -3778,8 +3855,7 @@ export class Workforce {
       const candidate = row?.evidence?.suggestion;
       const proposed = row?.evidence?.review;
       if (!row || row.kind !== "decision" || row.role || row.contributor_id !== employeeId ||
-          row.basis_changed || !row.evidence || (proposed ?? candidate)?.employeeId !== employeeId ||
-          (displayed && (!proposed || row.lesson !== displayed.response || proposed.method !== displayed.method)))
+          row.basis_changed || !row.evidence || (proposed ?? candidate)?.employeeId !== employeeId)
         throw new AccessError(409,"This proposal or its evidence has changed.");
       if (row.revision === ref.revision + 1 && row.author_id === owner.userId &&
           row.evidence.choice?.receipt === receipt && row.evidence.choice.accepted === accept) return row;
@@ -3822,8 +3898,7 @@ export class Workforce {
   private async ensureReview(owner: Owner, decision: CafeKnowledge) {
     const review = decision.evidence!.review!;
     const request = this.reviewRequest(owner,decision);
-    await this.createRoutine(owner,review.employeeId,request.id,{type:"once",name:decision.lesson,run_at:review.due},
-      this.reviewObjective(decision));
+    await this.createRoutine(owner,review.employeeId,request.id,this.reviewSchedule(decision),this.reviewObjective(decision));
   }
 
   // This path can only read Gmail. Rebuild the outbound correlation from
@@ -4202,7 +4277,7 @@ export class Workforce {
     if (adoptionDay && action!=="observed") throw conflict();
     if (action === "accept" || action === "decline")
       return this.choosePlan(owner,assignment.employeeId,ref,action === "accept",
-        this.digest(JSON.stringify(["work",owner.userId,ref.id,ref.revision,action,goal])),undefined,goal);
+        this.digest(JSON.stringify(["work",owner.userId,ref.id,ref.revision,action,goal])),goal);
     if (!review || goal) throw conflict();
     const accepted = await this.withOwnerRead(owner,async c=>{
       const employee = await this.dispatchEmployee(c,owner,review.employeeId);
@@ -4594,6 +4669,9 @@ export class Workforce {
       if (action.type === "decline" && callId) {
         result = { declined: true };
       } else {
+        // A café without access does not start its computer; one that is on can still be handed back or turned off.
+        if (["start", "reopen"].includes(action.type) && (await this.store.cafeAccess(owner.businessId))?.state !== "open")
+          throw new AccessError(403, cafeAccessClosed);
         const parsed = ownerDesktopAction.safeParse(starting ? {type:"reopen",url:action.url} : action);
         if (!parsed.success) throw new AccessError(400, "Invalid browser control.");
         const desktop = (await this.nativeAppTools(session, employee))?.desktop;
