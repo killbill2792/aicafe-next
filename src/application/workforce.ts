@@ -2692,11 +2692,12 @@ export class Workforce {
       // The provider made this form but its reply was lost.
       if (session && !form.session) return await save({ learned: state.learned, form: { ...form, session: session.id } }) && this.learn(sessionId);
       if (session?.status === "in_progress") return true;
-      const answer = session?.status === "idle" ? await this.formAnswer(session.id, learningForm(record, form.notes, form.shared, checkReads(checks, reads))) : undefined;
+      const usable = checkReads(checks, reads);
+      const answer = session?.status === "idle" ? await this.formAnswer(session.id, learningForm(record, form.notes, form.shared, usable)) : undefined;
       if (answer === "running") return true;
       const settle = (result: (at: number) => DecisionCheck) => checks.length ? this.settleReviews(owner, employee_id, source.id,
         { checks: new Map(checks.map((check, i) => [check.id + "/" + check.revision, result(i)])) }) : undefined;
-      if (answer) await settle(i => checkedResult(answer, i, reads, source.id));
+      if (answer) await settle(i => checkedResult(answer, i, usable[i], reads, source.id));
       if (answer) await this.keepResults(owner, employee);
       if (answer && await this.keepLearned(owner, employee, source.id, state, answer, record)) return await finish(session!.id);
       // Another delivery may still be waiting for the provider to confirm this form.
@@ -3689,6 +3690,16 @@ export class Workforce {
       id:starterId(owner,"decision-review:"+decision.id+":"+decision.revision)};
   }
 
+  /** Whether a routine's saved instructions are the check of exactly this decision. What else they say about it may be from an earlier release. */
+  private reviewsDecision(instructions: string, row: CafeKnowledge) {
+    const {basis,review} = row.evidence!, method = review!.method;
+    if (!instructions.startsWith(method+"\n")) return false;
+    try {
+      const bound = JSON.parse(instructions.slice(method.length+1)) as {decision?:unknown;basis?:unknown};
+      return JSON.stringify([bound.decision,bound.basis])===JSON.stringify([{id:row.id,revision:row.revision},basis]);
+    } catch { return false; }
+  }
+
   private reviewObjective(row: CafeKnowledge) {
     const {review,basis} = row.evidence!;
     const {metric,unit,period} = review!;
@@ -3948,7 +3959,7 @@ export class Workforce {
       if (routine.id !== nativeId || routine.type !== "once" || routine.run_at !== due ||
           routine.metadata?.aicafe_request_id !== request.id || routine.metadata.aicafe_request_digest !== digest ||
           routine.target.type !== "existing_session" || routine.target.session_id !== sessionId ||
-          routine.target.instructions !== this.reviewObjective(row)) continue;
+          !this.reviewsDecision(routine.target.instructions, row)) continue;
       delivered.push({...review,invocation:delivery.id,since:delivery.created_at,deliveryFailed});
     }
     return delivered;

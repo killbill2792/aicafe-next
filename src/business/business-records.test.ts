@@ -1419,7 +1419,16 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         try {
           await workforce.recordOwnerQuestions(work,true);
           expect((await brief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({id:accepted,state:"Review due"})]));
-          latest.mockResolvedValue(occurrence as never);
+          // Instructions saved by an earlier release said less about the decision. They are still its check;
+          // instructions about another decision are not.
+          const saved = scheduled.target.type==="existing_session" ? scheduled.target.instructions : "";
+          const saying = (instructions:string) => ({...occurrence,source:{type:"automation",automation:{...scheduled,target:{...scheduled.target,instructions}}}});
+          const earlier = saved.replace(/,"measure":.*$/,"}");
+          expect(earlier).not.toBe(saved);
+          latest.mockResolvedValue(saying(earlier.replace(accepted,randomUUID())) as never);
+          await workforce.recordOwnerQuestions(work,true);
+          expect((await brief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({id:accepted,state:"Review due"})]));
+          latest.mockResolvedValue(saying(earlier) as never);
           expect(await workforce.recordOwnerQuestions(work,true)).toBe(true);
           expect(await workforce.recordOwnerQuestions(work,true)).toBe(true);
           expect(scheduleReview).toHaveBeenCalledTimes(1);

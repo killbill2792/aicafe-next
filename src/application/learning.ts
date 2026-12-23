@@ -181,10 +181,10 @@ export const learningInput = (record: readonly Entry[], notes: readonly { conten
 export const checkReads = (checks: readonly { turns: string[] }[], reads: ReadonlyMap<string, { turn: string }>) =>
   checks.map(check => [...reads].flatMap(([id, read]) => check.turns.includes(read.turn) ? [id] : []));
 
-/** What the employee measured. A figure that names no read of this work is not a measurement. */
-export function checkedResult(answer: LearningAnswer, at: number, reads: ReadonlyMap<string, { call: string; tool: string }>, session: string): DecisionCheck {
+/** What the employee measured. A figure that names none of the reads this check can be answered from is not a measurement. */
+export function checkedResult(answer: LearningAnswer, at: number, usable: readonly string[], reads: ReadonlyMap<string, { call: string; tool: string }>, session: string): DecisionCheck {
   const { amount, coverage, how, from } = answer.results["check-" + (at + 1)];
-  const sources = [...new Set(from)].flatMap(id => { const read = reads.get(id); return read ? [{ call: read.call, tool: read.tool }] : []; });
+  const sources = [...new Set(from)].flatMap(id => { const read = usable.includes(id) ? reads.get(id) : undefined; return read ? [{ call: read.call, tool: read.tool }] : []; });
   return { amount: sources.length && amount !== null && Number.isFinite(amount) ? amount : null, coverage, how: how.trim(), session, reads: sources };
 }
 

@@ -29971,7 +29971,7 @@
         },
         {
           "path": "src/application/learning.ts",
-          "observation": "This file run against the real model on made-up work, 7 situations 3 times each: 21 of 21 saved as they should. Full reads gave the right total even when the reply stated a wrong one; a missing day was partial or no figure; other dates and no access gave no figure; an estimate with no read behind it was returned 3 of 3 times and dropped by the app 3 of 3 times."
+          "observation": "This file run against the real model on made-up work, 7 situations 3 times each: 21 of 21 saved as they should. Full reads gave the right total even when the reply stated a wrong one; a missing day was partial or no figure; other dates and no access gave no figure; an estimate with no read behind it was returned 3 of 3 times and dropped by the app 3 of 3 times. Since that run only the app's check of which reads count became stricter; the form is the same."
         }
       ],
       "changes": [
@@ -30026,7 +30026,7 @@
         {
           "id": "artifact:src/application/learning.test.ts",
           "before": "230b1bf7ca853535ee3cbaf1c8b717687f8f1bcdcccf1e9bd940808ebe491049",
-          "after": "d9e1b4c65ca858c3ecef85cc35250101710bd31bdb89aaa96c2fd9a7f2a6f486",
+          "after": "b34e0d136f673a6238693bd2a99e65c71dba76ad657fef4832e1418ce3c75371",
           "locations": [
             "src/application/learning.test.ts"
           ]
@@ -30034,7 +30034,7 @@
         {
           "id": "artifact:src/application/learning.ts",
           "before": "88797b0c267a5b0d5d7f53366191d81e2f5fc31b68facd8aced75518d786b236",
-          "after": "312445b28f09d881c6991fbbe43ae8e43b16208afd25b2d5d3294080fcc385b9",
+          "after": "9d4afee96fa85551272501f82178109bf65eac95940a23d2daa79ecdd6975657",
           "locations": [
             "src/application/learning.ts"
           ]
@@ -30058,7 +30058,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "b7bbc3697b2d06a36d0656445e5fbe44ebdc30771763dc2e2d99451f80dcbe84",
-          "after": "a9e504da7bee4c574fa9d884a912b0c8f8666952c004b045283e9883d80869e4",
+          "after": "9c28021d6ef87ffe9444c9c08393130a049a1622b773cabd2fae78111cf73d99",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -30066,7 +30066,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "4e3b5976280870deeb1d72c0a93d66597f76135d10c5e75bf95a3e10e2308ae3",
-          "after": "5705f0e50b8468ae891a4750784177b8da6fe4a6ee4a66dc47ac84b805d5162a",
+          "after": "1b51828e2bf0c949ec57f5ead87d465d30812afb23251303b3713dc53a515481",
           "locations": [
             "src/business/business-records.test.ts"
           ]

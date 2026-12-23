@@ -89,10 +89,15 @@ describe("the form about it", () => {
       "check-1": { amount: 40, coverage: "complete", how: " Added the days ", from: [read], ...first },
       "check-2": { amount: 7, coverage: "complete", how: "A guess", from: [], ...second } } }), owner_messages: {} });
     const value = form.parse(filled({}));
-    expect(checkedResult(value, 0, work.reads, "work")).toEqual({ amount: 40, coverage: "complete", how: "Added the days", session: "work",
+    expect(checkedResult(value, 0, usable[0], work.reads, "work")).toEqual({ amount: 40, coverage: "complete", how: "Added the days", session: "work",
       reads: [{ call: items[3].id, tool: "orders" }] });
     // A figure that names no read is not a measurement.
-    expect(checkedResult(value, 1, work.reads, "work")).toMatchObject({ amount: null, reads: [] });
+    expect(checkedResult(value, 1, usable[1], work.reads, "work")).toMatchObject({ amount: null, reads: [] });
+    // Nor is one that names a read made before this check, or for another one.
+    for (const other of [early, read]) {
+      const cited = form.parse(filled({}, { from: [other] }));
+      expect(checkedResult(cited, 1, usable[1], work.reads, "work")).toMatchObject({ amount: null, reads: [] });
+    }
     expect(form.safeParse(filled({ from: [early] })).success).toBe(false);
     expect(form.safeParse({ ...answer({}), owner_messages: {} }).success).toBe(false);
   });
