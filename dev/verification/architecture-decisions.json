@@ -32330,6 +32330,14 @@
           ]
         },
         {
+          "id": "artifact:src/application/conversation-contract.ts",
+          "before": "82b9c6f933f6955460c293045bf6414ebdd908173a1e66ee64b515964b158af7",
+          "after": "5b1f60d660fe0d061f3e4588440b4c4f7f3ac7e63c5b332d597bff68ae3c26c7",
+          "locations": [
+            "src/application/conversation-contract.ts"
+          ]
+        },
+        {
           "id": "artifact:src/application/conversations.test.ts",
           "before": "096bb48f10effe1c87a82e41fe480f8c15ae0214d9b31e127f05453603db9696",
           "after": "96fd853c04a5939996ea7cedb9cf1bf1efeafcd10a5cef9f2a34c31f0e59b8f3",
@@ -32356,7 +32364,7 @@
         {
           "id": "artifact:src/application/learning.test.ts",
           "before": "5c6c63ac0e72ae74a75367f2cc59dfc7e9ca2954f4db325ef452834f03d02c04",
-          "after": "c229267201e39e6b229da17c4a249d1db4ed9ef650255c15ada576b6dbb047c8",
+          "after": "cdee183b6b5ce1bece28c2d75c0d0771a3eb2a3cb82ae2c42f568c44358030ae",
           "locations": [
             "src/application/learning.test.ts"
           ]
@@ -32364,7 +32372,7 @@
         {
           "id": "artifact:src/application/learning.ts",
           "before": "b7911934009cb05dc9c978231ebc2cc905f9f16fbecd84f6eb2fbd7dc424bbbf",
-          "after": "923f65b098aa1c9e8cdda6c7ea1987b254dd134d0117f1f0a9a38c48802a67ab",
+          "after": "2bfe134f8c97af7d33dbd1b815cbc6d7c4180b36e22c39874780bc8a526af91e",
           "locations": [
             "src/application/learning.ts"
           ]
@@ -32394,6 +32402,14 @@
           ]
         },
         {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "c7d1d8e09e4625951b838629806407b77bddb89dcc0871c0675882df5d015b2f",
+          "after": "baf04174e9732cff4cc842b38aeb3192fe2518a6e3824f3772a32b67d02a518d",
+          "locations": [
+            "src/presentation/managed-conversation-adapter.ts"
+          ]
+        },
+        {
           "id": "cross-block-use:application->src/business/workforce-store.ts",
           "before": "a7cf6d159b7be67d850a846961942ff0b0fbae22399d4c83cc147257dcef1e6b",
           "after": "9c700e0b9d4aa78a5e51b2424c947af706dad31ef853dd47122309944e1746bd",
@@ -32414,6 +32430,25 @@
           ]
         },
         {
+          "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
+          "before": "36360a8a3b6da3eade2ade099fa9053663bcb0472049280ad377ffbb0b18d43e",
+          "after": "cc2f0c333f2faf7dbbd97424414b613d2c82a2c179aeaf06a2dd7774f8756577",
+          "locations": [
+            "src/presentation/assistant-ui/elements/coworker-card.tsx",
+            "src/presentation/computer-panel.tsx",
+            "src/presentation/conversation-runtime.tsx",
+            "src/presentation/home.tsx",
+            "src/presentation/live-browser.tsx",
+            "src/presentation/managed-conversation-adapter.ts",
+            "src/presentation/managed-thread-list-adapter.ts",
+            "src/presentation/meeting-call.ts",
+            "src/presentation/rich.tsx",
+            "src/presentation/thread.tsx",
+            "src/presentation/tool-labels.ts",
+            "src/presentation/workspace-data.tsx"
+          ]
+        },
+        {
           "id": "external-interface:application:@vercel/functions",
           "before": "f347c97e0a9805d1a0aad2d4cff854fb9e9c15cbff40e8d65eadfb212d7aa9b1",
           "after": "d961a419c7691706c6910457eb5e6a5483e563002f98ffb16741a29ff7f9c7e5",
@@ -32421,6 +32456,38 @@
             "src/application/charge.ts",
             "src/application/conversations.ts",
             "src/application/workforce-http.ts"
+          ]
+        },
+        {
+          "id": "native-capability-candidate:src/application/conversation-contract.ts",
+          "before": "81c66f20c49dbec84d4eced07ad8ac3d0473c645235b1a6b2f3eef0d32901c56",
+          "after": "816657c376eb5bedffacc1d6b9f37a8a5af1d84594fc3e37d27ba6cb6d4c4cdd",
+          "locations": [
+            "src/application/conversation-contract.ts"
+          ]
+        },
+        {
+          "id": "native-capability-candidate:src/application/learning.ts",
+          "before": "3fe955a224ad28f67292a6190b36e7903e2b7a7af8318e701814c62e521a2b5e",
+          "after": "088b382746f7e65f0f7fb129f3cf32f2c958b0bbf87276eefb7d340801192304",
+          "locations": [
+            "src/application/learning.ts"
+          ]
+        },
+        {
+          "id": "native-capability-candidate:src/presentation/managed-conversation-adapter.ts",
+          "before": "a4fe23e52cfe1ea59dad07db4ffe3ce269a78c6814467259d400c2d3cb4fd1be",
+          "after": "c15dace26d79d923adfbfa375a8a6f8249397279bf2e44c36610f13ebbf753d5",
+          "locations": [
+            "src/presentation/managed-conversation-adapter.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/application/conversation-contract.ts",
+          "before": "cebe7395a0b54a869ae0ad29eb9bfdf715f6a6fe07b4118eb44b083b23b8cfde",
+          "after": "22141ba34be296eb587d55040433710f6d493e3f176f0110e5abc90751e000fa",
+          "locations": [
+            "src/application/conversation-contract.ts"
           ]
         },
         {

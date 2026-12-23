@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { AgentSessionItem } from "../ai/managed-agents";
-import { appInput, colleaguePrefix, promptUserName } from "./conversation-contract";
+import { appInput, colleaguePrefix, promptUserName, unshownCards } from "./conversation-contract";
 import { cardWords } from "./generative-ui";
 import { mcpCallFailed, ownTools } from "./mcp-calls";
 import type { CafeKnowledge, CafeKnowledgeInput, DecisionCheck } from "../business/workforce-store";
@@ -35,6 +35,19 @@ const resultText = (output: unknown) => {
   const content = value && typeof value === "object" && "content" in value && Array.isArray(value.content) ? words(value as { content: object[] }) : "";
   return content || (typeof value === "string" ? value : JSON.stringify(value ?? null));
 };
+/** The cards among these items the owner was shown, with what each says. A drawing tool can refuse inside a successful call. */
+function shownCards(items: readonly AgentSessionItem[]) {
+  const cards = new Map(items.flatMap(item => { const said = cardWords(item); return said ? [[item, said] as const] : []; }));
+  const unshown = unshownCards([...cards.keys()].flatMap(item => {
+    if (item.type !== "mcp_call") return [];
+    const args = json(item.arguments) as { title?: unknown; spec?: unknown; patches?: unknown }, output = json(item.output) as { structuredContent?: unknown } | null;
+    const answer = output?.structuredContent ?? json(resultText(item.output));
+    return [{ key: item as AgentSessionItem, name: item.name ?? "", title: typeof args.title === "string" ? args.title : undefined, failed: mcpCallFailed(item) || item.status === "incomplete",
+      spec: !!args.spec, patches: !!args.patches, ok: answer && typeof answer === "object" && "ok" in answer ? answer.ok : undefined }];
+  }));
+  for (const item of unshown) cards.delete(item);
+  return cards;
+}
 /** The owner's reply to a question the employee asked arrives as that call's result, not as a message. */
 function ownerAnswers(output: unknown) {
   const value = json(output);
@@ -56,6 +69,7 @@ export function workRecord(items: readonly AgentSessionItem[], keep: ReadonlySet
   const sources = new Map<Omit<Entry, "id">, { call: string; tool: string; turn: string }>();
   const turns = new Map<string, Turn>();
   const calls = new Map<string, Omit<Entry, "id">>();
+  const cards = shownCards(items);
   let to: string | undefined;
   for (const item of items) {
     if ("status" in item && item.status === "in_progress") break;
@@ -85,7 +99,7 @@ export function workRecord(items: readonly AgentSessionItem[], keep: ReadonlySet
     // Reading notes, history, saved café knowledge or a tool list is not work done, and what is saved keeps its own readers;
     // a question to the owner is recorded with its answer.
     if (/^(notes|history)\.|^list_mcp_|^cafe_knowledge$/.test(name) || name === promptUserName) continue;
-    const card = item.type === "mcp_call" && mcpCallFailed(item) ? "" : cardWords(item);
+    const card = cards.get(item);
     if (card) { turn.used = true; turn.entries.push({ me: cut(card, replyShown) }); continue; }
     const entry = { tool: name, ...("arguments" in item ? { args: cut(typeof item.arguments === "string" ? item.arguments : JSON.stringify(item.arguments ?? {}), shown) } : {}),
       ...("output" in item && item.output != null ? { result: cut(resultText(item.output), shown) }

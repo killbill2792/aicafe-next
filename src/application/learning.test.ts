@@ -72,6 +72,12 @@ describe("the record of work that ended", () => {
       ["reply-5", '{"spec":{"data":[{"item":"Cake","sold":0}]}}'], ["reply-6", '{"title":"Plan","markdown":"Offer a samosa"}'], ["reply-7", "The card shows it."]]);
     // Drawing a card reads nothing, so no result can rest on one. A card that failed was never shown.
     expect([...sources.values()].map(({ tool }) => tool)).toEqual(["notes_app"]);
+    // A drawing tool refuses inside a successful call. Its words were never on a card, unless a later valid patch completed that card.
+    const refused = { output: { content: [{ type: "text", text: '{"ok":false,"error":"No match"}' }] } };
+    const said = (...items: ReturnType<typeof show>[]) => workRecord([says("e", "user", "Show it."), ...items]).record.slice(1).map(({ me, tool, result }) => me ?? tool + ": " + result);
+    expect(said(show("edit_widget", { title: "c", edits: [{ old_string: "9", new_string: "Matcha" }] }, refused), show("render_chart", { spec: 1 }, refused))).toEqual(['edit_widget: {"ok":false,"error":"No match"}', 'render_chart: {"ok":false,"error":"No match"}']);
+    const patch = (title: string, item: string) => ({ title, patches: JSON.stringify({ op: "add", path: "/state/rows", value: item }) });
+    expect(said(show("render_spec", patch("a", "Tart"), refused), show("render_spec", patch("b", "Scone"), refused), show("render_spec", patch("a", "Pie")))).toEqual(["Tart", expect.stringContaining("render_spec: "), "Pie"]);
     expect(record.filter(entry => entry.tool).map(entry => entry.tool)).toEqual(["render_spec", "notes_app"]);
     // A menu item named only on a card is an item the work named.
     expect([...menuFacts({ ...({} as LearningAnswer), menu: [{ item: "Honeycomb", sold_as: ["sweet-snack"], ingredients: [] }] }, record, menuRoles(), foodNames()).keys()]).toEqual(["honeycomb"]);
