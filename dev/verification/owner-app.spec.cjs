@@ -1501,9 +1501,13 @@ test("the café computer is one Computer panel: live screen with Take control, c
       {id:"shell-run",turn_id,type:"mcp_call",status:"completed",name:"shell",server_label:"aicafe",
         command:"python3 -c 'print(sum(i*i for i in range(1,51))*37)'",cwd:"/home/tools/workspace",exit_code:0,duration_ms:41,output:"Exit code 0.\n1588225\n"},
       {id:"computer-step",turn_id,type:"mcp_call",status:"completed",name:"computer",server_label:"aicafe",
-        arguments:{action:"open",url:"https://fixture.test"},output:{content:[{type:"text",text:"Done. Chrome shows fixture.test."}]}});
+        arguments:{action:"open",url:"https://fixture.test"},output:{content:[{type:"text",text:"Done. Chrome shows fixture.test."}]}},
+      {id:"computer-shared",turn_id,type:"mcp_call",status:"completed",name:"computer",server_label:"aicafe",
+        arguments:{action:"screenshot",share:true},output:{imageId:"0b8f5a52-7a43-4c38-9f0a-2f3a8a0f1c11"}});
     await route.fulfill({contentType:"text/event-stream",body:"data: "+JSON.stringify({type:"aicafe.session.snapshot",history})+"\n\n"});
   });
+  await page.route("**/api/workforce/images/0b8f5a52-7a43-4c38-9f0a-2f3a8a0f1c11",route=>route.fulfill({contentType:"image/png",
+    body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==","base64")}));
   const actions=[];
   let off=false;
   let files=[{path:"uploads/abc--menu.pdf",size:2048,modified:2},{path:"report.csv",size:21,modified:1}];
@@ -1527,6 +1531,9 @@ test("the café computer is one Computer panel: live screen with Take control, c
   // The command stays visible in chat as a terminal step; the computer step is one line that opens the panel.
   await expect(thread.locator('[data-slot="terminal-block"]')).toContainText("1588225",{timeout:30_000});
   await expect(thread.getByText(/1 step on the café computer · fixture\.test/)).toBeVisible();
+  // A screenshot the employee shared is a picture in chat.
+  await expect(thread.getByRole("img",{name:"Screenshot shared by your employee"})).toBeVisible();
+  await expect(thread.getByText("The browser screenshot is unavailable.")).toHaveCount(0);
   await expect(page.locator("iframe.desktop-viewer")).toHaveCount(0);
   await expect(page.getByRole("button",{name:/^(Larger|Smaller|Show computer)$/})).toHaveCount(0);
   await expect(page.getByRole("button",{name:/Check a source in the shared browser/})).toHaveCount(0);
@@ -2818,16 +2825,19 @@ test("reopens a long supplier history on its recent page and loads older evidenc
   const moreThreads = page.getByRole("button", { name: "Load more conversations" });
   // The complete suite leaves enough fixture conversations to page the rail
   // itself. Locate this thread before timing the history request.
-  for (let pages = 0; pages < 8 && !(await row.count()); pages++) {
-    await expect(row.or(moreThreads).first()).toBeVisible();
-    // A page may already be loading: its button is disabled and disappears
-    // when the last page arrives. Retry until the row shows or a click lands.
-    await expect(async () => {
-      if (await row.count()) return;
-      await moreThreads.click({ timeout: 2_000 });
-    }).toPass({ timeout: 30_000 });
-  }
-  await expect(row).toBeVisible();
+  const locate = async () => {
+    for (let pages = 0; pages < 8 && !(await row.count()); pages++) {
+      await expect(row.or(moreThreads).first()).toBeVisible();
+      // A page may already be loading: its button is disabled and disappears
+      // when the last page arrives. Retry until the row shows or a click lands.
+      await expect(async () => {
+        if (await row.count()) return;
+        await moreThreads.click({ timeout: 2_000 });
+      }).toPass({ timeout: 30_000 });
+    }
+    await expect(row).toBeVisible();
+  };
+  await locate();
   const countBefore = (await reads()).length;
   const recent = page.waitForRequest(r => new URL(r.url()).pathname.endsWith("/" + id + "/events"));
   await page.evaluate(expected => document.addEventListener("click", () => {
@@ -2843,7 +2853,12 @@ test("reopens a long supplier history on its recent page and loads older evidenc
       observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true });
     });
   }, { once: true, capture: true }), answerText);
-  await row.click();
+  // The fixture lists the oldest conversations first (OpenAI lists the newest first), so a list refresh that lands now
+  // takes this one back to a later page: find it again.
+  await expect(async () => {
+    await locate();
+    await row.click({ timeout: 2_000 });
+  }).toPass({ timeout: 60_000 });
   expect((await recent).headers()["x-aicafe-history"]).toBe("recent");
   await expect(answer).toHaveCount(1);
   const oldest = page.getByText("Archived supplier check 0", { exact: true });

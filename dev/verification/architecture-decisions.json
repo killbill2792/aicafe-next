@@ -32929,6 +32929,312 @@
           ]
         }
       ]
+    },
+    {
+      "id": "computer-idle-downloads-20261223",
+      "title": "The café computer runs only while it is used and keeps what it is asked to keep",
+      "owner": "integration",
+      "necessity": "Vercel ends a session at a deadline, not after idle time, and saves a new disk copy at every end unless told otherwise. Chrome and the workspace belong to two accounts that must not read each other. OpenAI stores only the start of a long tool result.",
+      "nativeAlternatives": [
+        {
+          "name": "Vercel Sandbox timeout, extendTimeout and keepLastSnapshots",
+          "reference": "https://vercel.com/docs/sandbox/sdk/javascript",
+          "result": "Used for the deadline and the one saved copy. There is no idle timeout, so a use moves the deadline."
+        },
+        {
+          "name": "Playwright downloads and signal options",
+          "reference": "https://playwright.dev/docs/api/class-browsertype#browser-type-launch-persistent-context",
+          "result": "Used: acceptDownloads, downloadsPath and the page's download event; handleSIGTERM is off because Playwright's handler closes Chrome and leaves Node running, which Vercel then waits for."
+        },
+        {
+          "name": "Image parts in OpenAI's stored tool results",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/events",
+          "result": "Rejected for shared screenshots. Results over about 65,000 characters are stored cut off, without the picture. The existing café picture store keeps it."
+        },
+        {
+          "name": "OpenAI session events, items and traces for the code its own runner writes",
+          "reference": "https://developers.openai.com/api/docs/guides/agents-api/sessions/events",
+          "result": "Checked Dec 23, 2026: they carry the look-ups and the answer, never the code, so it cannot be shown."
+        }
+      ],
+      "ownership": "Integration: vercel-desktop.ts and the computer's controller. The application keeps shared screenshots with addCafeImage and meters the disk with recordSpend.",
+      "capabilities": [
+        "shared-browser",
+        "conversation-presentation"
+      ],
+      "replacementImpact": "No table, route, schedule, tool or instruction is added. If Vercel offers an idle timeout, keepOn can be removed.",
+      "authorization": "Owner request in the project chat, Dec 23, 2026: \"try to complete the 6 things that you have mentioned\", after the list of six was shown, and \"Try to understand the existing path rather than creating a new one\".",
+      "evidence": [
+        {
+          "path": "src/integration/vercel-desktop.test.ts",
+          "observation": "Every use moves the deadline and a run of actions moves it about once a minute; one copy is kept; downloads are kept whole, under their own name, by the workspace's account; the computer's end is one path however it is asked for."
+        },
+        {
+          "path": "docs/native-vercel-desktop-pilot.md",
+          "observation": "Measured causes and results on disposable computers, Dec 23, 2026."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/cafe-computer-plan.md",
+          "before": "32de276846e3f0666527bace65ed529da3355b5e9748575957d6f79d3570a1d8",
+          "after": "cd458b1e0abb9cf019fe9b2e76ad74a42fae4a6a0e7c2978b98c0700bbb992a4",
+          "locations": [
+            "docs/cafe-computer-plan.md"
+          ]
+        },
+        {
+          "id": "architecture-proposal:docs/managed-workforce.md",
+          "before": "973bcd0c11da360945f5d1244f691b745bde9f0996041ffa9c6a0728a15e079a",
+          "after": "c6db3cf8f38ff7acd5444fa163018a4467241c0c90eb73416f24417829e01572",
+          "locations": [
+            "docs/managed-workforce.md"
+          ]
+        },
+        {
+          "id": "architecture-proposal:docs/native-vercel-desktop-pilot.md",
+          "before": "bc90492fb0b016f9cefd1dc5df5df13359ad6d3ae684925e5acf2ad74d71bddd",
+          "after": "6e170a40370aab1f355057796b03a60d26e3902f1c4507bffdac83292a31ebf1",
+          "locations": [
+            "docs/native-vercel-desktop-pilot.md"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "13b996716553a67423df0a64ab43658acb03870cbc3c10e8b4e364e68e7494f4",
+          "after": "acd0288dfd09b97e7a812f252611a894f6c6247339d13415df8570f2d7d927e5",
+          "locations": [
+            "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "5900f1240905b1f76c4d141e78e53d955cfbffecb1ab6cc4181a2460ab2139a8",
+          "after": "176ec9893d44dbdc47ad1fea38944e4a9d3e9a61aa705c17fe5bc2e0aea78a6b",
+          "locations": [
+            "dev/verification/owner-app.spec.cjs"
+          ]
+        },
+        {
+          "id": "artifact:docs/cafe-computer-plan.md",
+          "before": "32de276846e3f0666527bace65ed529da3355b5e9748575957d6f79d3570a1d8",
+          "after": "cd458b1e0abb9cf019fe9b2e76ad74a42fae4a6a0e7c2978b98c0700bbb992a4",
+          "locations": [
+            "docs/cafe-computer-plan.md"
+          ]
+        },
+        {
+          "id": "artifact:docs/managed-workforce.md",
+          "before": "973bcd0c11da360945f5d1244f691b745bde9f0996041ffa9c6a0728a15e079a",
+          "after": "c6db3cf8f38ff7acd5444fa163018a4467241c0c90eb73416f24417829e01572",
+          "locations": [
+            "docs/managed-workforce.md"
+          ]
+        },
+        {
+          "id": "artifact:docs/native-vercel-desktop-pilot.md",
+          "before": "bc90492fb0b016f9cefd1dc5df5df13359ad6d3ae684925e5acf2ad74d71bddd",
+          "after": "6e170a40370aab1f355057796b03a60d26e3902f1c4507bffdac83292a31ebf1",
+          "locations": [
+            "docs/native-vercel-desktop-pilot.md"
+          ]
+        },
+        {
+          "id": "artifact:src/ai/spend.test.ts",
+          "before": "5c62a3a673acf83fb456f39ab014c11c207a9c71ee880a3511145393a3f0b00b",
+          "after": "f45d123bd44e1fabd143bfd6389a4303f453cca7f132ea1a65839519e11fec3c",
+          "locations": [
+            "src/ai/spend.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/ai/spend.ts",
+          "before": "10a33bd001941280b09498454c1d8f3b1c265acc94e11db444b0e74f56150cb1",
+          "after": "35001bc257c2a4dc98d5c31087c46d7acd7a89234c4163e88cd8ca0317f133d4",
+          "locations": [
+            "src/ai/spend.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "96fd853c04a5939996ea7cedb9cf1bf1efeafcd10a5cef9f2a34c31f0e59b8f3",
+          "after": "8f5b21ccea71739c426d5ed656d330b485faddf8f84dc81f1fca36ae6e973da9",
+          "locations": [
+            "src/application/conversations.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "ee107e68a8e39fa509e230be88eba390e9d67d26788427a47feff82fda27417f",
+          "after": "d76b24b18b9e0756907219d46d842990fabcf1b1aab1023fa7ca642185826cce",
+          "locations": [
+            "src/application/conversations.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "2a8ef6a9c08cf5251f9f0e6650d98224288717f7d61e1993a825e545737a88f4",
+          "after": "afa85c573f3cf6dfe5fb059cd928301ef81a760446d70c650025ae016241fa67",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "50885fdbd70d146cd4c46f544c8a9540bc2e26b2ad75dd4c5179d4f35320d49d",
+          "after": "37fccd34e2f30005d87701dbf5582c591bfd10abc179ddd4e8141a65d50d3a8a",
+          "locations": [
+            "src/business/business-records.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "9e5be18f7c142cd71e05c9fb28cad0a1213c61b9cff1bf6cc52dd7052a0b52da",
+          "after": "659e2dc43aa0a30936a9e288c1fc78216db92799687680cb4e10d1175a7cd82d",
+          "locations": [
+            "src/integration/business-mcp.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "389fbd5f36ff6d53e1db7a542519c36784b71583520a999ffedf4ad0bd269832",
+          "after": "9a96e87cb9da445a3bb8afdf86d849e73642fa3c33b8397824d757363fc0021d",
+          "locations": [
+            "src/integration/business-mcp.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/desktop/browser.mjs",
+          "before": "081f7c4f97cc58764b3a1348e14bed023ea33fc33d37bf04a010020ed1d5ca85",
+          "after": "7d07d8ec9e3abed3ab250865e2efecda86f7f41f64f7c078436eafcb7436e914",
+          "locations": [
+            "src/integration/desktop/browser.mjs"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/desktop/start.mjs",
+          "before": "8abbba04b5dd006e38f246b2a8d04d04f0b81dd0cf335406d524eac08cfebcfb",
+          "after": "f94691a5541e3593518e5aab686a1731797f8440ede8b7bd783e3276c2af11ea",
+          "locations": [
+            "src/integration/desktop/start.mjs"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/vercel-desktop.test.ts",
+          "before": "7c72fb3c100cfe90754b5f0f3aa79bf2c75b01165b4c1a1c149fbc1615a7bfdd",
+          "after": "16db13d7683235e77ffec73946371603ff0aad381acef9d83a620929c9dfaa12",
+          "locations": [
+            "src/integration/vercel-desktop.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/vercel-desktop.ts",
+          "before": "f5d8c4335b1f3e45db4371a9b47c7e5b43cd21d94c5b5a45e36e90bfc0589bb2",
+          "after": "8b9de568db992b37d33b4bc29d86d3dbaf0d3a94b82c159814ea714a4a4f0c12",
+          "locations": [
+            "src/integration/vercel-desktop.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/live-browser.tsx",
+          "before": "6b755a25df9006497d145329e4ed49da8de3783073e834999fec8d3f59835144",
+          "after": "ae084c3a788bc7bfae488665596f96aabbfb71b059481f0a9beb959a5290d84d",
+          "locations": [
+            "src/presentation/live-browser.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/rich.tsx",
+          "before": "9798d17f9cb3161a1c547570a043338ba0d24e22a9af693c18e9d4eff2b50af1",
+          "after": "63dc84f0a4296d8370e031a39accf6e23d8f5ffcc1c01ba445b1e88af22a3112",
+          "locations": [
+            "src/presentation/rich.tsx"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/ai/spend.ts",
+          "before": "20d367987ddcfb1be08495e8e2b176252c80b57b01d32f0ecc02b9ae55d5f3e3",
+          "after": "ae12f0506db029306a2f8957ebfe5080c10ddb9bb9f4387e12e94411d68d631e",
+          "locations": [
+            "src/application/meeting.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/integration/vercel-desktop.ts",
+          "before": "f55f5ce63cd7cc738fc7218311db25979ac7d23c3814d604654166f0788986fa",
+          "after": "c376825306856ff2a24efe8ea341f65f7296c0b6ff115969735313c28bb00e23",
+          "locations": [
+            "src/application/conversations.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "native-capability-candidate:src/integration/desktop/browser.mjs",
+          "before": "ac83a59b6cc38356f6d2c8f4bde13a542f595cc90ce6e129ff168e07354c4394",
+          "after": "315bba95601959580ac62e11d681de7942d42d661673d904f80c8cf706de1c13",
+          "locations": [
+            "src/integration/desktop/browser.mjs"
+          ]
+        },
+        {
+          "id": "native-capability-candidate:src/integration/vercel-desktop.ts",
+          "before": "9c3e9cfe3a8d90f426e8576f0f5472872f5b105e8ee849719942f842dae1b94e",
+          "after": "8e0c627cc2ecd49f639d7f465042781abc7c2bad8baefef3b0097246bc8f9de9",
+          "locations": [
+            "src/integration/vercel-desktop.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/ai/spend.ts",
+          "before": "08750a2697fb8c0976e07ec06ed86b6d48c0f9101e4b4560962d9dd5865e5e1d",
+          "after": "dc7ea38389df2989eb7509837bc19a6fac0ee0c581d189c5c2f06fb30610426d",
+          "locations": [
+            "src/ai/spend.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "655a026a34ac306e06369dac906b40fa65eb3ab3f8fa24806f068aa4087da137",
+          "after": "84f3613928be14621a73d117f24a02eb9759148f9877513bde6de7570883f4d8",
+          "locations": [
+            "src/integration/business-mcp.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/integration/vercel-desktop.ts",
+          "before": "bda01067aca94feaac8e12900aea01b8789623854f731ff0a5e00e917aa242f0",
+          "after": "5ff8367935b4fc2df01dcd93b234f7af829614afb4553ec1b669153f820fbdf2",
+          "locations": [
+            "src/integration/vercel-desktop.ts"
+          ]
+        },
+        {
+          "id": "transport:src/integration/desktop/start.mjs",
+          "before": "e4e65d911c8850be76d9629b6dd290cad34307f231cd26e1281741491c3b048b",
+          "after": "bff1d9562eb2ff6b58acd7707b928ef28c5bbeb3254c61997e0113ed247f92da",
+          "locations": [
+            "src/integration/desktop/start.mjs"
+          ]
+        },
+        {
+          "id": "transport:src/integration/vercel-desktop.ts",
+          "before": "2d21c8fec83779f98f5a8559377a3a2082fb90642569edd1d04562bcb8afeecf",
+          "after": "3fd61bf32f83a50e7c699a489507d78a8e8290874b5f8a96d1b653ca77d71dbc",
+          "locations": [
+            "src/integration/vercel-desktop.ts"
+          ]
+        },
+        {
+          "id": "transport:src/presentation/live-browser.tsx",
+          "before": "6f221019a7fec1876c54303f0b88023a9267728ab3c7a990d7f2cb55360e7bd1",
+          "after": "2def2c27c1907a9ed88a2bc3d548b18f8b0071e7cbf271833f82594286cc1486",
+          "locations": [
+            "src/presentation/live-browser.tsx"
+          ]
+        }
+      ]
     }
   ]
 }

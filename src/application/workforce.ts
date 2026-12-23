@@ -19,8 +19,8 @@ import { ownerPresentationObjective, presentationInstructions, presentationScope
 import { ManagedAgents, RetiredSessionError, type AgentInput, type AgentSession, type AgentSessionItem, type SessionMcpScope, type Automation, type Routine, type LearningScope, type LearningStoreKind, type LearningStores, type ExternalMcpBinding } from "../ai/managed-agents";
 import { evidenceNeighbors, knowledgeReferences, Membership, WorkforceStore, searchTopic, widenable, heldWindowMs, type PeopleWaits, type AskedOwnerQuestion, type Appearance, type Employee, type EmployeeProfile, type LearningForm, type LearningState, type DecisionCheck, type Owner, type WorkRequest, type WorkforceConnection, type ColleagueMessage, type CafeKnowledge, type CafeKnowledgeQuery, type KnowledgeEvidence, type CafeKnowledgeInput, type KnowledgeVersion, type GrantedEmployee } from "../business/workforce-store";
 import { connectLiveToast, localClock, sourceBusinessDay, ToolFailure, businessMcpAppCatalog, businessMcpAppResponse, type EmployeeTools, type ToastLiveTools, type Contribution } from "../integration/business-mcp";
-import { computerSpend } from "../ai/spend";
-import { DesktopFailure, desktopAvailable, desktopError, desktopHandoffTool, desktopUse, ownerDesktopAction, vercelDesktop, type DesktopMeter, type DesktopTools, type WorkspaceFile } from "../integration/vercel-desktop";
+import { computerSpend, savedSpend } from "../ai/spend";
+import { DesktopFailure, desktopAvailable, desktopError, desktopHandoffTool, desktopUse, idleTime, ownerDesktopAction, sharingScreenshots, vercelDesktop, type DesktopMeter, type DesktopTools, type WorkspaceFile } from "../integration/vercel-desktop";
 import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, googleEndpoints, googleTools, googleSessionTool, canSendEmail, inspectGoogleEmail, reconcileGoogleEmail, sendGoogleEmail, revokeGoogleGrant, GoogleSendFailure, startGoogleConsent, type GoogleOAuthConfig } from "../integration/google-workspace";
 import { ComposioInstagram, InstagramProviderError, instagramLabel, instagramRuntimeEndpoint } from "../integration/composio-instagram";
 import type { AdminLessons, ReviewGoal, PlanAction, ConversationSummary, GoogleConnectionSummary, InstagramConnectionSummary } from "./workspace-contract";
@@ -1001,15 +1001,20 @@ export class Workforce {
     return Math.ceil(left / 10_000);
   }
 
-  /** The café computer's running total counts toward the café's week, and it does not start past the limit. */
+  /** The café computer's running total counts toward the café's week, and it does not start past the limit. So does
+   * each saved copy of its disk, for as long as it is kept: a computer that is off is read again once a day. */
   private computerMeter(businessId: string): DesktopMeter {
     return {
       admit: async () => {
         if (await this.store.spendLeft(businessId) <= 0)
           throw new DesktopFailure("The café has reached this week's limit. The computer works again on Monday.");
       },
-      record: async use => { await this.store.recordSpend(businessId, "computer", computerSpend(use.activeCpuMs, use.runningMs), {
-        id: use.id, started: use.started, recheckSeconds: use.running ? 16 * 60 : null }); },
+      record: async use => {
+        for (const copy of use.saved) await this.store.recordSpend(businessId, "computer", savedSpend(copy.bytes, Date.now() - copy.since.getTime()), {
+          id: use.id + "/" + copy.id, started: copy.since, recheckSeconds: null });
+        await this.store.recordSpend(businessId, "computer", computerSpend(use.activeCpuMs, use.runningMs), {
+          id: use.id, started: use.started, recheckSeconds: use.running ? idleTime / 1000 + 60 : use.saved.length ? 24 * 3600 : null });
+      },
     };
   }
 
@@ -5508,7 +5513,12 @@ export class Workforce {
         authorizationVersion: admitted.authorization_version }, this.grantSecret, authorize, this.computerMeter(desktopOwner.businessId));
     } : undefined;
     const desktopTools: DesktopTools | undefined = desktop ? {
-      agent: async action => (await desktop()).agent(action),
+      agent: sharingScreenshots(async action => (await desktop()).agent(action), async data => {
+        const id = randomUUID();
+        await this.store.addCafeImage(admitted.business_id, { id, employee_id: admitted.id, revises: null,
+          description: "Screenshot of the café's computer", content_type: "image/png", data });
+        return id;
+      }),
       owner: async (action, id) => (await desktop()).owner(action, id),
     } : undefined;
     return {

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { computerSpend, imageSpend, listenSpend, realtimeSpend, sessionSpend, speechSpend } from "./spend";
+import { computerSpend, imageSpend, listenSpend, realtimeSpend, savedSpend, sessionSpend, speechSpend } from "./spend";
 
 const usage = (input_tokens: number, cached_tokens: number, output_tokens: number) =>
   ({ input_tokens, output_tokens, total_tokens: input_tokens + output_tokens, input_tokens_details: { cached_tokens } }) as never;
@@ -18,6 +18,7 @@ it("prices a session from its tokens, inside the whole cents OpenAI reports", ()
 
 it("prices the computer, meetings and pictures at their published rates", () => {
   expect(computerSpend(3_600_000, 3_600_000)).toBe(212_800);
+  expect([savedSpend(1e9, 730 * 3_600_000), savedSpend(1e9, 7 * 24 * 3_600_000), savedSpend(1e9, -1)]).toEqual([80_000, 18_411, 0]);
   expect(realtimeSpend(1_000_000, 500_000, 100_000)).toBe(570_000);
   expect([listenSpend(60), speechSpend("Good morning")]).toEqual([450, 180]);
   expect(imageSpend({ input_tokens_details: { text_tokens: 100, image_tokens: 1_000 }, output_tokens: 2_000 })).toBe(68_500);

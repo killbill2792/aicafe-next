@@ -8,6 +8,7 @@ import { AccessError, desktopEnabled, desktopHandoffName, requiredActions, type 
 import { acceptedMeasure, proposes } from "./decision-review";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { nativeToolResult, retiredPresentTool } from "./generative-ui";
+import { sharedImageId } from "../integration/vercel-desktop";
 import { conversationPreview, conversationKind, colleaguePrefix, openOwnerRequests, isOwnerRequest, ownerQuestions, workFindingTitle, isHandoverInput, findingRule, ownerMessage, pendingPreview } from "./conversation-contract";
 import type {
   ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
@@ -121,11 +122,13 @@ function visibleItem(item: AgentSessionItem, index?: number): ConversationItem |
       const savedShot = name === "live_desktop_screenshot";
       if (name === "computer" && args?.action === "screenshot" || savedShot) {
         // Only a screenshot the employee shared reaches the owner's chat; the rest stay with the model.
+        const kept = args?.share === true && native.status === "completed" && !failed ? sharedImageId(item.output) : undefined;
+        // Before shared screenshots were kept as pictures, one that fit was in the result itself.
         const image = output?.content.find(part => part.type === "image" && (part.mimeType === "image/png" || savedShot && part.mimeType === "image/jpeg"));
         const shared = args?.share === true && native.status === "completed" && !failed && image?.type === "image"
           && /^[A-Za-z0-9+/]+=*$/.test(image.data);
         return { ...native, name: "computer", server_label, arguments: { action: "screenshot", share: args?.share === true }, failed,
-          ...(shared ? { output: { screenshot: "data:" + image.mimeType + ";base64," + image.data } } : {}) };
+          ...(kept ? { output: { imageId: kept } } : shared ? { output: { screenshot: "data:" + image.mimeType + ";base64," + image.data } } : {}) };
       }
       // A command on the café computer: the owner sees the command, folder, exit code, duration and output,
       // in the same shape as a terminal step (TerminalBlock), in chat and in the Computer panel's Terminal tab.
