@@ -4572,7 +4572,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const sessions = new Map<string, Session>(), items = new Map<string, Record<string, unknown>[]>();
     const notes = new Map<string, { id: string; path: string; content: string; revision: number; updated_at: number }>();
     const stores = new Map<string, { id: string; metadata: Record<string, string> }>();
-    let made = 0, loseCreate = false, rejectCreate = false, failNote = false, forget = false;
+    let made = 0, loseCreate = false, rejectCreate = false, failNote = false, forget = false, failRead = 0;
     const forms = () => [...sessions.values()].filter(s => s.metadata.kind === "learning");
     const conflictReply = () => Response.json({ error: { message: "Memory revision changed.", type: "conflict_error" } }, { status: 409 });
     const client = fixtureOpenAI({ apiKey: "fixture-key", baseURL: "https://fixture.test/v1", maxRetries: 0, fetch: async (request, init) => {
@@ -4617,6 +4617,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         if (method === "DELETE") { sessions.delete(session.id); return Response.json({ id: session.id, deleted: true }); }
         if (!read[2]) return Response.json(session);
         if (read[2] === "turns") return Response.json({ data: [{ id: "turn", status: session.status === "in_progress" ? "in_progress" : "completed" }], has_more: false });
+        if (session.id === "talk" && failRead && !--failRead) return Response.json({ error: { message: "unavailable" } }, { status: 503 });
         const all = items.get(session.id) ?? [], after = url.searchParams.get("after");
         const rest = after ? all.slice(all.findIndex(entry => entry.id === after) + 1) : all;
         return Response.json({ data: url.searchParams.get("order") === "desc" ? [...rest].reverse() : rest, has_more: false });
@@ -4663,6 +4664,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     failNote = true;
     await expect(workforce.learn(first.id)).rejects.toThrow();
     expect(await current()).toEqual([]);
+    // It is saved, but reading what was said since fails. The next delivery of the form's end still gets to that.
+    failRead = 2;
+    await expect(workforce.learn(first.id)).rejects.toThrow();
+    expect(await current()).toHaveLength(1);
     await expect(workforce.learn(first.id)).resolves.toBe(true);
     expect(sessions.has(first.id)).toBe(false);
     expect([...notes.values()].map(note => note.content)).toEqual(["Closing the walk-in\nFor: Every close\nCheck the seal, then log it.",

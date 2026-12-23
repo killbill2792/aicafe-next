@@ -2651,11 +2651,14 @@ export class Workforce {
     if (filled && (filled.agent.id !== source.agent.id || filled.metadata.business_id !== business_id || filled.metadata.employee_id !== employee_id)) return true;
     const owner = await this.store.ownerOfNativeEmployee(source.agent.id, business_id, employee_id);
     if (!owner || requester !== owner.userId) return true;
+    // More may have been said while a form was being filled in, so the work goes first: while the form still exists, a
+    // repeated delivery of its own end comes back here.
+    const finish = async (form: string) => await this.learn(source.id) && this.closeForm(form);
     try {
       const { employee, state } = await this.withEmployeeRead(owner, employee_id, async (employee, connection) =>
         ({ employee, state: await this.store.learningState(owner, employee_id, source.id, connection) }));
       if (!ready(employee)) return true;
-      if (filled && (state.form?.id !== filled.metadata.request || (state.form.session ?? filled.id) !== filled.id)) return this.closeForm(filled.id);
+      if (filled && (state.form?.id !== filled.metadata.request || (state.form.session ?? filled.id) !== filled.id)) return await finish(filled.id);
       const unread = [];
       if (state.form || source.status === "idle" || source.status === "failed") {
         for await (const item of this.agents.items(source.id, undefined, "asc", state.learned ?? undefined)) {
@@ -2682,24 +2685,18 @@ export class Workforce {
       if (session?.status === "in_progress") return true;
       const answer = session?.status === "idle" ? await this.formAnswer(session.id, learningForm(record, form.notes, form.shared)) : undefined;
       if (answer === "running") return true;
-      if (answer && await this.keepLearned(owner, employee, source.id, state, answer, record)) {
-        await this.closeForm(session!.id);
-        // More may have been said while the form was being filled in.
-        return this.learn(source.id);
-      }
+      if (answer && await this.keepLearned(owner, employee, source.id, state, answer, record)) return await finish(session!.id);
       // Another delivery may still be waiting for the provider to confirm this form.
       if (!session && !form.session && Date.now() - form.at < 60_000) return false;
       if (form.attempt > 1) {
         console.warn("aicafe.learning.missed", { employee: employee_id, session: source.id });
         if (!await save({ learned: form.to, form: null, missed: Date.now() })) return false;
-        if (session) await this.closeForm(session.id);
-        return this.learn(source.id);
+        return session ? await finish(session.id) : await this.learn(source.id);
       }
       const related = await this.relatedLessons(owner, employee, recordTopic(record));
       const again = { id: randomUUID(), to: form.to, attempt: 2, at: Date.now(), ...related.shown };
       if (!await save({ learned: state.learned, form: again })) return false;
-      if (session) await this.closeForm(session.id);
-      return this.startForm(owner, employee, source.id, { ...state, form: again }, record, related);
+      return await this.startForm(owner, employee, source.id, { ...state, form: again }, record, related) && (!session || this.closeForm(session.id));
     } catch (error) {
       if (error instanceof AccessError) return error.status === 403 || error.status === 404;
       throw error;
