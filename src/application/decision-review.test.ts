@@ -128,6 +128,13 @@ describe("what came of earlier decisions",()=>{
       ...["met","missed","unknown"].map(result=>"- 2026-01-04 · Second pickup counter · "+result+": 4 minutes.")]);
     expect(resultsNote("employee",[playbook,accepted("d")],[],1500)).toBeUndefined();
     expect(resultsNote("employee",Array(50).fill(declined),[rating],300)!.length).toBeLessThanOrEqual(300);
+    // One long suggestion with a long result is shortened and leaves room for the rest.
+    const long=[{...accepted("g"),recorded_at:"2026-01-11",lesson:"Longer. ".repeat(400)},{...ended("g","met"),evidence:{basis:[],
+      outcome:{decision:{id:"g",revision:2},adoption:"observed" as const,result:"met" as const,comparison:"Counted. ".repeat(400)}}}];
+    const shortened=resultsNote("employee",[...long,declined],[{...rating,comment:"Too long. ".repeat(400)}],1500)!;
+    expect(shortened).toContain(" · met: Counted.");
+    expect(shortened).toContain("rated a reply bad: Too long.");
+    expect(shortened).toContain("Longer hours · declined by the owner");
   });
 });
 

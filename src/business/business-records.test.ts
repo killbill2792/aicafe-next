@@ -5012,12 +5012,26 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(note()).toBeDefined();
       await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and (id=$2 or evidence->'outcome'->'decision'->>'id'=$2::text)", [businessId, second.ref.id]);
       await change(connection => store.reviseCafeKnowledge(businessId, { kind: "employee", id }, playbook, 1, { ...seasoned, subject: "Pairing", lesson: "Offer samosa before noon.", kind: "playbook" }, connection));
-      ran.push({ id: "later", created_at: due + 700, status: "completed" });
-      await work("standing", "work", sale("later", "31 samosas"), says("later", "assistant", "31 samosas today."));
-      await workforce.learn("standing");
-      answers(forms()[0], { shared: { "shared-1": { repeats: null } } });
-      await expect(workforce.learn(forms()[0].id)).resolves.toBe(true);
+      const next = async (turn: string, text: string, value: Record<string, unknown>) => {
+        ran.push({ id: turn, created_at: due + 700, status: "completed" });
+        await work("standing", "work", sale(turn, text), says(turn, "assistant", text + " today."));
+        await workforce.learn("standing");
+        answers(forms()[0], { shared: { "shared-1": { repeats: null } }, ...value });
+        await expect(workforce.learn(forms()[0].id)).resolves.toBe(true);
+        expect(forms()).toEqual([]);
+      };
+      await next("later", "31 samosas", {});
       expect(note()).toBeUndefined();
+
+      // A suggestion only the owner could see was declined: its employee learns that, and still cannot look it up.
+      const idea = randomUUID();
+      await change(connection => store.rememberCafeKnowledge(businessId, { kind: "employee", id }, idea, { ...seasoned, subject: "Oat milk refills", lesson: "Refill oat milk for free.", kind: "decision",
+        evidence: { basis: [], suggestion: { owner: principal.userId, employeeId: id, metric: "refills", unit: "cups", method: "Count them." } } }, connection));
+      await workforce.planAction(principal, { id: idea, revision: 1 }, "decline");
+      // This form was started by the release before forms had results, so its answer has none.
+      await next("last", "33 samosas", { results: undefined });
+      expect(note().content).toContain("Refill oat milk for free. · declined by the owner");
+      expect(await knowledge.discover({ subject: "Oat milk refills" })).toEqual([]);
     } finally { vi.restoreAllMocks(); }
     await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and (contributor_id=$2 or author_id=$3)", [businessId, id, principal.userId]);
   });

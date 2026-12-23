@@ -24,7 +24,7 @@ export const resultsPath = learnedPath + "results.md";
 /** Tools that answer from the app's own memory or team, so nothing they return was measured. */
 const ownTools = new Set(["remember_cafe_knowledge", "revise_cafe_knowledge", "universal_reference", "employee_profile", "list_coworkers", "message_coworker"]);
 
-const cut = (text: string, limit: number) => text.length > limit ? text.slice(0, limit) + "…" : text;
+export const cut = (text: string, limit: number) => text.length > limit ? text.slice(0, limit) + "…" : text;
 const json = (value: unknown) => {
   if (typeof value !== "string") return value;
   try { return JSON.parse(value) as unknown; } catch { return value; }

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { CafeKnowledge, CafeKnowledgeInput, KnowledgeEvidence, KnowledgeVersion, ReviewPeriod } from "../business/workforce-store";
+import { cut } from "./learning";
 
 type Review = NonNullable<KnowledgeEvidence["review"]>;
 type Adoption = NonNullable<KnowledgeEvidence["outcome"]>["adoption"];
@@ -127,15 +128,18 @@ export function withResults<K extends CafeKnowledge>(rows:K[],records:readonly C
   });
 }
 
+/** One long entry is shown cut, so it never takes the place of the others. The full text stays in its own record. */
+const entryShown=200;
+
 /** One employee's own record: what it suggested, what came of it, and what the owner said about its replies. Newest first. */
 export function resultsNote(employeeId:string,records:readonly CafeKnowledge[],
   ratings:readonly {rating:"positive"|"negative";comment:string;at:Date}[],limit:number) {
   const lines=[
     ...withResults(records.filter(r=>r.kind==="decision" && r.contributor_id===employeeId && !r.retired && r.evidence?.choice),records).flatMap(r=>{
       const accepted=r.evidence!.choice!.accepted;
-      return accepted && !r.result ? [] : [{at:new Date(r.recorded_at),text:r.lesson+" · "+(accepted ? r.result : "declined by the owner")}];
+      return accepted && !r.result ? [] : [{at:new Date(r.recorded_at),text:cut(r.lesson,entryShown)+" · "+(accepted ? cut(r.result!,entryShown) : "declined by the owner")}];
     }),
-    ...ratings.map(r=>({at:r.at,text:"The owner rated a reply "+(r.rating==="positive" ? "good" : "bad")+": "+r.comment})),
+    ...ratings.map(r=>({at:r.at,text:"The owner rated a reply "+(r.rating==="positive" ? "good" : "bad")+": "+cut(r.comment,entryShown)})),
   ].sort((a,b)=>b.at.getTime()-a.at.getTime());
   if(!lines.length)return;
   let note="What came of my suggestions\nFor: deciding what to suggest next";

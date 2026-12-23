@@ -2725,7 +2725,8 @@ export class Workforce {
   /** Writes the employee's own results note again from the app's records, so nothing in it depends on what was remembered. */
   private async keepResults(owner: Owner, employee: Employee) {
     const note = await this.withEmployeeRead(owner, employee.id, async (current, connection) => {
-      const found = await this.store.cafeKnowledge(owner.businessId, { brief: true, reviewHistory: true, asOf: latestRevision }, connection, current);
+      // Read for the owner: a suggestion the owner declined stays private to the two of them, so no employee lookup returns it.
+      const found = await this.store.cafeKnowledge(owner.businessId, { brief: true, reviewHistory: true, asOf: latestRevision, suggestionOwner: owner.userId }, connection);
       return resultsNote(current.id, Array.isArray(found) ? found : found.knowledge, await this.store.ratedReplies(owner, current.id, connection), noteShown);
     });
     const { memory } = await this.learningResources(employee, connection => this.verifyOwner(connection, owner));
@@ -2785,7 +2786,8 @@ export class Workforce {
       if (item.type !== "message" || item.role !== "assistant" || item.phase === "commentary") continue;
       let value: unknown;
       try { value = JSON.parse(item.content.map(part => part.type === "output_text" ? part.text : "").join("")); } catch { return undefined; }
-      return form.safeParse(value).data;
+      // A form started before forms had results has none in its answer.
+      return form.safeParse(value && typeof value === "object" ? { results: {}, ...value } : value).data;
     }
   }
 
