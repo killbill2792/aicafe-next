@@ -2825,16 +2825,19 @@ test("reopens a long supplier history on its recent page and loads older evidenc
   const moreThreads = page.getByRole("button", { name: "Load more conversations" });
   // The complete suite leaves enough fixture conversations to page the rail
   // itself. Locate this thread before timing the history request.
-  for (let pages = 0; pages < 8 && !(await row.count()); pages++) {
-    await expect(row.or(moreThreads).first()).toBeVisible();
-    // A page may already be loading: its button is disabled and disappears
-    // when the last page arrives. Retry until the row shows or a click lands.
-    await expect(async () => {
-      if (await row.count()) return;
-      await moreThreads.click({ timeout: 2_000 });
-    }).toPass({ timeout: 30_000 });
-  }
-  await expect(row).toBeVisible();
+  const locate = async () => {
+    for (let pages = 0; pages < 8 && !(await row.count()); pages++) {
+      await expect(row.or(moreThreads).first()).toBeVisible();
+      // A page may already be loading: its button is disabled and disappears
+      // when the last page arrives. Retry until the row shows or a click lands.
+      await expect(async () => {
+        if (await row.count()) return;
+        await moreThreads.click({ timeout: 2_000 });
+      }).toPass({ timeout: 30_000 });
+    }
+    await expect(row).toBeVisible();
+  };
+  await locate();
   const countBefore = (await reads()).length;
   const recent = page.waitForRequest(r => new URL(r.url()).pathname.endsWith("/" + id + "/events"));
   await page.evaluate(expected => document.addEventListener("click", () => {
@@ -2850,7 +2853,12 @@ test("reopens a long supplier history on its recent page and loads older evidenc
       observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true });
     });
   }, { once: true, capture: true }), answerText);
-  await row.click();
+  // The fixture lists the oldest conversations first (OpenAI lists the newest first), so a list refresh that lands now
+  // takes this one back to a later page: find it again.
+  await expect(async () => {
+    await locate();
+    await row.click({ timeout: 2_000 });
+  }).toPass({ timeout: 60_000 });
   expect((await recent).headers()["x-aicafe-history"]).toBe("recent");
   await expect(answer).toHaveCount(1);
   const oldest = page.getByText("Archived supplier check 0", { exact: true });
