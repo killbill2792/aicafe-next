@@ -91,12 +91,15 @@ end $record$;
 revoke all on function aicafe_workforce.record_spend(uuid, text, bigint, text, timestamptz, interval) from public;
 grant execute on function aicafe_workforce.record_spend(uuid, text, bigint, text, timestamptz, interval) to aicafe_workforce_app;
 
-create function aicafe_workforce.note_headroom(meter_id text, cents integer) returns void
-language sql volatile security definer set search_path = '' as $headroom$
-  update aicafe_workforce.ai_meters m set headroom_cents = cents where m.meter = meter_id and m.headroom_cents is distinct from cents
-$headroom$;
-revoke all on function aicafe_workforce.note_headroom(text, integer) from public;
-grant execute on function aicafe_workforce.note_headroom(text, integer) to aicafe_workforce_app;
+-- The last step of reading a session: what it may still spend, and whether all that followed from its cost is done.
+-- Only then is it not read again, so a limit or deletion OpenAI did not take is repeated.
+create function aicafe_workforce.finish_reading(meter_id text, headroom integer, done boolean) returns void
+language sql volatile security definer set search_path = '' as $finish$
+  update aicafe_workforce.ai_meters m set headroom_cents = coalesce(headroom, m.headroom_cents),
+    check_at = case when not done then m.check_at end where m.meter = meter_id
+$finish$;
+revoke all on function aicafe_workforce.finish_reading(text, integer, boolean) from public;
+grant execute on function aicafe_workforce.finish_reading(text, integer, boolean) to aicafe_workforce_app;
 
 -- Totals to read again: work that was running or had just ended, and sessions with less room than they should have:
 -- 20 cents, or all their café has left when that is less. recordSessionSpend gives them room by the same rule. A row

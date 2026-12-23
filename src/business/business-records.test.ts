@@ -5605,8 +5605,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       session("old", 950, { ...earlier, status: "budget_reached", spend_control: { consumed: 950, limit: 950 } });
       await workforce.recordSessionSpend("old"); limits.length = 0;
       expect((await manage({ action: "limit", cafe, weeklyCents: 305 })).status).toBe(200);
+      // A limit OpenAI does not take is given again at the next check; one it took is not.
+      const refusedLimit = vi.spyOn(agents, "setSpendLimit").mockRejectedValueOnce(new Error("provider unavailable"));
+      expect(await workforce.settleSpend()).toBe(false);
+      refusedLimit.mockRestore(); await admin.query("update aicafe_workforce.ai_meters set check_at = now() where meter='old' and check_at is not null");
       expect(await workforce.settleSpend()).toBe(true);
       expect(limits.splice(0)).toEqual([["old", 955]]);
+      expect((await admin.query("select check_at from aicafe_workforce.ai_meters where meter='old'")).rows).toEqual([{ check_at: null }]);
 
       // A finished form is deleted only once its cost is complete and recorded.
       const learning = { metadata: { business_id: cafe, employee_id: runner, kind: "learning" } }, now = Math.floor(Date.now() / 1000);
@@ -5636,6 +5641,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(sessions.has("quick")).toBe(true);
       expect((await admin.query("select check_at > now() as again from aicafe_workforce.ai_meters where meter='quick'")).rows).toEqual([{ again: true }]);
       chat(1, now - 120); await due("quick");
+      // Should OpenAI refuse the deletion once, the next check repeats it without counting the cost again.
+      const refused = vi.spyOn(agents, "deleteSession").mockRejectedValueOnce(new Error("provider unavailable"));
+      expect(await workforce.settleSpend()).toBe(false);
+      expect((await admin.query("select check_at > now() as again from aicafe_workforce.ai_meters where meter='quick'")).rows).toEqual([{ again: true }]);
+      refused.mockRestore(); await due("quick");
       expect(await workforce.settleSpend()).toBe(true);
       expect(sessions.has("quick")).toBe(false);
       expect((await week()).spentCents).toBe(304);

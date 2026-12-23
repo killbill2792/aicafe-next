@@ -930,13 +930,13 @@ export class Workforce {
     const complete = !running && (session.metadata.kind === "learning" && (session.status !== "idle" || !!session.usage)
       || Date.now() / 1000 - session.last_active_at > 60);
     const { left, total } = await this.store.recordSpend(business.data, "openai", this.agents.sessionSpend(session),
-      { id: sessionId, started: new Date(session.created_at * 1000), recheckSeconds: running ? 180 : complete ? null : 60 });
+      { id: sessionId, started: new Date(session.created_at * 1000), recheckSeconds: running ? 180 : 60 });
     // Without a total yet there is nothing to leave room for.
-    if (total !== null) await this.giveRoom(session, left, total);
+    const headroom = total === null ? null : await this.giveRoom(session, left, total);
     if (complete && session.metadata[deletedMark] === "true") {
       await this.agents.deleteSession(sessionId);
       await this.store.forgetMeter(sessionId);
-    }
+    } else await this.store.finishReading(sessionId, headroom, complete);
     return complete;
   }
 
@@ -949,7 +949,7 @@ export class Workforce {
       await this.agents.setSpendLimit(session.id, Math.max(1, spent + cents));
       headroom = cents;
     }
-    await this.store.noteHeadroom(session.id, headroom);
+    return headroom;
   }
 
   /** What a new session may cost: what is left of the café's week. */

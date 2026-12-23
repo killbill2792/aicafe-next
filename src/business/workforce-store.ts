@@ -1732,8 +1732,9 @@ export class WorkforceStore {
       "select limit_cents * 10000::bigint - micros as left_micros from aicafe_workforce.cafe_spend($1)", [businessId])).rows[0]?.left_micros ?? 0);
   }
 
-  async noteHeadroom(meter: string, cents: number) {
-    await this.pool.query("select aicafe_workforce.note_headroom($1,$2)", [meter, cents]);
+  /** Notes what a session may still spend. Once `done`, it is not read again until it runs or needs room. */
+  async finishReading(meter: string, headroom: number | null, done: boolean) {
+    await this.pool.query("select aicafe_workforce.finish_reading($1,$2,$3)", [meter, headroom, done]);
   }
 
   async metersDue() {
