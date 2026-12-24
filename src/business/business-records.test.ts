@@ -1381,7 +1381,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       // Two names are nobody's task: the employee is asked for one, so a plan is never approved without reaching anyone.
       const both = await propose(1,randomUUID(),{...order,who:"Sam and Lu"});
       expect(both).toMatchObject({error:expect.stringContaining("Sam Rivera (Staff member)")});
-      expect(await propose(1,randomUUID(),{...order,who:"Bay Dairy"})).toMatchObject({evidence:{review:{who:{name:"Bay Dairy"}}}});
+      const outsider = await propose(1,randomUUID(),{...order,who:"Sam Patel"});
+      expect(outsider).toMatchObject({evidence:{review:{who:{name:"Sam Patel"}}}});
+      expect((outsider as {evidence:{review:{who:object}}}).evidence.review.who).not.toHaveProperty("id");
       // A plan is changed on its own form, so it never loses the goal the owner is asked about. Its picture is one the café has.
       expect(await call(1,"revise_cafe_knowledge",{id:apron,revision:1,replacement:{subject:"Apron",topic:"Weekly trial",lesson:"No goal",source:"Test",effectiveFrom:"2026-01-01",kind:"decision"}}))
         .toMatchObject({error:expect.stringContaining("propose_plan")});
