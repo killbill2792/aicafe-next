@@ -788,9 +788,8 @@ it("refuses a field a form does not have and names it, instead of saving the res
       ["revise_cafe_knowledge", { id, revision: 1, replacement: { ...note, review: {} } }, "review"],
       ["propose_plan", { ...plan, direction: "at_least", budget: 5 }, "budget"],
       ["propose_plan", plan, "direction"],
-      // The app writes the goal from its pieces: neither a whole sentence nor a source has a field that takes it.
+      // The app writes the goal from its pieces: a whole sentence has no field that takes it.
       ["propose_plan", { ...plan, direction: "at_least", goal: "Sell at least 1 samosa on POS business date 20261224" }, "goal"],
-      ["propose_plan", { ...plan, direction: "at_least", unit: "samosa selection units in the POS business date 20261224" }, "unit"],
       ["cafe_knowledge", { search: "sign", kind: "playbook" }, "kind"],
       ["universal_reference", { search: "samosa", country: "US" }, "country"],
       ["message_coworker", { employeeId: id, requestId: id, message: "Hello", image: id }, "image"],
@@ -802,8 +801,8 @@ it("refuses a field a form does not have and names it, instead of saving the res
     }
     expect(saved).toEqual([]);
     expect((await client.callTool({ name: "remember_cafe_knowledge", arguments: { id, ...note } })).isError).toBeFalsy();
-    expect((await client.callTool({ name: "propose_plan", arguments: { ...plan, direction: "at_least" } })).isError).toBeFalsy();
+    expect((await client.callTool({ name: "propose_plan", arguments: { ...plan, direction: "at_least", unit: "cups of decaffeinated coffee sold before 11 AM" } })).isError).toBeFalsy();
     expect(saved).toHaveLength(2);
-    expect(saved[1]).toMatchObject([id, { kind: "decision", review: { aim: "Sell", unit: "samosas", target: 1 } }]);
+    expect(saved[1]).toMatchObject([id, { kind: "decision", review: { aim: "Sell", unit: "cups of decaffeinated coffee sold before 11 AM", target: 1 } }]);
   } finally { await client.close(); }
 });

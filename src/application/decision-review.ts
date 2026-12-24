@@ -42,29 +42,14 @@ export const acceptedBy = (row: CafeKnowledge, ownerId: string) =>
   row.author === "owner" && row.author_id === ownerId && row.status !== "contradicted" && !!row.evidence?.choice?.accepted;
 
 export type Person = { id: string; name: string; role: string; kind: "employee" | "owner" | "staff" };
-/** Everyone whose name this is. A first name is enough when nobody has it as their whole name. */
-function called(said: string, people: readonly Person[]) {
-  const name = said.trim().toLowerCase();
-  const named = people.filter(person => person.name.toLowerCase() === name || (person.kind === "owner" && name === "owner"));
-  return named.length ? named : people.filter(person => person.kind !== "owner" && person.name.toLowerCase().split(" ")[0] === name);
-}
 /** The one person a plan names, if the app knows them. A name two people share is nobody's. */
 export function whoActs(who: Review["who"], people: readonly Person[]) {
   if (!who) return;
   if (who.id) return people.find(person => person.id === who.id);
-  const found = called(who.name, people);
-  return found.length === 1 ? found[0] : undefined;
-}
-
-/** The one person an employee named for a plan. A name is someone's only when it is exactly theirs, with or without a remark
- * in brackets: "Sam Patel" is not the café's Sam Rivera. `unclear` when several people are named and the app knows one of
- * them, or one name is that of several, so a plan is never approved while someone in it hears nothing. */
-export function namedPerson(who: string, people: readonly Person[]): { person?: Person; unclear?: Person[] } {
-  const whole = called(who, people);
-  if (whole.length) return whole.length === 1 ? { person: whole[0] } : { unclear: whole };
-  const names = who.replace(/\([^)]*\)/g, " ").split(/,|&|\+|\/|\b(?:and|or|with)\b/i).map(name => name.trim()).filter(Boolean);
-  const known = [...new Set(names.flatMap(name => called(name, people)))];
-  return !known.length ? {} : names.length === 1 && known.length === 1 ? { person: known[0] } : { unclear: known };
+  const name = who.name.trim().toLowerCase(), named = people.filter(person => person.name.toLowerCase() === name || (person.kind === "owner" && name === "owner"));
+  // A first name is enough when only one person has it.
+  const first = named.length ? named : people.filter(person => person.kind !== "owner" && person.name.toLowerCase().split(" ")[0] === name);
+  return first.length === 1 ? first[0] : undefined;
 }
 
 /** Kept with every figure an employee measured itself. */

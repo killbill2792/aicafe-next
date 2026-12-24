@@ -1365,8 +1365,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const proposals = [randomUUID(),randomUUID(),randomUUID()];
       const due = Math.floor(Date.now()/1000)+3600;
       // The accepted plan is longer than the name OpenAI allows a scheduled check.
-      const labels = ["Change opening hours",("Try a paired item. "+"Every step in detail. ".repeat(20)).slice(0,120).trim(),"Change the sign"];
-      const method = "Compare paired units over comparable weeks", problem = "Few guests take both. "+"They say so at the till. ".repeat(4).trim().replace(/\.$/,"");
+      const labels = ["Change opening hours","Try a paired item. "+"Every step in detail. ".repeat(20).trim(),"Change the sign"];
+      const method = "Compare paired units over comparable weeks", problem = "Few guests take both";
       const review = {aim:"Sell",problem,unit:"pairs",due,method,target:94,direction:"at_least" as const};
       const lessons = labels.map(label=>problem+". "+label.replace(/\.$/,"")+". Sell at least 94 pairs.");
       for (const [i,id] of proposals.entries()) {
@@ -1376,14 +1376,15 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       // Whoever the employee chose does it, even when a staff member is only spoken of in the plan.
       const apron = randomUUID();
       const team = vi.spyOn(store,"staffMembers").mockResolvedValue([{user_id:first.userId,name:"Sam Rivera"},{user_id:randomUUID(),name:"Lu Park"}]);
-      const order = {...planned,subject:"Apron",doing:"Luna orders a new apron for Sam",who:"Luna",...review};
-      expect(await propose(1,apron,order)).toMatchObject({evidence:{review:{who:{name:"Luna"}}}});
-      // Two names are nobody's task: the employee is asked for one, so a plan is never approved without reaching anyone.
-      const both = await propose(1,randomUUID(),{...order,who:"Sam and Lu"});
-      expect(both).toMatchObject({error:expect.stringContaining("Sam Rivera (Staff member)")});
-      const outsider = await propose(1,randomUUID(),{...order,who:"Sam Patel"});
-      expect(outsider).toMatchObject({evidence:{review:{who:{name:"Sam Patel"}}}});
-      expect((outsider as {evidence:{review:{who:object}}}).evidence.review.who).not.toHaveProperty("id");
+      const order = {...planned,subject:"Apron",doing:"A new apron is ordered for Sam",who:"Synthetic knowledge contributor 0",...review};
+      expect(await propose(1,apron,order)).toMatchObject({evidence:{review:{who:{id:ids[0],name:"Synthetic knowledge contributor 0"}}}});
+      // Two names, or someone who only shares a first name, are nobody here: the employee is told who is, so a plan is
+      // never approved without reaching the one it names, and never reaches somebody else.
+      for (const who of ["Sam and Lu","Sam Patel"])
+        expect(await propose(1,randomUUID(),{...order,who})).toMatchObject({error:expect.stringMatching(/Sam Rivera \(Staff member\), Lu Park \(Staff member\)/)});
+      const outside = await propose(1,randomUUID(),{...order,doing:"Sam Patel from Bay Dairy brings a spare fridge",who:undefined});
+      expect(outside).toMatchObject({lesson:expect.stringContaining("Sam Patel from Bay Dairy"),evidence:{review:{doing:"Sam Patel from Bay Dairy brings a spare fridge"}}});
+      expect((outside as {evidence:{review:object}}).evidence.review).not.toHaveProperty("who");
       // A plan is changed on its own form, so it never loses the goal the owner is asked about. Its picture is one the café has.
       expect(await call(1,"revise_cafe_knowledge",{id:apron,revision:1,replacement:{subject:"Apron",topic:"Weekly trial",lesson:"No goal",source:"Test",effectiveFrom:"2026-01-01",kind:"decision"}}))
         .toMatchObject({error:expect.stringContaining("propose_plan")});

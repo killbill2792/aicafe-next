@@ -34801,9 +34801,9 @@
       "necessity": "The owner asked on Dec 24, 2026 for goals that read clearly and for real results. In the live retest a goal carried a report's source and date code, a plan for two people reached neither, and a figure that had been read was reported as unreadable.",
       "nativeAlternatives": [
         {
-          "name": "JSON Schema string length",
-          "reference": "https://json-schema.org/understanding-json-schema/reference/string#length",
-          "result": "Used, through Zod, on the tool's short fields. An employee who writes too much is told which field and tries again."
+          "name": "JSON Schema properties and additionalProperties",
+          "reference": "https://json-schema.org/understanding-json-schema/reference/object#additionalproperties",
+          "result": "Used, through the tool's strict Zod object. A whole goal sentence has no field, and one that is sent anyway is refused by name. No length is limited: the wording comes from the pieces."
         },
         {
           "name": "OpenAI Agents SDK turn items",
@@ -34831,7 +34831,7 @@
         },
         {
           "path": "src/business/business-records.test.ts",
-          "observation": "Two people in one plan are refused by name, one is told; a figure read before its check arrived settles the plan, and one from before the plan's time does not."
+          "observation": "Two people in one plan, or a name nobody here has, are refused with the list of people; one is told; a figure read before its check arrived settles the plan, and one from before the plan's time does not."
         },
         {
           "path": "src/application/workforce-reliability.test.ts",
@@ -34878,17 +34878,9 @@
         {
           "id": "artifact:src/application/decision-review.test.ts",
           "before": "29736a33307dee395c5a974b19fe82e792008c5ae319d0f6f938d2a3f670ea1f",
-          "after": "831a9c679684df58101288cbb86e3446225acb69534b1fea8c155a54610410f5",
+          "after": "7c56c29075218faf240a44abd4c91f9efad7639537f78a82a33b544c4e82f7b0",
           "locations": [
             "src/application/decision-review.test.ts"
-          ]
-        },
-        {
-          "id": "artifact:src/application/decision-review.ts",
-          "before": "f3ba635e9e7236b7980eb28adc9339635e9a872ad1c4571364ff2ee2de78dd03",
-          "after": "a9dd6614499e864c175d7d39d35febf829522a8752e527ac0ccfe782af49564c",
-          "locations": [
-            "src/application/decision-review.ts"
           ]
         },
         {
@@ -34934,7 +34926,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "645709bc500901ce36c5d9231e312e708a5a5634706cb53df38c6f08ae2aee33",
-          "after": "6163b4a764631b973b182d34bebdc26cdb8a7c94370448881c442ef1f8aacca4",
+          "after": "1a44e7e9fe179c75d3deda4f70d233996ecaacddca5dc9de936887ff2c311d37",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -34942,7 +34934,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "2d1e6df3909eb6eb7770749d7ded0c5c0741bd9daca43c1a2bd705f574cce5c3",
-          "after": "5e4253c2eab84f24e6029623323a0a0870a81bc8da3662366d4a82aae9f23716",
+          "after": "f2e414d9c0f8e4e4184341ab8e1fde5b377f04dee8a38d21e162398863478fa3",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -34950,7 +34942,7 @@
         {
           "id": "artifact:src/integration/business-mcp.test.ts",
           "before": "78ebc60776bd7a51c2b822b6c2b8217e604f4f4187f42f3ea760a2c4b7f20cbb",
-          "after": "9fd45e1cbf98d679b5c44b121de97abc58e4312c98de29f340eb556dd1cae23a",
+          "after": "8237f15a15d21d9a6c583d5ac1b62b92fb994ecf51ec381ba8a42ec70c8f0f48",
           "locations": [
             "src/integration/business-mcp.test.ts"
           ]
@@ -34958,7 +34950,7 @@
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "b0ae66fb9fbc240336f90b220becaf333e0512495b2004cd12e3692180f5e1bd",
-          "after": "c982f99a1b8434d87c5f1b5c694134b41e5c54670f51dd3d862715d749dca20f",
+          "after": "c169df0a57f4ccde166747d083949ff2866b9b90711517a4b6f20aa239d8d4c7",
           "locations": [
             "src/integration/business-mcp.ts"
           ]
@@ -34979,7 +34971,7 @@
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "f96193a37fa59392a3c8822203d457fc3f5ed958bc883326d52b671272612dd3",
-          "after": "a1523ecc31cf96b4584584c9d9592118019c6871d9f97c3520ad6323201024d2",
+          "after": "4d69932f3c23b839bbd4370314f6aeb8fd2d1b7c4de515de7eb0be271a8cedd4",
           "locations": [
             "src/integration/business-mcp.ts"
           ]

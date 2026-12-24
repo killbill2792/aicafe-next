@@ -102,20 +102,20 @@ export const cafeKnowledgeInput = z.strictObject({
 });
 const versionRef = z.object({ id: z.uuid().toLowerCase(), revision: z.number().int().positive() });
 const label = z.string().trim().min(1);
-/** A plan the owner is asked about. It has a form of its own: a tool whose inputs are too long reaches the employee
- * without any of their descriptions (see the size test in business-mcp.test.ts). */
 /** What an employee is asked for: the two ends of the goal, never the whole sentence. The app writes it (`goalOf`). */
 export const goalPieces = { aim: "The goal's words before at least or at most, such as: Sell, or: Keep the wait to",
   unit: "The goal's words after the number, such as: samosas before noon, minutes, % of reviews, or: $ on milk. The app adds the date or the time of the check" };
+/** A plan the owner is asked about. It has a form of its own: a tool whose inputs are too long reaches the employee
+ * without any of their descriptions (see the size test in business-mcp.test.ts). */
 const planReview = z.object({
   method: label.describe("How you will get the figure: its source, dates and cutoffs. For your own check; the owner does not see it"),
-  problem: label.max(120).describe("The problem this plan answers, in one short everyday sentence with the figure behind it, such as: 14 samosas were left over yesterday"),
-  doing: label.max(120).describe("What the café does, in one short sentence in the owner's everyday words, such as: Put a sign for the new drink on the counter"),
-  who: label.optional().describe("Name of the one person who does that: a staff member, the owner or an employee, who may be you. Omit when nobody was chosen"),
-  material: label.max(40).optional().describe("A sign or other printed piece this plan needs that is not made yet, in two or three words, such as: counter sign. The owner is offered one you design with create_image"),
+  problem: label.describe("The problem this plan answers, in one short everyday sentence with the figure behind it, such as: 14 samosas were left over yesterday"),
+  doing: label.describe("What the café does, in one short sentence in the owner's everyday words, such as: Put a sign for the new drink on the counter"),
+  who: label.optional().describe("Name of the one person here who does that: a staff member, the owner or an employee, who may be you. Omit when nobody was chosen, or it is someone from outside"),
+  material: label.optional().describe("A sign or other printed piece this plan needs that is not made yet, in two or three words, such as: counter sign. The owner is offered one you design with create_image"),
   image: z.uuid().toLowerCase().optional().describe("imageId of that piece once create_image has made it. The owner and whoever does this are shown the picture"),
-  aim: label.max(40).describe(goalPieces.aim), direction: z.enum(["at_least","at_most"]), target: z.number(),
-  unit: label.max(40).describe(goalPieces.unit),
+  aim: label.describe(goalPieces.aim), direction: z.enum(["at_least","at_most"]), target: z.number(),
+  unit: label.describe(goalPieces.unit),
   period: z.object({from:z.iso.date(),through:z.iso.date()}).strict().optional().describe("The days that count. They are checked the morning after the last one"),
   due: z.number().int().positive().optional().describe("Unix seconds of the check, only when there is no period"),
 });

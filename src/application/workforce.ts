@@ -4,7 +4,7 @@ import { decisionSpend } from "../ai/spend";
 import {approvedText,orderTerms,planPrefix,standingHandover,standingContinuation,standingStart,standingInputs} from "./conversation-contract";
 import {isDeepStrictEqual} from "node:util";
 import {calculateReport,type ReportInput,availableReports,ownerMeasurement} from "./follow-up";
-import { acceptedBy, acceptedMeasure,adoptionWords,dailySummary,doing,namedPerson,proposes,resultsNote,reviewAt,reviewDayCount,reviewFinding,trialDays,whoActs,withResults,type Person,type StaffAnswer } from "./decision-review";
+import { acceptedBy, acceptedMeasure,adoptionWords,dailySummary,doing,proposes,resultsNote,reviewAt,reviewDayCount,reviewFinding,trialDays,whoActs,withResults,type Person,type StaffAnswer } from "./decision-review";
 import { goalOf } from "./plan-words";
 import { interrupts, McpCalls } from "./mcp-calls";
 import { cafeResults, closestLessons, lessonFile, lessonTopic, foundIn, universalLessons, type CafeResult, type SharedLesson } from "./universal-lessons";
@@ -5606,10 +5606,10 @@ export class Workforce {
       if (period && !reviewDayCount(period)) throw new ToolFailure("The last day of the period is before its first.");
       const at = period ? reviewAt(period,(await this.store.cafeProfile(employee.business_id))?.timezone ?? "UTC") : due;
       if (!at) throw new ToolFailure("A review needs its period, or when it is due.");
-      // A plan is sent to one person. Someone the app does not know stays a name, and the owner tells them.
-      const {person,unclear} = who ? namedPerson(who,await people()) : {};
-      if (unclear) throw new ToolFailure("who is not one person here: "+unclear.map(person=>person.name+" ("+person.role+")").join(", ")+". Give only the full name of the one who does what doing says, or leave who out.");
-      evidence.review = {...measure,...goal!,employeeId:employee.id,due:at,...(period ? {period} : {}),...(who ? {who:person ? {id:person.id,name:person.name} : {name:who}} : {})};
+      // Whoever is named here is told, so it is always one person the app knows, never a guess from the text.
+      const team = who ? await people() : [], person = who ? whoActs({name:who},team) : undefined;
+      if (who && !person) throw new ToolFailure("who is not one person here: "+team.map(one=>one.name+" ("+one.role+")").join(", ")+". Give the full name of the one who does what doing says. For someone else, leave who out and name them in doing.");
+      evidence.review = {...measure,...goal!,employeeId:employee.id,due:at,...(period ? {period} : {}),...(person ? {who:{id:person.id,name:person.name}} : {})};
     }
     if (outcome) {
       evidence.outcome = outcome;
