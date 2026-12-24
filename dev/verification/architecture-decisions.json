@@ -34702,6 +34702,97 @@
           ]
         }
       ]
+    },
+    {
+      "id": "host-check-is-not-a-refusal-20261224",
+      "title": "The host's browser check page is not an answer of the app, and a new chat is not a switch of chats",
+      "disposition": "non-material",
+      "owner": "presentation",
+      "rationale": "One condition in app/session.ts (authorizedFetch), the function every signed-in request already uses. A 403 that is not JSON never came from this app, which always refuses in JSON, so it becomes the lost connection each caller already retries. No dependency, authority, service, protocol, route or public contract changes. The host's x-vercel-mitigated header is not used because its documentation does not name it. The rule that locks the message box moves from home.tsx to ConversationSelection, where the chat list's own adapter can say which saved chat a draft became: Assistant UI reports the new address before it publishes that ID.",
+      "evidence": [
+        {
+          "path": "src/presentation/workspace-data.test.ts",
+          "observation": "The recorded answer of the host is a lost connection; the app's own refusals and other answers pass through."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "On phone and computer: a chat opens after two such pages, and closes when the app refuses. A sentence typed while a new chat is created stays, and the box is never locked; opening another chat from Work still locks the old box."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:app/session.ts",
+          "before": "e102a04a43289dfd21e319550a7d301dfb2a94194f16eb6e04c92907320d7b9c",
+          "after": "0c6a2b4f045ed90a01f28758520f75701c55ab37198a6d06ce819a67f8060850",
+          "locations": [
+            "app/session.ts"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/feature-map.json",
+          "before": "024ba372e45a3838fe8bb9145f08d0d90eaf56d9061075b59e7b235ecb64dfcb",
+          "after": "db3242edf28016f92c19055c7d7d5c12ba85fb05a2c58640d4179111afafd0a2",
+          "locations": [
+            "dev/verification/feature-map.json"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "b4b2a69ba72e9706f33c5b84d87571fc6ecf4b272d820fdfc7943a2cd4bfe94d",
+          "after": "af57f0d6be47ffc1d7b075026299350f6a00e8452adcfec4efba98d9bd5dfb53",
+          "locations": [
+            "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "7226c1528faa4ac4410352b8d56ef63353d8baa4f6ea6387d32a5fa595510c4d",
+          "after": "656cb0b9bdf87ce24eb9651efe836fe197c840412384c301943472a0625a6ae3",
+          "locations": [
+            "dev/verification/owner-app.spec.cjs"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/conversation-runtime.tsx",
+          "before": "8d584247bd46da7d817cf7de65f1cabda9a3133f2ea0298d3b3b27d6c9f8e640",
+          "after": "bb5a4c0331a1d782531b310edd22c6f80c29a532849025dcb8c35a6500321208",
+          "locations": [
+            "src/presentation/conversation-runtime.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/home.tsx",
+          "before": "2c1f75c0ec57e1273aa720db75b871bfb1a8f4456173570eb07b1fea3b342be0",
+          "after": "36c1deeafd7143b6ed0f00203a5c652043f0a27684a775c42c4adc670b89cbf3",
+          "locations": [
+            "src/presentation/home.tsx"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/managed-thread-list-adapter.test.ts",
+          "before": "24fe316bceea3334916b78fe0fa1b2cee876b33971be74f5986d06571ac46ac6",
+          "after": "839952e4d1c504372aa30367c62b6ae916f8758dbd3950046aebc1cdc9ccaf51",
+          "locations": [
+            "src/presentation/managed-thread-list-adapter.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/managed-thread-list-adapter.ts",
+          "before": "8b0246d0500c72ac176dc52625a8e705a39fa7589faad1f53c03ca95ca6deb0f",
+          "after": "877e7c0ac03f25b72af21c4b2f9a920687368708c69498e043dd144ab2293f9a",
+          "locations": [
+            "src/presentation/managed-thread-list-adapter.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.test.ts",
+          "before": "5f289b9799d948c4d362b215d50c0d08bd8ec39c6daad99cda347fa8eb80d3d2",
+          "after": "d28e0181f90ebfeb4075d302e90bab97c5208412edc17a6dbf8e23db8ee0bf74",
+          "locations": [
+            "src/presentation/workspace-data.test.ts"
+          ]
+        }
+      ]
     }
   ]
 }

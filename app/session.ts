@@ -26,5 +26,9 @@ export async function authorizedFetch(input: string, init: RequestInit | undefin
   if (!token || session?.user.id !== userId) throw new Error("Sign in to continue.");
   const headers = new Headers(init?.headers);
   headers.set("Authorization", "Bearer " + token);
-  return fetch(input, { ...init, headers, cache: "no-store" });
+  const response = await fetch(input, { ...init, headers, cache: "no-store" });
+  // AI Cafe always refuses in JSON. Any other 403 is the host's browser check in front of the site: the request never
+  // reached the app, so it says nothing about this account's access. Callers handle it as a lost connection.
+  if (response.status === 403 && !response.headers.get("Content-Type")?.includes("json")) throw new TypeError("The request did not reach AI Cafe.");
+  return response;
 }

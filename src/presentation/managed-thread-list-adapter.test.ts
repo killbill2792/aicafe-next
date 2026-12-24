@@ -20,6 +20,24 @@ describe("native remote thread list adapter", () => {
     expect(start).toHaveBeenCalledExactlyOnceWith(input.employeeId, input.content);
   });
 
+  it("knows which saved chat a draft became", async () => {
+    const remote = createManagedThreadListAdapter(unused, async () => thread.id, async () => {}, () => {});
+    const first = remote.adapter.initialize("draft");
+    remote.provideFirstInput("draft", input);
+    await first;
+    expect(remote.savedId("draft")).toBe(thread.id);
+  });
+
+  it("names no saved chat for a draft that is still being created, failed or belongs to another chat", async () => {
+    const remote = createManagedThreadListAdapter(unused, async () => { throw new Error("offline"); }, async () => {}, () => {});
+    const first = remote.adapter.initialize("draft");
+    expect(remote.savedId("draft")).toBeUndefined();
+    remote.provideFirstInput("draft", input);
+    await expect(first).rejects.toThrow("offline");
+    expect(remote.savedId("draft")).toBeUndefined();
+    expect(remote.savedId("other")).toBeUndefined();
+  });
+
   it("does not start a session when an unsent draft is abandoned", async () => {
     const start = vi.fn(async () => thread.id);
     const remote = createManagedThreadListAdapter(unused, start, async () => {}, () => {});

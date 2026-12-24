@@ -1,4 +1,5 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
+import { authorizedFetch } from "../../app/session";
 import { openOwnerRequests, type ConversationHistory } from "../application/conversation-contract";
 import {
   RequestFailure, readSummary, HistoryCache, LiveReconciler, canAnswer, canAnswerDecision, coalesced, workspaceProbe, dueReminders, questionKey, questionReminders, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readHistories, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements, workspaceEvidence,
@@ -648,4 +649,23 @@ it("keeps the café's name when a later read of it fails", async () => {
   expect(await readSummary(failing as never, cafe)).toBe(cafe);
   expect(await readSummary(failing as never)).toEqual({ business: null });
   expect(await readSummary((async () => cafe) as never, { business: null } as never)).toBe(cafe);
+});
+
+const signedIn = { access_token: "token", expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: "owner" } } as never;
+const ask = (answer: Response) => {
+  vi.stubGlobal("fetch", vi.fn(async () => answer));
+  onTestFinished(() => { vi.unstubAllGlobals(); });
+  return authorizedFetch("/api/managed-conversations/one/events", undefined, "owner", signedIn);
+};
+
+it("treats the host's browser check page as a lost connection, because the request never reached the app", async () => {
+  // The answer recorded on the live site on Dec 24, 2026.
+  await expect(ask(new Response("<!DOCTYPE html>", { status: 403, headers: { "Content-Type": "text/html; charset=utf-8" } })))
+    .rejects.toThrow("The request did not reach AI Cafe.");
+});
+
+it("passes on the app's own refusal, and any other answer, as it is", async () => {
+  for (const status of [401, 403, 404, 200])
+    expect((await ask(Response.json({ error: "This account cannot access the owner workforce." }, { status }))).status).toBe(status);
+  expect((await ask(new Response("Bad gateway", { status: 502, headers: { "Content-Type": "text/html" } }))).status).toBe(502);
 });

@@ -1504,6 +1504,22 @@ test("opens and reloads a native conversation even when the workspace catalog fa
   expect(threadReads).toHaveLength(1);
 });
 
+test("a host's browser check on one request does not close a chat, and the app's own refusal does", async ({ page }, testInfo) => {
+  await signIn(page);
+  const events = /\/api\/managed-conversations\/[^/?]+\/events$/, gone = page.getByText("This conversation is unavailable. Check your sign-in and workspace access.");
+  let checks = 2;
+  await page.route(events, route => checks-- > 0
+    ? route.fulfill({ status: 403, contentType: "text/html; charset=utf-8", body: "<!DOCTYPE html><title>Security Checkpoint</title>" }) : route.continue());
+  if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
+  await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+  await expectSavedThread(page);
+  expect(checks).toBeLessThan(0);
+  await expect(gone).toHaveCount(0);
+  await page.unroute(events);
+  await page.route(events, route => route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: "This conversation is unavailable." }) }));
+  await page.reload();
+  await expect(gone).toBeVisible();
+});
 
 // The café computer is the one computer (PR 163): the header icon opens one Computer panel whose Screen tab is the
 // live computer, whose Terminal tab shows the employee's commands, and whose Files tab is its workspace. No OpenAI
@@ -2568,6 +2584,31 @@ test("native chart renders and exports without using the hosted computer",async(
   await expect(page.getByText("Fixture independent work continued.",{exact:true})).toBeVisible();
 });
 
+
+test("what the owner types while a new chat is being created stays in the message box", async ({ page }) => {
+  await signIn(page);
+  const composer = page.locator(".aui-composer-root textarea");
+  let create;
+  const held = new Promise(resolve => { create = resolve; });
+  await page.route(/\/api\/workforce\/[^/]+\/conversations$/, async route => { await held; await route.continue(); });
+  await composer.fill("Hello");
+  await composer.press("Enter");
+  await expect(composer).toHaveValue("");
+  // Every commit counts: a box that is locked for one frame loses the cursor and the rest of the sentence.
+  await page.evaluate(() => {
+    window.locked = 0;
+    new MutationObserver(() => { if (document.querySelector(".aui-composer-root")?.closest("[inert]")) window.locked++; })
+      .observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["inert"] });
+  });
+  const words = "And check the milk before we open the doors";
+  await composer.pressSequentially(words.slice(0, 10));
+  create();
+  await composer.pressSequentially(words.slice(10), { delay: 20 });
+  await expect(page).toHaveURL(/#thread-/);
+  await expect(page.getByText("I'll post what I find here, even if you close the app.")).toBeVisible({ timeout: 30000 });
+  expect(await page.evaluate(() => window.locked)).toBe(0);
+  await expect(composer).toHaveValue(words);
+});
 
 test("native Interactables document: create, owner edit, employee update, reload and restore",async({page},testInfo)=>{
   test.skip(!desktop(testInfo));
