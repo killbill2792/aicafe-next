@@ -532,6 +532,7 @@ export async function readHistories(request: Request, histories: HistoryCache, c
   return gaps;
 }
 
+type Team = { activity?: string; employees: EmployeeSummary[] };
 type Catalog = Pick<State, "conversations" | "questions" | "activity">;
 type ConfirmedCatalog = Pick<Catalog, "conversations" | "questions"> & { revision: string };
 
@@ -573,13 +574,13 @@ export const readSummary = (request: Request, previous: WorkspaceSummary = { bus
 export async function readWorkspace(
   request: Request,
   histories: HistoryCache,
-  base?: { workspace: WorkspaceSummary; team: { employees: EmployeeSummary[] }; started?: number; previous?: ConfirmedCatalog },
+  base?: { workspace: WorkspaceSummary; team: Team; started?: number; previous?: ConfirmedCatalog },
   onRoutines?: (snapshot: Pick<State, "routines" | "routineGaps">) => void,
 ) {
   const started = base?.started ?? histories.begin();
   const [workspace, team] = await Promise.all([
     base?.workspace ?? readSummary(request),
-    base?.team ?? request<{ employees: EmployeeSummary[] }>(endpoints.employees),
+    base?.team ?? request<Team>(endpoints.employees),
   ]);
   const routines: Record<string, RoutineSummary[]> = {};
   const routineGaps: string[] = [];
@@ -605,9 +606,12 @@ export async function readWorkspace(
   const superseded = histories.superseded().filter((id) => listed.has(id));
   // A catalog read that began before the owner's latest change is not current; the follow-up read is.
   const current = histories.reconcileCatalog(started);
+  // The team and the café were read before the conversations. What is shown is only as recent as its oldest part: a change
+  // in between, such as this week's usage or a paused team, is then read by the next check instead of taken as seen.
+  const activity = [workspace.activity, team.activity].find(older => older && older !== catalog.activity) ?? catalog.activity;
   return {
     business: workspace.business, meeting: workspace.meeting, employees: team.employees, conversations: catalog.conversations.map(c => histories.applyNativeStatus(c)), routines, routineGaps, historyGaps, superseded,
-    activity: catalog.activity, questions: catalog.questions ?? [],
+    activity, questions: catalog.questions ?? [],
     catalog: current ? "confirmed" as const : "refreshing" as const,
   };
 }
@@ -734,12 +738,12 @@ function useWorkspaceState(account: Account) {
   const summary = useRef<WorkspaceSummary | undefined>(undefined);
   const loadOnce = useCallback(async () => {
     const started = histories.current.begin();
-    let confirmedTeam: { employees: EmployeeSummary[] } | undefined;
+    let confirmedTeam: Team | undefined;
     try {
       // Business profile and employee data are independent of native thread state.
       const [workspace, initialTeam] = await Promise.all([
         readSummary(request, summary.current, startup.current.attempted ? undefined : { headers: { "X-AICafe-Opening": "1" } }),
-        request<{ employees: EmployeeSummary[] }>(endpoints.employees),
+        request<Team>(endpoints.employees),
       ]);
       summary.current = workspace;
       let team = confirmedTeam = initialTeam;
@@ -755,7 +759,7 @@ function useWorkspaceState(account: Account) {
         startup.current.attempted = true;
         if (!team.employees.length || team.employees.some((e) => e.state === "provisioning" || (e.state === "active" && e.autonomous && !e.conversationId))) {
           startup.current.failure = await initializeWorkspace(request);
-          team = confirmedTeam = await request<{ employees: EmployeeSummary[] }>(endpoints.employees);
+          team = confirmedTeam = await request<Team>(endpoints.employees);
           setState((s) => ({ ...s, employees: histories.current.catalogSuperseded() ? s.employees : team.employees, startupFailure: startup.current.failure }));
         }
       }
@@ -782,7 +786,7 @@ function useWorkspaceState(account: Account) {
       // A provider catalog outage must not hide the independently persisted employee list.
       // The already confirmed employee read does not need repeating just
       // because the independent conversation catalog failed.
-      const team = confirmedTeam ?? await request<{ employees: EmployeeSummary[] }>(endpoints.employees).catch(() => null);
+      const team = confirmedTeam ?? await request<Team>(endpoints.employees).catch(() => null);
       // Keep the last confirmed copy, but never present it as current.
       setState((s) => ({
         ...s, loaded: true, catalog: s.catalog === "unavailable" ? "unavailable" : "stale",

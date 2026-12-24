@@ -3969,8 +3969,18 @@ test("a new owner signs up, is approved, enters a code and gets a café with its
   await expect(page.getByRole("dialog")).toContainText("Usage this week40%, starts fresh on Monday", { timeout: 60_000 });
   await expect(page.getByRole("dialog")).not.toContainText(/Computer|Meetings/);
   await shot("usage");
-  await cost(600);
+  // The cost arrives after the page read the week's usage and before it read the conversations: it still shows.
+  const spent = Promise.withResolvers();
+  const conversationList = address => address.pathname === "/api/managed-conversations" && !address.search;
+  await page.route(conversationList, async route => { await spent.promise; await route.continue(); });
+  const readBefore = Promise.all(["/api/workspace", "/api/workforce"].map(path =>
+    page.waitForResponse(response => new URL(response.url()).pathname === path && response.ok()).then(response => response.finished())));
   await page.goto(url() + "/");
+  await readBefore;
+  await cost(600);
+  await expect.poll(async () => (await read(bearer, "/api/workspace")).access.used).toBe(80);
+  spent.resolve();
+  await page.unroute(conversationList);
   await expect(banner).toContainText("Your café has used 80% of this week's usage", { timeout: 60_000 });
   await cost(750);
   await teamBecomes("paused");

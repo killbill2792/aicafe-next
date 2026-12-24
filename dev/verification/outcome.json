@@ -3,7 +3,7 @@
   "base": "61bab807297de654c32410d171a5a4e159b9adb8",
   "prior": "61bab807297de654c32410d171a5a4e159b9adb8",
   "reason": "The live retest with a pretend staff member on Dec 24, 2026 showed three faults on plan cards and Home.",
-  "failure": "1. A goal read 'Mocha units sold on Toast business date 20261223 by 3:12 a.m. Pacific', because the employee wrote whole sentences and the app added the time again. With 'Sam and Luna' as the person, nobody was told and nothing said so. 2. A plan's check said the figure couldn't be read although the employee had read it minutes earlier, because only work after the check's arrival was offered. 3. Home's cards could not be tapped for about 23 seconds: the app remembers which idle chats hold no question, but read 132 failed ones again every time.",
+  "failure": "1. A goal read 'Mocha units sold on Toast business date 20261223 by 3:12 a.m. Pacific', because the employee wrote whole sentences and the app added the time again. With 'Sam and Luna' as the person, nobody was told and nothing said so. 2. A plan's check said the figure couldn't be read although the employee had read it minutes earlier, because only work after the check's arrival was offered. 3. Home's cards could not be tapped for about 23 seconds: the app remembers which idle chats hold no question, but read 132 failed ones again every time. 4. A screen check in CI showed a fourth: Home reads the usage and the team before the chats, and took the chats' version for all of it, so a change in between stayed unseen until something else changed.",
   "preserve": "Plans saved before keep their text and are read as before. The owner's changed target is still in the goal and the result. A figure from before the plan's time never answers its check. A chat that is running or waiting for an approval is always read again.",
   "retirement": "The plan forms' goal and metric fields, the result sentence built from the metric's name, and offering only work after the check's arrival.",
   "measure": "On the live café: a new plan's card has no source, date code or second time; a plan for a staff member reaches them; a repeated check gives the figure; Home's first card can be tapped in a few seconds.",
@@ -35,7 +35,9 @@
       "positive": "src/application/decision-review.test.ts::a plan names one person the app knows, or nobody"
     },
     "conversation": {
-      "unaffected": "Conversations are read and written as before; plans, the chat list's reuse and a plan's check are the only things that change."
+      "expected": "A page is only as recent as the oldest thing it read, so a usage notice or a paused team that arrives while it opens still shows.",
+      "negative": "src/application/conversations.test.ts::reuses only settled empty owner readings, with scoped encryption and fresh authority",
+      "positive": "src/presentation/workspace-data.test.ts::is only as recent as the oldest thing it read, so a change between two reads is read again"
     },
     "knowledge": {
       "expected": "A saved plan's text is written by the app from its pieces, in the shape every reader already uses.",
