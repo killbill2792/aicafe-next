@@ -29,9 +29,9 @@
       "unaffected": "What the owner sees while a plan is being checked, and how they answer, is not changed."
     },
     "recovery": {
-      "expected": "A repeated report of the same work asks for nothing more, and a repeat that is refused too waits for later work.",
+      "expected": "A repeated report of the same work asks for nothing more, a lost answer from OpenAI is found instead of scheduled again, and a check that is refused twice waits for later work.",
       "negative": "src/application/workforce-reliability.test.ts::does not repeat a check while the service still refuses, without the owner's authority, or when the work itself failed",
-      "positive": "src/application/workforce-reliability.test.ts::asks for a plan's check again after the AI service refused it, once the employee has worked again",
+      "positive": "src/application/workforce-reliability.test.ts::finds the check it scheduled again when OpenAI's answer to that was lost, instead of scheduling another",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
       ]

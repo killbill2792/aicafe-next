@@ -245,14 +245,16 @@ async function refusedCheck() {
   const done = (after: number) => ({ status: "completed", created_at: due + after });
   const native = { turns: { [session.id]: [failed("usage_limit_exceeded")] } as Record<string, object[]>, retired: [] as string[] };
   // OpenAI refuses to move or reschedule a one-time routine that has run, so only a new one can be created.
+  const listed: object[] = [{ ...check, status: "completed" }];
   const create = vi.fn(async (fields: Pick<typeof check, "run_at" | "target" | "name" | "metadata">) => {
-    const again = { ...check, ...fields, id: "again" };
+    const again = { ...check, ...fields, id: "again", status: "active" };
+    listed.push(again);
     deliveries.again = [delivery("second", again, due + 301)];
     return again;
   });
   const { ManagedAgents } = await import("../ai/managed-agents");
   const page = <T,>(data: T[]) => ({ data, async *[Symbol.asyncIterator]() { yield* data; } });
-  const automations = { create, invocations: { list: async (id: string) => page(deliveries[id]) } };
+  const automations = { create, list: () => page(listed), invocations: { list: async (id: string) => page(deliveries[id]) } };
   const sessions = { turns: { list: (id: string) => page(native.turns[id]) },
     retrieve: async (id: string): Promise<object> => ({ ...session, id, status: "in_progress", agent: { ...session.agent, model: agents["model"], tools: [] },
       environment: { type: native.retired.includes(id) ? "openai_hosted" : "none" } }) };
@@ -290,6 +292,18 @@ it("asks again in the employee's current work, and never on the retired computer
   current.work_session_id = "today";
   await repeat("today");
   expect(create.mock.calls.map(([fields]) => fields.target.session_id)).toEqual(["today"]);
+  expect(await ran()).toEqual(["second"]);
+});
+
+it("finds the check it scheduled again when OpenAI's answer to that was lost, instead of scheduling another", async () => {
+  const { native, create, done, session, repeat, ran } = await refusedCheck();
+  const { APIConnectionError } = await import("openai"), schedule = create.getMockImplementation()!;
+  create.mockImplementation(async fields => { await schedule(fields); throw new APIConnectionError({ message: "lost" }); });
+  native.turns[session.id].unshift(done(300));
+  await expect(repeat()).rejects.toThrow("did not confirm");
+  expect(await ran()).toEqual([]);
+  await repeat();
+  expect(create).toHaveBeenCalledTimes(1);
   expect(await ran()).toEqual(["second"]);
 });
 

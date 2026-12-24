@@ -1732,20 +1732,16 @@ export class Workforce {
     if (receipt && (receipt.recipient_id !== employee.id || (!standingResume && receipt.input_digest !== digest))) {
       throw new AccessError(409, "This request ID already belongs to a different routine.");
     }
+    // One that was created for this request although the answer to that was lost. What is replaced has already run.
+    const unconfirmed = async () => {
+      for await (const candidate of this.agents.routines(sessionId)) {
+        if (candidate.target.type === "existing_session" && candidate.target.session_id === sessionId && !(replacing && candidate.status === "completed")
+            && candidate.metadata?.aicafe_request_id === request.id && candidate.metadata?.aicafe_request_digest === receipt?.input_digest) return candidate;
+      }
+    };
     if (receipt?.dispatched && !replacing) {
       return this.withOwnerAuthority(connection, owner, async () => {
-        let routine: Automation | undefined;
-        if (receipt.native_id) {
-          routine = await this.agents.routine(receipt.native_id);
-        } else {
-          for await (const candidate of this.agents.routines(sessionId)) {
-            if (candidate.target.type === "existing_session" && candidate.target.session_id === sessionId
-                && candidate.metadata?.aicafe_request_id === request.id && candidate.metadata?.aicafe_request_digest === receipt.input_digest) {
-              routine = candidate;
-              break;
-            }
-          }
-        }
+        let routine = receipt.native_id ? await this.agents.routine(receipt.native_id) : await unconfirmed();
         if (!routine) throw new AccessError(409, "The routine is awaiting provider confirmation. Reuse the same request ID.");
         if (routine.target.type !== "existing_session" || routine.target.session_id !== sessionId) throw missing();
         if (standingResume && (routine.metadata?.aicafe_request_id !== request.id || routine.metadata?.aicafe_request_digest !== receipt.input_digest)) throw missing();
@@ -1777,6 +1773,8 @@ export class Workforce {
         if (!await this.store.authorizedEmployee(owner, employeeId, connection)) {
           throw new AccessError(409, "The employee is paused.");
         }
+        const created = replacing && await unconfirmed();
+        if (created) return created;
         let session = await this.agents.session(sessionId);
         if (this.externalConfigured) {
           const google = await this.externalBinding(owner, connection);

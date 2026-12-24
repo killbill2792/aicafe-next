@@ -34616,7 +34616,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "357799d4426d725dee2406da7817e1488cec9362fcce366e15d38f1f5fb0f066",
-          "after": "0d3a45bed29e87ef5c15aa1f8f6580403e615ec46a9702791f2a736357c7da0a",
+          "after": "b4b2a69ba72e9706f33c5b84d87571fc6ecf4b272d820fdfc7943a2cd4bfe94d",
           "locations": [
             "dev/verification/outcome.json"
           ]
@@ -34632,7 +34632,7 @@
         {
           "id": "artifact:src/application/workforce-reliability.test.ts",
           "before": "48045b1f0d74b6ab1e65a3391da889a7676d1db85993b70dec52bcc40b41b8fb",
-          "after": "c6b57a60e0953ff35e02b3442602df351c7dcd950e0577143400f738a970f28d",
+          "after": "5fb81e946c7d4ad804c6a63eb406bdc03749895440f8a513b3c85a42c3342585",
           "locations": [
             "src/application/workforce-reliability.test.ts"
           ]
@@ -34640,7 +34640,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "af38a6b51a2f44346f489069b8c0a5c23eb43731c061ea0ee82b0f268b10ae08",
-          "after": "96ef0ce278d0cb7a9fe47c968dec533eb9a20f7c52ba2620115a474acae98ed4",
+          "after": "645709bc500901ce36c5d9231e312e708a5a5634706cb53df38c6f08ae2aee33",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -34648,7 +34648,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "1aca578344fffd7c499d62768d3a798f90d8ea7af5ff4d6ed77a814cc3b0180f",
-          "after": "0f6e2db3019e0f282d83e2883e1e0ebdbe8d0decd5226001caf4c16c5e1ca9c4",
+          "after": "2d1e6df3909eb6eb7770749d7ded0c5c0741bd9daca43c1a2bd705f574cce5c3",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -34676,13 +34676,21 @@
         {
           "id": "external-interface:application:openai",
           "before": "53a628172d8137b674725cd1fa985d85f8f63ef082d2f1a04fef5212f9ca3d9d",
-          "after": "19b5aefd98ee0666dae35553dc9d916e91b7f74b68e20cb36683443a5d084b9c",
+          "after": "16da89cd54675346d80b7812021e7a39d7aee8d33200435c033946fc4ab85035",
           "locations": [
             "src/application/google-session.test.ts",
             "src/application/http.ts",
             "src/application/meeting.ts",
             "src/application/workforce-reliability.test.ts",
             "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "native-capability-candidate:src/application/workforce-reliability.test.ts",
+          "before": null,
+          "after": "322252f0f76492e6f90bf9e43489cae42a72376ee6dd6c9fad091ce69c827390",
+          "locations": [
+            "src/application/workforce-reliability.test.ts"
           ]
         },
         {

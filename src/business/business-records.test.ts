@@ -1480,6 +1480,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           source:{type:"automation",automation:scheduled}};
         const now = vi.spyOn(Date,"now").mockReturnValue(due*1000);
         const turns = vi.spyOn(workforce.agents,"turns");
+        const routines = vi.spyOn(workforce.agents,"routines").mockImplementation(()=>(async function*(){yield {...scheduled,status:"completed"};})() as never);
         // Newest first, as OpenAI lists them.
         const ran = (...list:[string,number,string?][]) => turns.mockImplementation(()=>(async function*(){
           for (const [status,created_at,code] of list) yield {id:status+created_at,status,created_at,subagent_id:null,error:code ? {code,message:""} : null};
@@ -1528,7 +1529,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
             {state:"Not done",adoption:"unimplemented",happened:"You said this wasn't done: The trial was postponed.",actions:["observed","unimplemented"]}]);
           expect(await call(0,"cafe_knowledge",{relatedTo:accepted})).toEqual(expect.arrayContaining([
             expect.objectContaining({evidence:expect.objectContaining({invocation:"repeat",outcome:expect.objectContaining({result:"unimplemented"})})})]));
-        } finally { now.mockRestore(); turns.mockRestore(); }
+        } finally { now.mockRestore(); turns.mockRestore(); routines.mockRestore(); }
       } finally {
         web.mockRestore();workSession.mockRestore();scheduleReview.mockRestore();items.mockRestore();latest.mockRestore();told.mockRestore();
         await admin.query("update aicafe_workforce.employees set autonomous=false,work_session_id=null where id=$1",[ids[1]]);
