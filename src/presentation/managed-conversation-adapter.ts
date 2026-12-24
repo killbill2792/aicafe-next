@@ -9,7 +9,7 @@ import {
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import { WorkspaceDocumentAttachmentAdapter, workspaceDocumentFiles, fileBase64 } from "./document-attachment";
 import {
-  readQuote, conversationPreview, openOwnerRequests, ownerRequestApproval, promptQuestions, promptDecision, promptResult, pendingPreview, isBrowserPresentationTool, unshownCards, type FrontendDocumentTool, type ConversationColleagueMessage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
+  readQuote, conversationPreview, openOwnerRequests, ownerRequestApproval, promptQuestions, promptDecision, promptAnswer, promptControls, pendingPreview, isBrowserPresentationTool, unshownCards, type FrontendDocumentTool, type ConversationColleagueMessage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
 } from "../application/conversation-contract";
 
 
@@ -38,11 +38,11 @@ export function conversationEndpoint(id: string) {
 
 /** One authorized transport for both native tool UI results and Home decisions.
  * The original provider call and turn identities are required in either view. */
-export function postNativeToolResult(fetchAuthorized: BrowserFetch, endpoint: string, callId: string, call: { turn_id: string }, output: unknown) {
+export function postNativeToolResult(fetchAuthorized: BrowserFetch, endpoint: string, callId: string, call: { turn_id: string; asked?: string }, output: unknown) {
   return fetchAuthorized(endpoint + "/tool-results", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ callId, turnId: call.turn_id, output }),
+    body: JSON.stringify({ callId, turnId: call.turn_id, output, asked: call.asked }),
   });
 }
 
@@ -328,7 +328,7 @@ function assistantParts(
     // A receipt lists each answered question with its answer; one settled without answers keeps its words as its prompt.
     const unanswered = settled && !Object.keys(settled.answers ?? {}).length;
     const promptApproval = questions && call_id ? {
-      id: "prompt:" + call_id, display: "questions" as const, dismissible: true, questions,
+      id: "prompt:" + call_id, ...(settled ? { display: "questions" as const, questions } : promptControls(args)),
       ...(unanswered ? { prompt: questions.map(question => question.prompt).join("\n") } : {}), ...settled,
     } : undefined;
     const widget = type === "mcp_call" && server_label === "aicafe" && (name === "show_widget" || name === "edit_widget" || name === "render_spec");
@@ -1215,7 +1215,7 @@ export function useManagedConversation(
     const call = history.items.find((item) => item.type === "function_call" && item.call_id === callId);
     const open = call && !options.heldPrompts?.has(callId) && (openOwnerRequests(history).some(item => item.call_id === callId && item.turn_id === call.turn_id) || pendingPreview(call, history.activeTurnId));
     if (!call || !open) throw new Error("This question is no longer waiting for an answer.");
-    const response = await postNativeToolResult(postAction, endpoint, callId, {turn_id:call.turn_id}, output);
+    const response = await postNativeToolResult(postAction, endpoint, callId, {turn_id:call.turn_id, asked:"asked" in call ? call.asked : undefined}, output);
     if (!response.ok) {
       const reason = (await response.json().catch(() => null) as { error?: string } | null)?.error ?? "Your answer was not confirmed. Try again.";
       report(reason);
@@ -1355,11 +1355,11 @@ export function useManagedConversation(
     },
     // Owner questions return the owner's answers as the call's native result; native MCP approvals and routine
     // requests are decided in place. The runtime keeps the controls retryable on failure.
-    onRespondToToolApproval: async ({ approvalId, approved, answers, reason }) => {
+    onRespondToToolApproval: async ({ approvalId, approved, optionId, text, answers, reason }) => {
       if (approvalId.startsWith("prompt:")) {
         const callId = approvalId.slice("prompt:".length);
         const call = history.items.find((item) => item.type === "function_call" && item.call_id === callId);
-        await answerPrompt(callId, promptResult(promptQuestions(call && "arguments" in call ? call.arguments : undefined), approved, answers as never));
+        await answerPrompt(callId, promptAnswer(call && "arguments" in call ? call.arguments : undefined, { approved, optionId, text, answers }));
         return;
       }
       const response = await postAction(endpoint + "/approvals", {

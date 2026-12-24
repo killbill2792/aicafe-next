@@ -3,6 +3,7 @@ import { unstable_createExternalMessageConversionCache } from "@assistant-ui/rea
 import { WorkspaceDocumentAttachmentAdapter, workspaceDocumentFiles, fileBase64 } from "./document-attachment";
 import type { ConversationEvent, ConversationHistory, ConversationInput, ConversationItem } from "../application/conversation-contract";
 import { promptContext, promptDecision, promptQuestions, promptResult } from "../application/conversation-contract";
+import { postNativeToolResult } from "./managed-conversation-adapter";
 import {
   conversationOpening, applyConversationEvent, conversationInput, quotedInput, readConversationEvents, readConversationFeedback, writeConversationFeedback, retryConversationInput,
   submitConversationInput, toAssistantMessages, nativeTurnRunning, matchingNativeInput, reconnectNoticeMs,
@@ -144,7 +145,8 @@ it("shows native commentary as text and an accepted answer on its prompt until s
   const prompt: ConversationItem = { id: "native-item-1", call_id: "call_1", type: "function_call", turn_id: "t2", name: "prompt_user", status: "completed", arguments: { questions } };
   const [waiting] = toAssistantMessages({ ...initial, status: "in_progress", activeTurnId: "t2", items: [prompt] });
   expect(waiting.content).toMatchObject([{ type: "tool-call", toolCallId: "call_1", toolName: "prompt_user",
-    approval: { id: "prompt:call_1", display: "questions", dismissible: true, questions } }]);
+    approval: { id: "prompt:call_1", display: "select", dismissible: true, allowFreeform: true, prompt: questions[0].prompt,
+      options: [{ id: "sheet", label: "Google Sheet" }, { id: "paper", label: "Paper log" }] } }]);
   expect((waiting.content[0] as { approval?: object }).approval).not.toHaveProperty("approved");
   expect(waiting.content[0]).not.toHaveProperty("providerExecuted");
   expect(waiting.content[0]).not.toHaveProperty("result");
@@ -470,6 +472,12 @@ it("does not treat a lost or revoked response as proof the native message was ne
   const content: ConversationInput["content"] = [{type:"input_text",text:"Hi"}];
   await expect(submitConversationInput(async()=>new Response(null,{status:403}),"/revoked",content,storage)).rejects.not.toHaveProperty("name","MessageNotSentError");
   await expect(submitConversationInput(async()=>Response.json({error:"Send a valid message."},{status:400}),"/invalid",content,storage)).rejects.toHaveProperty("name","MessageNotSentError");
+});
+
+it("returns a live question's seal with the answer, never what was asked in the browser's words", async () => {
+  const sent: unknown[] = [], call = { type: "function_call", id: "item", call_id: "c", turn_id: "t", arguments: { questions: [] }, asked: "sealed" };
+  await postNativeToolResult((async (_url: string, init: RequestInit) => { sent.push(JSON.parse(String(init.body))); return new Response(null, { status: 202 }); }) as never, "/chat", "c", call, { answers: {} });
+  expect(sent).toEqual([{ callId: "c", turnId: "t", output: { answers: {} }, asked: "sealed" }]);
 });
 
 it("keeps an owner request open after its turn ends until the owner answers or writes again", () => {

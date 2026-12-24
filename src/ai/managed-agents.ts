@@ -85,6 +85,15 @@ export class RetiredSessionError extends Error {
   }
 }
 
+const repeatRules = {
+  question: { compare: "The new question and the open questions come from different people in one café's team, each in their own words. Compare each open question with the new one, the facts and choices under them included.",
+    same: "Whether the owner, having answered the new one, would feel asked the same thing again" },
+  check: { compare: "The new check and the existing checks were set by different people in one café's team, each in their own words, for about the same time. Compare each existing check with the new one.",
+    same: "Whether doing both would do the same work twice" },
+  piece: { compare: "Compare each printed piece the café has with the new piece someone in its team wants to make.",
+    same: "Whether the café can use the one it has as it is instead of the new one" },
+};
+
 export class ManagedAgents {
   private readonly api;
   /** Routines created in or moved to a session, until the provider lists them there. */
@@ -520,6 +529,24 @@ export class ManagedAgents {
       : Buffer.from(text).subarray(0, 8000).toString().replace(/\uFFFD+$/, ""));
     const result = await this.client.embeddings.create({ model: meaningModel, input }, { timeout: 10_000, maxRetries: 1 });
     return result.data.sort((a, b) => a.index - b.index).map(item => item.embedding);
+  }
+
+  /** Which of the existing texts the new one only repeats, by position. How close two texts read cannot tell "oat milk" from
+   * "almond milk", so the model reads them. Other words for one thing and the same words about two things are opposite
+   * mistakes, so it answers both, and anything it is unsure of stays apart. */
+  async repeats(kind: keyof typeof repeatRules, text: string, existing: readonly string[]) {
+    const ids = existing.map((_, i) => String(i + 1)), { compare, same } = repeatRules[kind];
+    const pair = { type: "object", additionalProperties: false, required: ["differs", "another", "same"], properties: {
+      differs: { type: "string", description: "What the two name differently, in a few words, or nothing" },
+      another: { type: "boolean", description: "Whether that is another product, amount, price, day, person, event or other particular thing, and not just other words for the same one" },
+      same: { type: "boolean", description: same } } };
+    const response = await this.client.responses.create({ model: this.model, store: false, reasoning: { effort: "medium" }, instructions: compare,
+      input: JSON.stringify({ new: text, existing: existing.map((other, i) => ({ id: ids[i], text: other })) }),
+      text: { format: { type: "json_schema", name: "same", strict: true, schema: { type: "object", additionalProperties: false, required: ids,
+        properties: Object.fromEntries(ids.map(id => [id, pair])) } } },
+    }, { timeout: 40_000, maxRetries: 1 });
+    const read = JSON.parse(response.output_text) as Record<string, { another: boolean; same: boolean }>;
+    return { at: ids.flatMap((id, at) => read[id]?.same && !read[id].another ? [at] : []), usage: response.usage };
   }
 
   /** OpenAI's image API (Agents have no hosted image tool). References are photos or a prior image to build on. */

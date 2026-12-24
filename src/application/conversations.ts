@@ -9,7 +9,7 @@ import { acceptedMeasure, proposes } from "./decision-review";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { nativeToolResult, retiredPresentTool } from "./generative-ui";
 import { sharedImageId } from "../integration/vercel-desktop";
-import { conversationPreview, conversationKind, colleaguePrefix, openOwnerRequests, isOwnerRequest, ownerQuestions, workFindingTitle, isHandoverInput, findingRule, ownerMessage, pendingPreview } from "./conversation-contract";
+import { conversationPreview, conversationKind, colleaguePrefix, openOwnerRequests, isOwnerRequest, ownerQuestions, workFindingTitle, isHandoverInput, findingRule, ownerMessage, pendingPreview, planOption, promptWords } from "./conversation-contract";
 import type {
   ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
   ConversationMessage, ConversationTurn, NativeTraceItem, NativeExecutionError, OwnerPrompt,
@@ -47,7 +47,7 @@ type HistoryWindow = { through?: string; before?: string };
 const historyBatchSize = 24;
 const historyPageSize = 32;
 
-const toolResult = z.object({ callId: z.string().min(1), turnId: z.string().min(1), output: z.json() });
+const toolResult = z.object({ asked: z.string().optional(), callId: z.string().min(1), turnId: z.string().min(1), output: z.json() });
 
 /** The readable text a saved presentation from before the generative UI vocabulary carried for any client. */
 const legacyPresentation = z.object({ component: z.string(), props: z.record(z.string(), z.unknown()), fallback: z.string().min(1) });
@@ -423,6 +423,26 @@ async function answerQuestion(workforce: Workforce, owner: Owner, employee: { id
   // The answer is already delivered; a missed record only leaves older copies until they are scrapped.
   await workforce.settleOwnerQuestion(owner, employeeId, sessionId, question).catch(error =>
     console.warn("Owner question settlement unrecorded", { error: error instanceof Error ? error.message : String(error) }));
+  waitUntil(answerCopies(workforce, owner, sessionId, question, output).catch(error =>
+    console.warn("Repeated questions left open", { session: sessionId, error: error instanceof Error ? error.message : String(error) })));
+}
+
+/** Other employees asked the owner the same thing in their own words: each gets the answer to its own question. One that
+ * cannot be reached is shown to the owner by itself again. */
+async function answerCopies(workforce: Workforce, owner: Owner, sessionId: string, question: OwnerPrompt, output: unknown) {
+  const said = promptWords(question.arguments, output);
+  for (const copy of await workforce.questionCopies(owner, sessionId, question.call_id)) try {
+    const { session, employee } = await workforce.conversation(owner, copy.sessionId);
+    const open = openOwnerRequests(await conversationHistory(workforce, session.id)).find(item => item.name === "prompt_user" && item.call_id === copy.callId);
+    const asked = ownerQuestions.safeParse(open?.arguments);
+    if (!open || !asked.success || employee.state !== "active") throw new Error("The question is no longer open.");
+    await workforce.submitToolResult(owner, employee.id, session.id, { callId: open.call_id, turnId: open.turn_id,
+      output: JSON.stringify(said === undefined ? output : { answers: { [asked.data.questions[0].id]: { text: said } } }) });
+    await workforce.settleOwnerQuestion(owner, employee.id, session.id, open);
+  } catch (error) {
+    console.warn("Repeated question left open", { session: copy.sessionId, error: error instanceof Error ? error.message : String(error) });
+    await workforce.separateQuestion(owner, copy.sessionId, copy.callId);
+  }
 }
 
 /** The owner decided a plan in Work: a question still open about that same plan gets the decision as its answer, so the
@@ -434,10 +454,13 @@ export async function answerDecidedPlan(workforce: Workforce, owner: Owner, save
   if (!choice) return;
   const plan = { ...saved, revision: choice.proposal.revision, author: "employee" as const };
   const employeeId = saved.contributor_id, review = saved.evidence?.review;
-  const text = !choice.accepted ? "Declined in Work." : "Approved in Work." + (review ? " Whoever carries it out has been told.\n" + acceptedMeasure(review) : "");
+  const zone = review && (await workforce.withOwnerRead(owner, c => workforce.store.cafeProfile(owner.businessId, c)))?.timezone;
+  const text = (!choice.accepted ? "Declined in Work." : "Approved in Work." + (review ? " Whoever carries it out has been told.\n" + acceptedMeasure(review, zone ?? "UTC") : ""))
+    + (choice.note ? "\nNote from the owner: " + choice.note : "");
   const settles = (q: z.infer<typeof ownerQuestions>["questions"][number]) => {
     const plans = q.options?.flatMap(o => o.proposal ?? []) ?? [];
-    return !q.multiple && plans.length > 0 && plans.every(ref => proposes(plan, ref));
+    // A yes answers the question. A no answers it only when the plan is all it asks.
+    return !q.multiple && plans.length > 0 && plans.every(ref => proposes(plan, ref)) && (choice.accepted || !!planOption(q));
   };
   // The decision itself is saved. A question that cannot be answered stays open and says its plan has changed.
   const open = (session: string) => (error: unknown) => console.warn("Question about a decided plan left open", { session, error: error instanceof Error ? error.message : String(error) });
@@ -898,7 +921,8 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
             await workforce.withEmployeeRead(owner, employeeId, async (_employee,connection) => {
               if ((visible.type==="agent.session.turn.item.added"||visible.type==="agent.session.turn.item.done") && visible.item.type!=="function_call_output") {
                 const [item]=await projectColleagueMessages([visible.item],(outgoing,incoming)=>workforce.store.colleagueReceipts(owner,employeeId,id,outgoing,incoming,connection));
-                if(item) { emit({...visible,item});return; }
+                // A question can be answered before OpenAI saves it, so it carries its seal.
+                if(item) { emit({...visible,item:isOwnerRequest(item) && item.name === "prompt_user" ? {...item,asked:workforce.sealQuestion(owner,id,item)} : item});return; }
               }
               emit(visible);
             });
@@ -1074,10 +1098,15 @@ export async function managedConversationRequest(request: Request, path: string[
       if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
       const decoded = toolResult.safeParse(await request.json().catch(() => null));
       if (!decoded.success) throw new AccessError(400, "Send a valid answer.");
-      const { callId, turnId, output } = decoded.data;
+      const { callId, turnId, output, asked } = decoded.data;
       // One owner-request rule (docs/owner-requests.md); browser previews answer only while their turn is live.
       const history = await conversationHistory(workforce, session.id, request.signal);
-      const question = openOwnerRequests(history).find(item => item.name === "prompt_user" && item.call_id === callId && item.turn_id === turnId);
+      let question = openOwnerRequests(history).find(item => item.name === "prompt_user" && item.call_id === callId && item.turn_id === turnId);
+      // OpenAI saves a turn's items when the turn ends, but takes an answer to a question as soon as it was asked. Until then
+      // the question is the one this server relayed from the live stream, sealed; an answer already given is on record here.
+      if (!question && asked && history.latestTurn?.id === turnId && !history.items.some(item => "call_id" in item && item.call_id === callId)
+        && !await workforce.ownerQuestionSettled(owner, employee.id, session.id, callId))
+        question = workforce.sealedQuestion(owner, session.id, callId, turnId, asked);
       if (!question && !history.items.some(item => pendingPreview(item, history.activeTurnId) && "call_id" in item && item.call_id === callId && item.turn_id === turnId))
         throw new AccessError(409, "This question is no longer waiting for an answer.");
       if (question) await answerQuestion(workforce, owner, employee, session.id, question, output);

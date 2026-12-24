@@ -172,6 +172,7 @@ export function learningForm(record: readonly Entry[], notes: readonly { whole: 
     team: z.array(z.strictObject({
       kind: z.enum(["fact", "playbook"]), title: z.string(),
       lesson: z.string().describe("What stays true for later work. Figures from one day and one-time requests are already kept elsewhere"), from,
+      already: oneOf(entries, "The shared entry that already says this, whoever wrote it, or null"),
       replaces: oneOf(seen, "The shared entry this one takes the place of, or null for a new entry"),
     })),
     shared: z.strictObject(Object.fromEntries(seen.map(id => [id, z.strictObject({
@@ -188,12 +189,17 @@ export function learningForm(record: readonly Entry[], notes: readonly { whole: 
       measure: z.strictObject({
         metric: z.string(), unit: z.string(), direction: z.enum(["at_least", "at_most"]), target: z.number(),
         from: z.iso.date().describe("The first whole day it can be in practice after the owner agrees"), through: z.iso.date().describe("The last day to count"),
+        goal: z.string().describe("The goal as one everyday sentence that says at least or at most and the target, without dates, such as: Sell at least 20 samosas"),
         how: z.string().describe("Which reads give the figure for those days, and how it is worked out"),
       }).nullable().describe("The one figure that would show whether it worked. The owner sees it as a proposal and can change its target and dates. Null when nothing that can be counted would show it"),
+      problem: z.string().describe("The problem this plan answers, in one short everyday sentence with the figure behind it, such as: 14 samosas were left over yesterday. Empty when the record does not show one"),
+      doing: z.string().describe("What the café does, in one short sentence in the owner's everyday words, such as: Put a sign for the new drink on the counter"),
+      material: z.string().describe("A sign or other printed piece this plan needs, in two or three words, such as: counter sign. Empty when it needs none"),
       who: oneOf(Array.from({ length: people }, (_, j) => "person-" + (j + 1)), "Who carries it out, or null when that is not known"),
     })]))),
     menu: z.array(z.strictObject({
       item: z.string().describe("Its name exactly as this café sells it"),
+      from: from.describe("The entries that show this café already sells it: its own menu or sales, or the owner saying so. Empty when it was only an idea, a plan or a question"),
       sold_as: z.array(roles.length ? z.enum(roles) : z.string()).describe("Every way it is sold. Empty when that is not known"),
       ingredients: z.array(z.string()).describe("The few main ingredients an item like this is usually made with, whether or not the record says them, each as one plain everyday name. Empty when the item is not known"),
     })).describe("Every food, drink and product this café sells that the record names, not supplies it buys"),
@@ -207,7 +213,7 @@ export const learningInstructions = (employee: { name: string; role: string }) =
 export const learningInput = (record: readonly Entry[], notes: readonly { content: string }[], shared: readonly { subject: string; lesson: string }[],
   checks: readonly CafeKnowledge[] = [], plans?: { rows: readonly CafeKnowledge[]; people: readonly { name: string; role: string }[]; today: string }) => [
   "Related notes from your notebook:\n" + JSON.stringify(notes.map((note, i) => ({ id: "note-" + (i + 1), note: cut(note.content, noteShown) }))),
-  ...(shared.length ? ["Related shared entries you wrote:\n" + JSON.stringify(shared.map((entry, i) => ({ id: "shared-" + (i + 1), title: entry.subject, lesson: cut(entry.lesson, noteShown) })))] : []),
+  ...(shared.length ? ["Related entries the team already shares:\n" + JSON.stringify(shared.map((entry, i) => ({ id: "shared-" + (i + 1), title: entry.subject, lesson: cut(entry.lesson, noteShown) })))] : []),
   ...(checks.length ? ["Decisions this work was to measure:\n" + JSON.stringify(checks.map(({ lesson, evidence }, i) => {
     const { metric, unit, period, method } = evidence!.review!;
     return { id: "check-" + (i + 1), decision: lesson, metric, unit, period, method };
@@ -282,14 +288,15 @@ export function conceptNames(records: readonly { concept_id: string; label: stri
   return names;
 }
 
-/** The menu items this work named, as shared facts that say what each one is in words every café shares. An item the work
- * did not name is left out, and an ingredient with no published name keeps the word that was used. */
+/** The menu items this work showed the café sells, as shared facts that say what each one is in words every café shares. An
+ * item that was only suggested or asked about is left out, and an ingredient with no published name keeps the word that was used. */
 export function menuFacts(answer: LearningAnswer, record: readonly Entry[], roles: ReadonlyMap<string, Concept>, concepts: ReadonlyMap<string, Concept>) {
-  const said = " " + plainName(record.map(({ owner, asked, me, args, result }) => [owner, asked, me, args, result].filter(Boolean).join(" ")).join(" ")) + " ";
+  // Only what a tool returned or the owner said can show that something is sold. An employee's own words never do.
+  const shown = new Map(record.map(entry => [entry.id, " " + plainName([entry.owner, entry.result].filter(Boolean).join(" ")) + " "]));
   const facts = new Map<string, Pick<CafeKnowledgeInput, "subject" | "topic" | "lesson" | "conceptIds">>();
-  for (const { item, sold_as, ingredients } of answer.menu) {
+  for (const { item, from, sold_as, ingredients } of answer.menu) {
     const name = plainName(item), sold = [...new Set(sold_as)].flatMap(role => roles.get(role) ?? []);
-    if (!name || !sold.length || facts.has(name) || !said.includes(" " + name + " ")) continue;
+    if (!name || !sold.length || facts.has(name) || !from.some(id => shown.get(id)?.includes(" " + name + " "))) continue;
     const parts = [...new Set(ingredients.map(part => part.trim().toLowerCase()).filter(Boolean))];
     const found = [item, ...parts].flatMap(part => namedConcept(part, concepts) ?? []);
     facts.set(name, { subject: item.trim(), topic: "Menu", conceptIds: [...new Set([...sold, ...found].map(concept => concept.id))],

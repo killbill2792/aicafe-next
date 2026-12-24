@@ -80,10 +80,11 @@ const knowledgeLink = z.object({
   to: knowledgeReference,
 });
 export const cafeImageInput = z.object({
-  description: z.string().min(1).max(4000).describe("What the picture shows, in the café's own look: its drinks, food, space and style as you know them. No text or logos unless the owner asks."),
+  description: z.string().min(1).max(4000).describe("What the picture shows, in the café's own look: its drinks, food, space and style as you know them. No text or logos unless the owner asks or it is a sign, which carries its own words."),
   size: z.enum(["1024x1024", "1024x1536", "1536x1024"]).default("1024x1024").describe("1024x1024 square post, 1024x1536 portrait (story), 1536x1024 landscape"),
   usePhotos: z.boolean().default(false).describe("Build on the photos the owner attached in this conversation"),
   revises: z.uuid().optional().describe("imageId of an earlier image to change, for an owner's edit request"),
+  piece: z.string().trim().min(1).max(300).optional().describe("Only for something the café keeps and uses again, such as a sign or poster: what it is, its words and all that was asked for in it, without your own design choices, such as: counter sign, Try our mocha, with the price $5.50. One the café already has is returned instead of a new one. When changing one, what it is after the change"),
 });
 /** Application-owned knowledge envelope; provider evidence remains with its source. */
 export const cafeKnowledgeInput = z.object({
@@ -106,9 +107,12 @@ const contribution = cafeKnowledgeInput.extend({
     ...metric, amount: z.number(), method: label, period: label, grain: label, variant: label.optional(),
     assumptions: label.optional(), limitations: label.optional(), coverage: z.enum(["complete","partial"]),
   }).optional(),
-  review: z.object({ ...metric, direction: z.enum(["at_least","at_most"]).optional(), target: z.number(), method: label,
+  review: z.object({ metric: label.describe("What is counted, in everyday words, such as Samosas sold"), unit: label.describe("The thing counted, such as samosas or $"),
+    problem: label.describe("The problem this plan answers, in one short everyday sentence with the figure behind it, such as: 14 samosas were left over yesterday"), goal: label.describe("The goal as one everyday sentence that says at least or at most and the target, without dates, such as: Sell at least 20 samosas"),
+    doing: label.describe("What the café does, in one short sentence in the owner's everyday words, such as: Put a sign for the new drink on the counter"), direction: z.enum(["at_least","at_most"]).optional(), target: z.number(), method: label,
+    material: label.optional().describe("A sign or other printed piece this plan needs, in two or three words, such as: counter sign. The owner is offered one you design with create_image"),
     due: z.number().int().positive().optional().describe("Unix seconds, only when there is no period. A period is checked the morning after its last day"),
-    who: label.optional().describe("Who carries it out, by name"),
+    who: label.optional().describe("Name of whoever does what doing says: a staff member, the owner or an employee, who may be you. Omit when nobody was chosen"),
     period:z.object({from:z.iso.date(),through:z.iso.date()}).strict().optional() }).optional(),
   outcome: z.object({ decision: versionRef, adoption: z.enum(["observed","unknown","unimplemented"]),
     comparison: label, result: z.enum(["met","missed","inconclusive","unimplemented","unknown"]) }).optional(),

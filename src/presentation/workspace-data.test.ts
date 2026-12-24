@@ -570,6 +570,17 @@ it("shows a question asked again by later runs once, reminds every 3 hours and s
   // shown or reminded: only the question the team is waiting on is.
   const held = records.map(r => r.callId === "c" ? { ...r, held: true } : r);
   expect(deriveDecisions(state(held), new Set(), {}, now).actionable.map(p => p.conversationId)).toEqual(["new"]);
+  // Two employees' copies are one question, from whoever can be answered: pausing the one who asked last, before or
+  // after they became one, never hides it. Only when nobody who asked can be answered does it wait with the paused.
+  const grouped = records.map(r => r.callId === "d" ? r : { ...r, same: "group" });
+  const shown = (...paused: string[]) => {
+    const all = state(grouped), { actionable, paused: waiting } = deriveDecisions({ ...all, employees: all.employees.map(e => ({ ...e, state: paused.includes(e.id) ? "paused" : e.state })) } as typeof all, new Set(), {}, now);
+    return [actionable, waiting].map(list => list.map(p => p.kind === "prompt" && [p.conversationId, p.askedAt, p.reminded, p.also]));
+  };
+  const first = [now / 1000 - 7 * hour, 2] as const;
+  expect(shown()).toEqual([[["new", ...first, ["mia"]]], []]);
+  expect(shown("luna")).toEqual([[["other", ...first, ["luna"]]], []]);
+  expect(shown("luna", "mia")).toEqual([[], [["new", ...first, ["mia"]]]]);
 });
 
 it("keeps different decisions apart and takes when a question was asked from the account, never from activity", () => {

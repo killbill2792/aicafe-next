@@ -32,14 +32,14 @@ async function ownerCard(page, status) {
   await expect(card.locator('xpath=ancestor::*[@data-slot="tool-fallback-root"]')).toHaveCount(0);
   return card;
 }
-// An employee's question is Assistant UI's question card: choose an option and/or type, then Send.
+// An employee's question is Assistant UI's question card: a tap on a choice saves it with anything typed beside it. Send is
+// only for words alone, or for a card that asks several things.
 function questionCard(scope, question) {
   return scope.locator(".owner-request", { hasText: question }).last();
 }
 async function answerQuestion(card, { choose, text } = {}) {
-  if (choose) await card.getByRole("button", { name: choose, exact: true }).click();
   if (text) await card.getByRole("textbox").first().fill(text);
-  await card.getByRole("button", { name: "Send", exact: true }).click();
+  await card.getByRole("button", { name: choose ?? "Send", exact: true }).click();
 }
 async function capture(page, name, testInfo) {
   await page.waitForTimeout(400);
@@ -166,11 +166,11 @@ test("rejects a wrong password, then opens the workspace from real data", async 
     const [main, rail] = await Promise.all([page.locator(".main").boundingBox(), page.locator(".rail").boundingBox()]);
     return main && rail ? Math.abs(main.height - rail.height) : Infinity;
   }).toBeLessThanOrEqual(1);
-  await page.locator('.deck [data-slot="tool-fallback-approval-question"] button').first().click({ trial: true });
+  await page.locator('.deck [data-slot="tool-fallback-approval"] button').first().click({ trial: true });
   await noHorizontalScroll(page);
   await capture(page, "home-light", testInfo);
   await page.emulateMedia({ colorScheme: "dark" });
-  await expect(page.locator('.deck [data-slot="tool-fallback-approval-question"]').first()).toBeVisible();
+  await expect(page.locator('.deck [data-slot="tool-fallback-approval"]').first()).toBeVisible();
   await capture(page, "home-dark", testInfo);
 });
 
@@ -251,13 +251,11 @@ test("owner decision lifecycle: Home answer persists; owner chat in a standing-w
   await page.goto(url() + "/");
   const deck = page.locator(".deck");
   // The deck shows the employee's question itself: its words and its choices, answered in place.
-  const asked = deck.locator('[data-slot="tool-fallback-approval-question"]').first();
+  const asked = deck.locator('[data-slot="tool-fallback-approval"]').first();
   await expect(asked).toBeVisible();
   const question = ((await asked.locator("p").first().textContent()) ?? "").split("\n")[0].trim();
   expect(question.length).toBeGreaterThan(10);
-  // An option's label is its first line; a short note may follow it.
-  const choice = ((await asked.getByRole("button").first().locator("span").first().textContent()) ?? "").trim();
-  await asked.getByRole("button").first().click();
+  const choice = ((await asked.getByRole("button").first().textContent()) ?? "").trim();
   const primaryButton = deck.getByRole("button", { name: "Send", exact: true });
   await expect(primaryButton).toBeEnabled();
   // Resolve the actual inherited native palette in the browser, including
@@ -275,7 +273,8 @@ test("owner decision lifecycle: Home answer persists; owner chat in a standing-w
   expect(themeColors.actual.background).toBe(themeColors.expected.background);
   expect(themeColors.actual.text).toBe(themeColors.expected.text);
   await capture(page,"owner-question-pending",testInfo);
-  await primaryButton.click();
+  // One tap is the whole answer.
+  await asked.getByRole("button").first().click();
   await expect(page.locator(".toast")).toContainText("is on it");
   await expect(page.locator(".deck .choice-who")).toContainText("1 of 2");
   await expect(page.locator(".lede")).toContainText("2 decisions need you");
@@ -3391,49 +3390,58 @@ test("eight sessions can open the workspace and send two waves to all five emplo
   } finally { await Promise.all(contexts.map(c => c.close())); }
 });
 
-test("Work shows a saved plan in the shared approval card and records adoption separately", async ({ page }, testInfo) => {
+// What the server sends about a plan: only the owner's words (src/application/workforce-http.ts).
+const shelfPlan = { id: "ce6770c0-6456-4c09-8364-ac851c393c97", revision: 1, employeeId: "assigned", doing: "Put a second pickup shelf by the door",
+  problem: "Guests waited 6 minutes for their order last week", goalWords: "Serve orders in at most 4 minutes from Tue, May 12 to Mon, May 18", next: "Message Pat, then check the result at 11:00 AM on Tue, May 19 and tell you how it went",
+  material: "shelf sign", goal: { target: 4, unit: "minutes" }, direction: "at_most", who: { name: "Pat", kind: "staff" }, day: "2026-05-12", due: "2026-05-19T18:00:00Z",
+  period: { from: "2026-05-12", through: "2026-05-18" }, actions: ["accept", "decline"], state: "Needs your yes", deliveries: [], adoption: "unknown" };
+const planCard = (scope, text) => scope.locator(".plan-review").filter({ hasText: text });
+
+test("Work decides a plan with one tap and an optional note, then asks whether it was done and lets the owner change that", async ({ page }, testInfo) => {
   await signIn(page);
-  const plan = {id: "ce6770c0-6456-4c09-8364-ac851c393c97", revision: 1, employeeId: "assigned",
-    proposal: "Try a second pickup shelf during the morning rush", method: "Compare pickup times over two similar weeks.", goal: { target: 4, unit: "minutes" },
-    metric: "Median wait", target: "4 minutes", direction: "at_most", source: "Pickup times · completed orders",
-    day: "2026-05-12", due: "2026-05-19T18:00:00Z", period:{from:"2026-05-12",through:"2026-05-18"},
-    actions: ["accept","decline"], state: "Needs approval",
-    basis: [], deliveries: [], adoption: "unknown"};
-  const actions = [];
-  await page.route("**/cafe-knowledge?brief=1", route => route.fulfill({json: {
-    plans: actions.length ? [] : [plan], timeZone: "UTC",
-    entries: actions.length ? [{...plan, revision: 2, state: "Review pending", actions: actions.length === 1 ? ["observed","unimplemented"] : [],
-      adoption: actions[1]?.action ?? "unknown", implementation: actions[1]?.note}] : [],
-  }}));
-  await page.route("**/cafe-knowledge/decision", route => {
-    actions.push(route.request().postDataJSON());
-    return route.fulfill({json:{id:plan.id,revision:2}});
-  });
+  const plan = shelfPlan, actions = [];
+  const found = "Time to serve an order: 3 minutes. The goal was at most 4 minutes.";
+  const later = () => {
+    const { goal: _goal, material: _material, next, ...accepted } = { ...plan, revision: 2, note: actions[0].note, actions: ["observed", "unimplemented"] }, said = actions.at(-1).action;
+    if (actions.length === 1) return { ...accepted, state: "Was this done?", ask: true, happened: "Pat was asked and hasn't replied yet", result: found };
+    return said === "observed" ? { ...accepted, state: "Goal reached", adoption: said, happened: "You said this was done", result: found }
+      : { ...accepted, state: "Not done", adoption: said, happened: "You said this wasn't done", result: "The plan wasn't put in place. " + found };
+  };
+  await page.route("**/cafe-knowledge?brief=1", route => route.fulfill({ json: { plans: actions.length ? [] : [plan], timeZone: "UTC", entries: actions.length ? [later()] : [] } }));
+  await page.route("**/cafe-knowledge/decision", route => { actions.push(route.request().postDataJSON()); return route.fulfill({ json: { id: plan.id, revision: 2 } }); });
   await page.goto(url() + "/#work");
-  const card = page.locator('.plan-review [data-slot="approval-card"]');
-  await expect(card).toContainText("At most 4 minutes");
-  await expect(card).toContainText("separate yes");
+  const card = planCard(page, plan.doing).last();
+  for (const text of ["The problem", plan.problem, "Goal", plan.goalWords, "What the café does", "Who does it", "What I'll do", plan.next, "Need a shelf sign?", "I'll design it"]) await expect(card).toContainText(text);
+  // Nothing about how the app works: no method, source or record words, and nothing to send after a tap.
+  await expect(card).not.toContainText(/method|source|revision|proposal|business date/i);
+  await expect(card.getByRole("button", { name: "Send" })).toHaveCount(0);
   await noHorizontalScroll(page);
   await capture(page, "plan-approval", testInfo);
-  await card.getByRole("button",{name:"Approve plan"}).click();
-  await page.locator("summary",{hasText: "Review pending"}).click();
-  await card.getByRole("button",{name:"Applied",exact:true}).click();
-  await expect(page.getByRole("alert").filter({hasText:"Describe what happened"})).toBeVisible();
-  const note = "The shift lead confirmed the shelf was installed.";
-  await page.getByLabel("First day in practice (optional)").fill("2026-05-12");
-  await page.getByLabel("What happened?").fill(note);
-  await card.getByRole("button",{name:"Applied",exact:true}).click();
-  await expect(page.getByText("Owner report · Applied · " + note)).toBeVisible();
-  expect(actions).toEqual([{id:plan.id, revision:1, action:"accept"},
-    {id:plan.id, revision:2, action:"observed", note, adoptionDay:"2026-05-12"}]);
+  await card.getByRole("textbox", { name: "Note" }).fill("Keep the old shelf too");
+  await card.getByRole("button", { name: "Approve", exact: true }).click();
+  const entry = page.locator(".review-list details", { hasText: plan.doing }).first(), open = async state => {
+    await expect(entry.locator("summary").first()).toContainText(state);
+    if (!await entry.evaluate(element => element.open)) await entry.locator("summary").first().click();
+  };
+  await open("Was this done?");
+  for (const text of ["Keep the old shelf too", "Pat was asked and hasn't replied yet", found, "Did you put this plan in place?"]) await expect(entry).toContainText(text);
+  await noHorizontalScroll(page);
+  await capture(page, "plan-ask", testInfo);
+  await entry.getByRole("button", { name: "Yes, it was done", exact: true }).click();
+  await open("Goal reached");
+  await expect(entry).toContainText("You said this was done");
+  await capture(page, "plan-result", testInfo);
+  await entry.getByText("Change this answer").click();
+  await entry.getByRole("button", { name: "No", exact: true }).click();
+  await open("Not done");
+  await expect(entry).toContainText("You said this wasn't done");
+  expect(actions).toEqual([{ id: plan.id, revision: 1, action: "accept", note: "Keep the old shelf too" },
+    { id: plan.id, revision: 2, action: "observed" }, { id: plan.id, revision: 2, action: "unimplemented" }]);
+  await page.unrouteAll({ behavior: "wait" });
 });
 
 test("an employee's question shows the saved plan it accepts, whatever words the employee used", async ({ page }, testInfo) => {
-  const plan = { id: "7d4a3a0e-5f0e-4a35-9f0c-0e9a4c1f2b6d", revision: 1, employeeId: "assigned",
-    proposal: "Try a second pickup shelf during the morning rush", method: "Compare pickup times over two similar weeks.", goal: { target: 4, unit: "minutes" },
-    metric: "Median wait", target: "4 minutes", direction: "at_most", source: "Pickup times", day: "2026-05-12",
-    due: "2026-05-19T18:00:00Z", period: { from: "2026-05-12", through: "2026-05-18" }, actions: ["accept", "decline"],
-    state: "Needs approval", basis: [], deliveries: [], adoption: "unknown" };
+  const plan = { ...shelfPlan, id: "7d4a3a0e-5f0e-4a35-9f0c-0e9a4c1f2b6d" };
   await page.route("**/api/managed-conversations", async route => {
     const response = await route.fetch();
     const catalog = await response.json();
@@ -3453,78 +3461,97 @@ test("an employee's question shows the saved plan it accepts, whatever words the
   const card = page.locator(".deck");
   // Nothing can be accepted before the owner can read the saved plan.
   await expect(card.getByText("The saved plan could not be loaded.")).toBeVisible();
-  await expect(card.getByRole("button", { name: "Send" })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "Approve" })).toHaveCount(0);
   await card.getByRole("button", { name: "Retry" }).click();
-  for (const text of [plan.proposal, "At most 4 minutes", "2026-05-12 through 2026-05-18", plan.method]) await expect(card).toContainText(text);
+  for (const text of [plan.doing, plan.goalWords, plan.next]) await expect(card).toContainText(text);
+  // The app's own Approve and Decline, whatever the employee called its choice.
+  await expect(card.getByRole("button", { name: /^(Accept|Send)/ })).toHaveCount(0);
   await noHorizontalScroll(page);
   await capture(page, "plan-question", testInfo);
-  await card.getByRole("button", { name: /^Accept/ }).click();
-  await card.getByRole("button", { name: "Send" }).click();
+  await card.getByRole("textbox", { name: "Note" }).fill("From Tuesday");
+  await card.getByRole("button", { name: "Approve", exact: true }).click();
   await expect(page.getByText("This proposal or its evidence has changed.").first()).toBeVisible();
-  await card.getByRole("button", { name: "Send" }).click();
+  await card.getByRole("button", { name: "Approve", exact: true }).click();
   await expect.poll(() => answers.length).toBe(2);
-  expect(answers[1]).toMatchObject({ callId: "plan-question", output: { answers: { q: { optionIds: ["yes"] } } } });
+  expect(answers[1]).toMatchObject({ callId: "plan-question", output: { answers: { q: { optionIds: ["yes"], text: "From Tuesday" } } } });
   await page.unrouteAll({ behavior: "wait" });
 });
 
-test("a proposed plan is offered on Home, says who acts, and takes the owner's own target and dates", async ({page},testInfo)=>{
-  const year=new Date().getFullYear()+1;
-  const plan={id:"355476bd-9b7e-4c64-93f1-cd2a4e02ae86",revision:2,of:1,employeeId:"assigned",proposal:"Move the display nearer the register.",
-    method:"Count the units in the sales by item.",goal:{target:7,unit:"units"},metric:"Units sold",target:"7 units",direction:"at_least",
-    period:{from:year+"-04-03",through:year+"-04-09"},due:year+"-04-10T17:00:00Z",who:{name:"Pat Doe",kind:"staff"},
-    state:"Needs approval",source:"Till",day:"2026-05-12",actions:["accept","decline"],basis:[],deliveries:[],adoption:"unknown"};
-  const late={...plan,id:"355476bd-9b7e-4c64-93f1-cd2a4e02ae87",proposal:"Open an hour earlier.",state:"Dates have passed",
-    period:{from:"2026-01-05",through:"2026-01-06"},due:"2026-01-07T18:00:00Z",who:undefined};
-  const actions=[];
-  let unread=false;
-  await page.route("**/cafe-knowledge?brief=1",route=>unread ? route.fulfill({status:500,json:{error:"Unavailable"}}) : route.fulfill({json:{timeZone:"America/Los_Angeles",
-    plans:[plan,late].filter(entry=>!actions.some(done=>done.id===entry.id)),entries:[]}}));
-  await page.route("**/cafe-knowledge/decision",route=>{
-    actions.push(route.request().postDataJSON());
-    return route.fulfill({json:{id:plan.id,revision:3}});
+test("Home shows one plan at a time in full, asks whether a checked one was done, and takes the owner's own goal and dates", async ({ page }, testInfo) => {
+  const year = new Date().getFullYear() + 1, { who: _who, ...own } = shelfPlan;
+  const plan = { ...shelfPlan, id: "355476bd-9b7e-4c64-93f1-cd2a4e02ae86", revision: 2, of: 1, doing: "Move the display nearer the register", problem: "Only 4 pastries sold last week", goalWords: "Sell at least 7 pastries",
+    goal: { target: 7, unit: "pastries" }, direction: "at_least", period: { from: year + "-04-03", through: year + "-04-09" }, due: year + "-04-10T17:00:00Z" };
+  const late = { ...own, id: "355476bd-9b7e-4c64-93f1-cd2a4e02ae87", doing: "Open an hour earlier", state: "Dates have passed", goal: plan.goal, direction: "at_least" };
+  const { goal: _goal, material: _material, next: _next, ...checked } = { ...plan, id: "355476bd-9b7e-4c64-93f1-cd2a4e02ae88", problem: "14 samosas were left over last week", goalWords: "Sell at least 20 samosas", doing: "Put a samosa sign on the counter", actions: ["observed", "unimplemented"], ask: true,
+    state: "Was this done?", happened: "Pat was asked and hasn't replied yet", result: "Samosas sold: 24. The goal was at least 20." };
+  const reached = { ...checked, id: "355476bd-9b7e-4c64-93f1-cd2a4e02ae89", doing: "Offer a pastry with coffee", ask: false, adoption: "observed", state: "Goal reached", result: "Pastries sold: 12. The goal was at least 10." };
+  const actions = [], done = entry => actions.some(action => action.id === entry.id);
+  let unread = false;
+  await page.route("**/cafe-knowledge?brief=1", route => unread ? route.fulfill({ status: 500, json: { error: "Unavailable" } }) : route.fulfill({ json: { timeZone: "America/Los_Angeles",
+    plans: [plan, late].filter(entry => !done(entry)), entries: [done(checked) ? { ...checked, ask: false, state: "Goal reached", adoption: "observed" } : checked, reached] } }));
+  await page.route("**/cafe-knowledge/decision", route => { actions.push(route.request().postDataJSON()); return route.fulfill({ json: { id: plan.id, revision: 3 } }); });
+  // The app's question about the checked plan is on the owner's account, beside every other question.
+  const key = "plan:" + checked.id + "/" + checked.revision;
+  await page.route("**/api/managed-conversations", async route => {
+    const response = await route.fetch(), catalog = await response.json();
+    await route.fulfill({ json: { ...catalog, questions: [...(catalog.questions ?? []), { conversationId: key, callId: key, key, employeeId: "assigned", askedAt: Date.now() - 60_000, reminders: 0 }] } });
   });
   await signIn(page);
-  await page.goto(url()+"/#home");
-  const waiting=page.getByRole("list",{name:"Plans to approve"});
-  await expect(waiting.getByRole("listitem")).toHaveCount(2);
-  await expect(waiting).toContainText("At least 7 units");
-  await expect(page.locator(".lede")).toContainText(/[2-9] decisions need you/);
+  await page.goto(url() + "/#home");
+  await expect(page.getByRole("list", { name: "Results" })).toContainText("Pastries sold: 12");
+  const stack = page.locator(".deck"), next = stack.getByRole("button", { name: "Next", exact: true });
+  await expect(stack.locator(".choice-who")).toContainText(/1 of \d/);
+  const cards = Number((await stack.locator(".choice-who").textContent()).match(/1 of (\d)/)[1]);
+  expect(cards).toBeGreaterThanOrEqual(3);
+  for (let i = 1; i <= cards - 3; i++) await next.click();
+  const ask = planCard(page, checked.doing);
+  await expect(ask).toContainText("Samosas sold: 24");
+  await expect(page.locator(".plan-review")).toHaveCount(1);
+  // One stack: the owner's questions and plans together, one in view, with how many there are and a way to the next.
+  await expect(page.locator(".deck")).toHaveCount(1);
+  // The cards behind show a clear edge above the front one, however tall it is.
+  const edge = async name => { const box = await stack.locator(name).boundingBox(); return box.y; };
+  const [front, behind, last] = [await edge(".choice"), await edge(".g1"), await edge(".g2")];
+  expect(front - behind).toBeGreaterThanOrEqual(12);
+  expect(behind - last).toBeGreaterThanOrEqual(12);
+  await expect(page.locator(".lede")).toContainText(/[3-9] decisions need you/);
   await noHorizontalScroll(page);
-  await capture(page,"plans-home",testInfo);
-  await waiting.getByRole("button",{name:/Move the display/}).click();
-  const review=page.locator(".plan-review").filter({hasText:plan.proposal}), card=review.locator('[data-slot="approval-card"]');
-  await expect(card).toContainText("Pat Doe · gets this plan as a message when you approve");
-  await expect(card).toContainText(plan.period.from+" through "+plan.period.through);
-  await review.getByText("Change the target or dates").click();
-  await review.getByLabel("Target (units)").fill("8");
-  await review.getByLabel("Last day").fill(year+"-04-02");
-  await review.getByRole("button",{name:"Approve plan"}).click();
+  await ask.scrollIntoViewIfNeeded();
+  await capture(page, "plans-home", testInfo);
+  await ask.getByRole("button", { name: "Yes, it was done", exact: true }).click();
+  expect(actions).toEqual([{ id: checked.id, revision: 2, action: "observed" }]);
+  // The next one takes its place, and the owner changes its goal and dates before saying yes.
+  const review = planCard(page, plan.doing);
+  await expect(review).toContainText(plan.goalWords);
+  await review.getByText("Change the goal or dates").click();
+  await review.getByLabel("Number (pastries)").fill("8");
+  await review.getByLabel("Last day").fill(year + "-04-02");
+  await review.getByRole("button", { name: "Approve", exact: true }).click();
   await expect(review.getByRole("alert")).toContainText("in order");
-  expect(actions).toHaveLength(0);
-  await review.getByLabel("Last day").fill(year+"-04-08");
-  await expect(card).toContainText("At least 8 units");
-  await noHorizontalScroll(page);
-  await capture(page,"plan-edit",testInfo);
-  await review.getByRole("button",{name:"Approve plan"}).click();
-  await expect(card).toHaveCount(0);
-  expect(actions).toEqual([{id:plan.id,revision:2,action:"accept",goal:{direction:"at_least",target:8,period:{from:year+"-04-03",through:year+"-04-08"}}}]);
-  // One whose dates have passed asks for new ones before it can be approved.
-  const old=page.locator(".plan-review").filter({hasText:late.proposal});
-  await old.getByRole("button",{name:"Approve plan"}).click();
-  await expect(old.getByRole("alert")).toContainText("Choose new dates");
   expect(actions).toHaveLength(1);
-  await old.getByLabel("First day").fill(year+"-05-01");
-  await old.getByLabel("Last day").fill(year+"-05-02");
-  await old.getByRole("button",{name:"Approve plan"}).click();
+  await review.getByLabel("Last day").fill(year + "-04-08");
+  await noHorizontalScroll(page);
+  await capture(page, "plan-edit", testInfo);
+  await review.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(review).toHaveCount(0);
+  expect(actions[1]).toEqual({ id: plan.id, revision: 2, action: "accept", goal: { direction: "at_least", target: 8, period: { from: year + "-04-03", through: year + "-04-08" } } });
+  // One whose dates have passed asks for new ones before it can be approved.
+  const old = planCard(page, late.doing);
+  await old.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(old.getByRole("alert")).toContainText("Choose new dates");
+  expect(actions).toHaveLength(2);
+  await old.getByLabel("First day").fill(year + "-05-01");
+  await old.getByLabel("Last day").fill(year + "-05-02");
+  await old.getByRole("button", { name: "Approve", exact: true }).click();
   await expect(old).toHaveCount(0);
-  expect(actions[1].goal).toEqual({direction:"at_least",target:7,period:{from:year+"-05-01",through:year+"-05-02"}});
+  expect(actions[2].goal).toEqual({ direction: "at_least", target: 7, period: { from: year + "-05-01", through: year + "-05-02" } });
   // Plans that could not be read are never reported as nothing to do.
-  unread=true;
-  await page.goto(url()+"/#home");
+  unread = true;
+  await page.goto(url() + "/#home");
   await page.reload();
-  await expect(page.locator(".lede")).toContainText(/may be/,{timeout:30000});
+  await expect(page.locator(".lede")).toContainText(/may be/, { timeout: 30000 });
   await expect(page.locator(".lede")).not.toContainText(/caught up|Everything else is handled/);
-  await page.unrouteAll({behavior:"wait"});
+  await page.unrouteAll({ behavior: "wait" });
 });
 
 test("an Instagram reply stays on the common card across reload and can be discarded",async({page},testInfo)=>{
@@ -3664,7 +3691,7 @@ test("A saved daily brief and one interrupted source survive reload",async({page
   for(const reload of [false,true]){
     if(reload)await page.reload();
     await expect(page.getByText("Two hours uncovered.")).toHaveCount(1);
-    await expect(page.getByRole("button",{name:"Open original work"})).toHaveCount(1);
+    await expect(page.getByRole("button",{name:"Open the work"})).toHaveCount(1);
     await noHorizontalScroll(page);
   }
 });

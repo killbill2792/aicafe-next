@@ -17,31 +17,45 @@ export type PlanAction = "accept" | "decline" | "retry" | "observed" | "unimplem
 /** What the owner may change before accepting. The app works out when it is checked from the last day. */
 export type ReviewGoal = {target:number; direction:"at_least"|"at_most"; period:{from:string;through:string}};
 export type ReviewEntry = {
+  /** The problem it answers, its goal, what the café does, and what happens next or came of it, in the owner's words. How a figure was read, where
+   * and under which record stays with the employees. */
+  /** A sign or other printed piece it needs, while the plan waits for a yes: an employee can design it. */
+  material?:string;
+  problem?:string; goalWords?:string; doing:string; next?:string; happened?:string; result?:string;
+  /** What the owner wrote when they said yes or no. */
+  note?:string;
+  /** Checked, and nobody has said whether it was put in place: the owner is asked. */
+  ask?:boolean;
   linkable?:boolean;needsSource?:boolean;
   /** The target as numbers, for a proposal the owner can still change. */
   goal?: {target:number; unit:string};
-  /** Who carries it out, and for a staff member asked by the app, whether they answered. */
-  who?: {name:string; kind?:"employee"|"owner"|"staff"; asked?:"waiting"|"replied"};
+  /** Who carries it out. */
+  who?: {name:string; kind?:"employee"|"owner"|"staff"};
   /** The revision an open question may still name: the app has since added only the measure. */
   of?: number;
   followUps?:FollowUp[]; revision: number; actions: PlanAction[]; direction?: "at_least" | "at_most";
   deliveries: {post?:boolean;metrics?:string;followUps?:FollowUp[];revision?:number;channel?:"Instagram";state: "sent" | "discarded" | "unknown"; id: string; receipt?: string}[];
-  implementation?: string;
-  id:string; employeeId:string; day:string; proposal:string; due:string; target:string; metric:string;
-  method:string; state:string; actual?:string; adoption:string; finding?:string; comparison?:string; period?:ReviewGoal["period"];
-  source:string; limitations?:string; basis:{id:string;revision:number}[];
+  id:string; employeeId:string; day:string; due:string; state:string; adoption:string; period?:ReviewGoal["period"];
 };
 
-/** A plan's target in words, such as "At least 94 pairs". */
-export function planTarget(entry: ReviewEntry) {
-  return (entry.direction === "at_least" ? "At least " : entry.direction === "at_most" ? "At most " : "") + entry.target;
-}
+/** Whether a question names this plan as it is now: the version the owner sees, or the same one before the app added its measure. */
+export const namesPlan = (plan: Pick<ReviewEntry, "id" | "revision" | "of">, ref: { id: string; revision: number }) =>
+  plan.id === ref.id && [plan.revision, plan.of].includes(ref.revision);
 
-/** Who carries a plan out, and what an approval sends them. */
-export function whoLine({name,kind,asked}: NonNullable<ReviewEntry["who"]>, pending = true) {
-  const you = kind === "owner" ? "You" : name;
-  if (pending) return you + (kind === "staff" ? " · gets this plan as a message when you approve" : kind === "employee" ? " · starts when you approve" : "");
-  return you + (asked === "replied" ? " · replied" : asked ? " · asked, no reply yet" : "");
+/** The app's own question about a checked plan: whether it was put in place. One plan has one such question. */
+export const planAsk = ({ id, revision }: { id: string; revision: number }) => "plan:" + id + "/" + revision;
+
+/** The two answers a staff member can tap on a plan sent to them. */
+export const staffDone = "Done", staffNotDone = "Couldn't do it";
+
+/** A plan as its card lists it, the same on every page. */
+export function planRows(plan: ReviewEntry): [string, string][] {
+  const who = plan.who && (plan.who.kind === "owner" ? "You" : plan.who.name);
+  return ([["The problem", plan.problem], ["What the café does", plan.doing],
+    ["Who does it", who], ["Goal", plan.goalWords],
+    ["Need a " + plan.material + "?", plan.material && "If you don't have one, say so in the note and I'll design it"],
+    ["Your note", plan.note], ["What I'll do", plan.next], ["What happened", plan.happened], ["Result", plan.result]] as [string, string | undefined][])
+    .flatMap(([label, value]) => value ? [[label, value] as [string, string]] : []);
 }
 
 export type EmployeeAppearance = { kind?: string; color?: string | null };
@@ -213,7 +227,6 @@ export const workspaceEndpoints = {
   publicationMetrics:"/api/workforce/publication-metrics",
   publicationPreview:"/api/workforce/publication-preview",
   reviewBrief: "/api/workforce/cafe-knowledge?brief=1",
-  evidence: (input:ReviewEntry["basis"][number]) => "/api/workforce/cafe-knowledge?id="+encodeURIComponent(input.id)+"&revision="+input.revision,
   templates: "/api/workforce/templates",
   initialize: "/api/workforce/initialize",
   conversations: "/api/managed-conversations",
