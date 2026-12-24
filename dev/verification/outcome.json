@@ -1,12 +1,12 @@
 {
-  "goal": "A chat opens although the host's browser check answered one of its requests",
-  "base": "3f313307efe51ebe16c1c9328cf2ed13f041669c",
-  "prior": "3f313307efe51ebe16c1c9328cf2ed13f041669c",
-  "reason": "On the live café, opening an employee's chat once showed that the owner has no access to it. Three later openings of the same chat worked.",
-  "failure": "On Dec 24, 2026 on the live site: Vercel answered a background request with its own 403 HTML page, the browser check, before it reached the app. The app read any 403 as a refusal by the café's access rules, closed the chat with 'This conversation is unavailable', and did not try again.",
-  "preserve": "The app's own refusals, which are always JSON, still close the chat at once and are never retried. Every other answer is passed on as it is.",
-  "retirement": "Reading every 403 as an answer of the app.",
-  "measure": "On the live café: no chat shows 'This conversation is unavailable' to its owner.",
+  "goal": "A new chat keeps what the owner types, and a chat opens although the host's browser check answered one of its requests",
+  "base": "a59c8a56f72120b2ba785d7d6b2bac3b73cbf223",
+  "prior": "a59c8a56f72120b2ba785d7d6b2bac3b73cbf223",
+  "reason": "On the live café, opening an employee's chat once showed that the owner has no access to it. Three later openings of the same chat worked. In the screen tests, words typed while a new chat was being created were sometimes dropped.",
+  "failure": "On Dec 24, 2026 on the live site: Vercel answered a background request with its own 403 HTML page, the browser check, before it reached the app. The app read any 403 as a refusal by the café's access rules, closed the chat with 'This conversation is unavailable', and did not try again. Since a28cd5c (Dec 17) the message box is locked while the app switches chats, and a new chat getting its saved ID counted as a switch: the box lost the cursor and the rest of the sentence.",
+  "preserve": "The app's own refusals, which are always JSON, still close the chat at once and are never retried. Every other answer is passed on as it is. The previous chat's box still takes no typing while another chat is being opened.",
+  "retirement": "Reading every 403 as an answer of the app, and the second rule for the locked box in home.tsx.",
+  "measure": "On the live café: no chat shows 'This conversation is unavailable' to its owner, and a sentence typed right after a new chat's first message stays in the box.",
   "acceptance": "production",
   "journeys": {
     "primary": {
@@ -31,9 +31,9 @@
       "unaffected": "Staff pages send their requests as before; only the host's own page is told apart from an answer of the app."
     },
     "conversation": {
-      "expected": "A conversation stays open and reconnects; one the app refuses still closes.",
-      "negative": "src/presentation/workspace-data.test.ts::passes on the app's own refusal, and any other answer, as it is",
-      "positive": "src/presentation/workspace-data.test.ts::treats the host's browser check page as a lost connection, because the request never reached the app"
+      "expected": "What the owner types while a new chat is created stays in its message box.",
+      "negative": "src/presentation/managed-thread-list-adapter.test.ts::native remote thread list adapter names no saved chat for a draft that is still being created, failed or belongs to another chat",
+      "positive": "src/presentation/managed-thread-list-adapter.test.ts::native remote thread list adapter knows which saved chat a draft became"
     },
     "routines": {
       "unaffected": "Schedules send their requests as before; only the host's own page is told apart from an answer of the app."
