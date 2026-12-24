@@ -2195,13 +2195,19 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await store.cafePieces(first.businessId, look.size)).toMatchObject([{ id: tea.imageId, piece: "counter sign, Try our tea" }, { id: made.imageId, piece: "counter sign, Try our mocha" }]);
     // The same sign again is the one it has, with what it shows. Another shape, or the owner's own photos, is a new one.
     const again = { ...look, description: "A mocha sign, other colours", piece: "counter sign, Try our mocha" };
-    alike.mockImplementation(async (_kind, _text, existing) => ({ at: existing.flatMap((text, i) => /mocha/.test(text) ? [i] : []) }));
+    alike.mockImplementation(async (_kind, text, existing) => ({ at: existing.flatMap((kept, i) => /mocha/.test(text) && /mocha/.test(kept) ? [i] : []) }));
     expect(await design(again)).toEqual({ imageId: made.imageId, shownToOwner: true, alreadyMade: "counter sign, Try our mocha", shows: "A mocha sign" });
     expect(drawn).toHaveBeenCalledTimes(2);
     const wide = await design({ ...again, size: "1536x1024" }) as { imageId: string };
     const shot = await design({ ...again, usePhotos: true }) as { imageId: string };
     expect(new Set([made.imageId, wide.imageId, shot.imageId]).size).toBe(3);
     expect(drawn).toHaveBeenCalledTimes(4);
+    // The comparison is paid from the same week: when it used the last of it, no picture is made.
+    const week = vi.spyOn(store, "spendLeft").mockResolvedValueOnce(1).mockResolvedValue(0);
+    try {
+      await expect(design({ ...again, piece: "counter sign, Try our chai" })).rejects.toThrow("this week's usage");
+      expect(drawn).toHaveBeenCalledTimes(4);
+    } finally { week.mockRestore(); }
     await admin.query("delete from aicafe_workforce.cafe_images where id = any($1::uuid[])", [[tea.imageId, made.imageId, wide.imageId, shot.imageId]]);
 
     const firstTools = (await worker.tools(tokens[0]))!;
@@ -5410,6 +5416,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(groups["kit-1"]).toBeTruthy();
       expect(groups["kit-2"]).toBe(groups["kit-1"]);
       expect(groups["rent-1"]).toBeUndefined();
+      // Counted as the cards show them: the shared question once, and still there when one of the two is paused.
+      const counted = () => run(c => store.recordedQuestions(account, c)).then(rows => rows.reduce((sum, row) => sum + row.count, 0));
+      expect(await counted()).toBe(2);
+      await admin.query("update aicafe_workforce.employees set state='paused' where id=$1", [luna]);
+      expect(await counted()).toBe(2);
+      await admin.query("update aicafe_workforce.employees set state='active' where id=$1", [luna]);
       // The group is reminded once, on the time of whoever asked first.
       const due = [{ employeeId: luna, sessionId: "s-kit", callId: "kit-1", count: 1 }, { employeeId: maya, sessionId: "s-logo", callId: "kit-2", count: 1 }, { employeeId: leo, sessionId: "s-rent", callId: "rent-1", count: 1 }];
       expect(await run(c => store.claimReminders(account, due, c, now))).toBe(1);

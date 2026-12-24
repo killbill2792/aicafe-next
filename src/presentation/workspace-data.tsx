@@ -117,13 +117,14 @@ export function questionFollowUpState(items: PendingItem[], records: readonly Ow
   return { asked, reminded, settled, held, discovered, same };
 }
 
-/** Open copies of one question, by one employee or by several in their own words, collapse into the newest copy, which
- * carries when it was first asked. A question
+/** Open copies of one question, by one employee or by several in their own words, collapse into the newest copy that can
+ * be answered, which carries when it was first asked: a paused employee never hides a colleague's question. A question
  * left unanswered for 12 hours is scrapped, and copies asked before the owner settled it no longer wait. Nothing is
  * sent to an employee for a hidden or scrapped copy, so no model runs. */
 export function followUpQuestions(items: PendingItem[],
   settled: SettledQuestions = {}, now = Date.now(), asked: AskedTimes = {}, reminded: Readonly<Record<string, number>> = {},
-  discovered: Readonly<Record<string, number>> = {}, same: Readonly<Record<string, string>> = {}): PendingItem[] {
+  discovered: Readonly<Record<string, number>> = {}, same: Readonly<Record<string, string>> = {},
+  active?: ReadonlySet<string>): PendingItem[] {
   // Only a time the account recorded counts: until then a question is shown, never reminded or scrapped.
   const at = (item: PendingItem) => asked[pendingKey(item)];
   const groups = new Map<string, Extract<PendingItem, { kind: "prompt" }>[]>();
@@ -141,7 +142,8 @@ export function followUpQuestions(items: PendingItem[],
   for (const copies of groups.values()) {
     const times = copies.flatMap(p => { const t = at(p); return t === undefined ? [] : [t]; });
     const first = times.length ? Math.min(...times) : undefined;
-    const newest = copies.reduce((a, b) => (at(b) ?? 0) >= (at(a) ?? 0) ? b : a);
+    const answerable = active ? copies.filter(p => active.has(p.employeeId)) : copies;
+    const newest = (answerable.length ? answerable : copies).reduce((a, b) => (at(b) ?? 0) >= (at(a) ?? 0) ? b : a);
     const count = Math.max(0, ...copies.map(p => reminded[pendingKey(p)] ?? 0));
     const also = [...new Set(copies.map(p => p.employeeId))].filter(id => id !== newest.employeeId);
     shown.set(copies[0], { ...newest, ...(first !== undefined ? { askedAt: first } : {}), copies: copies.length, reminded: count, ...(also.length ? { also } : {}) });
@@ -250,13 +252,13 @@ export function deriveDecisions(
     .filter(p => p.kind === "approval" || !acknowledged.has(pendingKey(p)));
   const { asked, reminded, settled, held, discovered, same } = questionFollowUpState(open, state.questions ?? []);
   for (const [key, at] of Object.entries(answered)) settled[key] = Math.max(settled[key] ?? 0, at);
-  const all = followUpQuestions(open.filter(p => !held.has(pendingKey(p))), settled, now, asked, reminded, discovered, same);
+  // A paused employee can't receive an answer, so their decisions wait separately and never block the others.
+  const active = new Set(state.employees.filter((e) => e.state === "active").map((e) => e.id));
+  const all = followUpQuestions(open.filter(p => !held.has(pendingKey(p))), settled, now, asked, reminded, discovered, same, active);
   // Missing required-action arguments are incomplete evidence, not an empty list.
   // A native action list is independent of the historical document/title read.
   const historyGaps = state.historyGaps.filter(id => !state.conversations.some(c => c.id === id && c.ownerActions?.requests));
   const unchecked = [...new Set([...historyGaps, ...evidence.flatMap(({ c, history }) => !history ? [c.id] : [])])];
-  // A paused employee can't receive an answer, so their decisions wait separately and never block the others.
-  const active = new Set(state.employees.filter((e) => e.state === "active").map((e) => e.id));
   return {
     actionable: all.filter((p) => active.has(p.employeeId)),
     paused: all.filter((p) => !active.has(p.employeeId)),

@@ -45,7 +45,7 @@ conversation removes its records, except a question's record that settled it or 
 it keeps the question's other copies from coming back or being reminded twice. A question
 in other words, from another employee or another chat, is compared once by a small model call (`repeats` in
 `src/ai/managed-agents.ts`) with the questions still open. Those that ask the same become one question and one reminder,
-with everyone who asked named on it, and one answer reaches each of them. A yes to a plan is
+with everyone who asked named on it, and one answer reaches each of them. It is shown from an employee who can be answered, so pausing one never hides a colleague's question. A yes to a plan is
 never passed on, and sending anything still needs its own approval. When the comparison fails, each question is shown. Past the café's weekly limit nothing is compared or paid for; it is compared once there is room again. Shared waits use the same
 per-question settlement cutoff as the owner cards: older copies stop waiting, but genuinely new asks remain eligible.
 

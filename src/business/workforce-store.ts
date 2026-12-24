@@ -518,12 +518,13 @@ export class WorkforceStore {
   }
 
   /** A sign-in hint from existing question receipts, never approval or answer authority.
-   * Exclude held copies and collapse repeats using the owner's existing settlement key. */
+   * Exclude held copies and collapse repeats, one employee's or several's, as the owner's cards do. */
   async recordedQuestions(owner: Owner, connection: WorkforceConnection) {
     return (await connection.query<{ employeeId: string; count: number }>(
       `select employee_id as "employeeId", count(*)::int as count
-       from (
-         select w.employee_id, w.interaction#>>'{payload,key}' as question
+       from (select distinct on (coalesce(same,employee_id::text||chr(10)||question)) employee_id from (
+         select w.employee_id, w.interaction#>>'{payload,key}' as question, max(w.interaction#>>'{payload,same}')
+           filter (where w.interaction#>'{payload,held}' is null and w.interaction#>>'{payload,settledAt}' is null) as same
          from aicafe_workforce.widget_interactions w
          join aicafe_workforce.employees e on e.id=w.employee_id and e.business_id=w.business_id
          where w.business_id=$1 and w.owner_id=$2 and e.authorized_by=$2 and e.state='active'
@@ -532,7 +533,7 @@ export class WorkforceStore {
          having max((w.interaction#>>'{payload,askedAt}')::bigint)
            filter (where w.interaction#>'{payload,held}' is null and w.interaction#>>'{payload,settledAt}' is null)
            >= coalesce(max((w.interaction#>>'{payload,settledAt}')::bigint),0)
-       ) recorded group by employee_id`, [owner.businessId, owner.userId])).rows;
+       ) asked order by coalesce(same,employee_id::text||chr(10)||question), employee_id) recorded group by employee_id`, [owner.businessId, owner.userId])).rows;
   }
 
   /** Owner questions share the owner's per-tool-call interaction record, under `question:<call id>`. The first catalog

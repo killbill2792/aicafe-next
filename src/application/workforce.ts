@@ -5671,11 +5671,12 @@ export class Workforce {
           if (!photos.length) throw new ToolFailure("The owner has not attached a photo in this conversation. Ask for one, or create the image without photos.");
           references.push(...photos.slice(-4));
         }
-        await this.sessionAllowance(employee.business_id);
         // Photos the owner attached are in no earlier piece.
         const kept = piece && !references.length ? await this.samePiece(employee.business_id, piece, size) : undefined;
         // What it shows lets the employee change it when it is not what they need.
         if (kept) return { imageId: kept.id, shownToOwner: true, alreadyMade: kept.piece, shows: kept.description };
+        // Asked right before it is paid for: the comparison came out of the same week.
+        await this.sessionAllowance(employee.business_id);
         const image = await this.agents.createImage(description, size, references);
         await recordCharge(this.store, employee.business_id, "openai", image.spend);
         const id = randomUUID();
