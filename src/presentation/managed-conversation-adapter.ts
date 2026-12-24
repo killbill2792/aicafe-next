@@ -498,7 +498,10 @@ export function toAssistantMessages(
   const turnEnded = !history.activeTurnId && (history.latestTurn?.status === "failed" || history.latestTurn?.status === "cancelled");
   const ended = history.status === "failed" || history.status === "budget_reached" || turnEnded || !!history.executionError;
   const nativeError = history.latestTurn?.error ?? history.executionError;
-  const nativeDetail = nativeError ? [nativeError.code,nativeError.message!==nativeError.code?nativeError.message:undefined].filter(Boolean).join(": ") : undefined;
+  // The provider's own code and text name accounts and settings that are not the owner's; they are in the server's log.
+  const stopped = history.status === "budget_reached" ? "This chat reached its spending limit, so the reply stopped. Your chat is saved."
+    : /limit|quota|billing/.test(nativeError?.code ?? "") ? "Your team can't work right now, because AI Cafe has reached its limit with the AI service. Your chat is saved. Please try again later."
+    : "This reply stopped before it was finished. Your chat is saved. Please try again.";
   if (ended && !(nativeTurnId ? lastRow(nativeTurnId) : rows.at(-1)?.role === "assistant")) appendAction(nativeTurnId ?? "session");
 
   // Upstream owns joins, actual user boundaries, tool result association and
@@ -533,10 +536,10 @@ export function toAssistantMessages(
       || (isCurrent && history.approvals?.some(approval => approval.turnId === runId && answeredApprovals[approval.id] === undefined));
     const status: MessageStatus = isCurrent && ended
       ? history.status === "budget_reached"
-        ? { type:"incomplete",reason:"length",error:nativeDetail??"Work paused at this session's OpenAI spending limit." }
+        ? { type:"incomplete",reason:"length",error:stopped }
         : turnEnded && history.latestTurn?.status === "cancelled"
           ? {type:"incomplete",reason:"cancelled"}
-          : {type:"incomplete",reason:"error",error:nativeDetail??(history.status==="failed"?"Managed execution failed. Your saved conversation is still available.":"The latest turn failed. Saved work is still available.")}
+          : {type:"incomplete",reason:"error",error:stopped}
       : pendingApproval ? {type:"requires-action",reason:"tool-calls"}
       : isCurrent && running ? {type:"running"} : {type:"complete",reason:"unknown"};
     const feedbackItemId = status.type === "complete" && !(isCurrent && history.status === "requires_action")

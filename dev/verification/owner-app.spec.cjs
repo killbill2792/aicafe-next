@@ -174,6 +174,38 @@ test("rejects a wrong password, then opens the workspace from real data", async 
   await capture(page, "home-dark", testInfo);
 });
 
+test("shows a staff member's Done as sent, and waits for a reply only to words they typed", async ({ page }, testInfo) => {
+  const plan = id => ({ id, author: "manager", body: `Put sign ${id} on the counter\nGoal: Sell at least 1 Mocha`, at: "2026-12-24T10:00:00Z", awaiting: true, plan: true });
+  const messages = [plan("one"), plan("two")], sent = [];
+  await page.route("**/api/staff*", async route => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON(); sent.push(body);
+      messages.push({ id: body.id, author: "staff", body: body.text, at: new Date().toISOString() });
+      for (const message of messages) if (message.id === body.replyTo) message.awaiting = false;
+      return route.fulfill({ status: 202 });
+    }
+    return route.fulfill({ json: { name: "Sam", messages } });
+  });
+  await page.goto(url() + "/");
+  await page.fill("#email", ownerEmail);
+  await page.fill("#password", ownerPassword);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  const plans = page.getByRole("region", { name: "A plan for you" }), working = page.getByLabel("Assistant is working");
+  await expect(plans).toHaveCount(2, { timeout: 30000 });
+  await plans.first().getByRole("button", { name: "Done", exact: true }).click();
+  await expect(plans).toHaveCount(1);
+  expect(sent).toMatchObject([{ text: "Done", replyTo: "one" }]);
+  // Nothing is expected back, so nobody looks busy and the next plan can be answered at once.
+  await expect(plans.getByRole("button", { name: "Done", exact: true })).toBeEnabled();
+  await expect(working).toHaveCount(0);
+  await noHorizontalScroll(page);
+  await capture(page, "staff-done", testInfo);
+  await page.getByRole("textbox", { name: "Message Luna" }).fill("Are we out of oat milk?");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(plans.getByRole("button", { name: "Done", exact: true })).toBeDisabled();
+  await expect(working).toBeVisible();
+});
+
 test("shows saved questions on Home and Work before the complete catalog without enabling stale answers", async ({ page }, testInfo) => {
   const statuses = [];
   page.on("response", response => {

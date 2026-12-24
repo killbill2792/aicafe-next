@@ -48,14 +48,17 @@ export function StaffScreen({ account, initial }: { account: Account; initial: S
     }
   }, [account, messages]);
   const shown = useMemo(() => messages.map(message => pictures[message.id] ? { ...message, src: pictures[message.id] } : message), [messages, pictures]);
-  // Luna's reply ends the wait; she may also not need to answer, so the wait is bounded.
+  // Luna's reply ends the wait; she may also not need to answer, so the wait is bounded from when it began, however often
+  // the messages are read meanwhile.
+  useEffect(() => {
+    const sent = waiting ? messages.findIndex(message => message.id === waiting) : -1;
+    if (sent >= 0 && messages.slice(sent + 1).some(message => message.author === "manager")) setWaiting(null);
+  }, [messages, waiting]);
   useEffect(() => {
     if (!waiting) return;
-    const sent = messages.findIndex(message => message.id === waiting);
-    if (sent >= 0 && messages.slice(sent + 1).some(message => message.author === "manager")) setWaiting(null);
     const stop = setTimeout(() => setWaiting(null), 120000);
     return () => clearTimeout(stop);
-  }, [messages, waiting]);
+  }, [waiting]);
   const onNew = async (message: AppendMessage) => {
     const text = message.content.flatMap(part => part.type === "text" ? [part.text] : []).join("\n").trim();
     if (!text) return;
@@ -79,7 +82,8 @@ export function StaffScreen({ account, initial }: { account: Account; initial: S
     retry.current = null;
     setReplyTo("");
     void refresh();
-    setWaiting(id);
+    // The two choices on a plan are its whole answer. Nothing is expected back.
+    if (typeof tapped !== "string") setWaiting(id);
   };
   const runtime = useExternalStoreRuntime({ messages: shown, convertMessage: asThread, isRunning: !!waiting, onNew });
   const answer = (plan: string, text: string) => runtime.thread.append({ role: "user", content: [{ type: "text", text }], runConfig: { custom: { replyTo: plan } } });

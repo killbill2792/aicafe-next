@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { noteFirst, oneQuestion, ownerSaid, planChoice, promptAnswer, promptControls, promptWords, recordWork } from "./conversation-contract";
+import { noteFirst, oneQuestion, openOwnerRequests, ownerSaid, planChoice, promptAnswer, promptControls, promptWords, recordWork, type ConversationHistory } from "./conversation-contract";
 
 const plan = "11111111-1111-4111-8111-111111111111";
 const proposal = { title: "Mocha sign", questions: [{ id: "go", prompt: "Shall we try it?", options: [{ id: "yes", label: "Yes, put the sign up", proposal: { id: plan, revision: 1 } }] }] };
@@ -60,4 +60,20 @@ it("knows the same work on a café record tried again from other work", () => {
   // A message, a look-up or another service's call names no record, so a later one never stands for it.
   for (const [tool, args] of [["message_coworker", { id: "a1" }], ["cafe_knowledge", { search: "sign" }], ["toast/propose_plan", { id: "a1" }], ["propose_plan", {}], ["propose_plan", undefined]] as const)
     expect(recordWork(tool, args)).toBeUndefined();
+});
+
+it("leaves one card to answer when an employee asks about a corrected plan", () => {
+  const card = (call: string, plan: string, revision: number, more: object = {}) => ({ id: call, call_id: call, turn_id: "turn", type: "function_call", name: "prompt_user", status: "completed",
+    arguments: { title: "Counter sign", questions: [{ id: "q", prompt: "Approve?", options: [
+      { id: "yes", label: "Approve", proposal: { id: plan, revision } }, { id: "no", label: "Decline", proposal: { id: plan, revision, accept: false } }] }] }, ...more });
+  const question = { ...card("other", "", 1), arguments: { questions: [{ id: "q", prompt: "When do you open on Friday?" }] } };
+  const a = "00000000-0000-4000-8000-00000000000a", b = "00000000-0000-4000-8000-00000000000b";
+  const open = (...items: object[]) => openOwnerRequests({ kind: "work", items } as unknown as ConversationHistory).map(item => item.call_id);
+  // A corrected plan is asked again: only the later card waits, and it stays that way once that one is answered.
+  expect(open(card("first", a, 1), question, card("second", a, 2))).toEqual(["other", "second"]);
+  expect(open(card("first", a, 1), card("second", a, 2, { output: "answered" }))).toEqual([]);
+  // The same version again, another plan, a plain question and a card that is still being written leave it open: the repeat
+  // can be one held back as already asked, which nobody sees.
+  expect(open(card("first", a, 1), card("repeat", a, 1))).toEqual(["first", "repeat"]);
+  expect(open(card("first", a, 1), card("second", b, 1), question, card("third", a, 2, { status: "in_progress" }))).toEqual(["first", "second", "other"]);
 });

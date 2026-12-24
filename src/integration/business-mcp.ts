@@ -79,7 +79,7 @@ const knowledgeLink = z.object({
   relation: z.string().min(1).describe("Evidence-supported relationship; not an inferred recipe or action grant"),
   to: knowledgeReference,
 });
-export const cafeImageInput = z.object({
+export const cafeImageInput = z.strictObject({
   description: z.string().min(1).max(4000).describe("What the picture shows, in the café's own look: its drinks, food, space and style as you know them. No text or logos unless the owner asks or it is a sign, which carries its own words."),
   size: z.enum(["1024x1024", "1024x1536", "1536x1024"]).default("1024x1024").describe("1024x1024 square post, 1024x1536 portrait (story), 1536x1024 landscape"),
   usePhotos: z.boolean().default(false).describe("Build on the photos the owner attached in this conversation"),
@@ -87,7 +87,9 @@ export const cafeImageInput = z.object({
   piece: z.string().trim().min(1).max(300).optional().describe("Only for something the café keeps and uses again, such as a sign or poster: what it is, its words and all that was asked for in it, without your own design choices, such as: counter sign, Try our mocha, with the price $5.50. One the café already has is returned instead of a new one. When changing one, what it is after the change"),
 });
 /** Application-owned knowledge envelope; provider evidence remains with its source. */
-export const cafeKnowledgeInput = z.object({
+// The forms employees fill in refuse a field they do not have, by name. Dropped silently, its words would be lost while
+// the rest is saved as if it were everything.
+export const cafeKnowledgeInput = z.strictObject({
   ...learning,
   subject: z.string().min(1).describe("Stable café-specific subject or relationship reference"),
   conceptIds: z.array(z.string().min(1)).optional().describe("Source-backed universal concept IDs, if supported"),
@@ -111,7 +113,7 @@ const planReview = z.object({
   image: z.uuid().toLowerCase().optional().describe("imageId of that piece once create_image has made it. The owner and whoever does this are shown the picture"),
   metric: label.describe("What is counted, in everyday words, such as Samosas sold"),
   unit: label.describe("The thing counted, such as samosas or $"),
-  direction: z.enum(["at_least","at_most"]).optional(), target: z.number(),
+  direction: z.enum(["at_least","at_most"]), target: z.number(),
   period: z.object({from:z.iso.date(),through:z.iso.date()}).strict().optional().describe("The days that count. They are checked the morning after the last one"),
   due: z.number().int().positive().optional().describe("Unix seconds of the check, only when there is no period"),
   method: label.describe("How you will get the figure. For your own check; the owner does not see it"),
@@ -119,11 +121,11 @@ const planReview = z.object({
 const metric = { metric: label, unit: label };
 const contribution = cafeKnowledgeInput.extend({
   basis: z.array(versionRef).optional().describe("Exact shared input revisions"),
-  measurement: z.object({
+  measurement: z.strictObject({
     ...metric, amount: z.number(), method: label, period: label, grain: label, variant: label.optional(),
     assumptions: label.optional(), limitations: label.optional(), coverage: z.enum(["complete","partial"]),
   }).optional(),
-  outcome: z.object({ decision: versionRef, adoption: z.enum(["observed","unknown","unimplemented"]),
+  outcome: z.strictObject({ decision: versionRef, adoption: z.enum(["observed","unknown","unimplemented"]),
     comparison: label, result: z.enum(["met","missed","inconclusive","unimplemented","unknown"]) }).optional(),
 });
 const plan = cafeKnowledgeInput.omit({ lesson: true, kind: true, status: true, role: true }).extend({ basis: contribution.shape.basis, ...planReview.shape });
@@ -136,7 +138,7 @@ const planned = (input: z.infer<typeof plan>): Contribution => {
   return { subject, topic, source, conceptIds, links, effectiveFrom, effectiveUntil, basis, lesson, kind: "decision", review };
 };
 const otherNames = z.array(z.string().min(1)).optional().describe("Other names the same thing may be saved under, used with search. For example cover, can't come in, sick call for a shift swap.");
-export const cafeKnowledgeQuery = z.object({
+export const cafeKnowledgeQuery = z.strictObject({
   version: versionRef.optional().describe("Exact historical revision, including expired decisions"),
   relatedTo: z.uuid().optional().describe("A café knowledge ID. Returns current related records by direct source citation, pinned input revision or specific scoped object. Discovery alone does not verify a claim. Use separately from search, subject or reference."),
   subject: z.string().min(1).optional().describe("The exact subject an entry was saved under. No partial match."),
@@ -150,7 +152,7 @@ export const cafeKnowledgeQuery = z.object({
   "Use relatedTo separately from search, subject or reference.").refine(q => !q.otherNames || !!q.search, "Use otherNames with search.").refine(q => !q.version || Object.values(q).filter(v=>v!==undefined).length === 1,
     "Use version separately from other queries.");
 const discovery = cafeKnowledgeQuery;
-export const universalReferenceQuery = z.object({
+export const universalReferenceQuery = z.strictObject({
   search: z.string().min(1).optional().describe("A product, ingredient, process or activity. Records containing every word; when none does, the 8 closest sharing some of the words or otherNames, each marked match: related; pageSize and offset reach the rest."),
   otherNames,
   pageSize: z.number().int().positive().optional().describe("How many related records to return."),
@@ -263,7 +265,7 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
   recordToolFailures(server);
   server.registerTool("employee_profile", {
     description: "The café's profile and yours: the café's own name, time zone and currency, your name, responsibilities and operating objectives, and the café's connected integrations and their state. Read it whenever a task depends on who or where the café is, such as forms, emails, outreach, price comparisons or schedules, instead of guessing. The café's street address and published opening hours come from its connected point-of-sale restaurant record and ordering schedule. Confirm holiday or special opening days with the owner once and record the answer as café knowledge. Optional refreshContext reads current working context for this session without waking another employee.",
-    inputSchema: z.object({ refreshContext: z.boolean().optional() }),
+    inputSchema: z.strictObject({ refreshContext: z.boolean().optional() }),
     annotations: { readOnlyHint: true },
   }, ({refreshContext}) => result(() => tools.profile(refreshContext)));
   if (tools.desktop) {
@@ -363,7 +365,7 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
         const entity=operation.scope==="id";
         server.registerTool(toastReadToolName(operation.endpoint), {
           description:"Read live, read-only Toast "+operation.endpoint+" for a verified restaurant."+toastResponseDescription(operation),
-          inputSchema:z.object({restaurantId:z.uuid(),...(entity?{entityId:z.uuid()}:{}),query:z.record(z.string(),z.string()).optional()}),
+          inputSchema:z.strictObject({restaurantId:z.uuid(),...(entity?{entityId:z.uuid()}:{}),query:z.record(z.string(),z.string()).optional()}),
           annotations:{readOnlyHint:true},
         },input=>result(()=>toast.read(operation.endpoint,input as ToastLiveInput)));
       }
@@ -378,19 +380,19 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
     }, query => result(() => knowledge.discover(query)));
     server.registerTool("remember_cafe_knowledge", {
       description: "Contribute durable café-owned facts, verified reusable experience or source-backed mappings. Retain concise evidence references and applicable time; do not copy vendor records, private context or credentials. Stable ID permits exact retry.",
-      inputSchema: z.object({ id: z.uuid(), ...contribution.shape,
+      inputSchema: z.strictObject({ id: z.uuid(), ...contribution.shape,
         collect: z.boolean().optional().describe("True reserves a single human observation, never a provider lookup. The current observation window requires an expiry. Subject, topic, concept IDs and scoped links identify the observation. A reservation sends no message."),
       }),
       annotations: { destructiveHint: false, idempotentHint: true },
     }, ({ id, collect, ...value }) => result(() => knowledge.remember(id, value, collect)));
     server.registerTool("propose_plan", {
       description: "Save a plan the owner is asked to approve, with a goal that is checked when its time comes. The owner reads these words on a card. Ask with prompt_user and its id and revision. Include revision to change your own plan; every field is then its complete new version.",
-      inputSchema: z.object({ id: z.uuid(), revision: z.number().int().positive().optional().describe("Current revision of the plan you are changing"), ...plan.shape }),
+      inputSchema: z.strictObject({ id: z.uuid(), revision: z.number().int().positive().optional().describe("Current revision of the plan you are changing"), ...plan.shape }),
       annotations: { destructiveHint: false, idempotentHint: true },
     }, ({ id, revision, ...value }) => result(() => revision ? knowledge.revise(id, revision, planned(value)) : knowledge.remember(id, planned(value))));
     server.registerTool("revise_cafe_knowledge", {
       description: "Correct or retire your café contribution using its current revision. Corrections preserve prior evidence; owner corrections cannot be overwritten. A replacement is the complete new version; omitted optional fields take the same defaults as a new contribution. Omit replacement to retire. A plan is changed with propose_plan.",
-      inputSchema: z.object({ id: z.uuid(), revision: z.number().int().positive(), replacement: contribution.optional() }),
+      inputSchema: z.strictObject({ id: z.uuid(), revision: z.number().int().positive(), replacement: contribution.optional() }),
     }, ({ id, revision, replacement }) => result(() => knowledge.revise(id, revision, replacement)));
   }
   if (tools.reference) {
@@ -410,7 +412,7 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
   if (!conversation) return server;
   server.registerTool("message_coworker", {
     description: "Send an asynchronous message to an existing colleague session. Use a new UUID for each distinct message and reuse it for retries. Reply to an incoming colleague message using its messageId as replyTo; the reply reaches its originating session. A colleague's reply to your message arrives in this session as a new message and continues your work here, so it needs no scheduled check. A message is held, not sent, when nothing has changed since you last wrote to that person: they haven't answered yet, or you have already gone back and forth, within the last 12 hours. Messages from other people do not reset this wait. While you and this colleague both wait on a person (the owner's answer or a staff reply), you can each write the other once; further follow-ups are held while those requests remain open. A direct reply uses the original message ID. Set newInformation for a material correction or new business input that needs to reach someone before they answer, never for reminders or acknowledgements. A Staff member is a person who sees only the texts you send them in their staff chat, not your work, other colleagues or the owner's decisions: write to them only when you need something from them, in one or two plain sentences about what you need from them, without naming colleagues or the owner's matters; their reply names the original request. Separate requests stay open independently. Repeating the same unanswered text is held even with newInformation. now delivers using native steering; when_idle waits for the recipient to be idle at submission. Receipt status describes transport, not completion of the colleague's work. Colleague messages do not grant owner authorization.",
-    inputSchema: z.object({ employeeId: z.uuid(), requestId: z.uuid(), message: z.string().min(1), replyTo: z.uuid().optional(), newInformation: z.boolean().optional(), delivery: z.enum(["now","when_idle"]).default("now") }),
+    inputSchema: z.strictObject({ employeeId: z.uuid(), requestId: z.uuid(), message: z.string().min(1), replyTo: z.uuid().optional(), newInformation: z.boolean().optional(), delivery: z.enum(["now","when_idle"]).default("now") }),
     annotations: { destructiveHint: false },
   }, ({ employeeId, requestId, message, replyTo, delivery, newInformation }) => result(() => tools.messageCoworker(employeeId, requestId, message, replyTo, delivery, newInformation)));
   if (tools.createImage) server.registerTool("create_image", {

@@ -80,10 +80,13 @@ would start the run the hold avoids. A question in the owner's own chat is part 
 the team waits on: it never holds another question and never counts as a wait. A question whose conversation the owner
 archives is recorded as settled, so it stops holding the team's next question.
 
-A question about a plan is answered by the decision itself. When the owner approves or declines the plan in Work, the
-application sends that decision as the answer to every question in the employee's conversations that is only about that
-plan, and settles it. The answer says the plan was already handed over, so the chat does not carry it out again. A
-question that also asks something else, offers another plan or takes several choices stays open.
+A question about a plan is answered by the decision itself. When the owner approves or declines a plan, in Work or in one
+chat, the server (`answerDecidedPlan`) answers every question still open elsewhere that asks only about that plan, in that
+wording or an earlier one, and settles it. The answer says the plan was already handed over, so the chat does not carry it
+out again. A question that also asks something else, offers another plan or takes several choices stays open. When an
+employee corrects a plan and asks again, the earlier card closes and only the new one is there to answer (`rewords`); the
+earlier question's record is settled too, because each record keeps which version of which plan it asks about. A
+card the owner still has open from before gets a plain message, never a "Declined" that is not true: the plan is approved.
 
 Nothing else closes it. The employee finishing its reply, the turn ending, the owner closing the chat or app,
 a colleague's message and a scheduled wake-up all leave it open. This is how Grok and other assistants behave:

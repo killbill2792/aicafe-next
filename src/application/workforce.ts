@@ -4103,24 +4103,28 @@ export class Workforce {
   async recordChoice(owner: Owner, employeeId: string, sessionId: string,
     call: Pick<OwnerPrompt,"arguments"|"call_id"|"turn_id">, output: unknown) {
     // The answer is saved as it is given. A plan nobody said how to check gets its measure when this work ends, and starts then.
+    const decided: CafeKnowledge[] = [];
     for (const {ref,accept,note,receipt} of this.decidedPlans(sessionId,call,output))
-      await this.choosePlan(owner, employeeId, ref, accept, receipt, "chat", undefined, note).catch(async error => {
+      await this.choosePlan(owner, employeeId, ref, accept, receipt, "chat", undefined, note).then(saved => { decided.push(saved); }).catch(async error => {
         if (!(error instanceof AccessError) || error.status !== 409) throw error;
         // The card can be older than the plan, so the answer is held against what is saved. The same decision again changes
         // nothing, and the opposite one is refused in plain words: the plan is already under way, or already turned down.
+        // A plan approved in a later wording is under way too, so no card with its earlier wording can answer for it.
         const plan = await this.withOwnerRead(owner, async c => {
           const rows = await this.store.cafeKnowledge(owner.businessId,{ids:[ref.id],asOf:new Date().toISOString()},c);
           return (Array.isArray(rows) ? rows : rows.knowledge)[0];
         });
         const choice = plan?.evidence?.choice;
-        if (choice && proposes({...plan,revision:choice.proposal.revision,author:"employee"},ref)) {
-          if (choice.accepted === accept) return;
-          throw new AccessError(409,choice.accepted ? "You already approved this plan. If it wasn’t put in place, say so in Work."
+        const same = !!choice && proposes({...plan,revision:choice.proposal.revision,author:"employee"},ref);
+        if (choice && (same || choice.accepted)) {
+          if (same && choice.accepted === accept) return;
+          throw new AccessError(409,choice.accepted ? `You already approved ${same ? "this plan" : "a newer version of this plan"}. If it wasn’t put in place, say so in Work.`
             : "You already declined this plan. To use it after all, ask for it again.");
         }
         // A no to a plan that has since changed leaves nothing to record. The employee still gets the answer.
         if (accept) throw error;
       });
+    return decided;
   }
 
   // Revalidate the evidence chain pinned to this decision: every input must still be the exact, current, shared revision.
