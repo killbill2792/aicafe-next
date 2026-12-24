@@ -2179,6 +2179,20 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect((await admin.query("select native_id,native_indexed_at from aicafe_workforce.work_requests where request_id=$1", [requestId])).rows[0])
       .toMatchObject({ native_id: nativeId, native_indexed_at: expect.any(Date) });
 
+    // A sign the café keeps is offered again, so a changed one is saved only under what it is now.
+    const drawn = vi.fn(async () => ({ data: Buffer.from([7]), type: "image/jpeg", spend: 1000 }));
+    const designer = new Workforce({ createImage: drawn, repeats: async () => ({ at: [] }) } as unknown as ManagedAgents, store, "fixture-secret");
+    const bound = (designer as unknown as { presentationBinding(employee: object, request: object): { value: string } })
+      .presentationBinding({ business_id: first.businessId, id: ids[0] }, { kind: "conversation", requesterId: first.userId, id: requestId }).value;
+    const design = (await designer.tools(tokens[0], bound))!.createImage!;
+    const look = { size: "1024x1024" as const, usePhotos: false };
+    const made = await design({ ...look, description: "A mocha sign", piece: "counter sign, Try our mocha" }) as { imageId: string };
+    await expect(design({ ...look, description: "Make it about tea", revises: made.imageId })).rejects.toThrow("counter sign, Try our mocha");
+    expect(drawn).toHaveBeenCalledTimes(1);
+    const tea = await design({ ...look, description: "Make it about tea", revises: made.imageId, piece: "counter sign, Try our tea" }) as { imageId: string };
+    expect(await store.cafePieces(first.businessId)).toEqual([{ id: tea.imageId, piece: "counter sign, Try our tea" }, { id: made.imageId, piece: "counter sign, Try our mocha" }]);
+    await admin.query("delete from aicafe_workforce.cafe_images where id = any($1::uuid[])", [[tea.imageId, made.imageId]]);
+
     const firstTools = (await worker.tools(tokens[0]))!;
     const otherTools = (await worker.tools(tokens[1]))!;
     expect(await firstTools.profile()).toMatchObject({ name: "Fixture lead 0" });
@@ -5181,7 +5195,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await change(connection => store.rememberCafeKnowledge(businessId, { kind: "employee", id }, price, priced, connection));
       const [beans, rota] = [await idea2("Swap the beans", { id: price, revision: 1 }), await idea2("Print the rota")];
       const saves = (plan: string) => ({ id: "li-" + (++step), type: "mcp_call", turn_id: "ideas", server_label: "aicafe", name: "remember_cafe_knowledge", arguments: JSON.stringify({ id: plan }), output: "{}", status: "completed" });
-      const question = { questions: [agreed, lids, board, beans].map((plan, i) => ({ id: "q" + i, prompt: "Try it?", options: [{ id: "yes", label: "Yes", proposal: { id: plan, revision: 1 } }, { id: "no", label: "No" }] })) };
+      const question = { questions: [agreed, lids, board, beans].map((plan, i) => ({ id: "q" + i, prompt: "Try it?", options: [{ id: "yes", label: "Yes", proposal: { id: plan, revision: 1 } }, { id: "no", label: "No", proposal: { id: plan, revision: 1, accept: false } }] })) };
       const reply = { answers: Object.fromEntries(question.questions.map(({ id: asked }) => [asked, { optionIds: ["yes"] }])) };
       const prompt = { id: "li-" + (++step), type: "function_call", name: "prompt_user", turn_id: "ideas", call_id: "ask-plan", arguments: question, status: "completed" };
       // The chat card can show the idea before it has a measure. Nothing else lists it.

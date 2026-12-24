@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { noteFirst, oneQuestion, promptAnswer, promptControls, promptWords } from "./conversation-contract";
+import { noteFirst, oneQuestion, ownerSaid, planChoice, promptAnswer, promptControls, promptWords } from "./conversation-contract";
 
 const plan = "11111111-1111-4111-8111-111111111111";
-const proposal = { title: "Mocha sign", questions: [{ id: "go", prompt: "Shall we try it?", options: [{ id: "yes", label: "Yes, put the sign up", proposal: { id: plan, revision: 1 } }, { id: "later", label: "Not now" }] }] };
+const proposal = { title: "Mocha sign", questions: [{ id: "go", prompt: "Shall we try it?", options: [{ id: "yes", label: "Yes, put the sign up", proposal: { id: plan, revision: 1 } }] }] };
 const choice = { questions: [{ id: "day", prompt: "Which day suits you?", options: [{ id: "mon", label: "Monday", description: "Quiet" }, { id: "tue", label: "Tuesday" }] }] };
 const open = { questions: [{ id: "count", prompt: "How many cups are left?" }] };
 
@@ -13,6 +13,22 @@ describe("one tap answers a question", () => {
     expect(promptControls({ questions: proposal.questions })).toMatchObject({ prompt: "Shall we try it?\n" + noteFirst });
     expect(promptAnswer(proposal, { optionId: "yes" })).toEqual({ answers: { go: { question: "Shall we try it?", optionIds: ["yes"], chosen: ["Yes, put the sign up"] } } });
     expect(promptAnswer(proposal, { optionId: "Decline", text: " Too busy " })).toMatchObject({ answers: { go: { optionIds: ["Decline"], text: "Too busy" } } });
+  });
+  it("takes yes and no from what the employee marked, never from the words", () => {
+    const [question] = proposal.questions, [yes] = question.options, ref = yes.proposal;
+    const no = { id: "stay", label: "Stay with our supplier at $62", proposal: { ...ref, accept: false } }, other = { id: "later", label: "Decline for now", description: "$20" };
+    const both = { ...question, options: [yes, no] }, several = { ...question, options: [yes, other] }, three = { ...question, options: [yes, other, no] };
+    expect(promptControls({ questions: [both] })).toMatchObject({ options: [{ id: "yes", kind: "allow-once", label: "Approve" }, { id: "stay", kind: "reject-once", label: no.label }] });
+    expect([planChoice(question, "yes"), planChoice(question, "Decline"), planChoice(both, "stay")]).toEqual([{ ref, accept: true }, { ref, accept: false }, { ref, accept: false }]);
+    // What the employee says a no means is on the card too.
+    expect(promptControls({ title: "Cups", questions: [{ ...question, options: [yes, { ...no, description: "Same cups, $62 a case" }] }] })).toMatchObject({ prompt: no.label + ": Same cups, $62 a case\n" + noteFirst });
+    // Beside another choice everything is shown as it was offered, and only a marked choice decides the plan.
+    expect(promptControls({ questions: [several] })).toMatchObject({ display: "select", allowFreeform: true, options: [{ id: "yes", label: yes.label }, other] });
+    expect([planChoice(several, "later"), planChoice(several, "Decline"), planChoice(three, "stay"), planChoice({ ...both, multiple: true }, "yes")]).toEqual([undefined, undefined, { ref, accept: false }, undefined]);
+    expect([ownerSaid(question, { optionIds: ["Decline"], text: "Too busy" }), ownerSaid(both, { optionIds: ["stay"] }), ownerSaid(several, { optionIds: ["later"] })])
+      .toEqual([["Declined", "Too busy"], [no.label], [other.label]]);
+    // One of several questions gets the same two answers.
+    expect(promptControls({ questions: [question, ...open.questions] })).toMatchObject({ display: "questions", questions: [{ allowFreeform: true, options: [{ id: "yes", label: "Approve" }, { id: "Decline", label: "Decline" }] }, open.questions[0]] });
   });
   it("saves a choice as it is tapped, and lets the owner type instead", () => {
     expect(promptControls(choice)).toEqual({ display: "select", prompt: "Which day suits you?", dismissible: true, allowFreeform: true,

@@ -9,7 +9,7 @@ export type PlanMeasure = { metric: string; unit: string; target: number; direct
   /** The goal as a sentence, such as "Sell at least 20 samosas". */
   goal?: string };
 
-const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const plain = (text: string) => text.toLowerCase().replace(/['’]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const singular = (word: string) => /[^s]s$/i.test(word) ? word.slice(0, -1) : word;
 
 /** An amount with its unit, such as "24 samosas", "1 samosa", "$1,250" or "12%". */
@@ -62,11 +62,9 @@ export const foundWords = (measure: PlanMeasure, amount: number) =>
 export const nextWords = (at: number | string, timeZone: string, who?: { name: string; kind?: "employee" | "owner" | "staff" }) =>
   (who?.kind === "staff" ? "Message " + who.name + ", then check" : "Check") + " the result at " + momentWords(at, timeZone) + " and tell you how it went";
 
-/** Whether a reply to a plan says it was done: the staff screen's own choices, or the same said plainly, as the whole reply.
- * Anything more may qualify it, so it decides nothing, and the owner is asked with the reply beside the question. */
+/** Whether a staff member answered a plan with one of their screen's two choices, tapped or typed. Any other words are theirs:
+ * they decide nothing, and the owner is asked with the reply beside the question. */
 export function replyAnswer(body: string): "observed" | "unimplemented" | "unknown" {
-  const said = plain(body.replace(/['’]/g, "")), same = (words: string) => said === plain(words.replace(/['’]/g, ""));
-  if (same(staffDone) || /^(yes )?(its |all |i )?(done|finished|completed|did it)( thanks| thank you)?$/.test(said)) return "observed";
-  if (same(staffNotDone) || /^(no )?(not done|(i )?(couldnt|could not|didnt|did not)( do it)?)$/.test(said)) return "unimplemented";
-  return "unknown";
+  const said = plain(body);
+  return said === plain(staffDone) ? "observed" : said === plain(staffNotDone) ? "unimplemented" : "unknown";
 }

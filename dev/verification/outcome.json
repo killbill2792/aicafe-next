@@ -11,7 +11,7 @@
   "journeys": {
     "primary": {
       "expected": "A plan reads as the problem, what the café does, the goal as a sentence and what the employee will do, and one tap decides it with an optional note.",
-      "negative": "src/application/plan-words.test.ts::a plan in the owner's words counts a reply only when it is plain",
+      "negative": "src/application/plan-words.test.ts::a plan in the owner's words counts a reply only when it is one of the two choices",
       "positive": "src/application/conversation-contract.test.ts::one tap answers a question decides a plan with Assistant UI's own Approve and Decline, whatever the employee called its choices, with an optional note",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"

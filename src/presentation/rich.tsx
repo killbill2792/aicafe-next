@@ -19,7 +19,7 @@ import {
   JSONGenerativeUI, defaultGenerativeUILibrary, type ActionRegistry, type GenerativeUILibrary,
 } from "@assistant-ui/generative-ui/react";
 import { checkedChart, chartTool, documentComponent, documentDraftTool } from "../application/generative-ui";
-import { declineOption, emailPurpose, approvedText, ownerSaid, planOption, promptContext, promptQuestions } from "../application/conversation-contract";
+import { emailPurpose, approvedText, ownerSaid, onlyPlan, planChoice, promptContext, promptQuestions } from "../application/conversation-contract";
 import { Icon } from "./icons";
 import { useNav } from "./ui";
 import { planRows, workspaceEndpoints, type GoogleConnectionSummary, type ReviewEntry } from "../application/workspace-contract";
@@ -162,11 +162,13 @@ function SavedPlans({ refs, children }: { refs: { id: string; revision: number }
 /** What a question is about and the facts to decide it, as label and value rows, then its answer controls. */
 export function PromptContext({ args, settled, children }: { args: unknown; settled?: boolean; children: ReactNode }) {
   const { title, details } = promptContext(args);
-  const refs = settled ? [] : promptQuestions(args).flatMap(question => (question.options ?? []).flatMap(option => option.proposal ?? []));
-  // The saved plan says what is being agreed to; the employee's own summary of it would only repeat it.
+  // A yes and a no can name the same plan.
+  const refs = settled ? [] : [...new Map(promptQuestions(args).flatMap(question => (question.options ?? []).flatMap(({ proposal }) =>
+    proposal ? [[proposal.id + proposal.revision, { id: proposal.id, revision: proposal.revision }] as const] : []))).values()];
+  // A saved plan says what is being agreed to, so the employee's own summary of it is left out only when nothing else is asked.
   return <>
     {title && <p className="owner-title">{title}</p>}
-    {!refs.length && details.length > 0 && <dl className="owner-details">
+    {(settled || !onlyPlan(args)) && details.length > 0 && <dl className="owner-details">
       {details.map((row, index) => <div key={row.label + index}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}
     </dl>}
     {refs.length ? <SavedPlans key={JSON.stringify(refs)} refs={refs}>{children}</SavedPlans> : children}
@@ -235,7 +237,7 @@ const OwnerQuestion: import("@assistant-ui/react").ToolCallMessagePartComponent 
   const subject = promptContext(props.args).title ?? questions[0]?.prompt ?? "A question";
   const answers = props.approval?.answers;
   const said = questions.flatMap(question => ownerSaid(question, answers?.[question.id] as never)).join(", ");
-  const declined = questions.some(question => planOption(question) && answers?.[question.id]?.optionIds?.includes(declineOption));
+  const declined = questions.some(question => answers?.[question.id]?.optionIds?.some(id => planChoice(question, id)?.accept === false));
   const waiting = !!props.approval && props.approval.approved === undefined && props.approval.resolution === undefined;
   return <OwnerCard ask="needs your answer" settled={approvalSettled(props.approval, subject, said || "Answered", declined)}>
     <PromptContext args={props.args} settled={!waiting}>

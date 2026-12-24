@@ -27,7 +27,7 @@ import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, go
 import { ComposioInstagram, InstagramProviderError, instagramLabel, instagramRuntimeEndpoint } from "../integration/composio-instagram";
 import type { AdminLessons, ReviewGoal, PlanAction, ConversationSummary, GoogleConnectionSummary, InstagramConnectionSummary } from "./workspace-contract";
 import { publication, publicationFunctions, assertWindow, type Publication } from "./publication";
-import { declineOption, planOption, publicationApprovalId, ownerQuestions, colleaguePrefix, connectionStep, oneQuestion, questionKey, questionTitle } from "./conversation-contract";
+import { planChoice, publicationApprovalId, ownerQuestions, colleaguePrefix, connectionStep, oneQuestion, questionKey, questionTitle } from "./conversation-contract";
 // The existing AES-256-GCM token encryption (TOKEN_ENCRYPTION_KEY), loaded where the Google send grant is used:
 // it is a server-only module, which unit tests of this file do not otherwise load.
 const tokenCrypto = () => import("../integration/pos/security/tokenCrypto");
@@ -4062,8 +4062,8 @@ export class Workforce {
     return review!.method+"\n"+JSON.stringify({decision:{id:row.id,revision:row.revision},basis,measure:{metric,unit,period}});
   }
 
-  // Bind only an unambiguous choice from the native question: the option that names the plan is a yes, and the card's own
-  // Decline is a no. What the owner typed beside either is their note. Any other answer decides no plan.
+  // Bind only an unambiguous choice from the native question that says yes or no to a plan (`planChoice`). What the owner typed
+  // beside it is their note. Any other answer decides no plan.
   private decidedPlans(sessionId: string, call: Pick<OwnerPrompt,"arguments"|"call_id"|"turn_id">, output: unknown) {
     const decided: {ref:KnowledgeVersion;accept:boolean;note?:string;receipt:string}[] = [];
     const questions = ownerQuestions.safeParse(call.arguments);
@@ -4075,11 +4075,9 @@ export class Workforce {
     for (const question of questions.data.questions) {
       const selection = answer.data.answers[question.id];
       if (selection?.optionIds?.length !== 1 || question.multiple || questions.data.questions.filter(q=>q.id===question.id).length !== 1) continue;
-      const [chosen] = selection.optionIds, matches = question.options?.filter(o=>o.id===chosen) ?? [];
-      const plan = planOption(question), accept = matches.length === 1 && !!matches[0].proposal;
-      const ref = accept ? matches[0].proposal : chosen === declineOption ? plan?.proposal : undefined;
-      if (!ref) continue;
-      decided.push({ref,accept,note:selection.text?.trim() || undefined,receipt:this.digest(JSON.stringify([sessionId,call.turn_id,call.call_id,question.id,chosen]))});
+      const [chosen] = selection.optionIds, choice = planChoice(question,chosen);
+      if (!choice) continue;
+      decided.push({...choice,note:selection.text?.trim() || undefined,receipt:this.digest(JSON.stringify([sessionId,call.turn_id,call.call_id,question.id,chosen]))});
     }
     return decided;
   }
@@ -5613,12 +5611,12 @@ export class Workforce {
       ...(history ? { presentationHistory: history, createImage: async ({ description, size, usePhotos, revises, piece }) => {
         const employee = await current();
         const references: { data: Buffer; type: string }[] = [];
-        let changes: string | null | undefined;
         if (revises) {
           const prior = await this.store.cafeImage(employee.business_id, revises.toLowerCase());
           if (!prior) throw new ToolFailure("That image is unavailable. Use an imageId this café's employees created.");
           references.push({ data: prior.data, type: prior.content_type });
-          changes = prior.piece;
+          // Only the employee knows what the change made of it. A name kept from before would offer the café the wrong sign.
+          if (prior.piece && !piece) throw new ToolFailure("This is a piece the café keeps ("+prior.piece+"). Say in piece what it is after the change.");
         }
         if (usePhotos) {
           // Photos the owner attached in this conversation, newest last; colleague messages carry none.
@@ -5637,7 +5635,7 @@ export class Workforce {
         await recordCharge(this.store, employee.business_id, "openai", image.spend);
         const id = randomUUID();
         await this.store.addCafeImage(employee.business_id, { id, employee_id: employee.id, revises: revises?.toLowerCase() ?? null,
-          description, content_type: image.type, data: image.data, piece: piece ?? changes ?? null });
+          description, content_type: image.type, data: image.data, piece: piece ?? null });
         return { imageId: id, shownToOwner: true, basedOn: [...(revises ? ["image " + revises] : []), ...(usePhotos ? ["owner photos"] : [])] };
       } } : {}),
       reference: query => withCurrent(async (_, connection) => {

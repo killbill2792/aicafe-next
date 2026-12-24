@@ -9,7 +9,7 @@ import { acceptedMeasure, proposes } from "./decision-review";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { nativeToolResult, retiredPresentTool } from "./generative-ui";
 import { sharedImageId } from "../integration/vercel-desktop";
-import { conversationPreview, conversationKind, colleaguePrefix, openOwnerRequests, isOwnerRequest, ownerQuestions, workFindingTitle, isHandoverInput, findingRule, ownerMessage, pendingPreview, promptWords } from "./conversation-contract";
+import { conversationPreview, conversationKind, colleaguePrefix, openOwnerRequests, isOwnerRequest, ownerQuestions, workFindingTitle, isHandoverInput, findingRule, ownerMessage, pendingPreview, planOption, promptWords } from "./conversation-contract";
 import type {
   ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
   ConversationMessage, ConversationTurn, NativeTraceItem, NativeExecutionError, OwnerPrompt,
@@ -459,7 +459,8 @@ export async function answerDecidedPlan(workforce: Workforce, owner: Owner, save
     + (choice.note ? "\nNote from the owner: " + choice.note : "");
   const settles = (q: z.infer<typeof ownerQuestions>["questions"][number]) => {
     const plans = q.options?.flatMap(o => o.proposal ?? []) ?? [];
-    return !q.multiple && plans.length > 0 && plans.every(ref => proposes(plan, ref));
+    // A yes answers the question. A no answers it only when the plan is all it asks.
+    return !q.multiple && plans.length > 0 && plans.every(ref => proposes(plan, ref)) && (choice.accepted || !!planOption(q));
   };
   // The decision itself is saved. A question that cannot be answered stays open and says its plan has changed.
   const open = (session: string) => (error: unknown) => console.warn("Question about a decided plan left open", { session, error: error instanceof Error ? error.message : String(error) });

@@ -337,7 +337,7 @@ it("takes an answer given while the employee is still writing, once, and passes 
 it("answers the chat question about a plan the owner already decided in Work, and no other question", async () => {
   const plan = "11111111-1111-4111-8111-111111111111", other = "22222222-2222-4222-8222-222222222222";
   const ask = (call_id: string, ...proposals: ({ id: string; revision: number } | undefined)[]) => ({ type: "function_call", id: "item-" + call_id, call_id, turn_id: "turn", name: "prompt_user", status: "completed",
-    arguments: { questions: proposals.map((proposal, i) => ({ id: "q" + i, prompt: "Try it?", options: [{ id: "yes", label: "Yes", ...(proposal && { proposal }) }, { id: "no", label: "No" }] })) } });
+    arguments: { questions: proposals.map((proposal, i) => ({ id: "q" + i, prompt: "Try it?", options: [{ id: "yes", label: "Yes", ...(proposal && { proposal }) }] })) } });
   // One question can offer several plans, or let the owner pick more than one. Deciding one plan does not answer it.
   const choices = (call_id: string, multiple: boolean, ...plans: string[]) => ({ ...ask(call_id), arguments: { questions: [{ id: "q0", prompt: "Which?", multiple, options: [...plans.map(id => ({ id, label: id, proposal: { id, revision: 1 } })), { id: "no", label: "Neither" }] }] } });
   const items: Record<string, unknown[]> = {
@@ -370,6 +370,12 @@ it("answers the chat question about a plan the owner already decided in Work, an
   submitToolResult.mockClear();
   await answerDecidedPlan(workforce, owner, decided(false));
   expect(submitToolResult).toHaveBeenCalledExactlyOnceWith(owner, "alex", "chat", expect.objectContaining({ output: JSON.stringify({ answers: { q0: { text: "Declined in Work." } } }) }));
+  // Beside another choice, a yes answers the question. A no leaves that choice to the owner.
+  submitToolResult.mockClear(); items.chat = [choices("instead", false, plan)];
+  await answerDecidedPlan(workforce, owner, decided(false));
+  expect(submitToolResult).not.toHaveBeenCalled();
+  await answerDecidedPlan(workforce, owner, decided(true));
+  expect(submitToolResult).toHaveBeenCalledExactlyOnceWith(owner, "alex", "chat", expect.objectContaining({ callId: "instead" }));
   submitToolResult.mockClear(); recordChoice.mockClear(); state = "paused";
   await answerDecidedPlan(workforce, owner, decided(true));
   expect([submitToolResult, recordChoice].map(spy => spy.mock.calls.length)).toEqual([0, 0]);

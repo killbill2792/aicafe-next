@@ -123,8 +123,9 @@ Monday oat milk check · Mondays at 8:00 AM PST", "✓ Email sent · Meeting tom
 | Other yes/no permissions | Assistant UI `ApprovalCard` with Allow or Deny and the action's words. | Approved, dismissed or closed. |
 | Saved plan (chat, Home and Work) | The problem, What the café does, Who does it, Goal, Need a sign?, What I'll do, then **Approve** and **Decline** with one optional note. A tap saves. | The same rows with Your note, What happened and Result. |
 
-A choice that carries a saved plan shows that plan, read as Work reads it, and the app's own Approve and Decline
-whatever words the employee put on the choice (`SavedPlans` in `src/presentation/rich.tsx`). The controls appear once
+The employee marks which choice says yes to a saved plan and which says no (`proposal.accept`), so the app never reads that
+from a label (`planChoice`). A question that asks only that shows the plan, read as Work reads it, with Approve and
+Decline. Beside another choice, every choice and fact is shown as it was offered, and only a marked choice decides the plan (`SavedPlans` in `src/presentation/rich.tsx`). The controls appear once
 the plan is on screen, and the owner accepts that exact revision. Chat, Home and Work call the same decision handler.
 A separate Send, Discard or native action is still necessary for anything that leaves the café.
 
@@ -142,8 +143,8 @@ card alone when one thing waits, otherwise the card in view with "2 of 4" and Ne
 one behind it.
 
 **Was it done?** A staff member named in a plan gets **Done** and **Couldn't do it** on their own page, and that answer
-counts. A typed reply counts only when the whole message says it; "Done, but only the first shelf" is shown to the owner
-beside the question instead. The owner's word stands over it. When the check finds a figure and nobody has said, the app asks the owner "Did
+counts, tapped or typed in the same words. Any other reply is shown to the owner beside the question instead: the app
+never works out from someone's words what they decided. The owner's word stands over it. When the check finds a figure and nobody has said, the app asks the owner "Did
 you put this plan in place?" with the figure. It is recorded beside every other open question (`planAsk`), so Home, the
 badge and the 3-hour reminders for 12 hours treat it the same. Yes makes it a result, No records that it was not done, and
 no answer leaves it unknown. The owner can change the answer in Work later.
