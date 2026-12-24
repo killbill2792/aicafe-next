@@ -34576,19 +34576,19 @@
     },
     {
       "id": "repeat-refused-check-20261224",
-      "title": "A plan's check the AI service refused is run again by the same schedule",
+      "title": "A plan's check the AI service refused is scheduled again through the same path",
       "owner": "application",
       "necessity": "The owner asked for real results at the chosen time. OpenAI reports a scheduled run as delivered before the work starts, so a spending limit or an outage at that moment lost the result for good.",
       "nativeAlternatives": [
         {
           "name": "OpenAI automation manual invocation",
           "reference": "https://platform.openai.com/docs/api-reference/agents/automations",
-          "result": "Used. Tried on Dec 24, 2026 with made-up data: a one-time automation that has completed accepts it, keeps its schedule, and delivers the same input to the same session. Two requests give two runs, so the app checks the latest delivery under the employee's lock."
+          "result": "Not used. Tried on Dec 24, 2026 with made-up data: it delivers to the session the check was first sent to. That can be an earlier day's work or a session on the retired hosted computer, and it passes none of the checks the app makes before it schedules work."
         },
         {
-          "name": "A new one-time automation for each retry",
+          "name": "Moving or rescheduling the completed automation",
           "reference": "https://platform.openai.com/docs/guides/agents",
-          "result": "Not used. It would need a second receipt for the same check and a time chosen without knowing that the service answers."
+          "result": "Not possible. Tried on Dec 24, 2026 with made-up data: OpenAI answers 409, the one-time scheduled invocation already exists; create another automation. So createRoutine creates another one for the same request, and the receipt then names it."
         },
         {
           "name": "Retrying at once or on a timer",
@@ -34596,7 +34596,7 @@
           "result": "Not used. A reached spending limit does not clear by itself; work that starts after the refusal and completes shows that it has."
         }
       ],
-      "ownership": "AI: managed-agents.ts (refusedSince, repeatRoutine). Application: workforce.ts (dueReviews, repeatRefusedChecks).",
+      "ownership": "AI: managed-agents.ts (refusedSince). Application: workforce.ts (createRoutineLocked, dueReviews, repeatRefusedChecks).",
       "capabilities": [
         "managed-scheduling-and-recovery"
       ],
@@ -34605,7 +34605,7 @@
       "evidence": [
         {
           "path": "src/application/workforce-reliability.test.ts",
-          "observation": "With the response shapes of a real session: refused is not read as run, also when other work ran first; nothing is sent while the service refuses or for work that finished before the refusal; one repeat after later work, and the repeat counts as the check."
+          "observation": "With the response shapes of a real session: refused is not read as run, also when other work ran first; nothing is sent while the service refuses or for work that finished before the refusal; one more schedule after later work, and it counts as the check. It goes to the current work session, and the real session gate refuses a retired environment."
         },
         {
           "path": "src/business/business-records.test.ts",
@@ -34616,7 +34616,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "357799d4426d725dee2406da7817e1488cec9362fcce366e15d38f1f5fb0f066",
-          "after": "6a78b7ec5072ca428e8cfe774bba1ac15b98bca2b7d3d58b9915e3b2a24970ed",
+          "after": "0d3a45bed29e87ef5c15aa1f8f6580403e615ec46a9702791f2a736357c7da0a",
           "locations": [
             "dev/verification/outcome.json"
           ]
@@ -34624,7 +34624,7 @@
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": "657d13933b04adc028aabd72701a73d0d71818ccaf7d3e6ed47f37644ba7d511",
-          "after": "eb2691e9f9b57c597fdb4d9e56ec7d87d0e505d5dcb06f2cba0fbb3507e04bfc",
+          "after": "3d7c38d9d420b47d5e7c07540c74ffe9f9881322190aa6d70decd7ac43e7e3ae",
           "locations": [
             "src/ai/managed-agents.ts"
           ]
@@ -34632,7 +34632,7 @@
         {
           "id": "artifact:src/application/workforce-reliability.test.ts",
           "before": "48045b1f0d74b6ab1e65a3391da889a7676d1db85993b70dec52bcc40b41b8fb",
-          "after": "95b36ed7d09a32af3972aad01afb051061b5b69b3c15d63ef00f869c23551716",
+          "after": "c6b57a60e0953ff35e02b3442602df351c7dcd950e0577143400f738a970f28d",
           "locations": [
             "src/application/workforce-reliability.test.ts"
           ]
@@ -34640,7 +34640,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "af38a6b51a2f44346f489069b8c0a5c23eb43731c061ea0ee82b0f268b10ae08",
-          "after": "154b5745979025b6636284114865c8461abe23aa43f7735ae4a0e7b4f0320f88",
+          "after": "96ef0ce278d0cb7a9fe47c968dec533eb9a20f7c52ba2620115a474acae98ed4",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -34648,7 +34648,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "1aca578344fffd7c499d62768d3a798f90d8ea7af5ff4d6ed77a814cc3b0180f",
-          "after": "ecdd757ea6561ae27cc286c57c492c5985eadbb07586bc0a70cbc2d371adf1dd",
+          "after": "0f6e2db3019e0f282d83e2883e1e0ebdbe8d0decd5226001caf4c16c5e1ca9c4",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -34688,7 +34688,7 @@
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "9d7e7e72348d3e64f322404e7dbeab07ad457b0f54cf72ad7a745fa9e38c99e4",
-          "after": "176f7e45eee97cf2d6c38049fcd9c4c9a83a69137f501dd67310673f72931cb9",
+          "after": "12636d44be92413c0f6f032a44c3d5f849205f48c0075ba58efd8b963a6dc028",
           "locations": [
             "src/ai/managed-agents.ts"
           ]

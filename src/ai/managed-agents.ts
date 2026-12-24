@@ -801,11 +801,6 @@ export class ManagedAgents {
     } catch (error) { if (!(error instanceof OpenAI.NotFoundError)) throw error; }
   }
 
-  /** Delivers a routine's input once more, natively, without changing its schedule. */
-  repeatRoutine(id: string) {
-    return this.api.automations.invocations.create(id, { maxRetries: 0 });
-  }
-
   async schedule(sessionId: string, schedule: Routine, instructions: string, scope?: SessionMcpScope) {
     await this.ensureSessionModel(sessionId, scope);
     const routine = await this.api.automations.create({

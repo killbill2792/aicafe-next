@@ -4,7 +4,7 @@
   "prior": "28af3847d892bc7fef45d89f94d69e9a6b0bb067",
   "reason": "On the live café two approved plans came due while the OpenAI project was at its spending limit. Neither check ran and nothing would ever have run them again.",
   "failure": "On Dec 24, 2026 at 3:12 and 3:14 AM Pacific on the live café: OpenAI reported both scheduled checks as delivered and refused the work with usage_limit_exceeded. The app took delivered for done, so the plans stayed at Being checked, and later work in the same session could have been read as an answer without a figure.",
-  "preserve": "One schedule for each plan. A check is asked for again only after the employee's own work started after the refusal and completed, only for the refused delivery, and only while the employee is active and authorized. Other one-time work is never repeated, because it can act.",
+  "preserve": "One request and one receipt for each plan's check. A check is asked for again only after the employee's own work started after the refusal and completed, only for the refused delivery, and only while the employee is active and authorized. Other one-time work is never repeated, because it can act.",
   "retirement": "Taking a completed delivery as proof that a check ran.",
   "measure": "On the live café: after the spending limit is raised, the Mocha and Cappuccino checks run once more and each plan gets its figure.",
   "acceptance": "production",
@@ -18,9 +18,9 @@
       ]
     },
     "existing-records": {
-      "expected": "Plans already waiting at Being checked are picked up by the employee's next completed work.",
+      "expected": "Plans already waiting at Being checked are picked up by the employee's next completed work, in today's work session, also when the old one is read-only or its computer is retired.",
       "negative": "src/application/workforce-reliability.test.ts::does not repeat a check while the service still refuses, without the owner's authority, or when the work itself failed",
-      "positive": "src/application/workforce-reliability.test.ts::asks for a plan's check again after the AI service refused it, once the employee has worked again",
+      "positive": "src/application/workforce-reliability.test.ts::asks again in the employee's current work, and never on the retired computer",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
       ]
@@ -49,7 +49,7 @@
       "unaffected": "Conversations and their cards are not changed."
     },
     "routines": {
-      "expected": "Only a plan's own check is repeated, through OpenAI's manual run of the same schedule; pauses and limits stay as they are.",
+      "expected": "Only a plan's own check is scheduled again, through the function that schedules every routine; pauses and limits stay as they are.",
       "negative": "src/application/workforce-reliability.test.ts::keeps intentional pauses and budget limits untouched when a standing target fails",
       "positive": "src/application/workforce-reliability.test.ts::asks for a plan's check again after the AI service refused it, once the employee has worked again",
       "postgres": [
@@ -65,7 +65,7 @@
       "unaffected": "Messages between employees are not changed."
     },
     "deadlines": {
-      "expected": "The check's own time does not change; a repeat is counted as that same check.",
+      "expected": "A check counts at its own time or later, never earlier, and one that is scheduled again is that same check.",
       "negative": "src/application/workforce-reliability.test.ts::does not repeat a check while the service still refuses, without the owner's authority, or when the work itself failed",
       "positive": "src/application/workforce-reliability.test.ts::asks for a plan's check again after the AI service refused it, once the employee has worked again",
       "postgres": [

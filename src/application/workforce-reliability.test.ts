@@ -231,64 +231,84 @@ async function refusedCheck() {
   const { workforce, session, store } = fixture();
   const due = Math.floor(Date.now() / 1000) - 600, plan = { id: crypto.randomUUID(), revision: 2 }, basis: unknown[] = [];
   const review = { employeeId: employee.id, due, method: "Count the mochas sold", metric: "mochas", unit: "mochas", target: 1, direction: "at_least" };
-  const authorized = vi.fn(async (): Promise<unknown> => employee);
-  Object.assign(store, { authorizedEmployee: authorized,
+  const authorized = vi.fn(async (): Promise<unknown> => employee), current = { ...employee };
+  const receipt = { native_id: "check", dispatched: true, recipient_id: employee.id, input_digest: "digest" };
+  Object.assign(store, { authorizedEmployee: authorized, employee: async () => current,
     cafeKnowledge: async () => [{ ...plan, role: null, author: "owner", author_id: owner.userId, evidence: { basis, review, choice: { accepted: true } } }],
-    workRequest: async () => ({ native_id: "check", recipient_id: employee.id, input_digest: "digest" }) });
-  const check = { id: "check", type: "once", status: "completed", run_at: due, metadata: { aicafe_request_id: workforce.reviewRequest(owner, plan as never).id, aicafe_request_digest: "digest" },
+    workRequest: async () => receipt, recordRequest: async (_c: unknown, _r: unknown, id: string) => { receipt.native_id = id; } });
+  const check = { id: "check", type: "once", name: "Count mochas", run_at: due, metadata: { aicafe_request_id: workforce.reviewRequest(owner, plan as never).id, aicafe_request_digest: "digest" },
     target: { type: "existing_session", session_id: session.id, instructions: review.method + "\n" + JSON.stringify({ decision: plan, basis }) } };
-  const scheduled = { id: "first", status: "completed", automation_id: check.id, scheduled_at: due, created_at: due, session_id: session.id, source: { type: "automation", automation: check } };
-  const deliveries: object[] = [scheduled];
+  const delivery = (id: string, routine: typeof check, created_at: number) => ({ id, status: "completed", automation_id: routine.id, scheduled_at: routine.run_at,
+    created_at, session_id: routine.target.session_id, source: { type: "automation", automation: routine } });
+  const deliveries: Record<string, object[]> = { check: [delivery("first", check, due)] };
   const failed = (code: string) => ({ status: "failed", created_at: due + 1, error: { code } });
   const done = (after: number) => ({ status: "completed", created_at: due + after });
-  const native = { turns: [failed("usage_limit_exceeded")] as object[], worked: undefined as object[] | undefined };
-  const invoke = vi.fn(async () => { deliveries.unshift({ ...scheduled, id: "again", scheduled_at: null, created_at: due + 301, source: { type: "manual" } }); });
+  const native = { turns: { [session.id]: [failed("usage_limit_exceeded")] } as Record<string, object[]>, retired: [] as string[] };
+  // OpenAI refuses to move or reschedule a one-time routine that has run, so only a new one can be created.
+  const create = vi.fn(async (fields: Pick<typeof check, "run_at" | "target" | "name" | "metadata">) => {
+    const again = { ...check, ...fields, id: "again" };
+    deliveries.again = [delivery("second", again, due + 301)];
+    return again;
+  });
   const { ManagedAgents } = await import("../ai/managed-agents");
   const page = <T,>(data: T[]) => ({ data, async *[Symbol.asyncIterator]() { yield* data; } });
-  const automations = { retrieve: async () => check, invocations: { list: async () => page(deliveries), create: invoke } };
-  Object.assign(workforce, { agents: new ManagedAgents({ beta: { agents: { automations, sessions: { turns: { list: (id: string) => page(id === "elsewhere" ? native.worked! : native.turns) } } } } } as never, "fixture", "https://cafe.test/mcp") });
-  return { native, invoke, authorized, failed, done, check,
-    repeat: () => workforce["repeatRefusedChecks"](owner, employee.id, native.worked ? "elsewhere" : session.id),
-    ran: async () => (await workforce["dueReviews"](owner, employee.id, session.id)).map(({ invocation }) => invocation) };
+  const automations = { create, invocations: { list: async (id: string) => page(deliveries[id]) } };
+  const sessions = { turns: { list: (id: string) => page(native.turns[id]) },
+    retrieve: async (id: string): Promise<object> => ({ ...session, id, status: "in_progress", agent: { ...session.agent, model: agents["model"], tools: [] },
+      environment: { type: native.retired.includes(id) ? "openai_hosted" : "none" } }) };
+  const agents = new ManagedAgents({ beta: { agents: { automations, sessions } } } as never, "fixture", "https://cafe.test/mcp");
+  Object.assign(workforce, { agents });
+  return { native, create, authorized, current, failed, done, session, check,
+    repeat: (workedIn = session.id) => workforce["repeatRefusedChecks"](owner, employee.id, workedIn),
+    ran: async () => (await workforce["dueReviews"](owner, employee.id, current.work_session_id)).map(({ invocation }) => invocation) };
 }
 
 it("asks for a plan's check again after the AI service refused it, once the employee has worked again", async () => {
-  const { native, invoke, done, check, repeat, ran } = await refusedCheck();
+  const { native, create, done, check, session, repeat, ran } = await refusedCheck();
+  const turns = native.turns[session.id];
   // Other work can start between the delivery's creation and its arrival, and nothing says which turn is the check's.
-  native.turns.push(done(0));
+  turns.push(done(0));
   expect(await ran()).toEqual([]);
   // The employee's next work was done, so the service answers. A second report of that work asks for nothing more.
-  native.turns.unshift(done(300));
+  turns.unshift(done(300));
   await repeat();
-  native.turns.unshift(done(302));
+  turns.unshift(done(302));
   await repeat();
-  expect(invoke).toHaveBeenCalledExactlyOnceWith(check.id, { maxRetries: 0 });
-  // The repeat ran: it is the check now.
-  expect(await ran()).toEqual(["again"]);
+  expect(create).toHaveBeenCalledExactlyOnceWith({ type: "once", name: check.name, run_at: expect.any(Number), target: check.target, metadata: check.metadata }, { maxRetries: 0 });
+  expect(create.mock.calls[0][0].run_at).toBeGreaterThan(Date.now() / 1000);
+  // The second one ran: it is the check now.
+  expect(await ran()).toEqual(["second"]);
+});
+
+it("asks again in the employee's current work, and never on the retired computer", async () => {
+  const { native, create, current, done, session, repeat, ran } = await refusedCheck();
+  native.retired.push(session.id);
+  native.turns.today = [done(300)];
+  // The day's new work has not replaced the old one yet.
+  await expect(repeat("today")).rejects.toThrow();
+  expect(create).not.toHaveBeenCalled();
+  current.work_session_id = "today";
+  await repeat("today");
+  expect(create.mock.calls.map(([fields]) => fields.target.session_id)).toEqual(["today"]);
+  expect(await ran()).toEqual(["second"]);
 });
 
 it("does not repeat a check while the service still refuses, without the owner's authority, or when the work itself failed", async () => {
-  const { native, invoke, authorized, failed, done, repeat, ran } = await refusedCheck();
+  const { native, create, authorized, failed, done, session, repeat, ran } = await refusedCheck();
   await repeat();
-  expect(invoke).not.toHaveBeenCalled();
   // A late report of work that finished before the refusal says nothing about the service now.
-  native.worked = [done(0)];
-  await repeat();
-  expect(invoke).not.toHaveBeenCalled();
-  native.worked = undefined;
-  native.turns.unshift(done(300));
+  native.turns.elsewhere = [done(0)];
+  await repeat("elsewhere");
+  native.turns[session.id].unshift(done(300));
   authorized.mockResolvedValueOnce(undefined);
+  await expect(repeat()).rejects.toThrow("The employee is paused.");
+  // The conversation it was delivered to is gone, with whatever says it was refused.
+  const { NotFoundError } = await import("openai"), kept = native.turns;
+  native.turns = new Proxy({}, { get: () => { throw new NotFoundError(404, undefined, "gone", new Headers()); } });
   await repeat();
-  expect(invoke).not.toHaveBeenCalled();
-  // The conversation it was delivered to is gone: there is nowhere to send it, and other plans are not held up.
-  const { NotFoundError } = await import("openai");
-  Object.defineProperty(native, "turns", { configurable: true, get: () => { throw new NotFoundError(404, undefined, "gone", new Headers()); } });
-  await repeat();
-  expect(invoke).not.toHaveBeenCalled();
-  Object.defineProperty(native, "turns", { value: [], writable: true });
   // Work that ran and failed on its own would only fail again: that check has run.
-  native.turns = [done(300), failed("context_length_exceeded")];
+  native.turns = { ...kept, [session.id]: [done(300), failed("context_length_exceeded")] };
   await repeat();
-  expect(invoke).not.toHaveBeenCalled();
+  expect(create).not.toHaveBeenCalled();
   expect(await ran()).toEqual(["first"]);
 });
