@@ -1,6 +1,6 @@
 import { describe,expect,it } from "vitest";
 import type { CafeKnowledge, KnowledgeEvidence } from "../business/workforce-store";
-import { dailySummary,employeeMeasured,planAdoption,resultsNote,reviewDayCount,reviewFinding as finding,withResults,reviewAt, trialDays,whoActs} from "./decision-review";
+import { dailySummary,employeeMeasured,planAdoption,resultsNote,reviewDayCount,reviewFinding as finding,withResults,reviewAt, trialDays,whoActs,namedPeople} from "./decision-review";
 
 const reviewFinding=(row:CafeKnowledge,related:CafeKnowledge[],receipt:Parameters<typeof finding>[2]={},context:Partial<Parameters<typeof finding>[3]>={})=>
   finding(row,related,receipt,{zone:"UTC",...context});
@@ -188,6 +188,9 @@ describe("a plan",()=>{
     // Someone who left is nobody, even when another person has the same name.
     expect(whoActs({name:"Maya",id:"gone"},people)).toBeUndefined();
     expect(whoActs(undefined,people)).toBeUndefined();
+    // What an employee writes as the person: the app finds everyone in it, so it can refuse two instead of telling nobody.
+    const all=[...people,{id:"3",name:"Sam Reyes",role:"Staff member",kind:"staff" as const}], ids=(who:string)=>namedPeople(who,all).map(person=>person.id);
+    expect([ids("Sam (barista)"),ids("Sam and Maya"),ids("Pat"),ids("the owner"),ids("Samantha"),ids("Bay Dairy")]).toEqual([["3"],["m","3"],["1","2"],["o"],[],[]]);
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { figure, foundWords, goalWords, nextWords, replyAnswer } from "./plan-words";
+import { figure, foundWords, goalOf, goalWords, nextWords, replyAnswer } from "./plan-words";
 import { namesPlan, planRows, staffDone, staffNotDone, type ReviewEntry } from "./workspace-contract";
 
 const zone = "America/Los_Angeles", at = Date.parse("2026-12-24T01:29:00Z");
@@ -19,6 +19,20 @@ describe("a plan in the owner's words", () => {
     expect(foundWords({ ...mochas, metric: "Mochas sold", target: 20 }, 24)).toBe("Mochas sold: 24. The goal was at least 20.");
     expect([figure(1250, "USD"), figure(-3.5, "$"), figure(12, "percent"), figure(1, "samosas"), figure(2, "samosas")])
       .toEqual(["$1,250", "-$3.5", "12%", "1 samosa", "2 samosas"]);
+  });
+  it("writes the goal from its pieces, so a source, a date or a record number has no place in it", () => {
+    const from = (aim: string, direction: "at_least" | "at_most", target: number, unit: string, found: number) => {
+      const measure = { ...goalOf({ aim, direction, target, unit }), direction, target, unit, due: at / 1000 };
+      return [measure.metric, goalWords(measure, zone), foundWords(measure, found)];
+    };
+    expect(from("Sell", "at_least", 2, "Cappuccinos", 0)).toEqual(["Sell Cappuccinos", "Sell at least 2 Cappuccinos by 5:29 PM on Wed, Dec 23", "Found 0 Cappuccinos. Goal: Sell at least 2 Cappuccinos."]);
+    // What limits the count stays with it.
+    expect(from("sell", "at_least", 1, "cold brews before 11 AM", 1)).toEqual(["sell cold brews before 11 AM", "Sell at least 1 cold brew before 11 AM by 5:29 PM on Wed, Dec 23", "Found 1 cold brew before 11 AM. Goal: Sell at least 1 cold brew before 11 AM."]);
+    expect(from("Keep the wait to", "at_most", 4, "minutes", 6.5)).toEqual(["Keep the wait (minutes)", "Keep the wait to at most 4 minutes by 5:29 PM on Wed, Dec 23", "Found 6.5 minutes. Goal: Keep the wait to at most 4 minutes."]);
+    expect(from("Spend at most", "at_most", 1430, "$ on milk", 1500)).toEqual(["Spend ($ on milk)", "Spend at most $1,430 on milk by 5:29 PM on Wed, Dec 23", "Found $1,500 on milk. Goal: Spend at most $1,430 on milk."]);
+    expect(from("Answer", "at_least", 90, "% of reviews", 92)[2]).toBe("Found 92% of reviews. Goal: Answer at least 90% of reviews.");
+    // The owner's changed target is in the result too.
+    expect(foundWords({ ...goalOf({ aim: "Sell", direction: "at_least", target: 20, unit: "samosas" }), direction: "at_least", target: 30, unit: "samosas" }, 24)).toBe("Found 24 samosas. Goal: Sell at least 30 samosas.");
   });
   it("always says who does it, whatever words the plan uses", () => {
     const rows = (who: ReviewEntry["who"], doing: string) => Object.fromEntries(planRows({ who, doing } as ReviewEntry));

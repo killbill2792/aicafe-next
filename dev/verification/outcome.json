@@ -1,42 +1,52 @@
 {
-  "goal": "A new chat keeps what the owner types, and a chat opens although the host's browser check answered one of its requests",
-  "base": "a59c8a56f72120b2ba785d7d6b2bac3b73cbf223",
-  "prior": "a59c8a56f72120b2ba785d7d6b2bac3b73cbf223",
-  "reason": "On the live café, opening an employee's chat once showed that the owner has no access to it. Three later openings of the same chat worked. In the screen tests, words typed while a new chat was being created were sometimes dropped.",
-  "failure": "On Dec 24, 2026 on the live site: Vercel answered a background request with its own 403 HTML page, the browser check, before it reached the app. The app read any 403 as a refusal by the café's access rules, closed the chat with 'This conversation is unavailable', and did not try again. Since a28cd5c (Dec 17) the message box is locked while the app switches chats, and a new chat getting its saved ID counted as a switch: the box lost the cursor and the rest of the sentence.",
-  "preserve": "The app's own refusals, which are always JSON, still close the chat at once and are never retried. Every other answer is passed on as it is. The previous chat's box still takes no typing while another chat is being opened.",
-  "retirement": "Reading every 403 as an answer of the app, and the second rule for the locked box in home.tsx.",
-  "measure": "On the live café: no chat shows 'This conversation is unavailable' to its owner, and a sentence typed right after a new chat's first message stays in the box.",
+  "goal": "The owner reads every plan's goal and result in plain words, the person who does it is told, a figure already read counts, and Home can be used soon after it opens",
+  "base": "61bab807297de654c32410d171a5a4e159b9adb8",
+  "prior": "61bab807297de654c32410d171a5a4e159b9adb8",
+  "reason": "The live retest with a pretend staff member on Dec 24, 2026 showed three faults on plan cards and Home.",
+  "failure": "1. A goal read 'Mocha units sold on Toast business date 20261223 by 3:12 a.m. Pacific', because the employee wrote whole sentences and the app added the time again. With 'Sam and Luna' as the person, nobody was told and nothing said so. 2. A plan's check said the figure couldn't be read although the employee had read it minutes earlier, because only work after the check's arrival was offered. 3. Home's cards could not be tapped for about 23 seconds: the app remembers which idle chats hold no question, but read 132 failed ones again every time.",
+  "preserve": "Plans saved before keep their text and are read as before. The owner's changed target is still in the goal and the result. A figure from before the plan's time never answers its check. A chat that is running or waiting for an approval is always read again.",
+  "retirement": "The plan forms' goal and metric fields, the result sentence built from the metric's name, and offering only work after the check's arrival.",
+  "measure": "On the live café: a new plan's card has no source, date code or second time; a plan for a staff member reaches them; a repeated check gives the figure; Home's first card can be tapped in a few seconds.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "A chat whose request met the host's browser check opens by itself on the next try.",
-      "negative": "src/presentation/workspace-data.test.ts::passes on the app's own refusal, and any other answer, as it is",
-      "positive": "src/presentation/workspace-data.test.ts::treats the host's browser check page as a lost connection, because the request never reached the app"
+      "expected": "The app writes the goal and the result from short pieces, with the number and the time only once.",
+      "negative": "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest",
+      "positive": "src/application/plan-words.test.ts::a plan in the owner's words writes the goal from its pieces, so a source, a date or a record number has no place in it"
     },
     "existing-records": {
-      "unaffected": "Saved records send their requests as before; only the host's own page is told apart from an answer of the app."
+      "expected": "A plan saved before with its own goal sentence reads as it did, also after the owner changes the target.",
+      "negative": "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest",
+      "positive": "src/application/plan-words.test.ts::a plan in the owner's words writes the goal from its pieces, so a source, a date or a record number has no place in it"
     },
     "owner": {
-      "expected": "The owner is told about missing access only when the app itself says so.",
-      "negative": "src/presentation/workspace-data.test.ts::passes on the app's own refusal, and any other answer, as it is",
-      "positive": "src/presentation/workspace-data.test.ts::treats the host's browser check page as a lost connection, because the request never reached the app"
+      "expected": "The owner's chats that failed or reached a limit are read once, not every time Home opens.",
+      "negative": "src/application/workforce-reliability.test.ts::does not answer a plan's check from work before the plan's time, or from work that is not being learned from yet",
+      "positive": "src/application/conversations.test.ts::reuses only settled empty owner readings, with scoped encryption and fresh authority"
     },
     "recovery": {
-      "expected": "The host's page is handled by the retry each caller already has for a lost connection.",
-      "negative": "src/presentation/workspace-data.test.ts::passes on the app's own refusal, and any other answer, as it is",
-      "positive": "src/presentation/workspace-data.test.ts::treats the host's browser check page as a lost connection, because the request never reached the app"
+      "expected": "A check that arrives after the figure was read is answered from that reading.",
+      "negative": "src/application/workforce-reliability.test.ts::does not answer a plan's check from work before the plan's time, or from work that is not being learned from yet",
+      "positive": "src/application/workforce-reliability.test.ts::answers a plan's check from every reading since the plan's time, also one learned from before the check arrived"
     },
     "staff": {
-      "unaffected": "Staff pages send their requests as before; only the host's own page is told apart from an answer of the app."
+      "expected": "A plan names one person the app knows, or the employee is asked who; a staff member is told.",
+      "negative": "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest",
+      "positive": "src/application/decision-review.test.ts::a plan names one person the app knows, or nobody"
     },
     "conversation": {
-      "expected": "What the owner types while a new chat is created stays in its message box.",
-      "negative": "src/presentation/managed-thread-list-adapter.test.ts::native remote thread list adapter names no saved chat for a draft that is still being created, failed or belongs to another chat",
-      "positive": "src/presentation/managed-thread-list-adapter.test.ts::native remote thread list adapter knows which saved chat a draft became"
+      "unaffected": "Conversations are read and written as before; plans, the chat list's reuse and a plan's check are the only things that change."
+    },
+    "knowledge": {
+      "expected": "A saved plan's text is written by the app from its pieces, in the shape every reader already uses.",
+      "negative": "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest",
+      "positive": "src/application/plan-words.test.ts::a plan in the owner's words writes the goal from its pieces, so a source, a date or a record number has no place in it"
+    },
+    "connector": {
+      "unaffected": "Connected services are not changed."
     },
     "routines": {
-      "unaffected": "Schedules send their requests as before; only the host's own page is told apart from an answer of the app."
+      "unaffected": "Schedules are read and written as before; plans, the chat list's reuse and a plan's check are the only things that change."
     },
     "verification": {
       "expected": "The evidence gate still rejects missing journeys and accepts linked passing regressions for this change.",
@@ -44,16 +54,16 @@
       "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
     },
     "coworker": {
-      "unaffected": "Employee pages send their requests as before; only the host's own page is told apart from an answer of the app."
+      "unaffected": "Employee pages are read and written as before; plans, the chat list's reuse and a plan's check are the only things that change."
     },
     "deadlines": {
-      "unaffected": "Reminders send their requests as before; only the host's own page is told apart from an answer of the app."
+      "unaffected": "Reminders are read and written as before; plans, the chat list's reuse and a plan's check are the only things that change."
     },
     "meetings": {
-      "unaffected": "Meetings send their requests as before; only the host's own page is told apart from an answer of the app."
+      "unaffected": "Meetings are read and written as before; plans, the chat list's reuse and a plan's check are the only things that change."
     },
     "zero-staff": {
-      "unaffected": "Cafés without staff send their requests as before; only the host's own page is told apart from an answer of the app."
+      "unaffected": "Cafés without staff are read and written as before; plans, the chat list's reuse and a plan's check are the only things that change."
     }
   }
 }

@@ -4,6 +4,7 @@ import type { AgentSessionItem } from "../ai/managed-agents";
 import { appInput, colleaguePrefix, ownTools, promptUserName, unshownCards } from "./conversation-contract";
 import { cardWords } from "./generative-ui";
 import { mcpCallFailed } from "./mcp-calls";
+import { goalPieces } from "../integration/business-mcp";
 import type { CafeKnowledge, CafeKnowledgeInput, DecisionCheck } from "../business/workforce-store";
 
 // What an employee keeps from a piece of work that just ended. The app writes the record of that work from the
@@ -187,9 +188,9 @@ export function learningForm(record: readonly Entry[], notes: readonly { whole: 
     })]))),
     plans: z.strictObject(Object.fromEntries(Array.from({ length: plans }, (_, i) => ["plan-" + (i + 1), z.strictObject({
       measure: z.strictObject({
-        metric: z.string(), unit: z.string(), direction: z.enum(["at_least", "at_most"]), target: z.number(),
+        aim: z.string().describe(goalPieces.aim), direction: z.enum(["at_least", "at_most"]), target: z.number(),
+        unit: z.string().describe(goalPieces.unit),
         from: z.iso.date().describe("The first whole day it can be in practice after the owner agrees"), through: z.iso.date().describe("The last day to count"),
-        goal: z.string().describe("The goal as one everyday sentence that says at least or at most and the target, without dates, such as: Sell at least 20 samosas"),
         how: z.string().describe("Which reads give the figure for those days, and how it is worked out"),
       }).nullable().describe("The one figure that would show whether it worked. The owner sees it as a proposal and can change its target and dates. Null when nothing that can be counted would show it"),
       problem: z.string().describe("The problem this plan answers, in one short everyday sentence with the figure behind it, such as: 14 samosas were left over yesterday. Empty when the record does not show one"),

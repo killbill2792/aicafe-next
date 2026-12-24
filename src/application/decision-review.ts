@@ -52,6 +52,14 @@ export function whoActs(who: Review["who"], people: readonly Person[]) {
   return first.length === 1 ? first[0] : undefined;
 }
 
+/** Everyone the app knows whose name is in what an employee wrote as the person: one name, or several in one go. */
+export function namedPeople(who: string, people: readonly Person[]) {
+  const exact = whoActs({ name: who }, people);
+  if (exact) return [exact];
+  const said = " " + who.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ", has = (name: string) => said.includes(" " + name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ");
+  return people.filter(person => person.kind === "owner" ? has("owner") : has(person.name) || has(person.name.split(" ")[0]));
+}
+
 /** Kept with every figure an employee measured itself. */
 export const employeeMeasured = "Measured by the employee, not independently checked.";
 

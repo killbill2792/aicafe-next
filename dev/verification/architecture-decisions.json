@@ -34793,6 +34793,198 @@
           ]
         }
       ]
+    },
+    {
+      "id": "plan-goal-in-pieces-20261224",
+      "title": "The app writes a plan's goal from its pieces, a check is answered from every reading since the plan's time, and settled chats are remembered whatever way they settled",
+      "owner": "application",
+      "necessity": "The owner asked on Dec 24, 2026 for goals that read clearly and for real results. In the live retest a goal carried a report's source and date code, a plan for two people reached neither, and a figure that had been read was reported as unreadable.",
+      "nativeAlternatives": [
+        {
+          "name": "JSON Schema string length",
+          "reference": "https://json-schema.org/understanding-json-schema/reference/string#length",
+          "result": "Used, through Zod, on the tool's short fields. An employee who writes too much is told which field and tries again."
+        },
+        {
+          "name": "OpenAI Agents SDK turn items",
+          "reference": "https://github.com/openai/openai-node/tree/v7.77.0/src/resources/beta/agents/sessions/turns",
+          "result": "Used. A turn that was learned from before is read again with the existing call, so nothing the employee read is stored a second time."
+        },
+        {
+          "name": "More instructions in the employee's prompt",
+          "reference": "https://platform.openai.com/docs/guides/prompt-engineering",
+          "result": "Not used. The owner asked for no added prompt text, and it would cost tokens on every turn."
+        }
+      ],
+      "ownership": "Integration: business-mcp.ts. Application: plan-words.ts, decision-review.ts, learning.ts, workforce.ts and conversations.ts.",
+      "capabilities": [
+        "conversation-presentation",
+        "business-mcp",
+        "business-auth-data-storage-sync"
+      ],
+      "replacementImpact": "No new store, tool, route or schedule. propose_plan and the learning form ask for the goal's two ends instead of a goal sentence and a metric's name; goalOf writes both into the same saved shape, so plans saved before read as they did.",
+      "authorization": "Owner in the project chat, Dec 24, 2026: \"don't you think the goal should be explained clearly here\" and \"done from Sam or staff should also be counted\"",
+      "evidence": [
+        {
+          "path": "src/application/plan-words.test.ts",
+          "observation": "Goal, result and short name written from the pieces, for counts, minutes, money and percentages."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "Two people in one plan are refused by name, one is told; a figure read before its check arrived settles the plan, and one from before the plan's time does not."
+        },
+        {
+          "path": "src/application/workforce-reliability.test.ts",
+          "observation": "Which turns can answer a check, in the shapes a real session gave."
+        },
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "Failed and limited chats are read once until something happens in them; running and waiting ones every time."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "af57f0d6be47ffc1d7b075026299350f6a00e8452adcfec4efba98d9bd5dfb53",
+          "after": "08b5cc49374cbab69cb5615ac4e7a4d1f7528ebfda878d166f116800d27b683a",
+          "locations": [
+            "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "656cb0b9bdf87ce24eb9651efe836fe197c840412384c301943472a0625a6ae3",
+          "after": "8ae40e873cbb264acb99b4f03fd68827ecb17c31710aaf96e79b2fefe38b1552",
+          "locations": [
+            "dev/verification/owner-app.spec.cjs"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "253da04cdd3a56ffb507c0fefc177af75cc217d2535891b6a9b80428b4396781",
+          "after": "b7c7fca02a20028763b30973d294742af9b2e58cf2970d46f7bea75121bf0a6c",
+          "locations": [
+            "src/application/conversations.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "43dace0dbb64e6293c44f54efa91beba2b4311cfff10604a0be00d6f21c85e5e",
+          "after": "0fc56ed2c61584968d5391f8655650e78d8f50da4d23450597a184869a967c2b",
+          "locations": [
+            "src/application/conversations.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/decision-review.test.ts",
+          "before": "29736a33307dee395c5a974b19fe82e792008c5ae319d0f6f938d2a3f670ea1f",
+          "after": "4c7522ac7de2be9f1aa2e0cfd9b5b6fc1dc1c973356664e8ee01bbae62ac4847",
+          "locations": [
+            "src/application/decision-review.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/decision-review.ts",
+          "before": "f3ba635e9e7236b7980eb28adc9339635e9a872ad1c4571364ff2ee2de78dd03",
+          "after": "4206fc79958c45448175f992af1c982fa42cb7a42f428a214efafc6028a3a4fe",
+          "locations": [
+            "src/application/decision-review.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/learning.test.ts",
+          "before": "e6b8291e5131be3c8467024cbc4ff16e8a56cf689162fd8f026365e9c789ea53",
+          "after": "542ce4d326ba6b44a0f21acc9edb132ec88c69d31f90d55a497837f4b9000a09",
+          "locations": [
+            "src/application/learning.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/learning.ts",
+          "before": "17a88e5b70ee139477ac675f6e25ad5c31f6e9ce54193a996b03ff5ed24f5928",
+          "after": "63c39214e9ff02b2268406872411f2f8bd74d6be1288e2423b935214132c1ff6",
+          "locations": [
+            "src/application/learning.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/plan-words.test.ts",
+          "before": "bc323a99a8c1c4b68cf659d55023389649dc47fa2c1f6c6cbec05db4d101c5cc",
+          "after": "18cd57338b28bd74a21c601b0ab3cfdf8c85381ebe3d39eb1bef1b3b7dde3ce0",
+          "locations": [
+            "src/application/plan-words.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/plan-words.ts",
+          "before": "eba19cf470553185c785172b71e77f7c6c1ecea432c7d6dfc9220242e341878f",
+          "after": "4d2108a960958721025d7b0986119893d91f53fdb4923e6126311676b477e28d",
+          "locations": [
+            "src/application/plan-words.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce-reliability.test.ts",
+          "before": "5fb81e946c7d4ad804c6a63eb406bdc03749895440f8a513b3c85a42c3342585",
+          "after": "ceeb73423c10112388a76ad7abe2fe759788fe604daac14d43a07de28fdb4b71",
+          "locations": [
+            "src/application/workforce-reliability.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "645709bc500901ce36c5d9231e312e708a5a5634706cb53df38c6f08ae2aee33",
+          "after": "77816d323fae9e5e3a424fa084e0c0780a1d1691d67fcc26b2bb9180bf73aac6",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "2d1e6df3909eb6eb7770749d7ded0c5c0741bd9daca43c1a2bd705f574cce5c3",
+          "after": "d25d56804f401aa288019639d4dceaf77566070ca1a27fa8de82e81a4b31a366",
+          "locations": [
+            "src/business/business-records.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "78ebc60776bd7a51c2b822b6c2b8217e604f4f4187f42f3ea760a2c4b7f20cbb",
+          "after": "9fd45e1cbf98d679b5c44b121de97abc58e4312c98de29f340eb556dd1cae23a",
+          "locations": [
+            "src/integration/business-mcp.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "b0ae66fb9fbc240336f90b220becaf333e0512495b2004cd12e3692180f5e1bd",
+          "after": "c982f99a1b8434d87c5f1b5c694134b41e5c54670f51dd3d862715d749dca20f",
+          "locations": [
+            "src/integration/business-mcp.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/integration/business-mcp.ts",
+          "before": "b727f073eb3cb3cfba866ab67cb94c5874a46e4404e557fe3aad5ef13665660b",
+          "after": "90b52ece5348dd1162cf91bba03c0089464fef252e504361b32aef1e1375012c",
+          "locations": [
+            "app/api/employee-mcp/route.ts",
+            "src/application/decision-review.ts",
+            "src/application/learning.ts",
+            "src/application/meeting.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "f96193a37fa59392a3c8822203d457fc3f5ed958bc883326d52b671272612dd3",
+          "after": "a1523ecc31cf96b4584584c9d9592118019c6871d9f97c3520ad6323201024d2",
+          "locations": [
+            "src/integration/business-mcp.ts"
+          ]
+        }
+      ]
     }
   ]
 }

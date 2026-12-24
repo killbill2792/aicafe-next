@@ -104,19 +104,20 @@ const versionRef = z.object({ id: z.uuid().toLowerCase(), revision: z.number().i
 const label = z.string().trim().min(1);
 /** A plan the owner is asked about. It has a form of its own: a tool whose inputs are too long reaches the employee
  * without any of their descriptions (see the size test in business-mcp.test.ts). */
+/** What an employee is asked for: the two ends of the goal, never the whole sentence. The app writes it (`goalOf`). */
+export const goalPieces = { aim: "The goal's words before at least or at most, such as: Sell, or: Keep the wait to",
+  unit: "The goal's words after the number, such as: samosas before noon, minutes, % of reviews, or: $ on milk. The app adds the date or the time of the check" };
 const planReview = z.object({
-  problem: label.describe("The problem this plan answers, in one short everyday sentence with the figure behind it, such as: 14 samosas were left over yesterday"),
-  goal: label.describe("The goal as one everyday sentence that says at least or at most and the target. Its time is shown after it from period or due, such as: Sell at least 20 samosas"),
-  doing: label.describe("What that person does, in one short sentence in the owner's everyday words, such as: Put a sign for the new drink on the counter. How it is checked goes in method"),
-  who: label.optional().describe("Name of whoever does what doing says: a staff member, the owner or an employee, who may be you. Omit when nobody was chosen"),
+  method: label.describe("How you will get the figure: its source, dates and cutoffs. For your own check; the owner does not see it"),
+  problem: label.max(120).describe("The problem this plan answers, in one short everyday sentence with the figure behind it, such as: 14 samosas were left over yesterday"),
+  doing: label.max(120).describe("What the café does, in one short sentence in the owner's everyday words, such as: Put a sign for the new drink on the counter"),
+  who: label.optional().describe("Name of the one person who does that: a staff member, the owner or an employee, who may be you. Omit when nobody was chosen"),
   material: label.max(40).optional().describe("A sign or other printed piece this plan needs that is not made yet, in two or three words, such as: counter sign. The owner is offered one you design with create_image"),
   image: z.uuid().toLowerCase().optional().describe("imageId of that piece once create_image has made it. The owner and whoever does this are shown the picture"),
-  metric: label.describe("What is counted, in everyday words, such as Samosas sold"),
-  unit: label.describe("The thing counted, such as samosas or $"),
-  direction: z.enum(["at_least","at_most"]), target: z.number(),
+  aim: label.max(40).describe(goalPieces.aim), direction: z.enum(["at_least","at_most"]), target: z.number(),
+  unit: label.max(40).describe(goalPieces.unit),
   period: z.object({from:z.iso.date(),through:z.iso.date()}).strict().optional().describe("The days that count. They are checked the morning after the last one"),
   due: z.number().int().positive().optional().describe("Unix seconds of the check, only when there is no period"),
-  method: label.describe("How you will get the figure. For your own check; the owner does not see it"),
 });
 const metric = { metric: label, unit: label };
 const contribution = cafeKnowledgeInput.extend({
@@ -129,13 +130,12 @@ const contribution = cafeKnowledgeInput.extend({
     comparison: label, result: z.enum(["met","missed","inconclusive","unimplemented","unknown"]) }).optional(),
 });
 const plan = cafeKnowledgeInput.omit({ lesson: true, kind: true, status: true, role: true }).extend({ basis: contribution.shape.basis, ...planReview.shape });
-export type Contribution = z.infer<typeof contribution> & { review?: z.infer<typeof planReview> };
-/** A saved plan reads as what the owner is asked, wherever its text is shown or searched. */
+/** What an employee saves: an entry with its own text, or a plan's pieces, whose text the app writes. */
+export type Contribution = z.infer<typeof contribution> & { review?: undefined } | Omit<z.infer<typeof contribution>, "lesson"> & { review: z.infer<typeof planReview> };
 const planned = (input: z.infer<typeof plan>): Contribution => {
   const review = planReview.parse(Object.fromEntries(Object.entries(input).filter(([key]) => key in planReview.shape)));
   const { subject, topic, source, conceptIds, links, effectiveFrom, effectiveUntil, basis } = input;
-  const lesson = [review.problem, review.doing, review.goal].map(said => said.replace(/[.\s]*$/, ".")).join(" ");
-  return { subject, topic, source, conceptIds, links, effectiveFrom, effectiveUntil, basis, lesson, kind: "decision", review };
+  return { subject, topic, source, conceptIds, links, effectiveFrom, effectiveUntil, basis, kind: "decision", review };
 };
 const otherNames = z.array(z.string().min(1)).optional().describe("Other names the same thing may be saved under, used with search. For example cover, can't come in, sick call for a shift swap.");
 export const cafeKnowledgeQuery = z.strictObject({
