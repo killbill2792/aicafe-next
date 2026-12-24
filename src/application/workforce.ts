@@ -1704,16 +1704,18 @@ export class Workforce {
   }
 
   async createRoutine(owner: Owner, employeeId: string, requestId: string, schedule: Routine, instructions: string,
-    standing?: { sessionId: string; resume: boolean }) {
-    const result = await this.store.lock(this.externalConfigured ? [employeeId, this.externalUse(owner)] : employeeId, connection => this.createRoutineLocked(connection, owner, employeeId, requestId, schedule, instructions, standing));
+    standing?: { sessionId: string; resume: boolean }, replaces?: string) {
+    const result = await this.store.lock(this.externalConfigured ? [employeeId, this.externalUse(owner)] : employeeId, connection => this.createRoutineLocked(connection, owner, employeeId, requestId, schedule, instructions, standing, false, replaces));
     if (!result) throw conflict();
     return result;
   }
 
+  /** `replaces` is a one-time routine that ran without its work being done. OpenAI neither reschedules nor moves one that
+   * has run, so the same request gets a new one in the employee's current work. Its receipt changes only once that exists. */
   private async createRoutineLocked(connection: WorkforceConnection, owner: Owner, employeeId: string, requestId: string, schedule: Routine, instructions: string,
-    standing?: { sessionId: string; resume: boolean }, managed = false) {
+    standing?: { sessionId: string; resume: boolean }, managed = false, replaces?: string) {
     const request: WorkRequest = { businessId: owner.businessId, kind: "routine", requesterId: owner.userId, id: requestId.toLowerCase() };
-    const digest = this.digest(JSON.stringify([schedule, instructions]));
+    let digest = this.digest(JSON.stringify([schedule, instructions]));
     const employee = await this.store.employee(owner, employeeId, connection);
     if (!employee || employee.state === "removed") throw missing();
     const sessionId = employee.work_session_id;
@@ -1725,23 +1727,21 @@ export class Workforce {
     // Ordinary create/retry requests must still match their original payload.
     const standingResume = !!(standing?.resume && receipt?.dispatched &&
       request.id === starterId(owner, standingKey + sessionId));
+    const replacing = replaces !== undefined && receipt?.native_id === replaces;
+    if (replacing) digest = receipt.input_digest;
     if (receipt && (receipt.recipient_id !== employee.id || (!standingResume && receipt.input_digest !== digest))) {
       throw new AccessError(409, "This request ID already belongs to a different routine.");
     }
-    if (receipt?.dispatched) {
+    // One that was created for this request although the answer to that was lost. What is replaced has already run.
+    const unconfirmed = async () => {
+      for await (const candidate of this.agents.routines(sessionId)) {
+        if (candidate.target.type === "existing_session" && candidate.target.session_id === sessionId && !(replacing && candidate.status === "completed")
+            && candidate.metadata?.aicafe_request_id === request.id && candidate.metadata?.aicafe_request_digest === receipt?.input_digest) return candidate;
+      }
+    };
+    if (receipt?.dispatched && !replacing) {
       return this.withOwnerAuthority(connection, owner, async () => {
-        let routine: Automation | undefined;
-        if (receipt.native_id) {
-          routine = await this.agents.routine(receipt.native_id);
-        } else {
-          for await (const candidate of this.agents.routines(sessionId)) {
-            if (candidate.target.type === "existing_session" && candidate.target.session_id === sessionId
-                && candidate.metadata?.aicafe_request_id === request.id && candidate.metadata?.aicafe_request_digest === receipt.input_digest) {
-              routine = candidate;
-              break;
-            }
-          }
-        }
+        let routine = receipt.native_id ? await this.agents.routine(receipt.native_id) : await unconfirmed();
         if (!routine) throw new AccessError(409, "The routine is awaiting provider confirmation. Reuse the same request ID.");
         if (routine.target.type !== "existing_session" || routine.target.session_id !== sessionId) throw missing();
         if (standingResume && (routine.metadata?.aicafe_request_id !== request.id || routine.metadata?.aicafe_request_digest !== receipt.input_digest)) throw missing();
@@ -1766,13 +1766,15 @@ export class Workforce {
         return routine;
       });
     }
-    await this.markDispatched(connection, request, employee.id, digest, receipt !== undefined);
+    if (!replacing) await this.markDispatched(connection, request, employee.id, digest, receipt !== undefined);
     let routine: Automation;
     try {
       routine = await this.withOwnerAuthority(connection, owner, async () => {
         if (!await this.store.authorizedEmployee(owner, employeeId, connection)) {
           throw new AccessError(409, "The employee is paused.");
         }
+        const created = replacing && await unconfirmed();
+        if (created) return created;
         let session = await this.agents.session(sessionId);
         if (this.externalConfigured) {
           const google = await this.externalBinding(owner, connection);
@@ -1789,7 +1791,7 @@ export class Workforce {
       });
     } catch (error) {
       if (error instanceof AccessError || definitivelyRejected(error)) {
-        await this.store.releaseRequest(connection, request);
+        if (!replacing) await this.store.releaseRequest(connection, request);
         if (error instanceof AccessError) throw error;
         throw new RoutineRejected("The provider rejected this routine.");
       }
@@ -4376,9 +4378,10 @@ export class Workforce {
 
   // Decisions that have come due and have no finding, each with the scheduled delivery that proves its check ran.
   // Native delivery alone does not establish work completion. `ended` is work that has stopped being the employee's
-  // current session: what was delivered to it is still its own.
-  private async dueReviews(owner:Owner, employeeId:string, sessionId:string,
-    {standing,onlyFailed,ended}:{standing?:{id:string;at:number};onlyFailed?:boolean;ended?:boolean}={}) {
+  // current session: what was delivered to it is still its own. A check the model service may have refused is not read as
+  // one that ran: only `refused` returns those, from whichever session they were delivered to.
+  private async dueReviews(owner:Owner, employeeId:string, sessionId:string|undefined,
+    {standing,onlyFailed,ended,refused=false}:{standing?:{id:string;at:number};onlyFailed?:boolean;ended?:boolean;refused?:boolean}={}) {
     const pending = await this.withEmployeeRead(owner,employeeId,async (employee,c)=>{
       if (!ready(employee) || !employee.autonomous || (!ended && employee.work_session_id !== sessionId) ||
           employee.authorized_by !== owner.userId) return [];
@@ -4419,23 +4422,44 @@ export class Workforce {
     for (const review of pending) {
       const {row,request,nativeId,digest}=review;
       if(!nativeId){
-        if(standing)delivered.push({...review,invocation:standing.id,since:standing.at,deliveryFailed:false});
+        if(standing)delivered.push({...review,invocation:standing.id,since:standing.at,deliveryFailed:false,refused:undefined});
         continue;
       }
       const delivery = await this.agents.latestRoutineDelivery(nativeId);
       const due = row.evidence!.review!.due;
       const deliveryFailed=delivery?.status==="failed";
+      const into = sessionId ?? delivery?.session_id;
       if (!delivery || (!deliveryFailed && (onlyFailed || delivery.status!=="completed")) || delivery.source.type !== "automation" ||
-          delivery.automation_id !== nativeId || (delivery.session_id!==sessionId && !(deliveryFailed && delivery.session_id===null)) ||
-          delivery.scheduled_at !== due) continue;
+          delivery.automation_id !== nativeId || (delivery.session_id!==into && !(deliveryFailed && delivery.session_id===null))) continue;
       const routine = delivery.source.automation;
-      if (routine.id !== nativeId || routine.type !== "once" || routine.run_at !== due ||
+      // One that a pause or a refusal held up runs later than it was due, never earlier.
+      if (routine.id !== nativeId || routine.type !== "once" || routine.run_at < due || delivery.scheduled_at !== routine.run_at ||
           routine.metadata?.aicafe_request_id !== request.id || routine.metadata.aicafe_request_digest !== digest ||
-          routine.target.type !== "existing_session" || routine.target.session_id !== sessionId ||
+          routine.target.type !== "existing_session" || routine.target.session_id !== into ||
           !this.reviewsDecision(routine.target.instructions, row)) continue;
-      delivered.push({...review,invocation:delivery.id,since:delivery.created_at,deliveryFailed});
+      // Nothing has to be read for a plan that was not carried out.
+      const at = !deliveryFailed && review.measurable ? await this.agents.refusedSince(delivery) : undefined;
+      if ((at !== undefined) !== refused) continue;
+      delivered.push({...review,invocation:delivery.id,since:delivery.created_at,deliveryFailed,
+        refused:at === undefined ? undefined : {at,name:routine.name,instructions:routine.target.instructions}});
     }
     return delivered;
+  }
+
+  /** Schedules again each plan check the model service may have refused, once this employee's work has started and finished
+   * after that refusal: the service answers again. A check only reads, so doing it late or twice changes nothing. */
+  private async repeatRefusedChecks(owner:Owner, employeeId:string, workedIn:string) {
+    const checks=await this.dueReviews(owner,employeeId,undefined,{refused:true,ended:true});
+    if(!checks.length)return;
+    let answered=0;
+    for await(const turn of this.agents.turns(workedIn,"desc")){
+      if(turn.subagent_id)continue;
+      if(turn.status==="completed")answered=turn.created_at;
+      break;
+    }
+    for(const {request,nativeId,refused} of checks)if(answered>refused!.at)
+      await this.createRoutine(owner,employeeId,request.id,{type:"once",name:refused!.name,run_at:Math.ceil(Date.now()/1000)+60},
+        refused!.instructions,undefined,nativeId!);
   }
 
   /** The checks delivered in this work that the employee has worked on since, with the turns they could be answered from. */
@@ -5234,7 +5258,7 @@ export class Workforce {
         .map(call => ({ sessionId: session.id, callId: call.call_id, turnId: call.turn_id })));
       // Archive/delete use the same employee lock. Re-read the native session after history collection, before
       // recording, so a delayed webhook cannot reopen a closed or deleted thread.
-      let idleWork = false;
+      let idle = false;
       const result = await this.store.lock(employee_id, async connection => {
         const current = await this.sessionIfPresent(session.id);
         if (!current || current.metadata.aicafe_archived === "true") return true;
@@ -5245,7 +5269,7 @@ export class Workforce {
           // Opaque native item IDs have no ordering. Under the existing mutation lock, compare the reader's
           // starting cursor with the committed cursor before making any writes; a stale reader retries the webhook.
           if (read && await this.store.questionHistoryCursor(owner, employee_id, session.id, connection) !== read.after) return false;
-          idleWork = settled && kind === "work" && current.status === "idle" && !current.required_actions?.length;
+          idle = settled && current.status === "idle" && !current.required_actions?.length;
           const calls = [...(read?.asked ?? []), ...(current.required_actions ?? []).flatMap(action =>
             action.type === "function_call" && action.name === promptUserTool.name ? [action] : [])];
           const answered = new Set(read?.answered ?? []);
@@ -5306,7 +5330,10 @@ export class Workforce {
       if (result && read?.unconnected) await this.googleBinding(owner).catch(error =>
         console.error("Google sign-in could not be checked after a failed connection", { session: session.id, status: error instanceof OpenAI.APIError ? error.status : undefined }));
       if (result) await this.groupRepeats(owner, session.id);
-      if (result && idleWork) {
+      // One that could not be sent now is asked for again after the employee's next work.
+      if (result && idle) await this.repeatRefusedChecks(owner, employee_id, session.id).catch(error =>
+        console.error("A plan's check could not be repeated", { session: session.id, status: error instanceof OpenAI.APIError ? error.status : undefined }));
+      if (result && idle && kind === "work") {
         const standing=await this.standingDelivery(owner,employee_id,session.id);
         const reviewed=await this.settleReviews(owner,employee_id,session.id,{standing});
         if(standing && !reviewed)await this.publishBrief(owner,employee_id,session.id);

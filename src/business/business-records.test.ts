@@ -1475,19 +1475,47 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         // A tap is the whole answer; the note is optional, and the owner can change what they said.
         expect((await act(accepted,2,"observed")).status).toBe(200);
         expect((await brief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({id:accepted,adoption:"observed",happened:"You said this was done",actions:["observed","unimplemented"]})]));
-        expect((await act(accepted,2,"unimplemented","The trial was postponed.")).status).toBe(200);
         const scheduled = await scheduleReview.mock.results[0].value;
-        const occurrence = {id:"delivery",automation_id:scheduled.id,scheduled_at:due,session_id:work,status:"completed",
+        const occurrence = {id:"delivery",automation_id:scheduled.id,scheduled_at:due,created_at:due,session_id:work,status:"completed",
           source:{type:"automation",automation:scheduled}};
-        latest.mockResolvedValue({...occurrence,source:{type:"manual"}} as never);
         const now = vi.spyOn(Date,"now").mockReturnValue(due*1000);
+        const turns = vi.spyOn(workforce.agents,"turns");
+        const routines = vi.spyOn(workforce.agents,"routines").mockImplementation(()=>(async function*(){yield {...scheduled,status:"completed"};})() as never);
+        // Newest first, as OpenAI lists them.
+        const ran = (...list:[string,number,string?][]) => turns.mockImplementation(()=>(async function*(){
+          for (const [status,created_at,code] of list) yield {id:status+created_at,status,created_at,subagent_id:null,error:code ? {code,message:""} : null};
+        })() as never);
         try {
+          // OpenAI reports the delivery as completed and then refuses the work. The check has not run: no result is saved.
+          latest.mockResolvedValue(occurrence as never);
+          ran(["failed",due+1,"usage_limit_exceeded"],["completed",due-60]);
+          expect(await workforce.recordOwnerQuestions(work,true)).toBe(true);
+          expect((await brief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({id:accepted,state:"Being checked"})]));
+          expect(scheduleReview).toHaveBeenCalledTimes(1);
+          // The employee has worked again, so the service answers: the same check is scheduled once more, and only once.
+          ran(["completed",due+600],["failed",due+1,"usage_limit_exceeded"],["completed",due-60]);
+          scheduleReview.mockImplementationOnce(async (session,params,instructions)=>({
+            ...params,id:"second-check",status:"active",target:{type:"existing_session",session_id:session,instructions}}) as never);
+          await workforce.recordOwnerQuestions(work,true);
+          const second = await scheduleReview.mock.results[1].value;
+          expect(second).toMatchObject({name:scheduled.name,metadata:scheduled.metadata,target:scheduled.target,run_at:due+60});
+          const repeat = {...occurrence,id:"repeat",automation_id:second.id,created_at:due+601,scheduled_at:second.run_at,source:{type:"automation",automation:second}};
+          await workforce.recordOwnerQuestions(work,true);
+          expect(scheduleReview).toHaveBeenCalledTimes(2);
+          // The repeat was refused too.
+          latest.mockResolvedValue(repeat as never);
+          ran(["failed",due+602,"server_overloaded"],["completed",due+600]);
+          await workforce.recordOwnerQuestions(work,true);
+          expect((await brief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({id:accepted,state:"Being checked"})]));
+          expect(scheduleReview).toHaveBeenCalledTimes(2);
+          expect((await act(accepted,2,"unimplemented","The trial was postponed.")).status).toBe(200);
+          latest.mockResolvedValue({...repeat,automation_id:"another"} as never);
           await workforce.recordOwnerQuestions(work,true);
           expect((await brief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({id:accepted,state:"Being checked"})]));
           // Instructions saved by an earlier release said less about the decision. They are still its check;
           // instructions about another decision are not.
           const saved = scheduled.target.type==="existing_session" ? scheduled.target.instructions : "";
-          const saying = (instructions:string) => ({...occurrence,source:{type:"automation",automation:{...scheduled,target:{...scheduled.target,instructions}}}});
+          const saying = (instructions:string) => ({...repeat,source:{type:"automation",automation:{...second,target:{...second.target,instructions}}}});
           const earlier = saved.replace(/,"measure":.*$/,"}");
           expect(earlier).not.toBe(saved);
           latest.mockResolvedValue(saying(earlier.replace(accepted,randomUUID())) as never);
@@ -1496,12 +1524,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           latest.mockResolvedValue(saying(earlier) as never);
           expect(await workforce.recordOwnerQuestions(work,true)).toBe(true);
           expect(await workforce.recordOwnerQuestions(work,true)).toBe(true);
-          expect(scheduleReview).toHaveBeenCalledTimes(1);
+          expect(scheduleReview).toHaveBeenCalledTimes(2);
           expect((await brief()).entries.filter((r:{id:string})=>r.id===accepted)).toMatchObject([
             {state:"Not done",adoption:"unimplemented",happened:"You said this wasn't done: The trial was postponed.",actions:["observed","unimplemented"]}]);
           expect(await call(0,"cafe_knowledge",{relatedTo:accepted})).toEqual(expect.arrayContaining([
-            expect.objectContaining({evidence:expect.objectContaining({invocation:"delivery",outcome:expect.objectContaining({result:"unimplemented"})})})]));
-        } finally { now.mockRestore(); }
+            expect.objectContaining({evidence:expect.objectContaining({invocation:"repeat",outcome:expect.objectContaining({result:"unimplemented"})})})]));
+        } finally { now.mockRestore(); turns.mockRestore(); routines.mockRestore(); }
       } finally {
         web.mockRestore();workSession.mockRestore();scheduleReview.mockRestore();items.mockRestore();latest.mockRestore();told.mockRestore();
         await admin.query("update aicafe_workforce.employees set autonomous=false,work_session_id=null where id=$1",[ids[1]]);

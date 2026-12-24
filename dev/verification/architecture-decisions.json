@@ -34573,6 +34573,135 @@
           ]
         }
       ]
+    },
+    {
+      "id": "repeat-refused-check-20261224",
+      "title": "A plan's check the AI service refused is scheduled again through the same path",
+      "owner": "application",
+      "necessity": "The owner asked for real results at the chosen time. OpenAI reports a scheduled run as delivered before the work starts, so a spending limit or an outage at that moment lost the result for good.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI automation manual invocation",
+          "reference": "https://platform.openai.com/docs/api-reference/agents/automations",
+          "result": "Not used. Tried on Dec 24, 2026 with made-up data: it delivers to the session the check was first sent to. That can be an earlier day's work or a session on the retired hosted computer, and it passes none of the checks the app makes before it schedules work."
+        },
+        {
+          "name": "Moving or rescheduling the completed automation",
+          "reference": "https://platform.openai.com/docs/guides/agents",
+          "result": "Not possible. Tried on Dec 24, 2026 with made-up data: OpenAI answers 409, the one-time scheduled invocation already exists; create another automation. So createRoutine creates another one for the same request, and the receipt then names it."
+        },
+        {
+          "name": "Retrying at once or on a timer",
+          "reference": "https://platform.openai.com/docs/guides/error-codes",
+          "result": "Not used. A reached spending limit does not clear by itself; work that starts after the refusal and completes shows that it has."
+        }
+      ],
+      "ownership": "AI: managed-agents.ts (refusedSince). Application: workforce.ts (createRoutineLocked, dueReviews, repeatRefusedChecks).",
+      "capabilities": [
+        "managed-scheduling-and-recovery"
+      ],
+      "replacementImpact": "No new store, schedule, tool, route or instruction. The same reader of due checks now also tells a refused one apart.",
+      "authorization": "Owner in the project chat, Dec 24, 2026: \"Real results also should be there.\"",
+      "evidence": [
+        {
+          "path": "src/application/workforce-reliability.test.ts",
+          "observation": "With the response shapes of a real session: refused is not read as run, also when other work ran first; nothing is sent while the service refuses or for work that finished before the refusal; one more schedule after later work, and it counts as the check. It goes to the current work session, and the real session gate refuses a retired environment."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "With PostgreSQL: the plan stays Being checked through two refusals, and its result names the repeat."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "357799d4426d725dee2406da7817e1488cec9362fcce366e15d38f1f5fb0f066",
+          "after": "b4b2a69ba72e9706f33c5b84d87571fc6ecf4b272d820fdfc7943a2cd4bfe94d",
+          "locations": [
+            "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "657d13933b04adc028aabd72701a73d0d71818ccaf7d3e6ed47f37644ba7d511",
+          "after": "3d7c38d9d420b47d5e7c07540c74ffe9f9881322190aa6d70decd7ac43e7e3ae",
+          "locations": [
+            "src/ai/managed-agents.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce-reliability.test.ts",
+          "before": "48045b1f0d74b6ab1e65a3391da889a7676d1db85993b70dec52bcc40b41b8fb",
+          "after": "5fb81e946c7d4ad804c6a63eb406bdc03749895440f8a513b3c85a42c3342585",
+          "locations": [
+            "src/application/workforce-reliability.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "af38a6b51a2f44346f489069b8c0a5c23eb43731c061ea0ee82b0f268b10ae08",
+          "after": "645709bc500901ce36c5d9231e312e708a5a5634706cb53df38c6f08ae2aee33",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "1aca578344fffd7c499d62768d3a798f90d8ea7af5ff4d6ed77a814cc3b0180f",
+          "after": "2d1e6df3909eb6eb7770749d7ded0c5c0741bd9daca43c1a2bd705f574cce5c3",
+          "locations": [
+            "src/business/business-records.test.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/ai/managed-agents.ts",
+          "before": "100ee1162198a9f431b6e76637f0d2c259370a84ccbb69d519671e720d4ee981",
+          "after": "02a48ce403b0f0968e35d7439fcc68269d54e2c869bf591c2c77d767347a3d81",
+          "locations": [
+            "src/application/conversation-contract.ts",
+            "src/application/conversations.ts",
+            "src/application/generative-ui.test.ts",
+            "src/application/generative-ui.ts",
+            "src/application/google-session.test.ts",
+            "src/application/learning.test.ts",
+            "src/application/learning.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/universal-lessons.test.ts",
+            "src/application/universal-lessons.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce-reliability.test.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "external-interface:application:openai",
+          "before": "53a628172d8137b674725cd1fa985d85f8f63ef082d2f1a04fef5212f9ca3d9d",
+          "after": "16da89cd54675346d80b7812021e7a39d7aee8d33200435c033946fc4ab85035",
+          "locations": [
+            "src/application/google-session.test.ts",
+            "src/application/http.ts",
+            "src/application/meeting.ts",
+            "src/application/workforce-reliability.test.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "native-capability-candidate:src/application/workforce-reliability.test.ts",
+          "before": null,
+          "after": "322252f0f76492e6f90bf9e43489cae42a72376ee6dd6c9fad091ce69c827390",
+          "locations": [
+            "src/application/workforce-reliability.test.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "9d7e7e72348d3e64f322404e7dbeab07ad457b0f54cf72ad7a745fa9e38c99e4",
+          "after": "12636d44be92413c0f6f032a44c3d5f849205f48c0075ba58efd8b963a6dc028",
+          "locations": [
+            "src/ai/managed-agents.ts"
+          ]
+        }
+      ]
     }
   ]
 }
