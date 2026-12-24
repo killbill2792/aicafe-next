@@ -1370,6 +1370,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           kind:"decision",lesson:labels[i],review,effectiveUntil:new Date((due-600)*1000).toISOString()});
         expect(written).toMatchObject({id,revision:1,status:"proposed"});
       }
+      // Whoever the employee chose does it, even when a staff member is only spoken of in the plan.
+      const apron = randomUUID();
+      const team = vi.spyOn(store,"staffMembers").mockResolvedValue([{id:randomUUID(),name:"Sam Rivera",email:"sam@example.test"}] as never);
+      expect(await write(1,apron,{...modeled,measurement:undefined,subject:"Apron",topic:"Weekly trial",kind:"decision",lesson:"New apron",
+        review:{...review,doing:"Luna orders a new apron for Sam",who:"Luna"}})).toMatchObject({evidence:{review:{who:{name:"Luna"}}}});
+      team.mockRestore();
+      await admin.query("delete from aicafe_workforce.cafe_knowledge where id=$1", [apron]);
       const choose = (optionIds:string[]) => workforce.recordChoice(first,ids[1],"trial-chat",{
         call_id:"trial-choice",turn_id:"trial-turn",arguments:{questions:[{id:"choice",prompt:"Which trial?",
           options:proposals.map((id,i)=>({id:String(i),label:"Accept option "+(i+1),description:"In the employee's own words",proposal:{id,revision:1}}))}]}},

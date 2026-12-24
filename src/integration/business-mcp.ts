@@ -112,7 +112,7 @@ const contribution = cafeKnowledgeInput.extend({
     doing: label.describe("What the café does, in one short sentence in the owner's everyday words, such as: Put a sign for the new drink on the counter"), direction: z.enum(["at_least","at_most"]).optional(), target: z.number(), method: label,
     material: label.optional().describe("A sign or other printed piece this plan needs, in two or three words, such as: counter sign. The owner is offered one you design with create_image"),
     due: z.number().int().positive().optional().describe("Unix seconds, only when there is no period. A period is checked the morning after its last day"),
-    who: label.optional().describe("Who does it, by name"),
+    who: label.optional().describe("Name of whoever does what doing says: a staff member, the owner or an employee, who may be you. Omit when nobody was chosen"),
     period:z.object({from:z.iso.date(),through:z.iso.date()}).strict().optional() }).optional(),
   outcome: z.object({ decision: versionRef, adoption: z.enum(["observed","unknown","unimplemented"]),
     comparison: label, result: z.enum(["met","missed","inconclusive","unimplemented","unknown"]) }).optional(),

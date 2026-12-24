@@ -7,7 +7,7 @@ import {calculateReport,type ReportInput,availableReports,ownerMeasurement} from
 import { acceptedBy, acceptedMeasure,adoptionWords,dailySummary,doing,proposes,resultsNote,reviewAt,reviewDayCount,reviewFinding,trialDays,whoActs,withResults,type Person,type StaffAnswer } from "./decision-review";
 import { interrupts, McpCalls } from "./mcp-calls";
 import { cafeResults, closestLessons, lessonFile, lessonTopic, foundIn, universalLessons, type CafeResult, type SharedLesson } from "./universal-lessons";
-import { checkedResult, checkReads, conceptNames, isLog, learnedNotes, learnedPath, learningForm, learningInput, learningInstructions, menuFacts, noteShown, plainName, recordTopic, repeatedEntries, resultsPath, savedEntries, workRecord, type Concept, type LearningAnswer } from "./learning";
+import { checkedResult, checkReads, conceptNames, isLog, learnedNotes, learnedPath, learningForm, learningInput, learningInstructions, menuFacts, noteShown, recordTopic, repeatedEntries, resultsPath, savedEntries, workRecord, type Concept, type LearningAnswer } from "./learning";
 import { createHash, createHmac, randomBytes, timingSafeEqual, randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -5506,14 +5506,10 @@ export class Workforce {
     const evidence: KnowledgeEvidence = {basis:[...basis]};
     if (review) {
       const {who,due,period,...measure} = review;
-      // A staff member the plan itself names is who does it, whoever proposed it.
-      const staff = (await this.store.staffMembers(employee.business_id)).filter(({name}) =>
-        [name,name.split(" ")[0]].some(word => word && (" "+plainName(review.doing)+" ").includes(" "+plainName(word)+" ")));
-      const actor = staff.length === 1 ? staff[0].name : who;
       if (period && !reviewDayCount(period)) throw new ToolFailure("The last day of the period is before its first.");
       const at = period ? reviewAt(period,(await this.store.cafeProfile(employee.business_id))?.timezone ?? "UTC") : due;
       if (!at) throw new ToolFailure("A review needs its period, or when it is due.");
-      evidence.review = {...measure,employeeId:employee.id,due:at,...(period ? {period} : {}),...(actor ? {who:{name:actor}} : {})};
+      evidence.review = {...measure,employeeId:employee.id,due:at,...(period ? {period} : {}),...(who ? {who:{name:who}} : {})};
     }
     if (outcome) {
       evidence.outcome = outcome;
