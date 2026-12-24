@@ -49,11 +49,11 @@ describe("decision review",()=>{
       expect(result.evidence?.measurement).toBeUndefined();
     }
   });
-  it("records an unimplemented plan and a changed basis without a measurement",()=>{
+  it("records an unimplemented plan, and explains a missing figure by a changed basis",()=>{
     const skipped = {...applied,evidence:{...applied.evidence!,implementation:{decision,adoption:"unimplemented" as const}}};
     expect(reviewFinding(plan,[skipped]).evidence?.outcome).toMatchObject({result:"unimplemented",adoption:"unimplemented"});
     expect(reviewFinding({...plan,basis_changed:true},[applied],{invocation:"event"}).evidence?.outcome)
-      .toMatchObject({result:"inconclusive",basisChangedAtReview:true});
+      .toMatchObject({result:"inconclusive",comparison:"The information this plan was based on has changed."});
   });
   it("counts the days of a trial period and rejects invalid or reversed dates",()=>{
     expect(reviewDayCount(period)).toBe(7);
@@ -106,8 +106,11 @@ describe("a figure the employee measured itself",()=>{
     const {period:_dates,...untilThen}=review;
     expect(find({},[applied],{...plan,evidence:{...plan.evidence!,review:untilThen}} as typeof plan)).toMatchObject({evidence:{measurement:{amount:4},outcome:{result:"met"}}});
   });
-  it("claims no result without a figure, a read or the original basis",()=>{
-    for(const value of [find({amount:null}),find({reads:[]}),find({},[applied],{...plan,basis_changed:true} as typeof plan)]){
+  it("keeps the result of a plan whose own work changed what it rested on",()=>{
+    expect(find({},[applied],{...plan,basis_changed:true} as typeof plan)).toMatchObject({evidence:{measurement:{amount:4},outcome:{result:"met"}}});
+  });
+  it("claims no result without a figure or a read",()=>{
+    for(const value of [find({amount:null}),find({reads:[]})]){
       expect(value.evidence?.outcome?.result).toBe("inconclusive");
     }
     for(const value of [find({amount:null}),find({reads:[]})])expect(value.evidence?.measurement).toBeUndefined();
@@ -132,6 +135,8 @@ describe("what came of earlier decisions",()=>{
       expect(withResults([playbook],[playbook,other,ended("a","met")])).toEqual([playbook]);
     }
     expect(withResults([playbook],[playbook])).toEqual([playbook]);
+    // New wording has no results of its own yet.
+    expect(withResults([{...playbook,revision:2}],records)[0]).not.toHaveProperty("record");
     expect(withResults([playbook],[playbook,accepted("a"),{...ended("a","met"),basis_changed:true}])[0]).not.toHaveProperty("record");
   });
   it("fills one note with the employee's own suggestions and the owner's ratings, newest first",()=>{

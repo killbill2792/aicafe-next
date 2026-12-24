@@ -8,7 +8,7 @@ import { z } from "zod";
 import { routine } from "./routines";
 import { cafeKnowledgeInput, cafeKnowledgeQuery } from "../integration/business-mcp";
 import { workforceRoster } from "../../lib/luna/workforce/roster";
-import { authorized, conversationInputParts, failure, json, noCache } from "./http";
+import { authorized, conversationInputParts, failure, imageResponse, json, noCache } from "./http";
 import { answerDecidedPlan } from "./conversations";
 import { ownerStaffRequest } from "./staff-http";
 import { configuredWorkforce, AccessError, employeeDisplay, planMessageId, referenceLabels, responsibilities, type Workforce } from "./workforce";
@@ -158,7 +158,7 @@ export async function workforceRequest(request: Request, path: string[]) {
       const imageId = z.uuid().safeParse(operation);
       const image = imageId.success ? await workforce.store.cafeImage(owner.businessId, imageId.data.toLowerCase()) : undefined;
       if (!image) throw new AccessError(404, "Image unavailable.");
-      return new Response(new Uint8Array(image.data), { headers: { ...noCache, "Content-Type": image.content_type, "X-Content-Type-Options": "nosniff" } });
+      return imageResponse(image);
     }
     if (id === "initialize" && !operation && request.method === "POST") {
       await workforce.initializeStarterWorkforce(owner);
@@ -240,7 +240,8 @@ export async function workforceRequest(request: Request, path: string[]) {
             const result = outcomes.get(key);
             const implementation = implementations.get(key);
             const evidence = result?.evidence?.outcome;
-            const changed = decision.basis_changed || result?.basis_changed || result?.status === "contradicted";
+            const started = !!choice?.accepted && !result && await workforce.planStarted(owner,decision,connection);
+            const changed = result ? !!result.basis_changed || result.status === "contradicted" : !!decision.basis_changed && !started;
             const recorded = (result?.evidence?.invocation ? result.effective_from : result?.recorded_at) ?? implementation?.recorded_at ?? decision.recorded_at;
             const employee = employees.find(e=>e.id===review.employeeId);
             const enabled = employee?.state==="active" && employee.authorized_by===owner.userId && employee.autonomous &&
@@ -259,9 +260,8 @@ export async function workforceRequest(request: Request, path: string[]) {
               if (enabled) actions.push("accept","decline");
             } else if (finding) state = finding;
             else {
-              const receipt = await workforce.store.workRequest(connection,workforce.reviewRequest(owner,decision));
               if (due) state = "Being checked";
-              if (!receipt?.native_id) {
+              if (!started) {
                 state = "The check isn’t set up yet";
                 if (enabled && !expired && !due && decision.author_id===owner.userId) actions.push("retry");
               }
@@ -287,7 +287,7 @@ export async function workforceRequest(request: Request, path: string[]) {
               id:decision.id, revision:decision.revision, employeeId:review.employeeId, day:date.format(new Date(recorded)),
               linkable:!expired && !!choice?.accepted && !changed && decision.author_id===owner.userId && decision.status==="confirmed" && !result,
               needsSource:!!changed || evidence?.result==="inconclusive", ask:!changed && evidence?.result==="unknown" && actions.includes("observed"),
-              ...(review.problem ? {problem:review.problem} : {}), ...(pending && review.material ? {material:review.material} : {}), doing:doing(decision), goalWords:goalWords(measure,timeZone), due:new Date(dueAt*1000).toISOString(), period:measure.period, actions, deliveries,
+              ...(review.problem ? {problem:review.problem} : {}), ...(review.image ? {image:review.image} : pending && review.material ? {material:review.material} : {}), doing:doing(decision), goalWords:goalWords(measure,timeZone), due:new Date(dueAt*1000).toISOString(), period:measure.period, actions, deliveries,
               ...(choice?.note ? {note:choice.note} : {}), ...(choice?.accepted && happened ? {happened} : {}), ...(evidence ? {result:evidence.comparison} : {}),
               ...(!evidence && !(choice && !choice.accepted) ? {next:nextWords(dueAt*1000,timeZone,pending ? {name:person?.name ?? "",kind:person?.kind} : undefined)} : {}),
               followUps:decision.author_id===owner.userId?availableReports(decision):[],direction:review.direction, state, adoption,

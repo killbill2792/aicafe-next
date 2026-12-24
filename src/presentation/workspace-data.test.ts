@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { openOwnerRequests, type ConversationHistory } from "../application/conversation-contract";
 import {
-  RequestFailure, HistoryCache, LiveReconciler, canAnswer, canAnswerDecision, coalesced, workspaceProbe, dueReminders, questionKey, questionReminders, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readHistories, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements, workspaceEvidence,
+  RequestFailure, readSummary, HistoryCache, LiveReconciler, canAnswer, canAnswerDecision, coalesced, workspaceProbe, dueReminders, questionKey, questionReminders, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readHistories, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements, workspaceEvidence,
   type Decisions,
 } from "./workspace-data";
 import type { RoutineSummary } from "../application/workspace-contract";
@@ -641,4 +641,11 @@ it("checks an early socket wake after startup and wakes the selected session bef
   await second;
   expect(notified).toEqual(["two", "three"]);
   expect([reads, checks]).toEqual([3, 3]);
+});
+
+it("keeps the café's name when a later read of it fails", async () => {
+  const cafe = { business: { name: "Weekly Coffee" } } as never, failing = async () => { throw new RequestFailure(503, "Unavailable"); };
+  expect(await readSummary(failing as never, cafe)).toBe(cafe);
+  expect(await readSummary(failing as never)).toEqual({ business: null });
+  expect(await readSummary((async () => cafe) as never, { business: null } as never)).toBe(cafe);
 });

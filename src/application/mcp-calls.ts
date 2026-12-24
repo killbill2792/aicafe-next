@@ -1,10 +1,6 @@
 import type { AgentSessionItem } from "../ai/managed-agents";
-import { connectionStep } from "./conversation-contract";
+import { connectionStep, ownTools } from "./conversation-contract";
 import { nativeToolResult } from "./generative-ui";
-
-/** Tools that answer from the app's own memory or team, so nothing they return was measured. */
-export const ownTools: ReadonlySet<string> = new Set(["cafe_knowledge","remember_cafe_knowledge","revise_cafe_knowledge",
-  "universal_reference","employee_profile","list_coworkers","message_coworker"]);
 
 /** Whether a failed call can leave work for the owner to check. The app's own tools refuse before anything is saved or
  * sent and tell the employee why, and a service that did not connect started nothing. */

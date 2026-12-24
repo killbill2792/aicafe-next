@@ -93,6 +93,8 @@ export type KnowledgeEvidence = {
     problem?: string; goal?: string;
     /** A printed piece the plan needs, which an employee can design. */
     material?: string;
+    /** The picture of that piece once it is made, shown to the owner and to whoever puts it up. */
+    image?: string;
     /** Who carries the decision out. The ID is set when the name is one person the app knows. */
     who?: { name: string; id?: string };
     /** The revision this was added to by the form about that work. The proposal's own words are unchanged. */
@@ -112,9 +114,7 @@ export type KnowledgeEvidence = {
     /** What the owner added when they decided. */
     note?: string };
   outcome?: { decision: KnowledgeVersion; adoption: "observed" | "unknown" | "unimplemented";
-    comparison: string; result: "met" | "missed" | "inconclusive" | "unimplemented" | "unknown";
-    /** A scheduled finding that records the changed basis, without a measurement. */
-    basisChangedAtReview?: true };
+    comparison: string; result: "met" | "missed" | "inconclusive" | "unimplemented" | "unknown" };
 };
 export type CafeKnowledgeInput = Learning & {
   subject: string;
@@ -354,7 +354,7 @@ type WorkReceipt = {
   message_first_attempt_at: Date | null;
 };
 export type MessageStatus = "queued" | "submitted" | "delivered" | "rejected" | "uncertain";
-export type StaffMessage = { id: string; reply_to?: string | null; awaiting?: boolean; author: "staff" | "manager"; body: string; employee_session_id: string | null; created_at: string };
+export type StaffMessage = { id: string; reply_to?: string | null; image_id?: string | null; awaiting?: boolean; author: "staff" | "manager"; body: string; employee_session_id: string | null; created_at: string };
 export type CafeImage = { id: string; employee_id: string; revises: string | null; description: string; content_type: string; data: Buffer; piece?: string | null; size?: string | null };
 export type ColleagueMessage = {
   businessId: string; ownerId: string; senderId: string; recipientId: string; requestId: string;
@@ -1469,14 +1469,11 @@ export class WorkforceStore {
       ), dependencies as (
         select a.id, b.id as input, b.revision,
           a.evidence ?| array['outcome','projection','implementation','delivery','report'] as historical,
-          -- A scheduled warning is evidence that the review found a changed
-          -- basis. Preserve the exact decision revision without inheriting its
-          -- staleness. Measured findings and other inputs still inherit it.
-          coalesce(a.evidence->>'invocation' is not null
-            and a.evidence->'outcome'->>'basisChangedAtReview'='true'
-            and a.evidence->'outcome'->>'result'='inconclusive'
-            and not (a.evidence ? 'measurement')
-            and a.evidence->'outcome'->'decision' @> jsonb_build_object('id',b.id,'revision',b.revision),false) as reviewed_change
+          -- What happened with a plan is about the exact version the owner approved. What that version rested on may
+          -- change afterwards, often because the plan was carried out, and that does not undo what happened.
+          -- A later version of the plan itself, and any other changed input, still counts.
+          a.evidence ? 'report' or coalesce(coalesce(a.evidence->'outcome',a.evidence->'implementation',a.evidence->'delivery')->'decision'
+            @> jsonb_build_object('id',b.id,'revision',b.revision),false) as happened
         from traceable a
         cross join lateral jsonb_to_recordset(a.evidence->'basis') as b(id uuid,revision integer)
       ), changed(id) as (
@@ -1489,7 +1486,7 @@ export class WorkforceStore {
           select from traceable a where (a.in_period or d.historical) and a.id=d.input and a.revision=d.revision and not a.retired
           and a.status <> 'contradicted' and a.effective_from <= coalesce($2::timestamptz,transaction_timestamp()))
         union
-        select d.id from dependencies d join changed c on c.id=d.input where not d.reviewed_change
+        select d.id from dependencies d join changed c on c.id=d.input where not d.happened
       ), ${meaning ? "" : sharedWords("active", 9, 18) + ","} candidates as (
         select subject,topic,
           -- A reporting day named in prose cannot outweigh a verified
@@ -1717,7 +1714,7 @@ export class WorkforceStore {
     return this.withConnection(connection => this.transaction(connection, async () => {
       await connection.query("select set_config('aicafe.staff_business',$1,true)", [businessId]);
       return (await connection.query<StaffMessage>(
-        `select id, author, body, employee_session_id, created_at, reply_to,
+        `select id, author, body, employee_session_id, created_at, reply_to, image_id,
           request and not exists (select 1 from aicafe_workforce.staff_messages r
             where r.business_id=$1 and r.staff_user_id=$2 and r.reply_to=recent.id) as awaiting
          from (select * from aicafe_workforce.staff_messages
@@ -1739,6 +1736,16 @@ export class WorkforceStore {
     return rows.rowCount===1?rows.rows[0]:undefined;
   }
 
+  /** The picture sent to this staff member with one of their messages: no other picture of the café is theirs to open. */
+  async staffPicture(businessId: string, staffUserId: string, messageId: string) {
+    const sent = await this.withConnection(connection => this.transaction(connection, async () => {
+      await connection.query("select set_config('aicafe.staff_business',$1,true)", [businessId]);
+      return (await connection.query<{ image_id: string }>(
+        "select image_id from aicafe_workforce.staff_messages where business_id=$1 and staff_user_id=$2 and id=$3 and image_id is not null", [businessId, staffUserId, messageId])).rows[0];
+    }));
+    return sent && this.cafeImage(businessId, sent.image_id);
+  }
+
   async pendingStaff(businessId: string, connection: WorkforceConnection, since = 0, staffId?: string) {
     await connection.query("select set_config('aicafe.staff_business',$1,true)", [businessId]);
     return (await connection.query<{ id: string; staff_user_id: string; employee_session_id: string | null; body: string; created_at: Date }>(
@@ -1756,13 +1763,13 @@ export class WorkforceStore {
   }
 
   /** Record a staff chat message once per id; false when that id already holds a different message. */
-  async addStaffMessage(businessId: string, staffUserId: string, message: Pick<StaffMessage, "id" | "author" | "body" | "employee_session_id" | "reply_to">, connection?: WorkforceConnection): Promise<boolean> {
+  async addStaffMessage(businessId: string, staffUserId: string, message: Pick<StaffMessage, "id" | "author" | "body" | "employee_session_id" | "reply_to" | "image_id">, connection?: WorkforceConnection): Promise<boolean> {
     if (!connection) return this.withConnection(c => this.transaction(c, () => this.addStaffMessage(businessId, staffUserId, message, c)));
     await connection.query("select set_config('aicafe.staff_business',$1,true)", [businessId]);
     await connection.query(
-      `insert into aicafe_workforce.staff_messages (business_id,staff_user_id,id,author,body,employee_session_id,reply_to,request)
-       values ($1,$2,$3,$4,$5,$6,$7,$4='manager') on conflict do nothing`,
-      [businessId, staffUserId, message.id, message.author, message.body, message.employee_session_id, message.reply_to]);
+      `insert into aicafe_workforce.staff_messages (business_id,staff_user_id,id,author,body,employee_session_id,reply_to,request,image_id)
+       values ($1,$2,$3,$4,$5,$6,$7,$4='manager',$8) on conflict do nothing`,
+      [businessId, staffUserId, message.id, message.author, message.body, message.employee_session_id, message.reply_to, message.image_id ?? null]);
     const saved = (await connection.query<StaffMessage>(
       "select author, body, reply_to, employee_session_id from aicafe_workforce.staff_messages where business_id=$1 and staff_user_id=$2 and id=$3",
       [businessId, staffUserId, message.id])).rows[0];
@@ -1859,6 +1866,11 @@ export class WorkforceStore {
       return (await connection.query<{ id: string; piece: string; description: string }>(
         "select id, piece, description from aicafe_workforce.cafe_images where business_id=$1 and piece is not null and size=$2 order by created_at desc", [businessId, size])).rows;
     }));
+  }
+
+  async hasCafeImage(businessId: string, id: string, connection: WorkforceConnection) {
+    await connection.query("select set_config('aicafe.image_business',$1,true)", [businessId]);
+    return !!(await connection.query("select from aicafe_workforce.cafe_images where business_id=$1 and id=$2", [businessId, id])).rowCount;
   }
 
   async cafeImage(businessId: string, id: string) {

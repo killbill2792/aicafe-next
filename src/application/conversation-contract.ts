@@ -311,6 +311,18 @@ export type WorkspaceFileList = { files: WorkspaceFile[]; truncated?: boolean } 
 
 export type ApprovalDecision = "approve" | "deny" | "cancel";
 
+/** Tools that answer from the app's own memory or team, so nothing they return was measured. */
+export const ownTools: ReadonlySet<string> = new Set(["cafe_knowledge","remember_cafe_knowledge","revise_cafe_knowledge","propose_plan",
+  "universal_reference","employee_profile","list_coworkers","message_coworker"]);
+
+/** What a call to one of the café's own forms saves or withdraws. The same work tried again names the same record,
+ * whichever form it used; another record, or a message to someone, is other work. */
+export function recordWork(tool: string, args: unknown) {
+  if (!["remember_cafe_knowledge","revise_cafe_knowledge","propose_plan"].includes(tool) || !args || typeof args !== "object") return;
+  const { id, replacement } = args as { id?: unknown; replacement?: unknown };
+  if (typeof id === "string") return (tool === "revise_cafe_knowledge" && !replacement ? "withdraw " : "save ") + id.toLowerCase();
+}
+
 /** The native name of an MCP server's connection attempt, which the provider records as a call only when it fails. */
 export const connectionStep = "initialize";
 

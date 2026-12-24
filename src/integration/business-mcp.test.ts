@@ -3,11 +3,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { businessMcpAppCatalog, connectLiveToast, serveBusinessMcp, discoverMcpApps, nativeMcpAppResponse, ToolFailure, type EmployeeTools, type ToastLiveInput } from "./business-mcp";
 import { encryptToken } from "./pos/security/tokenCrypto";
 import { TOAST_LIVE_READ_OPERATIONS, toastReadToolName } from "./pos/toast/readOperations";
-import { createPresentationTools, ownerPresentationObjective } from "../application/generative-ui";
+import { createPresentationTools, ownerPresentationObjective, promptUserTool } from "../application/generative-ui";
 import type { AgentSessionItem, ManagedAgents } from "../ai/managed-agents";
 import { Workforce } from "../application/workforce";
 import type { WorkforceStore } from "../business/workforce-store";
 import { createHmac } from "node:crypto";
+import { routineFunctions } from "../application/routines";
+import { emailFunctions } from "../application/email";
 
 vi.mock("server-only", () => ({}));
 
@@ -734,4 +736,33 @@ it("answers the waiting request with the owner's Allow, so the employee repeats 
   expect(control).toHaveBeenCalledWith({ type: "allow" }, "session");
   expect(submitToolResult).toHaveBeenCalledWith("session", { turnId: "turn", callId: "call",
     output: JSON.stringify({ status: "allowed" }) }, expect.any(String), expect.any(Function));
+});
+
+// OpenAI gives the model a tool's input form without any of its fields' descriptions once the form, in the keywords it
+// keeps, is larger than about 5,000 bytes. Measured on real sessions; nothing in the listing or the call says so.
+const kept = new Set(["type", "description", "enum", "items", "properties", "required", "additionalProperties", "anyOf", "minimum", "maximum"]);
+function formBytes(schema: unknown) {
+  const keep = (value: unknown): unknown => Array.isArray(value) ? value.map(keep) : !value || typeof value !== "object" ? value
+    : Object.fromEntries(Object.entries(value).filter(([key]) => kept.has(key)).map(([key, child]) => [key, key === "properties"
+      ? Object.fromEntries(Object.entries(child as object).map(([name, field]) => [name, keep(field)])) : keep(child)]));
+  return Buffer.byteLength(JSON.stringify(keep(schema)));
+}
+
+it("keeps each of the app's own forms small enough that the model still reads what its fields mean", async () => {
+  const unused = async () => ({});
+  const tools: EmployeeTools = { releaseResponse: async (response: Response) => response, coworkers: async () => [], messageCoworker: unused, profile: unused,
+    createImage: unused, reference: unused, presentationHistory: async () => [], knowledge: { discover: unused, remember: unused, revise: unused },
+    desktop: { agent: unused, owner: unused } } as unknown as EmployeeTools;
+  const client = new Client({ name: "form-size-test", version: "1.0.0" });
+  await client.connect(new StreamableHTTPClientTransport(new URL("https://fixture.test/mcp"), {
+    fetch: async (url, options) => {
+      const request = new Request(url, options);
+      return request.method === "POST" ? serveBusinessMcp(request, tools) : new Response(null, { status: 405 });
+    } }));
+  try {
+    const forms = [...(await client.listTools()).tools.map(tool => [tool.name, tool.inputSchema] as const),
+      ...[promptUserTool, ...routineFunctions({ kind: "conversation" }), ...routineFunctions({ kind: "work" }), ...emailFunctions({ kind: "conversation" })].map(tool => [tool.name, tool.parameters] as const)];
+    expect(forms.map(([name]) => name)).toEqual(expect.arrayContaining(["propose_plan", "remember_cafe_knowledge", "revise_cafe_knowledge", "render_spec", "prompt_user"]));
+    expect(forms.filter(([, form]) => formBytes(form) > 4_900).map(([name, form]) => name + " " + formBytes(form))).toEqual([]);
+  } finally { await client.close(); }
 });

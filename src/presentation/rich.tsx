@@ -121,12 +121,41 @@ export function OwnerCard({ ask, settled, after, children }: { ask: string; sett
   </CollapsibleRoot>{after}</>;
 }
 
+/** One of the café's own pictures, opened with the owner's sign-in. */
+function CafePicture({ imageId, alt }: { imageId: string; alt: string }) {
+  const account = useAccount();
+  const [src, setSrc] = useState<string>();
+  const [type, setType] = useState("");
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    let url: string | undefined;
+    setFailed(false);
+    account.fetch("/api/workforce/images/" + encodeURIComponent(imageId), { signal: controller.signal })
+      .then(response => { if (!response.ok) throw new Error(); return response.blob(); })
+      .then(blob => { url = URL.createObjectURL(blob); setType(blob.type); setSrc(url); })
+      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
+  }, [account, imageId, attempt]);
+  return <figure className="rich cafe-image">
+    {src ? <img src={src} alt={alt}/> : failed
+      ? <p className="p-3" role="alert">This picture could not be loaded.{" "}
+          <button type="button" className="chip-btn" onClick={() => setAttempt(n => n + 1)}>Retry</button></p>
+      : <p className="p-3" role="status">Loading the picture…</p>}
+    {src && <figcaption><a href={src} download={"cafe-" + imageId + (type === "image/png" ? ".png" : ".jpg")}>Download</a></figcaption>}
+  </figure>;
+}
+
 /** One plan in the owner's words, the same in a conversation, on Home and in Work: its goal, what the café does, and what
  * the employee does next or found. */
 export function PlanFacts({ plan }: { plan: ReviewEntry }) {
-  return <dl className="owner-details plan-facts">
-    {planRows(plan).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-  </dl>;
+  return <>
+    <dl className="owner-details plan-facts">
+      {planRows(plan).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+    </dl>
+    {plan.image && <div className="plan-picture"><CafePicture imageId={plan.image} alt="The picture for this plan"/></div>}
+  </>;
 }
 
 /** The saved plans a question's choices accept, read as the Work page reads them, so the owner sees what they accept
@@ -368,32 +397,10 @@ const DesktopHandoffRequest: import("@assistant-ui/react").ToolCallMessagePartCo
  * owner sees it here. */
 const CafeImageCard: import("@assistant-ui/react").ToolCallMessagePartComponent = (props) => {
   const { args, result, status } = props;
-  const account = useAccount();
   const imageId = toolOutput<{ imageId?: string }>(result)?.imageId;
-  const [src, setSrc] = useState<string>();
-  const [type, setType] = useState("");
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    if (!imageId) return;
-    const controller = new AbortController();
-    let url: string | undefined;
-    setFailed(false);
-    account.fetch("/api/workforce/images/" + encodeURIComponent(imageId), { signal: controller.signal })
-      .then(response => { if (!response.ok) throw new Error(); return response.blob(); })
-      .then(blob => { url = URL.createObjectURL(blob); setType(blob.type); setSrc(url); })
-      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
-    return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
-  }, [account, imageId, attempt]);
   const description = typeof (args as { description?: unknown })?.description === "string" ? String((args as { description: string }).description) : "";
   if (!imageId) return status.type === "running" ? <div className="rich p-3" role="status">Creating the picture…</div> : <ToolFallback {...props}/>;
-  return <figure className="rich cafe-image">
-    {src ? <img src={src} alt={description || (props.toolName === "shared_browser_screenshot" ? "Screenshot shared by your employee" : "Picture for the café")}/> : failed
-      ? <p className="p-3" role="alert">This picture could not be loaded.{" "}
-          <button type="button" className="chip-btn" onClick={() => setAttempt(n => n + 1)}>Retry</button></p>
-      : <p className="p-3" role="status">Loading the picture…</p>}
-    {src && <figcaption><a href={src} download={"cafe-" + imageId + (type === "image/png" ? ".png" : ".jpg")}>Download</a></figcaption>}
-  </figure>;
+  return <CafePicture imageId={imageId} alt={description || (props.toolName === "shared_browser_screenshot" ? "Screenshot shared by your employee" : "Picture for the café")}/>;
 };
 
 // A standalone action stays standalone unless the owner explicitly
