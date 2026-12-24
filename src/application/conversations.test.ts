@@ -256,7 +256,7 @@ it("accepts an open owner request after its turn ends, refuses one the owner sup
       },
     },
     submitToolResult,
-    recordChoice: vi.fn(async () => {}),
+    recordChoice: vi.fn(async () => []),
     settleOwnerQuestion,
     ownerQuestionHeld,
     ownerQuestionSettled: async () => false,
@@ -305,8 +305,12 @@ it("takes an answer given while the employee is still writing, once, and passes 
   const question = { questions: [{ id: "tea", prompt: "Do you like tea?", options: [{ id: "yes", label: "Yes" }, { id: "no", label: "No" }] }] };
   const copy = (id: string) => ({ type: "function_call", id: "item-" + id, call_id: id, turn_id: "past", name: "prompt_user", status: "completed", arguments: { questions: [{ id: "drink", prompt: "Is tea fine for you?" }] } });
   // Saved history has nothing of the running turn until it ends.
-  const saved: Record<string, unknown[]> = { chat: [], peer: [copy("reached")], gone: [] };
-  const settled = new Set<string>(), submitToolResult = vi.fn(async () => {}), recordChoice = vi.fn(async () => {}), separateQuestion = vi.fn(async () => {});
+  const saved: Record<string, unknown[]> = { chat: [], peer: [copy("reached")], gone: [], older: [] };
+  // This answer also decides a plan that another chat asked about in its earlier wording.
+  const plan = "11111111-1111-4111-8111-111111111111";
+  saved.older = [{ ...copy("earlier"), arguments: { questions: [{ id: "try", prompt: "Try it?", options: [{ id: "yes", label: "Yes", proposal: { id: plan, revision: 1 } }, { id: "no", label: "No", proposal: { id: plan, revision: 1, accept: false } }] }] } }];
+  const decided = { id: plan, revision: 4, author: "owner", contributor_id: "of-chat", evidence: { basis: [], choice: { accepted: true, response: "", receipt: "r", proposal: { id: plan, revision: 3 } } } };
+  const settled = new Set<string>(), submitToolResult = vi.fn(async () => {}), recordChoice = vi.fn(async (_owner: unknown, _employee: string, session: string): Promise<unknown[]> => session === "chat" ? [decided] : []), separateQuestion = vi.fn(async () => {});
   const workforce = {
     conversation: async (_: unknown, id: string) => ({ session: { id, status: "in_progress" }, employee: { id: "of-" + id, state: "active" } }),
     agents: { session: async () => ({ status: "idle", environment: { type: "none" }, metadata: { kind: "conversation" }, agent: { tools: [] } }),
@@ -319,7 +323,8 @@ it("takes an answer given while the employee is still writing, once, and passes 
     sealQuestion: Workforce.prototype.sealQuestion, sealedQuestion: Workforce.prototype.sealedQuestion, questionSignature: Workforce.prototype["questionSignature"], grantSecret: "secret",
     ownerQuestionSettled: async (_: unknown, _employee: string, _session: string, call: string) => settled.has(call),
     settleOwnerQuestion: async (_: unknown, _employee: string, _session: string, asked: { call_id: string }) => { settled.add(asked.call_id); },
-    questionCopies: async () => [{ employeeId: "of-peer", sessionId: "peer", callId: "reached" }, { employeeId: "of-gone", sessionId: "gone", callId: "missing" }],
+    withOwnerRead: async (_: unknown, read: () => unknown) => read(), store: { askingSessions: async () => ["chat", "older"] },
+    questionCopies: async (_: unknown, id: string) => id !== "chat" ? [] : [{ employeeId: "of-peer", sessionId: "peer", callId: "reached" }, { employeeId: "of-gone", sessionId: "gone", callId: "missing" }],
   };
   vi.mocked(authorized).mockResolvedValue({ owner, workforce } as unknown as Awaited<ReturnType<typeof authorized>>);
   const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -335,14 +340,18 @@ it("takes an answer given while the employee is still writing, once, and passes 
     { asked: seal("peer") }, { asked: seal("chat", "made-up") }, { asked: seal("chat", "asked", "live", { businessId: "biz", userId: "someone" }) }]) expect((await send(refused)).status).toBe(409);
   expect(recordChoice).not.toHaveBeenCalled();
   expect((await send({ asked })).status).toBe(202);
-  expect(recordChoice).toHaveBeenCalledExactlyOnceWith(owner, "of-chat", "chat", expect.objectContaining({ call_id: "asked", arguments: question }), expect.anything());
+  expect(recordChoice).toHaveBeenCalledWith(owner, "of-chat", "chat", expect.objectContaining({ call_id: "asked", arguments: question }), expect.anything());
   expect((await send({ asked })).status).toBe(409);
   await vi.waitFor(() => expect(separateQuestion).toHaveBeenCalledExactlyOnceWith(owner, "gone", "missing"));
-  expect(recordChoice).toHaveBeenCalledOnce();
-  expect(submitToolResult.mock.calls).toEqual([
+  await vi.waitFor(() => expect(settled.size).toBe(3));
+  // The chat that decided is not told again.
+  expect(recordChoice.mock.calls.map(([, , session]) => session)).toEqual(["chat", "older"]);
+  expect(submitToolResult.mock.calls).toHaveLength(3);
+  expect(submitToolResult.mock.calls).toEqual(expect.arrayContaining([
+    [owner, "of-older", "older", { callId: "earlier", turnId: "past", output: JSON.stringify({ answers: { try: { text: "Approved in another chat." } } }) }],
     [owner, "of-chat", "chat", { callId: "asked", turnId: "live", output: JSON.stringify({ answers: { tea: { optionIds: ["yes"] } } }) }],
-    [owner, "of-peer", "peer", { callId: "reached", turnId: "past", output: JSON.stringify({ answers: { drink: { text: 'Asked "Do you like tea?", the owner said: Yes' } } }) }]]);
-  expect([...settled]).toEqual(["asked", "reached"]);
+    [owner, "of-peer", "peer", { callId: "reached", turnId: "past", output: JSON.stringify({ answers: { drink: { text: 'Asked "Do you like tea?", the owner said: Yes' } } }) }]]));
+  expect([...settled].sort()).toEqual(["asked", "earlier", "reached"]);
   warned.mockRestore();
 });
 
@@ -351,13 +360,15 @@ it("answers the chat question about a plan the owner already decided in Work, an
   const ask = (call_id: string, ...proposals: ({ id: string; revision: number } | undefined)[]) => ({ type: "function_call", id: "item-" + call_id, call_id, turn_id: "turn", name: "prompt_user", status: "completed",
     arguments: { questions: proposals.map((proposal, i) => ({ id: "q" + i, prompt: "Try it?", options: [{ id: "yes", label: "Yes", ...(proposal && { proposal }) }] })) } });
   // One question can offer several plans, or let the owner pick more than one. Deciding one plan does not answer it.
-  const choices = (call_id: string, multiple: boolean, ...plans: string[]) => ({ ...ask(call_id), arguments: { questions: [{ id: "q0", prompt: "Which?", multiple, options: [...plans.map(id => ({ id, label: id, proposal: { id, revision: 1 } })), { id: "no", label: "Neither" }] }] } });
+  const choices = (call_id: string, multiple: boolean, ...plans: string[]) => ({ ...ask(call_id), arguments: { questions: [{ id: "q0", prompt: "Which?", multiple, options: [...plans.map(id => ({ id, label: id, proposal: { id, revision: 2 } })), { id: "no", label: "Neither" }] }] } });
   const items: Record<string, unknown[]> = {
-    gone: [], broken: [ask("unread", { id: plan, revision: 1 })],
-    chat: [ask("same", { id: plan, revision: 1 }), ask("another", { id: other, revision: 1 }), ask("older", { id: plan, revision: 3 }), ask("held", { id: plan, revision: 1 }), ask("mixed", { id: plan, revision: 1 }, undefined),
+    gone: [], broken: [ask("unread", { id: plan, revision: 2 })],
+    // The last chat asked before the plan was reworded.
+    before: [ask("reworded", { id: plan, revision: 1 })],
+    chat: [ask("later", { id: plan, revision: 4 }), ask("same", { id: plan, revision: 2 }), ask("another", { id: other, revision: 1 }), ask("held", { id: plan, revision: 2 }), ask("mixed", { id: plan, revision: 2 }, undefined),
       choices("either", false, plan, other), choices("both", true, plan, other), choices("several", true, plan)],
   };
-  const submitToolResult = vi.fn(async () => {}), settleOwnerQuestion = vi.fn(async () => {}), recordChoice = vi.fn(async () => {});
+  const submitToolResult = vi.fn(async () => {}), settleOwnerQuestion = vi.fn(async () => {}), recordChoice = vi.fn(async (): Promise<unknown[]> => []);
   let state = "active";
   const workforce = {
     agents: { session: async () => ({ status: "idle", environment: { type: "none" }, metadata: { kind: "work" } }), async *turns() {}, async *items(id: string) { if (id === "broken") throw Error("offline"); yield* items[id]; } },
@@ -369,9 +380,9 @@ it("answers the chat question about a plan the owner already decided in Work, an
     submitToolResult, settleOwnerQuestion, recordChoice,
   } as unknown as Parameters<typeof answerDecidedPlan>[0];
   const owner = { businessId: "biz", userId: "owner" } as Parameters<typeof answerDecidedPlan>[1];
-  // The app added the plan's measure after the question was asked, so the owner decided revision 2 of the plan asked about.
-  const review = { employeeId: "alex", metric: "teas sold", unit: "teas", method: "Count them.", target: 5, direction: "at_least", due: 1, of: 1, period: { from: "2026-12-28", through: "2026-12-30" } };
-  const decided = (accepted: boolean) => ({ id: plan, revision: 3, author: "owner", contributor_id: "alex", evidence: { basis: [], review, choice: { accepted, response: "", receipt: "r", proposal: { id: plan, revision: 2 } } } }) as unknown as Parameters<typeof answerDecidedPlan>[2];
+  // The app added the plan's measure after the question was asked, so the owner decided revision 3 of the plan asked about.
+  const review = { employeeId: "alex", metric: "teas sold", unit: "teas", method: "Count them.", target: 5, direction: "at_least", due: 1, of: 2, period: { from: "2026-12-28", through: "2026-12-30" } };
+  const decided = (accepted: boolean) => ({ id: plan, revision: 4, author: "owner", contributor_id: "alex", evidence: { basis: [], review, choice: { accepted, response: "", receipt: "r", proposal: { id: plan, revision: 3 } } } }) as unknown as Parameters<typeof answerDecidedPlan>[2];
   const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
   await answerDecidedPlan(workforce, owner, decided(true));
   // Neither a conversation that cannot be read nor a held copy, which must start no run, keeps the question open.
@@ -796,6 +807,13 @@ it("bounds the open-request scan at the owner's latest message and reports a lon
   const reader = (items: unknown[]) => ({ agents: { async *items() { yield* [...items].reverse(); } } }) as unknown as Parameters<typeof openRequestsFromTail>[0];
   expect(await openRequestsFromTail(reader([owner, request, ...filler(3)]), "s", "conversation")).toMatchObject([{ call_id: "ask" }]);
   expect(await openRequestsFromTail(reader([request, owner, ...filler(3)]), "s", "conversation")).toEqual([]);
+  // A plan asked about again in a newer version leaves only that card, answered or not. A repeat of the same version closes nothing.
+  const card = (call_id: string, revision: number) => ({ ...request, id: "item-" + call_id, call_id, arguments: { questions: [{ id: "q", prompt: "Try it?", options: [
+    { id: "yes", label: "Yes", proposal: { id: "11111111-1111-4111-8111-111111111111", revision } }] }] } });
+  const asks = async (...items: unknown[]) => (await openRequestsFromTail(reader(items), "s", "conversation"))?.map(item => item.call_id);
+  expect(await asks(card("first", 1), card("repeat", 1))).toEqual(["first", "repeat"]);
+  expect(await asks(card("first", 1), card("second", 2))).toEqual(["second"]);
+  expect(await asks(card("first", 1), card("second", 2), { type: "function_call_output", id: "out", call_id: "second", output: "{}", status: "completed" })).toEqual([]);
   expect(await openRequestsFromTail(reader([request, ...filler(450)]), "s", "work")).toBeUndefined();
   const summary = {};
   const finding = (text: string) => ({ ...filler(1)[0], phase: "final_answer", content: [{ type: "output_text", text }] });

@@ -205,6 +205,14 @@ export function onlyPlan(args: unknown) {
   return questions.length === 1 ? planOption(questions[0]) : undefined;
 }
 
+type Asked = { name?: string | null; status?: string | null; arguments?: unknown };
+/** Whether a question asks about a newer version of the plan an earlier one asked about, so only the later can be answered. */
+export function rewords(later: Asked, earlier: Asked) {
+  const plan = (call: Asked) => call.name === promptUserName && call.status === "completed" ? onlyPlan(call.arguments)?.yes.proposal : undefined;
+  const now = plan(later), before = now && plan(earlier);
+  return !!before && now.id === before.id && now.revision > before.revision;
+}
+
 /** What the card shows above the questions: what the decision is about and the facts to decide it. */
 export function promptContext(args: unknown): { title?: string; details: { label: string; value: string }[] } {
   const parsed = ownerQuestions.safeParse(args);
@@ -364,12 +372,14 @@ export type ConversationHistory = {
 };
 
 /** The single owner-request lifecycle (docs/owner-requests.md): a completed owner-request call
- * with no result stays open until the owner answers, or, in an owner chat, sends a new message. */
+ * with no result stays open until the owner answers, or, in an owner chat, sends a new message. A card that asks only for a
+ * yes or no to a plan also closes when the employee asks about a newer version of it: the later card is the one to answer. */
 export function openOwnerRequests(history: Pick<ConversationHistory, "items" | "kind">): OwnerPrompt[] {
-  const open: OwnerPrompt[] = [];
+  let open: OwnerPrompt[] = [];
   for (const item of history.items) {
-    if (history.kind === "conversation" && ownerMessage(item)) open.length = 0;
-    else if (isOwnerRequest(item)) open.push(item);
+    if (history.kind === "conversation" && ownerMessage(item)) { open = []; continue; }
+    if (item.type === "function_call") open = open.filter(earlier => !rewords(item, earlier));
+    if (isOwnerRequest(item)) open.push(item);
   }
   return open;
 }

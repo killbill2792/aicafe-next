@@ -34362,6 +34362,193 @@
           ]
         }
       ]
+    },
+    {
+      "id": "one-true-card-20261224",
+      "title": "Employees' forms refuse unknown fields, and one decision answers every card about a plan",
+      "owner": "application",
+      "necessity": "The owner asked on Dec 24, 2026 for one tap that is saved and a goal that reads clearly. In the live test a form silently dropped the goal, and an older card said Declined about an approved plan.",
+      "nativeAlternatives": [
+        {
+          "name": "JSON Schema additionalProperties",
+          "reference": "https://json-schema.org/understanding-json-schema/reference/object#additionalproperties",
+          "result": "Used, through Zod's strict object. The refusal names the unknown field and the employee sends it again on the right form."
+        },
+        {
+          "name": "OpenAI function call outputs",
+          "reference": "https://platform.openai.com/docs/guides/function-calling",
+          "result": "Used. Every older card is answered with the decision through the same tool result as any other answer."
+        },
+        {
+          "name": "More instructions in the employee's prompt",
+          "reference": "https://platform.openai.com/docs/guides/prompt-engineering",
+          "result": "Not used. The owner asked for no added prompt text, and it would cost tokens on every turn."
+        }
+      ],
+      "ownership": "Integration: business-mcp.ts. Application: conversation-contract.ts, conversations.ts and workforce.ts. Presentation: staff.tsx and managed-conversation-adapter.ts.",
+      "capabilities": [
+        "conversation-presentation",
+        "business-mcp",
+        "business-auth-data-storage-sync"
+      ],
+      "replacementImpact": "No new store, tool or route. The existing answer to cards about a plan decided in Work now also runs for a decision made in a chat, and covers earlier wordings.",
+      "authorization": "Owner in the project chat, Dec 24, 2026: \"There should not be a approve and send. It should save as I tap it.\" and \"don't you think the goal should be explained clearly here\"",
+      "evidence": [
+        {
+          "path": "src/integration/business-mcp.test.ts",
+          "observation": "A plan's goal sent on the knowledge form is refused with the field's name and nothing is saved."
+        },
+        {
+          "path": "src/application/conversations.test.ts",
+          "observation": "A decision in one chat answers the earlier wording's card in another chat, once, and leaves a newer version's card open."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "With PostgreSQL: once a newer wording is approved, yes and no on the older card are both refused in plain words and nothing is recorded."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "At desktop and phone size Done is shown as sent, the next request can be answered at once, and only typed words wait for a reply."
+        }
+      ],
+      "changes": [
+        {
+          "id": "architecture-proposal:docs/owner-requests.md",
+          "before": "2d1d5738c0a178becfaefc510191e69e5860d9a58614a3e605f15667dc6f2589",
+          "after": "0011ea5d601a4a0ab028d29016ad1ee21f7fc43d25b16dd3ed3b8284878399ca",
+          "locations": [
+            "docs/owner-requests.md"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "c4f2ee928841daf2a5f8a264767c0505cac80e387af9db881a31b39f01e01d3a",
+          "after": "357799d4426d725dee2406da7817e1488cec9362fcce366e15d38f1f5fb0f066",
+          "locations": [
+            "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "b05dde2cc518119a9bb8261377ff8232325756c5f173c61ba409f19e87638e5d",
+          "after": "7226c1528faa4ac4410352b8d56ef63353d8baa4f6ea6387d32a5fa595510c4d",
+          "locations": [
+            "dev/verification/owner-app.spec.cjs"
+          ]
+        },
+        {
+          "id": "artifact:docs/owner-requests.md",
+          "before": "2d1d5738c0a178becfaefc510191e69e5860d9a58614a3e605f15667dc6f2589",
+          "after": "0011ea5d601a4a0ab028d29016ad1ee21f7fc43d25b16dd3ed3b8284878399ca",
+          "locations": [
+            "docs/owner-requests.md"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversation-contract.test.ts",
+          "before": "39e89723e7adb79cd5da6b242d273a0eaf1750f30b0f8dad14dfaabf14874adc",
+          "after": "b71e8497df54818eeba64ec5fdbbf3c8d7eb17bc19a171b650e092e9ba62db50",
+          "locations": [
+            "src/application/conversation-contract.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversation-contract.ts",
+          "before": "b761c3c3c4dd524bd6015d627aa61d08513b7ac157cfecfd2a9a0ba74619ad6b",
+          "after": "342b9ea65570fd90c4c86f7e304ece5e8a78f1d0c431451c6fb0d31172b8ba4b",
+          "locations": [
+            "src/application/conversation-contract.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversations.test.ts",
+          "before": "2e58d88016f87078c95924d9b24b4a24238e850ab02de96b71cb02c64b922a6d",
+          "after": "253da04cdd3a56ffb507c0fefc177af75cc217d2535891b6a9b80428b4396781",
+          "locations": [
+            "src/application/conversations.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/conversations.ts",
+          "before": "6536c7aa8b38356c7aec8e8a28b65c0fb5882f842e0a2fce303b9017d2a40579",
+          "after": "43dace0dbb64e6293c44f54efa91beba2b4311cfff10604a0be00d6f21c85e5e",
+          "locations": [
+            "src/application/conversations.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "ecc5ef17a0ed5436cef0a62c0a6489b837824ec256c1c5ca19e37a9c13bc61af",
+          "after": "009a1487cd85c5ba727ef27a44201e770515d991205de0de181477ba65933ea5",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "08e681b53426a6a42e3d0ef26c51e0150297a7a266f67f8bb650f5ae000fd0ff",
+          "after": "21d2a378e5c9a94cf9594dd17d6497cdd1c80d07c12bad6f4d9501a53cc34545",
+          "locations": [
+            "src/business/business-records.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.test.ts",
+          "before": "bd0ea921a35937e3052e892d5fd17263a5a6fb820f305d6a0469184601d1c2e8",
+          "after": "78ebc60776bd7a51c2b822b6c2b8217e604f4f4187f42f3ea760a2c4b7f20cbb",
+          "locations": [
+            "src/integration/business-mcp.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/integration/business-mcp.ts",
+          "before": "dc1ac1238989f469f30470fcbdab2c2759a48f2923ac94983943250e3b250231",
+          "after": "b0ae66fb9fbc240336f90b220becaf333e0512495b2004cd12e3692180f5e1bd",
+          "locations": [
+            "src/integration/business-mcp.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.test.ts",
+          "before": "6f015194cd2d0ef9fb598cd37d3ed622b5b843ffa983866a5d655cf25fa68b37",
+          "after": "aeb513b57221a3e08d3e9a7e71ca5215dca83275da40948a42b2bac36928c93b",
+          "locations": [
+            "src/presentation/managed-conversation-adapter.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/managed-conversation-adapter.ts",
+          "before": "63eb2e4dc8d88f0d69473ea8e34256e7b82c66a97d1a826b3427da52ec7b9f89",
+          "after": "3ed15b0d9c78b0085b3347faec19dd2835a3338a1005def1fb5f7341ea07fb83",
+          "locations": [
+            "src/presentation/managed-conversation-adapter.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/staff.tsx",
+          "before": "68636c222634329222057a23d087f0f3a387d3a3e5083fbddd1e5925d8787599",
+          "after": "70500662b09b0409e1381a28ae0c22750b127f65df852812c38a55bf9f53aa31",
+          "locations": [
+            "src/presentation/staff.tsx"
+          ]
+        },
+        {
+          "id": "public-interface:src/application/conversation-contract.ts",
+          "before": "82b59fd600c8f01face774c207d84c16ae2acdd3d064de77a770aa2dcd53fbb9",
+          "after": "9eec1d23b57acee15d5925739936377a15bccca8959edb23aeb9f6c296cc851a",
+          "locations": [
+            "src/application/conversation-contract.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/integration/business-mcp.ts",
+          "before": "626dd271d800bbdc3062aaa02fe2188f42efc989fcd5c64755e7bcf7a8a57b8f",
+          "after": "f96193a37fa59392a3c8822203d457fc3f5ed958bc883326d52b671272612dd3",
+          "locations": [
+            "src/integration/business-mcp.ts"
+          ]
+        }
+      ]
     }
   ]
 }

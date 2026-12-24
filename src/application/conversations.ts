@@ -9,7 +9,7 @@ import { acceptedMeasure, proposes } from "./decision-review";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { nativeToolResult, retiredPresentTool } from "./generative-ui";
 import { sharedImageId } from "../integration/vercel-desktop";
-import { conversationPreview, conversationKind, colleaguePrefix, openOwnerRequests, isOwnerRequest, ownerQuestions, workFindingTitle, isHandoverInput, findingRule, ownerMessage, pendingPreview, planOption, promptWords } from "./conversation-contract";
+import { conversationPreview, conversationKind, colleaguePrefix, openOwnerRequests, isOwnerRequest, ownerQuestions, workFindingTitle, isHandoverInput, findingRule, ownerMessage, pendingPreview, planOption, promptWords, rewords } from "./conversation-contract";
 import type {
   ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
   ConversationMessage, ConversationTurn, NativeTraceItem, NativeExecutionError, OwnerPrompt,
@@ -376,7 +376,7 @@ export async function prepareExistingCatalog(workforce: Workforce) {
 export async function openRequestsFromTail(workforce: Workforce, sessionId: string, kind: ConversationHistory["kind"],
   signal?: AbortSignal, catalog?: { title?: string }): Promise<OwnerPrompt[] | undefined> {
   const tail: OwnerPrompt[] = [];
-  const answered = new Set<string>();
+  const answered = new Set<string>(), asked: Parameters<typeof rewords>[0][] = [];
   let read = 0;
   // The earliest finding names standing work. Descending traversal sees a turn's reply before its input, so a title
   // taken from a handover turn is undone when that turn's notice arrives.
@@ -406,7 +406,8 @@ export async function openRequestsFromTail(workforce: Workforce, sessionId: stri
     const visible = visibleItem(item, read);
     if (!visible) continue;
     if (ownerMessage(visible)) break;
-    if (isOwnerRequest(visible) && !answered.has(visible.call_id)) tail.push(visible);
+    if (isOwnerRequest(visible) && !answered.has(visible.call_id) && !asked.some(later => rewords(later, visible))) tail.push(visible);
+    if (visible.type === "function_call") asked.push(visible);
   }
   return tail.reverse();
 }
@@ -418,13 +419,15 @@ async function answerQuestion(workforce: Workforce, owner: Owner, employee: { id
   if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
   if (await workforce.ownerQuestionHeld(owner, employeeId, sessionId, question.call_id))
     throw new AccessError(409, "This question is on hold: the team already asked you about this. Answer the open question instead.");
-  await workforce.recordChoice(owner, employeeId, sessionId, question, output);
+  const decided = await workforce.recordChoice(owner, employeeId, sessionId, question, output);
   await workforce.submitToolResult(owner, employeeId, sessionId, { callId: question.call_id, turnId: question.turn_id, output: JSON.stringify(output) });
   // The answer is already delivered; a missed record only leaves older copies until they are scrapped.
   await workforce.settleOwnerQuestion(owner, employeeId, sessionId, question).catch(error =>
     console.warn("Owner question settlement unrecorded", { error: error instanceof Error ? error.message : String(error) }));
   waitUntil(answerCopies(workforce, owner, sessionId, question, output).catch(error =>
     console.warn("Repeated questions left open", { session: sessionId, error: error instanceof Error ? error.message : String(error) })));
+  for (const saved of decided) waitUntil(answerDecidedPlan(workforce, owner, saved, sessionId).catch(error =>
+    console.warn("Older cards about a decided plan left open", { session: sessionId, error: error instanceof Error ? error.message : String(error) })));
 }
 
 /** Other employees asked the owner the same thing in their own words: each gets the answer to its own question. One that
@@ -445,26 +448,27 @@ async function answerCopies(workforce: Workforce, owner: Owner, sessionId: strin
   }
 }
 
-/** The owner decided a plan in Work: a question still open about that same plan gets the decision as its answer, so the
- * owner is not asked again. The answer says when the plan was already handed over, so two conversations never carry it
- * out. It answers only a card on which this plan is all there is to decide: one that offers another plan, takes several
- * choices or asks something else stays open for the owner. */
-export async function answerDecidedPlan(workforce: Workforce, owner: Owner, saved: CafeKnowledge) {
+/** The owner decided a plan, in Work or in one chat: a question still open elsewhere about that same plan, or an earlier
+ * version of it, gets the decision as its answer, so the owner is not asked again. The answer says when the
+ * plan was already handed over, so two conversations never carry it out. It answers only a card on which this plan is all
+ * there is to decide: one that offers another plan, takes several choices or asks something else stays open for the owner. */
+export async function answerDecidedPlan(workforce: Workforce, owner: Owner, saved: CafeKnowledge, chat?: string) {
   const choice = saved.evidence?.choice;
   if (!choice) return;
   const plan = { ...saved, revision: choice.proposal.revision, author: "employee" as const };
   const employeeId = saved.contributor_id, review = saved.evidence?.review;
   const zone = review && (await workforce.withOwnerRead(owner, c => workforce.store.cafeProfile(owner.businessId, c)))?.timezone;
-  const text = (!choice.accepted ? "Declined in Work." : "Approved in Work." + (review ? " Whoever carries it out has been told.\n" + acceptedMeasure(review, zone ?? "UTC") : ""))
+  const where = chat ? " in another chat." : " in Work.";
+  const text = (!choice.accepted ? "Declined" + where : "Approved" + where + (review ? " Whoever carries it out has been told.\n" + acceptedMeasure(review, zone ?? "UTC") : ""))
     + (choice.note ? "\nNote from the owner: " + choice.note : "");
   const settles = (q: z.infer<typeof ownerQuestions>["questions"][number]) => {
     const plans = q.options?.flatMap(o => o.proposal ?? []) ?? [];
     // A yes answers the question. A no answers it only when the plan is all it asks.
-    return !q.multiple && plans.length > 0 && plans.every(ref => proposes(plan, ref)) && (choice.accepted || !!planOption(q));
+    return !q.multiple && plans.length > 0 && plans.every(ref => proposes(plan, ref) || (ref.id === plan.id && ref.revision < plan.revision)) && (choice.accepted || !!planOption(q));
   };
   // The decision itself is saved. A question that cannot be answered stays open and says its plan has changed.
   const open = (session: string) => (error: unknown) => console.warn("Question about a decided plan left open", { session, error: error instanceof Error ? error.message : String(error) });
-  for (const id of await workforce.withOwnerRead(owner, c => workforce.store.askingSessions(owner, employeeId, c))) try {
+  for (const id of await workforce.withOwnerRead(owner, c => workforce.store.askingSessions(owner, employeeId, c))) if (id !== chat) try {
     const { session, employee } = await workforce.conversation(owner, id);
     for (const question of openOwnerRequests(await conversationHistory(workforce, session.id))) {
       const asked = ownerQuestions.safeParse(question.name === "prompt_user" ? question.arguments : undefined);

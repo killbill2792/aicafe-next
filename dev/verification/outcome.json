@@ -1,82 +1,73 @@
 {
-  "goal": "Give the owner plans in plain words with the sign's picture, and let a plan under way reach its result",
-  "base": "ccb6c05527fdd0d2b8844ab7b44c864f8a208e72",
-  "prior": "ccb6c05527fdd0d2b8844ab7b44c864f8a208e72",
-  "reason": "On the live café the plan card used internal wording, the plan was set aside as soon as it was carried out, and the staff member got the words but not the sign.",
-  "failure": "On Dec 24, 2026 on the live café: OpenAI dropped the plan fields' descriptions because the shared form had grown past about 5,000 bytes; the plan was set aside when the employee updated the fact it rested on; the staff member was sent text without the picture; a form the employee corrected itself still showed as failed; one failed read replaced the café's name.",
-  "preserve": "A changed fact still stops a yes, a send, a post and a retry. Only the exact version the owner approved is followed. Staff open only pictures sent to them.",
-  "retirement": "The plan fields in the shared knowledge form, and the special mark that let one kind of finding outlive a changed basis.",
-  "measure": "On the live café: a new plan reads plainly, the staff member sees the sign, and the plan reaches its result after its facts are updated.",
+  "goal": "Give the owner one true card per plan, always with a goal in plain words, wherever the plan was decided",
+  "base": "77e26f8a5346dfe66a782b125f6a98abf2e81550",
+  "prior": "77e26f8a5346dfe66a782b125f6a98abf2e81550",
+  "reason": "On the live café a plan was saved without its goal, a corrected plan left two cards to answer, and Decline on an old card said Declined while the approved plan went on.",
+  "failure": "On Dec 24, 2026 on the live café: a form dropped a field it does not have and saved the rest, so a plan lost its goal; a goal without at least or at most showed internal wording and could not be judged; an older card stayed open beside its correction; Decline on an older card was answered Declined after a newer version was approved; a staff member's Done left the page looking as if a reply was being written; a reply stopped by the AI service showed its billing text.",
+  "preserve": "Only the exact version the owner approved is followed. A question that also asks something else stays open. The app never answers for the owner before they decide.",
+  "retirement": "The separate silent path for an answer on an older card, and the optional direction of a goal.",
+  "measure": "On the live café: a plan sent on the wrong form is refused and sent again with its goal; a corrected plan shows one card; deciding it closes the older cards in other chats.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "An employee writes a plan with every field explained to it, and the owner reads those words with the sign's picture.",
-      "negative": "src/integration/business-mcp.test.ts::keeps each of the app's own forms small enough that the model still reads what its fields mean",
-      "positive": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
+      "expected": "A plan reaches the owner with its goal, and a corrected plan leaves one card to answer.",
+      "negative": "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest",
+      "positive": "src/application/conversation-contract.test.ts::leaves one card to answer when an employee asks about a corrected plan",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
       ]
     },
     "existing-records": {
-      "expected": "Plans and results saved before still read. A missing figure is still explained by a changed basis.",
-      "negative": "src/application/decision-review.test.ts::a figure the employee measured itself claims no result without a figure or a read",
-      "positive": "src/application/decision-review.test.ts::decision review records an unimplemented plan, and explains a missing figure by a changed basis",
+      "expected": "Cards asked before the plan was reworded are answered by the decision; other questions stay open.",
+      "negative": "src/application/conversation-contract.test.ts::leaves one card to answer when an employee asks about a corrected plan",
+      "positive": "src/application/conversations.test.ts::answers the chat question about a plan the owner already decided in Work, and no other question",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
       ]
     },
     "owner": {
-      "expected": "The owner can say whether a plan was done after its facts were updated; the café's name stays when a read fails.",
-      "negative": "src/application/decision-review.test.ts::a figure the employee measured itself keeps the result of a plan whose own work changed what it rested on",
-      "positive": "src/presentation/workspace-data.test.ts::keeps the café's name when a later read of it fails",
+      "expected": "A tap on an older card never says Declined about a plan that is approved.",
+      "negative": "src/application/conversations.test.ts::takes an answer given while the employee is still writing, once, and passes it to the others who asked the same",
+      "positive": "src/application/conversations.test.ts::answers the chat question about a plan the owner already decided in Work, and no other question",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
       ]
     },
     "recovery": {
-      "expected": "A plan under way keeps its result when its own work changed what it rested on; without a figure nothing is claimed.",
-      "negative": "src/application/decision-review.test.ts::a figure the employee measured itself claims no result without a figure or a read",
-      "positive": "src/application/decision-review.test.ts::a figure the employee measured itself keeps the result of a plan whose own work changed what it rested on",
+      "expected": "An answer given while the employee is still writing is saved once, and closes older cards about the same plan elsewhere.",
+      "negative": "src/application/conversations.test.ts::answers the chat question about a plan the owner already decided in Work, and no other question",
+      "positive": "src/application/conversations.test.ts::takes an answer given while the employee is still writing, once, and passes it to the others who asked the same",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
       ]
     },
     "staff": {
-      "expected": "A staff member sees the picture sent with their request, and nobody else's.",
-      "negative": "src/application/staff-http.test.ts::staff chat refuses accounts that are not staff",
-      "positive": "src/application/staff-http.test.ts::staff chat shows a staff member the picture sent with their own message",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps each staff member's plain-text chat once per message, in order, within their café"
-      ]
+      "unaffected": "What a staff member is sent and can answer is not changed. Their page no longer looks busy after Done; its screen test covers it."
     },
     "knowledge": {
-      "expected": "A plan is changed only on its own form, so it never loses the goal the owner is asked about.",
-      "negative": "src/application/learning.test.ts::the form about it hands the owner only work that a connected source interrupted, never a refusal by the app's own tools",
-      "positive": "src/integration/business-mcp.test.ts::keeps each of the app's own forms small enough that the model still reads what its fields mean",
+      "expected": "A field a form does not have is refused by name, so nothing is saved with part of its words missing.",
+      "negative": "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest",
+      "positive": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
       ]
     },
     "connector": {
-      "expected": "A quote whose facts changed is still not sent.",
-      "negative": "src/application/learning.test.ts::the form about it hands the owner only work that a connected source interrupted, never a refusal by the app's own tools",
+      "expected": "Reading a connected service is unchanged; an unknown field in the request is refused by name.",
+      "negative": "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest",
       "positive": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization links one Google account, fences old consent, recovers the same session and detaches recovered sessions"
       ]
     },
     "conversation": {
-      "expected": "A form the employee corrected itself is not shown to the owner as failed work; any other failure still is.",
-      "negative": "src/application/conversation-contract.test.ts::knows the same work on a café record tried again from other work",
-      "positive": "src/application/learning.test.ts::the form about it hands the owner only work that a connected source interrupted, never a refusal by the app's own tools"
+      "expected": "One card waits for each plan, in the chat, Home and Work.",
+      "negative": "src/application/conversations.test.ts::answers the chat question about a plan the owner already decided in Work, and no other question",
+      "positive": "src/application/conversation-contract.test.ts::leaves one card to answer when an employee asks about a corrected plan"
     },
     "routines": {
-      "expected": "The check of a plan under way runs and its figure counts.",
-      "negative": "src/application/decision-review.test.ts::a figure the employee measured itself claims no result without a figure or a read",
-      "positive": "src/application/decision-review.test.ts::a figure the employee measured itself keeps the result of a plan whose own work changed what it rested on",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
-      ]
+      "unaffected": "When and how a plan is checked is not changed."
     },
     "verification": {
       "expected": "The evidence gate still rejects missing journeys and accepts linked passing regressions for this change.",
@@ -84,7 +75,9 @@
       "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
     },
     "coworker": {
-      "unaffected": "Colleague messages are not changed."
+      "expected": "A message to a colleague with an unknown field is refused by name instead of sent without it.",
+      "negative": "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest",
+      "positive": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees"
     },
     "deadlines": {
       "unaffected": "When a plan is checked is not changed."

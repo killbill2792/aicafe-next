@@ -1367,7 +1367,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       // The accepted plan is longer than the name OpenAI allows a scheduled check.
       const labels = ["Change opening hours","Try a paired item. "+"Every step in detail. ".repeat(20).trim(),"Change the sign"];
       const method = "Compare paired units over comparable weeks";
-      const review = {metric:"paired units",problem:"Few guests take both",goal:"Sell at least 94 pairs",unit:"pairs",due,method,target:94};
+      const review = {metric:"paired units",problem:"Few guests take both",goal:"Sell at least 94 pairs",unit:"pairs",due,method,target:94,direction:"at_least" as const};
       const lessons = labels.map(label=>"Few guests take both. "+label.replace(/\.$/,"")+". Sell at least 94 pairs.");
       for (const [i,id] of proposals.entries()) {
         const written=await propose(1,id,{...planned,subject:labels[i],doing:labels[i],...review,effectiveUntil:new Date((due-600)*1000).toISOString()});
@@ -3024,7 +3024,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await workforce.withOwnerRead(principal,c => store.rememberCafeKnowledge(businessId,
         {id:principal.userId,kind:"owner"},sourceId,source,c));
       const due = Math.floor(Date.now()/1000)+3600;
-      const review = {metric:"Quoted price",doing:"Ask for a lower case price",problem:"The case price went up",goal:"Pay at most $38 a case",unit:"USD/case",target:38,due,employeeId:id,method:"Compare the revised quote"};
+      const review = {metric:"Quoted price",doing:"Ask for a lower case price",problem:"The case price went up",goal:"Pay at most $38 a case",unit:"USD/case",direction:"at_most" as const,target:38,due,employeeId:id,method:"Compare the revised quote"};
       const proposal = {subject:"Supplier terms",topic:"Price",lesson:"Request a new quote",kind:"decision" as const,
         effectiveFrom:startDate,source:"Current supplier quote",basis,review};
       await knowledge.remember(proposalId,proposal);
@@ -5283,6 +5283,17 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await workforce.recordChoice(principal, id, "ideas-chat", { ...prompt, call_id: "asked-again" } as never, reply);
       // A no on a card left open after the yes is refused in plain words: the plan is under way, and saying nothing would hide that.
       await expect(workforce.recordChoice(principal, id, "ideas-chat", prompt as never, { answers: { q0: { optionIds: ["no"] } } })).rejects.toThrow("You already approved this plan.");
+      // So is any answer on a card with the plan's earlier wording, once a later wording was approved. Before that, a no there records nothing.
+      const reworded = await idea2("Hang a sign"), signs = { ...seasoned, subject: "Hang a sign", lesson: "Hang a sign outside", kind: "decision" as const };
+      const answerSign = (revision: number, choice: "yes" | "no") => workforce.recordChoice(principal, id, "ideas-chat", { ...prompt, call_id: "sign-" + revision,
+        arguments: { questions: [{ ...question.questions[0], options: [{ id: "yes", label: "Yes", proposal: { id: reworded, revision } }, { id: "no", label: "No", proposal: { id: reworded, revision, accept: false } }] }] } } as never,
+        { answers: { q0: { optionIds: [choice] } } });
+      await change(connection => store.reviseCafeKnowledge(businessId, { kind: "employee", id }, reworded, 1, signs, connection));
+      expect(await answerSign(1, "no")).toEqual([]);
+      expect(await answerSign(2, "yes")).toMatchObject([{ id: reworded, revision: 3 }]);
+      for (const late of ["yes", "no"] as const) await expect(answerSign(1, late)).rejects.toThrow("You already approved a newer version of this plan.");
+      expect(await revisions(reworded)).toHaveLength(3);
+      await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2", [businessId, reworded]);
       expect(told.mock.calls.map(([, to]) => to)).toEqual([managerId]);
       const agreedWords = (target: number, days: { from: string; through: string }) => "\nGoal: Sell at least " + target + " refills " + whenWords({ period: days }, "Asia/Aden");
       expect((await store.staffMessages(businessId, staff)).map(message => message.body)).toEqual(["Sort the lids" + agreedWords(20, week)]);
