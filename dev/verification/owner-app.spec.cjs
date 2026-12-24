@@ -1504,6 +1504,22 @@ test("opens and reloads a native conversation even when the workspace catalog fa
   expect(threadReads).toHaveLength(1);
 });
 
+test("a host's browser check on one request does not close a chat, and the app's own refusal does", async ({ page }, testInfo) => {
+  await signIn(page);
+  const events = /\/api\/managed-conversations\/[^/?]+\/events$/, gone = page.getByText("This conversation is unavailable. Check your sign-in and workspace access.");
+  let checks = 2;
+  await page.route(events, route => checks-- > 0
+    ? route.fulfill({ status: 403, contentType: "text/html; charset=utf-8", body: "<!DOCTYPE html><title>Security Checkpoint</title>" }) : route.continue());
+  if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
+  await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+  await expectSavedThread(page);
+  expect(checks).toBeLessThan(0);
+  await expect(gone).toHaveCount(0);
+  await page.unroute(events);
+  await page.route(events, route => route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: "This conversation is unavailable." }) }));
+  await page.reload();
+  await expect(gone).toBeVisible();
+});
 
 // The café computer is the one computer (PR 163): the header icon opens one Computer panel whose Screen tab is the
 // live computer, whose Terminal tab shows the employee's commands, and whose Files tab is its workspace. No OpenAI

@@ -1,60 +1,42 @@
 {
-  "goal": "Get the plan's result even when the AI service was down at the moment it was due",
-  "base": "28af3847d892bc7fef45d89f94d69e9a6b0bb067",
-  "prior": "28af3847d892bc7fef45d89f94d69e9a6b0bb067",
-  "reason": "On the live café two approved plans came due while the OpenAI project was at its spending limit. Neither check ran and nothing would ever have run them again.",
-  "failure": "On Dec 24, 2026 at 3:12 and 3:14 AM Pacific on the live café: OpenAI reported both scheduled checks as delivered and refused the work with usage_limit_exceeded. The app took delivered for done, so the plans stayed at Being checked, and later work in the same session could have been read as an answer without a figure.",
-  "preserve": "One request and one receipt for each plan's check. A check is asked for again only after the employee's own work started after the refusal and completed, only for the refused delivery, and only while the employee is active and authorized. Other one-time work is never repeated, because it can act.",
-  "retirement": "Taking a completed delivery as proof that a check ran.",
-  "measure": "On the live café: after the spending limit is raised, the Mocha and Cappuccino checks run once more and each plan gets its figure.",
+  "goal": "A chat opens although the host's browser check answered one of its requests",
+  "base": "3f313307efe51ebe16c1c9328cf2ed13f041669c",
+  "prior": "3f313307efe51ebe16c1c9328cf2ed13f041669c",
+  "reason": "On the live café, opening an employee's chat once showed that the owner has no access to it. Three later openings of the same chat worked.",
+  "failure": "On Dec 24, 2026 on the live site: Vercel answered a background request with its own 403 HTML page, the browser check, before it reached the app. The app read any 403 as a refusal by the café's access rules, closed the chat with 'This conversation is unavailable', and did not try again.",
+  "preserve": "The app's own refusals, which are always JSON, still close the chat at once and are never retried. Every other answer is passed on as it is.",
+  "retirement": "Reading every 403 as an answer of the app.",
+  "measure": "On the live café: no chat shows 'This conversation is unavailable' to its owner.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "A plan whose check the AI service refused gets its result once the service answers again.",
-      "negative": "src/application/workforce-reliability.test.ts::does not repeat a check while the service still refuses, without the owner's authority, or when the work itself failed",
-      "positive": "src/application/workforce-reliability.test.ts::asks for a plan's check again after the AI service refused it, once the employee has worked again",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
-      ]
+      "expected": "A chat whose request met the host's browser check opens by itself on the next try.",
+      "negative": "src/presentation/workspace-data.test.ts::passes on the app's own refusal, and any other answer, as it is",
+      "positive": "src/presentation/workspace-data.test.ts::treats the host's browser check page as a lost connection, because the request never reached the app"
     },
     "existing-records": {
-      "expected": "Plans already waiting at Being checked are picked up by the employee's next completed work, in today's work session, also when the old one is read-only or its computer is retired.",
-      "negative": "src/application/workforce-reliability.test.ts::does not repeat a check while the service still refuses, without the owner's authority, or when the work itself failed",
-      "positive": "src/application/workforce-reliability.test.ts::asks again in the employee's current work, and never on the retired computer",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
-      ]
+      "unaffected": "Saved records send their requests as before; only the host's own page is told apart from an answer of the app."
     },
     "owner": {
-      "unaffected": "What the owner sees while a plan is being checked, and how they answer, is not changed."
+      "expected": "The owner is told about missing access only when the app itself says so.",
+      "negative": "src/presentation/workspace-data.test.ts::passes on the app's own refusal, and any other answer, as it is",
+      "positive": "src/presentation/workspace-data.test.ts::treats the host's browser check page as a lost connection, because the request never reached the app"
     },
     "recovery": {
-      "expected": "A repeated report of the same work asks for nothing more, a lost answer from OpenAI is found instead of scheduled again, and a check that is refused twice waits for later work.",
-      "negative": "src/application/workforce-reliability.test.ts::does not repeat a check while the service still refuses, without the owner's authority, or when the work itself failed",
-      "positive": "src/application/workforce-reliability.test.ts::finds the check it scheduled again when OpenAI's answer to that was lost, instead of scheduling another",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
-      ]
+      "expected": "The host's page is handled by the retry each caller already has for a lost connection.",
+      "negative": "src/presentation/workspace-data.test.ts::passes on the app's own refusal, and any other answer, as it is",
+      "positive": "src/presentation/workspace-data.test.ts::treats the host's browser check page as a lost connection, because the request never reached the app"
     },
     "staff": {
-      "unaffected": "Staff messages and answers are not changed."
-    },
-    "knowledge": {
-      "unaffected": "How a result is written is not changed: it still needs the figure the employee read for that check."
-    },
-    "connector": {
-      "unaffected": "Connected services are not changed."
+      "unaffected": "Staff pages send their requests as before; only the host's own page is told apart from an answer of the app."
     },
     "conversation": {
-      "unaffected": "Conversations and their cards are not changed."
+      "expected": "A conversation stays open and reconnects; one the app refuses still closes.",
+      "negative": "src/presentation/workspace-data.test.ts::passes on the app's own refusal, and any other answer, as it is",
+      "positive": "src/presentation/workspace-data.test.ts::treats the host's browser check page as a lost connection, because the request never reached the app"
     },
     "routines": {
-      "expected": "Only a plan's own check is scheduled again, through the function that schedules every routine; pauses and limits stay as they are.",
-      "negative": "src/application/workforce-reliability.test.ts::keeps intentional pauses and budget limits untouched when a standing target fails",
-      "positive": "src/application/workforce-reliability.test.ts::asks for a plan's check again after the AI service refused it, once the employee has worked again",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
-      ]
+      "unaffected": "Schedules send their requests as before; only the host's own page is told apart from an answer of the app."
     },
     "verification": {
       "expected": "The evidence gate still rejects missing journeys and accepts linked passing regressions for this change.",
@@ -62,21 +44,16 @@
       "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
     },
     "coworker": {
-      "unaffected": "Messages between employees are not changed."
+      "unaffected": "Employee pages send their requests as before; only the host's own page is told apart from an answer of the app."
     },
     "deadlines": {
-      "expected": "A check counts at its own time or later, never earlier, and one that is scheduled again is that same check.",
-      "negative": "src/application/workforce-reliability.test.ts::does not repeat a check while the service still refuses, without the owner's authority, or when the work itself failed",
-      "positive": "src/application/workforce-reliability.test.ts::asks for a plan's check again after the AI service refused it, once the employee has worked again",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
-      ]
+      "unaffected": "Reminders send their requests as before; only the host's own page is told apart from an answer of the app."
     },
     "meetings": {
-      "unaffected": "Meetings are not changed."
+      "unaffected": "Meetings send their requests as before; only the host's own page is told apart from an answer of the app."
     },
     "zero-staff": {
-      "unaffected": "Plans the owner or an employee carries out are not changed."
+      "unaffected": "Cafés without staff send their requests as before; only the host's own page is told apart from an answer of the app."
     }
   }
 }

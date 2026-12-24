@@ -34702,6 +34702,65 @@
           ]
         }
       ]
+    },
+    {
+      "id": "host-check-is-not-a-refusal-20261224",
+      "title": "The host's browser check page is not an answer of the app",
+      "disposition": "non-material",
+      "owner": "presentation",
+      "rationale": "One condition in app/session.ts (authorizedFetch), the function every signed-in request already uses. A 403 that is not JSON never came from this app, which always refuses in JSON, so it becomes the lost connection each caller already retries. No dependency, authority, service, protocol, route or public contract changes. The host's x-vercel-mitigated header is not used because its documentation does not name it.",
+      "evidence": [
+        {
+          "path": "src/presentation/workspace-data.test.ts",
+          "observation": "The recorded answer of the host is a lost connection; the app's own refusals and other answers pass through."
+        },
+        {
+          "path": "dev/verification/owner-app.spec.cjs",
+          "observation": "On phone and computer: a chat opens after two such pages, and closes when the app refuses."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:app/session.ts",
+          "before": "e102a04a43289dfd21e319550a7d301dfb2a94194f16eb6e04c92907320d7b9c",
+          "after": "0c6a2b4f045ed90a01f28758520f75701c55ab37198a6d06ce819a67f8060850",
+          "locations": [
+            "app/session.ts"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/feature-map.json",
+          "before": "024ba372e45a3838fe8bb9145f08d0d90eaf56d9061075b59e7b235ecb64dfcb",
+          "after": "db3242edf28016f92c19055c7d7d5c12ba85fb05a2c58640d4179111afafd0a2",
+          "locations": [
+            "dev/verification/feature-map.json"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "b4b2a69ba72e9706f33c5b84d87571fc6ecf4b272d820fdfc7943a2cd4bfe94d",
+          "after": "9c5352b06db22250165a476deffb3fa793a19c2a0ab95018b845f24b4e615306",
+          "locations": [
+            "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:dev/verification/owner-app.spec.cjs",
+          "before": "7226c1528faa4ac4410352b8d56ef63353d8baa4f6ea6387d32a5fa595510c4d",
+          "after": "9024777af256d6af66da8d675d9948c7fdc5573fb6a89f60cf20b0aad38a02c8",
+          "locations": [
+            "dev/verification/owner-app.spec.cjs"
+          ]
+        },
+        {
+          "id": "artifact:src/presentation/workspace-data.test.ts",
+          "before": "5f289b9799d948c4d362b215d50c0d08bd8ec39c6daad99cda347fa8eb80d3d2",
+          "after": "d28e0181f90ebfeb4075d302e90bab97c5208412edc17a6dbf8e23db8ee0bf74",
+          "locations": [
+            "src/presentation/workspace-data.test.ts"
+          ]
+        }
+      ]
     }
   ]
 }
