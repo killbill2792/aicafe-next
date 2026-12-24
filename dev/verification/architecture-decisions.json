@@ -34573,6 +34573,127 @@
           ]
         }
       ]
+    },
+    {
+      "id": "repeat-refused-check-20261224",
+      "title": "A plan's check the AI service refused is run again by the same schedule",
+      "owner": "application",
+      "necessity": "The owner asked for real results at the chosen time. OpenAI reports a scheduled run as delivered before the work starts, so a spending limit or an outage at that moment lost the result for good.",
+      "nativeAlternatives": [
+        {
+          "name": "OpenAI automation manual invocation",
+          "reference": "https://platform.openai.com/docs/api-reference/agents/automations",
+          "result": "Used. Tried on Dec 24, 2026 with made-up data: a one-time automation that has completed accepts it, keeps its schedule, and delivers the same input to the same session. Two requests give two runs, so the app checks the latest delivery under the employee's lock."
+        },
+        {
+          "name": "A new one-time automation for each retry",
+          "reference": "https://platform.openai.com/docs/guides/agents",
+          "result": "Not used. It would need a second receipt for the same check and a time chosen without knowing that the service answers."
+        },
+        {
+          "name": "Retrying at once or on a timer",
+          "reference": "https://platform.openai.com/docs/guides/error-codes",
+          "result": "Not used. A reached spending limit does not clear by itself; the employee's next completed work shows that it has."
+        }
+      ],
+      "ownership": "AI: managed-agents.ts (deliveryRefused, repeatRoutine). Application: workforce.ts (dueReviews, repeatRefusedChecks).",
+      "capabilities": [
+        "managed-scheduling-and-recovery"
+      ],
+      "replacementImpact": "No new store, schedule, tool, route or instruction. The same reader of due checks now also tells a refused one apart.",
+      "authorization": "Owner in the project chat, Dec 24, 2026: \"Real results also should be there.\"",
+      "evidence": [
+        {
+          "path": "src/application/workforce-reliability.test.ts",
+          "observation": "With the response shapes of a real session: refused is not read as run, nothing is sent while the service refuses, one repeat after later work, and the repeat counts as the check."
+        },
+        {
+          "path": "src/business/business-records.test.ts",
+          "observation": "With PostgreSQL: the plan stays Being checked through two refusals, and its result names the repeat."
+        }
+      ],
+      "changes": [
+        {
+          "id": "artifact:dev/verification/outcome.json",
+          "before": "357799d4426d725dee2406da7817e1488cec9362fcce366e15d38f1f5fb0f066",
+          "after": "02c2cfd3236adeb51dc2a67fc606e823b698a2da0665675f0fc51c8bf3ccc319",
+          "locations": [
+            "dev/verification/outcome.json"
+          ]
+        },
+        {
+          "id": "artifact:src/ai/managed-agents.ts",
+          "before": "657d13933b04adc028aabd72701a73d0d71818ccaf7d3e6ed47f37644ba7d511",
+          "after": "95c597bda07a89bde809f7ee863463ea40822b0e407c6e3709da39bb113924fc",
+          "locations": [
+            "src/ai/managed-agents.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce-reliability.test.ts",
+          "before": "48045b1f0d74b6ab1e65a3391da889a7676d1db85993b70dec52bcc40b41b8fb",
+          "after": "c233d2bd353a9527b7bae6653039358371667d7c435c9f23737453c800e65e83",
+          "locations": [
+            "src/application/workforce-reliability.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/application/workforce.ts",
+          "before": "af38a6b51a2f44346f489069b8c0a5c23eb43731c061ea0ee82b0f268b10ae08",
+          "after": "247d7e6762c69cc69c36d066db76a913fdb8a508c0c710e2a465734aee9a323b",
+          "locations": [
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/business-records.test.ts",
+          "before": "1aca578344fffd7c499d62768d3a798f90d8ea7af5ff4d6ed77a814cc3b0180f",
+          "after": "ecdd757ea6561ae27cc286c57c492c5985eadbb07586bc0a70cbc2d371adf1dd",
+          "locations": [
+            "src/business/business-records.test.ts"
+          ]
+        },
+        {
+          "id": "cross-block-use:application->src/ai/managed-agents.ts",
+          "before": "100ee1162198a9f431b6e76637f0d2c259370a84ccbb69d519671e720d4ee981",
+          "after": "02a48ce403b0f0968e35d7439fcc68269d54e2c869bf591c2c77d767347a3d81",
+          "locations": [
+            "src/application/conversation-contract.ts",
+            "src/application/conversations.ts",
+            "src/application/generative-ui.test.ts",
+            "src/application/generative-ui.ts",
+            "src/application/google-session.test.ts",
+            "src/application/learning.test.ts",
+            "src/application/learning.ts",
+            "src/application/mcp-calls.ts",
+            "src/application/universal-lessons.test.ts",
+            "src/application/universal-lessons.ts",
+            "src/application/workforce-http.ts",
+            "src/application/workforce-reliability.test.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "external-interface:application:openai",
+          "before": "53a628172d8137b674725cd1fa985d85f8f63ef082d2f1a04fef5212f9ca3d9d",
+          "after": "19b5aefd98ee0666dae35553dc9d916e91b7f74b68e20cb36683443a5d084b9c",
+          "locations": [
+            "src/application/google-session.test.ts",
+            "src/application/http.ts",
+            "src/application/meeting.ts",
+            "src/application/workforce-reliability.test.ts",
+            "src/application/workforce.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/ai/managed-agents.ts",
+          "before": "9d7e7e72348d3e64f322404e7dbeab07ad457b0f54cf72ad7a745fa9e38c99e4",
+          "after": "52e4055a5b8cf0edf34329c4c3c740e84749fa0a3a5a66b9b1e9233d8883d3ee",
+          "locations": [
+            "src/ai/managed-agents.ts"
+          ]
+        }
+      ]
     }
   ]
 }

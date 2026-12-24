@@ -224,3 +224,64 @@ it("leaves a check a colleague already does then to them, even in other words, a
   expect(result).toHaveBeenLastCalledWith({status:"already_scheduled",routine:routines[0]});
   warned.mockRestore();
 });
+
+/** A plan's check in the shapes a real session gave on Dec 24, 2026 under a reached spending limit: OpenAI reports the
+ * delivery as completed, and the turn it started failed. */
+async function refusedCheck() {
+  const { workforce, session, store } = fixture();
+  const due = Math.floor(Date.now() / 1000) - 600, plan = { id: crypto.randomUUID(), revision: 2 }, basis: unknown[] = [];
+  const review = { employeeId: employee.id, due, method: "Count the mochas sold", metric: "mochas", unit: "mochas", target: 1, direction: "at_least" };
+  const authorized = vi.fn(async (): Promise<unknown> => employee);
+  Object.assign(store, { authorizedEmployee: authorized,
+    cafeKnowledge: async () => [{ ...plan, role: null, author: "owner", author_id: owner.userId, evidence: { basis, review, choice: { accepted: true } } }],
+    workRequest: async () => ({ native_id: "check", recipient_id: employee.id, input_digest: "digest" }) });
+  const check = { id: "check", type: "once", status: "completed", run_at: due, metadata: { aicafe_request_id: workforce.reviewRequest(owner, plan as never).id, aicafe_request_digest: "digest" },
+    target: { type: "existing_session", session_id: session.id, instructions: review.method + "\n" + JSON.stringify({ decision: plan, basis }) } };
+  const scheduled = { id: "first", status: "completed", automation_id: check.id, scheduled_at: due, created_at: due, session_id: session.id, source: { type: "automation", automation: check } };
+  const deliveries: object[] = [scheduled];
+  const failed = (code: string) => ({ status: "failed", created_at: due + 1, error: { code } });
+  const done = (after: number) => ({ status: "completed", created_at: due + after });
+  const native = { turns: [failed("usage_limit_exceeded")] as object[] };
+  const invoke = vi.fn(async () => { deliveries.unshift({ ...scheduled, id: "again", scheduled_at: null, created_at: due + 301, source: { type: "manual" } }); });
+  const { ManagedAgents } = await import("../ai/managed-agents");
+  const page = <T,>(data: T[]) => ({ data, async *[Symbol.asyncIterator]() { yield* data; } });
+  const automations = { retrieve: async () => check, invocations: { list: async () => page(deliveries), create: invoke } };
+  Object.assign(workforce, { agents: new ManagedAgents({ beta: { agents: { automations, sessions: { turns: { list: () => page(native.turns) } } } } } as never, "fixture", "https://cafe.test/mcp") });
+  return { native, invoke, authorized, failed, done, check,
+    repeat: () => workforce["repeatRefusedChecks"](owner, employee.id, session.id),
+    ran: async () => (await workforce["dueReviews"](owner, employee.id, session.id)).map(({ invocation }) => invocation) };
+}
+
+it("asks for a plan's check again after the AI service refused it, once the employee has worked again", async () => {
+  const { native, invoke, done, check, repeat, ran } = await refusedCheck();
+  expect(await ran()).toEqual([]);
+  // The employee's next work was done, so the service answers. A second report of that work asks for nothing more.
+  native.turns.unshift(done(300));
+  await repeat();
+  native.turns.unshift(done(302));
+  await repeat();
+  expect(invoke).toHaveBeenCalledExactlyOnceWith(check.id, { maxRetries: 0 });
+  // The repeat ran: it is the check now.
+  expect(await ran()).toEqual(["again"]);
+});
+
+it("does not repeat a check while the service still refuses, without the owner's authority, or when the work itself failed", async () => {
+  const { native, invoke, authorized, failed, done, repeat, ran } = await refusedCheck();
+  await repeat();
+  expect(invoke).not.toHaveBeenCalled();
+  native.turns.unshift(done(300));
+  authorized.mockResolvedValueOnce(undefined);
+  await repeat();
+  expect(invoke).not.toHaveBeenCalled();
+  // The conversation it was delivered to is gone: there is nowhere to send it, and other plans are not held up.
+  const { NotFoundError } = await import("openai");
+  Object.defineProperty(native, "turns", { configurable: true, get: () => { throw new NotFoundError(404, undefined, "gone", new Headers()); } });
+  await repeat();
+  expect(invoke).not.toHaveBeenCalled();
+  Object.defineProperty(native, "turns", { value: [], writable: true });
+  // Work that ran and failed on its own would only fail again: that check has run.
+  native.turns = [done(300), failed("context_length_exceeded")];
+  await repeat();
+  expect(invoke).not.toHaveBeenCalled();
+  expect(await ran()).toEqual(["first"]);
+});

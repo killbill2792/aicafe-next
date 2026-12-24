@@ -4376,9 +4376,10 @@ export class Workforce {
 
   // Decisions that have come due and have no finding, each with the scheduled delivery that proves its check ran.
   // Native delivery alone does not establish work completion. `ended` is work that has stopped being the employee's
-  // current session: what was delivered to it is still its own.
-  private async dueReviews(owner:Owner, employeeId:string, sessionId:string,
-    {standing,onlyFailed,ended}:{standing?:{id:string;at:number};onlyFailed?:boolean;ended?:boolean}={}) {
+  // current session: what was delivered to it is still its own. A check the model service refused has not run: only
+  // `refused` returns those, from whichever session they were delivered to.
+  private async dueReviews(owner:Owner, employeeId:string, sessionId:string|undefined,
+    {standing,onlyFailed,ended,refused=false}:{standing?:{id:string;at:number};onlyFailed?:boolean;ended?:boolean;refused?:boolean}={}) {
     const pending = await this.withEmployeeRead(owner,employeeId,async (employee,c)=>{
       if (!ready(employee) || !employee.autonomous || (!ended && employee.work_session_id !== sessionId) ||
           employee.authorized_by !== owner.userId) return [];
@@ -4425,17 +4426,37 @@ export class Workforce {
       const delivery = await this.agents.latestRoutineDelivery(nativeId);
       const due = row.evidence!.review!.due;
       const deliveryFailed=delivery?.status==="failed";
-      if (!delivery || (!deliveryFailed && (onlyFailed || delivery.status!=="completed")) || delivery.source.type !== "automation" ||
-          delivery.automation_id !== nativeId || (delivery.session_id!==sessionId && !(deliveryFailed && delivery.session_id===null)) ||
-          delivery.scheduled_at !== due) continue;
-      const routine = delivery.source.automation;
+      const into = sessionId ?? delivery?.session_id;
+      if (!delivery || (!deliveryFailed && (onlyFailed || delivery.status!=="completed")) ||
+          delivery.automation_id !== nativeId || (delivery.session_id!==into && !(deliveryFailed && delivery.session_id===null)) ||
+          (delivery.source.type === "automation" && delivery.scheduled_at !== due)) continue;
+      // A repeat (repeatRefusedChecks) carries no copy of its routine, which cannot be edited once it has run.
+      const routine = delivery.source.type === "automation" ? delivery.source.automation : await this.agents.routine(nativeId);
       if (routine.id !== nativeId || routine.type !== "once" || routine.run_at !== due ||
           routine.metadata?.aicafe_request_id !== request.id || routine.metadata.aicafe_request_digest !== digest ||
-          routine.target.type !== "existing_session" || routine.target.session_id !== sessionId ||
+          routine.target.type !== "existing_session" || routine.target.session_id !== into ||
           !this.reviewsDecision(routine.target.instructions, row)) continue;
+      // Nothing has to be read for a plan that was not carried out.
+      if ((!deliveryFailed && review.measurable && await this.agents.deliveryRefused(delivery)) !== refused) continue;
       delivered.push({...review,invocation:delivery.id,since:delivery.created_at,deliveryFailed});
     }
     return delivered;
+  }
+
+  /** Asks again for each plan check the model service refused, once this employee's work shows the service answers again.
+   * A check only reads, so doing it late or twice changes nothing. */
+  private async repeatRefusedChecks(owner:Owner, employeeId:string, workedIn:string) {
+    const refused=await this.dueReviews(owner,employeeId,undefined,{refused:true,ended:true});
+    if(!refused.length)return;
+    for await(const turn of this.agents.turns(workedIn,"desc")){
+      if(turn.status!=="completed")return;
+      break;
+    }
+    for(const {nativeId,invocation} of refused)await this.store.lock(employeeId,c=>this.withOwnerAuthority(c,owner,async()=>{
+      if(!(await this.store.authorizedEmployee(owner,employeeId,c))?.autonomous)return;
+      // The same idle event can arrive twice: only the refused delivery itself is repeated.
+      if((await this.agents.latestRoutineDelivery(nativeId!))?.id===invocation)await this.agents.repeatRoutine(nativeId!);
+    }));
   }
 
   /** The checks delivered in this work that the employee has worked on since, with the turns they could be answered from. */
@@ -5234,7 +5255,7 @@ export class Workforce {
         .map(call => ({ sessionId: session.id, callId: call.call_id, turnId: call.turn_id })));
       // Archive/delete use the same employee lock. Re-read the native session after history collection, before
       // recording, so a delayed webhook cannot reopen a closed or deleted thread.
-      let idleWork = false;
+      let idle = false;
       const result = await this.store.lock(employee_id, async connection => {
         const current = await this.sessionIfPresent(session.id);
         if (!current || current.metadata.aicafe_archived === "true") return true;
@@ -5245,7 +5266,7 @@ export class Workforce {
           // Opaque native item IDs have no ordering. Under the existing mutation lock, compare the reader's
           // starting cursor with the committed cursor before making any writes; a stale reader retries the webhook.
           if (read && await this.store.questionHistoryCursor(owner, employee_id, session.id, connection) !== read.after) return false;
-          idleWork = settled && kind === "work" && current.status === "idle" && !current.required_actions?.length;
+          idle = settled && current.status === "idle" && !current.required_actions?.length;
           const calls = [...(read?.asked ?? []), ...(current.required_actions ?? []).flatMap(action =>
             action.type === "function_call" && action.name === promptUserTool.name ? [action] : [])];
           const answered = new Set(read?.answered ?? []);
@@ -5306,7 +5327,10 @@ export class Workforce {
       if (result && read?.unconnected) await this.googleBinding(owner).catch(error =>
         console.error("Google sign-in could not be checked after a failed connection", { session: session.id, status: error instanceof OpenAI.APIError ? error.status : undefined }));
       if (result) await this.groupRepeats(owner, session.id);
-      if (result && idleWork) {
+      // One that could not be sent now is asked for again after the employee's next work.
+      if (result && idle) await this.repeatRefusedChecks(owner, employee_id, session.id).catch(error =>
+        console.error("A plan's check could not be repeated", { session: session.id, status: error instanceof OpenAI.APIError ? error.status : undefined }));
+      if (result && idle && kind === "work") {
         const standing=await this.standingDelivery(owner,employee_id,session.id);
         const reviewed=await this.settleReviews(owner,employee_id,session.id,{standing});
         if(standing && !reviewed)await this.publishBrief(owner,employee_id,session.id);

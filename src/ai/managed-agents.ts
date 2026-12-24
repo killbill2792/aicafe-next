@@ -20,6 +20,11 @@ import type {
 import type { Turn } from "openai/resources/beta/agents/sessions/turns/turns";
 
 export type { AgentSession, AgentSessionEvent, AgentSessionItem, Turn, Automation };
+
+/** Why a turn did not run although nothing was wrong with it: the same input can succeed later. */
+const refusals = new Set<NonNullable<Turn["error"]>["code"] | undefined>(["session_budget_exceeded", "usage_limit_exceeded", "project_spend_limit_exceeded",
+  "organization_spend_limit_exceeded", "organization_usage_limit_exceeded", "billing_not_active", "credit_balance_exhausted", "rate_limit_exceeded",
+  "flex_unavailable", "server_overloaded", "connection_failed", "server_error", "request_timeout", "internal_error"]);
 export type AgentInput = AgentSessionInputMessageParam["content"];
 export type Routine = Omit<
   Extract<AutomationCreateParams, { type: "periodic" }>,
@@ -782,6 +787,24 @@ export class ManagedAgents {
 
   async latestRoutineDelivery(id: string) {
     return (await this.api.automations.invocations.list(id, { order: "desc", limit: 1 })).data[0] ?? null;
+  }
+
+  /** Whether the model service turned the delivered input away (a spending limit, an outage). OpenAI still reports the
+   * delivery as completed, and saves only the failed turn: no message, no work. Nothing can be sent to a deleted session. */
+  async deliveryRefused(delivery: { session_id: string | null; created_at: number }) {
+    let started: Turn | undefined;
+    try {
+      for await (const turn of this.turns(delivery.session_id!, "desc")) {
+        if (turn.created_at < delivery.created_at) break;
+        if (!turn.subagent_id) started = turn;
+      }
+    } catch (error) { if (!(error instanceof OpenAI.NotFoundError)) throw error; }
+    return started?.status === "failed" && refusals.has(started.error?.code);
+  }
+
+  /** Delivers a routine's input once more, natively, without changing its schedule. */
+  repeatRoutine(id: string) {
+    return this.api.automations.invocations.create(id, { maxRetries: 0 });
   }
 
   async schedule(sessionId: string, schedule: Routine, instructions: string, scope?: SessionMcpScope) {
