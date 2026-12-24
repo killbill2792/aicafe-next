@@ -266,6 +266,11 @@ start. No employee has done the nine o'clock work since December 21, and the sam
 that was just moved directly. The first live proof is the next café-day change with a running
 routine. The routines already paused need the owner's go-ahead to start again.
 
+**Live proof (December 24).** The owner had the paused routines started again on December 23. After the change to the new
+café day all of them were still on: the daily work of all five employees, Luna's Monday oat milk check and Leo's samosa
+check for December 25. All five did their nine o'clock work in that day's chats. The two duplicate samosa checks and the
+old December 11 cash check stayed paused, as intended.
+
 ### 4. Decisions
 **Built (#179, #182).** The owner can change the target or dates while accepting. Checked live on December 23: a plan approved in Work also closes
 the question in the chat, and the employee did not do the work twice.
