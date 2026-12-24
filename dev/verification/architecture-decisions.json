@@ -34843,7 +34843,7 @@
         },
         {
           "path": "dev/verification/owner-app.spec.cjs",
-          "observation": "With the chat list held back while the usage passes 80%, the notice never came under the old rule on phone and computer, and comes under the new one."
+          "observation": "With the chat list held back while the usage passes 80%, the notice never came under the old rule on phone and computer, and comes under the new one. An answer from another device during a refresh still reaches the open chat at once, because the newest known version is kept apart from what the page holds."
         }
       ],
       "changes": [
@@ -34986,7 +34986,7 @@
         {
           "id": "artifact:src/presentation/workspace-data.test.ts",
           "before": "d28e0181f90ebfeb4075d302e90bab97c5208412edc17a6dbf8e23db8ee0bf74",
-          "after": "72297e43e58ca8ae01aaea87d43eaf7aeb9e5d5ddd8773b0e3b1f9c215e5cc96",
+          "after": "f541d632bf8c40acfbe33218cb16a64240b08d4b8f164562fa5fa253abb34c0d",
           "locations": [
             "src/presentation/workspace-data.test.ts"
           ]
@@ -34994,7 +34994,7 @@
         {
           "id": "artifact:src/presentation/workspace-data.tsx",
           "before": "f07ce3556d3229cf39d82f1fdd8d51ba939167b4650579946932b28ae3b510fe",
-          "after": "8c13153dbf77582f7d8b9e2ce0b8ca2dd6e693047905a7a5ef63598b1a98c6d7",
+          "after": "a9fcb7da6e2c7e451e418ad7e51b6092b34635a76b05170edaa36380cb050d8a",
           "locations": [
             "src/presentation/workspace-data.tsx"
           ]
