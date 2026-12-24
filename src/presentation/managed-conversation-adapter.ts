@@ -38,12 +38,11 @@ export function conversationEndpoint(id: string) {
 
 /** One authorized transport for both native tool UI results and Home decisions.
  * The original provider call and turn identities are required in either view. */
-export function postNativeToolResult(fetchAuthorized: BrowserFetch, endpoint: string, callId: string, call: { turn_id: string; arguments?: unknown }, output: unknown) {
+export function postNativeToolResult(fetchAuthorized: BrowserFetch, endpoint: string, callId: string, call: { turn_id: string; asked?: string }, output: unknown) {
   return fetchAuthorized(endpoint + "/tool-results", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    // The question travels with its answer: OpenAI saves what was asked only when the employee's turn ends.
-    body: JSON.stringify({ callId, turnId: call.turn_id, output, question: call.arguments }),
+    body: JSON.stringify({ callId, turnId: call.turn_id, output, asked: call.asked }),
   });
 }
 
@@ -1216,7 +1215,7 @@ export function useManagedConversation(
     const call = history.items.find((item) => item.type === "function_call" && item.call_id === callId);
     const open = call && !options.heldPrompts?.has(callId) && (openOwnerRequests(history).some(item => item.call_id === callId && item.turn_id === call.turn_id) || pendingPreview(call, history.activeTurnId));
     if (!call || !open) throw new Error("This question is no longer waiting for an answer.");
-    const response = await postNativeToolResult(postAction, endpoint, callId, {turn_id:call.turn_id, arguments:"arguments" in call ? call.arguments : undefined}, output);
+    const response = await postNativeToolResult(postAction, endpoint, callId, {turn_id:call.turn_id, asked:"asked" in call ? call.asked : undefined}, output);
     if (!response.ok) {
       const reason = (await response.json().catch(() => null) as { error?: string } | null)?.error ?? "Your answer was not confirmed. Try again.";
       report(reason);

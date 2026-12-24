@@ -5118,9 +5118,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         await expect(workforce.learn(forms()[0].id)).resolves.toBe(true);
       }
       expect(await outcome(second.ref)).toMatchObject([{ evidence: { check: { amount: null, reads: [] }, outcome: { result: "inconclusive", comparison: "The figure couldn't be read." } } }]);
+      // The app writes the result from the records, so it is right even while the employee is paused.
+      await admin.query("update aicafe_workforce.employees set state='paused' where id=$1", [id]);
       await workforce.saveReport(principal, { kind: "measurement", revision: 0, basis: second.ref, date: day(0), source: "Till roll",
         values: { metric: "samosas sold", unit: "samosas", amount: 30, method: "Counted by hand", period: period.from + " through " + period.through } });
       expect((await outcome(second.ref))[0]).toMatchObject({ evidence: { measurement: { amount: 30 }, outcome: { result: "missed" } } });
+      await admin.query("update aicafe_workforce.employees set state='active' where id=$1", [id]);
 
       // Nobody said whether the third was put in place. Its figure is shown, and the app asks the owner once, with the
       // same reminders as any other question, until they say; their one tap settles the result.
@@ -5238,7 +5241,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await revisions(beans)).toMatchObject([{}, { status: "confirmed" }, { status: "confirmed", evidence: { review: { target: 20 } } }]);
       expect((await readBrief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({ id: beans, state: "The information behind it changed" })]));
       // The proposing employee has the answer in their own chat. Anyone else who acts is told once. The same answer read once more changes nothing.
-      await workforce.recordChoice(principal, id, "ideas-chat", prompt as never, { answers: { ...reply.answers, q3: { optionIds: ["no"] } } });
+      await workforce.recordChoice(principal, id, "ideas-chat", prompt as never, reply);
+      await workforce.recordChoice(principal, id, "ideas-chat", { ...prompt, call_id: "asked-again" } as never, reply);
+      // A no on a card left open after the yes is refused in plain words: the plan is under way, and saying nothing would hide that.
+      await expect(workforce.recordChoice(principal, id, "ideas-chat", prompt as never, { answers: { q0: { optionIds: ["no"] } } })).rejects.toThrow("You already approved this plan.");
       expect(told.mock.calls.map(([, to]) => to)).toEqual([managerId]);
       const agreedWords = (target: number, days: { from: string; through: string }) => "\nGoal: Sell at least " + target + " refills " + whenWords({ period: days }, "Asia/Aden");
       expect((await store.staffMessages(businessId, staff)).map(message => message.body)).toEqual(["Sort the lids" + agreedWords(20, week)]);

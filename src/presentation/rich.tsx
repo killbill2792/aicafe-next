@@ -22,7 +22,7 @@ import { checkedChart, chartTool, documentComponent, documentDraftTool } from ".
 import { emailPurpose, approvedText, ownerSaid, onlyPlan, planChoice, promptContext, promptQuestions } from "../application/conversation-contract";
 import { Icon } from "./icons";
 import { useNav } from "./ui";
-import { planRows, workspaceEndpoints, type GoogleConnectionSummary, type ReviewEntry } from "../application/workspace-contract";
+import { namesPlan, planRows, workspaceEndpoints, type GoogleConnectionSummary, type ReviewEntry } from "../application/workspace-contract";
 import { describeSchedule, useAccount, useWorkspace } from "./workspace-data";
 import { DocumentWorkspace } from "./documents";
 import { useConversationEmployee } from "./conversation-runtime";
@@ -150,7 +150,7 @@ function SavedPlans({ refs, children }: { refs: { id: string; revision: number }
     <button type="button" className="chip-btn" onClick={() => setAttempt(n => n + 1)}>Retry</button></p>;
   return <>
     {refs.map(ref => {
-      const plan = read.plans.find(entry => entry.id === ref.id && [entry.revision, entry.of].includes(ref.revision));
+      const plan = read.plans.find(entry => namesPlan(entry, ref));
       if (!plan) return <p key={ref.id} role="alert" className="owner-error">This plan has changed since you were asked, so it can no longer be accepted here.</p>;
       if (plan.state === "Dates have passed") return <p key={ref.id} role="alert" className="owner-error">The dates of this plan have passed. Choose new dates in Work.</p>;
       return <PlanFacts key={ref.id} plan={plan} />;

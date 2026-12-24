@@ -163,6 +163,11 @@ call (`answer_turn_id`), so the reply is not labelled "Started on their own".
 - A question's controls stay live while the employee keeps working (the call is async), so the card passes
   `requires-action` to Assistant UI's approval controls for as long as the request is open.
 - The Home stack draws the same card and sends the same result.
+- OpenAI saves a question only when the employee's turn ends. Until then the server seals each question it relays from
+  the live stream (`Workforce.sealQuestion`), and an answer given early returns that seal. What was asked is read from
+  the seal or from saved history, never from the browser.
+- A card can be older than the plan it asks about. The answer is held against the saved plan: the same decision
+  again changes nothing, the opposite one and a yes to a changed plan are refused, and the owner sees the reason.
 
 ## The question format
 

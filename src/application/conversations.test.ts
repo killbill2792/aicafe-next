@@ -310,8 +310,13 @@ it("takes an answer given while the employee is still writing, once, and passes 
   const workforce = {
     conversation: async (_: unknown, id: string) => ({ session: { id, status: "in_progress" }, employee: { id: "of-" + id, state: "active" } }),
     agents: { session: async () => ({ status: "idle", environment: { type: "none" }, metadata: { kind: "conversation" }, agent: { tools: [] } }),
-      async *items(id: string) { yield* saved[id]; }, async *turns(id: string) { if (id === "chat") yield live; } },
+      async *items(id: string) { yield* saved[id]; }, async *turns(id: string) { if (id === "chat") yield live; },
+      async *subscribe() { yield { type: "agent.session.turn.item.done", item: { type: "function_call", id: "item-asked", call_id: "asked", turn_id: "live", name: "prompt_user", status: "completed", arguments: JSON.stringify(question) } }; } },
+    employee: async () => ({}), withEmployeeRead: async (_: unknown, _id: string, read: () => unknown) => read(),
+    withEmployeeEvidence: async (_: unknown, _id: string, read: () => Promise<unknown>, emit: (value: unknown) => void) => { const value = await read(); emit(value); return value; },
+    readConversation: async (_: unknown, id: string, read: (...args: unknown[]) => unknown) => read({ id, status: "in_progress" }, { id: "of-" + id }),
     ownerQuestionHeld: async () => false, submitToolResult, recordChoice, separateQuestion,
+    sealQuestion: Workforce.prototype.sealQuestion, sealedQuestion: Workforce.prototype.sealedQuestion, questionSignature: Workforce.prototype["questionSignature"], grantSecret: "secret",
     ownerQuestionSettled: async (_: unknown, _employee: string, _session: string, call: string) => settled.has(call),
     settleOwnerQuestion: async (_: unknown, _employee: string, _session: string, asked: { call_id: string }) => { settled.add(asked.call_id); },
     questionCopies: async () => [{ employeeId: "of-peer", sessionId: "peer", callId: "reached" }, { employeeId: "of-gone", sessionId: "gone", callId: "missing" }],
@@ -320,11 +325,18 @@ it("takes an answer given while the employee is still writing, once, and passes 
   const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
   const send = (body: object) => managedConversationRequest(new Request("https://example.test/tool-results", { method: "POST",
     body: JSON.stringify({ callId: "asked", turnId: "live", output: { answers: { tea: { optionIds: ["yes"] } } }, ...body }) }), ["chat", "tool-results"]);
-  // Without what was asked, or for another turn, the call is unknown here.
-  expect((await send({})).status).toBe(409);
-  expect((await send({ question, turnId: "other" })).status).toBe(409);
-  expect((await send({ question })).status).toBe(202);
-  expect((await send({ question })).status).toBe(409);
+  // What was asked comes only from this server's own seal. A question the browser words itself, or a seal for another call,
+  // conversation, turn or person, or one that was changed, decides nothing.
+  const seal = (session = "chat", call_id = "asked", turn_id = "live", person = owner) => workforce.sealQuestion(person as never, session, { call_id, turn_id, arguments: question });
+  // The live stream gives the question to the browser with its seal.
+  const stream = await (await managedConversationRequest(new Request("https://example.test/events"), ["chat", "events"])).text();
+  const { asked } = stream.split("\n\n").flatMap(line => line.startsWith("data: ") ? [JSON.parse(line.slice(6))] : []).find(event => event.item?.call_id === "asked").item;
+  for (const refused of [{}, { question }, { asked: JSON.stringify(question) }, { asked: asked.slice(1) }, { asked, turnId: "other" }, { asked, callId: "made-up" },
+    { asked: seal("peer") }, { asked: seal("chat", "made-up") }, { asked: seal("chat", "asked", "live", { businessId: "biz", userId: "someone" }) }]) expect((await send(refused)).status).toBe(409);
+  expect(recordChoice).not.toHaveBeenCalled();
+  expect((await send({ asked })).status).toBe(202);
+  expect(recordChoice).toHaveBeenCalledExactlyOnceWith(owner, "of-chat", "chat", expect.objectContaining({ call_id: "asked", arguments: question }), expect.anything());
+  expect((await send({ asked })).status).toBe(409);
   await vi.waitFor(() => expect(separateQuestion).toHaveBeenCalledExactlyOnceWith(owner, "gone", "missing"));
   expect(recordChoice).toHaveBeenCalledOnce();
   expect(submitToolResult.mock.calls).toEqual([

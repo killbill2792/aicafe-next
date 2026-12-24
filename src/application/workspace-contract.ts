@@ -38,6 +38,10 @@ export type ReviewEntry = {
   id:string; employeeId:string; day:string; due:string; state:string; adoption:string; period?:ReviewGoal["period"];
 };
 
+/** Whether a question names this plan as it is now: the version the owner sees, or the same one before the app added its measure. */
+export const namesPlan = (plan: Pick<ReviewEntry, "id" | "revision" | "of">, ref: { id: string; revision: number }) =>
+  plan.id === ref.id && [plan.revision, plan.of].includes(ref.revision);
+
 /** The app's own question about a checked plan: whether it was put in place. One plan has one such question. */
 export const planAsk = ({ id, revision }: { id: string; revision: number }) => "plan:" + id + "/" + revision;
 

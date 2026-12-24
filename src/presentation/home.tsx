@@ -15,7 +15,7 @@ import type { ManagedConversation } from "./managed-conversation-adapter";
 import { useConversationRuntime } from "./conversation-runtime";
 import { AccessBanner } from "./cafe-opening";
 import { PlanReview, plansToDecide, useBrief } from "./work";
-import { planAsk } from "../application/workspace-contract";
+import { namesPlan, planAsk } from "../application/workspace-contract";
 
 function greeting() {
   const h = new Date().getHours();
@@ -77,14 +77,15 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
     return () => { live = false; };
   }, [showingHome, data.request]);
 
-  const deck = data.pending;
+  // Only what this page can show: a question of someone who left the team has no card.
+  const deck = data.pending.filter(p => data.employees.some(e => e.id === p.employeeId));
   // A plan an open card already asks about is decided on that card. Whether a checked plan was done is asked here as long
   // as any other question waits, and stays in Work after that.
-  const carded = new Set(deck.flatMap(p => p.kind === "prompt" ? promptQuestions(p.call.arguments).flatMap(q => (q.options ?? []).flatMap(o => o.proposal?.id ?? [])) : []));
+  const carded = deck.flatMap(p => p.kind === "prompt" ? promptQuestions(p.call.arguments).flatMap(q => (q.options ?? []).flatMap(o => o.proposal ?? [])) : []);
   const waiting = plansToDecide(brief), asked = new Set(openPlanAsks(data.questions).map(q => q.callId));
-  const proposals = [...waiting.asks.filter(plan => asked.has(planAsk(plan))), ...waiting.proposals.filter(plan => !carded.has(plan.id))];
+  const proposals = [...waiting.asks.filter(plan => asked.has(planAsk(plan))), ...waiting.proposals.filter(plan => !carded.some(ref => namesPlan(plan, ref)))];
   // Everything that needs the owner is one stack: one card in view, answered in place, and Next to look at another first.
-  const cards = [...deck.filter(question => data.employees.some(e => e.id === question.employeeId)).map(question => ({ key: pendingKey(question), question, plan: undefined })),
+  const cards = [...deck.map(question => ({ key: pendingKey(question), question, plan: undefined })),
     ...proposals.map(plan => ({ key: "plan:" + plan.id + plan.revision + plan.adoption, question: undefined, plan }))];
   // A card that was answered gives its place to the one behind it.
   const [chosen, setChosen] = useState({ key: "", at: 0 });
@@ -112,7 +113,7 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
       await data.respond(top.conversationId, top.call, action);
       nav.toast(`Saved. ${topEmployee.name} is on it.`);
     } catch (error) {
-      nav.toast("Your answer wasn't saved. Try again.");
+      nav.toast(error instanceof Error ? error.message : "Your answer wasn't saved. Try again.");
       // The question card keeps its controls locked until its send settles; a failure unlocks them to retry.
       throw error;
     } finally {

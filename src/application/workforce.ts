@@ -2061,6 +2061,26 @@ export class Workforce {
     return createHmac("sha256",this.grantSecret).update("publication-v1:"+value).digest("base64url");
   }
 
+  /** What an employee asked, sealed as OpenAI's live stream delivered it. OpenAI saves a question only when the turn ends, so an
+   * answer given before that returns this, and what was asked is never taken from the browser. */
+  sealQuestion(owner: Owner, sessionId: string, call: Pick<OwnerPrompt,"call_id"|"turn_id"|"arguments">) {
+    const body = Buffer.from(JSON.stringify([owner.businessId,owner.userId,sessionId,call.call_id,call.turn_id,call.arguments])).toString("base64url");
+    return body+"."+this.questionSignature(body);
+  }
+
+  /** The question behind a seal, only for the owner, conversation and call it was made for. */
+  sealedQuestion(owner: Owner, sessionId: string, callId: string, turnId: string, seal: string): OwnerPrompt | undefined {
+    const [body = "",signature = "",extra] = seal.split("."), expected = Buffer.from(this.questionSignature(body)), received = Buffer.from(signature);
+    if (extra !== undefined || received.length !== expected.length || !timingSafeEqual(received,expected)) return undefined;
+    const [business,user,session,call,turn,args] = JSON.parse(Buffer.from(body,"base64url").toString());
+    if (business !== owner.businessId || user !== owner.userId || session !== sessionId || call !== callId || turn !== turnId) return undefined;
+    return {type:"function_call",name:"prompt_user",id:callId,call_id:callId,turn_id:turnId,status:"completed",arguments:args};
+  }
+
+  private questionSignature(body: string) {
+    return createHmac("sha256",this.grantSecret).update("question-v1:"+body).digest("base64url");
+  }
+
   // Short-lived bearer URL for Meta, issued only during the approved upload.
   // Do not expose database credentials, original storage URLs or other images.
   async publicationImage(ticket:string) {
@@ -4086,9 +4106,22 @@ export class Workforce {
     call: Pick<OwnerPrompt,"arguments"|"call_id"|"turn_id">, output: unknown) {
     // The answer is saved as it is given. A plan nobody said how to check gets its measure when this work ends, and starts then.
     for (const {ref,accept,note,receipt} of this.decidedPlans(sessionId,call,output))
-      await this.choosePlan(owner, employeeId, ref, accept, receipt, "chat", undefined, note).catch(error => {
-        // A no to a plan that has since changed or been decided leaves nothing to record. The employee still gets the answer.
-        if (accept || !(error instanceof AccessError) || error.status !== 409) throw error;
+      await this.choosePlan(owner, employeeId, ref, accept, receipt, "chat", undefined, note).catch(async error => {
+        if (!(error instanceof AccessError) || error.status !== 409) throw error;
+        // The card can be older than the plan, so the answer is held against what is saved. The same decision again changes
+        // nothing, and the opposite one is refused in plain words: the plan is already under way, or already turned down.
+        const plan = await this.withOwnerRead(owner, async c => {
+          const rows = await this.store.cafeKnowledge(owner.businessId,{ids:[ref.id],asOf:new Date().toISOString()},c);
+          return (Array.isArray(rows) ? rows : rows.knowledge)[0];
+        });
+        const choice = plan?.evidence?.choice;
+        if (choice && proposes({...plan,revision:choice.proposal.revision,author:"employee"},ref)) {
+          if (choice.accepted === accept) return;
+          throw new AccessError(409,choice.accepted ? "You already approved this plan. If it wasn’t put in place, say so in Work."
+            : "You already declined this plan. To use it after all, ask for it again.");
+        }
+        // A no to a plan that has since changed leaves nothing to record. The employee still gets the answer.
+        if (accept) throw error;
       });
   }
 
@@ -4209,8 +4242,9 @@ export class Workforce {
   private async refreshFinding(owner: Owner, ref: KnowledgeVersion, connection: WorkforceConnection) {
     const decision = await this.store.knowledgeVersion(owner.businessId,ref,connection), review = decision?.evidence?.review;
     if (!review || decision?.author_id !== owner.userId || !decision.evidence?.choice?.accepted) return;
+    // The app writes this from the records and no employee works for it, so it is kept right while one is paused too.
     const employee = await this.store.employee(owner,review.employeeId,connection);
-    if (!ready(employee) || !employee.autonomous || employee.authorized_by !== owner.userId) return;
+    if (!employee || employee.authorized_by !== owner.userId) return;
     const found = await this.store.cafeKnowledge(owner.businessId,{relatedTo:ref.id,reviewHistory:true,asOf:new Date().toISOString()},connection,employee);
     const rows = Array.isArray(found) ? found : found.knowledge;
     const previous = rows.find(r=>r.id===uuidv5("review-"+ref.revision,ref.id) && r.author==="employee" && r.author_id===employee.id && r.evidence?.invocation);

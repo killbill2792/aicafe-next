@@ -47,7 +47,7 @@ type HistoryWindow = { through?: string; before?: string };
 const historyBatchSize = 24;
 const historyPageSize = 32;
 
-const toolResult = z.object({ question: z.unknown().optional(), callId: z.string().min(1), turnId: z.string().min(1), output: z.json() });
+const toolResult = z.object({ asked: z.string().optional(), callId: z.string().min(1), turnId: z.string().min(1), output: z.json() });
 
 /** The readable text a saved presentation from before the generative UI vocabulary carried for any client. */
 const legacyPresentation = z.object({ component: z.string(), props: z.record(z.string(), z.unknown()), fallback: z.string().min(1) });
@@ -921,7 +921,8 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
             await workforce.withEmployeeRead(owner, employeeId, async (_employee,connection) => {
               if ((visible.type==="agent.session.turn.item.added"||visible.type==="agent.session.turn.item.done") && visible.item.type!=="function_call_output") {
                 const [item]=await projectColleagueMessages([visible.item],(outgoing,incoming)=>workforce.store.colleagueReceipts(owner,employeeId,id,outgoing,incoming,connection));
-                if(item) { emit({...visible,item});return; }
+                // A question can be answered before OpenAI saves it, so it carries its seal.
+                if(item) { emit({...visible,item:isOwnerRequest(item) && item.name === "prompt_user" ? {...item,asked:workforce.sealQuestion(owner,id,item)} : item});return; }
               }
               emit(visible);
             });
@@ -1097,16 +1098,15 @@ export async function managedConversationRequest(request: Request, path: string[
       if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
       const decoded = toolResult.safeParse(await request.json().catch(() => null));
       if (!decoded.success) throw new AccessError(400, "Send a valid answer.");
-      const { callId, turnId, output } = decoded.data, asked = ownerQuestions.safeParse(decoded.data.question).data;
+      const { callId, turnId, output, asked } = decoded.data;
       // One owner-request rule (docs/owner-requests.md); browser previews answer only while their turn is live.
       const history = await conversationHistory(workforce, session.id, request.signal);
       let question = openOwnerRequests(history).find(item => item.name === "prompt_user" && item.call_id === callId && item.turn_id === turnId);
-      // OpenAI saves a turn's items when the turn ends, but takes an answer to a question as soon as it was asked. The
-      // owner's card is drawn from the live stream, so until then the card says what was asked. OpenAI refuses a call the
-      // employee never made; a plan is only ever approved as it is saved; and an answer already given is on record here.
+      // OpenAI saves a turn's items when the turn ends, but takes an answer to a question as soon as it was asked. Until then
+      // the question is the one this server relayed from the live stream, sealed; an answer already given is on record here.
       if (!question && asked && history.latestTurn?.id === turnId && !history.items.some(item => "call_id" in item && item.call_id === callId)
         && !await workforce.ownerQuestionSettled(owner, employee.id, session.id, callId))
-        question = { type: "function_call", name: "prompt_user", id: callId, call_id: callId, turn_id: turnId, status: "completed", arguments: asked };
+        question = workforce.sealedQuestion(owner, session.id, callId, turnId, asked);
       if (!question && !history.items.some(item => pendingPreview(item, history.activeTurnId) && "call_id" in item && item.call_id === callId && item.turn_id === turnId))
         throw new AccessError(409, "This question is no longer waiting for an answer.");
       if (question) await answerQuestion(workforce, owner, employee, session.id, question, output);

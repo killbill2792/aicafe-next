@@ -62,6 +62,8 @@ export type NativeTraceItem = Pick<NativeTrace, "type" | "id" | "turn_id"> & {
   arguments?: Record<string, unknown>;
   output?: unknown;
   failed?: boolean;
+  /** On a question from the live stream: what was asked, sealed by the server, returned with an answer given before OpenAI saves it. */
+  asked?: string;
   /** The turn the owner's answer started, when it came after the call's own turn ended. */
   answer_turn_id?: string;
   recipient_agent_id?: string;

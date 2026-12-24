@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { figure, foundWords, goalWords, nextWords, replyAnswer } from "./plan-words";
-import { planRows, staffDone, staffNotDone, type ReviewEntry } from "./workspace-contract";
+import { namesPlan, planRows, staffDone, staffNotDone, type ReviewEntry } from "./workspace-contract";
 
 const zone = "America/Los_Angeles", at = Date.parse("2026-12-24T01:29:00Z");
 const mochas = { metric: "Mocha sold", unit: "mochas", target: 1, direction: "at_least" as const, due: at / 1000 };
@@ -36,5 +36,11 @@ describe("a plan in the owner's words", () => {
     for (const words of [staffNotDone, "Couldn’t do it", "couldnt do it."]) expect(replyAnswer(words), words).toBe("unimplemented");
     for (const words of ["Done tomorrow", "Yes, done", "Not done", "Almost done", "Done with my shift", "Ok", "What sign?", "Done but it fell down", "Done\nBut only for an hour", "Done\nActually, I could not put up the sign.",
       "Couldn't do it at first, it's up now", "", "I", "No", "Do it"]) expect(replyAnswer(words), words).toBe("unknown");
+  });
+  it("treats a question as being about a plan only when it names the version the owner sees", () => {
+    const plan = { id: "p", revision: 3, of: 2 };
+    expect([1, 2, 3, 4].map(revision => namesPlan(plan, { id: "p", revision }))).toEqual([false, true, true, false]);
+    expect(namesPlan(plan, { id: "other", revision: 3 })).toBe(false);
+    expect(namesPlan({ id: "p", revision: 1 }, { id: "p", revision: 2 })).toBe(false);
   });
 });
