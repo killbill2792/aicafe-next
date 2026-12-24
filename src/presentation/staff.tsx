@@ -6,8 +6,9 @@ import { Thread } from "./assistant-ui/elements/thread.aui";
 import { NavContext, type Nav } from "./ui";
 import { useWorkspace } from "./workspace-data";
 import type { Account } from "./workspace-data";
+import { staffDone, staffNotDone } from "../application/workspace-contract";
 
-type ChatMessage = { id: string; awaiting?: boolean; author: "staff" | "manager"; body: string; at: string };
+type ChatMessage = { id: string; awaiting?: boolean; plan?: boolean; author: "staff" | "manager"; body: string; at: string };
 type StaffChat = { name: string; messages: ChatMessage[] };
 
 const asThread = (message: ChatMessage): ThreadMessageLike => ({ id: message.id, role: message.author === "staff" ? "user" : "assistant",
@@ -43,11 +44,13 @@ export function StaffScreen({ account, initial }: { account: Account; initial: S
   const onNew = async (message: AppendMessage) => {
     const text = message.content.flatMap(part => part.type === "text" ? [part.text] : []).join("\n").trim();
     if (!text) return;
-    if (replyTo && !open.some(m => m.id === replyTo)) {
+    // A tap on Done names the plan it answers; typed words answer the request chosen below.
+    const tapped = message.runConfig?.custom?.replyTo, chosen = typeof tapped === "string" ? tapped : replyTo;
+    if (chosen && !open.some(m => m.id === chosen)) {
       setReplyTo("");
       throw new MessageNotSentError("This request is already answered. Choose another request or send a new message.");
     }
-    const target = replyTo || undefined;
+    const target = chosen || undefined;
     if (retry.current?.text !== text || retry.current.replyTo !== target)
       retry.current = { id: crypto.randomUUID(), text, replyTo: target };
     const { id } = retry.current;
@@ -64,6 +67,7 @@ export function StaffScreen({ account, initial }: { account: Account; initial: S
     setWaiting(id);
   };
   const runtime = useExternalStoreRuntime({ messages, convertMessage: asThread, isRunning: !!waiting, onNew });
+  const answer = (plan: string, text: string) => runtime.thread.append({ role: "user", content: [{ type: "text", text }], runConfig: { custom: { replyTo: plan } } });
   const nav: Nav = useMemo(() => ({ view: { name: "thread", id: "staff" }, go: () => undefined, panel: null,
     openPanel: () => undefined, toast: setNotice, openSettings: () => undefined, openSearch: () => undefined,
     family: account.preferences.avatarFamily ?? "pantry" }), [account]);
@@ -76,6 +80,11 @@ export function StaffScreen({ account, initial }: { account: Account; initial: S
             WelcomeContent: <p className="staff-empty">Hi {initial.name}. Message Luna about shifts, stock or anything on the floor.</p>,
             BeforeComposer: open.length || notice ? <>
               {notice && <p className="form-error" role="alert">{notice}</p>}
+              {open.filter(m => m.plan).map(m => <section key={m.id} className="owner-request" aria-label="A plan for you">
+                <p className="owner-title">{m.body.split("\n")[0]}</p>
+                <div className="staff-invite"><button className="btn sm primary" disabled={!!waiting} onClick={() => answer(m.id, staffDone)}>{staffDone}</button>
+                  <button className="btn sm" disabled={!!waiting} onClick={() => answer(m.id, staffNotDone)}>{staffNotDone}</button></div>
+              </section>)}
               {open.length > 0 && <label>Reply to
                 <select style={{ width: "100%", minHeight: 44 }} value={replyTo} onChange={event => setReplyTo(event.target.value)}>
                   <option value="">New message</option>

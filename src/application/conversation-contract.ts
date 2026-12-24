@@ -98,6 +98,14 @@ export function questionTitle(args: unknown) {
   return [a.title, prompts, a.subject].filter((part): part is string => typeof part === "string" && !!part).join(": ");
 }
 
+/** The one thing a question asks, when the same answer could settle it for another employee too. A yes to a saved plan, or a
+ * card that asks several things, is only its own. */
+export function oneQuestion(args: unknown) {
+  const read = ownerQuestions.safeParse(args);
+  if (!read.success || read.data.questions.length !== 1 || read.data.questions[0].options?.some(option => option.proposal)) return undefined;
+  return questionTitle(args) || undefined;
+}
+
 /** The app's own follow-up on one owner question, kept on the owner's account so every device agrees
  * (docs/owner-requests.md): when it was first asked, when the owner answered or dismissed it, and how many
  * reminders were shown. Times are milliseconds. */
@@ -123,7 +131,7 @@ export const ownerQuestions = z.object({
     prompt: words.describe("The question, as the owner reads it."),
     options: z.array(z.object({ id: words, label: words,
       proposal: z.object({id:z.uuid().toLowerCase(),revision:z.number().int().positive()}).optional()
-        .describe("The saved decision proposal this choice accepts. The card shows the saved plan itself, and the owner accepts that exact version."),
+        .describe("The saved decision proposal this choice accepts. The card shows the saved plan itself with Approve, Decline and a place for a note, and the owner accepts that exact version."),
       description: z.string().optional()
       .describe("A short note on what this choice means.") })).optional()
       .describe("The choices, when the answer is one of a few. Omit for an open answer."),
@@ -154,6 +162,19 @@ export function promptQuestions(args: unknown): OwnerQuestion[] {
   return [{ id: "answer", prompt: [...new Set(said)].join("\n") || "A question for you" }];
 }
 
+/** The card's own no to a plan. An employee's options say yes to a plan; the app always offers the no. */
+export const declineOption = "Decline";
+/** Approve and Decline in Assistant UI's own approval kinds, the same wherever a plan is decided. */
+export const yesOrNo = (yes: string, labels = ["Approve", "Decline"]) =>
+  [{ id: yes, kind: "allow-once", label: labels[0] }, { id: declineOption, kind: "reject-once", label: labels[1] }];
+/** A tap saves at once, so the card says where a wish goes before it. */
+export const noteFirst = "Want something changed? Add a note, then tap.";
+/** The one saved plan a question asks the owner to say yes to. */
+export function planOption(question: Pick<OwnerQuestion, "options" | "multiple">) {
+  const offered = question.options?.filter(option => option.proposal) ?? [];
+  return !question.multiple && offered.length === 1 ? offered[0] : undefined;
+}
+
 /** What the card shows above the questions: what the decision is about and the facts to decide it. */
 export function promptContext(args: unknown): { title?: string; details: { label: string; value: string }[] } {
   const parsed = ownerQuestions.safeParse(args);
@@ -171,6 +192,40 @@ export function promptResult(questions: OwnerQuestion[], approved: boolean, answ
       ...(answer.text?.trim() ? { text: answer.text.trim() } : {}) }];
   })) };
 }
+
+/** The controls of an open question, in Assistant UI's own approval vocabulary (docs/owner-requests.md). A yes or no to one
+ * saved plan, and a choice between a few answers, are saved with one tap, with an optional note; only a card that asks
+ * several things, or takes several choices, is filled in and sent. */
+export function promptControls(args: unknown) {
+  const questions = promptQuestions(args), [only] = questions;
+  const plan = questions.length === 1 ? planOption(only) : undefined;
+  // The card already carries the title; the question's own words are shown only when it has none.
+  const prompt = promptContext(args).title ? undefined : only.prompt;
+  if (plan) return { prompt: [prompt, noteFirst].filter(Boolean).join("\n"), allowFreeform: true, options: yesOrNo(plan.id) };
+  if (questions.length === 1 && only.options?.length && !only.multiple)
+    return { display: "select" as const, prompt: only.prompt, dismissible: true, allowFreeform: true, options: only.options.map(({ id, label, description }) => ({ id, kind: "_answer", label, ...(description ? { description } : {}) })) };
+  return { display: "questions" as const, dismissible: true, questions };
+}
+type ControlsResponse = { approved?: boolean; optionId?: string; text?: string; answers?: unknown };
+/** The result of a tap or a sent form, whichever controls the question had. */
+export function promptAnswer(args: unknown, { approved = true, optionId, text, answers }: ControlsResponse) {
+  const questions = promptQuestions(args);
+  if (optionId !== undefined || text !== undefined)
+    return promptResult(questions, true, { [questions[0].id]: { ...(optionId !== undefined ? { optionIds: [optionId] } : {}), ...(text ? { text } : {}) } });
+  return promptResult(questions, approved, answers as Readonly<Record<string, OwnerAnswer>> | undefined);
+}
+/** What the owner said, in one line that names the question, for someone else who asked the same thing. Nothing for a dismissal. */
+export function promptWords(args: unknown, output: unknown) {
+  const questions = promptQuestions(args), decision = promptDecision(output, questions);
+  if (!decision?.approved) return undefined;
+  const said = questions.flatMap(question => ownerSaid(question, decision.answers[question.id])).join(". ");
+  return `Asked "${questionTitle(args)}", the owner said: ${said}`;
+}
+/** One answer in words: what was chosen, then any note. */
+export const ownerSaid = (question: OwnerQuestion, answer: OwnerAnswer | undefined) => [
+  ...(answer?.optionIds ?? []).map(id => planOption(question)?.id === id ? "Approved" : id === declineOption && planOption(question) ? "Declined"
+    : question.options?.find(option => option.id === id)?.label ?? id),
+  ...(answer?.text?.trim() ? [answer.text.trim()] : [])];
 
 /** The owner's decision read back from a `prompt_user` result, including results written before this shape. */
 export function promptDecision(output: unknown, questions: OwnerQuestion[]): { approved: boolean; answers: Record<string, OwnerAnswer> } | undefined {

@@ -259,6 +259,8 @@ it("accepts an open owner request after its turn ends, refuses one the owner sup
     recordChoice: vi.fn(async () => {}),
     settleOwnerQuestion,
     ownerQuestionHeld,
+    ownerQuestionSettled: async () => false,
+    questionCopies: async () => [],
   } as unknown as Parameters<typeof conversationHistory>[0];
   vi.mocked(authorized).mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof authorized>>);
 
@@ -298,6 +300,40 @@ it("accepts an open owner request after its turn ends, refuses one the owner sup
   ]);
 });
 
+it("takes an answer given while the employee is still writing, once, and passes it to the others who asked the same", async () => {
+  const live = { id: "live", status: "in_progress", subagent_id: null }, owner = { businessId: "biz", userId: "owner" };
+  const question = { questions: [{ id: "tea", prompt: "Do you like tea?", options: [{ id: "yes", label: "Yes" }, { id: "no", label: "No" }] }] };
+  const copy = (id: string) => ({ type: "function_call", id: "item-" + id, call_id: id, turn_id: "past", name: "prompt_user", status: "completed", arguments: { questions: [{ id: "drink", prompt: "Is tea fine for you?" }] } });
+  // Saved history has nothing of the running turn until it ends.
+  const saved: Record<string, unknown[]> = { chat: [], peer: [copy("reached")], gone: [] };
+  const settled = new Set<string>(), submitToolResult = vi.fn(async () => {}), recordChoice = vi.fn(async () => {}), separateQuestion = vi.fn(async () => {});
+  const workforce = {
+    conversation: async (_: unknown, id: string) => ({ session: { id, status: "in_progress" }, employee: { id: "of-" + id, state: "active" } }),
+    agents: { session: async () => ({ status: "idle", environment: { type: "none" }, metadata: { kind: "conversation" }, agent: { tools: [] } }),
+      async *items(id: string) { yield* saved[id]; }, async *turns(id: string) { if (id === "chat") yield live; } },
+    ownerQuestionHeld: async () => false, submitToolResult, recordChoice, separateQuestion,
+    ownerQuestionSettled: async (_: unknown, _employee: string, _session: string, call: string) => settled.has(call),
+    settleOwnerQuestion: async (_: unknown, _employee: string, _session: string, asked: { call_id: string }) => { settled.add(asked.call_id); },
+    questionCopies: async () => [{ employeeId: "of-peer", sessionId: "peer", callId: "reached" }, { employeeId: "of-gone", sessionId: "gone", callId: "missing" }],
+  };
+  vi.mocked(authorized).mockResolvedValue({ owner, workforce } as unknown as Awaited<ReturnType<typeof authorized>>);
+  const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const send = (body: object) => managedConversationRequest(new Request("https://example.test/tool-results", { method: "POST",
+    body: JSON.stringify({ callId: "asked", turnId: "live", output: { answers: { tea: { optionIds: ["yes"] } } }, ...body }) }), ["chat", "tool-results"]);
+  // Without what was asked, or for another turn, the call is unknown here.
+  expect((await send({})).status).toBe(409);
+  expect((await send({ question, turnId: "other" })).status).toBe(409);
+  expect((await send({ question })).status).toBe(202);
+  expect((await send({ question })).status).toBe(409);
+  await vi.waitFor(() => expect(separateQuestion).toHaveBeenCalledExactlyOnceWith(owner, "gone", "missing"));
+  expect(recordChoice).toHaveBeenCalledOnce();
+  expect(submitToolResult.mock.calls).toEqual([
+    [owner, "of-chat", "chat", { callId: "asked", turnId: "live", output: JSON.stringify({ answers: { tea: { optionIds: ["yes"] } } }) }],
+    [owner, "of-peer", "peer", { callId: "reached", turnId: "past", output: JSON.stringify({ answers: { drink: { text: 'Asked "Do you like tea?", the owner said: Yes' } } }) }]]);
+  expect([...settled]).toEqual(["asked", "reached"]);
+  warned.mockRestore();
+});
+
 it("answers the chat question about a plan the owner already decided in Work, and no other question", async () => {
   const plan = "11111111-1111-4111-8111-111111111111", other = "22222222-2222-4222-8222-222222222222";
   const ask = (call_id: string, ...proposals: ({ id: string; revision: number } | undefined)[]) => ({ type: "function_call", id: "item-" + call_id, call_id, turn_id: "turn", name: "prompt_user", status: "completed",
@@ -314,9 +350,10 @@ it("answers the chat question about a plan the owner already decided in Work, an
   const workforce = {
     agents: { session: async () => ({ status: "idle", environment: { type: "none" }, metadata: { kind: "work" } }), async *turns() {}, async *items(id: string) { if (id === "broken") throw Error("offline"); yield* items[id]; } },
     withOwnerRead: async (_: unknown, read: (c: unknown) => unknown) => read({}),
-    store: { askingSessions: async (_: unknown, employee: string) => employee === "alex" ? ["broken", "chat"] : [] },
+    store: { askingSessions: async (_: unknown, employee: string) => employee === "alex" ? ["broken", "chat"] : [], cafeProfile: async () => ({ timezone: "UTC" }) },
     conversation: async (_: unknown, id: string) => ({ session: { id }, employee: { id: "alex", state } }),
     ownerQuestionHeld: async (_: unknown, _employee: string, _session: string, call: string) => call === "held",
+    questionCopies: async () => [],
     submitToolResult, settleOwnerQuestion, recordChoice,
   } as unknown as Parameters<typeof answerDecidedPlan>[0];
   const owner = { businessId: "biz", userId: "owner" } as Parameters<typeof answerDecidedPlan>[1];
@@ -328,7 +365,7 @@ it("answers the chat question about a plan the owner already decided in Work, an
   // Neither a conversation that cannot be read nor a held copy, which must start no run, keeps the question open.
   expect(warned.mock.calls.map(([, detail]) => (detail as { session: string }).session)).toEqual(["broken", "chat"]);
   expect(submitToolResult).toHaveBeenCalledExactlyOnceWith(owner, "alex", "chat", { callId: "same", turnId: "turn",
-    output: JSON.stringify({ answers: { q0: { text: "Approved in Work. Whoever carries it out has been told.\nteas sold: at least 5 teas\n2026-12-28 to 2026-12-30" } } }) });
+    output: JSON.stringify({ answers: { q0: { text: "Approved in Work. Whoever carries it out has been told.\nGoal: Teas sold: at least 5, from Mon, Dec 28 to Wed, Dec 30" } } }) });
   expect(settleOwnerQuestion).toHaveBeenCalledExactlyOnceWith(owner, "alex", "chat", expect.objectContaining({ call_id: "same" }));
   submitToolResult.mockClear();
   await answerDecidedPlan(workforce, owner, decided(false));

@@ -144,7 +144,8 @@ it("shows native commentary as text and an accepted answer on its prompt until s
   const prompt: ConversationItem = { id: "native-item-1", call_id: "call_1", type: "function_call", turn_id: "t2", name: "prompt_user", status: "completed", arguments: { questions } };
   const [waiting] = toAssistantMessages({ ...initial, status: "in_progress", activeTurnId: "t2", items: [prompt] });
   expect(waiting.content).toMatchObject([{ type: "tool-call", toolCallId: "call_1", toolName: "prompt_user",
-    approval: { id: "prompt:call_1", display: "questions", dismissible: true, questions } }]);
+    approval: { id: "prompt:call_1", display: "select", dismissible: true, allowFreeform: true, prompt: questions[0].prompt,
+      options: [{ id: "sheet", label: "Google Sheet" }, { id: "paper", label: "Paper log" }] } }]);
   expect((waiting.content[0] as { approval?: object }).approval).not.toHaveProperty("approved");
   expect(waiting.content[0]).not.toHaveProperty("providerExecuted");
   expect(waiting.content[0]).not.toHaveProperty("result");

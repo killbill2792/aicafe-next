@@ -82,8 +82,8 @@ describe("the record of work that ended", () => {
     const root = { title: "a", patches: JSON.stringify({ op: "replace", path: "/root", value: "table" }) };
     expect(said(show("render_spec", patch("a", "Tart"), refused), show("render_spec", root))).toEqual(["Tart", expect.stringContaining("render_spec: ")]);
     expect(record.filter(entry => entry.tool).map(entry => entry.tool)).toEqual(["render_spec", "notes_app"]);
-    // A menu item named only on a card is an item the work named.
-    expect([...menuFacts({ ...({} as LearningAnswer), menu: [{ item: "Honeycomb", sold_as: ["sweet-snack"], ingredients: [] }] }, record, menuRoles(), foodNames()).keys()]).toEqual(["honeycomb"]);
+    // A name only the employee wrote, on a card or in a reply, does not show that the café sells it.
+    expect([...menuFacts({ ...({} as LearningAnswer), menu: [{ item: "Honeycomb", from: record.map(entry => entry.id), sold_as: ["sweet-snack"], ingredients: [] }] }, record, menuRoles(), foodNames()).keys()]).toEqual([]);
   });
 });
 
@@ -104,7 +104,7 @@ describe("the form about it", () => {
     expect(form.safeParse(answer({ shared, owner_messages: { "owner-1": { kind: "request", applies_to: "" } } })).success).toBe(false);
     // The same holds for a long shared entry: it can be what another one repeats, never the one that goes.
     const cut = learningForm(record, [], [{ whole: true }, { whole: false }]);
-    const team = (replaces: string) => [{ kind: "fact" as const, title: "Cases", lesson: "Round up.", from: [], replaces }];
+    const team = (replaces: string) => [{ kind: "fact" as const, title: "Cases", lesson: "Round up.", from: [], already: null, replaces }];
     expect(cut.safeParse(answer({ shared: { "shared-1": { repeats: "shared-2" } }, team: team("shared-1") })).success).toBe(true);
     expect(cut.safeParse(answer({ shared: { "shared-1": { repeats: null } }, team: team("shared-2") })).success).toBe(false);
     expect(cut.safeParse(answer({ shared })).success).toBe(false);
@@ -149,8 +149,8 @@ describe("the form about it", () => {
     expect(shown).toContain('no measure yet, on 2026-01-05:\n[{"id":"plan-1","title":"Pairing","proposal":"Offer samosa with chai"}]');
     expect(shown).toContain('{"id":"person-2","name":"Pat","role":"Staff member"}');
     const form = learningForm(record, [], [], [], 1, 2);
-    const measure = { metric: "samosas sold", unit: "samosas", direction: "at_least", target: 40, from: "2026-01-06", through: "2026-01-07", how: "Count them in the sales by item." };
-    const plans = (value: object) => form.safeParse(answer({ plans: { "plan-1": { measure, who: "person-2", ...value } } as never })).success;
+    const measure = { metric: "samosas sold", unit: "samosas", direction: "at_least", target: 40, from: "2026-01-06", through: "2026-01-07", goal: "Sell at least 40 samosas", how: "Count them in the sales by item." };
+    const plans = (value: object) => form.safeParse(answer({ plans: { "plan-1": { measure, who: "person-2", problem: "", material: "", doing: "Offer samosa with chai", ...value } } as never })).success;
     expect(plans({})).toBe(true);
     // Not measurable, and nobody in particular.
     expect(plans({ measure: null, who: null })).toBe(true);
@@ -195,20 +195,20 @@ describe("the form about it", () => {
 });
 
 describe("what a café sells, in words every café shares", () => {
-  const sells = (item: string, sold_as: string[], ingredients: string[]) => ({ item, sold_as, ingredients });
+  const sells = (item: string, sold_as: string[], ingredients: string[], from = ["read-1", "owner-1"]) => ({ item, from, sold_as, ingredients });
   const facts = (record: object[], menu: LearningAnswer["menu"]) =>
     [...menuFacts({ menu } as LearningAnswer, record as never, menuRoles(), foodNames()).values()];
   const names = (ids: readonly string[] = []) => ids.map(id => [...menuRoles().values(), ...foodNames().values()].find(concept => concept.id === id)?.label);
 
   it("finds the same kind of item in cafés whose menus share no name", () => {
-    const [samosa] = facts([{ me: "Samosa sold 12." }], [sells("Samosa", ["savory-snack"], ["Potato", "peas", "potato"])]);
-    const [roll] = facts([{ me: "Push the Knysz roll" }], [sells("Knysz Roll", ["savory-snack"], ["potatoes", "pastry"])]);
+    const [samosa] = facts([{ id: "read-1", tool: "orders", result: "Samosa sold 12." }], [sells("Samosa", ["savory-snack"], ["Potato", "peas", "potato"])]);
+    const [roll] = facts([{ id: "owner-1", owner: "Push the Knysz roll" }], [sells("Knysz Roll", ["savory-snack"], ["potatoes", "pastry"])]);
     expect(samosa).toMatchObject({ subject: "Samosa", topic: "Menu", lesson: "Samosa: savory snack. Usual main ingredients: potato, peas. Not a recipe or an allergen check." });
     expect(names(samosa.conceptIds?.filter(id => roll.conceptIds?.includes(id)))).toEqual(["Savory snack", "potato food product"]);
   });
 
   it("keeps only items the work named and knew, once each, whatever the accents and letter case", () => {
-    const record = [{ tool: "orders", result: "{\"n\":\"Café Noisette\"}" }, { me: "The Number 7 sold 22. Hot and iced Dirty Chai." }];
+    const record = [{ id: "read-1", tool: "orders", result: "{\"n\":\"Café Noisette\"}" }, { id: "owner-1", owner: "The Number 7 sold 22. Hot and iced Dirty Chai." }];
     expect(facts(record, [sells("cafe noisette", ["hot-drink"], []), sells("Café Noisette", ["cold-drink"], []), sells("Latte", ["hot-drink"], ["milk"]),
       sells("Number 7", [], []), sells("Dirty Chai", ["hot-drink", "cold-drink"], ["Wild moon root"]), sells("chai", ["not-a-role"], [])])
       .map(fact => [fact.subject, names(fact.conceptIds), fact.lesson.split(". ")[1]])).toEqual([

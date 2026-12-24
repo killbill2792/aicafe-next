@@ -7,15 +7,15 @@ import { Thread, type ThreadComponents } from "./assistant-ui/elements/thread.au
 import { renderGenerativeUI } from "@assistant-ui/generative-ui/react";
 import { ownerComponentLibrary, PromptContext } from "./rich";
 import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
-import { promptQuestions, promptResult } from "../application/conversation-contract";
-import { canAnswerDecision, decisionSummary, pendingKey, pendingTitle, questionReminders, useWorkspace } from "./workspace-data";
+import { promptAnswer, promptControls, promptQuestions } from "../application/conversation-contract";
+import { canAnswerDecision, decisionSummary, openPlanAsks, pendingKey, pendingTitle, questionReminders, useWorkspace } from "./workspace-data";
 import { EmployeeMark, relativeTime, useNav } from "./ui";
 import { useAuiState } from "@assistant-ui/react";
 import type { ManagedConversation } from "./managed-conversation-adapter";
 import { useConversationRuntime } from "./conversation-runtime";
 import { AccessBanner } from "./cafe-opening";
-import { useBrief } from "./work";
-import { planTarget } from "../application/workspace-contract";
+import { PlanReview, plansToDecide, useBrief } from "./work";
+import { planAsk } from "../application/workspace-contract";
 
 function greeting() {
   const h = new Date().getHours();
@@ -52,7 +52,7 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
   const switching = nav.view.name === "thread" ? remoteId !== nav.view.id : showingHome && !!remoteId;
   const { employee: selected, chooseEmployee } = useConversationRuntime();
   useEffect(() => { if (showingHome && preselect) chooseEmployee(preselect); }, [showingHome, preselect, chooseEmployee]);
-  const { brief } = useBrief(showingHome);
+  const { brief, refresh } = useBrief(showingHome);
   const [leaving, setLeaving] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [since, setSince] = useState(() => {
@@ -78,14 +78,27 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
   }, [showingHome, data.request]);
 
   const deck = data.pending;
-  const top = deck[0];
+  // A plan an open card already asks about is decided on that card. Whether a checked plan was done is asked here as long
+  // as any other question waits, and stays in Work after that.
+  const carded = new Set(deck.flatMap(p => p.kind === "prompt" ? promptQuestions(p.call.arguments).flatMap(q => (q.options ?? []).flatMap(o => o.proposal?.id ?? [])) : []));
+  const waiting = plansToDecide(brief), asked = new Set(openPlanAsks(data.questions).map(q => q.callId));
+  const proposals = [...waiting.asks.filter(plan => asked.has(planAsk(plan))), ...waiting.proposals.filter(plan => !carded.has(plan.id))];
+  // Everything that needs the owner is one stack: one card in view, answered in place, and Next to look at another first.
+  const cards = [...deck.filter(question => data.employees.some(e => e.id === question.employeeId)).map(question => ({ key: pendingKey(question), question, plan: undefined })),
+    ...proposals.map(plan => ({ key: "plan:" + plan.id + plan.revision + plan.adoption, question: undefined, plan }))];
+  // A card that was answered gives its place to the one behind it.
+  const [chosen, setChosen] = useState({ key: "", at: 0 });
+  const found = cards.findIndex(card => card.key === chosen.key), at = found < 0 ? Math.max(0, Math.min(chosen.at, cards.length - 1)) : found;
+  const card = cards[at], top = card?.question;
+  const next = (at + 1) % (cards.length || 1);
   const answerable = top ? canAnswerDecision(top.conversationId, data.decisions, data.catalog) : false;
-  const topEmployee = top ? data.employees.find((e) => e.id === top.employeeId) : undefined;
+  const topEmployee = card ? data.employees.find((e) => e.id === (card.question ?? card.plan).employeeId) : undefined;
   // An open question holds its conversation, so the conversation's last activity is when the employee asked;
   // a question asked again by later runs keeps the time it was first asked.
   const topAsked = top?.kind === "prompt" ? top.askedAt : data.conversations.find(c => c.id === top?.conversationId)?.lastActiveAt;
   const topReminded = top?.kind === "prompt" && questionReminders(top.askedAt) > 0;
   const topCopies = top?.kind === "prompt" ? top.copies ?? 1 : 1;
+  const topAlso = top?.kind === "prompt" ? (top.also ?? []).flatMap(id => data.employees.find(e => e.id === id)?.name ?? []) : [];
   const handled = useMemo(() => data.conversations
     .filter((c) => c.lastActiveAt && c.lastActiveAt * 1000 > since && !deck.some((d) => d.conversationId === c.id))
     .sort((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0)), [data.conversations, deck, since]);
@@ -97,9 +110,9 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
     setLeaving(pendingKey(top));
     try {
       await data.respond(top.conversationId, top.call, action);
-      nav.toast(`Answered. ${topEmployee.name} is on it.`);
+      nav.toast(`Saved. ${topEmployee.name} is on it.`);
     } catch (error) {
-      nav.toast("Your answer wasn't confirmed. Try again.");
+      nav.toast("Your answer wasn't saved. Try again.");
       // The question card keeps its controls locked until its send settles; a failure unlocks them to retry.
       throw error;
     } finally {
@@ -110,13 +123,15 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
   // A saved copy that is behind (its refresh failed, or newer activity hasn't been re-read) may show a question the
   // session has since settled, so it can be read and opened but not answered until the copy is confirmed.
 
-  const header = top && topEmployee ? (
-    <div className="choice-who"><EmployeeMark employee={topEmployee} size={28} /><b>{topEmployee.name}</b>
-      <span className="tnum">{deck.length > 1 ? `1 of ${deck.length}` : "Needs you"}{topReminded ? " · Reminder" : ""}{topAsked ? ` · since ${relativeTime(topAsked)}` : ""}{topCopies > 1 ? ` · asked ${topCopies} times` : ""}</span>
-      <button className="link" onClick={() => nav.go({ name: "thread", id: top.conversationId })}>Open chat</button></div>
-  ) : null;
+  const header = card && (
+    <div className="choice-who">{topEmployee && <EmployeeMark employee={topEmployee} size={28} />}<b>{topEmployee?.name ?? "Your team"}</b>
+      <span className="tnum">{cards.length > 1 ? `${at + 1} of ${cards.length}` : "Needs you"}{card.plan ? card.plan.ask ? " · Checked a plan" : " · Suggests a plan" : ""}{topReminded ? " · Reminder" : ""}{topAsked ? ` · since ${relativeTime(topAsked)}` : ""}{topAlso.length ? ` · ${topAlso.join(" and ")} asked too` : topCopies > 1 ? ` · asked ${topCopies} times` : ""}</span>
+      {top && <button className="link" onClick={() => nav.go({ name: "thread", id: top.conversationId })}>Open chat</button>}
+      {cards.length > 1 && <button className="chip-btn" onClick={() => setChosen({ key: cards[next].key, at: next })}>Next</button>}</div>
+  );
 
-  const proposals = (brief?.plans ?? []).filter(plan => plan.actions.includes("accept"));
+  const latest = brief?.entries.filter(entry => entry.result && !entry.ask) ?? [];
+  const results = latest.filter(entry => entry.day === latest[0].day);
   // Only confirmed state may say nothing is waiting or that there is no team.
   const summary = decisionSummary(data.decisions, data.catalog, active.length, brief ? proposals.length : brief);
   const recorded = data.recordedQuestions.reduce((sum, group) => sum + group.count, 0);
@@ -139,42 +154,42 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
 
   // Same employee appearance as the existing avatar, passed to the native root as a visual token only.
   const style = selected ? { "--emp": resolveLook(selected.id, selected.appearance, nav.family).accent } as CSSProperties : undefined;
-  return <Thread style={style} autoFocus={showingHome && !top} components={{
+  return <Thread style={style} autoFocus={showingHome && !card} components={{
     ...components,
     WelcomeContent: showingHome ? <div className="home">
       <h1 className="greet">{greeting()}</h1>
       <p className="lede">{lede ?? <span className="skeleton" style={{ display: "inline-block", width: 280, height: 20 }} />}</p>
       <AccessBanner />
 
-      {top && topEmployee && (
+      {card && (
         <div className="deck">
-          {deck.length > 2 && <div className="ghost g2" />}{deck.length > 1 && <div className="ghost g1" />}
-          <div className={"rich choice" + (leaving && top.kind === "prompt" && leaving === pendingKey(top) ? " leaving" : "")} key={pendingKey(top)}>
+          {cards.length > 2 && <div className="ghost g2" />}{cards.length > 1 && <div className="ghost g1" />}
+          <div className={"rich choice" + (top?.kind === "prompt" && leaving === pendingKey(top) ? " leaving" : "")} key={card.key}>
             {header}
-            <fieldset className="closed-prompt" disabled={top.kind === "prompt" && (!answerable || leaving === pendingKey(top))}>
-              {top.kind === "prompt"
-                // The same Assistant UI question card as in the conversation; its answer is the call's native result.
-                ? <PromptContext args={top.call.arguments}><ToolFallback.Approval status={{ type: "requires-action", reason: "tool-calls" }}
-                    approval={{ id: "prompt:" + top.call.call_id, display: "questions", dismissible: true, questions: promptQuestions(top.call.arguments) }}
-                    respondToApproval={(response) => answer(promptResult(promptQuestions(top.call.arguments),
-                      "approved" in response ? response.approved : true, "answers" in response ? response.answers as never : undefined))} /></PromptContext>
-                : <div data-aui="root">{renderGenerativeUI(approvalCard(topEmployee.name, pendingTitle(top)), ownerComponentLibrary,
-                    { status: "done", imageOrigins: [], dispatch: () => nav.go({ name: "thread", id: top.conversationId }) })}</div>}
-            </fieldset>
-            {top.kind === "prompt" && !answerable && <p role="status">Refresh this decision before answering.</p>}
+            {card.plan ? <PlanReview entry={card.plan} refresh={refresh} within="stack" /> : top && topEmployee && <>
+              <fieldset className="closed-prompt" disabled={top.kind === "prompt" && (!answerable || leaving === pendingKey(top))}>
+                {top.kind === "prompt"
+                  // The same Assistant UI controls as in the conversation; the answer is the call's native result.
+                  ? <PromptContext args={top.call.arguments}><ToolFallback.Approval status={{ type: "requires-action", reason: "tool-calls" }}
+                      approval={{ id: "prompt:" + top.call.call_id, ...promptControls(top.call.arguments) }}
+                      respondToApproval={(response) => answer(promptAnswer(top.call.arguments, response))} /></PromptContext>
+                  : <div data-aui="root">{renderGenerativeUI(approvalCard(topEmployee.name, pendingTitle(top)), ownerComponentLibrary,
+                      { status: "done", imageOrigins: [], dispatch: () => nav.go({ name: "thread", id: top.conversationId }) })}</div>}
+              </fieldset>
+              {top.kind === "prompt" && !answerable && <p role="status">Refresh this decision before answering.</p>}
+            </>}
           </div>
         </div>
       )}
 
-      {proposals.length > 0 && (
-        <ul className="feed" aria-label="Plans to approve" style={{ marginTop: 12 }}>
-          {proposals.map((plan) => {
+      {results.length > 0 && (
+        <ul className="feed" aria-label="Results" style={{ marginTop: 12 }}>
+          {results.map((plan) => {
             const e = data.employees.find((x) => x.id === plan.employeeId);
             return (
               <li key={plan.id}><button className="feed-row" onClick={() => nav.go({ name: "work" })}>
                 {e ? <EmployeeMark employee={e} size={34} /> : <span />}
-                <span style={{ minWidth: 0 }}><span className="who"><b>{e?.name ?? "Your team"}</b>proposes a plan</span><span className="what">{plan.proposal}</span></span>
-                <span className="when">{plan.state === "Dates have passed" ? plan.state : planTarget(plan)}</span>
+                <span style={{ minWidth: 0 }}><span className="who"><b>{plan.state}</b>{plan.doing}</span><span className="what">{plan.result}</span></span>
               </button></li>
             );
           })}

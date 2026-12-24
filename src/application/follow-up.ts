@@ -24,7 +24,7 @@ const count=z.int().nonnegative();
 const currency=z.string().regex(/^[A-Z]{3}$/).refine(s=>Intl.supportedValuesOf("currency").includes(s));
 const sales={replies:count,realized:quantity.describe("Recorded revenue"),currency};
 const text=z.string().trim().min(1);
-const observation=z.object({metric:text,amount:z.number(),unit:text,method:text,period:text}).strict().describe("Record a measurement");
+const observation=z.object({metric:text,amount:z.number(),unit:text,method:text,period:text}).strict().describe("Add a number yourself");
 
 // Derive rendering and requiredness from the same typed inputs used by the
 // arithmetic. An unfamiliar measure uses the original evidence contract.

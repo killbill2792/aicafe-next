@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { CafeKnowledge, CafeKnowledgeInput, KnowledgeEvidence, KnowledgeVersion, ReviewPeriod } from "../business/workforce-store";
 import { cut } from "./learning";
 import { addCalendarDays, clockTime } from "../integration/business-mcp";
+import { foundWords, goalWords, replyAnswer } from "./plan-words";
 
 type Review = NonNullable<KnowledgeEvidence["review"]>;
 type Adoption = NonNullable<KnowledgeEvidence["outcome"]>["adoption"];
@@ -46,94 +47,93 @@ export function whoActs(who: Review["who"], people: readonly Person[]) {
   if (!who) return;
   if (who.id) return people.find(person => person.id === who.id);
   const name = who.name.trim().toLowerCase(), named = people.filter(person => person.name.toLowerCase() === name || (person.kind === "owner" && name === "owner"));
-  return named.length === 1 ? named[0] : undefined;
+  // A first name is enough when only one person has it.
+  const first = named.length ? named : people.filter(person => person.kind !== "owner" && person.name.toLowerCase().split(" ")[0] === name);
+  return first.length === 1 ? first[0] : undefined;
 }
 
-/** Shown with every figure an employee measured itself. */
+/** Kept with every figure an employee measured itself. */
 export const employeeMeasured = "Measured by the employee, not independently checked.";
 
-const targetOf = (review:Review) => (review.direction === "at_most" ? "at most " : "at least ")+review.target+" "+review.unit;
-/** What the owner agreed to, in words: the figure and the days it covers. */
-export const acceptedMeasure = (review:Review) => review.metric+": "+targetOf(review)+(review.period ? "\n"+review.period.from+" to "+review.period.through : "");
+/** What the café does under this plan. A plan saved before it had its own words for that says it in its text. */
+export const doing = (decision: Pick<CafeKnowledge, "lesson" | "evidence">) => decision.evidence?.review?.doing ?? decision.lesson;
+/** What the owner agreed to, in words: the goal and when it counts. */
+export const acceptedMeasure = (review:Review, zone:string) => "Goal: "+goalWords(review,zone);
 
-export function reviewFinding(decision:CafeKnowledge, related:CafeKnowledge[],
-  {invocation,check}:Pick<KnowledgeEvidence,"invocation"|"check">={},unavailable=false,deliveryFailed=false): CafeKnowledgeInput {
-  const review = decision.evidence!.review!;
-  const basis = [version(decision)];
-  const implementation = related.find(r=>r.author === "owner" && r.author_id === decision.author_id &&
+/** What the person a plan was sent to answered. */
+export type StaffAnswer = { name: string; words?: string };
+/** Whether a plan was put in place, and who said so. The owner's word stands over anyone else's. */
+export function planAdoption(decision:CafeKnowledge, related:readonly CafeKnowledge[], staff?:StaffAnswer) {
+  const owner = related.find(r=>r.author === "owner" && r.author_id === decision.author_id &&
     !r.role && !r.retired && !r.basis_changed && r.status !== "contradicted" && r.evidence?.implementation &&
     same(r.evidence.implementation.decision,decision));
-  const adoption:Adoption = implementation?.evidence?.implementation?.adoption ?? "unknown";
+  const adoption:Adoption = owner?.evidence?.implementation?.adoption ?? (staff?.words ? replyAnswer(staff.words) : "unknown");
+  const happened = owner ? "You said "+(adoption === "observed" ? "this was done" : "this wasn't done")+(owner.lesson === adoptionWords(adoption) ? "" : ": "+owner.lesson)
+    : staff?.words ? staff.name+" replied: "+staff.words.trim().replace(/\s*\n+\s*/g,". ") : staff ? staff.name+" was asked and hasn't replied yet" : undefined;
+  return {adoption,owner,happened};
+}
+/** What is kept when the owner answers without adding a note. */
+export const adoptionWords = (adoption:Adoption) => adoption === "observed" ? "Done" : "Not done";
+
+/** What came of a plan, when it is checked or when someone later says whether it was put in place. */
+export function reviewFinding(decision:CafeKnowledge, related:CafeKnowledge[],
+  {invocation,check}:Pick<KnowledgeEvidence,"invocation"|"check">,{zone,staff,unavailable=false,deliveryFailed=false}:
+  {zone:string;staff?:StaffAnswer;unavailable?:boolean;deliveryFailed?:boolean}): CafeKnowledgeInput {
+  const review = decision.evidence!.review!;
+  const basis = [version(decision)];
+  const {adoption,owner:implementation} = planAdoption(decision,related,staff);
   if (implementation) basis.push(version(implementation));
   const evidence:KnowledgeEvidence = {basis,invocation,...(check ? {check} : {})};
   const reports=related.filter(row=>row.evidence?.report && row.author==="owner" && row.author_id===decision.author_id &&
     !row.role && !row.retired && !row.basis_changed && row.status!=="contradicted" && row.evidence.basis.some(b=>same(b,decision)));
   const period=review.period;
-  const adopted=implementation?.evidence?.implementation?.day;
-  const ownerMeasures=period && adopted && adopted<=period.from
-    ? reports.filter(row=>row.evidence?.report?.kind==="measurement" && measured(row,review) &&
+  const ownerMeasures=period ? reports.filter(row=>row.evidence?.report?.kind==="measurement" && measured(row,review) &&
       row.evidence.measurement!.period===period.from+" through "+period.through &&
-      row.evidence.report.date>period.through)
-    : [];
+      row.evidence.report.date>period.through) : [];
   const assessed=ownerMeasures.length===1 ? ownerMeasures[0] : undefined;
+  // The employee read this figure for the check. It is shown whether or not it settles the goal.
+  const read=check && check.amount!==null && check.reads.length ? check.amount : undefined;
+  if(check && read!==undefined)evidence.measurement={metric:review.metric,amount:read,unit:review.unit,method:check.how,grain:"total",
+    period:period ? period.from+" through "+period.through : "until "+new Date(review.due*1000).toISOString(),coverage:check.coverage,limitations:employeeMeasured};
+  if(assessed && review.direction){ evidence.measurement=assessed.evidence!.measurement!; basis.push(version(assessed)); }
+  const amount=evidence.measurement?.amount;
+  const found=amount===undefined ? check ? "The figure couldn't be read." : "There is no figure for this yet." : foundWords(review,amount);
   let result:NonNullable<KnowledgeEvidence["outcome"]>["result"] = "inconclusive";
-  let comparison = "No single comparable measurement was available.";
+  let comparison:string;
   let basisChangedAtReview:true|undefined;
-  // The employee read this figure for the check. It is shown whether or not it settles the target.
-  const figure=check && check.amount!==null && check.reads.length ? check.amount : undefined;
-  const keepFigure=() => {
-    if(!check || figure===undefined)return check ? "The figure could not be read"+(check.how ? ": "+check.how : ".") : undefined;
-    if(period)evidence.measurement={metric:review.metric,amount:figure,unit:review.unit,method:check.how,grain:"total",
-      period:period.from+" through "+period.through,coverage:check.coverage,limitations:employeeMeasured};
-    return "The employee measured "+figure+" "+review.unit+(period ? " for "+period.from+" through "+period.through : "")+
-      (review.direction ? " against a target of "+targetOf(review) : "")+". Not independently checked.";
-  };
   if (adoption === "unimplemented") {
     result = "unimplemented";
-    comparison = "The owner reported that the plan was not applied.";
-  } else if (deliveryFailed) comparison = "The scheduled review could not be delivered. No measurement was made.";
+    comparison = "The plan wasn't put in place."+(amount===undefined ? "" : " "+found);
+  } else if (deliveryFailed) comparison = "The check couldn't run, so there is no result.";
   else if (decision.basis_changed) {
-    comparison = "The original evidence changed or expired.";
+    comparison = "The information this plan was based on has changed.";
     if (invocation) basisChangedAtReview=true;
-  } else if (!implementation) {
+  } else if (unavailable && !assessed) comparison="The information this plan was based on couldn't be read again.";
+  else if (adoption === "unknown") {
     result = "unknown";
-    comparison = [keepFigure(),"Implementation has not been verified."].filter(Boolean).join(" ");
-  } else if (unavailable && !assessed?.evidence?.report) comparison="Could not verify the original evidence.";
-  else if (assessed && review.direction) {
-    const actual = assessed.evidence!.measurement!;
-    evidence.measurement = actual;
-    basis.push(version(assessed));
-    const met = review.direction === "at_least" ? actual.amount >= review.target : actual.amount <= review.target;
-    result = met ? "met" : "missed";
-    comparison = "Owner reported "+actual.amount+" "+actual.unit+" against a target of "+
-      (review.direction === "at_least" ? "at least " : "at most ")+review.target+
-      " "+review.unit+". Source coverage, historical comparison and incremental impact unverified.";
-  } else if (check) {
-    comparison=keepFigure()!;
-    if(figure!==undefined){
-      const missing=!review.direction ? "No target direction was agreed." : !period ? "No trial dates were agreed." :
-        !adopted ? "The first day in practice has not been reported." :
-        adopted>period.from ? "The plan started after the trial began." :
-        check.coverage==="partial" ? "The reads cover only part of the trial." : undefined;
-      if(missing)comparison+=" "+missing;
-      else {
-        result=(review.direction==="at_least" ? figure>=review.target : figure<=review.target) ? "met" : "missed";
-        comparison+=" Reaching a target does not show what caused it.";
-      }
-    }
+    comparison = found;
+  } else if (amount===undefined || !review.direction) comparison=found;
+  else if (!assessed && evidence.measurement!.coverage==="partial") comparison=found+" Only part of the time could be counted.";
+  else {
+    result=(review.direction==="at_least" ? amount>=review.target : amount<=review.target) ? "met" : "missed";
+    comparison=found;
   }
   // The owner can document an effect independently of the target.
   // A supplier shortage, response count or actual hours is evidence, never
   // an automatic assertion of adoption, savings or attribution.
   for(const row of reports){
-    if (assessed===row) continue;
+    if (assessed===row && review.direction) continue;
     basis.push(version(row));
     comparison+=" "+row.evidence!.report!.date+" · "+row.lesson;
   }
   evidence.outcome = {decision:version(decision),adoption,result,comparison,...(basisChangedAtReview ? {basisChangedAtReview} : {})};
   return {subject:decision.subject,topic:"Review · "+review.metric,source:"Scheduled review",
-    lesson:decision.lesson+" · "+result+" · "+comparison,effectiveFrom:new Date().toISOString(),status:"proposed",evidence};
+    lesson:doing(decision).replace(/[.\s]+$/,"")+". "+ended(resultWords[result])+" "+comparison,effectiveFrom:new Date().toISOString(),status:"proposed",evidence};
 }
+
+/** A result in a few words, as every page and message names it. Reaching a goal is not proof the plan caused it. */
+export const resultWords:Record<NonNullable<KnowledgeEvidence["outcome"]>["result"],string> = {met:"Goal reached",missed:"Goal not reached",
+  unimplemented:"Not done",unknown:"Was this done?",inconclusive:"No clear result"};
 
 /** Saved entries with what came of them: a decision with its finding, a playbook with how often decisions that cite it
  * reached their target. Counted from the findings each time, so there is no tally to keep in step. */
@@ -182,6 +182,8 @@ export function resultsNote(employeeId:string,records:readonly CafeKnowledge[],
   return note;
 }
 
+const ended=(text:string)=>/[.!?…]$/.test(text.trim()) ? text.trim() : text.trim()+".";
+
 // Preserve the period the source actually measured. Never add income,
 // changes in sales and owner estimates into one alleged savings figure.
 export function dailySummary(rows:CafeKnowledge[],day:string,date:Intl.DateTimeFormat){
@@ -196,12 +198,14 @@ export function dailySummary(rows:CafeKnowledge[],day:string,date:Intl.DateTimeF
     if(!e)continue;
     const today=date.format(new Date(e.outcome && e.invocation ? row.effective_from : row.recorded_at))===day;
     if(e.choice?.accepted && e.review && !conclusions.has(row.id)){
-      lines.push(row.subject+" · review due "+date.format(new Date(e.review.due*1000))+".");
+      lines.push("In progress: "+ended(doing(row))+" Checked "+date.format(new Date(e.review.due*1000))+".");
+    }else if(today && e.implementation && conclusions.has(e.implementation.decision.id)){
+      // The result says it already.
     }else if(today && (e.outcome || e.report || e.implementation || e.mail || e.delivery)){
-      lines.push(row.subject+" · "+row.lesson);
+      lines.push(e.outcome ? ended(row.lesson) : row.subject+": "+ended(row.lesson));
     }else if(e.review && !e.choice && row.kind==="decision" &&
       (!row.effective_until || Date.parse(row.effective_until)>Date.now())){
-      lines.push(row.subject+" · awaiting your decision.");
+      lines.push("Needs your yes or no: "+ended(doing(row)));
     }else continue;
     include(row);
   }

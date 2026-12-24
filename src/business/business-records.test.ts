@@ -1,3 +1,5 @@
+import { whenWords } from "../application/plan-words";
+import { planAsk } from "../application/workspace-contract";
 import { googleEndpoints } from "../integration/google-workspace";
 import type { DesktopMeter } from "../integration/vercel-desktop";
 import { employeeMeasured } from "../application/decision-review";
@@ -300,6 +302,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261227000000_owner_sign_up.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261227010000_cafe_approval.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261229000000_cafe_address.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261230000000_cafe_pieces.sql", import.meta.url), "utf8"));
     // Minimal Supabase Broadcast SQL interface. Exercise the migration and
     // its real RLS predicate with separate account claims, without a socket.
     await admin.query(`
@@ -1361,7 +1364,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       // The accepted plan is longer than the name OpenAI allows a scheduled check.
       const labels = ["Change opening hours","Try a paired item. "+"Every step in detail. ".repeat(20).trim(),"Change the sign"];
       const method = "Compare paired units over comparable weeks";
-      const review = {metric:"paired units",unit:"pairs",employeeId:ids[1],due,method,target:94};
+      const review = {metric:"paired units",doing:"Offer the pair at the till",problem:"Few guests take both",goal:"Sell at least 94 pairs",unit:"pairs",employeeId:ids[1],due,method,target:94};
       for (const [i,id] of proposals.entries()) {
         const written=await write(1,id,{...modeled,measurement:undefined,subject:labels[i],topic:"Weekly trial",
           kind:"decision",lesson:labels[i],review,effectiveUntil:new Date((due-600)*1000).toISOString()});
@@ -1415,7 +1418,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect(await write(1,randomUUID(),report)).toHaveProperty("error");
         const brief = async () => (await workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge?brief=1"),["cafe-knowledge"])).json();
         for (let reload=0;reload<2;reload++)
-          expect(await brief()).toMatchObject({entries:[{id:decision.id,state:"Reported inconclusive",adoption:"unknown"}]});
+          expect(await brief()).toMatchObject({entries:[{id:decision.id,state:"No clear result",adoption:"unknown"}]});
         expect(await call(0,"cafe_knowledge",{relatedTo:decision.id})).toEqual(
           expect.arrayContaining([expect.objectContaining({id:resultId,lesson:report.lesson})]));
       } finally { clock.mockRestore(); auth.mockRestore(); }
@@ -1448,8 +1451,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect((await act(accepted,1,"decline")).status).toBe(409);
         expect((await act(accepted,1,"observed","Too early")).status).toBe(409);
         expect((await brief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({id:accepted,actions:["observed","unimplemented"]})]));
+        // A tap is the whole answer; the note is optional, and the owner can change what they said.
+        expect((await act(accepted,2,"observed")).status).toBe(200);
+        expect((await brief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({id:accepted,adoption:"observed",happened:"You said this was done",actions:["observed","unimplemented"]})]));
         expect((await act(accepted,2,"unimplemented","The trial was postponed.")).status).toBe(200);
-        expect((await act(accepted,2,"observed","Conflicting update")).status).toBe(409);
         const scheduled = await scheduleReview.mock.results[0].value;
         const occurrence = {id:"delivery",automation_id:scheduled.id,scheduled_at:due,session_id:work,status:"completed",
           source:{type:"automation",automation:scheduled}};
@@ -1457,7 +1462,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         const now = vi.spyOn(Date,"now").mockReturnValue(due*1000);
         try {
           await workforce.recordOwnerQuestions(work,true);
-          expect((await brief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({id:accepted,state:"Review due"})]));
+          expect((await brief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({id:accepted,state:"Being checked"})]));
           // Instructions saved by an earlier release said less about the decision. They are still its check;
           // instructions about another decision are not.
           const saved = scheduled.target.type==="existing_session" ? scheduled.target.instructions : "";
@@ -1466,13 +1471,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           expect(earlier).not.toBe(saved);
           latest.mockResolvedValue(saying(earlier.replace(accepted,randomUUID())) as never);
           await workforce.recordOwnerQuestions(work,true);
-          expect((await brief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({id:accepted,state:"Review due"})]));
+          expect((await brief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({id:accepted,state:"Being checked"})]));
           latest.mockResolvedValue(saying(earlier) as never);
           expect(await workforce.recordOwnerQuestions(work,true)).toBe(true);
           expect(await workforce.recordOwnerQuestions(work,true)).toBe(true);
           expect(scheduleReview).toHaveBeenCalledTimes(1);
           expect((await brief()).entries.filter((r:{id:string})=>r.id===accepted)).toMatchObject([
-            {state:"Not applied",adoption:"unimplemented",implementation:"The trial was postponed."}]);
+            {state:"Not done",adoption:"unimplemented",happened:"You said this wasn't done: The trial was postponed.",actions:["observed","unimplemented"]}]);
           expect(await call(0,"cafe_knowledge",{relatedTo:accepted})).toEqual(expect.arrayContaining([
             expect.objectContaining({evidence:expect.objectContaining({invocation:"delivery",outcome:expect.objectContaining({result:"unimplemented"})})})]));
         } finally { now.mockRestore(); }
@@ -2967,7 +2972,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await workforce.withOwnerRead(principal,c => store.rememberCafeKnowledge(businessId,
         {id:principal.userId,kind:"owner"},sourceId,source,c));
       const due = Math.floor(Date.now()/1000)+3600;
-      const review = {metric:"Quoted price",unit:"USD/case",target:38,due,employeeId:id,method:"Compare the revised quote"};
+      const review = {metric:"Quoted price",doing:"Ask for a lower case price",problem:"The case price went up",goal:"Pay at most $38 a case",unit:"USD/case",target:38,due,employeeId:id,method:"Compare the revised quote"};
       const proposal = {subject:"Supplier terms",topic:"Price",lesson:"Request a new quote",kind:"decision" as const,
         effectiveFrom:startDate,source:"Current supplier quote",basis,review};
       await knowledge.remember(proposalId,proposal);
@@ -3095,10 +3100,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         const brief=async()=> (await workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge?brief=1"),["cafe-knowledge"])).json();
         const delivered=await brief();
         expect(delivered.entries.filter((r:{id:string})=>r.id===proposalId)).toMatchObject([
-          {comparison:"The original evidence changed or expired.",deliveries:expect.arrayContaining([
+          {state:"No clear result · The information behind it changed",deliveries:expect.arrayContaining([
             expect.objectContaining({id:quoteDelivery.id,revision:2,state:"sent",receipt:recoverableMessage}),
           ])}]);
-        expect(delivered.daily.filter((r:{summary:string})=>r.summary.includes("The original evidence changed or expired."))).toMatchObject([
+        expect(delivered.daily.filter((r:{summary:string})=>r.summary.includes("The information this plan was based on has changed."))).toMatchObject([
           {stale:false}]);
         expect((await brief()).daily).toEqual(delivered.daily);
 
@@ -4622,7 +4627,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await store.addStaffMessage(businessId, staff, { id: "56565656-3333-4333-8333-000000000002", author: "staff", body: "About 40.", reply_to: "56565656-3333-4333-8333-000000000001", employee_session_id: null });
     const assignment=(business:string)=>store.withConnection(c=>store.transaction(c,()=>store.staffAssignment(
       business,staff,"56565656-3333-4333-8333-000000000001",c)));
-    expect(await assignment(businessId)).toEqual({reply:"56565656-3333-4333-8333-000000000002"});
+    expect(await assignment(businessId)).toEqual({reply:"56565656-3333-4333-8333-000000000002",words:"About 40."});
     expect(await assignment(otherBusiness)).toBeUndefined();
     expect(await waiting()).toEqual([]);
   });
@@ -4756,7 +4761,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // More is said while the form is filled in. A provider failure half way repeats without a second copy.
     await work("talk", "conversation", says("t2", "user", "Thanks"));
     answers(first, { owner_messages: { "owner-1": { kind: "preference", applies_to: "Every close" } },
-      notebook: [lesson({ from: ["reply-1"] })], team: [{ kind: "fact", title: "Walk-in", lesson: "The walk-in seal is checked at close.", from: ["owner-1"], replaces: null }] });
+      notebook: [lesson({ from: ["reply-1"] })], team: [{ kind: "fact", title: "Walk-in", lesson: "The walk-in seal is checked at close.", from: ["owner-1"], already: null, replaces: null }] });
     failNote = true;
     await expect(workforce.learn(first.id)).rejects.toThrow();
     expect(await current()).toEqual([]);
@@ -4794,9 +4799,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const third = forms()[0];
     const shown = JSON.parse(third.input!.split("\n")[1]) as { id: string; note: string }[];
     const old = shown.find(note => note.note.startsWith("Closing the walk-in"))!;
-    expect(third.input).toContain("Related shared entries you wrote:");
+    expect(third.input).toContain("Related entries the team already shares:");
     answers(third, { shared: { "shared-1": { repeats: null } }, notebook: [lesson({ note: "Check the seal, log it, photograph it.", from: ["read-1"], replaces: old.id })],
-      team: [{ kind: "fact", title: "Walk-in", lesson: "The walk-in seal is checked and photographed at close.", from: ["read-1"], replaces: "shared-1" }] });
+      team: [{ kind: "fact", title: "Walk-in", lesson: "The walk-in seal is checked and photographed at close.", from: ["read-1"], already: null, replaces: "shared-1" }] });
     // Two deliveries at once save it once.
     expect(await Promise.all([workforce.learn(third.id), workforce.learn(third.id)])).toContain(true);
     await workforce.learn("standing");
@@ -4821,7 +4826,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect((await current()).filter(row => !row.retired).map(row => row.lesson)).toEqual(["The walk-in seal is checked and photographed at close."]);
 
     // What the café sells is kept once for the whole team, in words every café shares, whoever met it first.
-    const sells = (item: string, sold_as: string[], ingredients: string[] = []) => ({ item, sold_as, ingredients });
+    const sells = (item: string, sold_as: string[], ingredients: string[] = []) => ({ item, from: ["owner-1"], sold_as, ingredients });
     const sold = async (turn: string, session: string, menu: object[]) => {
       await work(session, "conversation", says(turn, "user", "How did the Knysz and the Basbousa do?"), says(turn, "assistant", "Knysz 9, Basbousa 7."));
       await workforce.learn(session);
@@ -4876,13 +4881,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const limited = await lately("t3b");
     const at = limited.shown.find(entry => entry.lesson === "Walk-in seal photographed at close.")!.id;
     await change(connection => store.reviseCafeKnowledge(businessId, { kind: "owner", id: principal.userId }, copy, 1, input("Walk-in", "Walk-in seal photographed at close.", "Barista"), connection));
-    answers(limited.form, { owner_messages: asked, shared: none(limited.shown), team: [{ kind: "fact", title: "Walk-in", lesson: "Withdrawn wording.", from: [], replaces: at }] });
+    answers(limited.form, { owner_messages: asked, shared: none(limited.shown), team: [{ kind: "fact", title: "Walk-in", lesson: "Withdrawn wording.", from: [], already: null, replaces: at }] });
     await expect(workforce.learn(limited.form.id)).resolves.toBe(true);
     expect((await latest()).map(row => row.lesson)).not.toContain("Withdrawn wording.");
     const again = forms()[0], left = JSON.parse(again.input!.split("\n")[3]) as { id: string; lesson: string }[];
     expect(again.id).not.toBe(limited.form.id);
     expect(again.input).not.toContain("photographed at close");
-    answers(again, { owner_messages: asked, shared: none(left), team: [{ kind: "fact", title: "Walk-in", lesson: "Written from what is there now.", from: [], replaces: null }] });
+    answers(again, { owner_messages: asked, shared: none(left), team: [{ kind: "fact", title: "Walk-in", lesson: "Written from what is there now.", from: [], already: null, replaces: null }] });
     await expect(workforce.learn(again.id)).resolves.toBe(true);
     expect((await latest()).map(row => row.lesson)).toContain("Written from what is there now.");
     expect(await workforce.missedLearning(principal, id)).toEqual([]);
@@ -4903,7 +4908,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(split.shown.map(entry => entry.lesson)).not.toContain("Walk-in seal checked at close by the porter.");
     expect(split.shown.map(entry => entry.lesson).join()).not.toContain("new door");
     const from = split.shown.find(entry => entry.lesson === "Walk-in seal and floor checked at close.")!.id;
-    answers(split.form, { owner_messages: asked, shared: none(split.shown), team: ["Seal first.", "Floor second."].map(text => ({ kind: "fact", title: "Walk-in", lesson: text, from: [], replaces: from })) });
+    answers(split.form, { owner_messages: asked, shared: none(split.shown), team: ["Seal first.", "Floor second."].map(text => ({ kind: "fact", title: "Walk-in", lesson: text, from: [], already: null, replaces: from })) });
     await expect(workforce.learn(split.form.id)).resolves.toBe(true);
     expect((await latest()).filter(row => ["Seal first.", "Floor second."].includes(row.lesson))).toHaveLength(2);
     // A note the owner forgets just as its replacement is saved stays gone, even in new words. The form is asked again, and
@@ -5013,13 +5018,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const routine = await schedule.mock.results.at(-1)!.value;
       return { ref: { id: plan, revision: 2 }, occurrence: { id: "delivery-" + routine.id, automation_id: routine.id, created_at: due, scheduled_at: due, session_id: "standing", status: "completed", source: { type: "automation", automation: routine } } };
     };
-    const outcome = async (ref: { id: string }) => (await admin.query(`select evidence from aicafe_workforce.cafe_knowledge where business_id=$1
+    const change2 = <T,>(run: (connection: Parameters<Parameters<typeof store.withConnection>[0]>[0]) => Promise<T>) => store.withConnection(connection => store.transaction(connection, () => run(connection)));
+    const outcome = async (ref: { id: string }) => (await admin.query(`select evidence, lesson from aicafe_workforce.cafe_knowledge where business_id=$1
       and evidence->'outcome'->'decision'->>'id'=$2 order by revision desc`, [businessId, ref.id])).rows;
     const clock = vi.spyOn(Date, "now");
     try {
       const pairing = await decide("Offer samosa with drinks", [{ id: playbook, revision: 1 }]);
       expect(schedule.mock.calls[0][2]).toContain(JSON.stringify({ metric: "samosas sold", unit: "samosas", period }));
-      await workforce.planAction(principal, pairing.ref, "observed", "Started.", undefined, period.from);
+      await workforce.planAction(principal, pairing.ref, "observed", "Started.");
       clock.mockReturnValue((due + 60) * 1000);
       const sale = (turn_id: string, output: unknown) => ({ id: "li-" + (++step), type: "mcp_call", turn_id, name: "sales_by_item", arguments: "{}", output, status: "completed" });
       const earlier = sale("before", "12 samosas");
@@ -5052,7 +5058,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(await outcome(pairing.ref)).toMatchObject([{ evidence: { measurement: { amount: 48, coverage: "complete" }, outcome: { result: "met", adoption: "observed" },
         check: { session: "standing", reads: [{ call: counted.id, tool: "sales_by_item" }] } } }]);
       const note = () => [...notes.values()].find(saved => saved.path === "learned/results.md")!;
-      expect(note().content).toContain("Offer samosa with drinks · met: The employee measured 48 samosas");
+      expect(note().content).toContain("Offer samosa with drinks · met: Samosas sold: 48. The goal was at least 40.");
       const token = id + "." + createHmac("sha256", "learning-fixture").update(id).digest("base64url");
       const knowledge = (await workforce.tools(token))!.knowledge!;
       expect(await knowledge.discover({ subject: "Pairing" })).toMatchObject([{ id: playbook, record: { met: 1, missed: 0 } }]);
@@ -5078,7 +5084,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       clock.mockRestore();
       await admin.query("update aicafe_workforce.employees set work_session_id='standing' where id=$1", [id]);
       const second = await decide("Open an hour earlier");
-      await workforce.planAction(principal, second.ref, "observed", "Started.", undefined, period.from);
+      await workforce.planAction(principal, second.ref, "observed", "Started.");
       vi.spyOn(Date, "now").mockReturnValue((due + 600) * 1000);
       deliveries.mockImplementation(async routine => (routine === second.occurrence.automation_id ? { ...second.occurrence, created_at: due + 300 } : pairing.occurrence) as never);
       ran.push({ id: "again", created_at: due + 305, status: "completed" });
@@ -5090,10 +5096,38 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         forms()[0].status = "failed";
         await expect(workforce.learn(forms()[0].id)).resolves.toBe(true);
       }
-      expect(await outcome(second.ref)).toMatchObject([{ evidence: { check: { amount: null, reads: [] }, outcome: { result: "inconclusive", comparison: "The figure could not be read: The check gave no answer." } } }]);
+      expect(await outcome(second.ref)).toMatchObject([{ evidence: { check: { amount: null, reads: [] }, outcome: { result: "inconclusive", comparison: "The figure couldn't be read." } } }]);
       await workforce.saveReport(principal, { kind: "measurement", revision: 0, basis: second.ref, date: day(0), source: "Till roll",
         values: { metric: "samosas sold", unit: "samosas", amount: 30, method: "Counted by hand", period: period.from + " through " + period.through } });
       expect((await outcome(second.ref))[0]).toMatchObject({ evidence: { measurement: { amount: 30 }, outcome: { result: "missed" } } });
+
+      // Nobody said whether the third was put in place. Its figure is shown, and the app asks the owner once, with the
+      // same reminders as any other question, until they say; their one tap settles the result.
+      const third = await decide("Put a sign on the counter");
+      vi.spyOn(Date, "now").mockReturnValue((due + 900) * 1000);
+      deliveries.mockImplementation(async routine => (routine === third.occurrence.automation_id ? { ...third.occurrence, created_at: due + 700 } : routine === second.occurrence.automation_id ? second.occurrence : pairing.occurrence) as never);
+      ran.push({ id: "sign", created_at: due + 705, status: "completed" });
+      await work("standing", "work", sale("sign", "50 samosas"), says("sign", "assistant", "50 samosas."));
+      await workforce.learn("standing");
+      const signForm = forms()[0], [, signRead] = signForm.input!.match(/"id":"(read-\d+)"[^\n]*?50 samosas/)!;
+      answers(signForm, { shared: Object.fromEntries((signForm.input!.match(/"id":"shared-\d+"/g) ?? []).map(found => [found.slice(6, -1), { repeats: null }])),
+        results: { "check-1": { amount: 50, coverage: "complete", how: "Added both days.", from: [signRead] } } });
+      await expect(workforce.learn(signForm.id)).resolves.toBe(true);
+      expect(await outcome(third.ref)).toMatchObject([{ lesson: "Put a sign on the counter. Was this done? Samosas sold: 50. The goal was at least 40.",
+        evidence: { measurement: { amount: 50 }, outcome: { result: "unknown", adoption: "unknown" } } }]);
+      const ask = planAsk(third.ref), asks = async () => (await change2(connection => store.ownerQuestions(principal, [], Date.now(), connection))).filter(record => record.callId === ask);
+      expect(await asks()).toMatchObject([{ conversationId: ask, employeeId: id, reminders: 0 }]);
+      expect((await asks())[0].settledAt).toBeUndefined();
+      // It belongs to the plan, not to a chat: no employee is shown as asking, and no chat is searched for it.
+      expect(await change2(connection => store.askingSessions(principal, id, connection))).not.toContain(ask);
+      expect(await change2(connection => store.recordedQuestions(principal, connection))).not.toContainEqual(expect.objectContaining({ employeeId: id }));
+      await workforce.planAction(principal, third.ref, "observed");
+      expect((await asks())[0].settledAt).toBeDefined();
+      expect((await outcome(third.ref))[0]).toMatchObject({ evidence: { measurement: { amount: 50 }, outcome: { result: "met", adoption: "observed" } } });
+      // They can change what they said, and the result follows.
+      await workforce.planAction(principal, third.ref, "unimplemented");
+      expect((await outcome(third.ref))[0]).toMatchObject({ lesson: "Put a sign on the counter. Not done. The plan wasn't put in place. Samosas sold: 50. The goal was at least 40.", evidence: { outcome: { result: "unimplemented" } } });
+      await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and (id=$2 or evidence->'outcome'->'decision'->>'id'=$2::text or evidence->'implementation'->'decision'->>'id'=$2::text)", [businessId, third.ref.id]);
 
       // A result whose evidence has changed since no longer holds, and leaves the notebook with the next work.
       expect(note()).toBeDefined();
@@ -5145,7 +5179,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const prompt = { id: "li-" + (++step), type: "function_call", name: "prompt_user", turn_id: "ideas", call_id: "ask-plan", arguments: question, status: "completed" };
       // The chat card can show the idea before it has a measure. Nothing else lists it.
       expect((await readBrief()).plans).toEqual([]);
-      expect((await readBrief("&plan=" + agreed)).plans).toMatchObject([{ id: agreed, revision: 1, proposal: "Offer chai refills", actions: [] }]);
+      expect((await readBrief("&plan=" + agreed)).plans).toMatchObject([{ id: agreed, revision: 1, doing: "Offer chai refills", actions: [] }]);
       vi.spyOn(workforce.agents, "routine").mockImplementation((async (routine: string) => (await Promise.all(schedule.mock.results.map(made => made.value))).find((made: { id: string }) => made.id === routine)) as never);
       const checksBefore = schedule.mock.calls.length;
       told.mockClear();
@@ -5167,11 +5201,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(listed.map(plan => plan.proposal).sort()).toEqual(["Be friendlier", "Label the shelves", "Move the tip jar", "Offer chai refills", "Print the rota", "Redo the menu board", "Sort the lids", "Swap the beans"]);
       const carries: Record<string, string> = { "Label the shelves": "Pat Doe", "Sort the lids": "Pat Doe", "Redo the menu board": "Luna", "Print the rota": "Luna" };
       const whoIs = (name: string) => people.find(person => person.name === name)!.id, week = { from: day(-1), through: day(-3) };
-      const measured = (target: number, who: string | null) => ({ measure: { metric: "refills sold", unit: "refills", direction: "at_least", target, ...week, how: "Count them in the sales by item." }, who });
+      const measured = (target: number, who: string | null) => ({ measure: { metric: "refills sold", unit: "refills", direction: "at_least", target, ...week, goal: `Sell at least ${target} refills`, how: "Count them in the sales by item." }, who, doing: "", problem: "Few guests come back for a second cup", material: target === 30 ? "shelf label" : "" });
       answers(ideas, { shared: Object.fromEntries((ideas.input!.match(/"id":"shared-\d+"/g) ?? []).map(found => [found.slice(6, -1), { repeats: null }])),
         owner_messages: Object.fromEntries([...new Set(ideas.input!.match(/owner-\d+/g))].map(entry => [entry, { kind: "other", applies_to: "" }])),
         notebook: [lesson({ title: "Ideas", note: "Propose three ideas a week.", from: ["reply-1"].filter(() => ideas.input!.includes("reply-1")) })],
-        plans: Object.fromEntries(listed.map(({ id: at, proposal }) => [at, proposal === "Be friendlier" ? { measure: null, who: null } : measured(proposal === "Label the shelves" ? 30 : 20, whoIs(carries[proposal] ?? "Rowan"))])) });
+        plans: Object.fromEntries(listed.map(({ id: at, proposal }) => [at, proposal === "Be friendlier" ? { measure: null, who: null, doing: "", problem: "", material: "" } : measured(proposal === "Label the shelves" ? 30 : 20, whoIs(carries[proposal] ?? "Rowan"))])) });
       failNote = true;
       await expect(workforce.learn(ideas.id)).rejects.toThrow();
       await expect(workforce.learn(ideas.id)).resolves.toBe(true);
@@ -5181,11 +5215,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(schedule.mock.calls).toHaveLength(checksBefore + 3);
       // A plan whose evidence changed after the yes is shown that way and does not start.
       expect(await revisions(beans)).toMatchObject([{}, { status: "confirmed" }, { status: "confirmed", evidence: { review: { target: 20 } } }]);
-      expect((await readBrief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({ id: beans, state: "Evidence changed" })]));
+      expect((await readBrief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({ id: beans, state: "The information behind it changed" })]));
       // The proposing employee has the answer in their own chat. Anyone else who acts is told once. The same answer read once more changes nothing.
       await workforce.recordChoice(principal, id, "ideas-chat", prompt as never, { answers: { ...reply.answers, q3: { optionIds: ["no"] } } });
       expect(told.mock.calls.map(([, to]) => to)).toEqual([managerId]);
-      const agreedWords = (target: number, days: { from: string; through: string }) => "\nrefills sold: at least " + target + " refills\n" + days.from + " to " + days.through;
+      const agreedWords = (target: number, days: { from: string; through: string }) => "\nGoal: Sell at least " + target + " refills " + whenWords({ period: days }, "Asia/Aden");
       expect((await store.staffMessages(businessId, staff)).map(message => message.body)).toEqual(["Sort the lids" + agreedWords(20, week)]);
       expect(await revisions(agreed)).toHaveLength(3);
       expect(await revisions(vague)).toHaveLength(1);
@@ -5197,14 +5231,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       // A yes that comes after the first day still gives a whole trial: the card shows the days it would run now, and those are kept.
       vi.spyOn(Date, "now").mockReturnValue((due + 600 + 2 * 86_400) * 1000);
       const moved = { from: day(-3), through: day(-5) };
-      expect((await readBrief()).plans).toEqual(expect.arrayContaining([expect.objectContaining({ id: late, state: "Needs approval", period: moved })]));
+      expect((await readBrief()).plans).toEqual(expect.arrayContaining([expect.objectContaining({ id: late, state: "Needs your yes", period: moved })]));
       expect((await act({ id: late, revision: 2, action: "accept" })).status).toBe(200);
       expect(await revisions(late)).toMatchObject([{}, { evidence: { review: { period: week } } }, { status: "confirmed", evidence: { review: { period: moved } } }]);
       const kept = (await revisions(late)).map(row => row.evidence?.review?.due);
       expect(kept[2] - kept[1]).toBe(2 * 86_400);
       vi.spyOn(Date, "now").mockReturnValue((due + 600) * 1000);
       // The other one waits for the owner, with who acts. They change the target and the dates first, and their yes reaches that person.
-      expect((await readBrief()).plans).toMatchObject([{ id: offered, revision: 2, of: 1, state: "Needs approval", actions: ["accept", "decline"], goal: { target: 30, unit: "refills" }, who: { name: "Pat Doe", kind: "staff" } }]);
+      expect((await readBrief()).plans).toMatchObject([{ id: offered, revision: 2, of: 1, state: "Needs your yes", actions: ["accept", "decline"], goal: { target: 30, unit: "refills" }, material: "shelf label", who: { name: "Pat Doe", kind: "staff" } }]);
       expect(await store.staffMessages(businessId, staff)).toHaveLength(1);
       const later = { from: day(-2), through: day(-5) }, goal = { target: 25, direction: "at_least", period: later };
       expect((await act({ id: offered, revision: 2, action: "accept", goal: { ...goal, period: { from: later.through, through: later.from } } })).status).toBe(400);
@@ -5214,12 +5248,16 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       vi.spyOn(Date, "now").mockReturnValue((due + 600) * 1000);
       // The manager is not working, and the yes still reaches them.
       await admin.query("update aicafe_workforce.employees set state='paused' where id=$1", [managerId]);
-      for (let sent = 0; sent < 2; sent++) expect((await act({ id: offered, revision: 2, action: "accept", goal })).status).toBe(200);
+      told.mockClear();
+      const wish = "We have no label, please design it.";
+      for (let sent = 0; sent < 2; sent++) expect((await act({ id: offered, revision: 2, action: "accept", goal, note: wish })).status).toBe(200);
+      // A person does it, and what the owner asked for in the note still reaches the employee who proposed it.
+      expect([...new Set(told.mock.calls.map(([, to, , input]) => to + JSON.stringify(input).includes(wish)))]).toEqual([id + "true"]);
       expect(await revisions(offered)).toMatchObject([{}, {}, { status: "confirmed", evidence: { review: { target: 25, period: later } } }]);
       const [, sentTo, ...more] = await store.staffMessages(businessId, staff);
-      expect(sentTo).toMatchObject({ author: "manager", body: "Label the shelves" + agreedWords(25, later) });
+      expect(sentTo).toMatchObject({ author: "manager", body: "Label the shelves" + agreedWords(25, later) + "\nNote from the owner: " + wish });
       expect(more).toEqual([]);
-      expect((await readBrief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({ id: offered, who: { name: "Pat Doe", kind: "staff", asked: "waiting" } })]));
+      expect((await readBrief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({ id: offered, who: { name: "Pat Doe", kind: "staff" }, happened: "Pat Doe was asked and hasn't replied yet", adoption: "unknown" })]));
       // Their reply goes to the manager's work as it is when they write.
       await admin.query("update aicafe_workforce.employees set state='active',work_session_id='manager-later' where id=$1", [managerId]);
       const queued = vi.spyOn(workforce, "reconcileColleagueMessages").mockResolvedValue(undefined as never), reserve = vi.spyOn(store, "reserveColleagueMessage");
@@ -5227,7 +5265,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await workforce.messageFromStaff(principal, { id: staff, name: "Pat Doe" }, randomUUID(), "Done", sentTo.id);
       expect(reserve.mock.calls[0][1]).toMatchObject({ targetSessionId: "manager-later", recipientId: managerId });
       expect(queued).toHaveBeenCalledOnce();
-      expect((await readBrief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({ id: offered, who: { name: "Pat Doe", kind: "staff", asked: "replied" } })]));
+      expect((await readBrief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({ id: offered, who: { name: "Pat Doe", kind: "staff" }, happened: "Pat Doe replied: Done", adoption: "observed" })]));
       await admin.query("delete from public.memberships where user_id=$1 and role='staff'", [staff]);
       await admin.query("update aicafe_workforce.employees set state='paused' where id=$1", [managerId]);
     } finally { vi.restoreAllMocks(); }
@@ -5303,6 +5341,51 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // A partial refresh cannot expire the other conversation's pending question.
     await run(c => store.ownerQuestions(owner, [], 98_000, c, undefined, "sess_q2"));
     expect((await run(c => store.ownerQuestions(owner, [open[0]], 99_000, c))).map(r => [r.callId, r.askedAt])).toEqual([["call_1", 1_000]]);
+  });
+
+  it("asks the owner once when employees ask the same thing in different words, and one answer reaches each of them", async () => {
+    const [luna, maya, leo] = [1, 2, 3].map(n => "57575757-4444-4111-8111-00000000000" + n), account = { businessId, userId: randomUUID() }, now = Date.now(), hour = 3_600_000;
+    const compared = vi.fn(async (_kind: string, text: string, existing: string[]) => ({ usage: { input_tokens: 1, output_tokens: 1 },
+      at: existing.flatMap((other, i) => [text, other].every(words => /branding|logo/.test(words)) ? [i] : []) }));
+    const workforce = new Workforce({ repeats: compared } as unknown as ManagedAgents, store, "fixture");
+    for (const [i, id] of [luna, maya, leo].entries()) await store.lock(id, connection => store.reserve(connection, owner, id, { name: "Asker " + i, role: "Manager", objectives: "Ask", autonomous: true }, "grant-" + id));
+    await admin.query("update aicafe_workforce.employees set authorized_by=$1,state='active' where id=any($2::uuid[])", [account.userId, [luna, maya, leo]]);
+    const run = <T,>(task: (connection: Parameters<Parameters<typeof store.withConnection>[0]>[0]) => Promise<T>) => store.withConnection(connection => store.transaction(connection, () => task(connection)));
+    const ask = (employeeId: string, sessionId: string, callId: string, text: string, at = now) =>
+      run(c => store.recordAskedOwnerQuestions(account, [{ employeeId, sessionId, callId, key: employeeId + text, title: text, text, ownerPresent: true, originAt: at }], at, c));
+    await ask(luna, "s-kit", "kit-1", "Do you have a branding kit?", now - 4 * hour);
+    await ask(maya, "s-logo", "kit-2", "Can you share the café's logo and colours?");
+    await ask(leo, "s-rent", "rent-1", "When is rent due?");
+    // Only one short comparison of the words is paid for, once per question, whatever happens to the answer.
+    const group = (session: string) => (workforce as unknown as { groupRepeats(owner: typeof account, session: string): Promise<void> }).groupRepeats(account, session);
+    const open = () => run(c => store.ownerQuestions(account, [], now, c)).then(rows => Object.fromEntries(rows.map(row => [row.callId, row.same])));
+    vi.spyOn(workforce, "withOwnerRead").mockImplementation(((_owner: unknown, read: (c: never) => Promise<unknown>) => run(c => read(c as never))) as never);
+    try {
+      await group("s-logo"); await group("s-rent"); await group("s-logo");
+      expect(compared.mock.calls.map(([kind, text]) => [kind, text])).toEqual([["question", "Can you share the café's logo and colours?"], ["question", "When is rent due?"]]);
+      const groups = await open();
+      expect(groups["kit-1"]).toBeTruthy();
+      expect(groups["kit-2"]).toBe(groups["kit-1"]);
+      expect(groups["rent-1"]).toBeUndefined();
+      // The group is reminded once, on the time of whoever asked first.
+      const due = [{ employeeId: luna, sessionId: "s-kit", callId: "kit-1", count: 1 }, { employeeId: maya, sessionId: "s-logo", callId: "kit-2", count: 1 }, { employeeId: leo, sessionId: "s-rent", callId: "rent-1", count: 1 }];
+      expect(await run(c => store.claimReminders(account, due, c, now))).toBe(1);
+      expect(await run(c => store.claimReminders(account, due, c, now))).toBe(0);
+      expect(await workforce.questionCopies(account, "s-kit", "kit-1")).toEqual([{ employeeId: maya, sessionId: "s-logo", callId: "kit-2" }]);
+      expect(await workforce.questionCopies(account, "s-rent", "rent-1")).toEqual([]);
+      // A copy the answer could not reach waits for the owner by itself again.
+      await run(c => store.settleOwnerQuestion(account, luna, "s-kit", "kit-1", "k", now, c));
+      await workforce.separateQuestion(account, "s-logo", "kit-2");
+      expect((await open())["kit-2"]).toBeUndefined();
+      expect(await workforce.questionCopies(account, "s-kit", "kit-1")).toEqual([]);
+      // When the comparison fails, each question is simply shown.
+      await ask(leo, "s-late", "late-1", "Is there a branding kit?");
+      compared.mockRejectedValueOnce(new Error("offline"));
+      await expect(group("s-late")).resolves.toBeUndefined();
+      expect((await open())["late-1"]).toBeUndefined();
+    } finally { vi.restoreAllMocks(); }
+    await admin.query("delete from aicafe_workforce.widget_interactions where owner_id=$1", [account.userId]);
+    await admin.query("delete from aicafe_workforce.employees where id=any($1::uuid[])", [[luna, maya, leo]]).catch(() => admin.query("update aicafe_workforce.employees set state='removed' where id=any($1::uuid[])", [[luna, maya, leo]]));
   });
 
   it("keeps the team from repeating what is waiting on a person: the Dec 14 milk morning, with no model run", async () => {
@@ -6039,6 +6122,22 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const kept = await store.cafeImage(businessId, revision);
     expect([kept?.revises, kept?.description, [...kept!.data]]).toEqual([first, "Adeni tea, warmer light", [4, 5]]);
     expect(await store.cafeImage(otherBusiness, first)).toBeUndefined();
+    // Only what the café keeps is offered again, the newest version first, and never to another café.
+    const sign = "abababab-abab-4bab-8bab-abababababac", redone = "abababab-abab-4bab-8bab-abababababad", piece = "counter sign, Try our mocha";
+    for (const [id, revises] of [[sign, null], [redone, sign]] as const)
+      await store.addCafeImage(businessId, { id, employee_id: employee, revises, description: "A mocha sign", content_type: "image/jpeg", data: Buffer.from([6]), piece });
+    expect(await store.cafePieces(businessId)).toEqual([{ id: redone, piece }, { id: sign, piece }]);
+    expect(await store.cafePieces(otherBusiness)).toEqual([]);
+    const repeats = vi.fn(async (_kind: string, text: string, existing: string[]) => ({ usage: { input_tokens: 1, output_tokens: 1 }, at: existing.flatMap((_, i) => /mocha/i.test(text) ? [i] : []) }));
+    const same = (business: string, text: string) => (new Workforce({ repeats } as unknown as ManagedAgents, store, "fixture") as unknown as { samePiece(business: string, piece: string): Promise<{ id: string } | undefined> }).samePiece(business, text);
+    expect(await same(businessId, "sign for the counter: mocha")).toMatchObject({ id: redone });
+    expect(await same(businessId, "poster, Happy hour")).toBeUndefined();
+    // A café with none pays for no comparison, and a failed one leaves the piece to be made.
+    repeats.mockClear();
+    expect(await same(otherBusiness, "counter sign, mocha")).toBeUndefined();
+    expect(repeats).not.toHaveBeenCalled();
+    repeats.mockRejectedValueOnce(new Error("offline"));
+    expect(await same(businessId, "counter sign, mocha")).toBeUndefined();
   });
 
   it("delivers and replies to native colleague messages using existing sessions only, with durable recovery and revocation", async () => {

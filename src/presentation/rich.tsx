@@ -19,10 +19,10 @@ import {
   JSONGenerativeUI, defaultGenerativeUILibrary, type ActionRegistry, type GenerativeUILibrary,
 } from "@assistant-ui/generative-ui/react";
 import { checkedChart, chartTool, documentComponent, documentDraftTool } from "../application/generative-ui";
-import { emailPurpose, approvedText, promptContext, promptQuestions } from "../application/conversation-contract";
+import { declineOption, emailPurpose, approvedText, ownerSaid, planOption, promptContext, promptQuestions } from "../application/conversation-contract";
 import { Icon } from "./icons";
 import { useNav } from "./ui";
-import { planTarget, whoLine, workspaceEndpoints, type GoogleConnectionSummary, type ReviewEntry } from "../application/workspace-contract";
+import { planRows, workspaceEndpoints, type GoogleConnectionSummary, type ReviewEntry } from "../application/workspace-contract";
 import { describeSchedule, useAccount, useWorkspace } from "./workspace-data";
 import { DocumentWorkspace } from "./documents";
 import { useConversationEmployee } from "./conversation-runtime";
@@ -121,6 +121,14 @@ export function OwnerCard({ ask, settled, after, children }: { ask: string; sett
   </CollapsibleRoot>{after}</>;
 }
 
+/** One plan in the owner's words, the same in a conversation, on Home and in Work: its goal, what the café does, and what
+ * the employee does next or found. */
+export function PlanFacts({ plan }: { plan: ReviewEntry }) {
+  return <dl className="owner-details plan-facts">
+    {planRows(plan).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+  </dl>;
+}
+
 /** The saved plans a question's choices accept, read as the Work page reads them, so the owner sees what they accept
  * whatever words the employee used. The answer controls wait for them. */
 function SavedPlans({ refs, children }: { refs: { id: string; revision: number }[]; children: ReactNode }) {
@@ -145,15 +153,7 @@ function SavedPlans({ refs, children }: { refs: { id: string; revision: number }
       const plan = read.plans.find(entry => entry.id === ref.id && [entry.revision, entry.of].includes(ref.revision));
       if (!plan) return <p key={ref.id} role="alert" className="owner-error">This plan has changed since you were asked, so it can no longer be accepted here.</p>;
       if (plan.state === "Dates have passed") return <p key={ref.id} role="alert" className="owner-error">The dates of this plan have passed. Choose new dates in Work.</p>;
-      const rows = !plan.goal ? [["Saved plan", plan.proposal], ["Result", "The target and check date are added after you accept, and shown in Work"]]
-        : [["Saved plan", plan.proposal], [plan.metric, planTarget(plan)],
-        ...(plan.period ? [["Trial days", plan.period.from + " through " + plan.period.through]] : []),
-        ...(plan.due ? [["Review", new Date(plan.due).toLocaleString(undefined, { timeZone: read.timeZone, dateStyle: "medium", timeStyle: "short" })]] : []),
-        ...(plan.who ? [["Who acts", whoLine(plan.who)]] : []),
-        ["How it is checked", plan.method]];
-      return <dl key={ref.id} className="owner-details">
-        {rows.map(([label, value], index) => <div key={index}><dt>{label}</dt><dd>{value}</dd></div>)}
-      </dl>;
+      return <PlanFacts key={ref.id} plan={plan} />;
     })}
     {children}
   </>;
@@ -163,9 +163,10 @@ function SavedPlans({ refs, children }: { refs: { id: string; revision: number }
 export function PromptContext({ args, settled, children }: { args: unknown; settled?: boolean; children: ReactNode }) {
   const { title, details } = promptContext(args);
   const refs = settled ? [] : promptQuestions(args).flatMap(question => (question.options ?? []).flatMap(option => option.proposal ?? []));
+  // The saved plan says what is being agreed to; the employee's own summary of it would only repeat it.
   return <>
     {title && <p className="owner-title">{title}</p>}
-    {details.length > 0 && <dl className="owner-details">
+    {!refs.length && details.length > 0 && <dl className="owner-details">
       {details.map((row, index) => <div key={row.label + index}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}
     </dl>}
     {refs.length ? <SavedPlans key={JSON.stringify(refs)} refs={refs}>{children}</SavedPlans> : children}
@@ -189,11 +190,11 @@ function useOwnerResponse(respondToApproval: ToolPart["respondToApproval"]) {
 }
 
 /** The one-line record of a settled native approval or question. */
-function approvalSettled(approval: ToolPart["approval"], subject: string, answer?: string): Settled | undefined {
+function approvalSettled(approval: ToolPart["approval"], subject: string, answer?: string, declined = false): Settled | undefined {
   if (!approval || (approval.approved === undefined && approval.resolution === undefined)) return undefined;
   if (approval.resolution !== undefined) return { outcome: "closed", line: "Closed without an answer · " + subject };
   if (!approval.approved) return { outcome: "refused", line: "Dismissed · " + subject };
-  return { outcome: "done", line: [subject, answer].filter(Boolean).join(" · ") };
+  return { outcome: declined ? "refused" : "done", line: [subject, answer].filter(Boolean).join(" · ") };
 }
 
 /** Any native approval uses Assistant UI's own approval controls, on an owner card. While it waits it is the
@@ -227,18 +228,16 @@ export function OwnerApproval(props: ToolPart & { children?: ReactNode }) {
   </OwnerCard>;
 }
 
-/** An employee's question: its title and facts, then Assistant UI's question card (each question, its choices,
- * one typed answer, Send and Dismiss). Answered, it folds to the question and what the owner said. */
+/** An employee's question: its title and facts, then Assistant UI's own answer controls (`promptControls`): one tap for a
+ * plan or a choice, with an optional note, or a form when it asks several things. Answered, it folds to the question and what the owner said. */
 const OwnerQuestion: import("@assistant-ui/react").ToolCallMessagePartComponent = (props) => {
   const questions = promptQuestions(props.args);
   const subject = promptContext(props.args).title ?? questions[0]?.prompt ?? "A question";
-  const said = questions.flatMap(question => {
-    const answer = props.approval?.answers?.[question.id];
-    return [...(answer?.optionIds ?? []).map(id => question.options?.find(option => option.id === id)?.label ?? id),
-      ...(answer?.text?.trim() ? [answer.text.trim()] : [])];
-  }).join(", ");
+  const answers = props.approval?.answers;
+  const said = questions.flatMap(question => ownerSaid(question, answers?.[question.id] as never)).join(", ");
+  const declined = questions.some(question => planOption(question) && answers?.[question.id]?.optionIds?.includes(declineOption));
   const waiting = !!props.approval && props.approval.approved === undefined && props.approval.resolution === undefined;
-  return <OwnerCard ask="needs your answer" settled={approvalSettled(props.approval, subject, said || "Answered")}>
+  return <OwnerCard ask="needs your answer" settled={approvalSettled(props.approval, subject, said || "Answered", declined)}>
     <PromptContext args={props.args} settled={!waiting}>
       <ToolFallback.Approval addResult={props.addResult} resume={props.resume} interrupt={props.interrupt}
         approval={props.approval} respondToApproval={props.respondToApproval}
@@ -320,6 +319,13 @@ const chartEntry = {
   render: (props: PresentProps) => <ChartSurface spec={props.args.spec}/>,
 };
 
+/** What an AI Cafe tool returned, whether its result arrives as it is or inside the MCP envelope. */
+function toolOutput<T extends object>(result: unknown): T | undefined {
+  const parsed = (value: unknown): unknown => { if (typeof value !== "string") return value; try { return JSON.parse(value); } catch { return undefined; } };
+  const output = parsed(result) as { content?: { text?: string }[] } | undefined;
+  return (Array.isArray(output?.content) ? parsed(output.content[0]?.text) : output) as T | undefined;
+}
+
 function CoworkerMessageReceipt(props:PresentProps) {
   const {args,artifact,status,approval}=props;
   const receipt=artifact&&typeof artifact==="object"&&"colleague" in artifact
@@ -330,7 +336,9 @@ function CoworkerMessageReceipt(props:PresentProps) {
   // While it waits on the owner it is the owner's card, with the message to be sent; a failed call stays a step.
   if (waiting) return <OwnerApproval {...props}>{typeof args.message==="string"&&<p className="whitespace-pre-wrap wrap-break-word">{args.message}</p>}</OwnerApproval>;
   if (!receipt && (props.isError || status.type==="incomplete")) return <ToolFallback {...props}/>;
-  const state = status.type === "running" ? "Sending…" : "Delivery unconfirmed";
+  // A message to a staff member has no colleague receipt: the tool's own result says it was saved in their chat.
+  const sent = toolOutput<{ status?: string }>(props.result)?.status;
+  const state = status.type === "running" ? "Sending…" : sent === "delivered" ? "Sent" : sent ? "Not sent" : "Delivery unconfirmed";
   return <>{approval && <OwnerApproval {...props}/>}
     {receipt ? <CoworkerExchange receipt={receipt}/> : typeof args.message === "string"
       ? <CoworkerCard title="Message to a colleague" status={state}>{args.message}</CoworkerCard>
@@ -359,9 +367,7 @@ const DesktopHandoffRequest: import("@assistant-ui/react").ToolCallMessagePartCo
 const CafeImageCard: import("@assistant-ui/react").ToolCallMessagePartComponent = (props) => {
   const { args, result, status } = props;
   const account = useAccount();
-  const parsed = (value: unknown): unknown => typeof value === "string" ? (() => { try { return JSON.parse(value); } catch { return undefined; } })() : value;
-  const output = parsed(result) as { imageId?: string; content?: { text?: string }[] } | undefined;
-  const imageId = output?.imageId ?? (parsed(output?.content?.[0]?.text) as { imageId?: string } | undefined)?.imageId;
+  const imageId = toolOutput<{ imageId?: string }>(result)?.imageId;
   const [src, setSrc] = useState<string>();
   const [type, setType] = useState("");
   const [failed, setFailed] = useState(false);
@@ -391,7 +397,7 @@ const CafeImageCard: import("@assistant-ui/react").ToolCallMessagePartComponent 
 // A standalone action stays standalone unless the owner explicitly
 // selects an accepted revision. Never infer a link from similar wording.
 function usePlanLink(id:string|undefined,active:boolean) {
-  type Option={id:string;revision:number;proposal:string;linkable?:boolean};
+  type Option={id:string;revision:number;doing:string;linkable?:boolean};
   const {request}=useWorkspace();
   const [options,setOptions]=useState<Option[]>();
   const [selected,setSelected]=useState<{approval:string;plan:Option}>();
@@ -414,10 +420,9 @@ function usePlanLink(id:string|undefined,active:boolean) {
       const option=options.find(o=>o.id===e.target.value);
       setSelected(option && id ? {approval:id,plan:option}:undefined);
     }}><option value="">Standalone action</option>
-    {options.map(o=><option key={o.id} value={o.id}>{o.proposal} · Revision {o.revision}</option>)}</select></label> :
+    {options.map(o=><option key={o.id} value={o.id}>{o.doing}</option>)}</select></label> :
     <span>No open accepted plans</span>}
-    {plan && <p>{plan.proposal} · Revision {plan.revision}</p>}
-  </div>;
+      </div>;
   return {control,plan,bind:(sendBinding?:string)=>plan && sendBinding ?
     JSON.stringify({sendBinding,linkedPlan:{id:plan.id,revision:plan.revision}}):sendBinding};
 }

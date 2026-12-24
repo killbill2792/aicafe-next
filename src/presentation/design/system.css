@@ -477,14 +477,18 @@ html{scrollbar-color:var(--line-strong) transparent}
 .choice{position:relative;background:var(--surface);border-radius:28px;box-shadow:var(--elev-2);padding:18px 22px 12px;width:100%;max-width:560px}
 .choice-who{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--fg-3);margin:-2px 0 10px}
 .choice-who b{color:var(--fg);font-weight:600}
-.choice-who .link{margin-left:auto;font-size:13px;color:var(--fg-2);padding:4px 8px;border-radius:8px}
+.choice-who .link{white-space:nowrap;font-size:13px;color:var(--fg-2);padding:4px 8px;border-radius:8px}
+.choice-who .tnum{margin-right:auto}
 .choice-who .link:hover{background:var(--fill);color:var(--fg)}
 /* home: decision deck, team strip, digest */
-.deck{position:relative;isolation:isolate;padding-bottom:18px}
+.deck{position:relative;isolation:isolate}
+/* The cards behind show the same clear edge above the front one, in view however tall that is. */
+.deck:has(.g1){padding-top:14px}.deck:has(.g2){padding-top:28px}
 .deck .choice{max-width:none;z-index:2}
-.deck .ghost{position:absolute;left:0;right:0;top:0;bottom:18px;border-radius:28px;background:var(--surface);box-shadow:var(--elev-1)}
-.deck .ghost.g1{transform:translateY(10px) scale(.965);z-index:1;opacity:.85}
-.deck .ghost.g2{transform:translateY(20px) scale(.93);z-index:0;opacity:.5}
+.deck .ghost{position:absolute;height:80px;top:0;border-radius:28px;background:var(--raised);border:1px solid var(--line-strong);box-shadow:var(--elev-2)}
+.deck .g1{left:14px;right:14px;z-index:1}.deck .g2{left:28px;right:28px;z-index:0}
+.deck .g2 ~ .g1{top:14px}
+.choice-who .chip-btn{padding:0 14px}
 .strip{display:flex;gap:6px;overflow-x:auto;padding:22px 14px 26px;margin:0 -14px -18px;scrollbar-width:none}
 .strip::-webkit-scrollbar{display:none}
 .strip > button{display:flex;flex-direction:column;align-items:center;gap:8px;font-size:12.5px;color:var(--fg-2);flex:none;width:84px;padding:6px 0;border-radius:16px;transition:background-color .15s var(--ease),transform .15s var(--ease)}
@@ -837,6 +841,8 @@ fieldset.plain:disabled{opacity:.6}
 /* What waits on the owner is a card in the conversation, not a step in the working-steps group. */
 /* One card, read top to bottom with one 8px rhythm: who asks, the title, the facts, the controls. */
 .owner-request { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; max-width: 34rem; margin-block: 8px; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.deck .plan-review { display: grid; gap: 12px; padding-bottom: 8px; }
+.deck .plan-review > * { margin: 0; }
 .owner-request > *, .owner-settled-body > *, .owner-request [data-slot^="tool-fallback-approval"] p, .owner-request [data-slot="approval-card"] p { margin: 0; }
 .owner-ask { font-size: 12px; color: var(--fg-2); }
 .owner-title { font-size: 15px; font-weight: 600; color: var(--fg); }

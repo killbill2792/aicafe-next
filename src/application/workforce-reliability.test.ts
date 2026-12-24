@@ -194,3 +194,26 @@ it("reuses only a peer's authenticated, active check for the same visible decisi
   await timer("scheduled_work");
   expect(result).toHaveBeenLastCalledWith({status:"already_scheduled",routine:routines[0]});
 });
+
+it("leaves a check a colleague already does that day to them, even in other words, and never on a guess",async()=>{
+  const {store,agents,timer,result,routines}=fixture();
+  const peer={...employee,id:crypto.randomUUID(),name:"Maya",work_session_id:"different-session"};
+  const theirs=(id:string,more={})=>({...routines[0],id,name:"Holiday opening",run_at:schedule.run_at+60,target:{type:"existing_session",session_id:peer.work_session_id,instructions:"Ask about "+id},
+    metadata:{aicafe_managed_routine:"true"},...more});
+  const listed=[theirs("daily",{type:"periodic"}),theirs("stopped",{status:"paused"}),theirs("next-week",{run_at:schedule.run_at+7*86_400}),theirs("hours")];
+  const repeats=vi.fn(async()=>({at:[0],usage:undefined}));
+  Object.assign(store,{employees:async()=>[employee,peer],cafeKnowledge:async()=>[],cafeProfile:async()=>({timezone:"America/Los_Angeles"})});
+  Object.assign(agents,{repeats,routines:async function*(session:string){ if(session===peer.work_session_id)yield* listed; else yield* routines; }});
+  await timer("scheduled_work","Find out when we open over the holidays");
+  // Only a one-time check on the same day is compared.
+  expect(repeats).toHaveBeenCalledExactlyOnceWith("check",schedule.name+": Find out when we open over the holidays",["Holiday opening: Ask about hours"]);
+  expect(result).toHaveBeenLastCalledWith({status:"already_scheduled",by:"Maya",run_at:schedule.run_at+60,name:"Holiday opening"});
+  expect(agents.schedule).not.toHaveBeenCalled();
+  const warned=vi.spyOn(console,"warn").mockImplementation(()=>{});
+  for(const answer of [async()=>({at:[],usage:undefined}),async()=>{throw new Error("offline");}]){
+    repeats.mockImplementationOnce(answer as never);
+    await timer("scheduled_work");
+    expect(result).toHaveBeenLastCalledWith({status:"already_scheduled",routine:routines[0]});
+  }
+  warned.mockRestore();
+});

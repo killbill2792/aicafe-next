@@ -1,0 +1,32 @@
+import { describe, expect, it } from "vitest";
+import { figure, foundWords, goalWords, nextWords, replyAnswer } from "./plan-words";
+import { staffDone, staffNotDone } from "./workspace-contract";
+
+const zone = "America/Los_Angeles", at = Date.parse("2026-12-24T01:29:00Z");
+const mochas = { metric: "Mocha sold", unit: "mochas", target: 1, direction: "at_least" as const, due: at / 1000 };
+
+describe("a plan in the owner's words", () => {
+  it("names the goal, when it counts and what was found", () => {
+    expect(goalWords(mochas, zone)).toBe("Mocha sold: at least 1 mocha, by 5:29 PM on Wed, Dec 23");
+    expect(goalWords({ ...mochas, metric: "mochas sold", target: 20, period: { from: "2026-12-24", through: "2026-12-28" } }, zone))
+      .toBe("Mochas sold: at least 20, from Thu, Dec 24 to Mon, Dec 28");
+    const said = { ...mochas, goal: "sell at least 1 mocha." };
+    expect(goalWords(said, zone)).toBe("Sell at least 1 mocha by 5:29 PM on Wed, Dec 23");
+    // The figure the owner accepts is always the one they read, whatever the sentence said.
+    expect(goalWords({ ...said, target: 5 }, zone)).toBe("Sell at least 5 mocha by 5:29 PM on Wed, Dec 23");
+    expect(goalWords({ ...said, target: 1500, direction: "at_most", goal: "Spend at least $1,200 on milk" }, zone)).toBe("Spend at most $1,500 on milk by 5:29 PM on Wed, Dec 23");
+    for (const goal of ["Sell more mochas", "Sell at least 1 mocha and at least 2 teas"]) expect(goalWords({ ...said, goal }, zone)).toContain("Mocha sold: at least 1 mocha");
+    expect(foundWords({ ...mochas, metric: "Mochas sold", target: 20 }, 24)).toBe("Mochas sold: 24. The goal was at least 20.");
+    expect([figure(1250, "USD"), figure(-3.5, "$"), figure(12, "percent"), figure(1, "samosas"), figure(2, "samosas")])
+      .toEqual(["$1,250", "-$3.5", "12%", "1 samosa", "2 samosas"]);
+  });
+  it("says what happens next, and who is told", () => {
+    expect(nextWords(at, zone)).toBe("Check the result at 5:29 PM on Wed, Dec 23 and tell you how it went");
+    expect(nextWords(at, zone, { name: "Sam", kind: "staff" })).toBe("Message Sam, then check the result at 5:29 PM on Wed, Dec 23 and tell you how it went");
+  });
+  it("counts a reply only when it is plain", () => {
+    for (const words of [staffDone, "done!", "Done\nSign is up", "It's done", "Yes, done"]) expect(replyAnswer(words), words).toBe("observed");
+    for (const words of [staffNotDone, "Couldn’t do it, no paper", "Not done yet"]) expect(replyAnswer(words), words).toBe("unimplemented");
+    for (const words of ["Done tomorrow", "Almost done", "Done with my shift", "Ok", "What sign?", "Done but it fell down"]) expect(replyAnswer(words), words).toBe("unknown");
+  });
+});

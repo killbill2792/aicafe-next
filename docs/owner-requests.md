@@ -43,7 +43,10 @@ Late outputs close matching calls. Only completed calls advance the checkpoint.
 Records of questions no longer open are kept two days for the views and removed after a week. Deleting a
 conversation removes its records, except a question's record that settled it or claimed a reminder: until it expires
 it keeps the question's other copies from coming back or being reminded twice. A question
-the employee rewords is a different question; telling rewordings apart would need a model. Shared waits use the same
+in other words, from another employee or another chat, is compared once by a small model call (`repeats` in
+`src/ai/managed-agents.ts`) with the questions still open. Those that ask the same become one question and one reminder,
+with everyone who asked named on it, and one answer reaches each of them. A yes to a plan is
+never passed on, and sending anything still needs its own approval. When the comparison fails, each question is shown. Shared waits use the same
 per-question settlement cutoff as the owner cards: older copies stop waiting, but genuinely new asks remain eligible.
 
 A staff member chooses the original message under **Reply to**. A new message leaves other
@@ -64,9 +67,10 @@ owner's open questions on the account, the staff texts with no reply, and when a
 
 | What an employee does | While nothing has changed |
 | --- | --- |
-| Asks the owner (`prompt_user`) outside the owner's own chat | Held when the same employee already waits on the same normalized question asked within 12 hours, and it still awaits an answer. Different questions, even from the same employee, remain visible. A paraphrase cannot reliably be classified as a duplicate without additional reasoning; working context names what the team is waiting on so employees can avoid reasking in new words. The held question is recorded but never shown or reminded, and nothing is sent back for it, so no model runs; the open question's answer reaches the employee who asked it. A matching settlement permits a new ask. A question in the owner's own chat is never held. |
+| Asks the owner (`prompt_user`) outside the owner's own chat | Held when the same employee already waits on the same normalized question asked within 12 hours, and it still awaits an answer. Different questions, even from the same employee, remain visible. The same question in other words is grouped once it is asked (above); working context names what the team is waiting on so employees can avoid reasking. The held question is recorded but never shown or reminded, and nothing is sent back for it, so no model runs; the open question's answer reaches the employee who asked it. A matching settlement permits a new ask. A question in the owner's own chat is never held. |
 | Messages a colleague (`message_coworker`) | When both of them wait on a person (a visible owner question, or, for the general manager, a staff text; a held duplicate is not an independent wait), each may write the other once; a further chase is held while both wait, even with `newInformation`. A verified direct reply follows its original message ID. A colleague who is not waiting on anyone can still pass on real work. |
 | Schedules its own follow-up (`manage_routine`) | A timer only to check for the answer (`purpose: reply_check`) is answered `not_scheduled`, because the answer resumes it on its own; its working context says so. Independent work with a real deadline (`scheduled_work`) is still scheduled: the application does not second-guess it. |
+| Schedules a check a colleague already has that day | Answered `already_scheduled` with who does it and when. The same comparison decides; on any doubt the check is scheduled. |
 | Starts a new session | Its working context lists what the team is waiting on from the owner and staff (the general manager alone sees staff texts' words), read from the account in one query, so it neither asks nor chases them. This replaces the earlier scan of up to 40 recent sessions through OpenAI. |
 
 The app, not an employee, then follows up: the owner's in-app reminders above, every 3 hours for 12 hours.
@@ -112,19 +116,37 @@ Monday oat milk check · Mondays at 8:00 AM PST", "✓ Email sent · Meeting tom
 
 | Request | Card while it waits | Line once settled |
 | --- | --- | --- |
-| Question (`prompt_user`) | The employee's `title` and `details` rows, then Assistant UI's question card: each question in words, its choices, one answer box (when it takes typed words), **Send** and **Dismiss**. | The title (or the question) and what the owner chose or wrote; opens to Assistant UI's receipt. |
+| Question (`prompt_user`) | The employee's `title` and `details` rows, then Assistant UI's own controls (`promptControls`). One question with choices: a tap on a choice saves it, with anything typed beside it; **Send** is for words alone. Several questions, or several choices at once: Assistant UI's question card with one **Send**. **Dismiss** in each. | The title (or the question) and what the owner chose or wrote; opens to Assistant UI's receipt. |
 | Routine (`request_routine`) | The routine's name, its schedule in words with its time zone, **Add routine** and **Dismiss**. The employee's instructions are not shown. | Routine added, dismissed, not added (with Google's or the server's reason) or closed. |
 | Email (`send_email`) | The email (subject, connected Gmail sender, To, Cc, message), **Send** and **Discard**. | Email sent (with the recipients), discarded, not sent (with Gmail's or the server's reason) or closed. |
 | Instagram (`request_instagram`) | Account, exact post or comment and reply, validity window, **Publish now** or **Reply now**, and **Discard**. | Provider receipt, discarded or held for verification. |
 | Other yes/no permissions | Assistant UI `ApprovalCard` with Allow or Deny and the action's words. | Approved, dismissed or closed. |
-| Saved review proposal in Work | The same `ApprovalCard` with the employee, proposed change, metric, target, method, due time, source and separate permission notice. | A daily brief entry with the choice and review status. |
+| Saved plan (chat, Home and Work) | The problem, What the café does, Who does it, Goal, Need a sign?, What I'll do, then **Approve** and **Decline** with one optional note. A tap saves. | The same rows with Your note, What happened and Result. |
 
-A choice that carries a saved proposal shows that saved plan in the question card, read as Work reads it: the plan,
-target, trial days, review time and method. Its answer controls appear once the plan is on screen, and the owner accepts
-that exact revision whatever words the employee put on the choice (`SavedPlans` in `src/presentation/rich.tsx`).
-Work and the bound option in chat call the same decision handler. The Work buttons
-only accept or decline that revision. The owner can report what was actually applied
-on the accepted plan. A separate Send, Discard or native action remains necessary.
+A choice that carries a saved plan shows that plan, read as Work reads it, and the app's own Approve and Decline
+whatever words the employee put on the choice (`SavedPlans` in `src/presentation/rich.tsx`). The controls appear once
+the plan is on screen, and the owner accepts that exact revision. Chat, Home and Work call the same decision handler.
+A separate Send, Discard or native action is still necessary for anything that leaves the café.
+
+**Only the owner's words.** The server sends a plan as `planRows` (`src/application/workspace-contract.ts`), worded by
+`src/application/plan-words.ts`. How it is checked, its source and its revision stay in the record for the employees and
+are never on the owner's screen. The employee writes the problem and the goal as everyday sentences; the
+app writes the target in the goal from the saved figure, so the owner reads exactly what they accept.
+
+**A sign or poster.** A plan that needs a printed piece says so (`material`), and its card offers to design it: the owner
+says so in the note. The note reaches the proposing employee even when a person carries the plan out, and `create_image`
+makes the piece, or returns the one the café already has (`piece`, compared by meaning like repeated questions).
+
+**One stack on Home.** Questions and plans that need the owner are one stack (`cards` in `src/presentation/home.tsx`): one
+card alone when one thing waits, otherwise the card in view with "2 of 4" and Next. An answered card gives its place to the
+one behind it.
+
+**Was it done?** A staff member named in a plan gets **Done** and **Couldn't do it** on their own page, and that answer
+counts. The owner's word stands over it. When the check finds a figure and nobody has said, the app asks the owner "Did
+you put this plan in place?" with the figure. It is recorded beside every other open question (`planAsk`), so Home, the
+badge and the 3-hour reminders for 12 hours treat it the same. Yes makes it a result, No records that it was not done, and
+no answer leaves it unknown. The owner can change the answer in Work later.
+
 Text answers, options and native interrupts keep their own Assistant UI controls.
 
 While a routine or email answer is being sent its buttons lock; if the send fails the card says so and unlocks them.
@@ -138,7 +160,7 @@ call (`answer_turn_id`), so the reply is not labelled "Started on their own".
   `display: "standalone"`, is not grouped (`taskAwareGroupBy` in `thread.aui.tsx`).
 - A question's controls stay live while the employee keeps working (the call is async), so the card passes
   `requires-action` to Assistant UI's approval controls for as long as the request is open.
-- The Home deck draws the same question card and sends the same result.
+- The Home stack draws the same card and sends the same result.
 
 ## The question format
 
