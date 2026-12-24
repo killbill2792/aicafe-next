@@ -21,6 +21,8 @@ export type ReviewEntry = {
    * and under which record stays with the employees. */
   /** A sign or other printed piece it needs, while the plan waits for a yes: an employee can design it. */
   material?:string;
+  /** The picture of that piece once it is made. */
+  image?:string;
   problem?:string; goalWords?:string; doing:string; next?:string; happened?:string; result?:string;
   /** What the owner wrote when they said yes or no. */
   note?:string;

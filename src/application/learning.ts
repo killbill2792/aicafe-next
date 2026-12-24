@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { AgentSessionItem } from "../ai/managed-agents";
-import { appInput, colleaguePrefix, promptUserName, unshownCards } from "./conversation-contract";
+import { appInput, colleaguePrefix, ownTools, promptUserName, unshownCards } from "./conversation-contract";
 import { cardWords } from "./generative-ui";
-import { mcpCallFailed, ownTools } from "./mcp-calls";
+import { mcpCallFailed } from "./mcp-calls";
 import type { CafeKnowledge, CafeKnowledgeInput, DecisionCheck } from "../business/workforce-store";
 
 // What an employee keeps from a piece of work that just ended. The app writes the record of that work from the
@@ -134,7 +134,7 @@ export function savedEntries(items: readonly AgentSessionItem[]) {
   const saved = new Map<string, string>();
   for (const item of items) {
     if ("status" in item && item.status === "in_progress") break;
-    if (item.type !== "mcp_call" || !item.turn_id || !["remember_cafe_knowledge", "revise_cafe_knowledge"].includes(item.name ?? "") || mcpCallFailed(item)) continue;
+    if (item.type !== "mcp_call" || !item.turn_id || !["remember_cafe_knowledge", "revise_cafe_knowledge", "propose_plan"].includes(item.name ?? "") || mcpCallFailed(item)) continue;
     const args = json(item.arguments);
     if (args && typeof args === "object" && "id" in args && typeof args.id === "string") saved.set(args.id.toLowerCase(), item.turn_id);
   }

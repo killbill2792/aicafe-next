@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { createClient } from "@supabase/supabase-js";
 import type { Owner, StaffMessage, WorkforceStore } from "../business/workforce-store";
-import { bearer, failure, json, noCache } from "./http";
+import { bearer, failure, imageResponse, json, noCache } from "./http";
 import { AccessError, configuredWorkforce, generalManagerId } from "./workforce";
 
 /** A signed-in staff member and the café owner they work for. */
@@ -16,7 +16,7 @@ async function staffAccess(request: Request) {
 }
 
 /** What a chat shows: who wrote each message and its text, nothing of anyone's work. */
-const chat = (messages: StaffMessage[]) => messages.map(({ id, author, body, created_at, awaiting, reply_to, employee_session_id }) => ({ id, author, body, at: created_at, ...(reply_to?{replyTo:reply_to}:{}), ...(awaiting ? { awaiting } : {}),
+const chat = (messages: StaffMessage[]) => messages.map(({ id, author, body, created_at, awaiting, reply_to, employee_session_id, image_id }) => ({ id, author, body, at: created_at, ...(image_id ? { picture: true } : {}), ...(reply_to?{replyTo:reply_to}:{}), ...(awaiting ? { awaiting } : {}),
   // The app sent this one: an approved plan, which one tap can answer.
   ...(awaiting && author === "manager" && !employee_session_id ? { plan: true } : {}) }));
 const send = z.object({ id: z.uuid(), replyTo: z.uuid().optional(), text: z.string().trim().min(1).max(4000) });
@@ -28,6 +28,12 @@ export async function staffRequest(request: Request) {
     if (!staff && request.method === "GET" && new URL(request.url).searchParams.has("access"))
       return new Response(null, { status: 204, headers: noCache });
     if (!staff) throw new AccessError(403, "This account is not on a café's staff.");
+    const picture = request.method === "GET" && new URL(request.url).searchParams.get("picture");
+    if (picture) {
+      const image = z.uuid().safeParse(picture).success ? await staff.workforce.store.staffPicture(staff.owner.businessId, staff.id, picture.toLowerCase()) : undefined;
+      if (!image) throw new AccessError(404, "Image unavailable.");
+      return imageResponse(image);
+    }
     if (request.method === "GET")
       return json({ name: staff.name, messages: chat(await staff.workforce.store.staffMessages(staff.owner.businessId, staff.id)) });
     if (request.method !== "POST") throw new AccessError(405, "Send a message.");

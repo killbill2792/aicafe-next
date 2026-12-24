@@ -3538,7 +3538,7 @@ export class Workforce {
     return rows.flatMap(row=>{
       const review=row.evidence?.review;
       if(!review || !row.evidence?.choice?.accepted || row.author_id!==owner.userId || row.role ||
-        row.retired || row.basis_changed || finished.has(row.id+"/"+row.revision))return [];
+        row.retired || finished.has(row.id+"/"+row.revision))return [];
       return [{decision:{id:row.id,revision:row.revision},due:review.due,employeeId:review.employeeId,
         lesson:row.lesson,method:review.method}];
     });
@@ -3550,7 +3550,7 @@ export class Workforce {
     const visible=await this.currentEvidence(employee,c,ids);
     const shared=ids.filter(id=>{
       const row=visible.get(id);
-      return row?.kind==="decision" && !row.role && !row.retired && !row.basis_changed &&
+      return row?.kind==="decision" && !row.role && !row.retired &&
         row.status!=="contradicted";
     });
     if(!shared.length)return;
@@ -3651,7 +3651,7 @@ export class Workforce {
               (await this.currentEvidence(employee,connection,[decision.id])).get(decision.id));
             const review = row?.evidence?.review;
             if (!row || !review || row.author_id !== owner.userId || row.revision !== decision.revision ||
-                !row.evidence?.choice?.accepted || row.basis_changed || review.due !== schedule.run_at) {
+                !row.evidence?.choice?.accepted || (row.basis_changed && !await this.planStarted(owner,row,connection)) || review.due !== schedule.run_at) {
               await send({status:"not_scheduled",reason:"The accepted decision or its review time could not be confirmed."});
               continue;
             }
@@ -4211,6 +4211,12 @@ export class Workforce {
     });
   }
 
+  /** Whether an accepted plan is under way: its check is set up. From then on a change in what it rested on is part of what
+   * happened, not a reason to stop following it. */
+  async planStarted(owner: Owner, decision: CafeKnowledge, connection: WorkforceConnection) {
+    return !!(await this.store.workRequest(connection,this.reviewRequest(owner,decision)))?.native_id;
+  }
+
   /** A plan reaches whoever acts once it has both the owner's yes and its measure. A staff member reads it in their chat, saved
    * in the same transaction whether or not the manager is working now. Their reply goes to her work as it is then. */
   private async tellStaff(owner: Owner, decision: CafeKnowledge, connection: WorkforceConnection) {
@@ -4218,7 +4224,7 @@ export class Workforce {
     if (!review || person?.kind !== "staff") return;
     const zone = (await this.store.cafeProfile(owner.businessId,connection))?.timezone ?? "UTC", note = decision.evidence?.choice?.note;
     const body = [doing(decision),acceptedMeasure(review,zone),...(note ? ["Note from the owner: "+note] : [])].join("\n");
-    if (!await this.store.addStaffMessage(owner.businessId,person.id,{id:planMessageId(decision),author:"manager",body,employee_session_id:null},connection)) throw conflict();
+    if (!await this.store.addStaffMessage(owner.businessId,person.id,{id:planMessageId(decision),author:"manager",body,employee_session_id:null,image_id:review.image},connection)) throw conflict();
   }
 
   /** What the staff member this plan was sent to answered, the same for its page and its result. */
@@ -4247,7 +4253,7 @@ export class Workforce {
     const rows = Array.isArray(found) ? found : found.knowledge;
     const previous = rows.find(r=>r.id===uuidv5("review-"+ref.revision,ref.id) && r.author==="employee" && r.author_id===employee.id && r.evidence?.invocation);
     const exact = (await this.currentEvidence(employee,connection,[ref.id],true)).get(ref.id);
-    if (!previous || exact?.revision !== ref.revision || exact.basis_changed || exact.role) return;
+    if (!previous || exact?.revision !== ref.revision || exact.role) return;
     const value = reviewFinding(exact,rows.filter(r=>!r.evidence?.outcome),previous.evidence!,await this.planContext(owner,exact,connection));
     value.effectiveFrom = previous.effective_from;
     if (!await this.store.reviseCafeKnowledge(owner.businessId,{kind:"employee",id:employee.id},previous.id,previous.revision,value,connection)) throw conflict();
@@ -4274,7 +4280,7 @@ export class Workforce {
     if (ready(target) && target.work_session_id) {
       const {metric,unit,direction,target:amount,period} = review, note = decision.evidence?.choice?.note;
       await this.submitConversation(owner,target.id,target.work_session_id,[{type:"input_text",text:planPrefix+decision.lesson+"\n"+
-        JSON.stringify({decision:{id:decision.id,revision:decision.revision},measure:{metric,unit,direction,target:amount,period},carriedOutBy:review.who?.name,...(note ? {ownerNote:note} : {})})}],
+        JSON.stringify({decision:{id:decision.id,revision:decision.revision},measure:{metric,unit,direction,target:amount,period},carriedOutBy:review.who?.name,...(review.image ? {imageId:review.image} : {}),...(note ? {ownerNote:note} : {})})}],
         // An input key is good for a day and one session: a later repeat, or one after the work moved, tells them again.
         this.digest(JSON.stringify(["plan",owner,decision.id,decision.revision,target.work_session_id,new Date().toISOString().slice(0,10)])));
     }
@@ -4393,8 +4399,8 @@ export class Workforce {
         if (receipt?.recipient_id && receipt.recipient_id!==employee.id)continue;
         if (receipt?.native_id || standing && standing.at>=review.due)
           due.push({row,request,nativeId:receipt?.native_id,digest:receipt?.input_digest,
-            // No figure could settle a plan that was not applied, or one whose own evidence has changed.
-            measurable:!row.basis_changed && !records.some(r=>r.evidence?.implementation?.adoption==="unimplemented" &&
+            // No figure could settle a plan that was not applied.
+            measurable:!records.some(r=>r.evidence?.implementation?.adoption==="unimplemented" &&
               r.evidence.implementation.decision.id===row.id && r.evidence.implementation.decision.revision===row.revision &&
               r.author==="owner" && r.author_id===owner.userId && !r.retired),
             effects:records.filter(r=>{
@@ -4649,11 +4655,9 @@ export class Workforce {
     const accepted = await this.withOwnerRead(owner,async c=>{
       const employee = await this.dispatchEmployee(c,owner,review.employeeId);
       const decision = (await this.currentEvidence(employee,c,[ref.id],action!=="retry")).get(ref.id);
-      if (employee.authorized_by !== owner.userId || !decision?.evidence?.choice?.accepted ||
-          decision.author_id !== owner.userId || decision.author !== "owner" ||
-          decision.status !== "confirmed" || decision.revision !== ref.revision || decision.basis_changed) throw conflict();
+      if (employee.authorized_by !== owner.userId || !decision || !acceptedBy(decision,owner.userId) || decision.revision !== ref.revision) throw conflict();
       if (action === "retry") {
-        if (!employee.autonomous || !employee.work_session_id || review.due <= Date.now()/1000) throw conflict();
+        if (decision.basis_changed || !employee.autonomous || !employee.work_session_id || review.due <= Date.now()/1000) throw conflict();
         return decision;
       }
       await this.store.lockOutcome(owner.businessId,ref,c);
@@ -5486,6 +5490,8 @@ export class Workforce {
     connection: WorkforceConnection, revision?: number) {
     const evidence = value.evidence;
     if (!evidence && !revision) return;
+    if (evidence?.review?.image && !await this.store.hasCafeImage(employee.business_id,evidence.review.image,connection))
+      throw new ToolFailure("Use the imageId create_image returned.");
     const outcome = evidence?.outcome;
     const ids = new Set(evidence?.basis.map(b => b.id));
     if (ids.has(id.toLowerCase()) || ids.size !== (evidence?.basis.length ?? 0))
@@ -5497,6 +5503,7 @@ export class Workforce {
     const before = records.get(id.toLowerCase());
     if (before?.evidence?.measurement?.coverage === "complete" && evidence?.measurement?.coverage !== "complete")
       throw new ToolFailure("An incomplete result cannot replace a complete measurement.");
+    if (before?.evidence?.review && !evidence?.review) throw new ToolFailure("Change a plan with propose_plan.");
     if (revision && (before?.evidence?.outcome?.decision.id !== outcome?.decision.id || before?.evidence?.outcome?.decision.revision !== outcome?.decision.revision))
       throw new ToolFailure("The outcome belongs to a different decision.");
     for (const input of evidence?.basis ?? []) {

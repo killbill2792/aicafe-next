@@ -303,6 +303,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261227010000_cafe_approval.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261229000000_cafe_address.sql", import.meta.url), "utf8"));
     await admin.query(readFileSync(new URL("../../supabase/migrations/20261230000000_cafe_pieces.sql", import.meta.url), "utf8"));
+    await admin.query(readFileSync(new URL("../../supabase/migrations/20261231000000_staff_pictures.sql", import.meta.url), "utf8"));
     // Minimal Supabase Broadcast SQL interface. Exercise the migration and
     // its real RLS predicate with separate account claims, without a socket.
     await admin.query(`
@@ -1351,12 +1352,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     {
       // Employees write proposals through the MCP tool; the app reads no POS data itself.
       const write = (i:number,id:string,data:object) => call(i,"remember_cafe_knowledge",{id,...data});
+      const propose = (i:number,id:string,data:object) => call(i,"propose_plan",{id,...data});
       // A trial is judged against an exact baseline the employee recorded first.
       const baseline = randomUUID();
       expect(await write(1,baseline,{subject:"Paired units baseline",topic:"Weekly trial",lesson:"90 pairs a week",
         effectiveFrom:"2026-01-01",source:"Owner statement",status:"confirmed"})).toMatchObject({id:baseline,revision:1});
       const modeled = {subject:"Trial plan",topic:"Weekly trial",lesson:"Modeled plan",basis:[{id:baseline,revision:1}],
         effectiveFrom:"2026-01-01",source:"Synthetic test",status:"confirmed"};
+      const {lesson:_lesson,status:_status,...planned} = modeled;
       // The owner picks the second of three independent proposals. The clock
       // advances beyond the original validity without moving the review earlier.
       const proposals = [randomUUID(),randomUUID(),randomUUID()];
@@ -1364,17 +1367,24 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       // The accepted plan is longer than the name OpenAI allows a scheduled check.
       const labels = ["Change opening hours","Try a paired item. "+"Every step in detail. ".repeat(20).trim(),"Change the sign"];
       const method = "Compare paired units over comparable weeks";
-      const review = {metric:"paired units",doing:"Offer the pair at the till",problem:"Few guests take both",goal:"Sell at least 94 pairs",unit:"pairs",employeeId:ids[1],due,method,target:94};
+      const review = {metric:"paired units",problem:"Few guests take both",goal:"Sell at least 94 pairs",unit:"pairs",due,method,target:94};
+      const lessons = labels.map(label=>"Few guests take both. "+label.replace(/\.$/,"")+". Sell at least 94 pairs.");
       for (const [i,id] of proposals.entries()) {
-        const written=await write(1,id,{...modeled,measurement:undefined,subject:labels[i],topic:"Weekly trial",
-          kind:"decision",lesson:labels[i],review,effectiveUntil:new Date((due-600)*1000).toISOString()});
-        expect(written).toMatchObject({id,revision:1,status:"proposed"});
+        const written=await propose(1,id,{...planned,subject:labels[i],doing:labels[i],...review,effectiveUntil:new Date((due-600)*1000).toISOString()});
+        expect(written).toMatchObject({id,revision:1,kind:"decision",status:"proposed",lesson:lessons[i]});
       }
       // Whoever the employee chose does it, even when a staff member is only spoken of in the plan.
       const apron = randomUUID();
       const team = vi.spyOn(store,"staffMembers").mockResolvedValue([{id:randomUUID(),name:"Sam Rivera",email:"sam@example.test"}] as never);
-      expect(await write(1,apron,{...modeled,measurement:undefined,subject:"Apron",topic:"Weekly trial",kind:"decision",lesson:"New apron",
-        review:{...review,doing:"Luna orders a new apron for Sam",who:"Luna"}})).toMatchObject({evidence:{review:{who:{name:"Luna"}}}});
+      const order = {...planned,subject:"Apron",doing:"Luna orders a new apron for Sam",who:"Luna",...review};
+      expect(await propose(1,apron,order)).toMatchObject({evidence:{review:{who:{name:"Luna"}}}});
+      // A plan is changed on its own form, so it never loses the goal the owner is asked about. Its picture is one the café has.
+      expect(await call(1,"revise_cafe_knowledge",{id:apron,revision:1,replacement:{subject:"Apron",topic:"Weekly trial",lesson:"No goal",source:"Test",effectiveFrom:"2026-01-01",kind:"decision"}}))
+        .toMatchObject({error:expect.stringContaining("propose_plan")});
+      expect(await propose(1,apron,{...order,revision:1,image:randomUUID()})).toMatchObject({error:expect.stringContaining("create_image")});
+      const sign = {id:randomUUID(),employee_id:ids[1],revises:null,description:"Pair sign",content_type:"image/png",data:Buffer.from("sign")};
+      await store.addCafeImage(businessId,sign);
+      expect(await propose(1,apron,{...order,revision:1,who:"Sam",image:sign.id})).toMatchObject({revision:2,evidence:{review:{who:{name:"Sam"},image:sign.id}}});
       team.mockRestore();
       await admin.query("delete from aicafe_workforce.cafe_knowledge where id=$1", [apron]);
       const choose = (optionIds:string[]) => workforce.recordChoice(first,ids[1],"trial-chat",{
@@ -1398,7 +1408,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           expect.stringContaining(proposals[1]),undefined);
         const {name} = schedule.mock.calls[0]![1] as {name:string};
         expect(name).toHaveLength(256);
-        expect(labels[1].startsWith(name.slice(0,-1))).toBe(true);
+        expect(lessons[1].startsWith(name.slice(0,-1))).toBe(true);
       } finally {
         schedule.mockRestore(); sessions.mockRestore(); lookup.mockRestore();
         await admin.query("update aicafe_workforce.employees set autonomous=false,work_session_id=null where id=$1",[ids[1]]);
@@ -1454,10 +1464,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect((await act(accepted,1,"accept")).status).toBe(200);
         // The employee who carries it out starts on it: nothing else would tell them the owner said yes in Work.
         expect(told.mock.calls.map(([,employee,session,input])=>[employee,session,(input as {text:string}[])[0].text.split("\n")[0]]))
-          .toEqual([[ids[1],work,"The owner approved this plan: "+labels[0]]]);
+          .toEqual([[ids[1],work,"The owner approved this plan: "+lessons[0]]]);
         expect((await act(accepted,1,"decline")).status).toBe(409);
         expect((await act(accepted,1,"observed","Too early")).status).toBe(409);
         expect((await brief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({id:accepted,actions:["observed","unimplemented"]})]));
+        // Carrying a plan out changes what was true before it. One that is under way goes on, and the owner can still answer.
+        expect(await call(1,"revise_cafe_knowledge",{id:baseline,revision:1,replacement:{subject:"Paired units baseline",topic:"Weekly trial",
+          lesson:"The new hours are up",effectiveFrom:"2026-01-01",source:"Owner statement",status:"confirmed"}})).toMatchObject({revision:2});
+        expect((await brief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({id:accepted,state:"In progress",needsSource:false,actions:["observed","unimplemented"]})]));
         // A tap is the whole answer; the note is optional, and the owner can change what they said.
         expect((await act(accepted,2,"observed")).status).toBe(200);
         expect((await brief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({id:accepted,adoption:"observed",happened:"You said this was done",actions:["observed","unimplemented"]})]));
@@ -3075,7 +3089,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         {revision:1,evidence:{basis:[{id:order.id,revision:1}],mail:{replies:1}}}]);
       expect(Array.isArray(mailRecords) && mailRecords.find(r=>r.id===received.id)?.basis_changed).toBeFalsy();
       expect(gmail).toHaveLength(beforeSend+3);
-      await workforce.planAction(principal,linked.decision,"observed","The quote request was attempted.");
+      await workforce.planAction(principal,linked.decision,"unimplemented","The supplier stopped selling it.");
       await workforce.withOwnerRead(principal,c => store.reviseCafeKnowledge(businessId,
         {id:principal.userId,kind:"owner"},sourceId,1,{...source,lesson:"42 per case"},c));
       await expect(sendQuote("changed-quote")).rejects.toMatchObject({status:409});
@@ -3138,10 +3152,10 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         const brief=async()=> (await workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge?brief=1"),["cafe-knowledge"])).json();
         const delivered=await brief();
         expect(delivered.entries.filter((r:{id:string})=>r.id===proposalId)).toMatchObject([
-          {state:"No clear result · The information behind it changed",deliveries:expect.arrayContaining([
+          {state:"Not done",deliveries:expect.arrayContaining([
             expect.objectContaining({id:quoteDelivery.id,revision:2,state:"sent",receipt:recoverableMessage}),
           ])}]);
-        expect(delivered.daily.filter((r:{summary:string})=>r.summary.includes("The information this plan was based on has changed."))).toMatchObject([
+        expect(delivered.daily.filter((r:{summary:string})=>r.summary.includes("The plan wasn't put in place."))).toMatchObject([
           {stale:false}]);
         expect((await brief()).daily).toEqual(delivered.daily);
 
@@ -3160,7 +3174,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           const {result}=await response.json();
           expect(result.isError).toBeFalsy();
           expect(JSON.parse(result.content[0].text)).toMatchObject([{...finding,evidence:{invocation:"quote-offline-review",
-            outcome:{decision:linked.decision,basisChangedAtReview:true,result:"inconclusive"}}}]);
+            outcome:{decision:linked.decision,result:"unimplemented"}}}]);
         } finally {await admin.query("delete from aicafe_workforce.employees where id=$1",[peer]);}
       } finally {
         runtime.mockRestore();
@@ -4624,6 +4638,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect((await store.staffMessages(businessId, staff)).map(m => [m.id, m.author, m.body, m.employee_session_id])).toEqual([
       [first, "staff", "2 cartons of oat milk left", null], [reply, "manager", "Thanks Sam, noted.", "sess_work"]]);
     expect(await store.staffMessages(otherBusiness, staff)).toEqual([]);
+    // The picture sent with a message opens only for the person it was sent to.
+    const sign = { id: randomUUID(), employee_id: randomUUID(), revises: null, description: "Mocha sign", content_type: "image/png", data: Buffer.from("sign") }, sent = randomUUID();
+    await store.addCafeImage(businessId, sign);
+    expect(await store.addStaffMessage(businessId, staff, { id: sent, author: "manager", body: "Put the sign up", employee_session_id: null, image_id: sign.id })).toBe(true);
+    expect((await store.staffMessages(businessId, staff)).map(m => m.image_id)).toEqual([null, null, sign.id]);
+    expect(await store.staffPicture(businessId, staff, sent)).toMatchObject({ id: sign.id, content_type: "image/png" });
+    for (const [cafe, person, message] of [[businessId, staff, first], [businessId, owner.userId, sent], [otherBusiness, staff, sent], [businessId, staff, sign.id]] as const)
+      expect(await store.staffPicture(cafe, person, message)).toBeUndefined();
     await admin.query(`update auth.users set raw_app_meta_data='{"aicafe_test":true}' where id=$1`, [staff]);
     expect(await store.staffMembers(businessId)).toEqual([]);
     expect(await store.staffDelegate(staff)).toBeUndefined();
@@ -5170,8 +5192,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect((await outcome(third.ref))[0]).toMatchObject({ lesson: "Put a sign on the counter. Not done. The plan wasn't put in place. Samosas sold: 50. The goal was at least 40.", evidence: { outcome: { result: "unimplemented" } } });
       await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and (id=$2 or evidence->'outcome'->'decision'->>'id'=$2::text or evidence->'implementation'->'decision'->>'id'=$2::text)", [businessId, third.ref.id]);
 
-      // A result whose evidence has changed since no longer holds, and leaves the notebook with the next work.
-      expect(note()).toBeDefined();
+      // What came of a suggestion stays true when what it rested on changes later. A playbook's new wording starts its own record.
       await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and (id=$2 or evidence->'outcome'->'decision'->>'id'=$2::text)", [businessId, second.ref.id]);
       await change(connection => store.reviseCafeKnowledge(businessId, { kind: "employee", id }, playbook, 1, { ...seasoned, subject: "Pairing", lesson: "Offer samosa before noon.", kind: "playbook" }, connection));
       const next = async (turn: string, text: string, value: Record<string, unknown>) => {
@@ -5183,7 +5204,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect(forms()).toEqual([]);
       };
       await next("later", "31 samosas", {});
-      expect(note()).toBeUndefined();
+      expect(note().content).toContain("Offer samosa with drinks · met");
 
       // The owner declined a proposal: its employee learns that, so it is not proposed again.
       const idea = randomUUID();

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const owner = { userId: "11111111-1111-4111-8111-111111111111", businessId: "22222222-2222-4222-8222-222222222222" };
 const staffUser = { id: "33333333-3333-4333-8333-333333333333", email: "sam@example.com", user_metadata: { full_name: "Sam" } };
-const store = { staffDelegate: vi.fn(), staffMessages: vi.fn(), staffMembers: vi.fn() };
+const store = { staffDelegate: vi.fn(), staffMessages: vi.fn(), staffPicture: vi.fn(), staffMembers: vi.fn() };
 const workforce = { store, messageFromStaff: vi.fn() };
 const membership = { user: vi.fn() };
 
@@ -51,6 +51,18 @@ describe("staff chat", () => {
       { id: "55555555-5555-4555-8555-555555555555", author: "manager", body: "Thanks Sam, noted.", at: "2026-12-12T22:55:00Z" },
     ] });
     expect(store.staffMessages).toHaveBeenCalledWith(owner.businessId, staffUser.id);
+  });
+
+  it("shows a staff member the picture sent with their own message", async () => {
+    store.staffMessages.mockResolvedValue([{ ...saved[1], image_id: "77777777-7777-4777-8777-777777777777" }]);
+    expect((await (await staffRequest(request("GET"))).json()).messages).toEqual([{ id: saved[1].id, author: "manager", body: "Thanks Sam, noted.", at: saved[1].created_at, picture: true }]);
+    const picture = (message: string) => staffRequest(new Request("https://cafe.test/api/staff?picture=" + message, { headers: { authorization: "Bearer token" } }));
+    store.staffPicture.mockResolvedValueOnce({ content_type: "image/png", data: Buffer.from("sign") });
+    const shown = await picture(saved[1].id);
+    expect([shown.status, shown.headers.get("content-type"), await shown.text()]).toEqual([200, "image/png", "sign"]);
+    expect(store.staffPicture).toHaveBeenCalledWith(owner.businessId, staffUser.id, saved[1].id);
+    store.staffPicture.mockResolvedValue(undefined);
+    for (const other of [id, "not-an-id"]) expect((await picture(other)).status).toBe(404);
   });
 
   it("sends a staff text to the general manager as the staff member", async () => {

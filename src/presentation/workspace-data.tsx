@@ -564,6 +564,10 @@ async function readCatalog(request: Request, previous?: ConfirmedCatalog): Promi
   };
 }
 
+/** The business profile is display data: a read that fails never blocks the workspace, and what was read before stays. */
+export const readSummary = (request: Request, previous: WorkspaceSummary = { business: null }, init?: RequestInit) =>
+  request<WorkspaceSummary>(endpoints.workspace, init).catch(() => previous);
+
 /** Reads the workspace once. A history or routine read that fails keeps the last confirmed value and is
  * reported as a gap instead of as "none". A failed catalog read throws, and the caller keeps the last copy. */
 export async function readWorkspace(
@@ -574,8 +578,7 @@ export async function readWorkspace(
 ) {
   const started = base?.started ?? histories.begin();
   const [workspace, team] = await Promise.all([
-    // The business profile is display data; its absence never blocks the workspace.
-    base?.workspace ?? request<WorkspaceSummary>(endpoints.workspace).catch((): WorkspaceSummary => ({ business: null })),
+    base?.workspace ?? readSummary(request),
     base?.team ?? request<{ employees: EmployeeSummary[] }>(endpoints.employees),
   ]);
   const routines: Record<string, RoutineSummary[]> = {};
@@ -728,16 +731,17 @@ function useWorkspaceState(account: Account) {
     setRecheck(value => value + 1);
   }, []);
   const opened = useRef(false);
+  const summary = useRef<WorkspaceSummary | undefined>(undefined);
   const loadOnce = useCallback(async () => {
     const started = histories.current.begin();
     let confirmedTeam: { employees: EmployeeSummary[] } | undefined;
     try {
       // Business profile and employee data are independent of native thread state.
       const [workspace, initialTeam] = await Promise.all([
-        request<WorkspaceSummary>(endpoints.workspace, startup.current.attempted ? undefined :
-          { headers: { "X-AICafe-Opening": "1" } }).catch((): WorkspaceSummary => ({ business: null })),
+        readSummary(request, summary.current, startup.current.attempted ? undefined : { headers: { "X-AICafe-Opening": "1" } }),
         request<{ employees: EmployeeSummary[] }>(endpoints.employees),
       ]);
+      summary.current = workspace;
       let team = confirmedTeam = initialTeam;
       setState((s) => ({ ...s, loaded: true, noCafe: false, access: workspace.access ?? s.access, business: workspace.business, meeting: workspace.meeting, recordedQuestions: workspace.recordedQuestions, employees: histories.current.catalogSuperseded() ? s.employees : team.employees }));
       const closed = !!workspace.access && workspace.access.state !== "open";

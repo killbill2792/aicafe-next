@@ -94,12 +94,28 @@ export const cafeKnowledgeInput = z.object({
   links: z.array(knowledgeLink).optional().describe("Durable source-backed relationships using original scoped identifiers, not copied vendor records. Omit unknown links; use source and lesson to retain uncertainty."),
   effectiveFrom: z.union([z.iso.datetime({ offset: true }), z.iso.date()]).describe("When this became true: a date or a date-time with offset"),
   effectiveUntil: z.union([z.iso.datetime({ offset: true }), z.iso.date()]).optional(),
-  kind: z.enum(["fact", "decision", "playbook", "source"]).optional().describe("fact (default): something true about the café. decision: a recommendation or action taken, with its expected result and when to check it. playbook: a proven way to do a recurring task. source: where this café keeps a kind of business information (a system, file, site or person), with links to the exact location"),
+  kind: z.enum(["fact", "decision", "playbook", "source"]).optional().describe("fact (default): something true about the café. decision: something decided or done. playbook: a proven way to do a recurring task. source: where this café keeps a kind of business information (a system, file, site or person), with links to the exact location"),
   status: z.enum(["proposed", "confirmed", "contradicted"]).optional().describe("Default proposed. Use confirmed or contradicted only when live data or an observed outcome, cited in source, supports it"),
   role: z.string().min(1).optional().describe("For a playbook: the role it belongs to. Omit when it applies to everyone"),
 });
 const versionRef = z.object({ id: z.uuid().toLowerCase(), revision: z.number().int().positive() });
 const label = z.string().trim().min(1);
+/** A plan the owner is asked about. It has a form of its own: a tool whose inputs are too long reaches the employee
+ * without any of their descriptions (see the size test in business-mcp.test.ts). */
+const planReview = z.object({
+  problem: label.describe("The problem this plan answers, in one short everyday sentence with the figure behind it, such as: 14 samosas were left over yesterday"),
+  goal: label.describe("The goal as one everyday sentence that says at least or at most and the target. Its time is shown after it from period or due, such as: Sell at least 20 samosas"),
+  doing: label.describe("What that person does, in one short sentence in the owner's everyday words, such as: Put a sign for the new drink on the counter. How it is checked goes in method"),
+  who: label.optional().describe("Name of whoever does what doing says: a staff member, the owner or an employee, who may be you. Omit when nobody was chosen"),
+  material: label.max(40).optional().describe("A sign or other printed piece this plan needs that is not made yet, in two or three words, such as: counter sign. The owner is offered one you design with create_image"),
+  image: z.uuid().toLowerCase().optional().describe("imageId of that piece once create_image has made it. The owner and whoever does this are shown the picture"),
+  metric: label.describe("What is counted, in everyday words, such as Samosas sold"),
+  unit: label.describe("The thing counted, such as samosas or $"),
+  direction: z.enum(["at_least","at_most"]).optional(), target: z.number(),
+  period: z.object({from:z.iso.date(),through:z.iso.date()}).strict().optional().describe("The days that count. They are checked the morning after the last one"),
+  due: z.number().int().positive().optional().describe("Unix seconds of the check, only when there is no period"),
+  method: label.describe("How you will get the figure. For your own check; the owner does not see it"),
+});
 const metric = { metric: label, unit: label };
 const contribution = cafeKnowledgeInput.extend({
   basis: z.array(versionRef).optional().describe("Exact shared input revisions"),
@@ -107,17 +123,18 @@ const contribution = cafeKnowledgeInput.extend({
     ...metric, amount: z.number(), method: label, period: label, grain: label, variant: label.optional(),
     assumptions: label.optional(), limitations: label.optional(), coverage: z.enum(["complete","partial"]),
   }).optional(),
-  review: z.object({ metric: label.describe("What is counted, in everyday words, such as Samosas sold"), unit: label.describe("The thing counted, such as samosas or $"),
-    problem: label.describe("The problem this plan answers, in one short everyday sentence with the figure behind it, such as: 14 samosas were left over yesterday"), goal: label.describe("The goal as one everyday sentence that says at least or at most and the target, without dates, such as: Sell at least 20 samosas"),
-    doing: label.describe("What the café does, in one short sentence in the owner's everyday words, such as: Put a sign for the new drink on the counter"), direction: z.enum(["at_least","at_most"]).optional(), target: z.number(), method: label,
-    material: label.optional().describe("A sign or other printed piece this plan needs, in two or three words, such as: counter sign. The owner is offered one you design with create_image"),
-    due: z.number().int().positive().optional().describe("Unix seconds, only when there is no period. A period is checked the morning after its last day"),
-    who: label.optional().describe("Name of whoever does what doing says: a staff member, the owner or an employee, who may be you. Omit when nobody was chosen"),
-    period:z.object({from:z.iso.date(),through:z.iso.date()}).strict().optional() }).optional(),
   outcome: z.object({ decision: versionRef, adoption: z.enum(["observed","unknown","unimplemented"]),
     comparison: label, result: z.enum(["met","missed","inconclusive","unimplemented","unknown"]) }).optional(),
 });
-export type Contribution = z.infer<typeof contribution>;
+const plan = cafeKnowledgeInput.omit({ lesson: true, kind: true, status: true, role: true }).extend({ basis: contribution.shape.basis, ...planReview.shape });
+export type Contribution = z.infer<typeof contribution> & { review?: z.infer<typeof planReview> };
+/** A saved plan reads as what the owner is asked, wherever its text is shown or searched. */
+const planned = (input: z.infer<typeof plan>): Contribution => {
+  const review = planReview.parse(Object.fromEntries(Object.entries(input).filter(([key]) => key in planReview.shape)));
+  const { subject, topic, source, conceptIds, links, effectiveFrom, effectiveUntil, basis } = input;
+  const lesson = [review.problem, review.doing, review.goal].map(said => said.replace(/[.\s]*$/, ".")).join(" ");
+  return { subject, topic, source, conceptIds, links, effectiveFrom, effectiveUntil, basis, lesson, kind: "decision", review };
+};
 const otherNames = z.array(z.string().min(1)).optional().describe("Other names the same thing may be saved under, used with search. For example cover, can't come in, sick call for a shift swap.");
 export const cafeKnowledgeQuery = z.object({
   version: versionRef.optional().describe("Exact historical revision, including expired decisions"),
@@ -366,8 +383,13 @@ function businessMcpServer(tools: EmployeeTools, conversation = true): McpServer
       }),
       annotations: { destructiveHint: false, idempotentHint: true },
     }, ({ id, collect, ...value }) => result(() => knowledge.remember(id, value, collect)));
+    server.registerTool("propose_plan", {
+      description: "Save a plan the owner is asked to approve, with a goal that is checked when its time comes. The owner reads these words on a card. Ask with prompt_user and its id and revision. Include revision to change your own plan; every field is then its complete new version.",
+      inputSchema: z.object({ id: z.uuid(), revision: z.number().int().positive().optional().describe("Current revision of the plan you are changing"), ...plan.shape }),
+      annotations: { destructiveHint: false, idempotentHint: true },
+    }, ({ id, revision, ...value }) => result(() => revision ? knowledge.revise(id, revision, planned(value)) : knowledge.remember(id, planned(value))));
     server.registerTool("revise_cafe_knowledge", {
-      description: "Correct or retire your café contribution using its current revision. Corrections preserve prior evidence; owner corrections cannot be overwritten. A replacement is the complete new version; omitted optional fields take the same defaults as a new contribution. Omit replacement to retire.",
+      description: "Correct or retire your café contribution using its current revision. Corrections preserve prior evidence; owner corrections cannot be overwritten. A replacement is the complete new version; omitted optional fields take the same defaults as a new contribution. Omit replacement to retire. A plan is changed with propose_plan.",
       inputSchema: z.object({ id: z.uuid(), revision: z.number().int().positive(), replacement: contribution.optional() }),
     }, ({ id, revision, replacement }) => result(() => knowledge.revise(id, revision, replacement)));
   }

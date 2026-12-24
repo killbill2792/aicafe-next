@@ -311,6 +311,10 @@ export type WorkspaceFileList = { files: WorkspaceFile[]; truncated?: boolean } 
 
 export type ApprovalDecision = "approve" | "deny" | "cancel";
 
+/** Tools that answer from the app's own memory or team, so nothing they return was measured. */
+export const ownTools: ReadonlySet<string> = new Set(["cafe_knowledge","remember_cafe_knowledge","revise_cafe_knowledge","propose_plan",
+  "universal_reference","employee_profile","list_coworkers","message_coworker"]);
+
 /** The native name of an MCP server's connection attempt, which the provider records as a call only when it fails. */
 export const connectionStep = "initialize";
 

@@ -100,15 +100,14 @@ export function reviewFinding(decision:CafeKnowledge, related:CafeKnowledge[],
   const found=amount===undefined ? check ? "The figure couldn't be read." : "There is no figure for this yet." : foundWords(review,amount);
   let result:NonNullable<KnowledgeEvidence["outcome"]>["result"] = "inconclusive";
   let comparison:string;
-  let basisChangedAtReview:true|undefined;
   if (adoption === "unimplemented") {
     result = "unimplemented";
     comparison = "The plan wasn't put in place."+(amount===undefined ? "" : " "+found);
   } else if (deliveryFailed) comparison = "The check couldn't run, so there is no result.";
-  else if (decision.basis_changed) {
-    comparison = "The information this plan was based on has changed.";
-    if (invocation) basisChangedAtReview=true;
-  } else if (unavailable && !assessed) comparison="The information this plan was based on couldn't be read again.";
+  // What a plan rested on can change once it runs, often because it was carried out. A figure stands all the same; the
+  // change only explains why there is none.
+  else if (amount===undefined && decision.basis_changed) comparison = "The information this plan was based on has changed.";
+  else if (amount===undefined && unavailable) comparison="The information this plan was based on couldn't be read again.";
   else if (adoption === "unknown") {
     result = "unknown";
     comparison = found;
@@ -126,7 +125,7 @@ export function reviewFinding(decision:CafeKnowledge, related:CafeKnowledge[],
     basis.push(version(row));
     comparison+=" "+row.evidence!.report!.date+" · "+row.lesson;
   }
-  evidence.outcome = {decision:version(decision),adoption,result,comparison,...(basisChangedAtReview ? {basisChangedAtReview} : {})};
+  evidence.outcome = {decision:version(decision),adoption,result,comparison};
   return {subject:decision.subject,topic:"Review · "+review.metric,source:"Scheduled review",
     lesson:doing(decision).replace(/[.\s]+$/,"")+". "+ended(resultWords[result])+" "+comparison,effectiveFrom:new Date().toISOString(),status:"proposed",evidence};
 }
@@ -135,8 +134,8 @@ export function reviewFinding(decision:CafeKnowledge, related:CafeKnowledge[],
 export const resultWords:Record<NonNullable<KnowledgeEvidence["outcome"]>["result"],string> = {met:"Goal reached",missed:"Goal not reached",
   unimplemented:"Not done",unknown:"Was this done?",inconclusive:"No clear result"};
 
-/** Saved entries with what came of them: a decision with its finding, a playbook with how often decisions that cite it
- * reached their target. Counted from the findings each time, so there is no tally to keep in step. */
+/** Saved entries with what came of them: a decision with its finding, a playbook with how often decisions that follow it as it
+ * is worded now reached their target. Counted from the findings each time, so there is no tally to keep in step. */
 export function withResults<K extends CafeKnowledge>(rows:K[],records:readonly CafeKnowledge[]):(K & {result?:string;record?:{met:number;missed:number}})[] {
   const findings=new Map(records.flatMap(r=>r.evidence?.outcome && !r.retired && !r.basis_changed && r.status!=="contradicted"
     ? [[r.evidence.outcome.decision.id,r.evidence.outcome] as const] : []));
@@ -152,7 +151,7 @@ export function withResults<K extends CafeKnowledge>(rows:K[],records:readonly C
       return outcome ? {...row,result:outcome.result+": "+outcome.comparison} : row;
     }
     if(row.kind!=="playbook")return row;
-    const results=records.flatMap(r=>r.kind==="decision" && r.evidence?.choice?.accepted && r.evidence.basis.some(b=>b.id===row.id)
+    const results=records.flatMap(r=>r.kind==="decision" && r.evidence?.choice?.accepted && r.evidence.basis.some(b=>same(b,row))
       ? [measured(r)?.result] : []);
     const met=results.filter(r=>r==="met").length, missed=results.filter(r=>r==="missed").length;
     return met || missed ? {...row,record:{met,missed}} : row;

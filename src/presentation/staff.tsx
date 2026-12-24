@@ -8,11 +8,11 @@ import { useWorkspace } from "./workspace-data";
 import type { Account } from "./workspace-data";
 import { staffDone, staffNotDone } from "../application/workspace-contract";
 
-type ChatMessage = { id: string; awaiting?: boolean; plan?: boolean; author: "staff" | "manager"; body: string; at: string };
+type ChatMessage = { id: string; picture?: boolean; awaiting?: boolean; plan?: boolean; author: "staff" | "manager"; body: string; at: string };
 type StaffChat = { name: string; messages: ChatMessage[] };
 
-const asThread = (message: ChatMessage): ThreadMessageLike => ({ id: message.id, role: message.author === "staff" ? "user" : "assistant",
-  content: message.body, createdAt: new Date(message.at) });
+const asThread = (message: ChatMessage & { src?: string }): ThreadMessageLike => ({ id: message.id, role: message.author === "staff" ? "user" : "assistant",
+  content: [{ type: "text", text: message.body }, ...(message.src ? [{ type: "image" as const, image: message.src }] : [])], createdAt: new Date(message.at) });
 
 /** The staff screen: a plain-text chat with the general manager on Assistant UI's own external
  * store runtime and the same Thread. Only the two people's messages are here. */
@@ -33,6 +33,21 @@ export function StaffScreen({ account, initial }: { account: Account; initial: S
     const timer = setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, waiting ? 4000 : 15000);
     return () => { live.current = false; clearInterval(timer); };
   }, [refresh, waiting]);
+  // The picture sent with a message, such as the sign for a plan. One that did not load is tried again with the next read.
+  const [pictures, setPictures] = useState<Record<string, string>>({});
+  const opening = useRef(new Set<string>());
+  useEffect(() => {
+    for (const { id, picture } of messages) {
+      if (!picture || opening.current.has(id)) continue;
+      opening.current.add(id);
+      void account.fetch("/api/staff?picture=" + encodeURIComponent(id)).then(async response => {
+        if (!response.ok) throw new Error();
+        const src = URL.createObjectURL(await response.blob());
+        if (live.current) setPictures(current => ({ ...current, [id]: src })); else URL.revokeObjectURL(src);
+      }).catch(() => opening.current.delete(id));
+    }
+  }, [account, messages]);
+  const shown = useMemo(() => messages.map(message => pictures[message.id] ? { ...message, src: pictures[message.id] } : message), [messages, pictures]);
   // Luna's reply ends the wait; she may also not need to answer, so the wait is bounded.
   useEffect(() => {
     if (!waiting) return;
@@ -66,7 +81,7 @@ export function StaffScreen({ account, initial }: { account: Account; initial: S
     void refresh();
     setWaiting(id);
   };
-  const runtime = useExternalStoreRuntime({ messages, convertMessage: asThread, isRunning: !!waiting, onNew });
+  const runtime = useExternalStoreRuntime({ messages: shown, convertMessage: asThread, isRunning: !!waiting, onNew });
   const answer = (plan: string, text: string) => runtime.thread.append({ role: "user", content: [{ type: "text", text }], runConfig: { custom: { replyTo: plan } } });
   const nav: Nav = useMemo(() => ({ view: { name: "thread", id: "staff" }, go: () => undefined, panel: null,
     openPanel: () => undefined, toast: setNotice, openSettings: () => undefined, openSearch: () => undefined,

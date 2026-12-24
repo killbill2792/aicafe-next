@@ -880,6 +880,7 @@ fieldset.plain:disabled{opacity:.6}
 /* A picture an employee made for the café (create_image). */
 .cafe-image { overflow: hidden; max-width: 28rem; }
 .cafe-image img { display: block; width: 100%; height: auto; }
+.plan-picture .cafe-image { max-width: 9rem; margin: 8px 0 0; }
 .cafe-image figcaption { padding: .5rem .75rem; font-size: .8125rem; }
 
 /* Owner call. Keep the controls and live text in view while the roster scrolls. */

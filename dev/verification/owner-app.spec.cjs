@@ -1789,6 +1789,9 @@ test("a collapsed tool group still shows when a call failed", async ({page}, tes
     history.items.push(
       {...turn,id:"ok-call",type:"mcp_call",server_label:"aicafe",name:"cafe_knowledge",arguments:{},output:{count:5}},
       {...turn,id:"bad-call",type:"mcp_call",server_label:"aicafe",name:"cafe_sales",arguments:{},failed:true},
+      // The app's own form, refused and then filled in correctly: nothing was left undone.
+      {...turn,id:"plan-refused",type:"mcp_call",server_label:"aicafe",name:"propose_plan",arguments:{},failed:true},
+      {...turn,id:"plan-saved",type:"mcp_call",server_label:"aicafe",name:"propose_plan",arguments:{},output:{id:"plan"}},
       {...turn,id:"result",role:"assistant",type:"message",phase:"final_answer",content:[{type:"output_text",text:"Sales could not be read."}]}
     );
     return route.fulfill({contentType:"text/event-stream",body:"data: "+JSON.stringify({type:"aicafe.session.snapshot",history})+"\n\n"}).catch(() => undefined);
@@ -1799,7 +1802,7 @@ test("a collapsed tool group still shows when a call failed", async ({page}, tes
   await expect(page.getByText("Sales could not be read.",{exact:true})).toBeVisible({timeout:15000});
   const group = page.locator('[data-slot=tool-group-trigger]');
   await expect(group).toHaveCount(1);
-  await expect(group).toContainText("2 tool calls");
+  await expect(group).toContainText("4 tool calls");
   await expect(group.locator('[data-slot=tool-group-failed]')).toHaveText("1 failed");
   await capture(page,"tool-group-failed",testInfo);
 });
@@ -3400,6 +3403,7 @@ const planCard = (scope, text) => scope.locator(".plan-review").filter({ hasText
 test("Work decides a plan with one tap and an optional note, then asks whether it was done and lets the owner change that", async ({ page }, testInfo) => {
   await signIn(page);
   const plan = shelfPlan, actions = [];
+  let shown = plan;
   const found = "Time to serve an order: 3 minutes. The goal was at most 4 minutes.";
   const later = () => {
     const { goal: _goal, material: _material, next, ...accepted } = { ...plan, revision: 2, note: actions[0].note, actions: ["observed", "unimplemented"] }, said = actions.at(-1).action;
@@ -3407,7 +3411,7 @@ test("Work decides a plan with one tap and an optional note, then asks whether i
     return said === "observed" ? { ...accepted, state: "Goal reached", adoption: said, happened: "You said this was done", result: found }
       : { ...accepted, state: "Not done", adoption: said, happened: "You said this wasn't done", result: "The plan wasn't put in place. " + found };
   };
-  await page.route("**/cafe-knowledge?brief=1", route => route.fulfill({ json: { plans: actions.length ? [] : [plan], timeZone: "UTC", entries: actions.length ? [later()] : [] } }));
+  await page.route("**/cafe-knowledge?brief=1", route => route.fulfill({ json: { plans: actions.length ? [] : [shown], timeZone: "UTC", entries: actions.length ? [later()] : [] } }));
   await page.route("**/cafe-knowledge/decision", route => { actions.push(route.request().postDataJSON()); return route.fulfill({ json: { id: plan.id, revision: 2 } }); });
   await page.goto(url() + "/#work");
   const card = planCard(page, plan.doing).last();
@@ -3417,6 +3421,17 @@ test("Work decides a plan with one tap and an optional note, then asks whether i
   await expect(card.getByRole("button", { name: "Send" })).toHaveCount(0);
   await noHorizontalScroll(page);
   await capture(page, "plan-approval", testInfo);
+  // Once the sign is made, the plan shows it instead of offering to design one.
+  const sign = "3f0c5b1e-6a35-4a53-9d7e-0f3b1c2d4e5f";
+  await page.route("**/api/workforce/images/" + sign, route => route.fulfill({ contentType: "image/svg+xml",
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900"><rect width="600" height="900" fill="#e8dcc8"/><text x="60" y="450" font-size="80">Pick up here</text></svg>' }));
+  const { material: _made, ...withSign } = plan;
+  shown = { ...withSign, image: sign };
+  await page.reload();
+  await expect.poll(() => card.locator("img").evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
+  await expect(card).not.toContainText("I'll design it");
+  await noHorizontalScroll(page);
+  await capture(page, "plan-with-sign", testInfo);
   await card.getByRole("textbox", { name: "Note" }).fill("Keep the old shelf too");
   await card.getByRole("button", { name: "Approve", exact: true }).click();
   const entry = page.locator(".review-list details", { hasText: plan.doing }).first(), open = async state => {
