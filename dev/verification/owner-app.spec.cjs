@@ -1789,9 +1789,10 @@ test("a collapsed tool group still shows when a call failed", async ({page}, tes
     history.items.push(
       {...turn,id:"ok-call",type:"mcp_call",server_label:"aicafe",name:"cafe_knowledge",arguments:{},output:{count:5}},
       {...turn,id:"bad-call",type:"mcp_call",server_label:"aicafe",name:"cafe_sales",arguments:{},failed:true},
-      // The app's own form, refused and then filled in correctly: nothing was left undone.
-      {...turn,id:"plan-refused",type:"mcp_call",server_label:"aicafe",name:"propose_plan",arguments:{},failed:true},
-      {...turn,id:"plan-saved",type:"mcp_call",server_label:"aicafe",name:"propose_plan",arguments:{},output:{id:"plan"}},
+      // The same plan refused and then saved: nothing was left undone. Another plan that was refused still counts.
+      {...turn,id:"plan-refused",type:"mcp_call",server_label:"aicafe",name:"propose_plan",arguments:{id:"plan"},failed:true},
+      {...turn,id:"other-refused",type:"mcp_call",server_label:"aicafe",name:"propose_plan",arguments:{id:"other"},failed:true},
+      {...turn,id:"plan-saved",type:"mcp_call",server_label:"aicafe",name:"propose_plan",arguments:{id:"plan"},output:{id:"plan"}},
       {...turn,id:"result",role:"assistant",type:"message",phase:"final_answer",content:[{type:"output_text",text:"Sales could not be read."}]}
     );
     return route.fulfill({contentType:"text/event-stream",body:"data: "+JSON.stringify({type:"aicafe.session.snapshot",history})+"\n\n"}).catch(() => undefined);
@@ -1802,8 +1803,8 @@ test("a collapsed tool group still shows when a call failed", async ({page}, tes
   await expect(page.getByText("Sales could not be read.",{exact:true})).toBeVisible({timeout:15000});
   const group = page.locator('[data-slot=tool-group-trigger]');
   await expect(group).toHaveCount(1);
-  await expect(group).toContainText("4 tool calls");
-  await expect(group.locator('[data-slot=tool-group-failed]')).toHaveText("1 failed");
+  await expect(group).toContainText("5 tool calls");
+  await expect(group.locator('[data-slot=tool-group-failed]')).toHaveText("2 failed");
   await capture(page,"tool-group-failed",testInfo);
 });
 

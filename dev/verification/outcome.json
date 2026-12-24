@@ -66,9 +66,9 @@
       ]
     },
     "conversation": {
-      "expected": "A form the employee corrected itself is not shown to the owner as failed work; a connected service that failed still is.",
-      "negative": "src/application/learning.test.ts::the form about it hands the owner only work that a connected source interrupted, never a refusal by the app's own tools",
-      "positive": "src/integration/business-mcp.test.ts::business MCP over the official HTTP transport serves allowed tools and denies arbitrary SQL to employees"
+      "expected": "A form the employee corrected itself is not shown to the owner as failed work; any other failure still is.",
+      "negative": "src/application/conversation-contract.test.ts::knows the same work on a café record tried again from other work",
+      "positive": "src/application/learning.test.ts::the form about it hands the owner only work that a connected source interrupted, never a refusal by the app's own tools"
     },
     "routines": {
       "expected": "The check of a plan under way runs and its figure counts.",

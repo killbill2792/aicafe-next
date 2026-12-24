@@ -8,7 +8,7 @@ import {
 } from "./attachment.aui";
 import { CollapsibleContent, CollapsibleRoot, CollapsibleTrigger } from "./collapsible-root";
 import { taskStateOf } from "../utils/task";
-import { ownTools } from "../../../application/conversation-contract";
+import { recordWork } from "../../../application/conversation-contract";
 import { CoworkerExchange, type CoworkerReceipt } from "./coworker-card";
 import { File, getFileHref } from "./file";
 import { ThreadFollowupSuggestions } from "./follow-up-suggestions.aui";
@@ -95,15 +95,16 @@ const DefaultToolGroup: FC<PropsWithChildren<{ group: ThreadGroupPart }>> = ({
   const [open, setOpen] = useState(false);
   // A collapsed group must not hide a failed call, such as business tools that
   // did not load. The call itself still shows the provider's failure inside.
-  // One of the app's own forms that was refused and then filled in correctly
-  // left nothing undone, so it is not counted.
+  // Work on a record that was refused and then done left nothing undone, so
+  // it is not counted.
   const failed = useAuiState((s) =>
     group.indices.reduce((count, index) => {
       const part = s.message.parts[index];
       if (part?.type !== "tool-call" || taskStateOf(part.status, part.isError) !== "failed") return count;
-      const corrected = ownTools.has(part.toolName) && s.message.parts.slice(index + 1).some((later) =>
-        later.type === "tool-call" && later.toolName === part.toolName && taskStateOf(later.status, later.isError) === "done");
-      return corrected ? count : count + 1;
+      const work = recordWork(part.toolName, part.args);
+      const done = work && s.message.parts.slice(index + 1).some((later) => later.type === "tool-call"
+        && taskStateOf(later.status, later.isError) === "done" && recordWork(later.toolName, later.args) === work);
+      return done ? count : count + 1;
     }, 0),
   );
   const count = group.indices.length;

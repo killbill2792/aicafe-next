@@ -34007,7 +34007,7 @@
         },
         {
           "path": "dev/verification/owner-app.spec.cjs",
-          "observation": "At desktop and phone size a plan shows its sign, and a form corrected in the same reply is not counted as failed."
+          "observation": "At desktop and phone size a plan shows its sign, and a record refused and then saved is not counted as failed, while another refused record is."
         }
       ],
       "changes": [
@@ -34030,7 +34030,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "77b1e6fc690193bab6337d78398c9a722690e699dc747ba6cfb1faae789e72ff",
-          "after": "1c68186bfcb3d9f2cc5429ecd130a3c65e74cb81f71a7e15daf067322c1ae717",
+          "after": "c4f2ee928841daf2a5f8a264767c0505cac80e387af9db881a31b39f01e01d3a",
           "locations": [
             "dev/verification/outcome.json"
           ]
@@ -34038,7 +34038,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "2822adddb05b478c8ed6fd7781a90f6aa272eea7c40f44caa0bc26b1688d3afa",
-          "after": "6b4ad0d324f2f8b339b784ec007c5a8fe7cb398554bb02ad22d6fa3b7d9d0d20",
+          "after": "b05dde2cc518119a9bb8261377ff8232325756c5f173c61ba409f19e87638e5d",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ]
@@ -34052,9 +34052,17 @@
           ]
         },
         {
+          "id": "artifact:src/application/conversation-contract.test.ts",
+          "before": "fcc91e9d4d821257e4137ed54c4513a6ce1608ab30ee5dd228c27631867b95ba",
+          "after": "39e89723e7adb79cd5da6b242d273a0eaf1750f30b0f8dad14dfaabf14874adc",
+          "locations": [
+            "src/application/conversation-contract.test.ts"
+          ]
+        },
+        {
           "id": "artifact:src/application/conversation-contract.ts",
           "before": "2efd1ec7d1e7d073d23027d6155fed2c356d064642122ed4a470131a1e8d27d4",
-          "after": "b76e3fedad6d70e941f0e82fb2dc71b2b8549dc23ce0ff2e7d50b4470cee1d10",
+          "after": "b761c3c3c4dd524bd6015d627aa61d08513b7ac157cfecfd2a9a0ba74619ad6b",
           "locations": [
             "src/application/conversation-contract.ts"
           ]
@@ -34174,7 +34182,7 @@
         {
           "id": "artifact:src/presentation/assistant-ui/elements/thread.aui.tsx",
           "before": "a8599ad5d8a56c27be1448c1f75e94fc1d6d66df49c73391cc70afe1bb8856df",
-          "after": "d777d6d55969af86b072cbc6d93ca823fa1e233b4cea84e363d6e16b1550be9f",
+          "after": "758773641a01f8c29ad6d90be577db9ee3de4e4435686dee613c50a03cfed481",
           "locations": [
             "src/presentation/assistant-ui/elements/thread.aui.tsx"
           ]
@@ -34238,7 +34246,7 @@
         {
           "id": "cross-block-use:presentation->src/application/conversation-contract.ts",
           "before": "75836b8febd6d4529c83b29cb52d1981bba686e3c9d78616925dc0ad8d473387",
-          "after": "13b4b66850aae9167213932d0b3eb2f140cf864ecd903b5bedbef4a15de08865",
+          "after": "3bdb77320a12e9bac87be45bba6922147d45e4ff755265bf6c313a5c93e4834c",
           "locations": [
             "src/presentation/assistant-ui/elements/coworker-card.tsx",
             "src/presentation/assistant-ui/elements/thread.aui.tsx",
@@ -34268,7 +34276,7 @@
         {
           "id": "public-interface:src/application/conversation-contract.ts",
           "before": "2b3ceb32ece43ba701b3c2b36b3be877b1bb059fccb0c4e40c791a4c620ee6d1",
-          "after": "00c2cb00b39ab2dd9de4c89eca521bfc6002a3baf763fc15eac49c2afc9cadbc",
+          "after": "82b59fd600c8f01face774c207d84c16ae2acdd3d064de77a770aa2dcd53fbb9",
           "locations": [
             "src/application/conversation-contract.ts"
           ]

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { noteFirst, oneQuestion, ownerSaid, planChoice, promptAnswer, promptControls, promptWords } from "./conversation-contract";
+import { noteFirst, oneQuestion, ownerSaid, planChoice, promptAnswer, promptControls, promptWords, recordWork } from "./conversation-contract";
 
 const plan = "11111111-1111-4111-8111-111111111111";
 const proposal = { title: "Mocha sign", questions: [{ id: "go", prompt: "Shall we try it?", options: [{ id: "yes", label: "Yes, put the sign up", proposal: { id: plan, revision: 1 } }] }] };
@@ -50,4 +50,14 @@ it("carries an answer to someone who asked the same thing in other words, and ne
   expect(order("Oat, 12 cartons")).toBe("Milk order: Shall we order it?\nProduct: Oat, 12 cartons");
   expect(promptWords(choice, promptAnswer(choice, { optionId: "tue", text: "After ten" }))).toBe('Asked "Which day suits you?", the owner said: Tuesday. After ten');
   expect(promptWords(choice, { dismissed: true })).toBeUndefined();
+});
+
+it("knows the same work on a café record tried again from other work", () => {
+  const plan = recordWork("propose_plan", { id: "A1", problem: "14 left over" });
+  // Refused by one form and saved with another is still the same record.
+  expect(recordWork("revise_cafe_knowledge", { id: "a1", revision: 1, replacement: { subject: "Plan" } })).toBe(plan);
+  for (const other of [recordWork("propose_plan", { id: "b2" }), recordWork("revise_cafe_knowledge", { id: "a1", revision: 1 })]) expect(other).not.toBe(plan);
+  // A message, a look-up or another service's call names no record, so a later one never stands for it.
+  for (const [tool, args] of [["message_coworker", { id: "a1" }], ["cafe_knowledge", { search: "sign" }], ["toast/propose_plan", { id: "a1" }], ["propose_plan", {}], ["propose_plan", undefined]] as const)
+    expect(recordWork(tool, args)).toBeUndefined();
 });
