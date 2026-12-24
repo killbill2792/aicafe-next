@@ -5426,6 +5426,18 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       compared.mockRejectedValueOnce(new Error("offline"));
       await expect(group("s-late")).resolves.toBeUndefined();
       expect((await open())["late-1"]).toBeUndefined();
+      // Past the café's weekly limit nothing is compared or paid for, and it is compared once there is room again.
+      compared.mockClear();
+      const left = vi.spyOn(store, "spendLeft").mockResolvedValue(0), charged = vi.spyOn(store, "recordSpend");
+      await ask(maya, "s-late-too", "late-2", "Where do we keep the logo?");
+      await group("s-late-too");
+      expect([compared.mock.calls.length, charged.mock.calls.length, (await open())["late-2"]]).toEqual([0, 0, undefined]);
+      left.mockRestore();
+      await group("s-late-too");
+      expect([compared.mock.calls.length, charged.mock.calls.length]).toEqual([1, 1]);
+      const later = await open();
+      expect(later["late-2"]).toBeTruthy();
+      expect(later["late-1"]).toBe(later["late-2"]);
     } finally { vi.restoreAllMocks(); }
     await admin.query("delete from aicafe_workforce.widget_interactions where owner_id=$1", [account.userId]);
     await admin.query("delete from aicafe_workforce.employees where id=any($1::uuid[])", [[luna, maya, leo]]).catch(() => admin.query("update aicafe_workforce.employees set state='removed' where id=any($1::uuid[])", [[luna, maya, leo]]));

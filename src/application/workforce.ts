@@ -3587,10 +3587,8 @@ export class Workforce {
             checks.push({ by: employeeDisplay(peer).name, at: routine.run_at, text: routine.name + ": " + routine.target.instructions });
         }
       }
-      if (!checks.length) return;
-      const found = await this.agents.repeats("check", text, checks.map(check => check.text));
-      await recordCharge(this.store, owner.businessId, "openai", decisionSpend(found.usage));
-      return found.at.length ? checks[found.at[0]] : undefined;
+      const same = await this.repeats(owner.businessId, "check", text, checks.map(check => check.text));
+      return same?.length ? checks[same[0]] : undefined;
     } catch (error) {
       // Not knowing is no reason to leave a check undone.
       console.warn("Repeated checks could not be compared", { employee: employee.id, error: error instanceof Error ? error.message.slice(0, 200) : "unknown" });
@@ -5316,14 +5314,22 @@ export class Workforce {
     }
   }
 
+  /** Which of the existing texts the new one only repeats, paid from the café's week. Undefined when the week has no room
+   * for the comparison: nothing is known then, so nothing is treated as a repeat. */
+  private async repeats(businessId: string, kind: Parameters<ManagedAgents["repeats"]>[0], text: string, existing: string[]) {
+    if (!existing.length) return [];
+    if (await this.store.spendLeft(businessId) <= 0) return;
+    const found = await this.agents.repeats(kind, text, existing);
+    await recordCharge(this.store, businessId, "openai", decisionSpend(found.usage));
+    return found.at;
+  }
+
   /** The sign or poster the café already has, in the same shape, that gives all that is asked for in this one. */
   private async samePiece(businessId: string, piece: string, size: string) {
     try {
       const pieces = await this.store.cafePieces(businessId, size);
-      if (!pieces.length) return;
-      const found = await this.agents.repeats("piece", piece, pieces.map(kept => kept.piece));
-      await recordCharge(this.store, businessId, "openai", decisionSpend(found.usage));
-      return pieces[Math.min(...found.at)];
+      const same = await this.repeats(businessId, "piece", piece, pieces.map(kept => kept.piece));
+      return same?.length ? pieces[Math.min(...same)] : undefined;
     } catch (error) {
       // Not knowing is no reason to leave the piece undone.
       console.warn("Existing pieces could not be compared", { business: businessId, error: error instanceof Error ? error.message.slice(0, 200) : "unknown" });
@@ -5337,11 +5343,12 @@ export class Workforce {
       const open = await this.withOwnerRead(owner, connection => this.store.openQuestions(owner, Date.now(), connection));
       for (const question of open.filter(q => q.sessionId === sessionId && !q.compared)) {
         const others = open.filter(q => q.key !== question.key);
-        const found = others.length ? await this.agents.repeats("question", question.text, others.map(q => q.text)) : undefined;
-        if (found) await recordCharge(this.store, owner.businessId, "openai", decisionSpend(found.usage));
+        const same = await this.repeats(owner.businessId, "question", question.text, others.map(q => q.text));
+        // Not compared: it stays separate, and is compared once the café has room in its week.
+        if (!same) return;
         await this.withOwnerRead(owner, async connection => {
-          await this.store.groupQuestions(owner, question, found?.at.map(at => others[at]) ?? [], connection);
-          if (found?.at.length) await this.store.signalActivity(connection, owner);
+          await this.store.groupQuestions(owner, question, same.map(at => others[at]), connection);
+          if (same.length) await this.store.signalActivity(connection, owner);
         });
       }
     } catch (error) {

@@ -33447,7 +33447,7 @@
         {
           "id": "architecture-proposal:docs/owner-requests.md",
           "before": "760a99295d493ab2bface555e1b955deb21f7e4b1510cd425d5365eb7b29f29f",
-          "after": "908d7fd7cc02b600036dc085b86313e014f25041274b7c20ea99c10c65fd8e58",
+          "after": "cf3102a9ef5f18e8f34bde0a86b24aebb96aa1e30fa23f24addef08cd41ba6c0",
           "locations": [
             "docs/owner-requests.md"
           ]
@@ -33471,7 +33471,7 @@
         {
           "id": "artifact:docs/owner-requests.md",
           "before": "760a99295d493ab2bface555e1b955deb21f7e4b1510cd425d5365eb7b29f29f",
-          "after": "908d7fd7cc02b600036dc085b86313e014f25041274b7c20ea99c10c65fd8e58",
+          "after": "cf3102a9ef5f18e8f34bde0a86b24aebb96aa1e30fa23f24addef08cd41ba6c0",
           "locations": [
             "docs/owner-requests.md"
           ]
@@ -33591,7 +33591,7 @@
         {
           "id": "artifact:src/application/workforce-reliability.test.ts",
           "before": "137286925077702fd3467e2f6cb0a545a9f77ad29fbd563eebbbff8a5bb277a6",
-          "after": "4e80433ac7677ab268ea8a1f258a323c9eaf6fdd38ef683ed8f12efd7b26a76a",
+          "after": "48045b1f0d74b6ab1e65a3391da889a7676d1db85993b70dec52bcc40b41b8fb",
           "locations": [
             "src/application/workforce-reliability.test.ts"
           ]
@@ -33599,7 +33599,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "afa85c573f3cf6dfe5fb059cd928301ef81a760446d70c650025ae016241fa67",
-          "after": "4269fa421a23e213b0de080bdba10f8d048e048e15e16a8bfdd235a6683efa31",
+          "after": "1f3ba2920afaa0862c27e74d015a02ea62a72cefa45b9a82b4ffee224860efb3",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -33615,7 +33615,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "37fccd34e2f30005d87701dbf5582c591bfd10abc179ddd4e8141a65d50d3a8a",
-          "after": "98d468469af14a9ee1e88b6471f6e2a47e28b7a47482869a42d23b23b8affd40",
+          "after": "75c0109f3ba26326070d567d616b36d57f15c9ea4299d44565260d39c51b0ce8",
           "locations": [
             "src/business/business-records.test.ts"
           ]

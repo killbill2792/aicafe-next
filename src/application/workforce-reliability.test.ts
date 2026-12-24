@@ -202,7 +202,9 @@ it("leaves a check a colleague already does then to them, even in other words, a
     metadata:{aicafe_managed_routine:"true"},...more});
   const listed=[theirs("daily",{type:"periodic"}),theirs("stopped",{status:"paused"}),theirs("next-week",{run_at:schedule.run_at+7*86_400}),theirs("evening",{run_at:schedule.run_at+8*3600}),theirs("hours")];
   const repeats=vi.fn(async()=>({at:[0],usage:undefined}));
-  Object.assign(store,{employees:async()=>[employee,peer],cafeKnowledge:async()=>[],cafeProfile:async()=>({timezone:"America/Los_Angeles"})});
+  const spendLeft=vi.fn(async()=>1);
+  Object.assign(store,{employees:async()=>[employee,peer],cafeKnowledge:async()=>[],cafeProfile:async()=>({timezone:"America/Los_Angeles"}),
+    spendLeft,recordSpend:async()=>({left:1}),forgetMeter:async()=>{}});
   Object.assign(agents,{repeats,routines:async function*(session:string){ if(session===peer.work_session_id)yield* listed; else yield* routines; }});
   await timer("scheduled_work","Find out when we open over the holidays");
   // Only a one-time check at about the same time is compared: the same one later in the day can find something new.
@@ -215,5 +217,10 @@ it("leaves a check a colleague already does then to them, even in other words, a
     await timer("scheduled_work");
     expect(result).toHaveBeenLastCalledWith({status:"already_scheduled",routine:routines[0]});
   }
+  // Past the café's weekly limit the comparison is not paid for either.
+  repeats.mockClear(); spendLeft.mockResolvedValueOnce(0);
+  await timer("scheduled_work");
+  expect(repeats).not.toHaveBeenCalled();
+  expect(result).toHaveBeenLastCalledWith({status:"already_scheduled",routine:routines[0]});
   warned.mockRestore();
 });
