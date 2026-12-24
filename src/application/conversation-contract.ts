@@ -98,12 +98,14 @@ export function questionTitle(args: unknown) {
   return [a.title, prompts, a.subject].filter((part): part is string => typeof part === "string" && !!part).join(": ");
 }
 
-/** The one thing a question asks, when the same answer could settle it for another employee too. A yes to a saved plan, or a
- * card that asks several things, is only its own. */
+/** Everything a question puts to the owner, its facts and choices included, when the same answer could settle it for another
+ * employee too. A yes to a saved plan, or a card that asks several things, is only its own. */
 export function oneQuestion(args: unknown) {
   const read = ownerQuestions.safeParse(args);
   if (!read.success || read.data.questions.length !== 1 || read.data.questions[0].options?.some(option => option.proposal)) return undefined;
-  return questionTitle(args) || undefined;
+  const asked = questionTitle(args), { details = [], questions: [{ options = [] }] } = read.data;
+  return asked && [asked, ...details.map(({ label, value }) => label + ": " + value),
+    ...(options.length ? ["Choices: " + options.map(({ label, description }) => label + (description ? " (" + description + ")" : "")).join("; ")] : [])].join("\n") || undefined;
 }
 
 /** The app's own follow-up on one owner question, kept on the owner's account so every device agrees

@@ -62,13 +62,11 @@ export const foundWords = (measure: PlanMeasure, amount: number) =>
 export const nextWords = (at: number | string, timeZone: string, who?: { name: string; kind?: "employee" | "owner" | "staff" }) =>
   (who?.kind === "staff" ? "Message " + who.name + ", then check" : "Check") + " the result at " + momentWords(at, timeZone) + " and tell you how it went";
 
-/** Whether a reply to a plan says it was done. The staff screen's own choices are the first line; any other words count
- * only when they are plain. Words that leave a doubt decide nothing, and the owner is asked with the reply beside it. */
+/** Whether a reply to a plan says it was done: the staff screen's own choices, or the same said plainly, as the whole reply.
+ * Anything more may qualify it, so it decides nothing, and the owner is asked with the reply beside the question. */
 export function replyAnswer(body: string): "observed" | "unimplemented" | "unknown" {
-  const [first] = body.trim().split("\n"), said = plain(first.replace(/['’]/g, ""));
-  if (said === plain(staffDone)) return "observed";
-  if (said === plain(staffNotDone.replace(/['’]/g, ""))) return "unimplemented";
-  if (/^(done|its done|all done|finished|completed|did it|yes done)\b/.test(said) && !/\b(not|no|never|but|except|until|later|tomorrow|half|partly|cant|cannot|couldnt|didnt|wont|isnt|wasnt|havent|almost|soon|if|when|will|with my|for today|my shift)\b/.test(said)) return "observed";
-  if (/^(not done|couldnt|could not|didnt|did not|cant|cannot|unable)\b/.test(said)) return "unimplemented";
+  const said = plain(body.replace(/['’]/g, "")), same = (words: string) => said === plain(words.replace(/['’]/g, ""));
+  if (same(staffDone) || /^(yes )?(its |all |i )?(done|finished|completed|did it)( thanks| thank you)?$/.test(said)) return "observed";
+  if (same(staffNotDone) || /^(no )?(not done|(i )?(couldnt|could not|didnt|did not)( do it)?)$/.test(said)) return "unimplemented";
   return "unknown";
 }

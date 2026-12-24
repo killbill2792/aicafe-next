@@ -70,7 +70,7 @@ owner's open questions on the account, the staff texts with no reply, and when a
 | Asks the owner (`prompt_user`) outside the owner's own chat | Held when the same employee already waits on the same normalized question asked within 12 hours, and it still awaits an answer. Different questions, even from the same employee, remain visible. The same question in other words is grouped once it is asked (above); working context names what the team is waiting on so employees can avoid reasking. The held question is recorded but never shown or reminded, and nothing is sent back for it, so no model runs; the open question's answer reaches the employee who asked it. A matching settlement permits a new ask. A question in the owner's own chat is never held. |
 | Messages a colleague (`message_coworker`) | When both of them wait on a person (a visible owner question, or, for the general manager, a staff text; a held duplicate is not an independent wait), each may write the other once; a further chase is held while both wait, even with `newInformation`. A verified direct reply follows its original message ID. A colleague who is not waiting on anyone can still pass on real work. |
 | Schedules its own follow-up (`manage_routine`) | A timer only to check for the answer (`purpose: reply_check`) is answered `not_scheduled`, because the answer resumes it on its own; its working context says so. Independent work with a real deadline (`scheduled_work`) is still scheduled: the application does not second-guess it. |
-| Schedules a check a colleague already has that day | Answered `already_scheduled` with who does it and when. The same comparison decides; on any doubt the check is scheduled. |
+| Schedules a check a colleague already has at about the same time | Answered `already_scheduled` with who does it and when. The same comparison decides; on any doubt the check is scheduled. |
 | Starts a new session | Its working context lists what the team is waiting on from the owner and staff (the general manager alone sees staff texts' words), read from the account in one query, so it neither asks nor chases them. This replaces the earlier scan of up to 40 recent sessions through OpenAI. |
 
 The app, not an employee, then follows up: the owner's in-app reminders above, every 3 hours for 12 hours.
@@ -142,7 +142,8 @@ card alone when one thing waits, otherwise the card in view with "2 of 4" and Ne
 one behind it.
 
 **Was it done?** A staff member named in a plan gets **Done** and **Couldn't do it** on their own page, and that answer
-counts. The owner's word stands over it. When the check finds a figure and nobody has said, the app asks the owner "Did
+counts. A typed reply counts only when the whole message says it; "Done, but only the first shelf" is shown to the owner
+beside the question instead. The owner's word stands over it. When the check finds a figure and nobody has said, the app asks the owner "Did
 you put this plan in place?" with the figure. It is recorded beside every other open question (`planAsk`), so Home, the
 badge and the 3-hour reminders for 12 hours treat it the same. Yes makes it a result, No records that it was not done, and
 no answer leaves it unknown. The owner can change the answer in Work later.

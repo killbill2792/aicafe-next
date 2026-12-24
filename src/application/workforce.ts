@@ -3553,17 +3553,16 @@ export class Workforce {
     }
   }
 
-  /** A colleague's one-time check on the same day that already does this work. Each employee keeps its own daily work. */
+  /** A colleague's one-time check at about the same time that already does this work: later in the day the same check finds
+   * something new. Each employee keeps its own daily work. */
   private async sameCheck(owner: Owner, employee: Employee, connection: WorkforceConnection, text: string, at: number) {
     try {
-      const { zone, peers } = await this.withOwnerAuthority(connection, owner, async () => ({
-        zone: (await this.store.cafeProfile(owner.businessId, connection))?.timezone ?? "UTC", peers: await this.store.employees(owner, connection) }));
-      const day = (seconds: number) => new Date(seconds * 1000).toLocaleDateString("sv-SE", { timeZone: zone });
+      const peers = await this.withOwnerAuthority(connection, owner, () => this.store.employees(owner, connection));
       const checks: { by: string; at: number; name: string; text: string }[] = [];
       for (const peer of peers) {
         if (peer.id === employee.id || !ready(peer) || !peer.autonomous || !peer.work_session_id || peer.authorized_by !== owner.userId) continue;
         for await (const routine of this.agents.routines(peer.work_session_id)) {
-          if (routine.type === "once" && routine.status === "active" && routine.metadata?.aicafe_managed_routine === "true" && day(routine.run_at) === day(at)
+          if (routine.type === "once" && routine.status === "active" && routine.metadata?.aicafe_managed_routine === "true" && Math.abs(routine.run_at - at) <= 3600
               && routine.target.type === "existing_session" && routine.target.session_id === peer.work_session_id)
             checks.push({ by: employeeDisplay(peer).name, at: routine.run_at, name: routine.name, text: routine.name + ": " + routine.target.instructions });
         }

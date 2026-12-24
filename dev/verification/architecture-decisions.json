@@ -33418,7 +33418,7 @@
         {
           "name": "Exact text match or closeness of embeddings for repeated questions",
           "reference": "https://platform.openai.com/docs/guides/embeddings",
-          "result": "Measured on made-up questions and not reliable enough. One short structured Responses call compares a new question with the open ones; it grouped 52 of 54 same questions and none of 66 different ones."
+          "result": "Measured on made-up questions and not reliable enough. One short structured Responses call compares a new question with the open ones; it grouped 67 of 88 reworded pairs and joined none of 136 different ones."
         }
       ],
       "ownership": "Application: plan-words.ts, decision-review.ts, workforce.ts and conversation-contract.ts. Business: the existing question records and café knowledge. Presentation: rich.tsx, work.tsx, home.tsx and staff.tsx.",
@@ -33447,7 +33447,7 @@
         {
           "id": "architecture-proposal:docs/owner-requests.md",
           "before": "760a99295d493ab2bface555e1b955deb21f7e4b1510cd425d5365eb7b29f29f",
-          "after": "85fa80d86e23ec1c890517c90245b1fd07aa979b81ae160fd75e8bdd8cf82f6b",
+          "after": "5a08ff0994261887916918796216f793bf303f3a4cbe9d568292d1cc09dee906",
           "locations": [
             "docs/owner-requests.md"
           ]
@@ -33455,7 +33455,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "1d5301cbdd2807798b25464a7a0ded3da47542b5c3c5c4d3175c56bf91c7c67e",
-          "after": "a4458f84bc3020fe4677533403bf81978ff34c722a29a90cbbdc8315c747266e",
+          "after": "b52bf771a0f4940f7d439e13b0a6cae556614b4ae4f48d16313d2c452d5cbdac",
           "locations": [
             "dev/verification/outcome.json"
           ]
@@ -33463,7 +33463,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "80627f5d310ebf298a152a58fd0681abc9ef6fee67223c83638a78c1be7da393",
-          "after": "ad8d77917ff134358e11e415e9361d1d013ff93945e9796c32e4af5a9b6b264e",
+          "after": "2822adddb05b478c8ed6fd7781a90f6aa272eea7c40f44caa0bc26b1688d3afa",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ]
@@ -33471,7 +33471,7 @@
         {
           "id": "artifact:docs/owner-requests.md",
           "before": "760a99295d493ab2bface555e1b955deb21f7e4b1510cd425d5365eb7b29f29f",
-          "after": "85fa80d86e23ec1c890517c90245b1fd07aa979b81ae160fd75e8bdd8cf82f6b",
+          "after": "5a08ff0994261887916918796216f793bf303f3a4cbe9d568292d1cc09dee906",
           "locations": [
             "docs/owner-requests.md"
           ]
@@ -33479,7 +33479,7 @@
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": "fcb02aabaabec7a16f4b31330b796230ca458bcf9a920daf094a3ce8c1966a89",
-          "after": "4604cb78de3d9484ac7c942eebea574d06827932864214182c1b222a9999e8e8",
+          "after": "657d13933b04adc028aabd72701a73d0d71818ccaf7d3e6ed47f37644ba7d511",
           "locations": [
             "src/ai/managed-agents.ts"
           ]
@@ -33487,7 +33487,7 @@
         {
           "id": "artifact:src/application/conversation-contract.test.ts",
           "before": null,
-          "after": "abe1790a15923b6a60067eb41c662b4c54570ef07e765310543f6659df70f37b",
+          "after": "cfdccd453f4738d63e9b22f35f3df4b2ac29397cd478b97f3dfbdf3af5d2ff33",
           "locations": [
             "src/application/conversation-contract.test.ts"
           ]
@@ -33495,7 +33495,7 @@
         {
           "id": "artifact:src/application/conversation-contract.ts",
           "before": "5b1f60d660fe0d061f3e4588440b4c4f7f3ac7e63c5b332d597bff68ae3c26c7",
-          "after": "eae56b308dca5c65339a8170a073a85bc56854dc1f0820cf34dec87585815118",
+          "after": "d4dd73d24feeb0c2c348c65393ed31614bf50a5f7682187b7985de5b619739e7",
           "locations": [
             "src/application/conversation-contract.ts"
           ]
@@ -33559,7 +33559,7 @@
         {
           "id": "artifact:src/application/plan-words.test.ts",
           "before": null,
-          "after": "b0366320d1b72f7a8cb8d14038bc89117fdd135fd5815e669ef1729cff1e7c73",
+          "after": "f79445b21761c585bb45b555891fb52990cd930e527d98c0ed14acdc0402c0a3",
           "locations": [
             "src/application/plan-words.test.ts"
           ]
@@ -33567,7 +33567,7 @@
         {
           "id": "artifact:src/application/plan-words.ts",
           "before": null,
-          "after": "f030b51e9327dbe16b49d782f98247b709ba910e445167b1aa200d5498b6d335",
+          "after": "b4c02a1279e0369daf39ce3c0c26a474b431e9105c7aa4eaeadf1ea5e4eb941a",
           "locations": [
             "src/application/plan-words.ts"
           ]
@@ -33591,7 +33591,7 @@
         {
           "id": "artifact:src/application/workforce-reliability.test.ts",
           "before": "137286925077702fd3467e2f6cb0a545a9f77ad29fbd563eebbbff8a5bb277a6",
-          "after": "9bff5dbcdcd5998191ba4c6b0557741bea5ea471bd5d8d4d0392649af8ce54b6",
+          "after": "f93f72c6ddac55eb8baee024a63ad5cb281c12a4cb21a2f33d40b20f4f624685",
           "locations": [
             "src/application/workforce-reliability.test.ts"
           ]
@@ -33599,7 +33599,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "afa85c573f3cf6dfe5fb059cd928301ef81a760446d70c650025ae016241fa67",
-          "after": "98fdbb09ff79a5450a2ceda8f0b68ce433834e078e47173f0d674f5bc4834cc1",
+          "after": "547ee6cc07a145ef75daa23cba5d46e96571fc019c89f62603acf6aa585b9096",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -33859,7 +33859,7 @@
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "cd7c5db5f8c20ca27d6fc34fe0cb56562db58c9ed5c88936afded596b8d9b8de",
-          "after": "725763594986b964d26304bafd4ff5da66c26077f463b75ccd3fc3e03ed65e84",
+          "after": "9d7e7e72348d3e64f322404e7dbeab07ad457b0f54cf72ad7a745fa9e38c99e4",
           "locations": [
             "src/ai/managed-agents.ts"
           ]
@@ -33867,7 +33867,7 @@
         {
           "id": "public-interface:src/application/conversation-contract.ts",
           "before": "22141ba34be296eb587d55040433710f6d493e3f176f0110e5abc90751e000fa",
-          "after": "f454d0a5202e43e8cf6af5b9d2c264df1c6169ed0e8280cb25e30285375cf94c",
+          "after": "f0e1c2ede3ccd0474c5476648bfe79036526f68884270ba3a1ff2aa974968107",
           "locations": [
             "src/application/conversation-contract.ts"
           ]

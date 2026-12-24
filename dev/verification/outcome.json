@@ -64,9 +64,9 @@
       "positive": "src/application/conversations.test.ts::takes an answer given while the employee is still writing, once, and passes it to the others who asked the same"
     },
     "routines": {
-      "expected": "A check a colleague already has that day is not scheduled again; on doubt it is.",
+      "expected": "A check a colleague already has at about the same time is not scheduled again; on doubt it is.",
       "negative": "src/application/decision-review.test.ts::a figure the employee measured itself settles a plan whose figure counts until a chosen time",
-      "positive": "src/application/workforce-reliability.test.ts::leaves a check a colleague already does that day to them, even in other words, and never on a guess"
+      "positive": "src/application/workforce-reliability.test.ts::leaves a check a colleague already does then to them, even in other words, and never on a guess"
     },
     "verification": {
       "expected": "The evidence gate still rejects missing journeys and accepts linked passing regressions for this change.",

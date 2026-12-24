@@ -86,9 +86,12 @@ export class RetiredSessionError extends Error {
 }
 
 const repeatRules = {
-  question: "Which of the open questions ask the owner for the same thing as the new question, so that one answer from the owner would settle both? A different day, person, product, account or recipient is a different question.",
-  check: "Which of the existing checks already do the same work as the new check, so that doing both would repeat it? A different day, subject, person or product is a different check.",
-  piece: "Which of the café's existing printed pieces are the same piece as the new one, so that the café can use it as it is. Another kind of piece, product, price, date or message is a different piece.",
+  question: { compare: "The new question and the open questions come from different people in one café's team, each in their own words. Compare each open question with the new one, the facts and choices under them included.",
+    same: "Whether the owner, having answered the new one, would feel asked the same thing again" },
+  check: { compare: "The new check and the existing checks were set by different people in one café's team, each in their own words, for about the same time. Compare each existing check with the new one.",
+    same: "Whether doing both would do the same work twice" },
+  piece: { compare: "Compare each printed piece the café has with the new piece someone in its team wants to make.",
+    same: "Whether the café can use the one it has as it is instead of the new one" },
 };
 
 export class ManagedAgents {
@@ -529,16 +532,21 @@ export class ManagedAgents {
   }
 
   /** Which of the existing texts the new one only repeats, by position. How close two texts read cannot tell "oat milk" from
-   * "almond milk", so the model reads them; anything it is unsure of stays apart. */
+   * "almond milk", so the model reads them. Other words for one thing and the same words about two things are opposite
+   * mistakes, so it answers both, and anything it is unsure of stays apart. */
   async repeats(kind: keyof typeof repeatRules, text: string, existing: readonly string[]) {
-    const ids = existing.map((_, i) => String(i + 1));
-    const response = await this.client.responses.create({ model: this.model, store: false, reasoning: { effort: "low" }, instructions: repeatRules[kind],
+    const ids = existing.map((_, i) => String(i + 1)), { compare, same } = repeatRules[kind];
+    const pair = { type: "object", additionalProperties: false, required: ["differs", "another", "same"], properties: {
+      differs: { type: "string", description: "What the two name differently, in a few words, or nothing" },
+      another: { type: "boolean", description: "Whether that is another product, amount, price, day, person, event or other particular thing, and not just other words for the same one" },
+      same: { type: "boolean", description: same } } };
+    const response = await this.client.responses.create({ model: this.model, store: false, reasoning: { effort: "medium" }, instructions: compare,
       input: JSON.stringify({ new: text, existing: existing.map((other, i) => ({ id: ids[i], text: other })) }),
-      text: { format: { type: "json_schema", name: "same", strict: true, schema: { type: "object", additionalProperties: false, required: ["same"],
-        properties: { same: { type: "array", items: { type: "string", enum: ids } } } } } },
-    }, { timeout: 20_000, maxRetries: 1 });
-    const { same } = JSON.parse(response.output_text) as { same: string[] };
-    return { at: [...new Set(same)].map(id => ids.indexOf(id)).filter(at => at >= 0), usage: response.usage };
+      text: { format: { type: "json_schema", name: "same", strict: true, schema: { type: "object", additionalProperties: false, required: ids,
+        properties: Object.fromEntries(ids.map(id => [id, pair])) } } },
+    }, { timeout: 40_000, maxRetries: 1 });
+    const read = JSON.parse(response.output_text) as Record<string, { another: boolean; same: boolean }>;
+    return { at: ids.flatMap((id, at) => read[id]?.same && !read[id].another ? [at] : []), usage: response.usage };
   }
 
   /** OpenAI's image API (Agents have no hosted image tool). References are photos or a prior image to build on. */

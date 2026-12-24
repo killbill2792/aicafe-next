@@ -28,7 +28,10 @@ describe("one tap answers a question", () => {
 });
 
 it("carries an answer to someone who asked the same thing in other words, and never a yes to a plan", () => {
-  expect([oneQuestion(choice), oneQuestion(proposal), oneQuestion({ questions: [...choice.questions, ...open.questions] })]).toEqual(["Which day suits you?", undefined, undefined]);
+  expect([oneQuestion(choice), oneQuestion(proposal), oneQuestion({ questions: [...choice.questions, ...open.questions] })]).toEqual(["Which day suits you?\nChoices: Monday (Quiet); Tuesday", undefined, undefined]);
+  // Two cards in the same words about different things stay different: their facts are part of what is asked.
+  const order = (product: string) => oneQuestion({ title: "Milk order", details: [{ label: "Product", value: product }], questions: [{ id: "go", prompt: "Shall we order it?" }] });
+  expect(order("Oat, 12 cartons")).toBe("Milk order: Shall we order it?\nProduct: Oat, 12 cartons");
   expect(promptWords(choice, promptAnswer(choice, { optionId: "tue", text: "After ten" }))).toBe('Asked "Which day suits you?", the owner said: Tuesday. After ten');
   expect(promptWords(choice, { dismissed: true })).toBeUndefined();
 });

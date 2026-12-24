@@ -3691,7 +3691,7 @@ test("A saved daily brief and one interrupted source survive reload",async({page
   for(const reload of [false,true]){
     if(reload)await page.reload();
     await expect(page.getByText("Two hours uncovered.")).toHaveCount(1);
-    await expect(page.getByRole("button",{name:"Open original work"})).toHaveCount(1);
+    await expect(page.getByRole("button",{name:"Open the work"})).toHaveCount(1);
     await noHorizontalScroll(page);
   }
 });

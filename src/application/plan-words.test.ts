@@ -25,8 +25,9 @@ describe("a plan in the owner's words", () => {
     expect(nextWords(at, zone, { name: "Sam", kind: "staff" })).toBe("Message Sam, then check the result at 5:29 PM on Wed, Dec 23 and tell you how it went");
   });
   it("counts a reply only when it is plain", () => {
-    for (const words of [staffDone, "done!", "Done\nSign is up", "It's done", "Yes, done"]) expect(replyAnswer(words), words).toBe("observed");
-    for (const words of [staffNotDone, "Couldn’t do it, no paper", "Not done yet"]) expect(replyAnswer(words), words).toBe("unimplemented");
-    for (const words of ["Done tomorrow", "Almost done", "Done with my shift", "Ok", "What sign?", "Done but it fell down"]) expect(replyAnswer(words), words).toBe("unknown");
+    for (const words of [staffDone, "done!", "It's done", "Yes, done", "All done, thanks"]) expect(replyAnswer(words), words).toBe("observed");
+    for (const words of [staffNotDone, "Couldn’t do it", "Not done", "Didn't do it"]) expect(replyAnswer(words), words).toBe("unimplemented");
+    for (const words of ["Done tomorrow", "Almost done", "Done with my shift", "Ok", "What sign?", "Done but it fell down", "Done\nBut only for an hour", "Done\nActually, I could not put up the sign.",
+      "Couldn't do it at first, it's up now", "", "I", "No", "Do it"]) expect(replyAnswer(words), words).toBe("unknown");
   });
 });
