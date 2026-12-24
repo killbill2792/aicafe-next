@@ -4376,8 +4376,8 @@ export class Workforce {
 
   // Decisions that have come due and have no finding, each with the scheduled delivery that proves its check ran.
   // Native delivery alone does not establish work completion. `ended` is work that has stopped being the employee's
-  // current session: what was delivered to it is still its own. A check the model service refused has not run: only
-  // `refused` returns those, from whichever session they were delivered to.
+  // current session: what was delivered to it is still its own. A check the model service may have refused is not read as
+  // one that ran: only `refused` returns those, from whichever session they were delivered to.
   private async dueReviews(owner:Owner, employeeId:string, sessionId:string|undefined,
     {standing,onlyFailed,ended,refused=false}:{standing?:{id:string;at:number};onlyFailed?:boolean;ended?:boolean;refused?:boolean}={}) {
     const pending = await this.withEmployeeRead(owner,employeeId,async (employee,c)=>{
@@ -4420,7 +4420,7 @@ export class Workforce {
     for (const review of pending) {
       const {row,request,nativeId,digest}=review;
       if(!nativeId){
-        if(standing)delivered.push({...review,invocation:standing.id,since:standing.at,deliveryFailed:false});
+        if(standing)delivered.push({...review,invocation:standing.id,since:standing.at,deliveryFailed:false,refusedAt:undefined});
         continue;
       }
       const delivery = await this.agents.latestRoutineDelivery(nativeId);
@@ -4437,22 +4437,25 @@ export class Workforce {
           routine.target.type !== "existing_session" || routine.target.session_id !== into ||
           !this.reviewsDecision(routine.target.instructions, row)) continue;
       // Nothing has to be read for a plan that was not carried out.
-      if ((!deliveryFailed && review.measurable && await this.agents.deliveryRefused(delivery)) !== refused) continue;
-      delivered.push({...review,invocation:delivery.id,since:delivery.created_at,deliveryFailed});
+      const refusedAt = !deliveryFailed && review.measurable ? await this.agents.refusedSince(delivery) : undefined;
+      if ((refusedAt !== undefined) !== refused) continue;
+      delivered.push({...review,invocation:delivery.id,since:delivery.created_at,deliveryFailed,refusedAt});
     }
     return delivered;
   }
 
-  /** Asks again for each plan check the model service refused, once this employee's work shows the service answers again.
-   * A check only reads, so doing it late or twice changes nothing. */
+  /** Asks again for each plan check the model service may have refused, once this employee's work has started and finished
+   * after that refusal: the service answers again. A check only reads, so doing it late or twice changes nothing. */
   private async repeatRefusedChecks(owner:Owner, employeeId:string, workedIn:string) {
     const refused=await this.dueReviews(owner,employeeId,undefined,{refused:true,ended:true});
     if(!refused.length)return;
+    let answered=0;
     for await(const turn of this.agents.turns(workedIn,"desc")){
-      if(turn.status!=="completed")return;
+      if(turn.subagent_id)continue;
+      if(turn.status==="completed")answered=turn.created_at;
       break;
     }
-    for(const {nativeId,invocation} of refused)await this.store.lock(employeeId,c=>this.withOwnerAuthority(c,owner,async()=>{
+    for(const {nativeId,invocation,refusedAt} of refused)if(answered>refusedAt!)await this.store.lock(employeeId,c=>this.withOwnerAuthority(c,owner,async()=>{
       if(!(await this.store.authorizedEmployee(owner,employeeId,c))?.autonomous)return;
       // The same idle event can arrive twice: only the refused delivery itself is repeated.
       if((await this.agents.latestRoutineDelivery(nativeId!))?.id===invocation)await this.agents.repeatRoutine(nativeId!);

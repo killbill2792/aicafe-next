@@ -34593,10 +34593,10 @@
         {
           "name": "Retrying at once or on a timer",
           "reference": "https://platform.openai.com/docs/guides/error-codes",
-          "result": "Not used. A reached spending limit does not clear by itself; the employee's next completed work shows that it has."
+          "result": "Not used. A reached spending limit does not clear by itself; work that starts after the refusal and completes shows that it has."
         }
       ],
-      "ownership": "AI: managed-agents.ts (deliveryRefused, repeatRoutine). Application: workforce.ts (dueReviews, repeatRefusedChecks).",
+      "ownership": "AI: managed-agents.ts (refusedSince, repeatRoutine). Application: workforce.ts (dueReviews, repeatRefusedChecks).",
       "capabilities": [
         "managed-scheduling-and-recovery"
       ],
@@ -34605,7 +34605,7 @@
       "evidence": [
         {
           "path": "src/application/workforce-reliability.test.ts",
-          "observation": "With the response shapes of a real session: refused is not read as run, nothing is sent while the service refuses, one repeat after later work, and the repeat counts as the check."
+          "observation": "With the response shapes of a real session: refused is not read as run, also when other work ran first; nothing is sent while the service refuses or for work that finished before the refusal; one repeat after later work, and the repeat counts as the check."
         },
         {
           "path": "src/business/business-records.test.ts",
@@ -34616,7 +34616,7 @@
         {
           "id": "artifact:dev/verification/outcome.json",
           "before": "357799d4426d725dee2406da7817e1488cec9362fcce366e15d38f1f5fb0f066",
-          "after": "02c2cfd3236adeb51dc2a67fc606e823b698a2da0665675f0fc51c8bf3ccc319",
+          "after": "6a78b7ec5072ca428e8cfe774bba1ac15b98bca2b7d3d58b9915e3b2a24970ed",
           "locations": [
             "dev/verification/outcome.json"
           ]
@@ -34624,7 +34624,7 @@
         {
           "id": "artifact:src/ai/managed-agents.ts",
           "before": "657d13933b04adc028aabd72701a73d0d71818ccaf7d3e6ed47f37644ba7d511",
-          "after": "95c597bda07a89bde809f7ee863463ea40822b0e407c6e3709da39bb113924fc",
+          "after": "eb2691e9f9b57c597fdb4d9e56ec7d87d0e505d5dcb06f2cba0fbb3507e04bfc",
           "locations": [
             "src/ai/managed-agents.ts"
           ]
@@ -34632,7 +34632,7 @@
         {
           "id": "artifact:src/application/workforce-reliability.test.ts",
           "before": "48045b1f0d74b6ab1e65a3391da889a7676d1db85993b70dec52bcc40b41b8fb",
-          "after": "c233d2bd353a9527b7bae6653039358371667d7c435c9f23737453c800e65e83",
+          "after": "95b36ed7d09a32af3972aad01afb051061b5b69b3c15d63ef00f869c23551716",
           "locations": [
             "src/application/workforce-reliability.test.ts"
           ]
@@ -34640,7 +34640,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "af38a6b51a2f44346f489069b8c0a5c23eb43731c061ea0ee82b0f268b10ae08",
-          "after": "247d7e6762c69cc69c36d066db76a913fdb8a508c0c710e2a465734aee9a323b",
+          "after": "154b5745979025b6636284114865c8461abe23aa43f7735ae4a0e7b4f0320f88",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -34688,7 +34688,7 @@
         {
           "id": "public-interface:src/ai/managed-agents.ts",
           "before": "9d7e7e72348d3e64f322404e7dbeab07ad457b0f54cf72ad7a745fa9e38c99e4",
-          "after": "52e4055a5b8cf0edf34329c4c3c740e84749fa0a3a5a66b9b1e9233d8883d3ee",
+          "after": "176f7e45eee97cf2d6c38049fcd9c4c9a83a69137f501dd67310673f72931cb9",
           "locations": [
             "src/ai/managed-agents.ts"
           ]

@@ -789,17 +789,16 @@ export class ManagedAgents {
     return (await this.api.automations.invocations.list(id, { order: "desc", limit: 1 })).data[0] ?? null;
   }
 
-  /** Whether the model service turned the delivered input away (a spending limit, an outage). OpenAI still reports the
-   * delivery as completed, and saves only the failed turn: no message, no work. Nothing can be sent to a deleted session. */
-  async deliveryRefused(delivery: { session_id: string | null; created_at: number }) {
-    let started: Turn | undefined;
+  /** When the model service last turned work away in this session since the delivery was created (a spending limit, an
+   * outage). OpenAI reports the delivery as completed either way, and links neither a turn nor a saved message to it, so
+   * any refusal since then may be this input's. Nothing can be sent to a deleted session. */
+  async refusedSince(delivery: { session_id: string | null; created_at: number }) {
     try {
       for await (const turn of this.turns(delivery.session_id!, "desc")) {
-        if (turn.created_at < delivery.created_at) break;
-        if (!turn.subagent_id) started = turn;
+        if (turn.created_at < delivery.created_at) return;
+        if (!turn.subagent_id && turn.status === "failed" && refusals.has(turn.error?.code)) return turn.completed_at ?? turn.created_at;
       }
     } catch (error) { if (!(error instanceof OpenAI.NotFoundError)) throw error; }
-    return started?.status === "failed" && refusals.has(started.error?.code);
   }
 
   /** Delivers a routine's input once more, natively, without changing its schedule. */

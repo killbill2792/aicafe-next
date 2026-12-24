@@ -4,7 +4,7 @@
   "prior": "28af3847d892bc7fef45d89f94d69e9a6b0bb067",
   "reason": "On the live café two approved plans came due while the OpenAI project was at its spending limit. Neither check ran and nothing would ever have run them again.",
   "failure": "On Dec 24, 2026 at 3:12 and 3:14 AM Pacific on the live café: OpenAI reported both scheduled checks as delivered and refused the work with usage_limit_exceeded. The app took delivered for done, so the plans stayed at Being checked, and later work in the same session could have been read as an answer without a figure.",
-  "preserve": "One schedule for each plan. A check is asked for again only after the employee's own later work completed, only for the refused delivery, and only while the employee is active and authorized. Other one-time work is never repeated, because it can act.",
+  "preserve": "One schedule for each plan. A check is asked for again only after the employee's own work started after the refusal and completed, only for the refused delivery, and only while the employee is active and authorized. Other one-time work is never repeated, because it can act.",
   "retirement": "Taking a completed delivery as proof that a check ran.",
   "measure": "On the live café: after the spending limit is raised, the Mocha and Cappuccino checks run once more and each plan gets its figure.",
   "acceptance": "production",

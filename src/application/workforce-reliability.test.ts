@@ -241,19 +241,21 @@ async function refusedCheck() {
   const deliveries: object[] = [scheduled];
   const failed = (code: string) => ({ status: "failed", created_at: due + 1, error: { code } });
   const done = (after: number) => ({ status: "completed", created_at: due + after });
-  const native = { turns: [failed("usage_limit_exceeded")] as object[] };
+  const native = { turns: [failed("usage_limit_exceeded")] as object[], worked: undefined as object[] | undefined };
   const invoke = vi.fn(async () => { deliveries.unshift({ ...scheduled, id: "again", scheduled_at: null, created_at: due + 301, source: { type: "manual" } }); });
   const { ManagedAgents } = await import("../ai/managed-agents");
   const page = <T,>(data: T[]) => ({ data, async *[Symbol.asyncIterator]() { yield* data; } });
   const automations = { retrieve: async () => check, invocations: { list: async () => page(deliveries), create: invoke } };
-  Object.assign(workforce, { agents: new ManagedAgents({ beta: { agents: { automations, sessions: { turns: { list: () => page(native.turns) } } } } } as never, "fixture", "https://cafe.test/mcp") });
+  Object.assign(workforce, { agents: new ManagedAgents({ beta: { agents: { automations, sessions: { turns: { list: (id: string) => page(id === "elsewhere" ? native.worked! : native.turns) } } } } } as never, "fixture", "https://cafe.test/mcp") });
   return { native, invoke, authorized, failed, done, check,
-    repeat: () => workforce["repeatRefusedChecks"](owner, employee.id, session.id),
+    repeat: () => workforce["repeatRefusedChecks"](owner, employee.id, native.worked ? "elsewhere" : session.id),
     ran: async () => (await workforce["dueReviews"](owner, employee.id, session.id)).map(({ invocation }) => invocation) };
 }
 
 it("asks for a plan's check again after the AI service refused it, once the employee has worked again", async () => {
   const { native, invoke, done, check, repeat, ran } = await refusedCheck();
+  // Other work can start between the delivery's creation and its arrival, and nothing says which turn is the check's.
+  native.turns.push(done(0));
   expect(await ran()).toEqual([]);
   // The employee's next work was done, so the service answers. A second report of that work asks for nothing more.
   native.turns.unshift(done(300));
@@ -269,6 +271,11 @@ it("does not repeat a check while the service still refuses, without the owner's
   const { native, invoke, authorized, failed, done, repeat, ran } = await refusedCheck();
   await repeat();
   expect(invoke).not.toHaveBeenCalled();
+  // A late report of work that finished before the refusal says nothing about the service now.
+  native.worked = [done(0)];
+  await repeat();
+  expect(invoke).not.toHaveBeenCalled();
+  native.worked = undefined;
   native.turns.unshift(done(300));
   authorized.mockResolvedValueOnce(undefined);
   await repeat();
