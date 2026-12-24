@@ -18,7 +18,9 @@ export type OwnerQuestionRecord = { conversationId: string; callId: string; key:
 export type AskedOwnerQuestion = { employeeId: string; sessionId: string; callId: string; key: string; title: string; ownerPresent: boolean; originAt?: number | null;
   /** The one thing it asks, when an answer to someone else's question could settle it too. Whoever sees a question first
    * keeps its record, so each says this, even when there is nothing to compare. */
-  text: string | undefined };
+  text: string | undefined;
+  /** The version of a plan it asks yes or no to. */
+  plan?: { id: string; revision: number } };
 export type OpenQuestion = { employeeId: string; sessionId: string; callId: string; key: string; text: string; compared: boolean };
 /** What the team is waiting on from people, and when a person last said anything: the shared "has anything changed?" state. */
 export type PeopleWaits = {
@@ -628,13 +630,21 @@ export class WorkforceStore {
       const inserted = await connection.query(
         `insert into aicafe_workforce.widget_interactions(business_id,owner_id,employee_id,session_id,tool_call_id,interaction)
          select $1,$2,e.id,$4,'question:'||$5,jsonb_build_object('type','action','occurredAt',$8::bigint,'payload',
-           jsonb_strip_nulls(jsonb_build_object('type','question','key',$6::text,'askedAt',$11::bigint,'dated',$12::boolean,'reminders',0,'title',$7::text,'held',$9::jsonb,'chat',$10::jsonb,'text',$13::text)))
+           jsonb_strip_nulls(jsonb_build_object('type','question','key',$6::text,'askedAt',$11::bigint,'dated',$12::boolean,'reminders',0,'title',$7::text,'held',$9::jsonb,'chat',$10::jsonb,'text',$13::text,'plan',$14::jsonb)))
          from aicafe_workforce.employees e where e.business_id=$1 and e.id=$3
          on conflict(business_id,owner_id,employee_id,session_id,tool_call_id) do nothing`,
         [owner.businessId, owner.userId, q.employeeId, q.sessionId, q.callId, q.key, q.title.slice(0, 300), now,
           open ? JSON.stringify({ callId: open.call_id, employeeId: open.employee_id, askedAt: Number(open.asked) }) : null,
-          q.ownerPresent ? "true" : null, Math.min(q.originAt ?? now, now), q.originAt !== null, q.text ?? null]);
+          q.ownerPresent ? "true" : null, Math.min(q.originAt ?? now, now), q.originAt !== null, q.text ?? null, q.plan ? JSON.stringify(q.plan) : null]);
       if (inserted.rowCount === 1) recorded.push({ employeeId: q.employeeId, sessionId: q.sessionId, callId: q.callId, held: !!open });
+      // Only the newest version of a plan is asked about in one conversation (`rewords`), whichever question is read first.
+      if (q.plan) await connection.query(
+        `update aicafe_workforce.widget_interactions w set interaction=jsonb_set(w.interaction,'{payload,settledAt}',to_jsonb($5::bigint)),updated_at=now()
+         where w.business_id=$1 and w.owner_id=$2 and w.employee_id=$3 and w.session_id=$4 and w.tool_call_id like 'question:%'
+           and w.interaction#>>'{payload,settledAt}' is null and w.interaction#>>'{payload,plan,id}'=$6
+           and (w.interaction#>>'{payload,plan,revision}')::int < (select max((n.interaction#>>'{payload,plan,revision}')::int) from aicafe_workforce.widget_interactions n
+             where n.business_id=$1 and n.owner_id=$2 and n.employee_id=$3 and n.session_id=$4 and n.interaction#>>'{payload,plan,id}'=$6 and n.interaction#>'{payload,held}' is null)`,
+        [owner.businessId, owner.userId, q.employeeId, q.sessionId, now, q.plan.id]);
     }
     return recorded;
   }

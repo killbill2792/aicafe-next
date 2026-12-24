@@ -78,15 +78,15 @@ export const ownerRequestTools = [promptUserName, "request_routine", "send_email
 export type OwnerRequestTool = typeof ownerRequestTools[number];
 
 /** The same question from the same employee, however many runs asked it: everything the owner decides on (title,
- * details, questions and their choices) in plain words. Generated ids are left out; any other difference is a
- * different question. Shared by the catalog, which records questions on the owner's account, and the views. */
+ * details, questions and their choices) in plain words. Generated ids are left out, except the one that says which
+ * saved plan a choice is about; any other difference is a different question. Shared by the catalog, which records questions on the owner's account, and the views. */
 export function questionKey(employeeId: string, args: unknown) {
   const words: string[] = [];
   const collect = (value: unknown) => {
     if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") words.push(String(value));
     else if (Array.isArray(value)) value.forEach(collect);
     else if (value && typeof value === "object") {
-      for (const key of Object.keys(value).sort()) if (key !== "id") { words.push(key); collect((value as Record<string, unknown>)[key]); }
+      for (const key of Object.keys(value).sort()) if (key !== "id" || "revision" in value) { words.push(key); collect((value as Record<string, unknown>)[key]); }
     }
   };
   collect(args);
@@ -116,7 +116,7 @@ export function askedQuestion(employeeId: string, sessionId: string, call: { cal
   let args = call.arguments;
   if (typeof args === "string") try { args = JSON.parse(args); } catch { args = {}; }
   return { employeeId, sessionId, callId: call.call_id, key: questionKey(employeeId, args), title: questionTitle(args),
-    ownerPresent: kind === "conversation", text: oneQuestion(args) };
+    ownerPresent: kind === "conversation", text: oneQuestion(args), plan: onlyPlan(args)?.yes.proposal };
 }
 
 /** The app's own follow-up on one owner question, kept on the owner's account so every device agrees

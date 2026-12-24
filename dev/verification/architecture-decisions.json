@@ -34385,7 +34385,7 @@
           "result": "Not used. The owner asked for no added prompt text, and it would cost tokens on every turn."
         }
       ],
-      "ownership": "Integration: business-mcp.ts. Application: conversation-contract.ts, conversations.ts and workforce.ts. Presentation: staff.tsx and managed-conversation-adapter.ts.",
+      "ownership": "Integration: business-mcp.ts. Business: workforce-store.ts. Application: conversation-contract.ts, conversations.ts and workforce.ts. Presentation: staff.tsx and managed-conversation-adapter.ts.",
       "capabilities": [
         "conversation-presentation",
         "business-mcp",
@@ -34415,7 +34415,7 @@
         {
           "id": "architecture-proposal:docs/owner-requests.md",
           "before": "2d1d5738c0a178becfaefc510191e69e5860d9a58614a3e605f15667dc6f2589",
-          "after": "0011ea5d601a4a0ab028d29016ad1ee21f7fc43d25b16dd3ed3b8284878399ca",
+          "after": "f69961d6cc57d7b2802ae1d6de730631c7939a660ade57047d6f2d2d3dac076c",
           "locations": [
             "docs/owner-requests.md"
           ]
@@ -34439,7 +34439,7 @@
         {
           "id": "artifact:docs/owner-requests.md",
           "before": "2d1d5738c0a178becfaefc510191e69e5860d9a58614a3e605f15667dc6f2589",
-          "after": "0011ea5d601a4a0ab028d29016ad1ee21f7fc43d25b16dd3ed3b8284878399ca",
+          "after": "f69961d6cc57d7b2802ae1d6de730631c7939a660ade57047d6f2d2d3dac076c",
           "locations": [
             "docs/owner-requests.md"
           ]
@@ -34455,7 +34455,7 @@
         {
           "id": "artifact:src/application/conversation-contract.ts",
           "before": "b761c3c3c4dd524bd6015d627aa61d08513b7ac157cfecfd2a9a0ba74619ad6b",
-          "after": "342b9ea65570fd90c4c86f7e304ece5e8a78f1d0c431451c6fb0d31172b8ba4b",
+          "after": "26dcc5369f69f930ea6e312f72e084d5483f98d95dcfa18ff98b494d29f7d993",
           "locations": [
             "src/application/conversation-contract.ts"
           ]
@@ -34479,7 +34479,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "ecc5ef17a0ed5436cef0a62c0a6489b837824ec256c1c5ca19e37a9c13bc61af",
-          "after": "009a1487cd85c5ba727ef27a44201e770515d991205de0de181477ba65933ea5",
+          "after": "af38a6b51a2f44346f489069b8c0a5c23eb43731c061ea0ee82b0f268b10ae08",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -34487,9 +34487,17 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "08e681b53426a6a42e3d0ef26c51e0150297a7a266f67f8bb650f5ae000fd0ff",
-          "after": "21d2a378e5c9a94cf9594dd17d6497cdd1c80d07c12bad6f4d9501a53cc34545",
+          "after": "1aca578344fffd7c499d62768d3a798f90d8ea7af5ff4d6ed77a814cc3b0180f",
           "locations": [
             "src/business/business-records.test.ts"
+          ]
+        },
+        {
+          "id": "artifact:src/business/workforce-store.ts",
+          "before": "e8dc5d61af6c2cf90c22cc057fd27f12bd6dd09b13738ae03755e2129fa2a826",
+          "after": "30b65f12fa839026c49495b07abf53700f9ad007acdf3068c2b62a4304957193",
+          "locations": [
+            "src/business/workforce-store.ts"
           ]
         },
         {
@@ -34535,9 +34543,17 @@
         {
           "id": "public-interface:src/application/conversation-contract.ts",
           "before": "82b59fd600c8f01face774c207d84c16ae2acdd3d064de77a770aa2dcd53fbb9",
-          "after": "9eec1d23b57acee15d5925739936377a15bccca8959edb23aeb9f6c296cc851a",
+          "after": "7e67da84c5cf6e2c620d3ec2965da75e3c04f25ca7c1f617c84c61d26d71cf42",
           "locations": [
             "src/application/conversation-contract.ts"
+          ]
+        },
+        {
+          "id": "public-interface:src/business/workforce-store.ts",
+          "before": "a4f6ba22c6a265763d1c250174e8cafef3f237b4a92daa09e9ad1aade7ab9eea",
+          "after": "7b0edbdb6cbe9a13c219fdab9e869f6ee25ad84df7eef7fde63e7b72db29430f",
+          "locations": [
+            "src/business/workforce-store.ts"
           ]
         },
         {
@@ -34546,6 +34562,14 @@
           "after": "f96193a37fa59392a3c8822203d457fc3f5ed958bc883326d52b671272612dd3",
           "locations": [
             "src/integration/business-mcp.ts"
+          ]
+        },
+        {
+          "id": "transport:src/business/workforce-store.ts",
+          "before": "872aa0a863ef3267fe38de6ff8cb7f97fb76d39eaaab8ec2a4f197110232f540",
+          "after": "37eb029c2ea1bf519e11ad2e4d64e102b9ae976fb398d1df6a535afccca24b48",
+          "locations": [
+            "src/business/workforce-store.ts"
           ]
         }
       ]

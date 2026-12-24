@@ -84,7 +84,8 @@ A question about a plan is answered by the decision itself. When the owner appro
 chat, the server (`answerDecidedPlan`) answers every question still open elsewhere that asks only about that plan, in that
 wording or an earlier one, and settles it. The answer says the plan was already handed over, so the chat does not carry it
 out again. A question that also asks something else, offers another plan or takes several choices stays open. When an
-employee corrects a plan and asks again, the earlier card closes and only the new one is there to answer (`rewords`). A
+employee corrects a plan and asks again, the earlier card closes and only the new one is there to answer (`rewords`); the
+earlier question's record is settled too, because each record keeps which version of which plan it asks about. A
 card the owner still has open from before gets a plain message, never a "Declined" that is not true: the plan is approved.
 
 Nothing else closes it. The employee finishing its reply, the turn ending, the owner closing the chat or app,

@@ -10,7 +10,7 @@ import { createHash, createHmac, randomUUID } from "node:crypto";
 import OpenAI from "openai";
 import { ManagedAgents } from "../ai/managed-agents";
 import { Workforce, cafeDay, priorLearningReminder, starterId } from "../application/workforce";
-import { colleaguePrefix, emailApprovalId, publicationApprovalId, standingHandover } from "../application/conversation-contract";
+import { askedQuestion, colleaguePrefix, emailApprovalId, publicationApprovalId, standingHandover } from "../application/conversation-contract";
 import * as workforceRuntime from "../application/workforce";
 import { drainSessionEvents, managedLifecycleRequest } from "../application/managed-lifecycle";
 import { managedConversationRequest } from "../application/conversations";
@@ -4325,6 +4325,22 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await workforce.recordOwnerQuestions(standing,true)).toBe(true);
     fromHistory = await store.withConnection(c => store.transaction(c, () => store.peopleWaits(owner, Date.now(), c)));
     expect(fromHistory.questions.some(q=>q.callId==="history-ask-1")).toBe(false);
+    // Only a plan's newest version is still asked about, also when an earlier read had saved the older question.
+    const aboutPlan = (callId: string, planId: string, revision: number) => ({...prompt(callId,"Plan "+planId+" version "+revision),
+      arguments:JSON.stringify({questions:[{id:"q",prompt:"Shall we do this?",options:[{id:"yes",label:"Approve",proposal:{id:planId,revision,accept:true}},{id:"no",label:"Decline",proposal:{id:planId,revision,accept:false}}]}]})});
+    const signPlan = randomUUID(), otherPlan = randomUUID();
+    const waiting = async () => (await store.withConnection(c => store.transaction(c, () => store.peopleWaits(owner, Date.now(), c)))).questions
+      .map(q=>q.callId).filter(callId=>callId.startsWith("history-plan")).sort();
+    saved.push(withId({...aboutPlan("history-plan-1",signPlan,1),turn_id:"t8"}),withId({...aboutPlan("history-plan-other",otherPlan,1),turn_id:"t8"}));
+    expect(await workforce.recordOwnerQuestions(standing,true)).toBe(true);
+    expect(await waiting()).toEqual(["history-plan-1","history-plan-other"]);
+    saved.push(withId({...aboutPlan("history-plan-2",signPlan,2),turn_id:"t9"}));
+    expect(await workforce.recordOwnerQuestions(standing,true)).toBe(true);
+    expect(await waiting()).toEqual(["history-plan-2","history-plan-other"]);
+    // The owner's app can report the older card late. It does not wait again.
+    await store.withConnection(c => store.transaction(c, () => store.recordAskedOwnerQuestions(owner,
+      [askedQuestion(id,standing,aboutPlan("history-plan-late",signPlan,1),"work")], Date.now(), c)));
+    expect(await waiting()).toEqual(["history-plan-2","history-plan-other"]);
     // Archive becomes visible after the history read starts. Neither this delivery nor a later idle delivery may
     // resurrect the question, even though native history still contains it.
     const beforeArchive = await cursor();

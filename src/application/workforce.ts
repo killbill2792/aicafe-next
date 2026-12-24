@@ -27,7 +27,7 @@ import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, go
 import { ComposioInstagram, InstagramProviderError, instagramLabel, instagramRuntimeEndpoint } from "../integration/composio-instagram";
 import type { AdminLessons, ReviewGoal, PlanAction, ConversationSummary, GoogleConnectionSummary, InstagramConnectionSummary } from "./workspace-contract";
 import { publication, publicationFunctions, assertWindow, type Publication } from "./publication";
-import { planChoice, publicationApprovalId, ownerQuestions, colleaguePrefix, connectionStep, askedQuestion, questionKey, rewords } from "./conversation-contract";
+import { planChoice, publicationApprovalId, ownerQuestions, colleaguePrefix, connectionStep, askedQuestion, questionKey } from "./conversation-contract";
 // The existing AES-256-GCM token encryption (TOKEN_ENCRYPTION_KEY), loaded where the Google send grant is used:
 // it is a server-only module, which unit tests of this file do not otherwise load.
 const tokenCrypto = () => import("../integration/pos/security/tokenCrypto");
@@ -5405,12 +5405,8 @@ export class Workforce {
       }
       if (kind === "conversation" && item.type === "message" && item.role === "user"
         && !(item.content[0]?.type === "input_text" && item.content[0].text.startsWith(colleaguePrefix))) { asked = []; continue; }
-      if (item.type === "function_call" && item.status === "completed" && item.name === promptUserTool.name && item.call_id && item.arguments) {
-        // A question about an earlier version of the same plan no longer waits (openOwnerRequests).
-        answered.push(...asked.filter(call => rewords(item, { ...item, arguments: call.arguments })).map(call => call.call_id));
-        asked = asked.filter(call => !answered.includes(call.call_id));
+      if (item.type === "function_call" && item.status === "completed" && item.name === promptUserTool.name && item.call_id && item.arguments)
         asked.push({ call_id: item.call_id, turn_id: item.turn_id, arguments: item.arguments });
-      }
     }
     return { asked, answered, after, last, observed, unconnected, grant };
   }
