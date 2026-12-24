@@ -108,6 +108,15 @@ export function oneQuestion(args: unknown) {
     ...(options.length ? ["Choices: " + options.map(({ label, description }) => label + (description ? " (" + description + ")" : "")).join("; ")] : [])].join("\n") || undefined;
 }
 
+/** The record of a question an employee asked, read from its own call. The catalog and the provider's webhook both save it,
+ * and whichever comes first is kept, so both build it here. */
+export function askedQuestion(employeeId: string, sessionId: string, call: { call_id: string; arguments: unknown }, kind: string) {
+  let args = call.arguments;
+  if (typeof args === "string") try { args = JSON.parse(args); } catch { args = {}; }
+  return { employeeId, sessionId, callId: call.call_id, key: questionKey(employeeId, args), title: questionTitle(args),
+    ownerPresent: kind === "conversation", text: oneQuestion(args) };
+}
+
 /** The app's own follow-up on one owner question, kept on the owner's account so every device agrees
  * (docs/owner-requests.md): when it was first asked, when the owner answered or dismissed it, and how many
  * reminders were shown. Times are milliseconds. */

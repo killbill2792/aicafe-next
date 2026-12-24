@@ -16,8 +16,9 @@ export type OwnerQuestionRecord = { conversationId: string; callId: string; key:
   employeeId?: string };
 /** An owner question as asked, read from the session's own pending function call. */
 export type AskedOwnerQuestion = { employeeId: string; sessionId: string; callId: string; key: string; title: string; ownerPresent: boolean; originAt?: number | null;
-  /** The one thing it asks, when an answer to someone else's question could settle it too. */
-  text?: string };
+  /** The one thing it asks, when an answer to someone else's question could settle it too. Whoever sees a question first
+   * keeps its record, so each says this, even when there is nothing to compare. */
+  text: string | undefined };
 export type OpenQuestion = { employeeId: string; sessionId: string; callId: string; key: string; text: string; compared: boolean };
 /** What the team is waiting on from people, and when a person last said anything: the shared "has anything changed?" state. */
 export type PeopleWaits = {

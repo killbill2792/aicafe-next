@@ -33,7 +33,7 @@ laptop show the same cards, reminders and answers.
 | Scrap | 12 hours after it was first asked, an unanswered question leaves "Needs you". Its card stays in its chat. Nothing is sent to the employee. |
 | Settled | When the owner answers or dismisses a question, on Home or in its chat, the server records it on the account: copies asked before then no longer wait, on every device. The same question asked later is a new ask. |
 
-The first webhook or catalog read records discovery separately. Native items give the turn ID.
+The first webhook or catalog read records discovery separately. Both build the record with `askedQuestion`, so it is complete whichever comes first. Native items give the turn ID.
 The completed turn time bounds the latest possible ask. The server uses the earlier of this bound
 and discovery. Open legacy rows gain this evidence once, keeping settlements and reminder counts.
 Missing times leave the question visible without reminders. Native approvals have their own lifecycle.

@@ -27,7 +27,7 @@ import { GoogleConsentFailure, exchangeGoogleConsent, googleCredentialParams, go
 import { ComposioInstagram, InstagramProviderError, instagramLabel, instagramRuntimeEndpoint } from "../integration/composio-instagram";
 import type { AdminLessons, ReviewGoal, PlanAction, ConversationSummary, GoogleConnectionSummary, InstagramConnectionSummary } from "./workspace-contract";
 import { publication, publicationFunctions, assertWindow, type Publication } from "./publication";
-import { planChoice, publicationApprovalId, ownerQuestions, colleaguePrefix, connectionStep, oneQuestion, questionKey, questionTitle } from "./conversation-contract";
+import { planChoice, publicationApprovalId, ownerQuestions, colleaguePrefix, connectionStep, askedQuestion, questionKey } from "./conversation-contract";
 // The existing AES-256-GCM token encryption (TOKEN_ENCRYPTION_KEY), loaded where the Google send grant is used:
 // it is a server-only module, which unit tests of this file do not otherwise load.
 const tokenCrypto = () => import("../integration/pos/security/tokenCrypto");
@@ -4190,12 +4190,18 @@ export class Workforce {
     if (!await this.store.addStaffMessage(owner.businessId,person.id,{id:planMessageId(decision),author:"manager",body,employee_session_id:null},connection)) throw conflict();
   }
 
+  /** What the staff member this plan was sent to answered, the same for its page and its result. */
+  async staffAnswer(owner: Owner, decision: CafeKnowledge, people: readonly Person[], connection: WorkforceConnection): Promise<StaffAnswer|undefined> {
+    const person = decision.evidence?.choice?.accepted ? whoActs(decision.evidence.review?.who,people) : undefined;
+    const asked = person?.kind === "staff" ? await this.store.staffAssignment(owner.businessId,person.id,planMessageId(decision),connection) : undefined;
+    return asked && {name:person!.name,...(asked.words ? {words:asked.words} : {})};
+  }
+
   /** What a finding needs beside the records: the café's clock, and what the staff member this plan was sent to answered. */
   private async planContext(owner: Owner, decision: CafeKnowledge, connection: WorkforceConnection): Promise<{zone:string;staff?:StaffAnswer}> {
     const zone = (await this.store.cafeProfile(owner.businessId,connection))?.timezone ?? "UTC";
-    const person = whoActs(decision.evidence?.review?.who,await this.people(owner,connection));
-    const asked = person?.kind === "staff" ? await this.store.staffAssignment(owner.businessId,person.id,planMessageId(decision),connection) : undefined;
-    return {zone,...(asked ? {staff:{name:person!.name,...(asked.words ? {words:asked.words} : {})}} : {})};
+    const staff = await this.staffAnswer(owner,decision,await this.people(owner,connection),connection);
+    return {zone,...(staff ? {staff} : {})};
   }
 
   /** Someone said more about a plan that was already checked: its figure stays, and its one finding is written again from
@@ -4444,7 +4450,7 @@ export class Workforce {
         if (!saved) throw conflict();
         // A result nobody has confirmed asks the owner, with the same reminders as any other question.
         if (value.evidence!.outcome!.result === "unknown") await this.store.recordAskedOwnerQuestions(owner,[{employeeId:employee.id,sessionId:planAsk(ref),callId:planAsk(ref),
-          key:planAsk(ref),title:doing(decision),ownerPresent:true,originAt:Date.now()}],Date.now(),c);
+          key:planAsk(ref),title:doing(decision),ownerPresent:true,text:undefined,originAt:Date.now()}],Date.now(),c);
         // A replay skips completed findings. Commit their brief in the same
         // transaction so an interrupted brief write leaves the review retryable.
         if(!await this.writeBrief(owner,c,{}))await this.store.signalActivity(c,owner);
@@ -5139,8 +5145,7 @@ export class Workforce {
    * record), through the same shared hold as the webhook path whichever sees a question first, and returns the account's question records, so every device follows up the same way. */
   async ownerQuestions(owner: Owner, conversations: ConversationSummary[], only?: string) {
     const open = conversations.flatMap(c => (c.ownerActions?.requests ?? []).flatMap(call => call.name === "prompt_user"
-      ? [{ employeeId: c.employee.id, sessionId: c.id, callId: call.call_id, turnId: call.turn_id, key: questionKey(c.employee.id, call.arguments),
-        title: questionTitle(call.arguments), ownerPresent: c.kind === "conversation" }] : []));
+      ? [{ ...askedQuestion(c.employee.id, c.id, call, c.kind), turnId: call.turn_id }] : []));
     const dates = await this.questionOrigins(owner, open);
     const dated = open.map(q => ({ ...q, originAt: dates.get(q.sessionId + "\n" + q.turnId) ?? null }));
     // Under the owner-authority boundary: a membership revoked after the catalog's own check reads and writes nothing.
@@ -5245,10 +5250,7 @@ export class Workforce {
           const asked: AskedOwnerQuestion[] = calls.flatMap(call => {
             if (seen.has(call.call_id) || answered.has(call.call_id)) return [];
             seen.add(call.call_id);
-            let args: unknown = call.arguments;
-            if (typeof args === "string") try { args = JSON.parse(args); } catch { args = {}; }
-            return [{ employeeId: employee_id, sessionId: session.id, callId: call.call_id, key: questionKey(employee_id, args),
-              originAt: dates.get(session.id + "\n" + call.turn_id) ?? null, title: questionTitle(args), ownerPresent: kind === "conversation", text: oneQuestion(args) }];
+            return [{ ...askedQuestion(employee_id, session.id, call, kind), originAt: dates.get(session.id + "\n" + call.turn_id) ?? null }];
           });
           const now = Date.now();
           await this.store.settleRecordedOwnerQuestions(owner, employee_id, session.id, [...answered], now, connection);

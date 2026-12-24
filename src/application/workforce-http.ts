@@ -279,8 +279,7 @@ export async function workforceRequest(request: Request, path: string[]) {
                 metrics:delivery.metrics ? row.lesson+" · "+delivery.metrics.asOf : replies.get(row.id+"/"+row.revision),followUps:row.author_id===owner.userId?availableReports(row):[],channel:delivery.channel,state:delivery.state,id:row.id,receipt:receipt?.native_id ?? undefined});
             }
             const person = whoActs(review.who,people);
-            const asked = person?.kind === "staff" && choice?.accepted ? await workforce.store.staffAssignment(owner.businessId,person.id,planMessageId(decision),connection) : undefined;
-            const {adoption,happened} = planAdoption(decision,records,asked && {name:person!.name,...(asked.words ? {words:asked.words} : {})});
+            const {adoption,happened} = planAdoption(decision,records,await workforce.staffAnswer(owner,decision,people,connection));
             const measure = {...review,period:period ?? review.period};
             (pending ? plans : entries).push({
               ...(review.who ? {who:{name:person?.name ?? review.who.name,kind:person?.kind}} : {}),

@@ -4224,7 +4224,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       withId({...prompt("webhook-ask-1","Recorded as a required action"),turn_id:"t3"}),
     ];
     await store.withConnection(c => store.transaction(c, () => store.recordAskedOwnerQuestions(owner,
-      [{ employeeId: id, sessionId: standing, callId: "webhook-ask-1", key: "old", title: "Recorded earlier", ownerPresent: false }], Date.now() - 13 * 3600_000, c)));
+      [{ employeeId: id, sessionId: standing, callId: "webhook-ask-1", key: "old", title: "Recorded earlier", ownerPresent: false, text: undefined }], Date.now() - 13 * 3600_000, c)));
     const reads: (string | undefined)[] = [];
     const items = vi.spyOn(workforce.agents, "items").mockImplementation(async function* (_s: string, _signal?: AbortSignal, _order?: string, after?: string) {
       reads.push(after);
@@ -4663,7 +4663,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query("update aicafe_workforce.employees set state='active' where id=$1", [employeeId]);
     const now = Date.now();
     const calls = Array.from({ length: 25 }, (_, i) => ({ employeeId, sessionId: "late", callId: "late-" + i,
-      key: "opening-" + i, title: "Check " + i, ownerPresent: false }));
+      key: "opening-" + i, title: "Check " + i, ownerPresent: false, text: undefined }));
     await run(c => store.ownerQuestions(owner, calls, now, c));
     await admin.query(`update aicafe_workforce.widget_interactions set interaction=interaction #- '{payload,dated}'
       where employee_id=$1`, [employeeId]);
@@ -5302,7 +5302,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // Questions from the owner's own chat: never held, so this follows the account record alone.
     const run = <T,>(task: (connection: Parameters<Parameters<typeof store.withConnection>[0]>[0]) => Promise<T>) =>
       store.withConnection(connection => store.transaction(connection, () => task(connection)));
-    const open = [{ employeeId: employee, sessionId: "sess_q1", callId: "call_1", key: "k", title: "Question", ownerPresent: true }, { employeeId: employee, sessionId: "sess_q2", callId: "call_2", key: "k", title: "Question", ownerPresent: true }];
+    const open = [{ employeeId: employee, sessionId: "sess_q1", callId: "call_1", key: "k", title: "Question", ownerPresent: true, text: undefined }, { employeeId: employee, sessionId: "sess_q2", callId: "call_2", key: "k", title: "Question", ownerPresent: true, text: undefined }];
     const first = await run(c => store.ownerQuestions(owner, open, 1_000, c));
     const recorded = (scope: typeof owner) => run(c => store.recordedQuestions(scope, c));
     expect(await recorded(owner)).toContainEqual({employeeId: employee, count: 1});
@@ -5333,20 +5333,20 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await run(c => store.remindOwnerQuestion(owner, employee, "sess_q2", "call_2", 3, c, 50000 + 10800000 * 3))).toBe(false);
     expect(await run(c => store.remindOwnerQuestion(owner, employee, "sess_q1", "call_1", 3, c, 50000 + 10800000 * 3))).toBe(false);
     // The same question asked after the answer is a new ask with its own reminders.
-    await run(c => store.ownerQuestions(owner, [{ employeeId: employee, sessionId: "sess_q4", callId: "call_4", key: "k", title: "Question", ownerPresent: true }], 40_000, c));
+    await run(c => store.ownerQuestions(owner, [{ employeeId: employee, sessionId: "sess_q4", callId: "call_4", key: "k", title: "Question", ownerPresent: true, text: undefined }], 40_000, c));
     expect(await run(c => store.remindOwnerQuestion(owner, employee, "sess_q4", "call_4", 1, c, 50000 + 10800000 * 1))).toBe(true);
     await admin.query("delete from aicafe_workforce.widget_interactions where tool_call_id='question:call_4'");
     const after = await run(c => store.ownerQuestions(owner, [open[0]], 30_000, c));
     expect(after.find(r => r.callId === "call_2")).toMatchObject({ askedAt: 1_000, settledAt: 20_000, reminders: 2, key: "k" });
     // Deleting the answered conversation keeps the settlement, so the question's other copies don't come back;
     // the rest of that conversation's records go.
-    await run(c => store.ownerQuestions(owner, [{ employeeId: employee, sessionId: "sess_q2", callId: "call_9", key: "other", title: "Question", ownerPresent: true }], 21_000, c));
+    await run(c => store.ownerQuestions(owner, [{ employeeId: employee, sessionId: "sess_q2", callId: "call_9", key: "other", title: "Question", ownerPresent: true, text: undefined }], 21_000, c));
     await run(c => store.deleteWidgetInteractions(owner, employee, "sess_q2", c));
     expect((await run(c => store.ownerQuestions(owner, [open[0]], 30_000, c))).filter(r => r.conversationId === "sess_q2").map(r => [r.callId, r.settledAt]))
       .toEqual([["call_2", 20_000]]);
     // Deleting the conversation whose copy claimed a reminder keeps that claim: an older copy elsewhere can't claim it again.
-    await run(c => store.ownerQuestions(owner, [{ employeeId: employee, sessionId: "sess_q6", callId: "call_6", key: "r", title: "Question", ownerPresent: true },
-      { employeeId: employee, sessionId: "sess_q7", callId: "call_7", key: "r", title: "Question", ownerPresent: true }], 50_000, c));
+    await run(c => store.ownerQuestions(owner, [{ employeeId: employee, sessionId: "sess_q6", callId: "call_6", key: "r", title: "Question", ownerPresent: true, text: undefined },
+      { employeeId: employee, sessionId: "sess_q7", callId: "call_7", key: "r", title: "Question", ownerPresent: true, text: undefined }], 50_000, c));
     expect(await run(c => store.remindOwnerQuestion(owner, employee, "sess_q7", "call_7", 1, c, 50000 + 10800000 * 1))).toBe(true);
     await run(c => store.deleteWidgetInteractions(owner, employee, "sess_q7", c));
     expect(await run(c => store.remindOwnerQuestion(owner, employee, "sess_q6", "call_6", 1, c, 50000 + 10800000 * 1))).toBe(false);
@@ -5374,13 +5374,18 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const run = <T,>(task: (connection: Parameters<Parameters<typeof store.withConnection>[0]>[0]) => Promise<T>) => store.withConnection(connection => store.transaction(connection, () => task(connection)));
     const ask = (employeeId: string, sessionId: string, callId: string, text: string, at = now) =>
       run(c => store.recordAskedOwnerQuestions(account, [{ employeeId, sessionId, callId, key: employeeId + text, title: text, text, ownerPresent: true, originAt: at }], at, c));
-    await ask(luna, "s-kit", "kit-1", "Do you have a branding kit?", now - 4 * hour);
+    // The conversation list can see a question before the provider's webhook does: it is compared all the same.
+    const listed = workforce as unknown as { questionOrigins(): Promise<Map<string, number>>; sessionIfPresent(): Promise<unknown> };
+    vi.spyOn(listed, "questionOrigins").mockResolvedValue(new Map([["s-kit\nturn-kit", now - 4 * hour]]));
+    vi.spyOn(listed, "sessionIfPresent").mockResolvedValue({ metadata: { business_id: businessId, employee_id: luna, requester: account.userId, kind: "conversation" } });
+    vi.spyOn(workforce, "withOwnerRead").mockImplementation(((_owner: unknown, read: (c: never) => Promise<unknown>) => run(c => read(c as never))) as never);
+    await workforce.ownerQuestions(account, [{ id: "s-kit", kind: "conversation", employee: { id: luna }, ownerActions: { requests: [
+      { name: "prompt_user", call_id: "kit-1", turn_id: "turn-kit", arguments: { questions: [{ id: "q", prompt: "Do you have a branding kit?" }] } }] } }] as never);
     await ask(maya, "s-logo", "kit-2", "Can you share the café's logo and colours?");
     await ask(leo, "s-rent", "rent-1", "When is rent due?");
     // Only one short comparison of the words is paid for, once per question, whatever happens to the answer.
     const group = (session: string) => (workforce as unknown as { groupRepeats(owner: typeof account, session: string): Promise<void> }).groupRepeats(account, session);
     const open = () => run(c => store.ownerQuestions(account, [], now, c)).then(rows => Object.fromEntries(rows.map(row => [row.callId, row.same])));
-    vi.spyOn(workforce, "withOwnerRead").mockImplementation(((_owner: unknown, read: (c: never) => Promise<unknown>) => run(c => read(c as never))) as never);
     try {
       await group("s-logo"); await group("s-rent"); await group("s-logo");
       expect(compared.mock.calls.map(([kind, text]) => [kind, text])).toEqual([["question", "Can you share the café's logo and colours?"], ["question", "When is rent due?"]]);
@@ -5420,7 +5425,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const run = <T,>(task: (connection: Parameters<Parameters<typeof store.withConnection>[0]>[0]) => Promise<T>) =>
       store.withConnection(connection => store.transaction(connection, () => task(connection)));
     const ask = (employeeId: string, sessionId: string, callId: string, title: string, at: number, ownerPresent = false) =>
-      run(async c => (await store.recordAskedOwnerQuestions(account, [{ employeeId, sessionId, callId, key: employeeId + title, title, ownerPresent }], at, c))
+      run(async c => (await store.recordAskedOwnerQuestions(account, [{ employeeId, sessionId, callId, key: employeeId + title, title, ownerPresent, text: undefined }], at, c))
         .map(({ callId, held }) => ({ callId, held })));
     const t0 = Date.now() - 30 * 60_000, min = 60_000;
     await admin.query("update aicafe_workforce.employees set authorized_by=$1,state='active' where id=any($2::uuid[])", [account.userId,[luna,maya,olivia]]);
@@ -5449,7 +5454,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await run(c => store.remindOwnerQuestion(account, maya, "s-maya-2", "q3", 1, c))).toBe(false);
     expect(await run(c => store.remindOwnerQuestion(account, luna, "s-luna", "q1", 1, c, t0 + 10800000))).toBe(true);
     // The owner's catalog can see a repeat before its webhook does: the same hold, and the webhook adds nothing.
-    const early = { employeeId: luna, sessionId: "s-luna-c", callId: "qc", key: luna + "Milk check before opening", title: "Milk check before opening", ownerPresent: false };
+    const early = { employeeId: luna, sessionId: "s-luna-c", callId: "qc", key: luna + "Milk check before opening", title: "Milk check before opening", ownerPresent: false, text: undefined };
     expect((await run(c => store.ownerQuestions(account, [early], t0 + 4 * min, c))).find(r => r.callId === "qc")).toMatchObject({ held: true, askedAt: t0 + 4 * min });
     expect(await ask(luna, "s-luna-c", "qc", "Milk check before opening", t0 + 5 * min)).toEqual([]);
     expect(await run(c => store.remindOwnerQuestion(account, luna, "s-luna-c", "qc", 1, c))).toBe(false);
@@ -5501,7 +5506,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const run = <T,>(task: (connection: Parameters<Parameters<typeof store.withConnection>[0]>[0]) => Promise<T>) =>
       store.withConnection(connection => store.transaction(connection, () => task(connection)));
     const ask = (employeeId: string, sessionId: string, callId: string, at: number, ownerPresent = false) =>
-      run(async c => (await store.recordAskedOwnerQuestions(account, [{ employeeId, sessionId, callId, key: employeeId + "Patio", title: "Patio " + callId, ownerPresent }], at, c))
+      run(async c => (await store.recordAskedOwnerQuestions(account, [{ employeeId, sessionId, callId, key: employeeId + "Patio", title: "Patio " + callId, ownerPresent, text: undefined }], at, c))
         .map(({ held }) => held));
     const t = Date.now() - 20 * 60_000, min = 60_000;
     // A question in the owner's own chat is part of a live conversation: it neither holds nor counts as a wait.
@@ -5510,7 +5515,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await admin.query("insert into aicafe_workforce.widget_interactions(business_id,owner_id,employee_id,session_id,tool_call_id,interaction) values ($1,$2,$3,'old-chat','question:c0',jsonb_build_object('type','action','occurredAt',$4::bigint,'payload',jsonb_build_object('type','question','key','c0','askedAt',$4::bigint,'reminders',1)))",
       [businessId, account.userId, maya, t - min]);
     expect((await run(c => store.peopleWaits(account, Date.now(), c))).questions.map(q => q.callId)).toEqual(["c0"]);
-    expect(await run(c => store.ownerQuestions(account, [{ employeeId: maya, sessionId: "old-chat", callId: "c0", key: "c0", title: "Old", ownerPresent: true }], t, c)))
+    expect(await run(c => store.ownerQuestions(account, [{ employeeId: maya, sessionId: "old-chat", callId: "c0", key: "c0", title: "Old", ownerPresent: true, text: undefined }], t, c)))
       .toEqual(expect.arrayContaining([expect.objectContaining({ callId: "c0", askedAt: t - min, reminders: 1 })]));
     expect((await run(c => store.peopleWaits(account, Date.now(), c))).questions).toEqual([]);
     expect(await ask(maya, "s-maya", "c2", t + min)).toEqual([false]);
@@ -5522,7 +5527,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     expect(await run(c => store.ownerQuestionHeld(owner, "s-maya-2", "c3", c))).toBe(false);
     // The owner archives Maya's conversation: its question closes, so it no longer holds her next one.
     await run(c => store.closeSessionQuestions(account, "s-maya", t + 3 * min, c));
-    const stale = {employeeId:maya,sessionId:"s-maya",callId:"c-stale",key:"new",title:"Archived",ownerPresent:false};
+    const stale = {employeeId:maya,sessionId:"s-maya",callId:"c-stale",key:"new",title:"Archived",ownerPresent:false, text: undefined};
     const rejected = await run(c => store.ownerQuestions(account,[stale],t+4*min,c,async()=>false));
     expect(rejected.some(q=>q.callId==="c-stale")).toBe(false);
     expect(await ask(maya, "s-maya-3", "c4", t + 4 * min)).toEqual([false]);
@@ -6423,8 +6428,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // requester's), the two may each write the other once; a further message is held until a person answers, even one
     // marked as new information.
     expect(await store.withConnection(c=>store.transaction(c,()=>store.recordAskedOwnerQuestions(owner,
-      [{employeeId:requester,sessionId:"session_3",callId:"owner-milk",key:"milk",title:"Milk check before opening",ownerPresent:false},
-        {employeeId:colleague,sessionId:"session_2",callId:"owner-milk-2",key:"milk 2",title:"Urgent milk clearance",ownerPresent:false}],Date.now()+50,c))))
+      [{employeeId:requester,sessionId:"session_3",callId:"owner-milk",key:"milk",title:"Milk check before opening",ownerPresent:false, text: undefined},
+        {employeeId:colleague,sessionId:"session_2",callId:"owner-milk-2",key:"milk 2",title:"Urgent milk clearance",ownerPresent:false, text: undefined}],Date.now()+50,c))))
       .toEqual([{employeeId:requester,sessionId:"session_3",callId:"owner-milk",held:false},{employeeId:colleague,sessionId:"session_2",callId:"owner-milk-2",held:false}]);
     await new Promise(resolve=>setTimeout(resolve,100));
     sessions.get("session_1").status="idle";
