@@ -355,7 +355,7 @@ type WorkReceipt = {
 };
 export type MessageStatus = "queued" | "submitted" | "delivered" | "rejected" | "uncertain";
 export type StaffMessage = { id: string; reply_to?: string | null; awaiting?: boolean; author: "staff" | "manager"; body: string; employee_session_id: string | null; created_at: string };
-export type CafeImage = { id: string; employee_id: string; revises: string | null; description: string; content_type: string; data: Buffer; piece?: string | null };
+export type CafeImage = { id: string; employee_id: string; revises: string | null; description: string; content_type: string; data: Buffer; piece?: string | null; size?: string | null };
 export type ColleagueMessage = {
   businessId: string; ownerId: string; senderId: string; recipientId: string; requestId: string;
   sourceSessionId: string; targetSessionId: string; senderVersion: string; recipientVersion: string; ownerVersion: string;
@@ -1845,18 +1845,18 @@ export class WorkforceStore {
     await this.withConnection(connection => this.transaction(connection, async () => {
       await connection.query("select set_config('aicafe.image_business',$1,true)", [businessId]);
       await connection.query(
-        `insert into aicafe_workforce.cafe_images (business_id,id,employee_id,revises,description,content_type,data,piece)
-         values ($1,$2,$3,$4,$5,$6,$7,$8)`,
-        [businessId, image.id, image.employee_id, image.revises, image.description, image.content_type, image.data, image.piece ?? null]);
+        `insert into aicafe_workforce.cafe_images (business_id,id,employee_id,revises,description,content_type,data,piece,size)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+        [businessId, image.id, image.employee_id, image.revises, image.description, image.content_type, image.data, image.piece ?? null, image.size ?? null]);
     }));
   }
 
-  /** The signs and other pieces the café keeps, newest first (supabase/migrations/20261230000000_cafe_pieces.sql). */
-  async cafePieces(businessId: string) {
+  /** The signs and other pieces the café keeps in one shape, newest first (supabase/migrations/20261230000000_cafe_pieces.sql). */
+  async cafePieces(businessId: string, size: string) {
     return this.withConnection(connection => this.transaction(connection, async () => {
       await connection.query("select set_config('aicafe.image_business',$1,true)", [businessId]);
-      return (await connection.query<{ id: string; piece: string }>(
-        "select id, piece from aicafe_workforce.cafe_images where business_id=$1 and piece is not null order by created_at desc", [businessId])).rows;
+      return (await connection.query<{ id: string; piece: string; description: string }>(
+        "select id, piece, description from aicafe_workforce.cafe_images where business_id=$1 and piece is not null and size=$2 order by created_at desc", [businessId, size])).rows;
     }));
   }
 

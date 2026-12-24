@@ -33447,7 +33447,7 @@
         {
           "id": "architecture-proposal:docs/owner-requests.md",
           "before": "760a99295d493ab2bface555e1b955deb21f7e4b1510cd425d5365eb7b29f29f",
-          "after": "5689a72a6f986cb2b7886981bd1e699206ffdc85a5883d68b93ff60e95aacec0",
+          "after": "908d7fd7cc02b600036dc085b86313e014f25041274b7c20ea99c10c65fd8e58",
           "locations": [
             "docs/owner-requests.md"
           ]
@@ -33471,7 +33471,7 @@
         {
           "id": "artifact:docs/owner-requests.md",
           "before": "760a99295d493ab2bface555e1b955deb21f7e4b1510cd425d5365eb7b29f29f",
-          "after": "5689a72a6f986cb2b7886981bd1e699206ffdc85a5883d68b93ff60e95aacec0",
+          "after": "908d7fd7cc02b600036dc085b86313e014f25041274b7c20ea99c10c65fd8e58",
           "locations": [
             "docs/owner-requests.md"
           ]
@@ -33591,7 +33591,7 @@
         {
           "id": "artifact:src/application/workforce-reliability.test.ts",
           "before": "137286925077702fd3467e2f6cb0a545a9f77ad29fbd563eebbbff8a5bb277a6",
-          "after": "f93f72c6ddac55eb8baee024a63ad5cb281c12a4cb21a2f33d40b20f4f624685",
+          "after": "4e80433ac7677ab268ea8a1f258a323c9eaf6fdd38ef683ed8f12efd7b26a76a",
           "locations": [
             "src/application/workforce-reliability.test.ts"
           ]
@@ -33599,7 +33599,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "afa85c573f3cf6dfe5fb059cd928301ef81a760446d70c650025ae016241fa67",
-          "after": "5f0d914be061799ebb90b14b70d1eda556c96981d5712b4c8647607afa0d6ab8",
+          "after": "4269fa421a23e213b0de080bdba10f8d048e048e15e16a8bfdd235a6683efa31",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -33615,7 +33615,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "37fccd34e2f30005d87701dbf5582c591bfd10abc179ddd4e8141a65d50d3a8a",
-          "after": "6a1a5ef84f018a0ba24dfa6a638222abba6789cbe9aead0a74bcc0a928d3e060",
+          "after": "98d468469af14a9ee1e88b6471f6e2a47e28b7a47482869a42d23b23b8affd40",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -33623,7 +33623,7 @@
         {
           "id": "artifact:src/business/workforce-store.ts",
           "before": "148e92639485a6db26ffd54ed9edc69a6e2ac43dca6120f637a995ca1f84718c",
-          "after": "9c0299a43ec4c5ef2973461feaddafc237234e2bcbc878d9a6fc5603c7960b5c",
+          "after": "b23d4c27c81ac96a48f08eba0f2521f795386ff66b1ded741eab5bd7fdbd1451",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -33631,7 +33631,7 @@
         {
           "id": "artifact:src/integration/business-mcp.ts",
           "before": "9a96e87cb9da445a3bb8afdf86d849e73642fa3c33b8397824d757363fc0021d",
-          "after": "1f8e4e8e78c255be0745ad5b2f2f2661a41850da84bf4f26da1c146c76b75411",
+          "after": "20ca91f71286d8cb5b12a6a9f6e5585d670cf74dab1dfb1b80e0c895774b7add",
           "locations": [
             "src/integration/business-mcp.ts"
           ]
@@ -33719,7 +33719,7 @@
         {
           "id": "artifact:supabase/migrations/20261230000000_cafe_pieces.sql",
           "before": null,
-          "after": "0fe593e17ca6ff6fc8bfc5deef69879805b3a14503f1e18fda6bfa547af0375b",
+          "after": "7dd7a2983cb54867d7fdbc6106f97a435c060f55e8e6e9c6291b1e18180e629a",
           "locations": [
             "supabase/migrations/20261230000000_cafe_pieces.sql"
           ]
@@ -33899,7 +33899,7 @@
         {
           "id": "public-interface:src/business/workforce-store.ts",
           "before": "3640483c9e95df03aa184ec9441f2bec02b1b7a1a736e160831bd9fe49f71371",
-          "after": "688e1e1e6f3ce3af0ca4b6ec2fdb840c7defcb1171ecd79c3b9f80603b7020ff",
+          "after": "32ae3416b2c0f11aaddf539935d626fa0afb595d56dd5b83466fa7a914dae638",
           "locations": [
             "src/business/workforce-store.ts"
           ]
@@ -33907,7 +33907,7 @@
         {
           "id": "public-interface:src/integration/business-mcp.ts",
           "before": "84f3613928be14621a73d117f24a02eb9759148f9877513bde6de7570883f4d8",
-          "after": "65656f8e27cfa66fc45a5b122c0779ae5c0ee18471579c8f154809e93e8c37d8",
+          "after": "378a1a9d3c5a92e1283f61c6280fee161bae348995e8ac2a866180e0951e6c87",
           "locations": [
             "src/integration/business-mcp.ts"
           ]
@@ -33923,7 +33923,7 @@
         {
           "id": "service-or-data-config:supabase/migrations/20261230000000_cafe_pieces.sql",
           "before": null,
-          "after": "0fe593e17ca6ff6fc8bfc5deef69879805b3a14503f1e18fda6bfa547af0375b",
+          "after": "7dd7a2983cb54867d7fdbc6106f97a435c060f55e8e6e9c6291b1e18180e629a",
           "locations": [
             "supabase/migrations/20261230000000_cafe_pieces.sql"
           ]
@@ -33931,7 +33931,7 @@
         {
           "id": "transport:src/business/workforce-store.ts",
           "before": "43182bb272ddb9b3ffdfb7b5e21556a635cd8995e68fe469e6e71754b9419614",
-          "after": "72da915bcc7099e80cacfe2690a0ea913ba8d6cbd33f3bcd8bf8c0eddb5b9749",
+          "after": "92859012ec5b764368ba6af5fc7d04ef87fd451e3482f90562ade23f065e6f25",
           "locations": [
             "src/business/workforce-store.ts"
           ]

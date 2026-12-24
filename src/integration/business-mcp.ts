@@ -84,7 +84,7 @@ export const cafeImageInput = z.object({
   size: z.enum(["1024x1024", "1024x1536", "1536x1024"]).default("1024x1024").describe("1024x1024 square post, 1024x1536 portrait (story), 1536x1024 landscape"),
   usePhotos: z.boolean().default(false).describe("Build on the photos the owner attached in this conversation"),
   revises: z.uuid().optional().describe("imageId of an earlier image to change, for an owner's edit request"),
-  piece: z.string().trim().min(1).max(300).optional().describe("Only for something the café keeps and uses again, such as a sign or poster: what it is and its words, such as: counter sign, Try our mocha. One the café already has is returned instead of a new one. When changing one, what it is after the change"),
+  piece: z.string().trim().min(1).max(300).optional().describe("Only for something the café keeps and uses again, such as a sign or poster: what it is, its words and all that was asked for in it, without your own design choices, such as: counter sign, Try our mocha, with the price $5.50. One the café already has is returned instead of a new one. When changing one, what it is after the change"),
 });
 /** Application-owned knowledge envelope; provider evidence remains with its source. */
 export const cafeKnowledgeInput = z.object({

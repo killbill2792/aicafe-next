@@ -2181,7 +2181,9 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
 
     // A sign the café keeps is offered again, so a changed one is saved only under what it is now.
     const drawn = vi.fn(async () => ({ data: Buffer.from([7]), type: "image/jpeg", spend: 1000 }));
-    const designer = new Workforce({ createImage: drawn, repeats: async () => ({ at: [] }) } as unknown as ManagedAgents, store, "fixture-secret");
+    const alike = vi.fn(async (_kind: string, _text: string, _existing: string[]): Promise<{ at: number[] }> => ({ at: [] }));
+    const designer = new Workforce({ createImage: drawn, repeats: alike, session: async () => nativeSession,
+      items: async () => ({ data: [{ type: "message", role: "user", content: [{ type: "input_image", image_url: "data:image/png;base64,BwcH" }] }] }) } as unknown as ManagedAgents, store, "fixture-secret");
     const bound = (designer as unknown as { presentationBinding(employee: object, request: object): { value: string } })
       .presentationBinding({ business_id: first.businessId, id: ids[0] }, { kind: "conversation", requesterId: first.userId, id: requestId }).value;
     const design = (await designer.tools(tokens[0], bound))!.createImage!;
@@ -2190,8 +2192,17 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     await expect(design({ ...look, description: "Make it about tea", revises: made.imageId })).rejects.toThrow("counter sign, Try our mocha");
     expect(drawn).toHaveBeenCalledTimes(1);
     const tea = await design({ ...look, description: "Make it about tea", revises: made.imageId, piece: "counter sign, Try our tea" }) as { imageId: string };
-    expect(await store.cafePieces(first.businessId)).toEqual([{ id: tea.imageId, piece: "counter sign, Try our tea" }, { id: made.imageId, piece: "counter sign, Try our mocha" }]);
-    await admin.query("delete from aicafe_workforce.cafe_images where id = any($1::uuid[])", [[tea.imageId, made.imageId]]);
+    expect(await store.cafePieces(first.businessId, look.size)).toMatchObject([{ id: tea.imageId, piece: "counter sign, Try our tea" }, { id: made.imageId, piece: "counter sign, Try our mocha" }]);
+    // The same sign again is the one it has, with what it shows. Another shape, or the owner's own photos, is a new one.
+    const again = { ...look, description: "A mocha sign, other colours", piece: "counter sign, Try our mocha" };
+    alike.mockImplementation(async (_kind, _text, existing) => ({ at: existing.flatMap((text, i) => /mocha/.test(text) ? [i] : []) }));
+    expect(await design(again)).toEqual({ imageId: made.imageId, shownToOwner: true, alreadyMade: "counter sign, Try our mocha", shows: "A mocha sign" });
+    expect(drawn).toHaveBeenCalledTimes(2);
+    const wide = await design({ ...again, size: "1536x1024" }) as { imageId: string };
+    const shot = await design({ ...again, usePhotos: true }) as { imageId: string };
+    expect(new Set([made.imageId, wide.imageId, shot.imageId]).size).toBe(3);
+    expect(drawn).toHaveBeenCalledTimes(4);
+    await admin.query("delete from aicafe_workforce.cafe_images where id = any($1::uuid[])", [[tea.imageId, made.imageId, wide.imageId, shot.imageId]]);
 
     const firstTools = (await worker.tools(tokens[0]))!;
     const otherTools = (await worker.tools(tokens[1]))!;
@@ -6157,11 +6168,12 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     // Only what the café keeps is offered again, the newest version first, and never to another café.
     const sign = "abababab-abab-4bab-8bab-abababababac", redone = "abababab-abab-4bab-8bab-abababababad", piece = "counter sign, Try our mocha";
     for (const [id, revises] of [[sign, null], [redone, sign]] as const)
-      await store.addCafeImage(businessId, { id, employee_id: employee, revises, description: "A mocha sign", content_type: "image/jpeg", data: Buffer.from([6]), piece });
-    expect(await store.cafePieces(businessId)).toEqual([{ id: redone, piece }, { id: sign, piece }]);
-    expect(await store.cafePieces(otherBusiness)).toEqual([]);
+      await store.addCafeImage(businessId, { id, employee_id: employee, revises, description: "A mocha sign", content_type: "image/jpeg", data: Buffer.from([6]), piece, size: "1024x1024" });
+    expect(await store.cafePieces(businessId, "1024x1024")).toMatchObject([{ id: redone, piece }, { id: sign, piece }]);
+    expect(await store.cafePieces(businessId, "1536x1024")).toEqual([]);
+    expect(await store.cafePieces(otherBusiness, "1024x1024")).toEqual([]);
     const repeats = vi.fn(async (_kind: string, text: string, existing: string[]) => ({ usage: { input_tokens: 1, output_tokens: 1 }, at: existing.flatMap((_, i) => /mocha/i.test(text) ? [i] : []) }));
-    const same = (business: string, text: string) => (new Workforce({ repeats } as unknown as ManagedAgents, store, "fixture") as unknown as { samePiece(business: string, piece: string): Promise<{ id: string } | undefined> }).samePiece(business, text);
+    const same = (business: string, text: string) => (new Workforce({ repeats } as unknown as ManagedAgents, store, "fixture") as unknown as { samePiece(business: string, piece: string, size: string): Promise<{ id: string } | undefined> }).samePiece(business, text, "1024x1024");
     expect(await same(businessId, "sign for the counter: mocha")).toMatchObject({ id: redone });
     expect(await same(businessId, "poster, Happy hour")).toBeUndefined();
     // A café with none pays for no comparison, and a failed one leaves the piece to be made.

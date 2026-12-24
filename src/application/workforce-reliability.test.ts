@@ -207,7 +207,7 @@ it("leaves a check a colleague already does then to them, even in other words, a
   await timer("scheduled_work","Find out when we open over the holidays");
   // Only a one-time check at about the same time is compared: the same one later in the day can find something new.
   expect(repeats).toHaveBeenCalledExactlyOnceWith("check",schedule.name+": Find out when we open over the holidays",["Holiday opening: Ask about hours"]);
-  expect(result).toHaveBeenLastCalledWith({status:"already_scheduled",by:"Maya",run_at:schedule.run_at+60,name:"Holiday opening"});
+  expect(result).toHaveBeenLastCalledWith({status:"already_scheduled",by:"Maya",run_at:schedule.run_at+60,covers:"Holiday opening: Ask about hours"});
   expect(agents.schedule).not.toHaveBeenCalled();
   const warned=vi.spyOn(console,"warn").mockImplementation(()=>{});
   for(const answer of [async()=>({at:[],usage:undefined}),async()=>{throw new Error("offline");}]){

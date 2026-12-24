@@ -3578,13 +3578,13 @@ export class Workforce {
   private async sameCheck(owner: Owner, employee: Employee, connection: WorkforceConnection, text: string, at: number) {
     try {
       const peers = await this.withOwnerAuthority(connection, owner, () => this.store.employees(owner, connection));
-      const checks: { by: string; at: number; name: string; text: string }[] = [];
+      const checks: { by: string; at: number; text: string }[] = [];
       for (const peer of peers) {
         if (peer.id === employee.id || !ready(peer) || !peer.autonomous || !peer.work_session_id || peer.authorized_by !== owner.userId) continue;
         for await (const routine of this.agents.routines(peer.work_session_id)) {
           if (routine.type === "once" && routine.status === "active" && routine.metadata?.aicafe_managed_routine === "true" && Math.abs(routine.run_at - at) <= 3600
               && routine.target.type === "existing_session" && routine.target.session_id === peer.work_session_id)
-            checks.push({ by: employeeDisplay(peer).name, at: routine.run_at, name: routine.name, text: routine.name + ": " + routine.target.instructions });
+            checks.push({ by: employeeDisplay(peer).name, at: routine.run_at, text: routine.name + ": " + routine.target.instructions });
         }
       }
       if (!checks.length) return;
@@ -3685,7 +3685,7 @@ export class Workforce {
             // The same check in other words, already set up by a colleague for that day: it is done once and shared.
             const covered = await this.sameCheck(owner, employee, connection, schedule.name + ": " + instructions, schedule.run_at);
             if (covered) {
-              await send({ status: "already_scheduled", by: covered.by, run_at: covered.at, name: covered.name });
+              await send({ status: "already_scheduled", by: covered.by, run_at: covered.at, covers: covered.text });
               continue;
             }
           }
@@ -5316,10 +5316,10 @@ export class Workforce {
     }
   }
 
-  /** The sign or poster the café already has that this one would only repeat. */
-  private async samePiece(businessId: string, piece: string) {
+  /** The sign or poster the café already has, in the same shape, that gives all that is asked for in this one. */
+  private async samePiece(businessId: string, piece: string, size: string) {
     try {
-      const pieces = await this.store.cafePieces(businessId);
+      const pieces = await this.store.cafePieces(businessId, size);
       if (!pieces.length) return;
       const found = await this.agents.repeats("piece", piece, pieces.map(kept => kept.piece));
       await recordCharge(this.store, businessId, "openai", decisionSpend(found.usage));
@@ -5665,13 +5665,15 @@ export class Workforce {
           references.push(...photos.slice(-4));
         }
         await this.sessionAllowance(employee.business_id);
-        const kept = piece && !revises ? await this.samePiece(employee.business_id, piece) : undefined;
-        if (kept) return { imageId: kept.id, shownToOwner: true, alreadyMade: kept.piece };
+        // Photos the owner attached are in no earlier piece.
+        const kept = piece && !references.length ? await this.samePiece(employee.business_id, piece, size) : undefined;
+        // What it shows lets the employee change it when it is not what they need.
+        if (kept) return { imageId: kept.id, shownToOwner: true, alreadyMade: kept.piece, shows: kept.description };
         const image = await this.agents.createImage(description, size, references);
         await recordCharge(this.store, employee.business_id, "openai", image.spend);
         const id = randomUUID();
         await this.store.addCafeImage(employee.business_id, { id, employee_id: employee.id, revises: revises?.toLowerCase() ?? null,
-          description, content_type: image.type, data: image.data, piece: piece ?? null });
+          description, content_type: image.type, data: image.data, piece: piece ?? null, size });
         return { imageId: id, shownToOwner: true, basedOn: [...(revises ? ["image " + revises] : []), ...(usePhotos ? ["owner photos"] : [])] };
       } } : {}),
       reference: query => withCurrent(async (_, connection) => {
