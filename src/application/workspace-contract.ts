@@ -48,7 +48,7 @@ export const staffDone = "Done", staffNotDone = "Couldn't do it";
 export function planRows(plan: ReviewEntry): [string, string][] {
   const who = plan.who && (plan.who.kind === "owner" ? "You" : plan.who.name);
   return ([["The problem", plan.problem], ["What the café does", plan.doing],
-    ["Who does it", who && !plan.doing.toLowerCase().includes(who.toLowerCase()) ? who : undefined], ["Goal", plan.goalWords],
+    ["Who does it", who], ["Goal", plan.goalWords],
     ["Need a " + plan.material + "?", plan.material && "If you don't have one, say so in the note and I'll design it"],
     ["Your note", plan.note], ["What I'll do", plan.next], ["What happened", plan.happened], ["Result", plan.result]] as [string, string | undefined][])
     .flatMap(([label, value]) => value ? [[label, value] as [string, string]] : []);

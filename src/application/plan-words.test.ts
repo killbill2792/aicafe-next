@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { figure, foundWords, goalWords, nextWords, replyAnswer } from "./plan-words";
-import { staffDone, staffNotDone } from "./workspace-contract";
+import { planRows, staffDone, staffNotDone, type ReviewEntry } from "./workspace-contract";
 
 const zone = "America/Los_Angeles", at = Date.parse("2026-12-24T01:29:00Z");
 const mochas = { metric: "Mocha sold", unit: "mochas", target: 1, direction: "at_least" as const, due: at / 1000 };
@@ -19,6 +19,13 @@ describe("a plan in the owner's words", () => {
     expect(foundWords({ ...mochas, metric: "Mochas sold", target: 20 }, 24)).toBe("Mochas sold: 24. The goal was at least 20.");
     expect([figure(1250, "USD"), figure(-3.5, "$"), figure(12, "percent"), figure(1, "samosas"), figure(2, "samosas")])
       .toEqual(["$1,250", "-$3.5", "12%", "1 samosa", "2 samosas"]);
+  });
+  it("always says who does it, whatever words the plan uses", () => {
+    const rows = (who: ReviewEntry["who"], doing: string) => Object.fromEntries(planRows({ who, doing } as ReviewEntry));
+    expect(rows({ name: "Sam", kind: "staff" }, "Reduce samosa waste")["Who does it"]).toBe("Sam");
+    expect(rows({ name: "Sam", kind: "staff" }, "Sam puts up a sign")["Who does it"]).toBe("Sam");
+    expect(rows({ name: "Dana", kind: "owner" }, "Put up a sign")["Who does it"]).toBe("You");
+    expect(rows(undefined, "Put up a sign")).not.toHaveProperty("Who does it");
   });
   it("says what happens next, and who is told", () => {
     expect(nextWords(at, zone)).toBe("Check the result at 5:29 PM on Wed, Dec 23 and tell you how it went");

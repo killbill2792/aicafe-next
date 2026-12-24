@@ -33559,7 +33559,7 @@
         {
           "id": "artifact:src/application/plan-words.test.ts",
           "before": null,
-          "after": "f79445b21761c585bb45b555891fb52990cd930e527d98c0ed14acdc0402c0a3",
+          "after": "2406695a7ef70bd953da2cccc419947cf3a89508bb43e7f985c786dd8814d466",
           "locations": [
             "src/application/plan-words.test.ts"
           ]
@@ -33607,7 +33607,7 @@
         {
           "id": "artifact:src/application/workspace-contract.ts",
           "before": "11909336d5713b2dc3c8c9511ae1d01d3593e62c4765cab0edcfe0c288338f38",
-          "after": "4b32206522a4a576da75bc4f855dd0f7620debc4ce7bea8bb2515b3f185b2421",
+          "after": "bba395d70d826e8bef37505b03a31b9aebf38d37c9e9c87f716e9dbe8b22d7a3",
           "locations": [
             "src/application/workspace-contract.ts"
           ]
@@ -33875,7 +33875,7 @@
         {
           "id": "public-interface:src/application/workspace-contract.ts",
           "before": "7a6a46d1a4a4bfa3e8c7ebb4a025bddb02d0cbd5400c7db91641abb5370453cc",
-          "after": "594dcc4844dd2882be060c1fd84da79b6279962b4cee5af9f64f5bf029bf4ac6",
+          "after": "b5fcdf9b0f6efd05ea20f41f1f4f768646e37c46638638f6bae4d5dea9b15015",
           "locations": [
             "src/application/workspace-contract.ts"
           ]
