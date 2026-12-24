@@ -14,6 +14,8 @@ import { useNav, type Nav } from "./ui";
 type ConversationRuntime = {
   employee: EmployeeSummary | undefined;
   chooseEmployee: (id: string | undefined) => void;
+  /** The message box on screen isn't the address's chat yet. */
+  switching: boolean;
 };
 const ConversationContext = createContext<ConversationRuntime | null>(null);
 export function useConversationRuntime() {
@@ -142,20 +144,26 @@ export function ConversationRuntimeProvider({ children, opening }: { children: R
   });
   return (
     <AssistantRuntimeProvider runtime={runtime} config={config}>
-      <ConversationSelection homeEmployee={homeEmployee} chooseEmployee={chooseEmployee}>{children}</ConversationSelection>
+      <ConversationSelection homeEmployee={homeEmployee} chooseEmployee={chooseEmployee} savedId={remote.savedId}
+        address={view.name === "thread" ? view.id : undefined}>{children}</ConversationSelection>
     </AssistantRuntimeProvider>
   );
 }
 
 /** Select the employee from the native thread metadata, not a second thread fetch. */
-function ConversationSelection({ children, homeEmployee, chooseEmployee }: {
-  children: ReactNode; homeEmployee?: EmployeeSummary;
+function ConversationSelection({ children, homeEmployee, chooseEmployee, savedId, address }: {
+  children: ReactNode; homeEmployee?: EmployeeSummary; address?: string;
+  savedId: ManagedThreadListAdapter["savedId"];
   chooseEmployee: (id: string | undefined) => void;
 }) {
   const data = useWorkspace();
   const remoteId = useAuiState((s) => s.threadListItem.remoteId);
   const employeeId = useAuiState((s) => s.threadListItem.custom?.employeeId);
   const employee = remoteId ? data.employees.find((e) => e.id === employeeId) : homeEmployee;
-  const value = useMemo(() => ({ employee, chooseEmployee }), [employee, chooseEmployee]);
+  // Navigation can commit before the list selects the requested chat, and the previous chat's message box must not take
+  // keystrokes meant for the next. A new chat is not such a switch: its draft becomes the saved chat, with the same box.
+  const shown = useAuiState((s) => s.threadListItem.id);
+  const switching = address ? (remoteId ?? savedId(shown)) !== address : !!remoteId;
+  const value = useMemo(() => ({ employee, chooseEmployee, switching }), [employee, chooseEmployee, switching]);
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;
 }

@@ -2585,6 +2585,31 @@ test("native chart renders and exports without using the hosted computer",async(
 });
 
 
+test("what the owner types while a new chat is being created stays in the message box", async ({ page }) => {
+  await signIn(page);
+  const composer = page.locator(".aui-composer-root textarea");
+  let create;
+  const held = new Promise(resolve => { create = resolve; });
+  await page.route(/\/api\/workforce\/[^/]+\/conversations$/, async route => { await held; await route.continue(); });
+  await composer.fill("Hello");
+  await composer.press("Enter");
+  await expect(composer).toHaveValue("");
+  // Every commit counts: a box that is locked for one frame loses the cursor and the rest of the sentence.
+  await page.evaluate(() => {
+    window.locked = 0;
+    new MutationObserver(() => { if (document.querySelector(".aui-composer-root")?.closest("[inert]")) window.locked++; })
+      .observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["inert"] });
+  });
+  const words = "And check the milk before we open the doors";
+  await composer.pressSequentially(words.slice(0, 10));
+  create();
+  await composer.pressSequentially(words.slice(10), { delay: 20 });
+  await expect(page).toHaveURL(/#thread-/);
+  await expect(page.getByText("I'll post what I find here, even if you close the app.")).toBeVisible({ timeout: 30000 });
+  expect(await page.evaluate(() => window.locked)).toBe(0);
+  await expect(composer).toHaveValue(words);
+});
+
 test("native Interactables document: create, owner edit, employee update, reload and restore",async({page},testInfo)=>{
   test.skip(!desktop(testInfo));
   test.setTimeout(120000);

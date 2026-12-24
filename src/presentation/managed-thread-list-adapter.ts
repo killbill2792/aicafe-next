@@ -37,6 +37,7 @@ export function createManagedThreadListAdapter(
   report: (message: string) => void,
 ) {
   const drafts = new Map<string, Draft>();
+  const saved = new Map<string, string>();
   function draft(id: string): Draft {
     const existing = drafts.get(id);
     if (existing) return existing;
@@ -79,8 +80,9 @@ export function createManagedThreadListAdapter(
       const slot = draft(id);
       slot.creation ??= slot.input
         .then(async ({ employeeId, content, files }) => {
-          const id = await (files?.length ? start(employeeId, content, files) : start(employeeId, content));
-          return { remoteId: id, externalId: id };
+          const remoteId = await (files?.length ? start(employeeId, content, files) : start(employeeId, content));
+          saved.set(id, remoteId);
+          return { remoteId, externalId: remoteId };
         })
         .finally(() => { if (drafts.get(id) === slot) drafts.delete(id); });
       return slot.creation;
@@ -98,6 +100,8 @@ export function createManagedThreadListAdapter(
   };
   return {
     adapter,
+    /** The saved chat a draft of this page became, known here before Assistant UI publishes it. */
+    savedId: (id: string) => saved.get(id),
     provideFirstInput(id: string, input: FirstInput) {
       const slot = draft(id);
       if (slot.supplied) throw new Error("This conversation is already starting. Wait for the first message to be confirmed.");
