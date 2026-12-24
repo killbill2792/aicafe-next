@@ -149,7 +149,7 @@ describe("the form about it", () => {
     expect(shown).toContain('no measure yet, on 2026-01-05:\n[{"id":"plan-1","title":"Pairing","proposal":"Offer samosa with chai"}]');
     expect(shown).toContain('{"id":"person-2","name":"Pat","role":"Staff member"}');
     const form = learningForm(record, [], [], [], 1, 2);
-    const measure = { metric: "samosas sold", unit: "samosas", direction: "at_least", target: 40, from: "2026-01-06", through: "2026-01-07", goal: "Sell at least 40 samosas", how: "Count them in the sales by item." };
+    const measure = { aim: "Sell", unit: "samosas", direction: "at_least", target: 40, from: "2026-01-06", through: "2026-01-07", how: "Count them in the sales by item." };
     const plans = (value: object) => form.safeParse(answer({ plans: { "plan-1": { measure, who: "person-2", problem: "", material: "", doing: "Offer samosa with chai", ...value } } as never })).success;
     expect(plans({})).toBe(true);
     // Not measurable, and nobody in particular.

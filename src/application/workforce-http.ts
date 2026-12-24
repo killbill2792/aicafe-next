@@ -145,8 +145,9 @@ export async function workforceRequest(request: Request, path: string[]) {
       return json({account,original,binding});
     }
     if (!id) {
+      const activity = request.method === "GET" ? await workforce.workspaceActivity(owner) : undefined;
       if (request.method === "GET") return await workforce.withOwnerRead(owner, async (connection) => json({
-        employees: (await workforce.store.employees(owner, connection, true)).map(employeeSummary),
+        activity, employees: (await workforce.store.employees(owner, connection, true)).map(employeeSummary),
       }));
       if (request.method === "POST") {
         const { id, ...requestProfile } = await input(request, create);

@@ -261,6 +261,7 @@ async function refusedCheck() {
   const agents = new ManagedAgents({ beta: { agents: { automations, sessions } } } as never, "fixture", "https://cafe.test/mcp");
   Object.assign(workforce, { agents });
   return { native, create, authorized, current, failed, done, session, check,
+    answerable: async (...unread: string[]) => (await workforce["checksIn"](owner, employee.id, session.id, unread.map(turn_id => ({ turn_id })) as never)).map(({ shown }) => shown.turns),
     repeat: (workedIn = session.id) => workforce["repeatRefusedChecks"](owner, employee.id, workedIn),
     ran: async () => (await workforce["dueReviews"](owner, employee.id, current.work_session_id)).map(({ invocation }) => invocation) };
 }
@@ -280,6 +281,20 @@ it("asks for a plan's check again after the AI service refused it, once the empl
   expect(create.mock.calls[0][0].run_at).toBeGreaterThan(Date.now() / 1000);
   // The second one ran: it is the check now.
   expect(await ran()).toEqual(["second"]);
+});
+
+it("answers a plan's check from every reading since the plan's time, also one learned from before the check arrived", async () => {
+  const { native, done, session, answerable } = await refusedCheck();
+  // On Dec 24, 2026 an employee counted the sales in other work minutes before the check arrived, and then only said so.
+  native.turns[session.id] = [{ id: "told", ...done(70) }, { id: "counted", ...done(10) }, { id: "too-soon", ...done(-10) }];
+  expect(await answerable("told")).toEqual([["counted", "told"]]);
+});
+
+it("does not answer a plan's check from work before the plan's time, or from work that is not being learned from yet", async () => {
+  const { native, done, session, answerable } = await refusedCheck();
+  native.turns[session.id] = [{ id: "later", ...done(90) }, { id: "told", ...done(70) }, { id: "helper", subagent_id: "sub", ...done(60) }, { id: "too-soon", ...done(-10) }];
+  expect(await answerable("too-soon")).toEqual([]);
+  expect(await answerable("told")).toEqual([["told"]]);
 });
 
 it("asks again in the employee's current work, and never on the retired computer", async () => {

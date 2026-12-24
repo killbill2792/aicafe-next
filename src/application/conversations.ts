@@ -234,9 +234,11 @@ export async function projectColleagueMessages(items:ConversationItem[],read:Rea
 }
 
 
-// Reuse only complete, empty readings from settled idle sessions. Native activity
-// is in whole seconds. Never publish a reading taken during the activity second,
-// or let an in-flight turn, an approval or an unknown history become a hit.
+// Reuse only complete, empty readings from settled sessions: idle ones, and ones that failed or reached their
+// spending limit, which run nothing either. Native activity is in whole seconds, and any later turn changes the
+// status or the activity. Never publish a reading taken during the activity second, or let an in-flight turn, an
+// approval or an unknown history become a hit.
+const settledStatuses: ReadonlySet<string | undefined> = new Set<AgentSession["status"]>(["idle", "failed", "budget_reached"]);
 const fingerprint = (parts: unknown[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 const emptyReadings = z.object({ scope: z.string(), entries: z.array(z.tuple([z.string(), z.string().nullable()])) });
 
@@ -276,7 +278,7 @@ async function emptyOwnerReadings(workforce: Workforce, owner: Owner) {
   return {
     scope, known, crypto, regional,
     key(employee: string, id: string, kind: string, status?: string, at?: number) {
-      return status === "idle" && at && at < settledBefore
+      return settledStatuses.has(status) && at && at < settledBefore
         ? fingerprint([scope, employee, id, kind, status, at]) : undefined;
     },
   };

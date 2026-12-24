@@ -188,6 +188,9 @@ describe("a plan",()=>{
     // Someone who left is nobody, even when another person has the same name.
     expect(whoActs({name:"Maya",id:"gone"},people)).toBeUndefined();
     expect(whoActs(undefined,people)).toBeUndefined();
+    // Another person with the same first name, two people at once, and a company are not guessed at.
+    const sam={id:"3",name:"Sam Reyes",role:"Staff member",kind:"staff" as const};
+    expect(["Sam Patel","Sam and Maya","Samantha","Sam's Bakery"].map(name=>whoActs({name},[...people,sam]))).toEqual([undefined,undefined,undefined,undefined]);
   });
 });
 

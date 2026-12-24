@@ -3478,7 +3478,7 @@ test("Work decides a plan with one tap and an optional note, then asks whether i
   await signIn(page);
   const plan = shelfPlan, actions = [];
   let shown = plan;
-  const found = "Time to serve an order: 3 minutes. The goal was at most 4 minutes.";
+  const found = "Found 3 minutes. Goal: Serve orders in at most 4 minutes.";
   const later = () => {
     const { goal: _goal, material: _material, next, ...accepted } = { ...plan, revision: 2, note: actions[0].note, actions: ["observed", "unimplemented"] }, said = actions.at(-1).action;
     if (actions.length === 1) return { ...accepted, state: "Was this done?", ask: true, happened: "Pat was asked and hasn't replied yet", result: found };
@@ -3572,8 +3572,8 @@ test("Home shows one plan at a time in full, asks whether a checked one was done
     goal: { target: 7, unit: "pastries" }, direction: "at_least", period: { from: year + "-04-03", through: year + "-04-09" }, due: year + "-04-10T17:00:00Z" };
   const late = { ...own, id: "355476bd-9b7e-4c64-93f1-cd2a4e02ae87", doing: "Open an hour earlier", state: "Dates have passed", goal: plan.goal, direction: "at_least" };
   const { goal: _goal, material: _material, next: _next, ...checked } = { ...plan, id: "355476bd-9b7e-4c64-93f1-cd2a4e02ae88", problem: "14 samosas were left over last week", goalWords: "Sell at least 20 samosas", doing: "Put a samosa sign on the counter", actions: ["observed", "unimplemented"], ask: true,
-    state: "Was this done?", happened: "Pat was asked and hasn't replied yet", result: "Samosas sold: 24. The goal was at least 20." };
-  const reached = { ...checked, id: "355476bd-9b7e-4c64-93f1-cd2a4e02ae89", doing: "Offer a pastry with coffee", ask: false, adoption: "observed", state: "Goal reached", result: "Pastries sold: 12. The goal was at least 10." };
+    state: "Was this done?", happened: "Pat was asked and hasn't replied yet", result: "Found 24 samosas. Goal: Sell at least 20 samosas." };
+  const reached = { ...checked, id: "355476bd-9b7e-4c64-93f1-cd2a4e02ae89", doing: "Offer a pastry with coffee", ask: false, adoption: "observed", state: "Goal reached", result: "Found 12 pastries. Goal: Sell at least 10 pastries." };
   const actions = [], done = entry => actions.some(action => action.id === entry.id);
   let unread = false;
   await page.route("**/cafe-knowledge?brief=1", route => unread ? route.fulfill({ status: 500, json: { error: "Unavailable" } }) : route.fulfill({ json: { timeZone: "America/Los_Angeles",
@@ -3587,14 +3587,14 @@ test("Home shows one plan at a time in full, asks whether a checked one was done
   });
   await signIn(page);
   await page.goto(url() + "/#home");
-  await expect(page.getByRole("list", { name: "Results" })).toContainText("Pastries sold: 12");
+  await expect(page.getByRole("list", { name: "Results" })).toContainText("Found 12 pastries");
   const stack = page.locator(".deck"), next = stack.getByRole("button", { name: "Next", exact: true });
   await expect(stack.locator(".choice-who")).toContainText(/1 of \d/);
   const cards = Number((await stack.locator(".choice-who").textContent()).match(/1 of (\d)/)[1]);
   expect(cards).toBeGreaterThanOrEqual(3);
   for (let i = 1; i <= cards - 3; i++) await next.click();
   const ask = planCard(page, checked.doing);
-  await expect(ask).toContainText("Samosas sold: 24");
+  await expect(ask).toContainText("Found 24 samosas");
   await expect(page.locator(".plan-review")).toHaveCount(1);
   // One stack: the owner's questions and plans together, one in view, with how many there are and a way to the next.
   await expect(page.locator(".deck")).toHaveCount(1);
@@ -3969,8 +3969,18 @@ test("a new owner signs up, is approved, enters a code and gets a café with its
   await expect(page.getByRole("dialog")).toContainText("Usage this week40%, starts fresh on Monday", { timeout: 60_000 });
   await expect(page.getByRole("dialog")).not.toContainText(/Computer|Meetings/);
   await shot("usage");
-  await cost(600);
+  // The cost arrives after the page read the week's usage and before it read the conversations: it still shows.
+  const spent = Promise.withResolvers();
+  const conversationList = address => address.pathname === "/api/managed-conversations" && !address.search;
+  await page.route(conversationList, async route => { await spent.promise; await route.continue(); });
+  const readBefore = Promise.all(["/api/workspace", "/api/workforce"].map(path =>
+    page.waitForResponse(response => new URL(response.url()).pathname === path && response.ok()).then(response => response.finished())));
   await page.goto(url() + "/");
+  await readBefore;
+  await cost(600);
+  await expect.poll(async () => (await read(bearer, "/api/workspace")).access.used).toBe(80);
+  spent.resolve();
+  await page.unroute(conversationList);
   await expect(banner).toContainText("Your café has used 80% of this week's usage", { timeout: 60_000 });
   await cost(750);
   await teamBecomes("paused");

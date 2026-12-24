@@ -5,6 +5,7 @@ import {approvedText,orderTerms,planPrefix,standingHandover,standingContinuation
 import {isDeepStrictEqual} from "node:util";
 import {calculateReport,type ReportInput,availableReports,ownerMeasurement} from "./follow-up";
 import { acceptedBy, acceptedMeasure,adoptionWords,dailySummary,doing,proposes,resultsNote,reviewAt,reviewDayCount,reviewFinding,trialDays,whoActs,withResults,type Person,type StaffAnswer } from "./decision-review";
+import { goalOf } from "./plan-words";
 import { interrupts, McpCalls } from "./mcp-calls";
 import { cafeResults, closestLessons, lessonFile, lessonTopic, foundIn, universalLessons, type CafeResult, type SharedLesson } from "./universal-lessons";
 import { checkedResult, checkReads, conceptNames, isLog, learnedNotes, learnedPath, learningForm, learningInput, learningInstructions, menuFacts, noteShown, recordTopic, repeatedEntries, resultsPath, savedEntries, workRecord, type Concept, type LearningAnswer } from "./learning";
@@ -2902,7 +2903,8 @@ export class Workforce {
       // Proposals from this work that still have no measure get one in the same form.
       const asked = !state.form && unread.length ? await this.unmeasuredPlans(owner, employee, unread) : undefined;
       const plans = state.form ? state.form.plans ?? [] : asked?.shown ?? [];
-      const { record, to, reads } = workRecord(unread, new Set([...checks.flatMap(check => check.turns), ...plans.map(plan => plan.turn)]));
+      const { record, to, reads } = workRecord([...await this.measuredEarlier(source.id, checks, unread), ...unread],
+        new Set([...checks.flatMap(check => check.turns), ...plans.map(plan => plan.turn)]));
       const save = (next: Parameters<WorkforceStore["saveLearningState"]>[4]) => this.withEmployeeRead(owner, employee_id,
         (_employee, connection) => this.store.saveLearningState(owner, employee_id, source.id, state, next, connection));
       if (!state.form) {
@@ -2942,7 +2944,7 @@ export class Workforce {
       const open = left.map(check => check.shown), still = await this.unmeasuredPlans(owner, employee, unread);
       const again = { id: randomUUID(), to: form.to, attempt: 2, at: Date.now(), ...related.shown, checks: open,
         ...(still.shown.length ? { plans: still.shown, people: still.people.map(({ id, name }) => ({ id, name })) } : {}) };
-      const second = workRecord(unread, new Set([...open.flatMap(check => check.turns), ...still.shown.map(plan => plan.turn)]));
+      const second = workRecord([...await this.measuredEarlier(source.id, open, unread), ...unread], new Set([...open.flatMap(check => check.turns), ...still.shown.map(plan => plan.turn)]));
       if (!await save({ learned: state.learned, form: again })) return false;
       return await this.startForm(owner, employee, source.id, { ...state, form: again }, second.record, related, left.map(check => check.row), checkReads(open, second.reads), still) && (!session || this.recordSessionSpend(session.id, true));
     } catch (error) {
@@ -3072,16 +3074,16 @@ export class Workforce {
         if (row.evidence?.review) return starts ? row : undefined;
         // A later correction, or the owner's no, stands. Their yes may have come while the form was filled in.
         if (!measure || (row.revision !== plan.revision && !(accepted && row.evidence!.choice!.proposal.revision === plan.revision))) return;
-        const zone = (await this.store.cafeProfile(owner.businessId, connection))?.timezone ?? "UTC", { how, metric, unit, direction, target, goal } = measure;
+        const zone = (await this.store.cafeProfile(owner.businessId, connection))?.timezone ?? "UTC", { how, aim, unit, direction, target } = measure, { goal, metric } = goalOf(measure);
         const days = { from: measure.from, through: measure.through }, period = accepted ? trialDays(days, localClock(new Date(Date.now()), zone).today) : days;
         const due = period && reviewDayCount(period) && reviewAt(period, zone);
-        if (!due || due * 1000 <= Date.now() || !metric.trim() || !unit.trim() || !how.trim()) return void console.warn("aicafe.plan.unmeasured", { employee: current.id, decision: plan.id });
+        if (!due || due * 1000 <= Date.now() || !aim.trim() || !unit.trim() || !how.trim()) return void console.warn("aicafe.plan.unmeasured", { employee: current.id, decision: plan.id });
         const person = who ? form.people?.[Number(who.slice("person-".length)) - 1] : undefined;
         const saved = await this.store.reviseCafeKnowledge(owner.businessId, accepted ? { kind: "owner", id: owner.userId } : { kind: "employee", id: current.id }, row.id, row.revision, {
           subject: row.subject, topic: row.topic, lesson: row.lesson, source: row.source, conceptIds: row.concept_ids, links: row.links,
           effectiveFrom: new Date(row.effective_from).toISOString(), ...(row.effective_until ? { effectiveUntil: new Date(row.effective_until).toISOString() } : {}),
           kind: "decision", status: accepted ? "confirmed" : row.status, evidence: { basis: [], ...row.evidence,
-            review: { metric: metric.trim(), unit: unit.trim(), direction, target, period, due, method: how.trim(), employeeId: current.id, of: row.revision, ...(act.trim() ? { doing: act.trim() } : {}), ...(problem.trim() ? { problem: problem.trim() } : {}), ...(goal.trim() ? { goal: goal.trim() } : {}), ...(material.trim() ? { material: material.trim() } : {}), ...(person ? { who: person } : {}) } } }, connection);
+            review: { metric, goal, unit: unit.trim(), direction, target, period, due, method: how.trim(), employeeId: current.id, of: row.revision, ...(act.trim() ? { doing: act.trim() } : {}), ...(problem.trim() ? { problem: problem.trim() } : {}), ...(material.trim() ? { material: material.trim() } : {}), ...(person ? { who: person } : {}) } } }, connection);
         // Changed since it was read: the next delivery reads it again.
         if (!saved) throw conflict();
         if (starts) await this.tellStaff(owner, saved, connection);
@@ -4462,20 +4464,34 @@ export class Workforce {
         refused!.instructions,undefined,nativeId!);
   }
 
-  /** The checks delivered in this work that the employee has worked on since, with the turns they could be answered from. */
+  /** The checks delivered in this work that the employee has worked on since, with the turns they could be answered from:
+   * every one since the check was due. A check can arrive after the employee has already read the figure, because other work
+   * was running or the first delivery was refused, and then its own turn only says so. */
   private async checksIn(owner:Owner, employeeId:string, sessionId:string, unread:readonly AgentSessionItem[]) {
     const due=(await this.dueReviews(owner,employeeId,sessionId,{ended:true})).filter(review=>review.measurable && !review.deliveryFailed);
     if(!due.length)return [];
     const read=new Set(unread.flatMap(item=>"turn_id" in item && item.turn_id ? [item.turn_id] : []));
-    const turns:{id:string;created_at:number}[]=[], first=Math.min(...due.map(review=>review.since));
+    const turns:{id:string;created_at:number}[]=[], first=Math.min(...due.map(({row})=>row.evidence!.review!.due));
     for await(const turn of await this.agents.turns(sessionId,"desc")){
       if(turn.created_at<first)break;
-      if(read.has(turn.id))turns.push(turn);
+      // Work that came after what is being learned from now is learned from later.
+      if(!turn.subagent_id && (turns.length || read.has(turn.id)))turns.unshift(turn);
     }
     return due.flatMap(({row,since})=>{
-      const own=turns.filter(turn=>turn.created_at>=since).map(turn=>turn.id);
-      return own.length ? [{row,shown:{id:row.id,revision:row.revision,turns:own}}] : [];
+      const own=turns.filter(turn=>turn.created_at>=row.evidence!.review!.due);
+      return own.some(turn=>turn.created_at>=since && read.has(turn.id)) ? [{row,shown:{id:row.id,revision:row.revision,turns:own.map(turn=>turn.id)}}] : [];
     });
+  }
+
+  /** What the employee read and said in the turns these checks can be answered from that were learned from before. What the
+   * owner said in them is not learned from twice. */
+  private async measuredEarlier(sessionId:string, checks:readonly {turns:string[]}[], unread:readonly AgentSessionItem[]) {
+    const read=new Set(unread.flatMap(item=>"turn_id" in item && item.turn_id ? [item.turn_id] : []));
+    const earlier:AgentSessionItem[]=[];
+    for(const turn of new Set(checks.flatMap(check=>check.turns)))if(!read.has(turn))
+      for await(const item of this.agents.turnItems(sessionId,turn))
+        if(!("status" in item && item.status==="in_progress") && (item.type==="message" ? item.role==="assistant" : item.type!=="function_call_output"))earlier.push(item);
+    return earlier;
   }
 
   // Check the occurrence snapshot outside the transaction, then recheck authority, original decision, receipt and
@@ -5576,19 +5592,24 @@ export class Workforce {
     return new Map((Array.isArray(result) ? result : result.knowledge).map(row => [row.id,row]));
   }
 
-  private async publication(employee: GrantedEmployee, input: Contribution, collect = false): Promise<CafeKnowledgeInput> {
-    const {basis = [], measurement, review, outcome, ...value} = input;
+  private async publication(employee: GrantedEmployee, input: Contribution, people: () => Promise<Person[]>, collect = false): Promise<CafeKnowledgeInput> {
+    const {basis = [], measurement, review, outcome, ...rest} = input, goal = review && goalOf(review);
+    // A saved plan reads as what the owner is asked, wherever its text is shown or searched.
+    const value = "lesson" in rest ? rest : {...rest,lesson:[review!.problem,review!.doing,goal!.goal].map(said=>said.replace(/[.\s]*$/,".")).join(" ")};
     if (!measurement && !basis.length && !review && !outcome) return value;
     if (collect) throw new ToolFailure("A collection request cannot be a measurement.");
     if (review && (value.kind !== "decision" || outcome || value.role))
       throw new ToolFailure("A review belongs to a decision the whole café can read.");
     const evidence: KnowledgeEvidence = {basis:[...basis]};
     if (review) {
-      const {who,due,period,...measure} = review;
+      const {aim:_aim,who,due,period,...measure} = review;
       if (period && !reviewDayCount(period)) throw new ToolFailure("The last day of the period is before its first.");
       const at = period ? reviewAt(period,(await this.store.cafeProfile(employee.business_id))?.timezone ?? "UTC") : due;
       if (!at) throw new ToolFailure("A review needs its period, or when it is due.");
-      evidence.review = {...measure,employeeId:employee.id,due:at,...(period ? {period} : {}),...(who ? {who:{name:who}} : {})};
+      // Whoever is named here is told, so it is always one person the app knows, never a guess from the text.
+      const team = who ? await people() : [], person = who ? whoActs({name:who},team) : undefined;
+      if (who && !person) throw new ToolFailure("who is not one person here: "+team.map(one=>one.name+" ("+one.role+")").join(", ")+". Give the full name of the one who does what doing says. For someone else, leave who out and name them in doing.");
+      evidence.review = {...measure,...goal!,employeeId:employee.id,due:at,...(period ? {period} : {}),...(person ? {who:{id:person.id,name:person.name}} : {})};
     }
     if (outcome) {
       evidence.outcome = outcome;
@@ -5637,6 +5658,7 @@ export class Workforce {
         if (meeting) await meeting.verify(connection);
         return run(active, connection);
       });
+    const team = () => withCurrent((employee, connection) => this.people(delegatedOwner(employee), connection));
     const toast = this.liveToast;
     const boundSession = presentation ? async () => {
         const request = { ...presentation!, businessId: admitted.business_id };
@@ -5780,7 +5802,7 @@ export class Workforce {
           return row ? [row] : [];
         },
         remember: async (id, input, collect) => {
-          const value = await this.publication(admitted,input,collect);
+          const value = await this.publication(admitted,input,team,collect);
           return withCurrent(async (employee, connection) => {
             await this.validateBasis(employee,id,value,connection);
             if (collect) {
@@ -5795,7 +5817,7 @@ export class Workforce {
           });
         },
         revise: async (id, revision, input) => {
-          const value = input && await this.publication(admitted,input);
+          const value = input && await this.publication(admitted,input,team);
           return withCurrent(async (employee, connection) => {
             if (value) await this.validateBasis(employee,id,value,connection,revision);
             const record = await this.store.reviseCafeKnowledge(employee.business_id,

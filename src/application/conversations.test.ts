@@ -978,11 +978,24 @@ it("reuses only settled empty owner readings, with scoped encryption and fresh a
     row.lastActiveAt = Math.floor(Date.now() / 1000);
     await catalog();
     await catalog();
+    // Work that failed or reached its limit runs nothing, so its history is read once too, until something happens in it.
+    row.lastActiveAt = 90;
+    for (const status of ["failed", "budget_reached"]) {
+      row.status = status;
+      const before = reads;
+      await catalog();
+      expect((await catalog()).headers.get("server-timing")).toContain("1 unchanged");
+      expect(reads).toBe(before + 1);
+      row.lastActiveAt++;
+      await catalog();
+      expect(reads).toBe(before + 2);
+    }
+    row.status = "idle";
     row.lastActiveAt = 100;
     row.ownerActions.approvals.push("approval");
     await cache.set(key, saved);
     await catalog();
-    expect(reads).toBe(10);
+    expect(reads).toBe(14);
   } finally {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();

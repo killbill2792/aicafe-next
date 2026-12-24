@@ -176,6 +176,19 @@ it("merges one verified catalog change without dropping another employee's decis
   await expect(read()).rejects.toThrow("could not be reconciled");
 });
 
+it("is only as recent as the oldest thing it read, so a change between two reads is read again", async () => {
+  // The usage or the team changed after it was read and before the conversations were.
+  const read = (workspace: string, team: string) => readWorkspace((async () => ({ activity: "now", conversations: [], questions: [] })) as never,
+    new HistoryCache(), { workspace: { activity: workspace, business: null }, team: { activity: team, employees: [] } });
+  for (const [workspace, team, held] of [["now", "now", "now"], ["before", "now", "before"], ["now", "before", "before"], ["first", "second", "first"]])
+    expect(await read(workspace, team)).toMatchObject({ revision: held, activity: "now" });
+  // The next check compares that with the café's present activity, and loads once more.
+  const load = vi.fn(async () => {}), current = { revision: "before" };
+  const probe = workspaceProbe(load, () => current, async () => "now", () => {}, () => true);
+  await probe(); await probe();
+  expect(load).toHaveBeenCalledTimes(2);
+});
+
 it("keeps the last confirmed history and routines, and says when they couldn't be read", async () => {
   const api = fixture();
   const cache = new HistoryCache();

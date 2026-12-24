@@ -10,14 +10,24 @@ export type PlanMeasure = { metric: string; unit: string; target: number; direct
   goal?: string };
 
 const plain = (text: string) => text.toLowerCase().replace(/['’]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-const singular = (word: string) => /[^s]s$/i.test(word) ? word.slice(0, -1) : word;
+/** The thing counted as one of it, also when words follow it, such as "samosa before noon". */
+const singular = (unit: string) => unit.replace(/([^s])s(?=$| (?:before|after|by|between|of|on|in|from|at|per|with|for|to|a|an|each|over|sold)\b)/i, "$1");
 
-/** An amount with its unit, such as "24 samosas", "1 samosa", "$1,250" or "12%". */
+/** An amount with its unit, such as "24 samosas", "1 samosa before noon", "$1,250 on milk" or "12% of reviews". */
 export function figure(amount: number, unit: string) {
-  const number = amount.toLocaleString("en-US", { maximumFractionDigits: 2 });
-  if (/^(\$|usd|us dollars?|dollars?)$/i.test(unit.trim())) return (amount < 0 ? "-$" : "$") + number.replace("-", "");
-  if (/^(%|percent|percentage)$/i.test(unit.trim())) return number + "%";
-  return number + " " + (Math.abs(amount) === 1 ? singular(unit.trim()) : unit.trim());
+  const number = amount.toLocaleString("en-US", { maximumFractionDigits: 2 }), said = unit.trim();
+  const money = /^(?:\$|usd\b|us dollars?\b|dollars?\b)/i.exec(said), share = /^(?:%|percent(?:age)?\b)/i.exec(said);
+  if (money) return (amount < 0 ? "-$" : "$") + number.replace("-", "") + said.slice(money[0].length);
+  if (share) return number + "%" + said.slice(share[0].length);
+  return number + " " + (Math.abs(amount) === 1 ? singular(said) : said);
+}
+
+/** A goal from the pieces an employee gives, such as "Sell", 20 and "samosas before noon", and the short name of what is
+ * counted. The app writes the sentence, so no date, source or record number ends up in the middle of it. */
+export function goalOf({ aim, direction, target, unit }: { aim: string; direction: "at_least" | "at_most"; target: number; unit: string }) {
+  const start = aim.trim().replace(/\s+at (?:least|most)$/i, ""), end = unit.trim();
+  return { goal: [start, direction === "at_least" ? "at least" : "at most", figure(target, end)].join(" "),
+    metric: /^\W/.test(end) || / to$/i.test(start) ? start.replace(/ to$/i, "") + " (" + end + ")" : start + " " + end };
 }
 
 /** The amount for this measure. A unit its name already says is not said twice. */
@@ -44,19 +54,27 @@ export function whenWords({ period, due }: Pick<PlanMeasure, "period" | "due">, 
 }
 
 const bound = /\bat (?:least|most) (\$?)\d[\d,]*(?:\.\d+)?/gi;
-/** The goal in one line, such as "Sell at least 20 samosas by 5:29 PM on Wed, Dec 23". The employee's sentence is used only
- * when it says the bound once, and the bound in it is always written from the saved figure, so what the owner reads is what
- * they accept and what is checked, also after they change it. Otherwise the figure is named: "Samosas sold: at least 20, by …". */
-export function goalWords(measure: PlanMeasure, timeZone: string) {
-  const said = measure.goal?.trim().replace(/[.!]+$/, "") ?? "", when = whenWords(measure, timeZone);
-  if (!measure.direction || said.match(bound)?.length !== 1) return [named(measure) + ": " + boundOf(measure), when].filter(Boolean).join(", ");
+/** The saved goal sentence, used only when it says the bound once. The bound in it is always written from the saved figure,
+ * so what the owner reads is what they accept and what is checked, also after they change it. */
+function sentence(measure: PlanMeasure) {
+  const said = measure.goal?.trim().replace(/[.!]+$/, "") ?? "";
+  if (!measure.direction || said.match(bound)?.length !== 1) return;
   const words = said.replace(bound, (_, sign: string) => (measure.direction === "at_least" ? "at least " : "at most ") + sign + measure.target.toLocaleString("en-US", { maximumFractionDigits: 2 }));
-  return [words.charAt(0).toUpperCase() + words.slice(1), when].filter(Boolean).join(" ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+/** The goal in one line, such as "Sell at least 20 samosas by 5:29 PM on Wed, Dec 23". Without a sentence the figure is
+ * named: "Samosas sold: at least 20, by …". */
+export function goalWords(measure: PlanMeasure, timeZone: string) {
+  const goal = sentence(measure), when = whenWords(measure, timeZone);
+  return goal ? [goal, when].filter(Boolean).join(" ") : [named(measure) + ": " + boundOf(measure), when].filter(Boolean).join(", ");
 }
 
-/** What was found against the goal, such as "Samosas sold: 24. The goal was at least 20." */
-export const foundWords = (measure: PlanMeasure, amount: number) =>
-  named(measure) + ": " + amountOf(measure, amount) + "." + (measure.direction ? " The goal was " + boundOf(measure) + "." : "");
+/** What was found against the goal, such as "Found 24 samosas. Goal: Sell at least 20 samosas." */
+export function foundWords(measure: PlanMeasure, amount: number) {
+  const goal = sentence(measure);
+  return goal ? "Found " + figure(amount, measure.unit) + ". Goal: " + goal + "."
+    : named(measure) + ": " + amountOf(measure, amount) + "." + (measure.direction ? " The goal was " + boundOf(measure) + "." : "");
+}
 
 /** What the employee who proposed it does once the owner says yes. */
 export const nextWords = (at: number | string, timeZone: string, who?: { name: string; kind?: "employee" | "owner" | "staff" }) =>

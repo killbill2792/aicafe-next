@@ -192,6 +192,8 @@ export type AdminAction =
   | { action: "stop-code"; code: string };
 
 export type WorkspaceSummary = {
+  /** The café's activity just before this was read, as in the conversation list. */
+  activity?: string;
   access?: CafeAccess;
   meeting?: boolean;
   recordedQuestions?: { employeeId: string; count: number }[];

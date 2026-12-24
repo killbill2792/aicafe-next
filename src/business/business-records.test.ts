@@ -1366,27 +1366,34 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const due = Math.floor(Date.now()/1000)+3600;
       // The accepted plan is longer than the name OpenAI allows a scheduled check.
       const labels = ["Change opening hours","Try a paired item. "+"Every step in detail. ".repeat(20).trim(),"Change the sign"];
-      const method = "Compare paired units over comparable weeks";
-      const review = {metric:"paired units",problem:"Few guests take both",goal:"Sell at least 94 pairs",unit:"pairs",due,method,target:94,direction:"at_least" as const};
-      const lessons = labels.map(label=>"Few guests take both. "+label.replace(/\.$/,"")+". Sell at least 94 pairs.");
+      const method = "Compare paired units over comparable weeks", problem = "Few guests take both";
+      const review = {aim:"Sell",problem,unit:"pairs",due,method,target:94,direction:"at_least" as const};
+      const lessons = labels.map(label=>problem+". "+label.replace(/\.$/,"")+". Sell at least 94 pairs.");
       for (const [i,id] of proposals.entries()) {
         const written=await propose(1,id,{...planned,subject:labels[i],doing:labels[i],...review,effectiveUntil:new Date((due-600)*1000).toISOString()});
         expect(written).toMatchObject({id,revision:1,kind:"decision",status:"proposed",lesson:lessons[i]});
       }
       // Whoever the employee chose does it, even when a staff member is only spoken of in the plan.
       const apron = randomUUID();
-      const team = vi.spyOn(store,"staffMembers").mockResolvedValue([{id:randomUUID(),name:"Sam Rivera",email:"sam@example.test"}] as never);
-      const order = {...planned,subject:"Apron",doing:"Luna orders a new apron for Sam",who:"Luna",...review};
-      expect(await propose(1,apron,order)).toMatchObject({evidence:{review:{who:{name:"Luna"}}}});
+      const team = vi.spyOn(store,"staffMembers").mockResolvedValue([{user_id:first.userId,name:"Sam Rivera"},{user_id:randomUUID(),name:"Lu Park"}]);
+      const order = {...planned,subject:"Apron",doing:"A new apron is ordered for Sam",who:"Synthetic knowledge contributor 0",...review};
+      expect(await propose(1,apron,order)).toMatchObject({evidence:{review:{who:{id:ids[0],name:"Synthetic knowledge contributor 0"}}}});
+      // Two names, or someone who only shares a first name, are nobody here: the employee is told who is, so a plan is
+      // never approved without reaching the one it names, and never reaches somebody else.
+      for (const who of ["Sam and Lu","Sam Patel"])
+        expect(await propose(1,randomUUID(),{...order,who})).toMatchObject({error:expect.stringMatching(/Sam Rivera \(Staff member\), Lu Park \(Staff member\)/)});
+      const outside = await propose(1,randomUUID(),{...order,doing:"Sam Patel from Bay Dairy brings a spare fridge",who:undefined});
+      expect(outside).toMatchObject({lesson:expect.stringContaining("Sam Patel from Bay Dairy"),evidence:{review:{doing:"Sam Patel from Bay Dairy brings a spare fridge"}}});
+      expect((outside as {evidence:{review:object}}).evidence.review).not.toHaveProperty("who");
       // A plan is changed on its own form, so it never loses the goal the owner is asked about. Its picture is one the café has.
       expect(await call(1,"revise_cafe_knowledge",{id:apron,revision:1,replacement:{subject:"Apron",topic:"Weekly trial",lesson:"No goal",source:"Test",effectiveFrom:"2026-01-01",kind:"decision"}}))
         .toMatchObject({error:expect.stringContaining("propose_plan")});
       expect(await propose(1,apron,{...order,revision:1,image:randomUUID()})).toMatchObject({error:expect.stringContaining("create_image")});
       const sign = {id:randomUUID(),employee_id:ids[1],revises:null,description:"Pair sign",content_type:"image/png",data:Buffer.from("sign")};
       await store.addCafeImage(businessId,sign);
-      expect(await propose(1,apron,{...order,revision:1,who:"Sam",image:sign.id})).toMatchObject({revision:2,evidence:{review:{who:{name:"Sam"},image:sign.id}}});
+      expect(await propose(1,apron,{...order,revision:1,who:"Sam",image:sign.id})).toMatchObject({revision:2,evidence:{review:{who:{id:first.userId,name:"Sam Rivera"},image:sign.id}}});
       team.mockRestore();
-      await admin.query("delete from aicafe_workforce.cafe_knowledge where id=$1", [apron]);
+      await admin.query("delete from aicafe_workforce.cafe_knowledge where id=$1 or business_id=$2 and subject='Apron'", [apron,businessId]);
       const choose = (optionIds:string[]) => workforce.recordChoice(first,ids[1],"trial-chat",{
         call_id:"trial-choice",turn_id:"trial-turn",arguments:{questions:[{id:"choice",prompt:"Which trial?",
           options:proposals.map((id,i)=>({id:String(i),label:"Accept option "+(i+1),description:"In the employee's own words",proposal:{id,revision:1}}))}]}},
@@ -3052,14 +3059,14 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await workforce.withOwnerRead(principal,c => store.rememberCafeKnowledge(businessId,
         {id:principal.userId,kind:"owner"},sourceId,source,c));
       const due = Math.floor(Date.now()/1000)+3600;
-      const review = {metric:"Quoted price",doing:"Ask for a lower case price",problem:"The case price went up",goal:"Pay at most $38 a case",unit:"USD/case",direction:"at_most" as const,target:38,due,employeeId:id,method:"Compare the revised quote"};
-      const proposal = {subject:"Supplier terms",topic:"Price",lesson:"Request a new quote",kind:"decision" as const,
+      const review = {aim:"Pay",doing:"Ask for a lower case price",problem:"The case price went up",unit:"$ a case",direction:"at_most" as const,target:38,due,method:"Compare the revised quote"};
+      const proposal = {subject:"Supplier terms",topic:"Price",kind:"decision" as const,
         effectiveFrom:startDate,source:"Current supplier quote",basis,review};
       await knowledge.remember(proposalId,proposal);
       const beforeSchedules = googleRoutines.size;
       const beforeSend = gmail.length;
       await workforce.recordChoice(principal,id,first.id,{call_id:"quote-review",turn_id:"turn",
-        arguments:{questions:[{id:"terms",prompt:"Which option?",options:[{id:"quote",label:proposal.lesson,
+        arguments:{questions:[{id:"terms",prompt:"Which option?",options:[{id:"quote",label:"Request a new quote",
           description:review.method,proposal:{id:proposalId,revision:1}}]}]}},{answers:{terms:{optionIds:["quote"]}}});
       expect(googleRoutines.size).toBe(beforeSchedules+1);
       expect(gmail).toHaveLength(beforeSend);
@@ -3095,7 +3102,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await commit("guest",true,customer);
       await expect(commit("duplicate",true,customer)).rejects.toMatchObject({status:409});
       const secondPlan=randomUUID();
-      await knowledge.remember(secondPlan,{...proposal,lesson:"Contact the same supplier under a second plan"});
+      await knowledge.remember(secondPlan,{...proposal,subject:"A second plan for the same supplier"});
       await workforce.planAction(principal,{id:secondPlan,revision:1},"accept");
       const otherPlan={id:secondPlan,revision:2};
       await expect(commit("cross-plan",true,{...customer,decision:otherPlan}))
@@ -4815,6 +4822,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       }
       if (path === "/v1/agents/sessions") return Response.json({ has_more: false, data: [...sessions.values()].filter(s =>
         [...url.searchParams].every(([key, value]) => !key.startsWith("metadata[") || s.metadata[key.slice(9, -1)] === value)) });
+      const ofTurn = /^\/v1\/agents\/sessions\/([^/]+)\/turns\/([^/]+)\/items$/.exec(path);
+      if (ofTurn) return Response.json({ data: (items.get(ofTurn[1]) ?? []).filter(entry => entry.turn_id === ofTurn[2]), has_more: false });
       const read = /^\/v1\/agents\/sessions\/([^/]+)(?:\/(items|turns))?$/.exec(path);
       if (read) {
         const session = sessions.get(read[1]);
@@ -5110,17 +5119,17 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
     const listTurns = workforce.agents.turns.bind(workforce.agents);
     const turns = vi.spyOn(workforce.agents, "turns").mockImplementation(((session: string, ...rest: []) =>
       session === "standing" ? (async function* () { yield* [...ran].reverse(); })() : listTurns(session, ...rest)) as never);
-    const decide = async (text: string, basis: { id: string; revision: number }[] = []) => {
+    const decide = async (text: string, basis: { id: string; revision: number }[] = [], at = due) => {
       const plan = randomUUID();
       await change(connection => store.rememberCafeKnowledge(businessId, { kind: "employee", id }, plan, { ...seasoned, subject: text, lesson: text, kind: "decision",
-        evidence: { basis, review: { metric: "samosas sold", unit: "samosas", employeeId: id, due, method: "Count them in the sales by item.", target: 40, direction: "at_least", period } } }, connection));
+        evidence: { basis, review: { metric: "samosas sold", unit: "samosas", employeeId: id, due: at, method: "Count them in the sales by item.", target: 40, direction: "at_least", period } } }, connection));
       // The owner agrees on the trial's first day.
       const now = Date.now();
       vi.spyOn(Date, "now").mockReturnValue(Date.parse(period.from + "T12:00:00Z"));
       await workforce.planAction(principal, { id: plan, revision: 1 }, "accept");
       vi.spyOn(Date, "now").mockReturnValue(now);
       const routine = await schedule.mock.results.at(-1)!.value;
-      return { ref: { id: plan, revision: 2 }, occurrence: { id: "delivery-" + routine.id, automation_id: routine.id, created_at: due, scheduled_at: due, session_id: "standing", status: "completed", source: { type: "automation", automation: routine } } };
+      return { ref: { id: plan, revision: 2 }, occurrence: { id: "delivery-" + routine.id, automation_id: routine.id, created_at: at, scheduled_at: at, session_id: "standing", status: "completed", source: { type: "automation", automation: routine } } };
     };
     const change2 = <T,>(run: (connection: Parameters<Parameters<typeof store.withConnection>[0]>[0]) => Promise<T>) => store.withConnection(connection => store.transaction(connection, () => run(connection)));
     const outcome = async (ref: { id: string }) => (await admin.query(`select evidence, lesson from aicafe_workforce.cafe_knowledge where business_id=$1
@@ -5216,7 +5225,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       ran.push({ id: "sign", created_at: due + 705, status: "completed" });
       await work("standing", "work", sale("sign", "50 samosas"), says("sign", "assistant", "50 samosas."));
       await workforce.learn("standing");
-      const signForm = forms()[0], [, signRead] = signForm.input!.match(/"id":"(read-\d+)"[^\n]*?50 samosas/)!;
+      const signForm = forms()[0], [, signRead] = signForm.input!.match(/"id":"(read-\d+)"(?:(?!"id":)[^\n])*50 samosas/)!;
       answers(signForm, { shared: Object.fromEntries((signForm.input!.match(/"id":"shared-\d+"/g) ?? []).map(found => [found.slice(6, -1), { repeats: null }])),
         results: { "check-1": { amount: 50, coverage: "complete", how: "Added both days.", from: [signRead] } } });
       await expect(workforce.learn(signForm.id)).resolves.toBe(true);
@@ -5235,6 +5244,34 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await workforce.planAction(principal, third.ref, "unimplemented");
       expect((await outcome(third.ref))[0]).toMatchObject({ lesson: "Put a sign on the counter. Not done. The plan wasn't put in place. Samosas sold: 50. The goal was at least 40.", evidence: { outcome: { result: "unimplemented" } } });
       await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and (id=$2 or evidence->'outcome'->'decision'->>'id'=$2::text or evidence->'implementation'->'decision'->>'id'=$2::text)", [businessId, third.ref.id]);
+
+      // The employee read the figure in other work, after the plan's time and before its check arrived. Learned from already,
+      // that reading still answers the check whose own turn only says so; one from before the plan's time never does.
+      const fourth = await decide("Move the tray to the front", [], due + 1000);
+      await workforce.planAction(principal, fourth.ref, "observed", "Moved.");
+      vi.spyOn(Date, "now").mockReturnValue((due + 1200) * 1000);
+      const none = (input: string) => ({ shared: Object.fromEntries((input.match(/"id":"shared-\d+"/g) ?? []).map(found => [found.slice(6, -1), { repeats: null }])) });
+      ran.push({ id: "too-soon", created_at: due + 990, status: "completed" }, { id: "round", created_at: due + 1010, status: "completed" });
+      const tray = sale("round", "44 samosas from the tray");
+      await work("standing", "work", sale("too-soon", "9 samosas so far"), says("too-soon", "assistant", "9 so far."), says("round", "user", "How is the tray doing?"), tray, says("round", "assistant", "44 samosas."));
+      await workforce.learn("standing");
+      expect(forms()[0].input).not.toContain("Decisions this work was to measure");
+      answers(forms()[0], { ...none(forms()[0].input!), owner_messages: { "owner-1": { kind: "request", applies_to: "" } } });
+      await expect(workforce.learn(forms()[0].id)).resolves.toBe(true);
+      deliveries.mockImplementation(async routine => (routine === fourth.occurrence.automation_id ? { ...fourth.occurrence, created_at: due + 1100 } : routine === second.occurrence.automation_id ? second.occurrence : pairing.occurrence) as never);
+      ran.push({ id: "told", created_at: due + 1105, status: "completed" }, { id: "not-yet-learned", created_at: due + 1110, status: "in_progress" });
+      await work("standing", "work", says("told", "assistant", "Already counted this morning."));
+      await workforce.learn("standing");
+      const trayForm = forms()[0];
+      expect(trayForm.input).toContain("Already counted this morning.");
+      // What the owner said then is not learned from twice.
+      for (const text of ["9 samosas so far", "How is the tray doing?"]) expect(trayForm.input).not.toContain(text);
+      const [, trayRead] = trayForm.input!.match(/"id":"(read-\d+)"(?:(?!"id":)[^\n])*44 samosas from the tray/)!;
+      answers(trayForm, { ...none(trayForm.input!), results: { "check-1": { amount: 44, coverage: "complete", how: "Counted.", from: [trayRead] } } });
+      await expect(workforce.learn(trayForm.id)).resolves.toBe(true);
+      expect(await outcome(fourth.ref)).toMatchObject([{ evidence: { measurement: { amount: 44 }, outcome: { result: "met" }, check: { reads: [{ call: tray.id }] } } }]);
+      await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and (id=$2 or evidence->'outcome'->'decision'->>'id'=$2::text or evidence->'implementation'->'decision'->>'id'=$2::text)", [businessId, fourth.ref.id]);
+      ran.pop();
 
       // What came of a suggestion stays true when what it rested on changes later. A playbook's new wording starts its own record.
       await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and (id=$2 or evidence->'outcome'->'decision'->>'id'=$2::text)", [businessId, second.ref.id]);
@@ -5307,7 +5344,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(listed.map(plan => plan.proposal).sort()).toEqual(["Be friendlier", "Label the shelves", "Move the tip jar", "Offer chai refills", "Print the rota", "Redo the menu board", "Sort the lids", "Swap the beans"]);
       const carries: Record<string, string> = { "Label the shelves": "Pat Doe", "Sort the lids": "Pat Doe", "Redo the menu board": "Luna", "Print the rota": "Luna" };
       const whoIs = (name: string) => people.find(person => person.name === name)!.id, week = { from: day(-1), through: day(-3) };
-      const measured = (target: number, who: string | null) => ({ measure: { metric: "refills sold", unit: "refills", direction: "at_least", target, ...week, goal: `Sell at least ${target} refills`, how: "Count them in the sales by item." }, who, doing: "", problem: "Few guests come back for a second cup", material: target === 30 ? "shelf label" : "" });
+      const measured = (target: number, who: string | null) => ({ measure: { aim: "Sell", unit: "refills", direction: "at_least", target, ...week, how: "Count them in the sales by item." }, who, doing: "", problem: "Few guests come back for a second cup", material: target === 30 ? "shelf label" : "" });
       answers(ideas, { shared: Object.fromEntries((ideas.input!.match(/"id":"shared-\d+"/g) ?? []).map(found => [found.slice(6, -1), { repeats: null }])),
         owner_messages: Object.fromEntries([...new Set(ideas.input!.match(/owner-\d+/g))].map(entry => [entry, { kind: "other", applies_to: "" }])),
         notebook: [lesson({ title: "Ideas", note: "Propose three ideas a week.", from: ["reply-1"].filter(() => ideas.input!.includes("reply-1")) })],
