@@ -9,7 +9,7 @@ import {
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import { WorkspaceDocumentAttachmentAdapter, workspaceDocumentFiles, fileBase64 } from "./document-attachment";
 import {
-  readQuote, conversationPreview, openOwnerRequests, ownerRequestApproval, promptQuestions, promptDecision, promptResult, pendingPreview, isBrowserPresentationTool, unshownCards, type FrontendDocumentTool, type ConversationColleagueMessage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
+  readQuote, conversationPreview, openOwnerRequests, ownerRequestApproval, promptQuestions, promptDecision, promptAnswer, promptControls, pendingPreview, isBrowserPresentationTool, unshownCards, type FrontendDocumentTool, type ConversationColleagueMessage, type ConversationEvent, type ConversationFeedback, type ConversationHistory, type ConversationInput, type ConversationItem, type WidgetSnapshot,
 } from "../application/conversation-contract";
 
 
@@ -38,11 +38,11 @@ export function conversationEndpoint(id: string) {
 
 /** One authorized transport for both native tool UI results and Home decisions.
  * The original provider call and turn identities are required in either view. */
-export function postNativeToolResult(fetchAuthorized: BrowserFetch, endpoint: string, callId: string, call: { turn_id: string }, output: unknown) {
+export function postNativeToolResult(fetchAuthorized: BrowserFetch, endpoint: string, callId: string, call: { turn_id: string; asked?: string }, output: unknown) {
   return fetchAuthorized(endpoint + "/tool-results", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ callId, turnId: call.turn_id, output }),
+    body: JSON.stringify({ callId, turnId: call.turn_id, output, asked: call.asked }),
   });
 }
 
@@ -328,7 +328,7 @@ function assistantParts(
     // A receipt lists each answered question with its answer; one settled without answers keeps its words as its prompt.
     const unanswered = settled && !Object.keys(settled.answers ?? {}).length;
     const promptApproval = questions && call_id ? {
-      id: "prompt:" + call_id, display: "questions" as const, dismissible: true, questions,
+      id: "prompt:" + call_id, ...(settled ? { display: "questions" as const, questions } : promptControls(args)),
       ...(unanswered ? { prompt: questions.map(question => question.prompt).join("\n") } : {}), ...settled,
     } : undefined;
     const widget = type === "mcp_call" && server_label === "aicafe" && (name === "show_widget" || name === "edit_widget" || name === "render_spec");
@@ -498,7 +498,10 @@ export function toAssistantMessages(
   const turnEnded = !history.activeTurnId && (history.latestTurn?.status === "failed" || history.latestTurn?.status === "cancelled");
   const ended = history.status === "failed" || history.status === "budget_reached" || turnEnded || !!history.executionError;
   const nativeError = history.latestTurn?.error ?? history.executionError;
-  const nativeDetail = nativeError ? [nativeError.code,nativeError.message!==nativeError.code?nativeError.message:undefined].filter(Boolean).join(": ") : undefined;
+  // The provider's own code and text name accounts and settings that are not the owner's; they are in the server's log.
+  const stopped = history.status === "budget_reached" ? "This chat reached its spending limit, so the reply stopped. Your chat is saved."
+    : /limit|quota|billing/.test(nativeError?.code ?? "") ? "Your team can't work right now, because AI Cafe has reached its limit with the AI service. Your chat is saved. Please try again later."
+    : "This reply stopped before it was finished. Your chat is saved. Please try again.";
   if (ended && !(nativeTurnId ? lastRow(nativeTurnId) : rows.at(-1)?.role === "assistant")) appendAction(nativeTurnId ?? "session");
 
   // Upstream owns joins, actual user boundaries, tool result association and
@@ -533,10 +536,10 @@ export function toAssistantMessages(
       || (isCurrent && history.approvals?.some(approval => approval.turnId === runId && answeredApprovals[approval.id] === undefined));
     const status: MessageStatus = isCurrent && ended
       ? history.status === "budget_reached"
-        ? { type:"incomplete",reason:"length",error:nativeDetail??"Work paused at this session's OpenAI spending limit." }
+        ? { type:"incomplete",reason:"length",error:stopped }
         : turnEnded && history.latestTurn?.status === "cancelled"
           ? {type:"incomplete",reason:"cancelled"}
-          : {type:"incomplete",reason:"error",error:nativeDetail??(history.status==="failed"?"Managed execution failed. Your saved conversation is still available.":"The latest turn failed. Saved work is still available.")}
+          : {type:"incomplete",reason:"error",error:stopped}
       : pendingApproval ? {type:"requires-action",reason:"tool-calls"}
       : isCurrent && running ? {type:"running"} : {type:"complete",reason:"unknown"};
     const feedbackItemId = status.type === "complete" && !(isCurrent && history.status === "requires_action")
@@ -1215,7 +1218,7 @@ export function useManagedConversation(
     const call = history.items.find((item) => item.type === "function_call" && item.call_id === callId);
     const open = call && !options.heldPrompts?.has(callId) && (openOwnerRequests(history).some(item => item.call_id === callId && item.turn_id === call.turn_id) || pendingPreview(call, history.activeTurnId));
     if (!call || !open) throw new Error("This question is no longer waiting for an answer.");
-    const response = await postNativeToolResult(postAction, endpoint, callId, {turn_id:call.turn_id}, output);
+    const response = await postNativeToolResult(postAction, endpoint, callId, {turn_id:call.turn_id, asked:"asked" in call ? call.asked : undefined}, output);
     if (!response.ok) {
       const reason = (await response.json().catch(() => null) as { error?: string } | null)?.error ?? "Your answer was not confirmed. Try again.";
       report(reason);
@@ -1355,11 +1358,11 @@ export function useManagedConversation(
     },
     // Owner questions return the owner's answers as the call's native result; native MCP approvals and routine
     // requests are decided in place. The runtime keeps the controls retryable on failure.
-    onRespondToToolApproval: async ({ approvalId, approved, answers, reason }) => {
+    onRespondToToolApproval: async ({ approvalId, approved, optionId, text, answers, reason }) => {
       if (approvalId.startsWith("prompt:")) {
         const callId = approvalId.slice("prompt:".length);
         const call = history.items.find((item) => item.type === "function_call" && item.call_id === callId);
-        await answerPrompt(callId, promptResult(promptQuestions(call && "arguments" in call ? call.arguments : undefined), approved, answers as never));
+        await answerPrompt(callId, promptAnswer(call && "arguments" in call ? call.arguments : undefined, { approved, optionId, text, answers }));
         return;
       }
       const response = await postAction(endpoint + "/approvals", {

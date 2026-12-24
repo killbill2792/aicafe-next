@@ -2,9 +2,10 @@
 
 import {ShareSource} from "./live-browser";
 import { useState, useEffect } from "react";
-import { type Report,type FollowUp,planTarget,whoLine,workspaceEndpoints, type PlanAction, type ReviewEntry, type RoutineSummary, type RoutineDetailSummary } from "../application/workspace-contract";
-import { ClipboardCheck } from "lucide-react";
-import { ApprovalCard } from "./assistant-ui/elements/approval-card";
+import { type Report,type FollowUp,workspaceEndpoints, type PlanAction, type ReviewEntry, type RoutineSummary, type RoutineDetailSummary } from "../application/workspace-contract";
+import { noteFirst, yesOrNo } from "../application/conversation-contract";
+import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
+import { PlanFacts } from "./rich";
 import { Icon, StatusIcon } from "./icons";
 import { describeSchedule, failed, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
 import { EmployeeMark, relativeTime, useNav } from "./ui";
@@ -49,25 +50,6 @@ export function useWorkRows() {
   return rows;
 }
 
-function ReviewBasis({input}:{input:ReviewEntry["basis"][number]}) {
-  const {request} = useWorkspace();
-  const [text,setText] = useState<string>();
-  const [busy,setBusy] = useState(false);
-  async function inspect() {
-    setBusy(true);
-    try {
-      const {knowledge} = await request<{knowledge:{lesson:string;source:string}[]}>(workspaceEndpoints.evidence(input));
-      const row = knowledge[0];
-      setText(row ? row.lesson+" · "+row.source : "This evidence is no longer available.");
-    } catch { setText("Couldn’t verify this evidence."); }
-    finally { setBusy(false); }
-  }
-  return <div>
-    <button className="btn" style={{minHeight:44,marginBlock:4}} disabled={busy} onClick={inspect}>{busy ? "Checking…" : "View original evidence · revision "+input.revision}</button>
-    {text && <p role="status">{text}</p>}
-  </div>;
-}
-
 type Brief = {handoffs?:{employee:string;source:string;session:string;id:string;revision:number}[];daily?:{day:string;summary:string;stale:boolean}[];reports?:Report[]; entries:ReviewEntry[]; plans:ReviewEntry[]; timeZone:string};
 
 function CheckSource({employeeId}:{employeeId:string}){
@@ -76,7 +58,7 @@ function CheckSource({employeeId}:{employeeId:string}){
   const employee=employees.find(e=>e.id===employeeId && e.state==="active");
   if(!employee)return null;
   return <button className="btn sm" onClick={()=>nav.go(employee.conversationId ?
-    {name:"thread",id:employee.conversationId} : {name:"home",employee:employee.id})}>Check a source with {employee.name}</button>;
+    {name:"thread",id:employee.conversationId} : {name:"home",employee:employee.id})}>Ask {employee.name} about this</button>;
 }
 
 function PostMetrics({receipt,refresh}:{receipt:ReviewEntry["deliveries"][number];refresh:()=>void}){
@@ -93,7 +75,7 @@ function PostMetrics({receipt,refresh}:{receipt:ReviewEntry["deliveries"][number
       }catch{setError(true);}
       finally{setBusy(false);}
     }}>{busy?"Checking…":"Check post and replies"}</button>
-    {error && <p role="alert">Couldn’t verify this post. Check the connected account and retry.</p>}
+    {error && <p role="alert">Couldn’t check this post. Try again.</p>}
   </>;
 }
 
@@ -119,7 +101,7 @@ function StaffLink(){
         setFailure(false);
         setMembers((await request<{staff:NonNullable<typeof members>}>("/api/workforce/staff")).staff);
       }catch{setFailure(true);}
-    }}>Link a private staff request</button>:<label>Staff member
+    }}>Link a message to staff</button>:<label>Staff member
       <select value={member} onChange={e=>{setMember(e.target.value);setMessages([]);setFailure(false);}}>
         <option value="">No linked message</option>
         {members.map(person=><option key={person.id} value={person.id}>{person.name??person.email}</option>)}
@@ -149,7 +131,7 @@ function RecordResult({item,brief,refresh}:{item:{id:string;revision?:number;fol
     const options=kind==="measurement"?[...existing,undefined]:[existing[0]];
     return options.map(previous=>{
     return <details key={[kind,previous?.id,previous?.revision].join("-")} className="work-report">
-      <summary>{definition.title}{kind==="measurement" && previous?" · "+previous.values.metric+" · "+previous.values.period:""}{previous?" · "+(previous.stale?"Check source":"Revision "+previous.revision):""}</summary>
+      <summary>{definition.title}{kind==="measurement" && previous?" · "+previous.values.metric+" · "+previous.values.period:""}{previous?" · "+(previous.stale?"Needs a look":"Saved"):""}</summary>
       {previous && <p>{previous.summary} · {previous.source} · {previous.date}</p>}
       <form onSubmit={async event=>{
         event.preventDefault();
@@ -166,13 +148,13 @@ function RecordResult({item,brief,refresh}:{item:{id:string;revision?:number;fol
             assignment:form.get("assignment")?JSON.parse(String(form.get("assignment"))):undefined,
             revision:previous?.revision??0,kind,date:form.get("date"),source:form.get("source"),values}});
           refresh();
-          toast("Observation saved");
-        }catch(e){setError(e instanceof Error?e.message:"Couldn’t save this observation.");}
+          toast("Saved");
+        }catch(e){setError(e instanceof Error?e.message:"That wasn’t saved. Try again.");}
         finally{setBusy(false);}
       }}>
-        <p>Use the same period, scope and units. Leave unknown optional amounts blank. These figures will be shared with the café team.</p>
-        <label>Observed on<input name="date" type="date" required defaultValue={previous?.date}/></label>
-        <label>Source<input name="source" required defaultValue={previous?.source}/></label>
+        <p>Fill in what you know and leave the rest blank. Your team will see these numbers.</p>
+        <label>Date<input name="date" type="date" required defaultValue={previous?.date}/></label>
+        <label>Where the numbers come from<input name="source" required defaultValue={previous?.source}/></label>
         {definition.assignment && <StaffLink/>}
         {fields.map(({key,label,type,required,initial})=><label key={key}>{label}{required?"":" (optional)"}
           <input name={key} type={type} step={type==="number"?"any":undefined}
@@ -180,111 +162,81 @@ function RecordResult({item,brief,refresh}:{item:{id:string;revision?:number;fol
             required={required} defaultValue={previous && (kind==="measurement" || previous.basis.revision===item.revision)?previous.values[key]:initial}/>
         </label>)}
         {error && <p role="alert">{error}</p>}
-        <button className="btn" disabled={busy}>{previous?"Share correction":"Share observation"}</button>
+        <button className="btn" disabled={busy}>{previous?"Save the change":"Save"}</button>
       </form>
     </details>;
     });
   });
 }
 
-function PlanReview({entry, timeZone, refresh, pending = false}: {
-  entry:ReviewEntry; timeZone:string; refresh:()=>void; pending?:boolean;
-}) {
+/** One plan the owner can decide or report on, the same on Home and in Work. Assistant UI's own approval controls save a
+ * tap at once, with an optional note, and open again if it could not be saved. */
+export function PlanReview({entry, refresh, within}: {entry:ReviewEntry; refresh:()=>void; within?:"stack"|"record"}) {
   const {request, employees} = useWorkspace();
   const {toast} = useNav();
   const [amount,setAmount] = useState(entry.goal ? String(entry.goal.target) : "");
   const [direction,setDirection] = useState<string>(entry.direction ?? "");
   const [from,setFrom] = useState(entry.period?.from ?? "");
   const [through,setThrough] = useState(entry.period?.through ?? "");
-  const [adoptionDay,setAdoptionDay] = useState("");
-  const [note,setNote] = useState("");
-  const [busy,setBusy] = useState(false);
-  const [error,setError] = useState<string>();
-  const employee = employees.find(e=>e.id===entry.employeeId);
-  const changed = !!entry.goal && (amount !== String(entry.goal.target) || direction !== (entry.direction ?? "") ||
+  const name = employees.find(e=>e.id===entry.employeeId)?.name ?? "Your team";
+  const passed = entry.state === "Dates have passed", deciding = entry.actions.includes("accept"), pending = !!entry.goal;
+  const changed = pending && (amount !== String(entry.goal!.target) || direction !== (entry.direction ?? "") ||
     from !== (entry.period?.from ?? "") || through !== (entry.period?.through ?? ""));
-  const passed = entry.state === "Dates have passed";
-  async function act(action: PlanAction) {
-    if (busy) return;
+  async function act(action: PlanAction, note?: string) {
     const goal = changed && action === "accept" ? {direction,target:Number(amount),period:{from,through}} : undefined;
     if (goal && (!direction || !amount.trim() || !Number.isFinite(goal.target) || !from || !through || from>through))
-      return setError("Choose a target, and the first and last day in order.");
-    if (passed && action === "accept" && !goal) return setError("Choose new dates before you approve.");
-    const reporting = action === "observed" || action === "unimplemented";
-    if (reporting && !note.trim()) return setError("Describe what happened before recording the result.");
-    setBusy(true);
-    setError(undefined);
+      throw new Error("Choose a goal, and the first and last day in order.");
+    if (passed && action === "accept" && !goal) throw new Error("Choose new dates first.");
     try {
-      await request(workspaceEndpoints.plan,{method:"POST",json:{
-        id:entry.id, revision:entry.revision, action, goal, ...(reporting ? {note:note.trim()} : {}),
-        adoptionDay:action==="observed" && adoptionDay ? adoptionDay : undefined,
-      }});
-      toast(action === "accept" ? "Plan approved" : action === "decline" ? "Plan declined"
-        : action === "retry" ? "Review scheduled" : "Update recorded");
-    } catch (reason) {
-      const message = reason instanceof Error ? reason.message : "Couldn’t confirm this update.";
-      setError(message);
-      toast(message);
-    } finally {
-      refresh();
-      setBusy(false);
-    }
+      await request(workspaceEndpoints.plan,{method:"POST",json:{id:entry.id, revision:entry.revision, action, goal, note:note?.trim() || undefined}});
+      toast(action === "accept" ? "Approved. "+name+" is on it." : action === "decline" ? "Declined" : action === "retry" ? "The check is set up" : "Saved");
+    } finally { refresh(); }
   }
-  const canApprove = entry.actions.includes("accept");
-  return <div className="aui-kit plan-review">
-    {pending && <>
-      <ApprovalCard className="max-w-none" icon={<ClipboardCheck size={16}/>}
-        title={entry.proposal} subtitle={[employee?.name,entry.state].filter(Boolean).join(" · ")}
-        description={entry.method} details={[
-          {label:entry.metric,value:changed && entry.goal ? (direction==="at_most"?"At most ":"At least ")+amount+" "+entry.goal.unit : planTarget(entry)},
-          ...(from && through ? [{label:"Trial days",value:from+" through "+through}] : []),
-          {label:"Who acts",value:entry.who ? whoLine(entry.who) : (employee?.name ?? "The employee")+" · starts when you approve"},
-          {label:"Checked",value:changed ? "The morning after the last day" : new Date(entry.due).toLocaleString(undefined,{timeZone,dateStyle:"medium",timeStyle:"short"})},
-          {label:"Source",value:entry.source},
-          {label:"Approval",value:"Shares this plan with the team and schedules its check. Buying, sending to customers or publishing still needs your separate yes."},
-        ]}
-        state={busy ? "running" : canApprove ? "request" : "denied"} statusLabel={busy ? "Saving decision…" : entry.state}
-        allowOnceLabel="Approve plan" denyLabel="Decline"
-        onAllowOnce={()=>act("accept")} onDeny={()=>act("decline")}/>
-      {canApprove && entry.goal && <details open={passed || undefined}>
-        <summary>Change the target or dates</summary>
-        <fieldset className="review-goal" disabled={busy} onChange={()=>setError(undefined)}>
-          <label>Comparison<select className="input" value={direction} onChange={event=>setDirection(event.target.value)}>
+  const controls = (id: string, options: ReturnType<typeof yesOrNo>, yes: PlanAction, no: PlanAction, prompt?: string) =>
+    <ToolFallback.Approval key={id} status={{type:"requires-action",reason:"tool-calls"}} approval={{id, prompt, options, allowFreeform:true}}
+      respondToApproval={response => act("optionId" in response && response.optionId === yes ? yes : no, "text" in response ? response.text : undefined)} />;
+  const answer = entry.actions.includes("observed") && controls("done:"+entry.id+entry.revision+entry.adoption, yesOrNo("observed",["Yes, it was done","No"]), "observed", "unimplemented");
+  return <section className={within ? "plan-review" : "owner-request plan-review"} aria-label={entry.doing}>
+    {!within && <p className="owner-ask">{pending ? name+" suggests a plan" : name+" checked a plan"}</p>}
+    {within !== "record" && <PlanFacts plan={entry} />}
+    {pending && !deciding && <p role="status">{entry.state}</p>}
+    {deciding && <>
+      <details open={passed || undefined}>
+        <summary>{passed ? "The dates have passed. Choose new ones" : "Change the goal or dates"}</summary>
+        <fieldset className="review-goal">
+          <label>Goal is<select className="input" value={direction} onChange={event=>setDirection(event.target.value)}>
             <option value="">Choose…</option><option value="at_least">At least</option><option value="at_most">At most</option>
           </select></label>
-          <label>Target ({entry.goal.unit})<input className="input" type="number" step="any" value={amount} onChange={event=>setAmount(event.target.value)} /></label>
+          <label>Number ({entry.goal?.unit})<input className="input" type="number" step="any" value={amount} onChange={event=>setAmount(event.target.value)} /></label>
           <label>First day<input className="input" type="date" value={from} onChange={event=>setFrom(event.target.value)} /></label>
           <label>Last day<input className="input" type="date" min={from || undefined} value={through} onChange={event=>setThrough(event.target.value)} /></label>
         </fieldset>
-      </details>}
-      {entry.basis.map(input => <ReviewBasis key={input.id} input={input} />)}
+      </details>
+      {controls("plan:"+entry.id+entry.revision, yesOrNo("accept"), "accept", "decline", noteFirst)}
     </>}
-    {entry.actions.includes("retry") && <button className="btn" disabled={busy} onClick={()=>act("retry")}>Retry scheduling</button>}
-    {entry.actions.includes("observed") && <>
-      {entry.period && <label>First day in practice (optional)
-        <input className="input" type="date" value={adoptionDay} onChange={event=>setAdoptionDay(event.target.value)} disabled={busy} />
-      </label>}
-      <label>What happened?
-        <textarea className="input" value={note} onChange={event=>setNote(event.target.value)} disabled={busy} required />
-      </label>
-      <ApprovalCard className="max-w-none" icon={<ClipboardCheck size={16}/>} state={busy ? "running" : "request"}
-        title="Was this plan put into practice?" subtitle="Your report will be part of the review."
-        allowOnceLabel="Applied" denyLabel="Not applied" onAllowOnce={()=>act("observed")} onDeny={()=>act("unimplemented")} />
-    </>}
-    {error && <p role="alert" className="owner-error">{error}</p>}
-  </div>;
+    {entry.actions.includes("retry") && <button className="btn" onClick={()=>act("retry").catch((error: unknown)=>toast(error instanceof Error ? error.message : "That wasn’t saved. Try again."))}>Set up the check again</button>}
+    {answer && (entry.adoption === "unknown" ? <><p className="owner-title">Did you put this plan in place?</p>{answer}</>
+      : <details><summary>Change this answer</summary><p>Was this plan put in place?</p>{answer}</details>)}
+  </section>;
 }
 
+/** What waits for the owner among plans: those to approve, and those checked without anyone saying they were done. */
+export const plansToDecide = (brief: Brief | null | undefined) => ({
+  proposals: (brief?.plans ?? []).filter(plan => plan.actions.includes("accept")), asks: (brief?.entries ?? []).filter(entry => entry.ask) });
+
 function DailySummary({reviews}:{reviews:ReviewEntry[]}){
-  const attention=reviews.filter(r=>r.actions.length || r.needsSource || r.deliveries.some(d=>d.state==="unknown"));
-  const results=reviews.filter(r=>r.comparison);
+  const attention=reviews.filter(r=>r.ask || r.needsSource || r.actions.includes("retry") || r.deliveries.some(d=>d.state==="unknown"));
+  const results=reviews.filter(r=>r.result && !r.ask);
   const parts=[
-    results.length===1 && results[0].comparison,
-    results.length>1 && results.length+" reviews reported.",
-    attention.length>0 && attention.length+" awaiting a decision or verification.",
+    results.length===1 && results[0].state+": "+results[0].result,
+    results.length>1 && results.length+" plans have a result.",
+    attention.length>0 && (attention.length===1 ? "1 plan needs a look." : attention.length+" plans need a look."),
   ].filter(Boolean);
   return parts.length ? <p className="brief-summary">{parts.join(" ")}</p> : null;
 }
+
+/** A day as the owner reads it, such as "Wed, Dec 23". */
+const dayWords=(day:string)=>new Date(day+"T12:00:00Z").toLocaleDateString(undefined,{timeZone:"UTC",weekday:"short",month:"short",day:"numeric"});
 
 /** Plans, reviews and reports waiting or done, as Work and Home both show them. Null when they could not be read. */
 export function useBrief(shown = true) {
@@ -343,45 +295,37 @@ export function Work() {
           <span>{notices.join(" ")}</span>
           {!loading && <button onClick={() => void data.refresh()}>Retry</button>}</div>
       )}
-      {brief === null && <p role="status">Couldn’t load the latest reviews. <button className="btn" onClick={refresh}>Retry</button></p>}
+      {brief === null && <p role="status">Couldn’t load your plans. <button className="btn" onClick={refresh}>Retry</button></p>}
       {brief?.handoffs?.filter(h=>filter==="all" || h.employee===filter).map(h=>
         <section key={h.id+h.revision} aria-label="Interrupted work" className="work-report">
-          <h2 className="group-h">{data.employees.find(e=>e.id===h.employee)?.name} needs a source check</h2>
-          <p>{h.source} · Check for a receipt before repeating any action.</p>
-          <button className="btn" onClick={()=>nav.go({name:"thread",id:h.session})}>Open original work</button>
+          <h2 className="group-h">{data.employees.find(e=>e.id===h.employee)?.name} was interrupted</h2>
+          <p>Something they started may not have finished. Open the work to check before asking for it again.</p>
+          <button className="btn" onClick={()=>nav.go({name:"thread",id:h.session})}>Open the work</button>
           <ShareSource handoff={h} refresh={refresh}/>
         </section>)}
-      {brief && plans.length > 0 && <section aria-label="Proposed plans">
-        <h2 className="group-h">Proposed plans</h2>
-        {plans.map(entry=><PlanReview key={entry.id+entry.revision} entry={entry} timeZone={brief.timeZone} refresh={refresh} pending />)}
+      {brief && plans.length > 0 && <section aria-label="Plans to approve">
+        <h2 className="group-h">Plans to approve</h2>
+        {plans.map(entry=><PlanReview key={entry.id+entry.revision} entry={entry} refresh={refresh} />)}
       </section>}
       {brief && days.map(day => (
         <section key={day} aria-label={"Daily brief "+day} style={{overflowWrap:"anywhere",paddingInline:8}}>
-          <h2 className="group-h">Daily brief · {day}</h2>
+          <h2 className="group-h">Daily brief · {dayWords(day)}</h2>
           {delivered.has(day) ? <p className="brief-summary">{delivered.get(day)?.stale ?
-            "Evidence changed since delivery. Check the updated figures below." : delivered.get(day)?.summary}</p> :
+            "Something changed after this was written. The latest is below." : delivered.get(day)?.summary}</p> :
           <DailySummary reviews={byDay.get(day)??[]}/>}
           <ul className="row-list review-list">
             {byDay.get(day)?.map(entry => (
             <li key={entry.id}>
               <details>
                 <summary>
-                  <b>{entry.proposal}</b> · {entry.state}
-                  <span style={{display:"block",color:"var(--fg-2)",marginTop:4}}>{entry.metric} · {planTarget(entry)}{entry.actual && " · "+entry.actual}</span>
+                  <b>{entry.doing}</b> · {entry.state}
+                  {entry.goalWords && <span style={{display:"block",color:"var(--fg-2)",marginTop:4}}>{entry.goalWords}</span>}
                 </summary>
-                <p>{entry.finding ?? entry.comparison ?? entry.method}</p>
-                {entry.state !== "Declined" && <p>{entry.comparison ? "Scheduled for " : "Review due "}
-                  {new Date(entry.due).toLocaleString(undefined,{timeZone:brief.timeZone,timeZoneName:"short"})}</p>}
-                {entry.who && entry.state !== "Declined" && <p>Who acts · {whoLine(entry.who,false)}</p>}
-                {entry.implementation && <p>Owner report · {entry.adoption === "observed" ? "Applied" : "Not applied"} · {entry.implementation}</p>}
-                {entry.deliveries.map(receipt=><div key={receipt.id}><p>{receipt.channel??"Gmail"} · {receipt.state === "unknown" ? "Delivery unconfirmed" : receipt.state}{receipt.receipt && " · Receipt "+receipt.receipt}</p>{!receipt.post && receipt.metrics && <p>{receipt.metrics}</p>}{receipt.post && <PostMetrics receipt={receipt} refresh={refresh}/>}<RecordResult item={receipt} brief={brief} refresh={refresh}/></div>)}
+                <PlanFacts plan={entry} />
+                {entry.deliveries.map(receipt=><div key={receipt.id}><p>{receipt.channel??"Gmail"} · {receipt.state === "unknown" ? "We couldn’t confirm this was sent" : receipt.state === "sent" ? "Sent" : "Not sent"}</p>{!receipt.post && receipt.metrics && <p>{receipt.metrics}</p>}{receipt.post && <PostMetrics receipt={receipt} refresh={refresh}/>}<RecordResult item={receipt} brief={brief} refresh={refresh}/></div>)}
+                {entry.actions.length > 0 && <PlanReview key={entry.revision+entry.adoption} entry={entry} refresh={refresh} within="record"/>}
                 <RecordResult item={entry} brief={brief} refresh={refresh}/>
-                {entry.actions.length > 0 && <PlanReview entry={entry} timeZone={brief.timeZone} refresh={refresh}/>}
-                {entry.comparison && entry.finding && !entry.finding.includes(entry.comparison) && <p>{entry.comparison}</p>}
-                {entry.limitations && <p>{entry.limitations}</p>}
-                <p>Source · {entry.source}</p>
                 {entry.needsSource && <CheckSource employeeId={entry.employeeId}/>}
-                {entry.basis.map(input => <ReviewBasis key={input.id} input={input} />)}
               </details>
             </li>
           ))}</ul>

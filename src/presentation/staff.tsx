@@ -6,12 +6,13 @@ import { Thread } from "./assistant-ui/elements/thread.aui";
 import { NavContext, type Nav } from "./ui";
 import { useWorkspace } from "./workspace-data";
 import type { Account } from "./workspace-data";
+import { staffDone, staffNotDone } from "../application/workspace-contract";
 
-type ChatMessage = { id: string; awaiting?: boolean; author: "staff" | "manager"; body: string; at: string };
+type ChatMessage = { id: string; picture?: boolean; awaiting?: boolean; plan?: boolean; author: "staff" | "manager"; body: string; at: string };
 type StaffChat = { name: string; messages: ChatMessage[] };
 
-const asThread = (message: ChatMessage): ThreadMessageLike => ({ id: message.id, role: message.author === "staff" ? "user" : "assistant",
-  content: message.body, createdAt: new Date(message.at) });
+const asThread = (message: ChatMessage & { src?: string }): ThreadMessageLike => ({ id: message.id, role: message.author === "staff" ? "user" : "assistant",
+  content: [{ type: "text", text: message.body }, ...(message.src ? [{ type: "image" as const, image: message.src }] : [])], createdAt: new Date(message.at) });
 
 /** The staff screen: a plain-text chat with the general manager on Assistant UI's own external
  * store runtime and the same Thread. Only the two people's messages are here. */
@@ -32,22 +33,42 @@ export function StaffScreen({ account, initial }: { account: Account; initial: S
     const timer = setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, waiting ? 4000 : 15000);
     return () => { live.current = false; clearInterval(timer); };
   }, [refresh, waiting]);
-  // Luna's reply ends the wait; she may also not need to answer, so the wait is bounded.
+  // The picture sent with a message, such as the sign for a plan. One that did not load is tried again with the next read.
+  const [pictures, setPictures] = useState<Record<string, string>>({});
+  const opening = useRef(new Set<string>());
+  useEffect(() => {
+    for (const { id, picture } of messages) {
+      if (!picture || opening.current.has(id)) continue;
+      opening.current.add(id);
+      void account.fetch("/api/staff?picture=" + encodeURIComponent(id)).then(async response => {
+        if (!response.ok) throw new Error();
+        const src = URL.createObjectURL(await response.blob());
+        if (live.current) setPictures(current => ({ ...current, [id]: src })); else URL.revokeObjectURL(src);
+      }).catch(() => opening.current.delete(id));
+    }
+  }, [account, messages]);
+  const shown = useMemo(() => messages.map(message => pictures[message.id] ? { ...message, src: pictures[message.id] } : message), [messages, pictures]);
+  // Luna's reply ends the wait; she may also not need to answer, so the wait is bounded from when it began, however often
+  // the messages are read meanwhile.
+  useEffect(() => {
+    const sent = waiting ? messages.findIndex(message => message.id === waiting) : -1;
+    if (sent >= 0 && messages.slice(sent + 1).some(message => message.author === "manager")) setWaiting(null);
+  }, [messages, waiting]);
   useEffect(() => {
     if (!waiting) return;
-    const sent = messages.findIndex(message => message.id === waiting);
-    if (sent >= 0 && messages.slice(sent + 1).some(message => message.author === "manager")) setWaiting(null);
     const stop = setTimeout(() => setWaiting(null), 120000);
     return () => clearTimeout(stop);
-  }, [messages, waiting]);
+  }, [waiting]);
   const onNew = async (message: AppendMessage) => {
     const text = message.content.flatMap(part => part.type === "text" ? [part.text] : []).join("\n").trim();
     if (!text) return;
-    if (replyTo && !open.some(m => m.id === replyTo)) {
+    // A tap on Done names the plan it answers; typed words answer the request chosen below.
+    const tapped = message.runConfig?.custom?.replyTo, chosen = typeof tapped === "string" ? tapped : replyTo;
+    if (chosen && !open.some(m => m.id === chosen)) {
       setReplyTo("");
       throw new MessageNotSentError("This request is already answered. Choose another request or send a new message.");
     }
-    const target = replyTo || undefined;
+    const target = chosen || undefined;
     if (retry.current?.text !== text || retry.current.replyTo !== target)
       retry.current = { id: crypto.randomUUID(), text, replyTo: target };
     const { id } = retry.current;
@@ -61,9 +82,11 @@ export function StaffScreen({ account, initial }: { account: Account; initial: S
     retry.current = null;
     setReplyTo("");
     void refresh();
-    setWaiting(id);
+    // The two choices on a plan are its whole answer. Nothing is expected back.
+    if (typeof tapped !== "string") setWaiting(id);
   };
-  const runtime = useExternalStoreRuntime({ messages, convertMessage: asThread, isRunning: !!waiting, onNew });
+  const runtime = useExternalStoreRuntime({ messages: shown, convertMessage: asThread, isRunning: !!waiting, onNew });
+  const answer = (plan: string, text: string) => runtime.thread.append({ role: "user", content: [{ type: "text", text }], runConfig: { custom: { replyTo: plan } } });
   const nav: Nav = useMemo(() => ({ view: { name: "thread", id: "staff" }, go: () => undefined, panel: null,
     openPanel: () => undefined, toast: setNotice, openSettings: () => undefined, openSearch: () => undefined,
     family: account.preferences.avatarFamily ?? "pantry" }), [account]);
@@ -76,6 +99,11 @@ export function StaffScreen({ account, initial }: { account: Account; initial: S
             WelcomeContent: <p className="staff-empty">Hi {initial.name}. Message Luna about shifts, stock or anything on the floor.</p>,
             BeforeComposer: open.length || notice ? <>
               {notice && <p className="form-error" role="alert">{notice}</p>}
+              {open.filter(m => m.plan).map(m => <section key={m.id} className="owner-request" aria-label="A plan for you">
+                <p className="owner-title">{m.body.split("\n")[0]}</p>
+                <div className="staff-invite"><button className="btn sm primary" disabled={!!waiting} onClick={() => answer(m.id, staffDone)}>{staffDone}</button>
+                  <button className="btn sm" disabled={!!waiting} onClick={() => answer(m.id, staffNotDone)}>{staffNotDone}</button></div>
+              </section>)}
               {open.length > 0 && <label>Reply to
                 <select style={{ width: "100%", minHeight: 44 }} value={replyTo} onChange={event => setReplyTo(event.target.value)}>
                   <option value="">New message</option>

@@ -17,7 +17,8 @@ import { Maximize2, Minimize2 } from "lucide-react";
 import { ComputerWorkspace } from "./computer-panel";
 import { RoutineDetail, Work } from "./work";
 import { Profile, Team, employeeActivity } from "./team";
-import { WorkspaceProvider, dueReminders, type ReminderClaim, useAccount, useWorkspace, type Account, type PendingItem } from "./workspace-data";
+import { WorkspaceProvider, dueReminders, openPlanAsks, type ReminderClaim, useAccount, useWorkspace, type Account, type PendingItem } from "./workspace-data";
+import type { OwnerQuestionRecord } from "../application/conversation-contract";
 import { ThreadListPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { clearUnconfirmedConversationInputs, conversationOpening, conversationEndpoint } from "./managed-conversation-adapter";
 import { ConversationRuntimeProvider, useConversationRuntime, useManagedConversationView } from "./conversation-runtime";
@@ -201,7 +202,7 @@ function ConversationList() {
 /** The app's own reminder for an unanswered owner question, shown as an in-app notification every 3 hours while the
  * app is open, with no model run. Each reminder is claimed on the owner's account, so it shows once across devices.
  * Answering it, or 12 hours passing, takes it off "Needs you" (docs/owner-requests.md). */
-function useQuestionReminders(pending: PendingItem[], remind: (calls: ReminderClaim[]) => Promise<number | undefined>,
+function useQuestionReminders(pending: PendingItem[], plans: readonly OwnerQuestionRecord[], remind: (calls: ReminderClaim[]) => Promise<number | undefined>,
   toast: Nav["toast"], go: Nav["go"]) {
   const [clock, setClock] = useState(() => Date.now());
   useEffect(() => { const tick = setInterval(() => setClock(Date.now()), 60_000); return () => clearInterval(tick); }, []);
@@ -209,7 +210,7 @@ function useQuestionReminders(pending: PendingItem[], remind: (calls: ReminderCl
   const confirmed = useRef(new Set<string>());
   useEffect(() => {
     if (attempted.current === clock || document.visibilityState !== "visible") return;
-    const remaining = dueReminders(pending, clock).filter(q => !confirmed.current.has(JSON.stringify(q)));
+    const remaining = dueReminders(pending, clock, openPlanAsks(plans, clock)).filter(q => !confirmed.current.has(JSON.stringify(q)));
     // Rotate large sets so refused early claims cannot starve later requests.
     const start = Math.floor(clock / 60_000) % Math.max(1, Math.ceil(remaining.length / 200)) * 200;
     const batch = remaining.slice(start, start + 200);
@@ -223,7 +224,7 @@ function useQuestionReminders(pending: PendingItem[], remind: (calls: ReminderCl
       if (count) toast(count === 1 ? "One question is waiting for your answer." : count + " questions are waiting for your answer.",
         { label: "Review", run: () => go({ name: "home" }) });
     });
-  }, [pending, remind, toast, go, clock]);
+  }, [pending, plans, remind, toast, go, clock]);
 }
 
 type ToastMessage = { id: number; text: string; action?: ToastAction };
@@ -303,7 +304,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
   const data = useWorkspace();
   const account = useAccount();
   const { view, go, panel, openPanel: setPanel, toast, family } = useNav();
-  useQuestionReminders(data.pending, data.remind, toast, go);
+  useQuestionReminders(data.pending, data.questions, data.remind, toast, go);
   const google = useExternalConnection("google", view.name === "connections");
   const instagram = useExternalConnection("instagram", view.name === "connections");
   // Keep the native Action alive when the settings dialog closes or reopens.

@@ -79,6 +79,11 @@ it("holds a plan's answer controls until the saved plan is on screen, and not on
   const plan = ask({ id: "7d4a3a0e-5f0e-4a35-9f0c-0e9a4c1f2b6d", revision: 1 });
   expect(render(plan)).toContain("Loading the saved plan…");
   expect(render(plan)).not.toContain("Send");
+  // The plan speaks for itself on its own card. Beside another question, or other choices, every fact stays.
+  const facts = { details: [{ label: "Supplier price", value: "$38 a case" }] }, question = (plan as ReturnType<typeof ask>).questions[0];
+  expect(render({ ...plan, ...facts })).not.toContain("$38 a case");
+  expect(render({ ...plan, ...facts, questions: [question, { id: "s", prompt: "Which supplier?" }] })).toContain("$38 a case");
+  expect(render({ ...plan, ...facts, questions: [{ ...question, options: [...question.options, { id: "no", label: "No" }, { id: "small", label: "Try one shelf" }] }] })).toContain("$38 a case");
   // A question without a plan, and one already answered, read no plan.
   for (const html of [render(ask()), render(plan, true)]) {
     expect(html).toContain("Send");
@@ -104,4 +109,8 @@ it("keeps owner actions, message receipts and generated answers out of the activ
   for (const name of ["prompt_user", "request_routine", "send_email", "message_coworker", "present", "render_spec", "render_chart", "show_widget", "document_draft", "create_image"] as const) {
     expect(generativeToolkit[name]?.display, name).toBe("standalone");
   }
+});
+
+it("draws an employee's command as part of the one computer line, never as code in the chat", () => {
+  expect(generativeToolkit.shell.render).toBe(generativeToolkit.computer.render);
 });

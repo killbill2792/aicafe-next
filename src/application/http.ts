@@ -3,6 +3,9 @@ import { z } from "zod";
 import { AccessError, cafeAccessClosed, configuredWorkforce, weekLimitReached } from "./workforce";
 
 export const noCache = { "Cache-Control": "private, no-store" };
+/** One of the café's own pictures, for the person it was opened for. */
+export const imageResponse = (image: { data: Uint8Array; content_type: string }) => new Response(new Uint8Array(image.data),
+  { headers: { ...noCache, "Content-Type": image.content_type, "X-Content-Type-Options": "nosniff" } });
 export const json = (data: unknown, status = 200) => Response.json(data, { status, headers: noCache });
 
 export const conversationInputParts = z.array(z.discriminatedUnion("type", [

@@ -1,7 +1,8 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
+import { authorizedFetch } from "../../app/session";
 import { openOwnerRequests, type ConversationHistory } from "../application/conversation-contract";
 import {
-  RequestFailure, HistoryCache, LiveReconciler, canAnswer, canAnswerDecision, coalesced, workspaceProbe, dueReminders, questionKey, questionReminders, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readHistories, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements, workspaceEvidence,
+  RequestFailure, readSummary, HistoryCache, LiveReconciler, canAnswer, canAnswerDecision, coalesced, workspaceProbe, dueReminders, questionKey, questionReminders, decisionCoverage, decisionSummary, deriveDecisions, describeSchedule, pendingItems, pendingKey, readHistories, readWorkspace, routineView, initializeWorkspace, mergeRoutineSnapshot, reconciledAcknowledgements, workspaceEvidence,
   type Decisions,
 } from "./workspace-data";
 import type { RoutineSummary } from "../application/workspace-contract";
@@ -570,6 +571,17 @@ it("shows a question asked again by later runs once, reminds every 3 hours and s
   // shown or reminded: only the question the team is waiting on is.
   const held = records.map(r => r.callId === "c" ? { ...r, held: true } : r);
   expect(deriveDecisions(state(held), new Set(), {}, now).actionable.map(p => p.conversationId)).toEqual(["new"]);
+  // Two employees' copies are one question, from whoever can be answered: pausing the one who asked last, before or
+  // after they became one, never hides it. Only when nobody who asked can be answered does it wait with the paused.
+  const grouped = records.map(r => r.callId === "d" ? r : { ...r, same: "group" });
+  const shown = (...paused: string[]) => {
+    const all = state(grouped), { actionable, paused: waiting } = deriveDecisions({ ...all, employees: all.employees.map(e => ({ ...e, state: paused.includes(e.id) ? "paused" : e.state })) } as typeof all, new Set(), {}, now);
+    return [actionable, waiting].map(list => list.map(p => p.kind === "prompt" && [p.conversationId, p.askedAt, p.reminded, p.also]));
+  };
+  const first = [now / 1000 - 7 * hour, 2] as const;
+  expect(shown()).toEqual([[["new", ...first, ["mia"]]], []]);
+  expect(shown("luna")).toEqual([[["other", ...first, ["luna"]]], []]);
+  expect(shown("luna", "mia")).toEqual([[], [["new", ...first, ["mia"]]]]);
 });
 
 it("keeps different decisions apart and takes when a question was asked from the account, never from activity", () => {
@@ -630,4 +642,30 @@ it("checks an early socket wake after startup and wakes the selected session bef
   await second;
   expect(notified).toEqual(["two", "three"]);
   expect([reads, checks]).toEqual([3, 3]);
+});
+
+it("keeps the café's name when a later read of it fails", async () => {
+  const cafe = { business: { name: "Weekly Coffee" } } as never, failing = async () => { throw new RequestFailure(503, "Unavailable"); };
+  expect(await readSummary(failing as never, cafe)).toBe(cafe);
+  expect(await readSummary(failing as never)).toEqual({ business: null });
+  expect(await readSummary((async () => cafe) as never, { business: null } as never)).toBe(cafe);
+});
+
+const signedIn = { access_token: "token", expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: "owner" } } as never;
+const ask = (answer: Response) => {
+  vi.stubGlobal("fetch", vi.fn(async () => answer));
+  onTestFinished(() => { vi.unstubAllGlobals(); });
+  return authorizedFetch("/api/managed-conversations/one/events", undefined, "owner", signedIn);
+};
+
+it("treats the host's browser check page as a lost connection, because the request never reached the app", async () => {
+  // The answer recorded on the live site on Dec 24, 2026.
+  await expect(ask(new Response("<!DOCTYPE html>", { status: 403, headers: { "Content-Type": "text/html; charset=utf-8" } })))
+    .rejects.toThrow("The request did not reach AI Cafe.");
+});
+
+it("passes on the app's own refusal, and any other answer, as it is", async () => {
+  for (const status of [401, 403, 404, 200])
+    expect((await ask(Response.json({ error: "This account cannot access the owner workforce." }, { status }))).status).toBe(status);
+  expect((await ask(new Response("Bad gateway", { status: 502, headers: { "Content-Type": "text/html" } }))).status).toBe(502);
 });

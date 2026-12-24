@@ -11,6 +11,7 @@ const labels: Record<string, string> = {
   query_business: "Looking at the business records",
   employee_lessons: "Recalling what they've learned",
   remember_lesson: "Saving a lesson",
+  propose_plan: "Writing a plan",
   revise_lesson: "Updating a lesson",
   list_coworkers: "Checking who can help",
   message_coworker: "Messaging a colleague",

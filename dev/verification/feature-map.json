@@ -267,6 +267,7 @@
         "app/api/",
         "app/killbill2792/",
         "app/owner-app.tsx",
+        "app/session.ts",
         "src/presentation/",
         "lib/luna/"
       ],

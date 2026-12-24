@@ -3,6 +3,7 @@ import { unstable_createExternalMessageConversionCache } from "@assistant-ui/rea
 import { WorkspaceDocumentAttachmentAdapter, workspaceDocumentFiles, fileBase64 } from "./document-attachment";
 import type { ConversationEvent, ConversationHistory, ConversationInput, ConversationItem } from "../application/conversation-contract";
 import { promptContext, promptDecision, promptQuestions, promptResult } from "../application/conversation-contract";
+import { postNativeToolResult } from "./managed-conversation-adapter";
 import {
   conversationOpening, applyConversationEvent, conversationInput, quotedInput, readConversationEvents, readConversationFeedback, writeConversationFeedback, retryConversationInput,
   submitConversationInput, toAssistantMessages, nativeTurnRunning, matchingNativeInput, reconnectNoticeMs,
@@ -144,7 +145,8 @@ it("shows native commentary as text and an accepted answer on its prompt until s
   const prompt: ConversationItem = { id: "native-item-1", call_id: "call_1", type: "function_call", turn_id: "t2", name: "prompt_user", status: "completed", arguments: { questions } };
   const [waiting] = toAssistantMessages({ ...initial, status: "in_progress", activeTurnId: "t2", items: [prompt] });
   expect(waiting.content).toMatchObject([{ type: "tool-call", toolCallId: "call_1", toolName: "prompt_user",
-    approval: { id: "prompt:call_1", display: "questions", dismissible: true, questions } }]);
+    approval: { id: "prompt:call_1", display: "select", dismissible: true, allowFreeform: true, prompt: questions[0].prompt,
+      options: [{ id: "sheet", label: "Google Sheet" }, { id: "paper", label: "Paper log" }] } }]);
   expect((waiting.content[0] as { approval?: object }).approval).not.toHaveProperty("approved");
   expect(waiting.content[0]).not.toHaveProperty("providerExecuted");
   expect(waiting.content[0]).not.toHaveProperty("result");
@@ -314,13 +316,19 @@ it("uses the existing authorized feedback endpoints and rejects failed persisten
 });
 
 
-it("displays the native customer-safe error code and explanation without an error-code allowlist", () => {
+it("says in plain words why a reply stopped, without the provider's code, text or links", () => {
   const history: ConversationHistory = { status: "idle", items: [], artifacts: [],
     latestTurn: { id: "root", status: "failed", error: { code: "future_provider_code", message: "Native explanation" } } };
-  expect(toAssistantMessages(history).at(-1)?.status).toMatchObject({ type: "incomplete", reason: "error", error: "future_provider_code: Native explanation" });
+  const plain = "This reply stopped before it was finished. Your chat is saved. Please try again.";
+  expect(toAssistantMessages(history).at(-1)?.status).toMatchObject({ type: "incomplete", reason: "error", error: plain });
   const live = applyConversationEvent({ ...history, status: "in_progress", activeTurnId: "root", latestTurn: undefined },
     { type: "agent.session.environment.failed", error: { code: "future_environment_code", message: "Environment explanation" } });
-  expect(toAssistantMessages(live).at(-1)?.status).toMatchObject({ type: "incomplete", error: "future_environment_code: Environment explanation" });
+  expect(toAssistantMessages(live).at(-1)?.status).toMatchObject({ type: "incomplete", error: plain });
+  // Nobody at the café can lift the account's own limit, so they are told it is not theirs to fix.
+  for (const code of ["usage_limit_exceeded", "rate_limit_exceeded", "insufficient_quota"])
+    expect(toAssistantMessages({ ...history, latestTurn: { id: "root", status: "failed", error: { code, message: "Review your billing settings at https://platform.example.test/billing" } } }).at(-1)?.status)
+      .toMatchObject({ type: "incomplete", error: expect.stringMatching(/^Your team can't work right now, because AI Cafe has reached its limit with the AI service\./) });
+  expect(toAssistantMessages({ ...history, status: "budget_reached" }).at(-1)?.status).toMatchObject({ type: "incomplete", reason: "length", error: expect.stringContaining("reached its spending limit") });
 });
 
 
@@ -461,7 +469,7 @@ it("does not turn a transport error into a failed model reply", () => {
   expect(transportError).toEqual(running);
   const failed = applyConversationEvent(transportError,{type:"agent.session.turn.failed",turn:{id:"root",status:"failed",error:{code:"internal_error",message:"An internal error occurred."}}});
   const settled = applyConversationEvent(failed,{type:"agent.session.idle"});
-  expect(toAssistantMessages(settled).at(-1)?.status).toMatchObject({type:"incomplete",reason:"error",error:"internal_error: An internal error occurred."});
+  expect(toAssistantMessages(settled).at(-1)?.status).toMatchObject({type:"incomplete",reason:"error",error:"This reply stopped before it was finished. Your chat is saved. Please try again."});
 });
 
 it("does not treat a lost or revoked response as proof the native message was never sent", async () => {
@@ -470,6 +478,12 @@ it("does not treat a lost or revoked response as proof the native message was ne
   const content: ConversationInput["content"] = [{type:"input_text",text:"Hi"}];
   await expect(submitConversationInput(async()=>new Response(null,{status:403}),"/revoked",content,storage)).rejects.not.toHaveProperty("name","MessageNotSentError");
   await expect(submitConversationInput(async()=>Response.json({error:"Send a valid message."},{status:400}),"/invalid",content,storage)).rejects.toHaveProperty("name","MessageNotSentError");
+});
+
+it("returns a live question's seal with the answer, never what was asked in the browser's words", async () => {
+  const sent: unknown[] = [], call = { type: "function_call", id: "item", call_id: "c", turn_id: "t", arguments: { questions: [] }, asked: "sealed" };
+  await postNativeToolResult((async (_url: string, init: RequestInit) => { sent.push(JSON.parse(String(init.body))); return new Response(null, { status: 202 }); }) as never, "/chat", "c", call, { answers: {} });
+  expect(sent).toEqual([{ callId: "c", turnId: "t", output: { answers: {} }, asked: "sealed" }]);
 });
 
 it("keeps an owner request open after its turn ends until the owner answers or writes again", () => {

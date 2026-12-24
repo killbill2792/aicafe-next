@@ -7,7 +7,6 @@ import { Camera, ShieldCheck, CalendarClock, CheckIcon, ChevronDownIcon, Mail, M
 import { CoworkerCard, CoworkerExchange, type CoworkerReceipt } from "./assistant-ui/elements/coworker-card";
 import { ApprovalCard } from "./assistant-ui/elements/approval-card";
 import { ComputerPart, DesktopHandoff } from "./live-browser";
-import { ShellPart } from "./computer-panel";
 import { MarkdownText } from "./assistant-ui/elements/markdown-text";
 import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
 import { toolLabel } from "./tool-labels";
@@ -20,10 +19,10 @@ import {
   JSONGenerativeUI, defaultGenerativeUILibrary, type ActionRegistry, type GenerativeUILibrary,
 } from "@assistant-ui/generative-ui/react";
 import { checkedChart, chartTool, documentComponent, documentDraftTool } from "../application/generative-ui";
-import { emailPurpose, approvedText, promptContext, promptQuestions } from "../application/conversation-contract";
+import { emailPurpose, approvedText, ownerSaid, onlyPlan, planChoice, promptContext, promptQuestions } from "../application/conversation-contract";
 import { Icon } from "./icons";
 import { useNav } from "./ui";
-import { planTarget, whoLine, workspaceEndpoints, type GoogleConnectionSummary, type ReviewEntry } from "../application/workspace-contract";
+import { namesPlan, planRows, workspaceEndpoints, type GoogleConnectionSummary, type ReviewEntry } from "../application/workspace-contract";
 import { describeSchedule, useAccount, useWorkspace } from "./workspace-data";
 import { DocumentWorkspace } from "./documents";
 import { useConversationEmployee } from "./conversation-runtime";
@@ -122,6 +121,43 @@ export function OwnerCard({ ask, settled, after, children }: { ask: string; sett
   </CollapsibleRoot>{after}</>;
 }
 
+/** One of the café's own pictures, opened with the owner's sign-in. */
+function CafePicture({ imageId, alt }: { imageId: string; alt: string }) {
+  const account = useAccount();
+  const [src, setSrc] = useState<string>();
+  const [type, setType] = useState("");
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    let url: string | undefined;
+    setFailed(false);
+    account.fetch("/api/workforce/images/" + encodeURIComponent(imageId), { signal: controller.signal })
+      .then(response => { if (!response.ok) throw new Error(); return response.blob(); })
+      .then(blob => { url = URL.createObjectURL(blob); setType(blob.type); setSrc(url); })
+      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
+  }, [account, imageId, attempt]);
+  return <figure className="rich cafe-image">
+    {src ? <img src={src} alt={alt}/> : failed
+      ? <p className="p-3" role="alert">This picture could not be loaded.{" "}
+          <button type="button" className="chip-btn" onClick={() => setAttempt(n => n + 1)}>Retry</button></p>
+      : <p className="p-3" role="status">Loading the picture…</p>}
+    {src && <figcaption><a href={src} download={"cafe-" + imageId + (type === "image/png" ? ".png" : ".jpg")}>Download</a></figcaption>}
+  </figure>;
+}
+
+/** One plan in the owner's words, the same in a conversation, on Home and in Work: its goal, what the café does, and what
+ * the employee does next or found. */
+export function PlanFacts({ plan }: { plan: ReviewEntry }) {
+  return <>
+    <dl className="owner-details plan-facts">
+      {planRows(plan).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+    </dl>
+    {plan.image && <div className="plan-picture"><CafePicture imageId={plan.image} alt="The picture for this plan"/></div>}
+  </>;
+}
+
 /** The saved plans a question's choices accept, read as the Work page reads them, so the owner sees what they accept
  * whatever words the employee used. The answer controls wait for them. */
 function SavedPlans({ refs, children }: { refs: { id: string; revision: number }[]; children: ReactNode }) {
@@ -143,18 +179,10 @@ function SavedPlans({ refs, children }: { refs: { id: string; revision: number }
     <button type="button" className="chip-btn" onClick={() => setAttempt(n => n + 1)}>Retry</button></p>;
   return <>
     {refs.map(ref => {
-      const plan = read.plans.find(entry => entry.id === ref.id && [entry.revision, entry.of].includes(ref.revision));
+      const plan = read.plans.find(entry => namesPlan(entry, ref));
       if (!plan) return <p key={ref.id} role="alert" className="owner-error">This plan has changed since you were asked, so it can no longer be accepted here.</p>;
       if (plan.state === "Dates have passed") return <p key={ref.id} role="alert" className="owner-error">The dates of this plan have passed. Choose new dates in Work.</p>;
-      const rows = !plan.goal ? [["Saved plan", plan.proposal], ["Result", "The target and check date are added after you accept, and shown in Work"]]
-        : [["Saved plan", plan.proposal], [plan.metric, planTarget(plan)],
-        ...(plan.period ? [["Trial days", plan.period.from + " through " + plan.period.through]] : []),
-        ...(plan.due ? [["Review", new Date(plan.due).toLocaleString(undefined, { timeZone: read.timeZone, dateStyle: "medium", timeStyle: "short" })]] : []),
-        ...(plan.who ? [["Who acts", whoLine(plan.who)]] : []),
-        ["How it is checked", plan.method]];
-      return <dl key={ref.id} className="owner-details">
-        {rows.map(([label, value], index) => <div key={index}><dt>{label}</dt><dd>{value}</dd></div>)}
-      </dl>;
+      return <PlanFacts key={ref.id} plan={plan} />;
     })}
     {children}
   </>;
@@ -163,10 +191,13 @@ function SavedPlans({ refs, children }: { refs: { id: string; revision: number }
 /** What a question is about and the facts to decide it, as label and value rows, then its answer controls. */
 export function PromptContext({ args, settled, children }: { args: unknown; settled?: boolean; children: ReactNode }) {
   const { title, details } = promptContext(args);
-  const refs = settled ? [] : promptQuestions(args).flatMap(question => (question.options ?? []).flatMap(option => option.proposal ?? []));
+  // A yes and a no can name the same plan.
+  const refs = settled ? [] : [...new Map(promptQuestions(args).flatMap(question => (question.options ?? []).flatMap(({ proposal }) =>
+    proposal ? [[proposal.id + proposal.revision, { id: proposal.id, revision: proposal.revision }] as const] : []))).values()];
+  // A saved plan says what is being agreed to, so the employee's own summary of it is left out only when nothing else is asked.
   return <>
     {title && <p className="owner-title">{title}</p>}
-    {details.length > 0 && <dl className="owner-details">
+    {(settled || !onlyPlan(args)) && details.length > 0 && <dl className="owner-details">
       {details.map((row, index) => <div key={row.label + index}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}
     </dl>}
     {refs.length ? <SavedPlans key={JSON.stringify(refs)} refs={refs}>{children}</SavedPlans> : children}
@@ -190,11 +221,11 @@ function useOwnerResponse(respondToApproval: ToolPart["respondToApproval"]) {
 }
 
 /** The one-line record of a settled native approval or question. */
-function approvalSettled(approval: ToolPart["approval"], subject: string, answer?: string): Settled | undefined {
+function approvalSettled(approval: ToolPart["approval"], subject: string, answer?: string, declined = false): Settled | undefined {
   if (!approval || (approval.approved === undefined && approval.resolution === undefined)) return undefined;
   if (approval.resolution !== undefined) return { outcome: "closed", line: "Closed without an answer · " + subject };
   if (!approval.approved) return { outcome: "refused", line: "Dismissed · " + subject };
-  return { outcome: "done", line: [subject, answer].filter(Boolean).join(" · ") };
+  return { outcome: declined ? "refused" : "done", line: [subject, answer].filter(Boolean).join(" · ") };
 }
 
 /** Any native approval uses Assistant UI's own approval controls, on an owner card. While it waits it is the
@@ -228,18 +259,16 @@ export function OwnerApproval(props: ToolPart & { children?: ReactNode }) {
   </OwnerCard>;
 }
 
-/** An employee's question: its title and facts, then Assistant UI's question card (each question, its choices,
- * one typed answer, Send and Dismiss). Answered, it folds to the question and what the owner said. */
+/** An employee's question: its title and facts, then Assistant UI's own answer controls (`promptControls`): one tap for a
+ * plan or a choice, with an optional note, or a form when it asks several things. Answered, it folds to the question and what the owner said. */
 const OwnerQuestion: import("@assistant-ui/react").ToolCallMessagePartComponent = (props) => {
   const questions = promptQuestions(props.args);
   const subject = promptContext(props.args).title ?? questions[0]?.prompt ?? "A question";
-  const said = questions.flatMap(question => {
-    const answer = props.approval?.answers?.[question.id];
-    return [...(answer?.optionIds ?? []).map(id => question.options?.find(option => option.id === id)?.label ?? id),
-      ...(answer?.text?.trim() ? [answer.text.trim()] : [])];
-  }).join(", ");
+  const answers = props.approval?.answers;
+  const said = questions.flatMap(question => ownerSaid(question, answers?.[question.id] as never)).join(", ");
+  const declined = questions.some(question => answers?.[question.id]?.optionIds?.some(id => planChoice(question, id)?.accept === false));
   const waiting = !!props.approval && props.approval.approved === undefined && props.approval.resolution === undefined;
-  return <OwnerCard ask="needs your answer" settled={approvalSettled(props.approval, subject, said || "Answered")}>
+  return <OwnerCard ask="needs your answer" settled={approvalSettled(props.approval, subject, said || "Answered", declined)}>
     <PromptContext args={props.args} settled={!waiting}>
       <ToolFallback.Approval addResult={props.addResult} resume={props.resume} interrupt={props.interrupt}
         approval={props.approval} respondToApproval={props.respondToApproval}
@@ -321,6 +350,13 @@ const chartEntry = {
   render: (props: PresentProps) => <ChartSurface spec={props.args.spec}/>,
 };
 
+/** What an AI Cafe tool returned, whether its result arrives as it is or inside the MCP envelope. */
+function toolOutput<T extends object>(result: unknown): T | undefined {
+  const parsed = (value: unknown): unknown => { if (typeof value !== "string") return value; try { return JSON.parse(value); } catch { return undefined; } };
+  const output = parsed(result) as { content?: { text?: string }[] } | undefined;
+  return (Array.isArray(output?.content) ? parsed(output.content[0]?.text) : output) as T | undefined;
+}
+
 function CoworkerMessageReceipt(props:PresentProps) {
   const {args,artifact,status,approval}=props;
   const receipt=artifact&&typeof artifact==="object"&&"colleague" in artifact
@@ -331,7 +367,9 @@ function CoworkerMessageReceipt(props:PresentProps) {
   // While it waits on the owner it is the owner's card, with the message to be sent; a failed call stays a step.
   if (waiting) return <OwnerApproval {...props}>{typeof args.message==="string"&&<p className="whitespace-pre-wrap wrap-break-word">{args.message}</p>}</OwnerApproval>;
   if (!receipt && (props.isError || status.type==="incomplete")) return <ToolFallback {...props}/>;
-  const state = status.type === "running" ? "Sending…" : "Delivery unconfirmed";
+  // A message to a staff member has no colleague receipt: the tool's own result says it was saved in their chat.
+  const sent = toolOutput<{ status?: string }>(props.result)?.status;
+  const state = status.type === "running" ? "Sending…" : sent === "delivered" ? "Sent" : sent ? "Not sent" : "Delivery unconfirmed";
   return <>{approval && <OwnerApproval {...props}/>}
     {receipt ? <CoworkerExchange receipt={receipt}/> : typeof args.message === "string"
       ? <CoworkerCard title="Message to a colleague" status={state}>{args.message}</CoworkerCard>
@@ -355,37 +393,20 @@ const DesktopHandoffRequest: import("@assistant-ui/react").ToolCallMessagePartCo
 
 /** An email the employee proposes, sent from the owner's Gmail only by their Send (docs/owner-requests.md).
  * Shown with the upstream approval card; settled, it folds to one line with what happened to it. */
-/** A picture an employee made with create_image; the employee only knows its imageId, the owner sees it here. */
+/** A picture an employee made with create_image, or a screenshot they shared; the employee only knows its imageId, the
+ * owner sees it here. */
 const CafeImageCard: import("@assistant-ui/react").ToolCallMessagePartComponent = (props) => {
   const { args, result, status } = props;
-  const account = useAccount();
-  const parsed = (value: unknown): unknown => typeof value === "string" ? (() => { try { return JSON.parse(value); } catch { return undefined; } })() : value;
-  const output = parsed(result) as { imageId?: string; content?: { text?: string }[] } | undefined;
-  const imageId = output?.imageId ?? (parsed(output?.content?.[0]?.text) as { imageId?: string } | undefined)?.imageId;
-  const [src, setSrc] = useState<string>();
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    if (!imageId) return;
-    const controller = new AbortController();
-    let url: string | undefined;
-    account.fetch("/api/workforce/images/" + encodeURIComponent(imageId), { signal: controller.signal })
-      .then(response => { if (!response.ok) throw new Error(); return response.blob(); })
-      .then(blob => { url = URL.createObjectURL(blob); setSrc(url); })
-      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
-    return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
-  }, [account, imageId]);
+  const imageId = toolOutput<{ imageId?: string }>(result)?.imageId;
   const description = typeof (args as { description?: unknown })?.description === "string" ? String((args as { description: string }).description) : "";
   if (!imageId) return status.type === "running" ? <div className="rich p-3" role="status">Creating the picture…</div> : <ToolFallback {...props}/>;
-  return <figure className="rich cafe-image">
-    {src ? <img src={src} alt={description || "Picture for the café"}/> : <p className="p-3" role="status">{failed ? "This picture could not be loaded." : "Loading the picture…"}</p>}
-    {src && <figcaption><a href={src} download={"cafe-" + imageId + ".jpg"}>Download</a></figcaption>}
-  </figure>;
+  return <CafePicture imageId={imageId} alt={description || (props.toolName === "shared_browser_screenshot" ? "Screenshot shared by your employee" : "Picture for the café")}/>;
 };
 
 // A standalone action stays standalone unless the owner explicitly
 // selects an accepted revision. Never infer a link from similar wording.
 function usePlanLink(id:string|undefined,active:boolean) {
-  type Option={id:string;revision:number;proposal:string;linkable?:boolean};
+  type Option={id:string;revision:number;doing:string;linkable?:boolean};
   const {request}=useWorkspace();
   const [options,setOptions]=useState<Option[]>();
   const [selected,setSelected]=useState<{approval:string;plan:Option}>();
@@ -408,10 +429,9 @@ function usePlanLink(id:string|undefined,active:boolean) {
       const option=options.find(o=>o.id===e.target.value);
       setSelected(option && id ? {approval:id,plan:option}:undefined);
     }}><option value="">Standalone action</option>
-    {options.map(o=><option key={o.id} value={o.id}>{o.proposal} · Revision {o.revision}</option>)}</select></label> :
+    {options.map(o=><option key={o.id} value={o.id}>{o.doing}</option>)}</select></label> :
     <span>No open accepted plans</span>}
-    {plan && <p>{plan.proposal} · Revision {plan.revision}</p>}
-  </div>;
+      </div>;
   return {control,plan,bind:(sendBinding?:string)=>plan && sendBinding ?
     JSON.stringify({sendBinding,linkedPlan:{id:plan.id,revision:plan.revision}}):sendBinding};
 }
@@ -566,11 +586,12 @@ export const generativeToolkit = defineToolkit({
       </div>;
     },
   }),
-  // A command stays visible in chat as its own terminal step, not folded into the working steps.
-  shell: { type: "backend", display: "standalone", render: ShellPart },
+  shell: { type: "backend", display: "standalone", render: ComputerPart },
   computer: { type: "backend", display: "standalone", render: ComputerPart },
   request_desktop_handoff: { type: "backend", display: "standalone", render: DesktopHandoffRequest },
-  shared_browser_screenshot: { type: "backend", display: "standalone", render: ({ result }: ToolPart) => {
+  shared_browser_screenshot: { type: "backend", display: "standalone", render: (props) => {
+    const { result } = props;
+    if (result && typeof result === "object" && "imageId" in result) return <CafeImageCard {...props}/>;
     const src = result && typeof result === "object" && "screenshot" in result ? result.screenshot : undefined;
     return typeof src === "string" && /^data:image\/(png|jpeg);base64,/.test(src)
       ? <a href={src} download="computer-screen.png" aria-label="Download screenshot">

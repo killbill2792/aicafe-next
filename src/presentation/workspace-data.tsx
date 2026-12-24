@@ -40,7 +40,9 @@ export type PendingItem = { conversationId: string; employeeId: string } & (
       /** How many open copies the same question has; only the newest is shown and answered. */
       copies?: number;
       /** How many reminders the owner's account has already shown for it. */
-      reminded?: number }
+      reminded?: number;
+      /** Other employees who asked the same thing in their own words. One answer settles them all. */
+      also?: string[] }
   | { kind: "approval"; approval: ConversationApproval }
 );
 
@@ -59,13 +61,20 @@ export function pendingTitle(pending: PendingItem) {
 /** The app's own follow-up on an owner question, with no model run (docs/owner-requests.md). */
 export type ReminderClaim = { sessionId: string; employeeId: string; callId: string; count: number };
 
-export function dueReminders(items: PendingItem[], now: number) {
-  return items.flatMap(p => {
+export function dueReminders(items: PendingItem[], now: number, plans: readonly OwnerQuestionRecord[] = []) {
+  return [...plans.flatMap(r => {
+    const count = questionReminders(r.askedAt / 1000, now);
+    return r.employeeId && count > r.reminders ? [{ sessionId: r.conversationId, employeeId: r.employeeId, callId: r.callId, count }] : [];
+  }), ...items.flatMap(p => {
     if (p.kind !== "prompt") return [];
     const count = questionReminders(p.askedAt, now);
     return count > (p.reminded ?? 0) ? [{ sessionId: p.conversationId, employeeId: p.employeeId, callId: p.call.call_id, count }] : [];
-  });
+  })];
 }
+
+/** The app's own questions about plans it checked, still waiting for the owner: whether the plan was put in place. */
+export const openPlanAsks = (records: readonly OwnerQuestionRecord[], now = Date.now()) => records.filter(r =>
+  r.employeeId && r.settledAt === undefined && !r.held && now - r.askedAt < questionFollowUp.scrapAfterMs);
 
 export const questionFollowUp = { remindEveryMs: 3 * 60 * 60 * 1000, scrapAfterMs: 12 * 60 * 60 * 1000 };
 
@@ -90,11 +99,13 @@ export function questionFollowUpState(items: PendingItem[], records: readonly Ow
   const discovered: Record<string, number> = {};
   const reminded: Record<string, number> = {};
   const settled: Record<string, number> = {};
+  const same: Record<string, string> = {};
   // Asked while the team was already waiting on the owner with nothing new: never shown or reminded.
   const held = new Set<string>();
   for (const item of items) {
     const record = item.kind === "prompt" ? byCall.get(item.conversationId + "\n" + item.call.call_id) : undefined;
     if (!record) continue;
+    if (record.same) same[pendingKey(item)] = record.same;
     if (record.held || record.settledAt !== undefined) held.add(pendingKey(item));
     // Discovery proves the call existed before a later matching answer,
     // even when the native turn date is unavailable for reminders or expiry.
@@ -103,25 +114,27 @@ export function questionFollowUpState(items: PendingItem[], records: readonly Ow
     reminded[pendingKey(item)] = record.reminders;
   }
   for (const r of records) if (r.settledAt !== undefined) settled[r.key] = Math.max(settled[r.key] ?? 0, r.settledAt);
-  return { asked, reminded, settled, held, discovered };
+  return { asked, reminded, settled, held, discovered, same };
 }
 
-/** Open copies of one question collapse into its newest copy, which carries when it was first asked. A question
+/** Open copies of one question, by one employee or by several in their own words, collapse into the newest copy that can
+ * be answered, which carries when it was first asked: a paused employee never hides a colleague's question. A question
  * left unanswered for 12 hours is scrapped, and copies asked before the owner settled it no longer wait. Nothing is
  * sent to an employee for a hidden or scrapped copy, so no model runs. */
 export function followUpQuestions(items: PendingItem[],
   settled: SettledQuestions = {}, now = Date.now(), asked: AskedTimes = {}, reminded: Readonly<Record<string, number>> = {},
-  discovered: Readonly<Record<string, number>> = {}): PendingItem[] {
+  discovered: Readonly<Record<string, number>> = {}, same: Readonly<Record<string, string>> = {},
+  active?: ReadonlySet<string>): PendingItem[] {
   // Only a time the account recorded counts: until then a question is shown, never reminded or scrapped.
   const at = (item: PendingItem) => asked[pendingKey(item)];
   const groups = new Map<string, Extract<PendingItem, { kind: "prompt" }>[]>();
   for (const item of items) {
     if (item.kind !== "prompt") continue;
-    const key = questionKey(item.employeeId, item.call.arguments);
+    const own = questionKey(item.employeeId, item.call.arguments), key = same[pendingKey(item)] ?? own;
     // Strictly earlier: a copy asked at or after the settled one is a new ask.
     const time = at(item);
     const knownBy = time === undefined ? discovered[pendingKey(item)] : time * 1000;
-    if (knownBy !== undefined && settled[key] !== undefined && knownBy < settled[key]) continue;
+    if (knownBy !== undefined && [own, key].some(k => settled[k] !== undefined && knownBy < settled[k])) continue;
     if (time !== undefined && now - time * 1000 >= questionFollowUp.scrapAfterMs) continue;
     groups.set(key, [...(groups.get(key) ?? []), item]);
   }
@@ -129,9 +142,11 @@ export function followUpQuestions(items: PendingItem[],
   for (const copies of groups.values()) {
     const times = copies.flatMap(p => { const t = at(p); return t === undefined ? [] : [t]; });
     const first = times.length ? Math.min(...times) : undefined;
-    const newest = copies.reduce((a, b) => (at(b) ?? 0) >= (at(a) ?? 0) ? b : a);
+    const answerable = active ? copies.filter(p => active.has(p.employeeId)) : copies;
+    const newest = (answerable.length ? answerable : copies).reduce((a, b) => (at(b) ?? 0) >= (at(a) ?? 0) ? b : a);
     const count = Math.max(0, ...copies.map(p => reminded[pendingKey(p)] ?? 0));
-    shown.set(copies[0], { ...newest, ...(first !== undefined ? { askedAt: first } : {}), copies: copies.length, reminded: count });
+    const also = [...new Set(copies.map(p => p.employeeId))].filter(id => id !== newest.employeeId);
+    shown.set(copies[0], { ...newest, ...(first !== undefined ? { askedAt: first } : {}), copies: copies.length, reminded: count, ...(also.length ? { also } : {}) });
   }
   return items.flatMap(item => item.kind !== "prompt" ? [item] : shown.has(item) ? [shown.get(item)!] : []);
 }
@@ -235,15 +250,15 @@ export function deriveDecisions(
   const evidence = state.conversations.map(c => ({ c, history: decisionEvidence(c, state.histories[c.id]?.history) }));
   const open = evidence.flatMap(({ c, history }) => pendingItems(c.id, c.employee.id, history))
     .filter(p => p.kind === "approval" || !acknowledged.has(pendingKey(p)));
-  const { asked, reminded, settled, held, discovered } = questionFollowUpState(open, state.questions ?? []);
+  const { asked, reminded, settled, held, discovered, same } = questionFollowUpState(open, state.questions ?? []);
   for (const [key, at] of Object.entries(answered)) settled[key] = Math.max(settled[key] ?? 0, at);
-  const all = followUpQuestions(open.filter(p => !held.has(pendingKey(p))), settled, now, asked, reminded, discovered);
+  // A paused employee can't receive an answer, so their decisions wait separately and never block the others.
+  const active = new Set(state.employees.filter((e) => e.state === "active").map((e) => e.id));
+  const all = followUpQuestions(open.filter(p => !held.has(pendingKey(p))), settled, now, asked, reminded, discovered, same, active);
   // Missing required-action arguments are incomplete evidence, not an empty list.
   // A native action list is independent of the historical document/title read.
   const historyGaps = state.historyGaps.filter(id => !state.conversations.some(c => c.id === id && c.ownerActions?.requests));
   const unchecked = [...new Set([...historyGaps, ...evidence.flatMap(({ c, history }) => !history ? [c.id] : [])])];
-  // A paused employee can't receive an answer, so their decisions wait separately and never block the others.
-  const active = new Set(state.employees.filter((e) => e.state === "active").map((e) => e.id));
   return {
     actionable: all.filter((p) => active.has(p.employeeId)),
     paused: all.filter((p) => !active.has(p.employeeId)),
@@ -549,6 +564,10 @@ async function readCatalog(request: Request, previous?: ConfirmedCatalog): Promi
   };
 }
 
+/** The business profile is display data: a read that fails never blocks the workspace, and what was read before stays. */
+export const readSummary = (request: Request, previous: WorkspaceSummary = { business: null }, init?: RequestInit) =>
+  request<WorkspaceSummary>(endpoints.workspace, init).catch(() => previous);
+
 /** Reads the workspace once. A history or routine read that fails keeps the last confirmed value and is
  * reported as a gap instead of as "none". A failed catalog read throws, and the caller keeps the last copy. */
 export async function readWorkspace(
@@ -559,8 +578,7 @@ export async function readWorkspace(
 ) {
   const started = base?.started ?? histories.begin();
   const [workspace, team] = await Promise.all([
-    // The business profile is display data; its absence never blocks the workspace.
-    base?.workspace ?? request<WorkspaceSummary>(endpoints.workspace).catch((): WorkspaceSummary => ({ business: null })),
+    base?.workspace ?? readSummary(request),
     base?.team ?? request<{ employees: EmployeeSummary[] }>(endpoints.employees),
   ]);
   const routines: Record<string, RoutineSummary[]> = {};
@@ -713,16 +731,17 @@ function useWorkspaceState(account: Account) {
     setRecheck(value => value + 1);
   }, []);
   const opened = useRef(false);
+  const summary = useRef<WorkspaceSummary | undefined>(undefined);
   const loadOnce = useCallback(async () => {
     const started = histories.current.begin();
     let confirmedTeam: { employees: EmployeeSummary[] } | undefined;
     try {
       // Business profile and employee data are independent of native thread state.
       const [workspace, initialTeam] = await Promise.all([
-        request<WorkspaceSummary>(endpoints.workspace, startup.current.attempted ? undefined :
-          { headers: { "X-AICafe-Opening": "1" } }).catch((): WorkspaceSummary => ({ business: null })),
+        readSummary(request, summary.current, startup.current.attempted ? undefined : { headers: { "X-AICafe-Opening": "1" } }),
         request<{ employees: EmployeeSummary[] }>(endpoints.employees),
       ]);
+      summary.current = workspace;
       let team = confirmedTeam = initialTeam;
       setState((s) => ({ ...s, loaded: true, noCafe: false, access: workspace.access ?? s.access, business: workspace.business, meeting: workspace.meeting, recordedQuestions: workspace.recordedQuestions, employees: histories.current.catalogSuperseded() ? s.employees : team.employees }));
       const closed = !!workspace.access && workspace.access.state !== "open";
@@ -986,11 +1005,12 @@ function useWorkspaceState(account: Account) {
     setAcknowledged((current) => new Set(current).add(nativePromptKey(conversationId, call.turn_id, call.call_id)));
     const employeeId = state.conversations.find(c => c.id === conversationId)?.employee.id;
     if (employeeId && call.arguments !== undefined) {
-      const key = questionKey(employeeId, call.arguments);
-      setAnswered(current => ({ ...current, [key]: Date.now() }));
+      const key = questionKey(employeeId, call.arguments), at = Date.now();
+      const same = state.questions.find(q => q.conversationId === conversationId && q.callId === call.call_id)?.same;
+      setAnswered(current => ({ ...current, [key]: at, ...(same ? { [same]: at } : {}) }));
     }
     invalidate(conversationId);
-  }, [decisions, invalidate, fetchAuthorized, state.catalog, state.conversations]);
+  }, [decisions, invalidate, fetchAuthorized, state.catalog, state.conversations, state.questions]);
 
   const remind = useCallback(async (calls: ReminderClaim[]) => {
     const response = await fetchAuthorized(conversationEndpoint("question-reminders"), {

@@ -20,6 +20,11 @@ import type {
 import type { Turn } from "openai/resources/beta/agents/sessions/turns/turns";
 
 export type { AgentSession, AgentSessionEvent, AgentSessionItem, Turn, Automation };
+
+/** Why a turn did not run although nothing was wrong with it: the same input can succeed later. */
+const refusals = new Set<NonNullable<Turn["error"]>["code"] | undefined>(["session_budget_exceeded", "usage_limit_exceeded", "project_spend_limit_exceeded",
+  "organization_spend_limit_exceeded", "organization_usage_limit_exceeded", "billing_not_active", "credit_balance_exhausted", "rate_limit_exceeded",
+  "flex_unavailable", "server_overloaded", "connection_failed", "server_error", "request_timeout", "internal_error"]);
 export type AgentInput = AgentSessionInputMessageParam["content"];
 export type Routine = Omit<
   Extract<AutomationCreateParams, { type: "periodic" }>,
@@ -85,8 +90,19 @@ export class RetiredSessionError extends Error {
   }
 }
 
+const repeatRules = {
+  question: { compare: "The new question and the open questions come from different people in one café's team, each in their own words. Compare each open question with the new one, the facts and choices under them included.",
+    same: "Whether the owner, having answered the new one, would feel asked the same thing again" },
+  check: { compare: "The new check and the existing checks were set by different people in one café's team, each in their own words, for about the same time. Compare each existing check with the new one.",
+    same: "Whether doing both would do the same work twice" },
+  piece: { compare: "Compare each printed piece the café has with the new piece someone in its team wants to make.",
+    same: "Whether the café can use the one it has as it is instead of the new one" },
+};
+
 export class ManagedAgents {
   private readonly api;
+  /** Routines created in or moved to a session, until the provider lists them there. */
+  private readonly placed = new Map<string, string>();
 
   constructor(
     private readonly client: OpenAI,
@@ -520,6 +536,24 @@ export class ManagedAgents {
     return result.data.sort((a, b) => a.index - b.index).map(item => item.embedding);
   }
 
+  /** Which of the existing texts the new one only repeats, by position. How close two texts read cannot tell "oat milk" from
+   * "almond milk", so the model reads them. Other words for one thing and the same words about two things are opposite
+   * mistakes, so it answers both, and anything it is unsure of stays apart. */
+  async repeats(kind: keyof typeof repeatRules, text: string, existing: readonly string[]) {
+    const ids = existing.map((_, i) => String(i + 1)), { compare, same } = repeatRules[kind];
+    const pair = { type: "object", additionalProperties: false, required: ["differs", "another", "same"], properties: {
+      differs: { type: "string", description: "What the two name differently, in a few words, or nothing" },
+      another: { type: "boolean", description: "Whether that is another product, amount, price, day, person, event or other particular thing, and not just other words for the same one" },
+      same: { type: "boolean", description: same } } };
+    const response = await this.client.responses.create({ model: this.model, store: false, reasoning: { effort: "medium" }, instructions: compare,
+      input: JSON.stringify({ new: text, existing: existing.map((other, i) => ({ id: ids[i], text: other })) }),
+      text: { format: { type: "json_schema", name: "same", strict: true, schema: { type: "object", additionalProperties: false, required: ids,
+        properties: Object.fromEntries(ids.map(id => [id, pair])) } } },
+    }, { timeout: 40_000, maxRetries: 1 });
+    const read = JSON.parse(response.output_text) as Record<string, { another: boolean; same: boolean }>;
+    return { at: ids.flatMap((id, at) => read[id]?.same && !read[id].another ? [at] : []), usage: response.usage };
+  }
+
   /** OpenAI's image API (Agents have no hosted image tool). References are photos or a prior image to build on. */
   async createImage(prompt: string, size: "1024x1024" | "1024x1536" | "1536x1024", references: { data: Buffer; type: string }[]) {
     const common = { model: imageModel, prompt, size, output_format: "jpeg" as const, output_compression: 85, n: 1 };
@@ -732,8 +766,19 @@ export class ManagedAgents {
     }, { maxRetries: 0 });
   }
 
-  routines(sessionId: string) {
-    return this.api.automations.list({ session_id: sessionId, limit: 100 });
+  /** A session's routines. OpenAI lists a routine under its session seconds after it was created or moved there, while
+   * reading that routine is current at once, so those this process just placed are read directly until listed. */
+  async *routines(sessionId: string) {
+    for await (const routine of this.api.automations.list({ session_id: sessionId, limit: 100 })) {
+      if (this.placed.get(routine.id) === sessionId) this.placed.delete(routine.id);
+      yield routine;
+    }
+    for (const [id, target] of [...this.placed]) {
+      if (target !== sessionId) continue;
+      const routine = await this.routine(id).catch((error: unknown) => { if (!(error instanceof OpenAI.NotFoundError)) throw error; });
+      if (routine?.target.type === "existing_session" && routine.target.session_id === sessionId) yield routine;
+      else this.placed.delete(id);
+    }
   }
 
   routine(id: string) {
@@ -744,16 +789,32 @@ export class ManagedAgents {
     return (await this.api.automations.invocations.list(id, { order: "desc", limit: 1 })).data[0] ?? null;
   }
 
+  /** When the model service last turned work away in this session since the delivery was created (a spending limit, an
+   * outage). OpenAI reports the delivery as completed either way, and links neither a turn nor a saved message to it, so
+   * any refusal since then may be this input's. Nothing can be sent to a deleted session. */
+  async refusedSince(delivery: { session_id: string | null; created_at: number }) {
+    try {
+      for await (const turn of this.turns(delivery.session_id!, "desc")) {
+        if (turn.created_at < delivery.created_at) return;
+        if (!turn.subagent_id && turn.status === "failed" && refusals.has(turn.error?.code)) return turn.completed_at ?? turn.created_at;
+      }
+    } catch (error) { if (!(error instanceof OpenAI.NotFoundError)) throw error; }
+  }
+
   async schedule(sessionId: string, schedule: Routine, instructions: string, scope?: SessionMcpScope) {
     await this.ensureSessionModel(sessionId, scope);
-    return this.api.automations.create({
+    const routine = await this.api.automations.create({
       ...schedule,
       target: { type: "existing_session", session_id: sessionId, instructions },
     }, { maxRetries: 0 });
+    this.placed.set(routine.id, sessionId);
+    return routine;
   }
 
   /** The native automation update replaces the whole target: a routine moves to another session of the same employee. */
   moveRoutine(id: string, sessionId: string, instructions: string, metadata?: Record<string, string>) {
+    // Noted before the request: a move whose response was lost may still have happened.
+    this.placed.set(id, sessionId);
     return this.api.automations.update(id, { target: { type: "existing_session", session_id: sessionId, instructions }, ...(metadata ? { metadata } : {}) }, { maxRetries: 0 });
   }
 

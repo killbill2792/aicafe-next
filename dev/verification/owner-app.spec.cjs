@@ -32,14 +32,14 @@ async function ownerCard(page, status) {
   await expect(card.locator('xpath=ancestor::*[@data-slot="tool-fallback-root"]')).toHaveCount(0);
   return card;
 }
-// An employee's question is Assistant UI's question card: choose an option and/or type, then Send.
+// An employee's question is Assistant UI's question card: a tap on a choice saves it with anything typed beside it. Send is
+// only for words alone, or for a card that asks several things.
 function questionCard(scope, question) {
   return scope.locator(".owner-request", { hasText: question }).last();
 }
 async function answerQuestion(card, { choose, text } = {}) {
-  if (choose) await card.getByRole("button", { name: choose, exact: true }).click();
   if (text) await card.getByRole("textbox").first().fill(text);
-  await card.getByRole("button", { name: "Send", exact: true }).click();
+  await card.getByRole("button", { name: choose ?? "Send", exact: true }).click();
 }
 async function capture(page, name, testInfo) {
   await page.waitForTimeout(400);
@@ -166,12 +166,44 @@ test("rejects a wrong password, then opens the workspace from real data", async 
     const [main, rail] = await Promise.all([page.locator(".main").boundingBox(), page.locator(".rail").boundingBox()]);
     return main && rail ? Math.abs(main.height - rail.height) : Infinity;
   }).toBeLessThanOrEqual(1);
-  await page.locator('.deck [data-slot="tool-fallback-approval-question"] button').first().click({ trial: true });
+  await page.locator('.deck [data-slot="tool-fallback-approval"] button').first().click({ trial: true });
   await noHorizontalScroll(page);
   await capture(page, "home-light", testInfo);
   await page.emulateMedia({ colorScheme: "dark" });
-  await expect(page.locator('.deck [data-slot="tool-fallback-approval-question"]').first()).toBeVisible();
+  await expect(page.locator('.deck [data-slot="tool-fallback-approval"]').first()).toBeVisible();
   await capture(page, "home-dark", testInfo);
+});
+
+test("shows a staff member's Done as sent, and waits for a reply only to words they typed", async ({ page }, testInfo) => {
+  const plan = id => ({ id, author: "manager", body: `Put sign ${id} on the counter\nGoal: Sell at least 1 Mocha`, at: "2026-12-24T10:00:00Z", awaiting: true, plan: true });
+  const messages = [plan("one"), plan("two")], sent = [];
+  await page.route("**/api/staff*", async route => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON(); sent.push(body);
+      messages.push({ id: body.id, author: "staff", body: body.text, at: new Date().toISOString() });
+      for (const message of messages) if (message.id === body.replyTo) message.awaiting = false;
+      return route.fulfill({ status: 202 });
+    }
+    return route.fulfill({ json: { name: "Sam", messages } });
+  });
+  await page.goto(url() + "/");
+  await page.fill("#email", ownerEmail);
+  await page.fill("#password", ownerPassword);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  const plans = page.getByRole("region", { name: "A plan for you" }), working = page.getByLabel("Assistant is working");
+  await expect(plans).toHaveCount(2, { timeout: 30000 });
+  await plans.first().getByRole("button", { name: "Done", exact: true }).click();
+  await expect(plans).toHaveCount(1);
+  expect(sent).toMatchObject([{ text: "Done", replyTo: "one" }]);
+  // Nothing is expected back, so nobody looks busy and the next plan can be answered at once.
+  await expect(plans.getByRole("button", { name: "Done", exact: true })).toBeEnabled();
+  await expect(working).toHaveCount(0);
+  await noHorizontalScroll(page);
+  await capture(page, "staff-done", testInfo);
+  await page.getByRole("textbox", { name: "Message Luna" }).fill("Are we out of oat milk?");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(plans.getByRole("button", { name: "Done", exact: true })).toBeDisabled();
+  await expect(working).toBeVisible();
 });
 
 test("shows saved questions on Home and Work before the complete catalog without enabling stale answers", async ({ page }, testInfo) => {
@@ -251,13 +283,11 @@ test("owner decision lifecycle: Home answer persists; owner chat in a standing-w
   await page.goto(url() + "/");
   const deck = page.locator(".deck");
   // The deck shows the employee's question itself: its words and its choices, answered in place.
-  const asked = deck.locator('[data-slot="tool-fallback-approval-question"]').first();
+  const asked = deck.locator('[data-slot="tool-fallback-approval"]').first();
   await expect(asked).toBeVisible();
   const question = ((await asked.locator("p").first().textContent()) ?? "").split("\n")[0].trim();
   expect(question.length).toBeGreaterThan(10);
-  // An option's label is its first line; a short note may follow it.
-  const choice = ((await asked.getByRole("button").first().locator("span").first().textContent()) ?? "").trim();
-  await asked.getByRole("button").first().click();
+  const choice = ((await asked.getByRole("button").first().textContent()) ?? "").trim();
   const primaryButton = deck.getByRole("button", { name: "Send", exact: true });
   await expect(primaryButton).toBeEnabled();
   // Resolve the actual inherited native palette in the browser, including
@@ -275,7 +305,8 @@ test("owner decision lifecycle: Home answer persists; owner chat in a standing-w
   expect(themeColors.actual.background).toBe(themeColors.expected.background);
   expect(themeColors.actual.text).toBe(themeColors.expected.text);
   await capture(page,"owner-question-pending",testInfo);
-  await primaryButton.click();
+  // One tap is the whole answer.
+  await asked.getByRole("button").first().click();
   await expect(page.locator(".toast")).toContainText("is on it");
   await expect(page.locator(".deck .choice-who")).toContainText("1 of 2");
   await expect(page.locator(".lede")).toContainText("2 decisions need you");
@@ -1473,6 +1504,22 @@ test("opens and reloads a native conversation even when the workspace catalog fa
   expect(threadReads).toHaveLength(1);
 });
 
+test("a host's browser check on one request does not close a chat, and the app's own refusal does", async ({ page }, testInfo) => {
+  await signIn(page);
+  const events = /\/api\/managed-conversations\/[^/?]+\/events$/, gone = page.getByText("This conversation is unavailable. Check your sign-in and workspace access.");
+  let checks = 2;
+  await page.route(events, route => checks-- > 0
+    ? route.fulfill({ status: 403, contentType: "text/html; charset=utf-8", body: "<!DOCTYPE html><title>Security Checkpoint</title>" }) : route.continue());
+  if (!desktop(testInfo)) await page.getByRole("button", { name: /Open menu/ }).click();
+  await page.locator(".conv-item", { hasText: "Ready for Saturday's rush?" }).click();
+  await expectSavedThread(page);
+  expect(checks).toBeLessThan(0);
+  await expect(gone).toHaveCount(0);
+  await page.unroute(events);
+  await page.route(events, route => route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: "This conversation is unavailable." }) }));
+  await page.reload();
+  await expect(gone).toBeVisible();
+});
 
 // The café computer is the one computer (PR 163): the header icon opens one Computer panel whose Screen tab is the
 // live computer, whose Terminal tab shows the employee's commands, and whose Files tab is its workspace. No OpenAI
@@ -1490,6 +1537,7 @@ test("the café computer is one Computer panel: live screen with Take control, c
       }}),{headers:{"Content-Type":"text/event-stream"}});
     };
   });
+  let off=false, lost=false, waiting=false;
   await signIn(page);
   await page.route("**/api/managed-conversations/*/events",async route=>{
     const response=await route.fetch({url:route.request().url().replace(/\/events$/,"")});
@@ -1501,15 +1549,26 @@ test("the café computer is one Computer panel: live screen with Take control, c
       {id:"shell-run",turn_id,type:"mcp_call",status:"completed",name:"shell",server_label:"aicafe",
         command:"python3 -c 'print(sum(i*i for i in range(1,51))*37)'",cwd:"/home/tools/workspace",exit_code:0,duration_ms:41,output:"Exit code 0.\n1588225\n"},
       {id:"computer-step",turn_id,type:"mcp_call",status:"completed",name:"computer",server_label:"aicafe",
-        arguments:{action:"open",url:"https://fixture.test"},output:{content:[{type:"text",text:"Done. Chrome shows fixture.test."}]}});
+        arguments:{action:"open",url:"https://fixture.test"},output:{content:[{type:"text",text:"Done. Chrome shows fixture.test."}]}},
+      {id:"computer-shared",turn_id,type:"mcp_call",status:"completed",name:"computer",server_label:"aicafe",
+        arguments:{action:"screenshot",share:true},output:{imageId:"0b8f5a52-7a43-4c38-9f0a-2f3a8a0f1c11"}});
+    if(waiting){
+      history.status="requires_action"; history.activeTurnId=turn_id;
+      history.items.push({id:"handoff",turn_id,type:"function_call",status:"completed",name:"request_desktop_handoff",call_id:"exec_handoff",
+        arguments:{reason:"Sign in to the supplier's page",url:"https://fixture.test"}});
+      history.approvals=[{id:"desktop:exec_handoff",turnId:turn_id,message:"Sign in to the supplier's page"}];
+    }
     await route.fulfill({contentType:"text/event-stream",body:"data: "+JSON.stringify({type:"aicafe.session.snapshot",history})+"\n\n"});
   });
+  let pictures=0;
+  await page.route("**/api/workforce/images/0b8f5a52-7a43-4c38-9f0a-2f3a8a0f1c11",route=>pictures++ ? route.fulfill({contentType:"image/png",
+    body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==","base64")}) : route.abort());
   const actions=[];
-  let off=false;
   let files=[{path:"uploads/abc--menu.pdf",size:2048,modified:2},{path:"report.csv",size:21,modified:1}];
   await page.route("**/api/managed-conversations/*/desktop",async route=>{
     const {action}=route.request().postDataJSON();
     actions.push(action.type);
+    if(lost&&action.type==="view")return route.abort();
     if(action.type==="files")return route.fulfill({json:{files}});
     if(action.type==="download")return route.fulfill({json:{path:action.path,data:Buffer.from("item,total\ncoffee,42\n").toString("base64")}});
     if(action.type==="upload"){files=[{path:action.path,size:13,modified:3},...files];return route.fulfill({json:{path:"/home/tools/workspace/"+action.path}});}
@@ -1524,9 +1583,16 @@ test("the café computer is one Computer panel: live screen with Take control, c
   if(!desktop(testInfo))await page.getByRole("button",{name:/Open menu/}).click();
   await page.locator(".conv-item",{hasText:"Ready for Saturday's rush?"}).click();
   const thread=page.locator(".aui-thread-root");
-  // The command stays visible in chat as a terminal step; the computer step is one line that opens the panel.
-  await expect(thread.locator('[data-slot="terminal-block"]')).toContainText("1588225",{timeout:30_000});
-  await expect(thread.getByText(/1 step on the café computer · fixture\.test/)).toBeVisible();
+  // The command and the screen step are one line in chat that opens the panel; the code and its output are only there.
+  await expect(thread.getByText(/2 steps on the café computer · fixture\.test/)).toBeVisible({timeout:30_000});
+  await expect(thread.locator('[data-slot="terminal-block"]')).toHaveCount(0);
+  await expect(thread).not.toContainText("python3");
+  // A picture that did not arrive can be asked for again.
+  await expect(thread.getByText("This picture could not be loaded.")).toBeVisible();
+  await thread.getByRole("button",{name:"Retry",exact:true}).click();
+  // A screenshot the employee shared is a picture in chat.
+  await expect(thread.getByRole("img",{name:"Screenshot shared by your employee"})).toBeVisible();
+  await expect(thread.getByText("The browser screenshot is unavailable.")).toHaveCount(0);
   await expect(page.locator("iframe.desktop-viewer")).toHaveCount(0);
   await expect(page.getByRole("button",{name:/^(Larger|Smaller|Show computer)$/})).toHaveCount(0);
   await expect(page.getByRole("button",{name:/Check a source in the shared browser/})).toHaveCount(0);
@@ -1576,6 +1642,19 @@ test("the café computer is one Computer panel: live screen with Take control, c
   await capture(page,"cafe-computer-files",testInfo);
   expect(actions).toEqual(expect.arrayContaining(["view","take","stop","files","download","upload"]));
   expect(actions).not.toContain("start");
+
+  // Take control on the employee's request works again after the panel lost its connection to the computer.
+  waiting=true; lost=true; off=false; actions.length=0;
+  await page.reload();
+  const take=thread.getByRole("button",{name:"Take control",exact:true});
+  await take.click();
+  await expect(pane.getByText("The connection to the café computer was lost.")).toBeVisible();
+  expect(actions).not.toContain("take");
+  lost=false;
+  if(!desktop(testInfo))await pane.getByRole("button",{name:"Back",exact:true}).click();
+  await take.click();
+  await expect(pane.getByText(/You're in control/)).toBeVisible();
+  expect(actions.filter(type=>type==="take")).toHaveLength(1);
 });
 
 test("a conversation continues through a streamed widget and two native questions", async ({ page }, testInfo) => {
@@ -1618,7 +1697,7 @@ test("a conversation continues through a streamed widget and two native question
 // One real owner journey, exercised in Chromium desktop/mobile and WebKit.
 // Deliberate HTTP delay isolates presentation from provider execution latency.
 // The browser measures rendered DOM on animation frames, not Playwright poll time.
-test("café computer commands stay in chat and computer steps never open a viewer inline",async({page},testInfo)=>{
+test("café computer work is one line in chat, without its code, and never opens a viewer inline",async({page},testInfo)=>{
   await signIn(page);
   const pane=page.getByRole("complementary",{name:"Computer",exact:true});
   const input=page.locator(".aui-composer-root textarea");
@@ -1640,8 +1719,9 @@ test("café computer commands stay in chat and computer steps never open a viewe
   });
   await send("Fixture terminal only");
   await expect(page.getByText("Terminal-only report ready.",{exact:true})).toBeVisible({timeout:30000});
-  // A café computer command is a terminal step in chat, after the task too.
-  await expect(page.locator('[data-slot="terminal-block"]').last()).toContainText("synthetic");
+  // A command is one line in chat; its code and output are in the panel's Terminal tab.
+  await expect(page.getByText("1 step on the café computer",{exact:true})).toBeVisible();
+  await expect(page.locator('[data-slot="terminal-block"]')).toHaveCount(0);
   await expect(pane).toHaveCount(0);
   expect(opened).toHaveLength(0);
   await expect(page.getByRole("button",{name:"View computer activity",exact:true})).toHaveCount(0);
@@ -1757,6 +1837,10 @@ test("a collapsed tool group still shows when a call failed", async ({page}, tes
     history.items.push(
       {...turn,id:"ok-call",type:"mcp_call",server_label:"aicafe",name:"cafe_knowledge",arguments:{},output:{count:5}},
       {...turn,id:"bad-call",type:"mcp_call",server_label:"aicafe",name:"cafe_sales",arguments:{},failed:true},
+      // The same plan refused and then saved: nothing was left undone. Another plan that was refused still counts.
+      {...turn,id:"plan-refused",type:"mcp_call",server_label:"aicafe",name:"propose_plan",arguments:{id:"plan"},failed:true},
+      {...turn,id:"other-refused",type:"mcp_call",server_label:"aicafe",name:"propose_plan",arguments:{id:"other"},failed:true},
+      {...turn,id:"plan-saved",type:"mcp_call",server_label:"aicafe",name:"propose_plan",arguments:{id:"plan"},output:{id:"plan"}},
       {...turn,id:"result",role:"assistant",type:"message",phase:"final_answer",content:[{type:"output_text",text:"Sales could not be read."}]}
     );
     return route.fulfill({contentType:"text/event-stream",body:"data: "+JSON.stringify({type:"aicafe.session.snapshot",history})+"\n\n"}).catch(() => undefined);
@@ -1767,8 +1851,8 @@ test("a collapsed tool group still shows when a call failed", async ({page}, tes
   await expect(page.getByText("Sales could not be read.",{exact:true})).toBeVisible({timeout:15000});
   const group = page.locator('[data-slot=tool-group-trigger]');
   await expect(group).toHaveCount(1);
-  await expect(group).toContainText("2 tool calls");
-  await expect(group.locator('[data-slot=tool-group-failed]')).toHaveText("1 failed");
+  await expect(group).toContainText("5 tool calls");
+  await expect(group.locator('[data-slot=tool-group-failed]')).toHaveText("2 failed");
   await capture(page,"tool-group-failed",testInfo);
 });
 
@@ -2501,6 +2585,31 @@ test("native chart renders and exports without using the hosted computer",async(
 });
 
 
+test("what the owner types while a new chat is being created stays in the message box", async ({ page }) => {
+  await signIn(page);
+  const composer = page.locator(".aui-composer-root textarea");
+  let create;
+  const held = new Promise(resolve => { create = resolve; });
+  await page.route(/\/api\/workforce\/[^/]+\/conversations$/, async route => { await held; await route.continue(); });
+  await composer.fill("Hello");
+  await composer.press("Enter");
+  await expect(composer).toHaveValue("");
+  // Every commit counts: a box that is locked for one frame loses the cursor and the rest of the sentence.
+  await page.evaluate(() => {
+    window.locked = 0;
+    new MutationObserver(() => { if (document.querySelector(".aui-composer-root")?.closest("[inert]")) window.locked++; })
+      .observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["inert"] });
+  });
+  const words = "And check the milk before we open the doors";
+  await composer.pressSequentially(words.slice(0, 10));
+  create();
+  await composer.pressSequentially(words.slice(10), { delay: 20 });
+  await expect(page).toHaveURL(/#thread-/);
+  await expect(page.getByText("I'll post what I find here, even if you close the app.")).toBeVisible({ timeout: 30000 });
+  expect(await page.evaluate(() => window.locked)).toBe(0);
+  await expect(composer).toHaveValue(words);
+});
+
 test("native Interactables document: create, owner edit, employee update, reload and restore",async({page},testInfo)=>{
   test.skip(!desktop(testInfo));
   test.setTimeout(120000);
@@ -2818,16 +2927,19 @@ test("reopens a long supplier history on its recent page and loads older evidenc
   const moreThreads = page.getByRole("button", { name: "Load more conversations" });
   // The complete suite leaves enough fixture conversations to page the rail
   // itself. Locate this thread before timing the history request.
-  for (let pages = 0; pages < 8 && !(await row.count()); pages++) {
-    await expect(row.or(moreThreads).first()).toBeVisible();
-    // A page may already be loading: its button is disabled and disappears
-    // when the last page arrives. Retry until the row shows or a click lands.
-    await expect(async () => {
-      if (await row.count()) return;
-      await moreThreads.click({ timeout: 2_000 });
-    }).toPass({ timeout: 30_000 });
-  }
-  await expect(row).toBeVisible();
+  const locate = async () => {
+    for (let pages = 0; pages < 8 && !(await row.count()); pages++) {
+      await expect(row.or(moreThreads).first()).toBeVisible();
+      // A page may already be loading: its button is disabled and disappears
+      // when the last page arrives. Retry until the row shows or a click lands.
+      await expect(async () => {
+        if (await row.count()) return;
+        await moreThreads.click({ timeout: 2_000 });
+      }).toPass({ timeout: 30_000 });
+    }
+    await expect(row).toBeVisible();
+  };
+  await locate();
   const countBefore = (await reads()).length;
   const recent = page.waitForRequest(r => new URL(r.url()).pathname.endsWith("/" + id + "/events"));
   await page.evaluate(expected => document.addEventListener("click", () => {
@@ -2843,7 +2955,12 @@ test("reopens a long supplier history on its recent page and loads older evidenc
       observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true });
     });
   }, { once: true, capture: true }), answerText);
-  await row.click();
+  // The fixture lists the oldest conversations first (OpenAI lists the newest first), so a list refresh that lands now
+  // takes this one back to a later page: find it again.
+  await expect(async () => {
+    await locate();
+    await row.click({ timeout: 2_000 });
+  }).toPass({ timeout: 60_000 });
   expect((await recent).headers()["x-aicafe-history"]).toBe("recent");
   await expect(answer).toHaveCount(1);
   const oldest = page.getByText("Archived supplier check 0", { exact: true });
@@ -3350,49 +3467,70 @@ test("eight sessions can open the workspace and send two waves to all five emplo
   } finally { await Promise.all(contexts.map(c => c.close())); }
 });
 
-test("Work shows a saved plan in the shared approval card and records adoption separately", async ({ page }, testInfo) => {
+// What the server sends about a plan: only the owner's words (src/application/workforce-http.ts).
+const shelfPlan = { id: "ce6770c0-6456-4c09-8364-ac851c393c97", revision: 1, employeeId: "assigned", doing: "Put a second pickup shelf by the door",
+  problem: "Guests waited 6 minutes for their order last week", goalWords: "Serve orders in at most 4 minutes from Tue, May 12 to Mon, May 18", next: "Message Pat, then check the result at 11:00 AM on Tue, May 19 and tell you how it went",
+  material: "shelf sign", goal: { target: 4, unit: "minutes" }, direction: "at_most", who: { name: "Pat", kind: "staff" }, day: "2026-05-12", due: "2026-05-19T18:00:00Z",
+  period: { from: "2026-05-12", through: "2026-05-18" }, actions: ["accept", "decline"], state: "Needs your yes", deliveries: [], adoption: "unknown" };
+const planCard = (scope, text) => scope.locator(".plan-review").filter({ hasText: text });
+
+test("Work decides a plan with one tap and an optional note, then asks whether it was done and lets the owner change that", async ({ page }, testInfo) => {
   await signIn(page);
-  const plan = {id: "ce6770c0-6456-4c09-8364-ac851c393c97", revision: 1, employeeId: "assigned",
-    proposal: "Try a second pickup shelf during the morning rush", method: "Compare pickup times over two similar weeks.", goal: { target: 4, unit: "minutes" },
-    metric: "Median wait", target: "4 minutes", direction: "at_most", source: "Pickup times · completed orders",
-    day: "2026-05-12", due: "2026-05-19T18:00:00Z", period:{from:"2026-05-12",through:"2026-05-18"},
-    actions: ["accept","decline"], state: "Needs approval",
-    basis: [], deliveries: [], adoption: "unknown"};
-  const actions = [];
-  await page.route("**/cafe-knowledge?brief=1", route => route.fulfill({json: {
-    plans: actions.length ? [] : [plan], timeZone: "UTC",
-    entries: actions.length ? [{...plan, revision: 2, state: "Review pending", actions: actions.length === 1 ? ["observed","unimplemented"] : [],
-      adoption: actions[1]?.action ?? "unknown", implementation: actions[1]?.note}] : [],
-  }}));
-  await page.route("**/cafe-knowledge/decision", route => {
-    actions.push(route.request().postDataJSON());
-    return route.fulfill({json:{id:plan.id,revision:2}});
-  });
+  const plan = shelfPlan, actions = [];
+  let shown = plan;
+  const found = "Time to serve an order: 3 minutes. The goal was at most 4 minutes.";
+  const later = () => {
+    const { goal: _goal, material: _material, next, ...accepted } = { ...plan, revision: 2, note: actions[0].note, actions: ["observed", "unimplemented"] }, said = actions.at(-1).action;
+    if (actions.length === 1) return { ...accepted, state: "Was this done?", ask: true, happened: "Pat was asked and hasn't replied yet", result: found };
+    return said === "observed" ? { ...accepted, state: "Goal reached", adoption: said, happened: "You said this was done", result: found }
+      : { ...accepted, state: "Not done", adoption: said, happened: "You said this wasn't done", result: "The plan wasn't put in place. " + found };
+  };
+  await page.route("**/cafe-knowledge?brief=1", route => route.fulfill({ json: { plans: actions.length ? [] : [shown], timeZone: "UTC", entries: actions.length ? [later()] : [] } }));
+  await page.route("**/cafe-knowledge/decision", route => { actions.push(route.request().postDataJSON()); return route.fulfill({ json: { id: plan.id, revision: 2 } }); });
   await page.goto(url() + "/#work");
-  const card = page.locator('.plan-review [data-slot="approval-card"]');
-  await expect(card).toContainText("At most 4 minutes");
-  await expect(card).toContainText("separate yes");
+  const card = planCard(page, plan.doing).last();
+  for (const text of ["The problem", plan.problem, "Goal", plan.goalWords, "What the café does", "Who does it", "What I'll do", plan.next, "Need a shelf sign?", "I'll design it"]) await expect(card).toContainText(text);
+  // Nothing about how the app works: no method, source or record words, and nothing to send after a tap.
+  await expect(card).not.toContainText(/method|source|revision|proposal|business date/i);
+  await expect(card.getByRole("button", { name: "Send" })).toHaveCount(0);
   await noHorizontalScroll(page);
   await capture(page, "plan-approval", testInfo);
-  await card.getByRole("button",{name:"Approve plan"}).click();
-  await page.locator("summary",{hasText: "Review pending"}).click();
-  await card.getByRole("button",{name:"Applied",exact:true}).click();
-  await expect(page.getByRole("alert").filter({hasText:"Describe what happened"})).toBeVisible();
-  const note = "The shift lead confirmed the shelf was installed.";
-  await page.getByLabel("First day in practice (optional)").fill("2026-05-12");
-  await page.getByLabel("What happened?").fill(note);
-  await card.getByRole("button",{name:"Applied",exact:true}).click();
-  await expect(page.getByText("Owner report · Applied · " + note)).toBeVisible();
-  expect(actions).toEqual([{id:plan.id, revision:1, action:"accept"},
-    {id:plan.id, revision:2, action:"observed", note, adoptionDay:"2026-05-12"}]);
+  // Once the sign is made, the plan shows it instead of offering to design one.
+  const sign = "3f0c5b1e-6a35-4a53-9d7e-0f3b1c2d4e5f";
+  await page.route("**/api/workforce/images/" + sign, route => route.fulfill({ contentType: "image/svg+xml",
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900"><rect width="600" height="900" fill="#e8dcc8"/><text x="60" y="450" font-size="80">Pick up here</text></svg>' }));
+  const { material: _made, ...withSign } = plan;
+  shown = { ...withSign, image: sign };
+  await page.reload();
+  await expect.poll(() => card.locator("img").evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
+  await expect(card).not.toContainText("I'll design it");
+  await noHorizontalScroll(page);
+  await capture(page, "plan-with-sign", testInfo);
+  await card.getByRole("textbox", { name: "Note" }).fill("Keep the old shelf too");
+  await card.getByRole("button", { name: "Approve", exact: true }).click();
+  const entry = page.locator(".review-list details", { hasText: plan.doing }).first(), open = async state => {
+    await expect(entry.locator("summary").first()).toContainText(state);
+    if (!await entry.evaluate(element => element.open)) await entry.locator("summary").first().click();
+  };
+  await open("Was this done?");
+  for (const text of ["Keep the old shelf too", "Pat was asked and hasn't replied yet", found, "Did you put this plan in place?"]) await expect(entry).toContainText(text);
+  await noHorizontalScroll(page);
+  await capture(page, "plan-ask", testInfo);
+  await entry.getByRole("button", { name: "Yes, it was done", exact: true }).click();
+  await open("Goal reached");
+  await expect(entry).toContainText("You said this was done");
+  await capture(page, "plan-result", testInfo);
+  await entry.getByText("Change this answer").click();
+  await entry.getByRole("button", { name: "No", exact: true }).click();
+  await open("Not done");
+  await expect(entry).toContainText("You said this wasn't done");
+  expect(actions).toEqual([{ id: plan.id, revision: 1, action: "accept", note: "Keep the old shelf too" },
+    { id: plan.id, revision: 2, action: "observed" }, { id: plan.id, revision: 2, action: "unimplemented" }]);
+  await page.unrouteAll({ behavior: "wait" });
 });
 
 test("an employee's question shows the saved plan it accepts, whatever words the employee used", async ({ page }, testInfo) => {
-  const plan = { id: "7d4a3a0e-5f0e-4a35-9f0c-0e9a4c1f2b6d", revision: 1, employeeId: "assigned",
-    proposal: "Try a second pickup shelf during the morning rush", method: "Compare pickup times over two similar weeks.", goal: { target: 4, unit: "minutes" },
-    metric: "Median wait", target: "4 minutes", direction: "at_most", source: "Pickup times", day: "2026-05-12",
-    due: "2026-05-19T18:00:00Z", period: { from: "2026-05-12", through: "2026-05-18" }, actions: ["accept", "decline"],
-    state: "Needs approval", basis: [], deliveries: [], adoption: "unknown" };
+  const plan = { ...shelfPlan, id: "7d4a3a0e-5f0e-4a35-9f0c-0e9a4c1f2b6d" };
   await page.route("**/api/managed-conversations", async route => {
     const response = await route.fetch();
     const catalog = await response.json();
@@ -3412,78 +3550,97 @@ test("an employee's question shows the saved plan it accepts, whatever words the
   const card = page.locator(".deck");
   // Nothing can be accepted before the owner can read the saved plan.
   await expect(card.getByText("The saved plan could not be loaded.")).toBeVisible();
-  await expect(card.getByRole("button", { name: "Send" })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "Approve" })).toHaveCount(0);
   await card.getByRole("button", { name: "Retry" }).click();
-  for (const text of [plan.proposal, "At most 4 minutes", "2026-05-12 through 2026-05-18", plan.method]) await expect(card).toContainText(text);
+  for (const text of [plan.doing, plan.goalWords, plan.next]) await expect(card).toContainText(text);
+  // The app's own Approve and Decline, whatever the employee called its choice.
+  await expect(card.getByRole("button", { name: /^(Accept|Send)/ })).toHaveCount(0);
   await noHorizontalScroll(page);
   await capture(page, "plan-question", testInfo);
-  await card.getByRole("button", { name: /^Accept/ }).click();
-  await card.getByRole("button", { name: "Send" }).click();
+  await card.getByRole("textbox", { name: "Note" }).fill("From Tuesday");
+  await card.getByRole("button", { name: "Approve", exact: true }).click();
   await expect(page.getByText("This proposal or its evidence has changed.").first()).toBeVisible();
-  await card.getByRole("button", { name: "Send" }).click();
+  await card.getByRole("button", { name: "Approve", exact: true }).click();
   await expect.poll(() => answers.length).toBe(2);
-  expect(answers[1]).toMatchObject({ callId: "plan-question", output: { answers: { q: { optionIds: ["yes"] } } } });
+  expect(answers[1]).toMatchObject({ callId: "plan-question", output: { answers: { q: { optionIds: ["yes"], text: "From Tuesday" } } } });
   await page.unrouteAll({ behavior: "wait" });
 });
 
-test("a proposed plan is offered on Home, says who acts, and takes the owner's own target and dates", async ({page},testInfo)=>{
-  const year=new Date().getFullYear()+1;
-  const plan={id:"355476bd-9b7e-4c64-93f1-cd2a4e02ae86",revision:2,of:1,employeeId:"assigned",proposal:"Move the display nearer the register.",
-    method:"Count the units in the sales by item.",goal:{target:7,unit:"units"},metric:"Units sold",target:"7 units",direction:"at_least",
-    period:{from:year+"-04-03",through:year+"-04-09"},due:year+"-04-10T17:00:00Z",who:{name:"Pat Doe",kind:"staff"},
-    state:"Needs approval",source:"Till",day:"2026-05-12",actions:["accept","decline"],basis:[],deliveries:[],adoption:"unknown"};
-  const late={...plan,id:"355476bd-9b7e-4c64-93f1-cd2a4e02ae87",proposal:"Open an hour earlier.",state:"Dates have passed",
-    period:{from:"2026-01-05",through:"2026-01-06"},due:"2026-01-07T18:00:00Z",who:undefined};
-  const actions=[];
-  let unread=false;
-  await page.route("**/cafe-knowledge?brief=1",route=>unread ? route.fulfill({status:500,json:{error:"Unavailable"}}) : route.fulfill({json:{timeZone:"America/Los_Angeles",
-    plans:[plan,late].filter(entry=>!actions.some(done=>done.id===entry.id)),entries:[]}}));
-  await page.route("**/cafe-knowledge/decision",route=>{
-    actions.push(route.request().postDataJSON());
-    return route.fulfill({json:{id:plan.id,revision:3}});
+test("Home shows one plan at a time in full, asks whether a checked one was done, and takes the owner's own goal and dates", async ({ page }, testInfo) => {
+  const year = new Date().getFullYear() + 1, { who: _who, ...own } = shelfPlan;
+  const plan = { ...shelfPlan, id: "355476bd-9b7e-4c64-93f1-cd2a4e02ae86", revision: 2, of: 1, doing: "Move the display nearer the register", problem: "Only 4 pastries sold last week", goalWords: "Sell at least 7 pastries",
+    goal: { target: 7, unit: "pastries" }, direction: "at_least", period: { from: year + "-04-03", through: year + "-04-09" }, due: year + "-04-10T17:00:00Z" };
+  const late = { ...own, id: "355476bd-9b7e-4c64-93f1-cd2a4e02ae87", doing: "Open an hour earlier", state: "Dates have passed", goal: plan.goal, direction: "at_least" };
+  const { goal: _goal, material: _material, next: _next, ...checked } = { ...plan, id: "355476bd-9b7e-4c64-93f1-cd2a4e02ae88", problem: "14 samosas were left over last week", goalWords: "Sell at least 20 samosas", doing: "Put a samosa sign on the counter", actions: ["observed", "unimplemented"], ask: true,
+    state: "Was this done?", happened: "Pat was asked and hasn't replied yet", result: "Samosas sold: 24. The goal was at least 20." };
+  const reached = { ...checked, id: "355476bd-9b7e-4c64-93f1-cd2a4e02ae89", doing: "Offer a pastry with coffee", ask: false, adoption: "observed", state: "Goal reached", result: "Pastries sold: 12. The goal was at least 10." };
+  const actions = [], done = entry => actions.some(action => action.id === entry.id);
+  let unread = false;
+  await page.route("**/cafe-knowledge?brief=1", route => unread ? route.fulfill({ status: 500, json: { error: "Unavailable" } }) : route.fulfill({ json: { timeZone: "America/Los_Angeles",
+    plans: [plan, late].filter(entry => !done(entry)), entries: [done(checked) ? { ...checked, ask: false, state: "Goal reached", adoption: "observed" } : checked, reached] } }));
+  await page.route("**/cafe-knowledge/decision", route => { actions.push(route.request().postDataJSON()); return route.fulfill({ json: { id: plan.id, revision: 3 } }); });
+  // The app's question about the checked plan is on the owner's account, beside every other question.
+  const key = "plan:" + checked.id + "/" + checked.revision;
+  await page.route("**/api/managed-conversations", async route => {
+    const response = await route.fetch(), catalog = await response.json();
+    await route.fulfill({ json: { ...catalog, questions: [...(catalog.questions ?? []), { conversationId: key, callId: key, key, employeeId: "assigned", askedAt: Date.now() - 60_000, reminders: 0 }] } });
   });
   await signIn(page);
-  await page.goto(url()+"/#home");
-  const waiting=page.getByRole("list",{name:"Plans to approve"});
-  await expect(waiting.getByRole("listitem")).toHaveCount(2);
-  await expect(waiting).toContainText("At least 7 units");
-  await expect(page.locator(".lede")).toContainText(/[2-9] decisions need you/);
+  await page.goto(url() + "/#home");
+  await expect(page.getByRole("list", { name: "Results" })).toContainText("Pastries sold: 12");
+  const stack = page.locator(".deck"), next = stack.getByRole("button", { name: "Next", exact: true });
+  await expect(stack.locator(".choice-who")).toContainText(/1 of \d/);
+  const cards = Number((await stack.locator(".choice-who").textContent()).match(/1 of (\d)/)[1]);
+  expect(cards).toBeGreaterThanOrEqual(3);
+  for (let i = 1; i <= cards - 3; i++) await next.click();
+  const ask = planCard(page, checked.doing);
+  await expect(ask).toContainText("Samosas sold: 24");
+  await expect(page.locator(".plan-review")).toHaveCount(1);
+  // One stack: the owner's questions and plans together, one in view, with how many there are and a way to the next.
+  await expect(page.locator(".deck")).toHaveCount(1);
+  // The cards behind show a clear edge above the front one, however tall it is.
+  const edge = async name => { const box = await stack.locator(name).boundingBox(); return box.y; };
+  const [front, behind, last] = [await edge(".choice"), await edge(".g1"), await edge(".g2")];
+  expect(front - behind).toBeGreaterThanOrEqual(12);
+  expect(behind - last).toBeGreaterThanOrEqual(12);
+  await expect(page.locator(".lede")).toContainText(/[3-9] decisions need you/);
   await noHorizontalScroll(page);
-  await capture(page,"plans-home",testInfo);
-  await waiting.getByRole("button",{name:/Move the display/}).click();
-  const review=page.locator(".plan-review").filter({hasText:plan.proposal}), card=review.locator('[data-slot="approval-card"]');
-  await expect(card).toContainText("Pat Doe · gets this plan as a message when you approve");
-  await expect(card).toContainText(plan.period.from+" through "+plan.period.through);
-  await review.getByText("Change the target or dates").click();
-  await review.getByLabel("Target (units)").fill("8");
-  await review.getByLabel("Last day").fill(year+"-04-02");
-  await review.getByRole("button",{name:"Approve plan"}).click();
+  await ask.scrollIntoViewIfNeeded();
+  await capture(page, "plans-home", testInfo);
+  await ask.getByRole("button", { name: "Yes, it was done", exact: true }).click();
+  expect(actions).toEqual([{ id: checked.id, revision: 2, action: "observed" }]);
+  // The next one takes its place, and the owner changes its goal and dates before saying yes.
+  const review = planCard(page, plan.doing);
+  await expect(review).toContainText(plan.goalWords);
+  await review.getByText("Change the goal or dates").click();
+  await review.getByLabel("Number (pastries)").fill("8");
+  await review.getByLabel("Last day").fill(year + "-04-02");
+  await review.getByRole("button", { name: "Approve", exact: true }).click();
   await expect(review.getByRole("alert")).toContainText("in order");
-  expect(actions).toHaveLength(0);
-  await review.getByLabel("Last day").fill(year+"-04-08");
-  await expect(card).toContainText("At least 8 units");
-  await noHorizontalScroll(page);
-  await capture(page,"plan-edit",testInfo);
-  await review.getByRole("button",{name:"Approve plan"}).click();
-  await expect(card).toHaveCount(0);
-  expect(actions).toEqual([{id:plan.id,revision:2,action:"accept",goal:{direction:"at_least",target:8,period:{from:year+"-04-03",through:year+"-04-08"}}}]);
-  // One whose dates have passed asks for new ones before it can be approved.
-  const old=page.locator(".plan-review").filter({hasText:late.proposal});
-  await old.getByRole("button",{name:"Approve plan"}).click();
-  await expect(old.getByRole("alert")).toContainText("Choose new dates");
   expect(actions).toHaveLength(1);
-  await old.getByLabel("First day").fill(year+"-05-01");
-  await old.getByLabel("Last day").fill(year+"-05-02");
-  await old.getByRole("button",{name:"Approve plan"}).click();
+  await review.getByLabel("Last day").fill(year + "-04-08");
+  await noHorizontalScroll(page);
+  await capture(page, "plan-edit", testInfo);
+  await review.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(review).toHaveCount(0);
+  expect(actions[1]).toEqual({ id: plan.id, revision: 2, action: "accept", goal: { direction: "at_least", target: 8, period: { from: year + "-04-03", through: year + "-04-08" } } });
+  // One whose dates have passed asks for new ones before it can be approved.
+  const old = planCard(page, late.doing);
+  await old.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(old.getByRole("alert")).toContainText("Choose new dates");
+  expect(actions).toHaveLength(2);
+  await old.getByLabel("First day").fill(year + "-05-01");
+  await old.getByLabel("Last day").fill(year + "-05-02");
+  await old.getByRole("button", { name: "Approve", exact: true }).click();
   await expect(old).toHaveCount(0);
-  expect(actions[1].goal).toEqual({direction:"at_least",target:7,period:{from:year+"-05-01",through:year+"-05-02"}});
+  expect(actions[2].goal).toEqual({ direction: "at_least", target: 7, period: { from: year + "-05-01", through: year + "-05-02" } });
   // Plans that could not be read are never reported as nothing to do.
-  unread=true;
-  await page.goto(url()+"/#home");
+  unread = true;
+  await page.goto(url() + "/#home");
   await page.reload();
-  await expect(page.locator(".lede")).toContainText(/may be/,{timeout:30000});
+  await expect(page.locator(".lede")).toContainText(/may be/, { timeout: 30000 });
   await expect(page.locator(".lede")).not.toContainText(/caught up|Everything else is handled/);
-  await page.unrouteAll({behavior:"wait"});
+  await page.unrouteAll({ behavior: "wait" });
 });
 
 test("an Instagram reply stays on the common card across reload and can be discarded",async({page},testInfo)=>{
@@ -3623,7 +3780,7 @@ test("A saved daily brief and one interrupted source survive reload",async({page
   for(const reload of [false,true]){
     if(reload)await page.reload();
     await expect(page.getByText("Two hours uncovered.")).toHaveCount(1);
-    await expect(page.getByRole("button",{name:"Open original work"})).toHaveCount(1);
+    await expect(page.getByRole("button",{name:"Open the work"})).toHaveCount(1);
     await noHorizontalScroll(page);
   }
 });

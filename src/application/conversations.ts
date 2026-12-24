@@ -8,7 +8,8 @@ import { AccessError, desktopEnabled, desktopHandoffName, requiredActions, type 
 import { acceptedMeasure, proposes } from "./decision-review";
 import { authorized, conversationInputParts, failure, json, noCache } from "./http";
 import { nativeToolResult, retiredPresentTool } from "./generative-ui";
-import { conversationPreview, conversationKind, colleaguePrefix, openOwnerRequests, isOwnerRequest, ownerQuestions, workFindingTitle, isHandoverInput, findingRule, ownerMessage, pendingPreview } from "./conversation-contract";
+import { sharedImageId } from "../integration/vercel-desktop";
+import { conversationPreview, conversationKind, colleaguePrefix, openOwnerRequests, isOwnerRequest, ownerQuestions, workFindingTitle, isHandoverInput, findingRule, ownerMessage, pendingPreview, planOption, promptWords, rewords } from "./conversation-contract";
 import type {
   ConversationArtifact, ConversationEvent, ConversationHistory, ConversationItem,
   ConversationMessage, ConversationTurn, NativeTraceItem, NativeExecutionError, OwnerPrompt,
@@ -46,7 +47,7 @@ type HistoryWindow = { through?: string; before?: string };
 const historyBatchSize = 24;
 const historyPageSize = 32;
 
-const toolResult = z.object({ callId: z.string().min(1), turnId: z.string().min(1), output: z.json() });
+const toolResult = z.object({ asked: z.string().optional(), callId: z.string().min(1), turnId: z.string().min(1), output: z.json() });
 
 /** The readable text a saved presentation from before the generative UI vocabulary carried for any client. */
 const legacyPresentation = z.object({ component: z.string(), props: z.record(z.string(), z.unknown()), fallback: z.string().min(1) });
@@ -121,14 +122,16 @@ function visibleItem(item: AgentSessionItem, index?: number): ConversationItem |
       const savedShot = name === "live_desktop_screenshot";
       if (name === "computer" && args?.action === "screenshot" || savedShot) {
         // Only a screenshot the employee shared reaches the owner's chat; the rest stay with the model.
+        const kept = args?.share === true && native.status === "completed" && !failed ? sharedImageId(item.output) : undefined;
+        // Before shared screenshots were kept as pictures, one that fit was in the result itself.
         const image = output?.content.find(part => part.type === "image" && (part.mimeType === "image/png" || savedShot && part.mimeType === "image/jpeg"));
         const shared = args?.share === true && native.status === "completed" && !failed && image?.type === "image"
           && /^[A-Za-z0-9+/]+=*$/.test(image.data);
         return { ...native, name: "computer", server_label, arguments: { action: "screenshot", share: args?.share === true }, failed,
-          ...(shared ? { output: { screenshot: "data:" + image.mimeType + ";base64," + image.data } } : {}) };
+          ...(kept ? { output: { imageId: kept } } : shared ? { output: { screenshot: "data:" + image.mimeType + ";base64," + image.data } } : {}) };
       }
       // A command on the café computer: the owner sees the command, folder, exit code, duration and output,
-      // in the same shape as a terminal step (TerminalBlock), in chat and in the Computer panel's Terminal tab.
+      // in the same shape as a terminal step (TerminalBlock), in the Computer panel's Terminal tab.
       if (name === "shell") {
         const structured = object(output?.structuredContent);
         const typed = text?.map(part => part.text).join("\n");
@@ -373,7 +376,7 @@ export async function prepareExistingCatalog(workforce: Workforce) {
 export async function openRequestsFromTail(workforce: Workforce, sessionId: string, kind: ConversationHistory["kind"],
   signal?: AbortSignal, catalog?: { title?: string }): Promise<OwnerPrompt[] | undefined> {
   const tail: OwnerPrompt[] = [];
-  const answered = new Set<string>();
+  const answered = new Set<string>(), asked: Parameters<typeof rewords>[0][] = [];
   let read = 0;
   // The earliest finding names standing work. Descending traversal sees a turn's reply before its input, so a title
   // taken from a handover turn is undone when that turn's notice arrives.
@@ -403,7 +406,8 @@ export async function openRequestsFromTail(workforce: Workforce, sessionId: stri
     const visible = visibleItem(item, read);
     if (!visible) continue;
     if (ownerMessage(visible)) break;
-    if (isOwnerRequest(visible) && !answered.has(visible.call_id)) tail.push(visible);
+    if (isOwnerRequest(visible) && !answered.has(visible.call_id) && !asked.some(later => rewords(later, visible))) tail.push(visible);
+    if (visible.type === "function_call") asked.push(visible);
   }
   return tail.reverse();
 }
@@ -415,30 +419,56 @@ async function answerQuestion(workforce: Workforce, owner: Owner, employee: { id
   if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
   if (await workforce.ownerQuestionHeld(owner, employeeId, sessionId, question.call_id))
     throw new AccessError(409, "This question is on hold: the team already asked you about this. Answer the open question instead.");
-  await workforce.recordChoice(owner, employeeId, sessionId, question, output);
+  const decided = await workforce.recordChoice(owner, employeeId, sessionId, question, output);
   await workforce.submitToolResult(owner, employeeId, sessionId, { callId: question.call_id, turnId: question.turn_id, output: JSON.stringify(output) });
   // The answer is already delivered; a missed record only leaves older copies until they are scrapped.
   await workforce.settleOwnerQuestion(owner, employeeId, sessionId, question).catch(error =>
     console.warn("Owner question settlement unrecorded", { error: error instanceof Error ? error.message : String(error) }));
+  waitUntil(answerCopies(workforce, owner, sessionId, question, output).catch(error =>
+    console.warn("Repeated questions left open", { session: sessionId, error: error instanceof Error ? error.message : String(error) })));
+  for (const saved of decided) waitUntil(answerDecidedPlan(workforce, owner, saved, sessionId).catch(error =>
+    console.warn("Older cards about a decided plan left open", { session: sessionId, error: error instanceof Error ? error.message : String(error) })));
 }
 
-/** The owner decided a plan in Work: a question still open about that same plan gets the decision as its answer, so the
- * owner is not asked again. The answer says when the plan was already handed over, so two conversations never carry it
- * out. It answers only a card on which this plan is all there is to decide: one that offers another plan, takes several
- * choices or asks something else stays open for the owner. */
-export async function answerDecidedPlan(workforce: Workforce, owner: Owner, saved: CafeKnowledge) {
+/** Other employees asked the owner the same thing in their own words: each gets the answer to its own question. One that
+ * cannot be reached is shown to the owner by itself again. */
+async function answerCopies(workforce: Workforce, owner: Owner, sessionId: string, question: OwnerPrompt, output: unknown) {
+  const said = promptWords(question.arguments, output);
+  for (const copy of await workforce.questionCopies(owner, sessionId, question.call_id)) try {
+    const { session, employee } = await workforce.conversation(owner, copy.sessionId);
+    const open = openOwnerRequests(await conversationHistory(workforce, session.id)).find(item => item.name === "prompt_user" && item.call_id === copy.callId);
+    const asked = ownerQuestions.safeParse(open?.arguments);
+    if (!open || !asked.success || employee.state !== "active") throw new Error("The question is no longer open.");
+    await workforce.submitToolResult(owner, employee.id, session.id, { callId: open.call_id, turnId: open.turn_id,
+      output: JSON.stringify(said === undefined ? output : { answers: { [asked.data.questions[0].id]: { text: said } } }) });
+    await workforce.settleOwnerQuestion(owner, employee.id, session.id, open);
+  } catch (error) {
+    console.warn("Repeated question left open", { session: copy.sessionId, error: error instanceof Error ? error.message : String(error) });
+    await workforce.separateQuestion(owner, copy.sessionId, copy.callId);
+  }
+}
+
+/** The owner decided a plan, in Work or in one chat: a question still open elsewhere about that same plan, or an earlier
+ * version of it, gets the decision as its answer, so the owner is not asked again. The answer says when the
+ * plan was already handed over, so two conversations never carry it out. It answers only a card on which this plan is all
+ * there is to decide: one that offers another plan, takes several choices or asks something else stays open for the owner. */
+export async function answerDecidedPlan(workforce: Workforce, owner: Owner, saved: CafeKnowledge, chat?: string) {
   const choice = saved.evidence?.choice;
   if (!choice) return;
   const plan = { ...saved, revision: choice.proposal.revision, author: "employee" as const };
   const employeeId = saved.contributor_id, review = saved.evidence?.review;
-  const text = !choice.accepted ? "Declined in Work." : "Approved in Work." + (review ? " Whoever carries it out has been told.\n" + acceptedMeasure(review) : "");
+  const zone = review && (await workforce.withOwnerRead(owner, c => workforce.store.cafeProfile(owner.businessId, c)))?.timezone;
+  const where = chat ? " in another chat." : " in Work.";
+  const text = (!choice.accepted ? "Declined" + where : "Approved" + where + (review ? " Whoever carries it out has been told.\n" + acceptedMeasure(review, zone ?? "UTC") : ""))
+    + (choice.note ? "\nNote from the owner: " + choice.note : "");
   const settles = (q: z.infer<typeof ownerQuestions>["questions"][number]) => {
     const plans = q.options?.flatMap(o => o.proposal ?? []) ?? [];
-    return !q.multiple && plans.length > 0 && plans.every(ref => proposes(plan, ref));
+    // A yes answers the question. A no answers it only when the plan is all it asks.
+    return !q.multiple && plans.length > 0 && plans.every(ref => proposes(plan, ref) || (ref.id === plan.id && ref.revision < plan.revision)) && (choice.accepted || !!planOption(q));
   };
   // The decision itself is saved. A question that cannot be answered stays open and says its plan has changed.
   const open = (session: string) => (error: unknown) => console.warn("Question about a decided plan left open", { session, error: error instanceof Error ? error.message : String(error) });
-  for (const id of await workforce.withOwnerRead(owner, c => workforce.store.askingSessions(owner, employeeId, c))) try {
+  for (const id of await workforce.withOwnerRead(owner, c => workforce.store.askingSessions(owner, employeeId, c))) if (id !== chat) try {
     const { session, employee } = await workforce.conversation(owner, id);
     for (const question of openOwnerRequests(await conversationHistory(workforce, session.id))) {
       const asked = ownerQuestions.safeParse(question.name === "prompt_user" ? question.arguments : undefined);
@@ -895,7 +925,8 @@ function eventsResponse(workforce: Workforce, owner: Owner, employeeId: string, 
             await workforce.withEmployeeRead(owner, employeeId, async (_employee,connection) => {
               if ((visible.type==="agent.session.turn.item.added"||visible.type==="agent.session.turn.item.done") && visible.item.type!=="function_call_output") {
                 const [item]=await projectColleagueMessages([visible.item],(outgoing,incoming)=>workforce.store.colleagueReceipts(owner,employeeId,id,outgoing,incoming,connection));
-                if(item) { emit({...visible,item});return; }
+                // A question can be answered before OpenAI saves it, so it carries its seal.
+                if(item) { emit({...visible,item:isOwnerRequest(item) && item.name === "prompt_user" ? {...item,asked:workforce.sealQuestion(owner,id,item)} : item});return; }
               }
               emit(visible);
             });
@@ -1071,10 +1102,15 @@ export async function managedConversationRequest(request: Request, path: string[
       if (employee.state !== "active") throw new AccessError(409, "This employee is paused.");
       const decoded = toolResult.safeParse(await request.json().catch(() => null));
       if (!decoded.success) throw new AccessError(400, "Send a valid answer.");
-      const { callId, turnId, output } = decoded.data;
+      const { callId, turnId, output, asked } = decoded.data;
       // One owner-request rule (docs/owner-requests.md); browser previews answer only while their turn is live.
       const history = await conversationHistory(workforce, session.id, request.signal);
-      const question = openOwnerRequests(history).find(item => item.name === "prompt_user" && item.call_id === callId && item.turn_id === turnId);
+      let question = openOwnerRequests(history).find(item => item.name === "prompt_user" && item.call_id === callId && item.turn_id === turnId);
+      // OpenAI saves a turn's items when the turn ends, but takes an answer to a question as soon as it was asked. Until then
+      // the question is the one this server relayed from the live stream, sealed; an answer already given is on record here.
+      if (!question && asked && history.latestTurn?.id === turnId && !history.items.some(item => "call_id" in item && item.call_id === callId)
+        && !await workforce.ownerQuestionSettled(owner, employee.id, session.id, callId))
+        question = workforce.sealedQuestion(owner, session.id, callId, turnId, asked);
       if (!question && !history.items.some(item => pendingPreview(item, history.activeTurnId) && "call_id" in item && item.call_id === callId && item.turn_id === turnId))
         throw new AccessError(409, "This question is no longer waiting for an answer.");
       if (question) await answerQuestion(workforce, owner, employee, session.id, question, output);

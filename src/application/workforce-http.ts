@@ -1,4 +1,5 @@
-import { employeeMeasured, reviewAt, trialDays, whoActs } from "./decision-review";
+import { doing, planAdoption, resultWords, reviewAt, trialDays, whoActs } from "./decision-review";
+import { goalWords, nextWords } from "./plan-words";
 import { interruptedCalls } from "./mcp-calls";
 import {reportInput,availableReports} from "./follow-up";
 import {publication} from "./publication";
@@ -7,7 +8,7 @@ import { z } from "zod";
 import { routine } from "./routines";
 import { cafeKnowledgeInput, cafeKnowledgeQuery } from "../integration/business-mcp";
 import { workforceRoster } from "../../lib/luna/workforce/roster";
-import { authorized, conversationInputParts, failure, json, noCache } from "./http";
+import { authorized, conversationInputParts, failure, imageResponse, json, noCache } from "./http";
 import { answerDecidedPlan } from "./conversations";
 import { ownerStaffRequest } from "./staff-http";
 import { configuredWorkforce, AccessError, employeeDisplay, planMessageId, referenceLabels, responsibilities, type Workforce } from "./workforce";
@@ -157,7 +158,7 @@ export async function workforceRequest(request: Request, path: string[]) {
       const imageId = z.uuid().safeParse(operation);
       const image = imageId.success ? await workforce.store.cafeImage(owner.businessId, imageId.data.toLowerCase()) : undefined;
       if (!image) throw new AccessError(404, "Image unavailable.");
-      return new Response(new Uint8Array(image.data), { headers: { ...noCache, "Content-Type": image.content_type, "X-Content-Type-Options": "nosniff" } });
+      return imageResponse(image);
     }
     if (id === "initialize" && !operation && request.method === "POST") {
       await workforce.initializeStarterWorkforce(owner);
@@ -180,14 +181,13 @@ export async function workforceRequest(request: Request, path: string[]) {
         return json({id:saved.id,revision:saved.revision,summary:saved.lesson});
       }
       if (operation === "decision" && request.method === "POST") {
-        const { id,revision,action,note,goal,adoptionDay } = await input(request,z.object({
+        const { id,revision,action,note,goal } = await input(request,z.object({
           id: uuid.toLowerCase(), revision:z.number().int().positive(),
           goal:z.object({target:z.number(),direction:z.enum(["at_least","at_most"]),
             period:z.object({from:z.iso.date(),through:z.iso.date()}).strict()}).strict().optional(),
-          adoptionDay:z.iso.date().optional(),
           action:z.enum(["accept","decline","retry","observed","unimplemented"]), note:text.optional(),
         }).strict());
-        const saved = await workforce.planAction(owner,{id,revision},action,note,goal,adoptionDay);
+        const saved = await workforce.planAction(owner,{id,revision},action,note,goal);
         if (action === "accept" || action === "decline") waitUntil(answerDecidedPlan(workforce,owner,saved));
         return json({id:saved.id,revision:saved.revision});
       }
@@ -225,8 +225,7 @@ export async function workforceRequest(request: Request, path: string[]) {
           for (const row of Array.isArray(unmeasured) ? unmeasured : unmeasured.knowledge) {
             if (row.kind === "decision" && row.author === "employee" && row.status === "proposed" && !row.role && !row.evidence?.review && !row.evidence?.choice)
               plans.push({id:row.id,revision:row.revision,employeeId:row.contributor_id,day:date.format(new Date(row.recorded_at)),
-                proposal:row.lesson,due:"",target:"",metric:"",method:"",state:"Needs approval",actions:[],deliveries:[],adoption:"unknown",
-                source:row.source,basis:row.evidence?.basis ?? []});
+                doing:row.lesson,next:"Set a goal for it, check it and tell you how it went",due:"",state:"Needs your yes",actions:[],deliveries:[],adoption:"unknown"});
           }
           for (const decision of records) {
             const review = decision.evidence?.review;
@@ -240,9 +239,9 @@ export async function workforceRequest(request: Request, path: string[]) {
             const key = decision.id+"/"+decision.revision;
             const result = outcomes.get(key);
             const implementation = implementations.get(key);
-            const measurement = result?.evidence?.measurement;
             const evidence = result?.evidence?.outcome;
-            const changed = decision.basis_changed || result?.basis_changed || result?.status === "contradicted";
+            const started = !!choice?.accepted && !result && await workforce.planStarted(owner,decision,connection);
+            const changed = result ? !!result.basis_changed || result.status === "contradicted" : !!decision.basis_changed && !started;
             const recorded = (result?.evidence?.invocation ? result.effective_from : result?.recorded_at) ?? implementation?.recorded_at ?? decision.recorded_at;
             const employee = employees.find(e=>e.id===review.employeeId);
             const enabled = employee?.state==="active" && employee.authorized_by===owner.userId && employee.autonomous &&
@@ -252,28 +251,23 @@ export async function workforceRequest(request: Request, path: string[]) {
             const dueAt = period && period !== review.period ? reviewAt(period,timeZone) : review.due;
             const due = pending && review.period && !period ? true : dueAt*1000 <= Date.now();
             const actions: ReviewEntry["actions"] = [];
-            const own = measurement?.limitations === employeeMeasured;
-            const finding = evidence && {
-              met:own ? "Target met" : "Reported target met", missed:own ? "Target missed" : "Reported target missed", unimplemented:"Not applied",
-              unknown:"Implementation unverified", inconclusive:!result?.evidence?.check ? "Reported inconclusive" : measurement ? "Inconclusive" : "Not measured",
-            }[evidence.result];
-            let state = "Review pending";
+            const finding = evidence && resultWords[evidence.result];
+            let state = "In progress";
             if (choice && !choice.accepted) state = "Declined";
-            else if (changed) state = finding ? finding+" · Evidence changed" : "Evidence changed";
+            else if (changed) state = (finding && evidence.result!=="unknown" ? finding+" · " : "")+"The information behind it changed";
             else if (pending) {
-              state = !enabled ? "Employee unavailable" : due ? "Dates have passed" : "Needs approval";
+              state = !enabled ? (employee ? employeeDisplay(employee).name : "The employee")+" isn’t available" : due ? "Dates have passed" : "Needs your yes";
               if (enabled) actions.push("accept","decline");
             } else if (finding) state = finding;
             else {
-              const receipt = await workforce.store.workRequest(connection,workforce.reviewRequest(owner,decision));
-              if (due) state = "Review due";
-              if (!receipt?.native_id) {
-                state = "Review scheduling unconfirmed";
+              if (due) state = "Being checked";
+              if (!started) {
+                state = "The check isn’t set up yet";
                 if (enabled && !expired && !due && decision.author_id===owner.userId) actions.push("retry");
               }
             }
-            if (enabled && !changed && choice?.accepted && !implementation && decision.author_id===owner.userId &&
-                (!result || (result.evidence?.invocation && evidence?.adoption === "unknown")))
+            // Whether it was done can be said, or changed, at any time.
+            if (enabled && !changed && choice?.accepted && decision.author_id===owner.userId && (!result || result.evidence?.invocation))
               actions.push("observed","unimplemented");
             const deliveries:ReviewEntry["deliveries"] = [];
             for (const row of emails.get(key) ?? []) {
@@ -285,23 +279,18 @@ export async function workforceRequest(request: Request, path: string[]) {
                 metrics:delivery.metrics ? row.lesson+" · "+delivery.metrics.asOf : replies.get(row.id+"/"+row.revision),followUps:row.author_id===owner.userId?availableReports(row):[],channel:delivery.channel,state:delivery.state,id:row.id,receipt:receipt?.native_id ?? undefined});
             }
             const person = whoActs(review.who,people);
-            const asked = person?.kind === "staff" && choice?.accepted ? await workforce.store.staffAssignment(owner.businessId,person.id,planMessageId(decision),connection) : undefined;
+            const {adoption,happened} = planAdoption(decision,records,await workforce.staffAnswer(owner,decision,people,connection));
+            const measure = {...review,period:period ?? review.period};
             (pending ? plans : entries).push({
-              ...(review.who ? {who:{name:person?.name ?? review.who.name,kind:person?.kind,...(asked ? {asked:asked.reply ? "replied" as const : "waiting" as const} : {})}} : {}),
+              ...(review.who ? {who:{name:person?.name ?? review.who.name,kind:person?.kind}} : {}),
               ...(pending ? {goal:{target:review.target,unit:review.unit},...(review.of ? {of:review.of} : {})} : {}),
               id:decision.id, revision:decision.revision, employeeId:review.employeeId, day:date.format(new Date(recorded)),
-              linkable:!expired && !!choice?.accepted && !changed && decision.author_id===owner.userId && decision.status==="confirmed" && !result,needsSource:!!changed || evidence?.result==="inconclusive" || evidence?.result==="unknown",
-              proposal:decision.lesson, due:new Date(dueAt*1000).toISOString(), period:period ?? review.period, actions, deliveries,
-              followUps:decision.author_id===owner.userId?availableReports(decision):[],direction:review.direction, implementation:implementation?.lesson,
-              target:review.target+" "+review.unit, metric:review.metric, method:review.method, state,
-              ...(measurement && measurement.unit === review.unit && measurement.metric === review.metric ?
-                {actual:(own ? "Measured " : "Reported ")+measurement.amount+" "+measurement.unit+" · "+measurement.period+" · "+measurement.coverage} : {}),
-              adoption:implementation?.evidence?.implementation?.adoption ?? evidence?.adoption ?? "unknown",
-              finding:result?.evidence?.invocation ? undefined : result?.lesson, comparison:evidence?.comparison,
-              source:result?.source ?? decision.source, limitations:measurement?.limitations,
-              basis:[...decision.evidence!.basis,...(result?.evidence?.basis ?? []).filter(input=>
-                input.id !== decision.id && input.id !== implementation?.id &&
-                !decision.evidence!.basis.some(ref=>ref.id===input.id))],
+              linkable:!expired && !!choice?.accepted && !changed && decision.author_id===owner.userId && decision.status==="confirmed" && !result,
+              needsSource:!!changed || evidence?.result==="inconclusive", ask:!changed && evidence?.result==="unknown" && actions.includes("observed"),
+              ...(review.problem ? {problem:review.problem} : {}), ...(review.image ? {image:review.image} : pending && review.material ? {material:review.material} : {}), doing:doing(decision), goalWords:goalWords(measure,timeZone), due:new Date(dueAt*1000).toISOString(), period:measure.period, actions, deliveries,
+              ...(choice?.note ? {note:choice.note} : {}), ...(choice?.accepted && happened ? {happened} : {}), ...(evidence ? {result:evidence.comparison} : {}),
+              ...(!evidence && !(choice && !choice.accepted) ? {next:nextWords(dueAt*1000,timeZone,pending ? {name:person?.name ?? "",kind:person?.kind} : undefined)} : {}),
+              followUps:decision.author_id===owner.userId?availableReports(decision):[],direction:review.direction, state, adoption,
             });
           }
           const reports=records.flatMap(row=>row.evidence?.report && row.author_id===owner.userId ?

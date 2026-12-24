@@ -8,8 +8,9 @@ export type Micros = number;
 const luna = { input: 0.1, cached: 0.01, output: 0.5, write: { "30m": 0.125, "12h": 0.25 } };
 const image = { text: 5, image: 8, output: 30 };
 const realtime = { input: 0.6, cached: 0.06, output: 2.4 };
-/** Vercel Sandbox: $0.128 per hour of active CPU and $0.0212 per GB-hour (https://vercel.com/docs/vercel-sandbox/pricing). */
-const computer = { cpuHour: 128_000, gigabyteHour: 21_200, gigabytes: 4 };
+/** Vercel Sandbox: $0.128 per hour of active CPU, $0.0212 per GB-hour and $0.08 a month per saved GB
+ * (https://vercel.com/docs/vercel-sandbox/pricing). */
+const computer = { cpuHour: 128_000, gigabyteHour: 21_200, gigabytes: 4, savedGigabyteMonth: 80_000 };
 /** .wave transcription: $0.00045 a minute (https://dotwave.ai/docs/pricing-and-limits/). */
 const listenMinute = 450;
 /** The speaking service publishes no price. This is a middle published text-to-speech price, $15 per million characters. */
@@ -39,6 +40,9 @@ export const imageSpend = (usage: { input_tokens_details: { image_tokens: number
 
 export const computerSpend = (activeCpuMs: number, runningMs: number): Micros =>
   Math.ceil((activeCpuMs * computer.cpuHour + runningMs * computer.gigabytes * computer.gigabyteHour) / 3_600_000);
+/** What a saved copy of the computer's disk has cost since it was made. */
+export const savedSpend = (bytes: number, ms: number): Micros =>
+  Math.ceil(bytes / 1e9 * computer.savedGigabyteMonth * Math.max(ms, 0) / (730 * 3_600_000));
 
 export const listenSpend = (seconds: number): Micros => Math.ceil(seconds * listenMinute / 60);
 export const speechSpend = (text: string): Micros => text.length * spokenCharacter;

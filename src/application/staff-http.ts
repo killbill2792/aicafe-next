@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { createClient } from "@supabase/supabase-js";
 import type { Owner, StaffMessage, WorkforceStore } from "../business/workforce-store";
-import { bearer, failure, json, noCache } from "./http";
+import { bearer, failure, imageResponse, json, noCache } from "./http";
 import { AccessError, configuredWorkforce, generalManagerId } from "./workforce";
 
 /** A signed-in staff member and the café owner they work for. */
@@ -16,7 +16,9 @@ async function staffAccess(request: Request) {
 }
 
 /** What a chat shows: who wrote each message and its text, nothing of anyone's work. */
-const chat = (messages: StaffMessage[]) => messages.map(({ id, author, body, created_at, awaiting,reply_to }) => ({ id, author, body, at: created_at, ...(reply_to?{replyTo:reply_to}:{}), ...(awaiting ? { awaiting } : {}) }));
+const chat = (messages: StaffMessage[]) => messages.map(({ id, author, body, created_at, awaiting, reply_to, employee_session_id, image_id }) => ({ id, author, body, at: created_at, ...(image_id ? { picture: true } : {}), ...(reply_to?{replyTo:reply_to}:{}), ...(awaiting ? { awaiting } : {}),
+  // The app sent this one: an approved plan, which one tap can answer.
+  ...(awaiting && author === "manager" && !employee_session_id ? { plan: true } : {}) }));
 const send = z.object({ id: z.uuid(), replyTo: z.uuid().optional(), text: z.string().trim().min(1).max(4000) });
 
 /** The staff screen: a staff member's plain-text chat with the general manager. */
@@ -26,6 +28,12 @@ export async function staffRequest(request: Request) {
     if (!staff && request.method === "GET" && new URL(request.url).searchParams.has("access"))
       return new Response(null, { status: 204, headers: noCache });
     if (!staff) throw new AccessError(403, "This account is not on a café's staff.");
+    const picture = request.method === "GET" && new URL(request.url).searchParams.get("picture");
+    if (picture) {
+      const image = z.uuid().safeParse(picture).success ? await staff.workforce.store.staffPicture(staff.owner.businessId, staff.id, picture.toLowerCase()) : undefined;
+      if (!image) throw new AccessError(404, "Image unavailable.");
+      return imageResponse(image);
+    }
     if (request.method === "GET")
       return json({ name: staff.name, messages: chat(await staff.workforce.store.staffMessages(staff.owner.businessId, staff.id)) });
     if (request.method !== "POST") throw new AccessError(405, "Send a message.");
@@ -70,10 +78,11 @@ export async function ownerStaffRequest(request: Request, owner: Owner, store: W
   }
   if (request.method === "POST" && !userId) {
     const parsed = invite.safeParse(await request.json().catch(() => null));
-    if (!parsed.success) throw new AccessError(400, "Enter a name and a valid email.");
+    if (!parsed.success) throw new AccessError(400, "Enter a name and a real email address, such as sam@gmail.com.");
     const { data, error } = await admin.auth.admin.inviteUserByEmail(parsed.data.email,
       { data: { full_name: parsed.data.name }, redirectTo: new URL(request.url).origin });
-    if (error || !data.user) throw new AccessError(409, "That email already has an account or could not be invited.");
+    if (error || !data.user) throw new AccessError(409, error?.code === "email_address_invalid" ? "That email address can't receive mail. Check the spelling."
+      : error?.code === "email_exists" || error?.code === "user_already_exists" ? "That email already has an account." : "The invite couldn't be sent. Try again.");
     const added = await admin.from("memberships").insert({ business_id: owner.businessId, user_id: data.user.id, role: "staff", can_see_profit: false });
     if (added.error) throw new AccessError(409, "That person could not be added to your staff.");
     return json({ id: data.user.id, email: parsed.data.email, name: parsed.data.name }, 201);

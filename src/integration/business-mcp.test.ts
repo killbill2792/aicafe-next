@@ -3,11 +3,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { businessMcpAppCatalog, connectLiveToast, serveBusinessMcp, discoverMcpApps, nativeMcpAppResponse, ToolFailure, type EmployeeTools, type ToastLiveInput } from "./business-mcp";
 import { encryptToken } from "./pos/security/tokenCrypto";
 import { TOAST_LIVE_READ_OPERATIONS, toastReadToolName } from "./pos/toast/readOperations";
-import { createPresentationTools, ownerPresentationObjective } from "../application/generative-ui";
+import { createPresentationTools, ownerPresentationObjective, promptUserTool } from "../application/generative-ui";
 import type { AgentSessionItem, ManagedAgents } from "../ai/managed-agents";
 import { Workforce } from "../application/workforce";
 import type { WorkforceStore } from "../business/workforce-store";
 import { createHmac } from "node:crypto";
+import { routineFunctions } from "../application/routines";
+import { emailFunctions } from "../application/email";
 
 vi.mock("server-only", () => ({}));
 
@@ -610,6 +612,14 @@ it("publishes one computer tool with plain-sentence results and no owner control
     expect(agent).toHaveBeenLastCalledWith({ type: "key", keys: ["Enter"] });
     expect(held.content).toEqual([{ type: "text", text: "Done. The page tried to send data to shop.example. It was not sent." }]);
     expect(JSON.stringify(held.content)).not.toMatch(/applied|done|POST|https:/);
+    // A shared screenshot is named first, where the stored result keeps it, and downloads are told as sentences.
+    agent.mockResolvedValueOnce({ image: "YWJj", width: 1280, height: 800, imageId: "0b8f5a52-7a43-4c38-9f0a-2f3a8a0f1c11" });
+    expect((await client.callTool({ name: "computer", arguments: { action: "screenshot", share: true } })).content)
+      .toEqual([{ type: "text", text: "Shown to the owner as image 0b8f5a52-7a43-4c38-9f0a-2f3a8a0f1c11. Screen 1280×800 pixels." }, { type: "image", data: "YWJj", mimeType: "image/png" }]);
+    expect(described.description).toContain("/home/tools/workspace/Downloads");
+    agent.mockResolvedValueOnce({ done: true, downloads: [{ path: "/home/tools/workspace/Downloads/invoice.pdf" }, { failed: "menu.zip" }], downloading: 1 });
+    expect((await client.callTool({ name: "computer", arguments: { action: "click", x: 1, y: 1 } })).content)
+      .toEqual([{ type: "text", text: "Done. Downloaded to /home/tools/workspace/Downloads/invoice.pdf. The download of menu.zip failed. A download is still under way." }]);
     agent.mockResolvedValueOnce({ stopped: true });
     expect((await client.callTool({ name: "computer", arguments: { action: "close" } })).content)
       .toEqual([{ type: "text", text: "The computer is off." }]);
@@ -726,4 +736,70 @@ it("answers the waiting request with the owner's Allow, so the employee repeats 
   expect(control).toHaveBeenCalledWith({ type: "allow" }, "session");
   expect(submitToolResult).toHaveBeenCalledWith("session", { turnId: "turn", callId: "call",
     output: JSON.stringify({ status: "allowed" }) }, expect.any(String), expect.any(Function));
+});
+
+// OpenAI gives the model a tool's input form without any of its fields' descriptions once the form, in the keywords it
+// keeps, is larger than about 5,000 bytes. Measured on real sessions; nothing in the listing or the call says so.
+const kept = new Set(["type", "description", "enum", "items", "properties", "required", "additionalProperties", "anyOf", "minimum", "maximum"]);
+function formBytes(schema: unknown) {
+  const keep = (value: unknown): unknown => Array.isArray(value) ? value.map(keep) : !value || typeof value !== "object" ? value
+    : Object.fromEntries(Object.entries(value).filter(([key]) => kept.has(key)).map(([key, child]) => [key, key === "properties"
+      ? Object.fromEntries(Object.entries(child as object).map(([name, field]) => [name, keep(field)])) : keep(child)]));
+  return Buffer.byteLength(JSON.stringify(keep(schema)));
+}
+
+it("keeps each of the app's own forms small enough that the model still reads what its fields mean", async () => {
+  const unused = async () => ({});
+  const tools: EmployeeTools = { releaseResponse: async (response: Response) => response, coworkers: async () => [], messageCoworker: unused, profile: unused,
+    createImage: unused, reference: unused, presentationHistory: async () => [], knowledge: { discover: unused, remember: unused, revise: unused },
+    desktop: { agent: unused, owner: unused } } as unknown as EmployeeTools;
+  const client = new Client({ name: "form-size-test", version: "1.0.0" });
+  await client.connect(new StreamableHTTPClientTransport(new URL("https://fixture.test/mcp"), {
+    fetch: async (url, options) => {
+      const request = new Request(url, options);
+      return request.method === "POST" ? serveBusinessMcp(request, tools) : new Response(null, { status: 405 });
+    } }));
+  try {
+    const forms = [...(await client.listTools()).tools.map(tool => [tool.name, tool.inputSchema] as const),
+      ...[promptUserTool, ...routineFunctions({ kind: "conversation" }), ...routineFunctions({ kind: "work" }), ...emailFunctions({ kind: "conversation" })].map(tool => [tool.name, tool.parameters] as const)];
+    expect(forms.map(([name]) => name)).toEqual(expect.arrayContaining(["propose_plan", "remember_cafe_knowledge", "revise_cafe_knowledge", "render_spec", "prompt_user"]));
+    expect(forms.filter(([, form]) => formBytes(form) > 4_900).map(([name, form]) => name + " " + formBytes(form))).toEqual([]);
+  } finally { await client.close(); }
+});
+
+it("refuses a field a form does not have and names it, instead of saving the rest", async () => {
+  const saved: unknown[] = [], save = async (...input: unknown[]) => { saved.push(input); return {}; };
+  const tools: EmployeeTools = { releaseResponse: async (response: Response) => response, coworkers: async () => [], messageCoworker: save, profile: save,
+    createImage: save, reference: save, knowledge: { discover: save, remember: save, revise: save } } as unknown as EmployeeTools;
+  const client = new Client({ name: "form-field-test", version: "1.0.0" });
+  await client.connect(new StreamableHTTPClientTransport(new URL("https://fixture.test/mcp"), {
+    fetch: async (url, options) => {
+      const request = new Request(url, options);
+      return request.method === "POST" ? serveBusinessMcp(request, tools) : new Response(null, { status: 405 });
+    } }));
+  const id = "00000000-0000-4000-8000-000000000001";
+  const note = { subject: "Counter sign", topic: "Sales", lesson: "Sam puts up the sign", source: "Owner", effectiveFrom: "2026-12-24", kind: "decision" };
+  const plan = { id, subject: "Counter sign", topic: "Sales", source: "Owner", effectiveFrom: "2026-12-24", problem: "No samosas were sold", goal: "Sell at least 1 samosa",
+    doing: "Put up the sign", metric: "Samosas sold", unit: "samosas", target: 1, due: 1_800_000_000, method: "Read the sales" };
+  try {
+    // An employee who fills in a plan's goal on the form for notes hears that it is not there, so the goal is never lost unsaid.
+    for (const [name, input, field] of [
+      ["remember_cafe_knowledge", { id, ...note, review: { goal: "Sell at least 1 samosa" } }, "review"],
+      ["revise_cafe_knowledge", { id, revision: 1, replacement: { ...note, review: {} } }, "review"],
+      ["propose_plan", { ...plan, direction: "at_least", budget: 5 }, "budget"],
+      ["propose_plan", plan, "direction"],
+      ["cafe_knowledge", { search: "sign", kind: "playbook" }, "kind"],
+      ["universal_reference", { search: "samosa", country: "US" }, "country"],
+      ["message_coworker", { employeeId: id, requestId: id, message: "Hello", image: id }, "image"],
+      ["create_image", { description: "A counter sign", size: "A4" }, "size"],
+      ["employee_profile", { refresh: true }, "refresh"],
+    ] as const) {
+      const refused = await client.callTool({ name, arguments: input });
+      expect([name, refused.isError, JSON.stringify(refused.content).includes(field)]).toEqual([name, true, true]);
+    }
+    expect(saved).toEqual([]);
+    expect((await client.callTool({ name: "remember_cafe_knowledge", arguments: { id, ...note } })).isError).toBeFalsy();
+    expect((await client.callTool({ name: "propose_plan", arguments: { ...plan, direction: "at_least" } })).isError).toBeFalsy();
+    expect(saved).toHaveLength(2);
+  } finally { await client.close(); }
 });

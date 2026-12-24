@@ -1,3 +1,4 @@
+import { sharedImage } from "../integration/vercel-desktop";
 import { createHash } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { AccessError, Workforce } from "./workforce";
@@ -255,9 +256,11 @@ it("accepts an open owner request after its turn ends, refuses one the owner sup
       },
     },
     submitToolResult,
-    recordChoice: vi.fn(async () => {}),
+    recordChoice: vi.fn(async () => []),
     settleOwnerQuestion,
     ownerQuestionHeld,
+    ownerQuestionSettled: async () => false,
+    questionCopies: async () => [],
   } as unknown as Parameters<typeof conversationHistory>[0];
   vi.mocked(authorized).mockResolvedValue({ owner, workforce } as Awaited<ReturnType<typeof authorized>>);
 
@@ -297,41 +300,105 @@ it("accepts an open owner request after its turn ends, refuses one the owner sup
   ]);
 });
 
+it("takes an answer given while the employee is still writing, once, and passes it to the others who asked the same", async () => {
+  const live = { id: "live", status: "in_progress", subagent_id: null }, owner = { businessId: "biz", userId: "owner" };
+  const question = { questions: [{ id: "tea", prompt: "Do you like tea?", options: [{ id: "yes", label: "Yes" }, { id: "no", label: "No" }] }] };
+  const copy = (id: string) => ({ type: "function_call", id: "item-" + id, call_id: id, turn_id: "past", name: "prompt_user", status: "completed", arguments: { questions: [{ id: "drink", prompt: "Is tea fine for you?" }] } });
+  // Saved history has nothing of the running turn until it ends.
+  const saved: Record<string, unknown[]> = { chat: [], peer: [copy("reached")], gone: [], older: [] };
+  // This answer also decides a plan that another chat asked about in its earlier wording.
+  const plan = "11111111-1111-4111-8111-111111111111";
+  saved.older = [{ ...copy("earlier"), arguments: { questions: [{ id: "try", prompt: "Try it?", options: [{ id: "yes", label: "Yes", proposal: { id: plan, revision: 1 } }, { id: "no", label: "No", proposal: { id: plan, revision: 1, accept: false } }] }] } }];
+  const decided = { id: plan, revision: 4, author: "owner", contributor_id: "of-chat", evidence: { basis: [], choice: { accepted: true, response: "", receipt: "r", proposal: { id: plan, revision: 3 } } } };
+  const settled = new Set<string>(), submitToolResult = vi.fn(async () => {}), recordChoice = vi.fn(async (_owner: unknown, _employee: string, session: string): Promise<unknown[]> => session === "chat" ? [decided] : []), separateQuestion = vi.fn(async () => {});
+  const workforce = {
+    conversation: async (_: unknown, id: string) => ({ session: { id, status: "in_progress" }, employee: { id: "of-" + id, state: "active" } }),
+    agents: { session: async () => ({ status: "idle", environment: { type: "none" }, metadata: { kind: "conversation" }, agent: { tools: [] } }),
+      async *items(id: string) { yield* saved[id]; }, async *turns(id: string) { if (id === "chat") yield live; },
+      async *subscribe() { yield { type: "agent.session.turn.item.done", item: { type: "function_call", id: "item-asked", call_id: "asked", turn_id: "live", name: "prompt_user", status: "completed", arguments: JSON.stringify(question) } }; } },
+    employee: async () => ({}), withEmployeeRead: async (_: unknown, _id: string, read: () => unknown) => read(),
+    withEmployeeEvidence: async (_: unknown, _id: string, read: () => Promise<unknown>, emit: (value: unknown) => void) => { const value = await read(); emit(value); return value; },
+    readConversation: async (_: unknown, id: string, read: (...args: unknown[]) => unknown) => read({ id, status: "in_progress" }, { id: "of-" + id }),
+    ownerQuestionHeld: async () => false, submitToolResult, recordChoice, separateQuestion,
+    sealQuestion: Workforce.prototype.sealQuestion, sealedQuestion: Workforce.prototype.sealedQuestion, questionSignature: Workforce.prototype["questionSignature"], grantSecret: "secret",
+    ownerQuestionSettled: async (_: unknown, _employee: string, _session: string, call: string) => settled.has(call),
+    settleOwnerQuestion: async (_: unknown, _employee: string, _session: string, asked: { call_id: string }) => { settled.add(asked.call_id); },
+    withOwnerRead: async (_: unknown, read: () => unknown) => read(), store: { askingSessions: async () => ["chat", "older"] },
+    questionCopies: async (_: unknown, id: string) => id !== "chat" ? [] : [{ employeeId: "of-peer", sessionId: "peer", callId: "reached" }, { employeeId: "of-gone", sessionId: "gone", callId: "missing" }],
+  };
+  vi.mocked(authorized).mockResolvedValue({ owner, workforce } as unknown as Awaited<ReturnType<typeof authorized>>);
+  const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const send = (body: object) => managedConversationRequest(new Request("https://example.test/tool-results", { method: "POST",
+    body: JSON.stringify({ callId: "asked", turnId: "live", output: { answers: { tea: { optionIds: ["yes"] } } }, ...body }) }), ["chat", "tool-results"]);
+  // What was asked comes only from this server's own seal. A question the browser words itself, or a seal for another call,
+  // conversation, turn or person, or one that was changed, decides nothing.
+  const seal = (session = "chat", call_id = "asked", turn_id = "live", person = owner) => workforce.sealQuestion(person as never, session, { call_id, turn_id, arguments: question });
+  // The live stream gives the question to the browser with its seal.
+  const stream = await (await managedConversationRequest(new Request("https://example.test/events"), ["chat", "events"])).text();
+  const { asked } = stream.split("\n\n").flatMap(line => line.startsWith("data: ") ? [JSON.parse(line.slice(6))] : []).find(event => event.item?.call_id === "asked").item;
+  for (const refused of [{}, { question }, { asked: JSON.stringify(question) }, { asked: asked.slice(1) }, { asked, turnId: "other" }, { asked, callId: "made-up" },
+    { asked: seal("peer") }, { asked: seal("chat", "made-up") }, { asked: seal("chat", "asked", "live", { businessId: "biz", userId: "someone" }) }]) expect((await send(refused)).status).toBe(409);
+  expect(recordChoice).not.toHaveBeenCalled();
+  expect((await send({ asked })).status).toBe(202);
+  expect(recordChoice).toHaveBeenCalledWith(owner, "of-chat", "chat", expect.objectContaining({ call_id: "asked", arguments: question }), expect.anything());
+  expect((await send({ asked })).status).toBe(409);
+  await vi.waitFor(() => expect(separateQuestion).toHaveBeenCalledExactlyOnceWith(owner, "gone", "missing"));
+  await vi.waitFor(() => expect(settled.size).toBe(3));
+  // The chat that decided is not told again.
+  expect(recordChoice.mock.calls.map(([, , session]) => session)).toEqual(["chat", "older"]);
+  expect(submitToolResult.mock.calls).toHaveLength(3);
+  expect(submitToolResult.mock.calls).toEqual(expect.arrayContaining([
+    [owner, "of-older", "older", { callId: "earlier", turnId: "past", output: JSON.stringify({ answers: { try: { text: "Approved in another chat." } } }) }],
+    [owner, "of-chat", "chat", { callId: "asked", turnId: "live", output: JSON.stringify({ answers: { tea: { optionIds: ["yes"] } } }) }],
+    [owner, "of-peer", "peer", { callId: "reached", turnId: "past", output: JSON.stringify({ answers: { drink: { text: 'Asked "Do you like tea?", the owner said: Yes' } } }) }]]));
+  expect([...settled].sort()).toEqual(["asked", "earlier", "reached"]);
+  warned.mockRestore();
+});
+
 it("answers the chat question about a plan the owner already decided in Work, and no other question", async () => {
   const plan = "11111111-1111-4111-8111-111111111111", other = "22222222-2222-4222-8222-222222222222";
   const ask = (call_id: string, ...proposals: ({ id: string; revision: number } | undefined)[]) => ({ type: "function_call", id: "item-" + call_id, call_id, turn_id: "turn", name: "prompt_user", status: "completed",
-    arguments: { questions: proposals.map((proposal, i) => ({ id: "q" + i, prompt: "Try it?", options: [{ id: "yes", label: "Yes", ...(proposal && { proposal }) }, { id: "no", label: "No" }] })) } });
+    arguments: { questions: proposals.map((proposal, i) => ({ id: "q" + i, prompt: "Try it?", options: [{ id: "yes", label: "Yes", ...(proposal && { proposal }) }] })) } });
   // One question can offer several plans, or let the owner pick more than one. Deciding one plan does not answer it.
-  const choices = (call_id: string, multiple: boolean, ...plans: string[]) => ({ ...ask(call_id), arguments: { questions: [{ id: "q0", prompt: "Which?", multiple, options: [...plans.map(id => ({ id, label: id, proposal: { id, revision: 1 } })), { id: "no", label: "Neither" }] }] } });
+  const choices = (call_id: string, multiple: boolean, ...plans: string[]) => ({ ...ask(call_id), arguments: { questions: [{ id: "q0", prompt: "Which?", multiple, options: [...plans.map(id => ({ id, label: id, proposal: { id, revision: 2 } })), { id: "no", label: "Neither" }] }] } });
   const items: Record<string, unknown[]> = {
-    gone: [], broken: [ask("unread", { id: plan, revision: 1 })],
-    chat: [ask("same", { id: plan, revision: 1 }), ask("another", { id: other, revision: 1 }), ask("older", { id: plan, revision: 3 }), ask("held", { id: plan, revision: 1 }), ask("mixed", { id: plan, revision: 1 }, undefined),
+    gone: [], broken: [ask("unread", { id: plan, revision: 2 })],
+    // The last chat asked before the plan was reworded.
+    before: [ask("reworded", { id: plan, revision: 1 })],
+    chat: [ask("later", { id: plan, revision: 4 }), ask("same", { id: plan, revision: 2 }), ask("another", { id: other, revision: 1 }), ask("held", { id: plan, revision: 2 }), ask("mixed", { id: plan, revision: 2 }, undefined),
       choices("either", false, plan, other), choices("both", true, plan, other), choices("several", true, plan)],
   };
-  const submitToolResult = vi.fn(async () => {}), settleOwnerQuestion = vi.fn(async () => {}), recordChoice = vi.fn(async () => {});
+  const submitToolResult = vi.fn(async () => {}), settleOwnerQuestion = vi.fn(async () => {}), recordChoice = vi.fn(async (): Promise<unknown[]> => []);
   let state = "active";
   const workforce = {
     agents: { session: async () => ({ status: "idle", environment: { type: "none" }, metadata: { kind: "work" } }), async *turns() {}, async *items(id: string) { if (id === "broken") throw Error("offline"); yield* items[id]; } },
     withOwnerRead: async (_: unknown, read: (c: unknown) => unknown) => read({}),
-    store: { askingSessions: async (_: unknown, employee: string) => employee === "alex" ? ["broken", "chat"] : [] },
+    store: { askingSessions: async (_: unknown, employee: string) => employee === "alex" ? ["broken", "chat"] : [], cafeProfile: async () => ({ timezone: "UTC" }) },
     conversation: async (_: unknown, id: string) => ({ session: { id }, employee: { id: "alex", state } }),
     ownerQuestionHeld: async (_: unknown, _employee: string, _session: string, call: string) => call === "held",
+    questionCopies: async () => [],
     submitToolResult, settleOwnerQuestion, recordChoice,
   } as unknown as Parameters<typeof answerDecidedPlan>[0];
   const owner = { businessId: "biz", userId: "owner" } as Parameters<typeof answerDecidedPlan>[1];
-  // The app added the plan's measure after the question was asked, so the owner decided revision 2 of the plan asked about.
-  const review = { employeeId: "alex", metric: "teas sold", unit: "teas", method: "Count them.", target: 5, direction: "at_least", due: 1, of: 1, period: { from: "2026-12-28", through: "2026-12-30" } };
-  const decided = (accepted: boolean) => ({ id: plan, revision: 3, author: "owner", contributor_id: "alex", evidence: { basis: [], review, choice: { accepted, response: "", receipt: "r", proposal: { id: plan, revision: 2 } } } }) as unknown as Parameters<typeof answerDecidedPlan>[2];
+  // The app added the plan's measure after the question was asked, so the owner decided revision 3 of the plan asked about.
+  const review = { employeeId: "alex", metric: "teas sold", unit: "teas", method: "Count them.", target: 5, direction: "at_least", due: 1, of: 2, period: { from: "2026-12-28", through: "2026-12-30" } };
+  const decided = (accepted: boolean) => ({ id: plan, revision: 4, author: "owner", contributor_id: "alex", evidence: { basis: [], review, choice: { accepted, response: "", receipt: "r", proposal: { id: plan, revision: 3 } } } }) as unknown as Parameters<typeof answerDecidedPlan>[2];
   const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
   await answerDecidedPlan(workforce, owner, decided(true));
   // Neither a conversation that cannot be read nor a held copy, which must start no run, keeps the question open.
   expect(warned.mock.calls.map(([, detail]) => (detail as { session: string }).session)).toEqual(["broken", "chat"]);
   expect(submitToolResult).toHaveBeenCalledExactlyOnceWith(owner, "alex", "chat", { callId: "same", turnId: "turn",
-    output: JSON.stringify({ answers: { q0: { text: "Approved in Work. Whoever carries it out has been told.\nteas sold: at least 5 teas\n2026-12-28 to 2026-12-30" } } }) });
+    output: JSON.stringify({ answers: { q0: { text: "Approved in Work. Whoever carries it out has been told.\nGoal: Teas sold: at least 5, from Mon, Dec 28 to Wed, Dec 30" } } }) });
   expect(settleOwnerQuestion).toHaveBeenCalledExactlyOnceWith(owner, "alex", "chat", expect.objectContaining({ call_id: "same" }));
   submitToolResult.mockClear();
   await answerDecidedPlan(workforce, owner, decided(false));
   expect(submitToolResult).toHaveBeenCalledExactlyOnceWith(owner, "alex", "chat", expect.objectContaining({ output: JSON.stringify({ answers: { q0: { text: "Declined in Work." } } }) }));
+  // Beside another choice, a yes answers the question. A no leaves that choice to the owner.
+  submitToolResult.mockClear(); items.chat = [choices("instead", false, plan)];
+  await answerDecidedPlan(workforce, owner, decided(false));
+  expect(submitToolResult).not.toHaveBeenCalled();
+  await answerDecidedPlan(workforce, owner, decided(true));
+  expect(submitToolResult).toHaveBeenCalledExactlyOnceWith(owner, "alex", "chat", expect.objectContaining({ callId: "instead" }));
   submitToolResult.mockClear(); recordChoice.mockClear(); state = "paused";
   await answerDecidedPlan(workforce, owner, decided(true));
   expect([submitToolResult, recordChoice].map(spy => spy.mock.calls.length)).toEqual([0, 0]);
@@ -740,6 +807,13 @@ it("bounds the open-request scan at the owner's latest message and reports a lon
   const reader = (items: unknown[]) => ({ agents: { async *items() { yield* [...items].reverse(); } } }) as unknown as Parameters<typeof openRequestsFromTail>[0];
   expect(await openRequestsFromTail(reader([owner, request, ...filler(3)]), "s", "conversation")).toMatchObject([{ call_id: "ask" }]);
   expect(await openRequestsFromTail(reader([request, owner, ...filler(3)]), "s", "conversation")).toEqual([]);
+  // A plan asked about again in a newer version leaves only that card, answered or not. A repeat of the same version closes nothing.
+  const card = (call_id: string, revision: number) => ({ ...request, id: "item-" + call_id, call_id, arguments: { questions: [{ id: "q", prompt: "Try it?", options: [
+    { id: "yes", label: "Yes", proposal: { id: "11111111-1111-4111-8111-111111111111", revision } }] }] } });
+  const asks = async (...items: unknown[]) => (await openRequestsFromTail(reader(items), "s", "conversation"))?.map(item => item.call_id);
+  expect(await asks(card("first", 1), card("repeat", 1))).toEqual(["first", "repeat"]);
+  expect(await asks(card("first", 1), card("second", 2))).toEqual(["second"]);
+  expect(await asks(card("first", 1), card("second", 2), { type: "function_call_output", id: "out", call_id: "second", output: "{}", status: "completed" })).toEqual([]);
   expect(await openRequestsFromTail(reader([request, ...filler(450)]), "s", "work")).toBeUndefined();
   const summary = {};
   const finding = (text: string) => ({ ...filler(1)[0], phase: "final_answer", content: [{ type: "output_text", text }] });
@@ -1307,6 +1381,7 @@ it.each([false, true])("only previews a verified root answer while a single long
 });
 
 it("only publishes successful explicitly shared browser images from our server", async () => {
+  const picture = "0b8f5a52-7a43-4c38-9f0a-2f3a8a0f1c11";
   const image = { type: "image", mimeType: "image/png", data: "YWJj" };
   const call = { type: "mcp_call", turn_id: "turn", name: "computer", server_label: "aicafe",
     status: "completed", arguments: '{"action":"screenshot","share":true}', output: JSON.stringify({ content: [image] }) };
@@ -1315,6 +1390,11 @@ it("only publishes successful explicitly shared browser images from our server",
     async *items() {
       yield { ...call, id: "open", arguments: '{"action":"open","url":"https://shop.example"}', output: "{}" };
       yield { ...call, id: "result" };
+      // Kept as a café picture: found also where OpenAI cut the result off, in the middle of the picture.
+      yield { ...call, id: "kept", output: JSON.stringify({ _meta: null, structuredContent: null,
+        content: [{ type: "text", text: '[{"type":"text","text":"' + sharedImage(picture) + ' Screen 1920×1080 pixels."},{"type":"image","data":"iVBORw0' }] }) };
+      yield { ...call, id: "cut", output: sharedImage(picture) + " Screen 1920×1080 pixels. iVBORw0" };
+      yield { ...call, id: "unshared", arguments: '{"action":"screenshot"}', output: JSON.stringify({ content: [{ type: "text", text: sharedImage(picture) }] }) };
       yield { ...call, id: "private", arguments: '{"action":"screenshot"}' };
       yield { ...call, id: "clicked", arguments: '{"action":"click","x":1,"y":1,"share":true}' };
       yield { ...call, id: "failed", output: JSON.stringify({ content: [image], isError: true }) };
@@ -1328,7 +1408,9 @@ it("only publishes successful explicitly shared browser images from our server",
     async *turns() {},
   } } as unknown as Parameters<typeof conversationHistory>[0];
   const { items } = await conversationHistory(workforce, "s");
-  expect(items).toHaveLength(8);
+  expect(items).toHaveLength(11);
+  for (const id of ["kept", "cut"]) expect(items.find(item => item.id === id)).toMatchObject({ output: { imageId: picture } });
+  expect(items.find(item => item.id === "unshared")).not.toHaveProperty("output");
   expect(items.find(item => item.id === "legacy")).toMatchObject({ name: "computer", output: { screenshot: "data:image/jpeg;base64,ZGVm" } });
   expect(JSON.stringify(items)).not.toContain("Z2hp");
   expect(items.find(item => item.id === "result")).toMatchObject({ output: { screenshot: "data:image/png;base64,YWJj" } });

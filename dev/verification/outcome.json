@@ -1,65 +1,42 @@
 {
-  "goal": "Let what cafés' own checked results prove become knowledge every café starts with, once AI Cafe's admin approves it, and with nothing private in it",
-  "base": "640d941538e133f59c36689d301963e63dc5c6b3",
-  "prior": "640d941538e133f59c36689d301963e63dc5c6b3",
-  "reason": "What one café proves stays in that café. A new café starts from the same fixed file as the first one, however many cafés have learned since.",
-  "failure": "On Dec 23, 2026, no path existed from a café's measured result to the reference every café reads. In 16 made-up runs where such a lesson was in the reference file, no employee found it.",
-  "preserve": "Nothing in any café is changed or written. No café, person, place, price or figure reaches the shared file. Chat openings carry nothing new. Only AI Cafe's admin can read the report.",
-  "retirement": "None. The admin page, the saved results, the reference files and their search already existed.",
-  "measure": "In production, the admin's page reads every café's results without an error, writes nothing, and offers a lesson only after its admin confirmed three results.",
+  "goal": "A new chat keeps what the owner types, and a chat opens although the host's browser check answered one of its requests",
+  "base": "a59c8a56f72120b2ba785d7d6b2bac3b73cbf223",
+  "prior": "a59c8a56f72120b2ba785d7d6b2bac3b73cbf223",
+  "reason": "On the live café, opening an employee's chat once showed that the owner has no access to it. Three later openings of the same chat worked. In the screen tests, words typed while a new chat was being created were sometimes dropped.",
+  "failure": "On Dec 24, 2026 on the live site: Vercel answered a background request with its own 403 HTML page, the browser check, before it reached the app. The app read any 403 as a refusal by the café's access rules, closed the chat with 'This conversation is unavailable', and did not try again. Since a28cd5c (Dec 17) the message box is locked while the app switches chats, and a new chat getting its saved ID counted as a switch: the box lost the cursor and the rest of the sentence.",
+  "preserve": "The app's own refusals, which are always JSON, still close the chat at once and are never retried. Every other answer is passed on as it is. The previous chat's box still takes no typing while another chat is being opened.",
+  "retirement": "Reading every 403 as an answer of the app, and the second rule for the locked box in home.tsx.",
+  "measure": "On the live café: no chat shows 'This conversation is unavailable' to its owner, and a sentence typed right after a new chat's first message stays in the box.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "Results several cafés checked are shown together in words that name none of them, and enough of the same idea gives a row ready for a reviewed change.",
-      "negative": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café shows results that read alike together, and shares only what a person confirmed, without any café's own figures",
-      "positive": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café says it in general words, without the café's names, money or contacts",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shows AI Cafe's admin what the checked results of several cafés have in common, naming none of them"
-      ]
+      "expected": "A chat whose request met the host's browser check opens by itself on the next try.",
+      "negative": "src/presentation/workspace-data.test.ts::passes on the app's own refusal, and any other answer, as it is",
+      "positive": "src/presentation/workspace-data.test.ts::treats the host's browser check page as a lost connection, because the request never reached the app"
     },
     "existing-records": {
-      "expected": "Saved decisions and results are read as they are; one that was corrected, withdrawn or never accepted does not count.",
-      "negative": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café shows where a figure can be found in the reads it names, whatever the tool calls its fields",
-      "positive": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café counts only a plan the owner accepted that was measured, while the finding stands",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shows AI Cafe's admin what the checked results of several cafés have in common, naming none of them"
-      ]
+      "unaffected": "Saved records send their requests as before; only the host's own page is told apart from an answer of the app."
     },
     "owner": {
-      "unaffected": "Owners see no new page, question or message."
+      "expected": "The owner is told about missing access only when the app itself says so.",
+      "negative": "src/presentation/workspace-data.test.ts::passes on the app's own refusal, and any other answer, as it is",
+      "positive": "src/presentation/workspace-data.test.ts::treats the host's browser check page as a lost connection, because the request never reached the app"
     },
     "recovery": {
-      "expected": "A chat that cannot be opened is said and can be read again; a deleted one counts for nothing.",
-      "negative": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café shows results that read alike together, and shares only what a person confirmed, without any café's own figures",
-      "positive": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café shows where a figure can be found in the reads it names, whatever the tool calls its fields",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shows AI Cafe's admin what the checked results of several cafés have in common, naming none of them"
-      ]
+      "expected": "The host's page is handled by the retry each caller already has for a lost connection.",
+      "negative": "src/presentation/workspace-data.test.ts::passes on the app's own refusal, and any other answer, as it is",
+      "positive": "src/presentation/workspace-data.test.ts::treats the host's browser check page as a lost connection, because the request never reached the app"
     },
     "staff": {
-      "unaffected": "Staff chat and access are not changed."
-    },
-    "knowledge": {
-      "expected": "An approved lesson comes with an employee's own café search when it is close to it, after the café's records.",
-      "negative": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café shows results that read alike together, and shares only what a person confirmed, without any café's own figures",
-      "positive": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café brings a search only the few shared lessons close to it, closest first",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization gives each employee its own native memory and history in every session kind, without the private_notes side door"
-      ]
-    },
-    "connector": {
-      "expected": "A figure is looked for in any tool's answer without knowing a provider's fields.",
-      "negative": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café counts only a plan the owner accepted that was measured, while the finding stands",
-      "positive": "src/application/universal-lessons.test.ts::a lesson one café learned, for every café shows where a figure can be found in the reads it names, whatever the tool calls its fields",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shows AI Cafe's admin what the checked results of several cafés have in common, naming none of them"
-      ]
+      "unaffected": "Staff pages send their requests as before; only the host's own page is told apart from an answer of the app."
     },
     "conversation": {
-      "unaffected": "Chats, their openings and their instructions are not changed. Two search descriptions say what a lesson is."
+      "expected": "What the owner types while a new chat is created stays in its message box.",
+      "negative": "src/presentation/managed-thread-list-adapter.test.ts::native remote thread list adapter names no saved chat for a draft that is still being created, failed or belongs to another chat",
+      "positive": "src/presentation/managed-thread-list-adapter.test.ts::native remote thread list adapter knows which saved chat a draft became"
     },
     "routines": {
-      "unaffected": "No routine is added or changed."
+      "unaffected": "Schedules send their requests as before; only the host's own page is told apart from an answer of the app."
     },
     "verification": {
       "expected": "The evidence gate still rejects missing journeys and accepts linked passing regressions for this change.",
@@ -67,16 +44,16 @@
       "positive": "dev/verification/outcomes.test.cjs::accept linked passing regressions and preserve independent work"
     },
     "coworker": {
-      "unaffected": "Messages between employees keep their route, format and limits."
+      "unaffected": "Employee pages send their requests as before; only the host's own page is told apart from an answer of the app."
     },
     "deadlines": {
-      "unaffected": "Owner questions and their follow-ups are not changed."
+      "unaffected": "Reminders send their requests as before; only the host's own page is told apart from an answer of the app."
     },
     "meetings": {
-      "unaffected": "Meetings are not changed."
+      "unaffected": "Meetings send their requests as before; only the host's own page is told apart from an answer of the app."
     },
     "zero-staff": {
-      "unaffected": "Nothing here depends on staff members."
+      "unaffected": "Cafés without staff send their requests as before; only the host's own page is told apart from an answer of the app."
     }
   }
 }
