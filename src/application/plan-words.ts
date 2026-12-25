@@ -60,6 +60,18 @@ export function whenWords({ period, due }: Pick<PlanMeasure, "period" | "due">, 
   return due ? "by " + momentWords(due * 1000, timeZone) : "";
 }
 
+/** The ways to write the plan's own days, each with or without what is the same in both. */
+const longDay = (date: string) => {
+  const said = (options: Intl.DateTimeFormatOptions) => new Date(date + "T12:00:00Z").toLocaleDateString("en-US", { timeZone: "UTC", ...options });
+  return `(?:(?:${said({ weekday: "long" })}|${said({ weekday: "short" })}),? )?(?:${said({ month: "long" })}|${said({ month: "short" })}) ${said({ day: "numeric" })}(?:st|nd|rd|th)?(?:,? ${date.slice(0, 4)})?|${date}`;
+};
+/** The sentence without the plan's own days at its end, since the app writes them next to it. The record keeps the employee's words. */
+function withoutDays(goal: string, { period }: Pick<PlanMeasure, "period">) {
+  if (!period) return goal;
+  const { from, through } = period, last = longDay(through) + (from.slice(0, 7) === through.slice(0, 7) ? "|" + Number(through.slice(8)) : "");
+  const days = from === through ? `(?:on |for )(?:${longDay(from)})` : `(?:from |between |across |over )?(?:${longDay(from)}) ?(?:to|through|and|[-–]) ?(?:${last})`;
+  return goal.replace(new RegExp(` ${days}$`, "i"), "");
+}
 const bound = /\bat (?:least|most) (\$?)\d[\d,]*(?:\.\d+)?/gi;
 /** The saved goal sentence, used only when it says the bound once. The bound in it is always written from the saved figure,
  * so what the owner reads is what they accept and what is checked, also after they change it. */
@@ -73,7 +85,7 @@ function sentence(measure: PlanMeasure) {
  * named: "Samosas sold: at least 20, by …". */
 export function goalWords(measure: PlanMeasure, timeZone: string) {
   const goal = sentence(measure), when = whenWords(measure, timeZone);
-  return goal ? [goal, when].filter(Boolean).join(" ") : [named(measure) + ": " + boundOf(measure), when].filter(Boolean).join(", ");
+  return goal ? [withoutDays(goal, measure), when].filter(Boolean).join(" ") : [named(measure) + ": " + boundOf(measure), when].filter(Boolean).join(", ");
 }
 
 /** What was found against the goal, such as "Found 24 samosas. Goal: Sell at least 20 samosas." */

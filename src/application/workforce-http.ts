@@ -172,11 +172,6 @@ export async function workforceRequest(request: Request, path: string[]) {
     }
     if (id === "cafe-knowledge" && !child && !rest.length) {
       const actor = { id: owner.userId, kind: "owner" as const };
-      if(operation==="resume" && request.method==="POST"){
-        const version=z.object({id:uuid,revision:z.int().positive()}).strict();
-        const {ref,answer}=await input(request,z.object({ref:version,answer:version}).strict());
-        return json(await workforce.resumeSource(owner,ref,answer));
-      }
       if(operation==="report" && request.method==="POST"){
         const saved=await workforce.saveReport(owner,await input(request,reportInput));
         return json({id:saved.id,revision:saved.revision,summary:saved.lesson});
@@ -223,7 +218,7 @@ export async function workforceRequest(request: Request, path: string[]) {
           const people = records.some(row=>row.evidence?.review?.who) ? await workforce.people(owner,connection) : [];
           // An open question can name a plan that has no measure yet: it is shown with that question, not in the list.
           const named = params.getAll("plan").filter(id=>z.uuid().safeParse(id).success);
-          const unmeasured = named.length ? await workforce.store.cafeKnowledge(owner.businessId,{ids:named,asOf:new Date().toISOString()},connection) : [];
+          const unmeasured = named.length ? await workforce.store.cafeKnowledge(owner.businessId,{ids:named},connection) : [];
           for (const row of Array.isArray(unmeasured) ? unmeasured : unmeasured.knowledge) {
             if (row.kind === "decision" && row.author === "employee" && row.status === "proposed" && !row.role && !row.evidence?.review && !row.evidence?.choice)
               plans.push({id:row.id,revision:row.revision,employeeId:row.contributor_id,day:date.format(new Date(row.recorded_at)),
@@ -304,7 +299,7 @@ export async function workforceRequest(request: Request, path: string[]) {
             [{day:row.evidence.daily.day,summary:row.lesson,stale:!!row.basis_changed,basis:row.evidence.basis}]:[]);
           const handoffs=records.flatMap(row=>{
             const h=row.evidence?.handoff;
-            if(!h || h.owner!==owner.userId || h.answer || h.recovered || !employees.some(e=>e.id===h.employee && e.state==="active" && e.authorized_by===owner.userId))return [];
+            if(!h || h.owner!==owner.userId || h.recovered || !employees.some(e=>e.id===h.employee && e.state==="active" && e.authorized_by===owner.userId))return [];
             const calls=interruptedCalls(h);
             return calls.length ? [{id:row.id,revision:row.revision,employee:h.employee,session:h.session,source:calls.join(", ")}] : [];
           });

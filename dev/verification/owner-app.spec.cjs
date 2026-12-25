@@ -3790,13 +3790,15 @@ test("Home shows one plan at a time in full, asks whether a checked one was done
 test("the owner's own words about a plan go to its employee and decide nothing; the app resends what failed, and only a refusal brings the card back", async ({ page }, testInfo) => {
   let known; const luna = new Promise(resolve => { known = resolve; });
   const actions = [], settled = [], key = "plan:" + shelfPlan.id + "/1";
-  let failing = true, refused = false;
+  let failing = true, refused = false, status = "in_progress";
+  const work = (catalog, id) => catalog.conversations.find(c => c.kind === "work" && c.employee.id === id) ?? catalog.conversations.find(c => c.employee.id === id);
   await page.route("**/cafe-knowledge?brief=1", async route => route.fulfill({ json: { plans: [{ ...shelfPlan, employeeId: await luna }], entries: [], timeZone: "UTC" } }));
   await page.route("**/api/managed-conversations", async route => {
     const response = await route.fetch(), catalog = await response.json(), id = catalog.conversations.find(c => c.employee.name === "Luna").employee.id;
     known(id);
-    await route.fulfill({ json: { ...catalog, conversations: catalog.conversations.map(c => ({ ...c, ownerActions: { approvals: [], requests: [] } })),
-      questions: settled.map(settledAt => ({ conversationId: key, callId: key, key, employeeId: id, askedAt: settledAt - 1000, settledAt, reminders: 0 })) } });
+    await route.fulfill({ json: { ...catalog, conversations: catalog.conversations.map(c => ({ ...c, ownerActions: { approvals: [], requests: [] },
+      ...(c === work(catalog, id) ? { status, lastActiveAt: Math.ceil(Date.now() / 1000) } : {}) })),
+      questions: settled.map(settledAt => ({ conversationId: key, callId: key, key, employeeId: id, askedAt: settledAt - 1000, settledAt, reminders: 0, session: work(catalog, id).id })) } });
   });
   await page.route("**/cafe-knowledge/decision", async route => {
     actions.push(route.request().postDataJSON());
@@ -3812,8 +3814,12 @@ test("the owner's own words about a plan go to its employee and decide nothing; 
   await page.goto(url() + "/#home");
   const card = page.locator(".deck .decision"), line = card.getByRole("textbox"), send = card.getByRole("button", { name: "Send note", exact: true });
   await expect(card).toContainText("Put a second pickup shelf by the door?");
+  // Shift+Enter starts a new line and Enter sends, as in the message box.
+  await line.fill("Can we try it");
+  await line.press("Shift+Enter");
+  await expect(line).toHaveValue("Can we try it\n");
   await line.fill("Can we try it by the window?");
-  await send.click();
+  await line.press("Enter");
   await expect(card.locator(".decision-said")).toContainText("Sent to Luna", { timeout: 500 });
   // It leaves without waiting for the server. While the app fails it sends the same words again by itself, says so after a
   // while, and asks nobody again, on Home or in Work.
@@ -3841,10 +3847,35 @@ test("the owner's own words about a plan go to its employee and decide nothing; 
   await expect(plans.getByRole("button", { name: "Approve", exact: true })).toBeVisible();
   await noHorizontalScroll(page);
   await capture(page, "plan-with-employee", testInfo);
+  // Luna finished with what the owner wrote and left the plan as it was: it is the owner's to decide again, with a way to her answer.
+  const move = () => page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await page.route(/managed-conversations\?activity/, route => route.fulfill({ json: { activity: "moved" } }));
+  // Waiting for an approval or an answer, it is still hers.
+  status = "requires_action";
+  await page.goto(url() + "/#home");
+  await Promise.all([page.waitForResponse(response => response.url().endsWith("/api/managed-conversations")), move()]);
+  await expect(page.locator(".deck")).toHaveCount(0);
+  status = "idle";
+  await move();
+  await expect(card).toContainText("Put a second pickup shelf by the door?", { timeout: 30_000 });
+  await expect(card).toContainText("You wrote to Luna about this");
+  // Written about again, and answered while the owner is on another page, it is back again.
+  status = "in_progress";
+  await line.fill("How wide is it?");
+  await line.press("Enter");
+  await expect(page.locator(".deck")).toHaveCount(0, { timeout: 15_000 });
+  await page.goto(url() + "/#connections");
+  status = "idle";
+  await Promise.all([page.waitForResponse(response => response.url().endsWith("/api/managed-conversations")), move()]);
+  await page.goto(url() + "/#home");
+  await expect(card).toContainText("You wrote to Luna about this", { timeout: 30_000 });
+  await capture(page, "plan-answered", testInfo);
+  await card.getByRole("button", { name: "Open chat" }).click();
+  await expect(page).toHaveURL(/#chat|#thread/);
   await page.unrouteAll({ behavior: "wait" });
 });
 
-test("an Instagram reply stays on the common card across reload and can be discarded",async({page},testInfo)=>{
+test("an Instagram reply stays on the common card across reload, and the owner can ask for a change in the chat",async({page},testInfo)=>{
   await signIn(page);
   await page.route("**/api/workforce/publication-preview",route=>route.fulfill({json:{
     account:{id:"390",username:"fixture"},original:"Are you open?",binding:"verified-preview"}}));
@@ -3861,9 +3892,12 @@ test("an Instagram reply stays on the common card across reload and can be disca
   await noHorizontalScroll(page);
   await capture(page,"instagram-reply",testInfo);
   const response=page.waitForResponse(r=>r.url().endsWith("/approvals") && r.request().method()==="POST");
-  await card.getByRole("button",{name:"Decline"}).click();
+  // In the chat too, a line of the owner's own words goes to the employee and nothing is posted.
+  await card.getByRole("textbox").fill("Say we close at 6 PM");
+  await card.getByRole("textbox").press("Enter");
   expect((await response).ok()).toBe(true);
-  expect((await response).request().postDataJSON()).toMatchObject({decision:"deny",requestId:expect.stringMatching(/^publication:/)});
+  expect((await response).request().postDataJSON()).toMatchObject({decision:"deny",note:"Say we close at 6 PM",requestId:expect.stringMatching(/^publication:/)});
+  await expect(page.getByText(/free-form|wasn’t sent|went wrong/i)).toHaveCount(0);
 });
 
 test("names a service that did not connect, without asking the owner to check pending work", async ({ page }, testInfo) => {
@@ -3888,7 +3922,7 @@ test("names a service that did not connect, without asking the owner to check pe
   await page.unrouteAll({ behavior: "wait" });
 });
 
-test("A failed source offers one private handoff and an owner can share only a verified fact",async({page},testInfo)=>{
+test("A failed source says so and the owner can use the café computer privately",async({page},testInfo)=>{
   // Keep the mocked SSE response open like the native stream. Private
   // browser control is gated on a connected conversation.
   await page.addInitScript(()=>{
@@ -3944,18 +3978,7 @@ test("A failed source offers one private handoff and an owner can share only a v
   await noHorizontalScroll(page);
   await pane.getByRole("button",{name:"Turn off computer"}).click();
   await pane.getByRole("button",{name:desktop(testInfo)?"Close":"Back",exact:true}).click();
-  await help.getByText("Share a verified fact with the team").click();
-  await help.getByLabel("Subject").fill("Fixture delivery record");
-  await help.getByLabel("Verified fact").fill("Received two crates");
-  await help.getByLabel("Source reference").fill("Receipt 24");
-  await help.getByLabel("Effective date").fill("2026-01-12");
-  await noHorizontalScroll(page);
-  const write=page.waitForResponse(r=>r.url().endsWith("/api/workforce/cafe-knowledge") && r.request().method()==="POST");
-  await help.getByRole("button",{name:"Share with team"}).click();
-  const saved=await write;
-  expect(saved.status()).toBe(201);
-  expect(JSON.stringify(saved.request().postDataJSON())).not.toContain("fixture.test");
-  await expect(help).toContainText("Shared with your team · Revision 1");
+  await expect(page.getByText(/verified fact/i)).toHaveCount(0);
   expect(actions.filter(a=>a==="start")).toHaveLength(1);
 
   finishedComputerTurn = true;

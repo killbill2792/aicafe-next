@@ -4139,8 +4139,7 @@ export class Workforce {
         : this.withEmployeeRead(owner,employeeId,fn);
     await read(async (employee,c)=>{
       if (employee.authorized_by!==owner.userId) throw conflict();
-      const found = await this.store.cafeKnowledge(owner.businessId,{reviewHistory:mode==="review",ids:[ref.id],
-        asOf:new Date().toISOString()},c);
+      const found = await this.store.cafeKnowledge(owner.businessId,{reviewHistory:mode==="review",ids:[ref.id]},c);
       const decision = (Array.isArray(found)?found:found.knowledge)[0];
       if(mode==="send" && (!decision?.evidence?.choice?.accepted || decision.revision!==ref.revision || decision.role || decision.author_id!==owner.userId || decision.status!=="confirmed" || decision.basis_changed))throw conflict();
       if (!decision || decision.kind!=="decision" || decision.role || decision.basis_changed ||
@@ -4169,8 +4168,8 @@ export class Workforce {
     if (accept) await this.checkDecision(owner,employeeId,ref,"proposal");
     const saved = await this.withOwnerRead(owner, async connection => {
       const employee = await this.dispatchEmployee(connection,owner,employeeId);
-      const rows = await this.store.cafeKnowledge(owner.businessId,{ids:[ref.id],
-        asOf:new Date().toISOString()},connection);
+      // A proposal can be about a day still to come. It is the owner's to decide now.
+      const rows = await this.store.cafeKnowledge(owner.businessId,{ids:[ref.id]},connection);
       const row = (Array.isArray(rows) ? rows : rows.knowledge)[0];
       const proposed = row?.evidence?.review;
       if (!row || row.kind !== "decision" || row.role || row.contributor_id !== employeeId ||
@@ -4602,59 +4601,6 @@ export class Workforce {
     return true;
   }
 
-  // The owner shares a fact and explicitly resumes the interrupted
-  // session. Only its current authorised employee receives the saved fact.
-  async resumeSource(owner:Owner,ref:KnowledgeVersion,answer:KnowledgeVersion){
-    const snapshot=await this.withOwnerRead(owner,async c=>{
-      const data=await this.store.cafeKnowledge(owner.businessId,{ids:[ref.id],brief:true,forOwner:owner.userId},c);
-      const row=(Array.isArray(data)?data:data.knowledge)[0];
-      const handoff=row?.evidence?.handoff;
-      if(!handoff || handoff.owner!==owner.userId)throw conflict();
-      if(row.revision===ref.revision+1 && isDeepStrictEqual(handoff.answer,answer))
-        return {existing:{id:row.id,revision:row.revision}};
-      if(row.revision!==ref.revision || handoff.answer || handoff.recovered)throw conflict();
-      const employee=await this.dispatchEmployee(c,owner,handoff.employee);
-      const fact=(await this.currentEvidence(employee,c,[answer.id])).get(answer.id);
-      if(!fact || fact.revision!==answer.revision || fact.author!=="owner" || fact.author_id!==owner.userId ||
-         fact.retired || fact.role || fact.basis_changed || fact.status!=="confirmed")throw conflict();
-      return {row,fact,handoff,employee};
-    });
-    if(snapshot.existing)return snapshot.existing;
-    const {row,fact,handoff,employee}=snapshot;
-    const key=this.digest(JSON.stringify(["source",owner,ref]));
-    const session=await this.agents.session(handoff.session);
-    this.verifyNativeSession(owner,employee,session);
-    if(session.metadata.requester!==owner.userId || session.metadata.employee_id!==handoff.employee ||
-      session.metadata.business_id!==owner.businessId || session.metadata.aicafe_archived==="true")throw conflict();
-    const data=JSON.stringify({subject:fact.subject,observation:fact.lesson,source:fact.source,evidence:answer,handoff:ref});
-    if(session.status==="idle" && !session.required_actions?.length){
-      await this.submitConversation(owner,handoff.employee,handoff.session,[{type:"input_text",text:data}],key);
-    } else {
-      // A lost acknowledgement may leave the same native work in progress.
-      // Reconcile the exact owner input, without steering unrelated work.
-      let delivered=false;
-      for await(const item of this.agents.items(session.id,undefined,"desc",undefined,10)){
-        if(item.type!=="message" || item.role!=="user")continue;
-        delivered=item.content.some(part=>part.type==="input_text" && part.text===data);
-        break;
-      }
-      if(!delivered)throw conflict();
-    }
-    return this.withOwnerRead(owner,async c=>{
-      const saved=await this.store.reviseCafeKnowledge(owner.businessId,{kind:"owner",id:owner.userId},ref.id,ref.revision,{
-        subject:row.subject,topic:row.topic,source:row.source,lesson:"Owner evidence delivered",
-        status:"proposed",effectiveFrom:new Date().toISOString(),evidence:{basis:[answer],handoff:{...handoff,answer}}},c);
-      if(!saved){
-        const current=await this.store.knowledgeVersion(owner.businessId,{id:ref.id,revision:ref.revision+1},c,undefined,owner.userId);
-        if(current?.evidence?.handoff?.owner===owner.userId && isDeepStrictEqual(current.evidence.handoff.answer,answer))
-          return {id:current.id,revision:current.revision};
-        throw conflict();
-      }
-      await this.store.signalActivity(c,owner);
-      return {id:saved.id,revision:saved.revision};
-    });
-  }
-
   async saveReport(owner:Owner,input:ReportInput) {
     return this.withOwnerRead(owner,async c=>{
       const {basis,revision,assignment,...observation}=input;
@@ -4763,15 +4709,17 @@ export class Workforce {
     const ref = {id:plan.id,revision:plan.revision}, employeeId = plan.evidence!.review!.employeeId;
     const employee = await this.withOwnerRead(owner,c=>this.dispatchEmployee(c,owner,employeeId));
     if (!employee.work_session_id) throw new AccessError(409,"This employee has no work open. Write to them in their chat.");
+    const at = Date.now();
     await this.submitConversation(owner,employeeId,employee.work_session_id,[{type:"input_text",text:planReply+plan.lesson+"\n"+JSON.stringify({decision:ref,ownerWords:words})}],
       this.digest(JSON.stringify(["plan-reply",owner,ref,employee.work_session_id,words])));
-    await this.settlePlanAsk(owner,employeeId,ref);
+    await this.settlePlanAsk(owner,employeeId,ref,employee.work_session_id,at);
     return plan;
   }
-  /** A plan the owner has written about no longer waits for them, on any device. A changed plan is a new one to decide. */
-  private settlePlanAsk(owner: Owner, employeeId: string, ref: KnowledgeVersion) {
+  /** A plan the owner wrote about waits for its employee, on any device, until they have finished with it in the conversation
+   * the words went to (`useNeeds`). A changed plan is a new one to decide. */
+  private settlePlanAsk(owner: Owner, employeeId: string, ref: KnowledgeVersion, sessionId: string, at = Date.now()) {
     return this.withEmployeeRead(owner,employeeId,async (_employee,c)=>{
-      await this.store.settleOwnerQuestion(owner,employeeId,planAsk(ref),planAsk(ref),planAsk(ref),Date.now(),c);
+      await this.store.settleOwnerQuestion(owner,employeeId,planAsk(ref),planAsk(ref),planAsk(ref),at,c,sessionId);
       await this.store.signalActivity(c,owner);
     });
   }
@@ -5373,7 +5321,7 @@ export class Workforce {
             const snapshot=await this.store.cafeKnowledge(owner.businessId,{brief:true,ids:[id],forOwner:owner.userId},connection);
             const prior=(Array.isArray(snapshot)?snapshot:snapshot.knowledge)[0];
             const handoff=prior?.evidence?.handoff;
-            const pending=handoff && !handoff.answer && !handoff.recovered ? handoff : undefined;
+            const pending=handoff && !handoff.recovered ? handoff : undefined;
             const previousCalls=pending?.calls;
             const pendingOperations=new Map(previousCalls?.filter(([,name])=>interrupts(name)));
             for(const key of observed.completedCalls)pendingOperations.delete(key);
@@ -5550,7 +5498,7 @@ export class Workforce {
   async settleOwnerQuestion(owner: Owner, employeeId: string, sessionId: string, call: Pick<OwnerPrompt, "call_id" | "arguments">, output?: unknown) {
     await this.withEmployeeRead(owner, employeeId, (_employee, connection) => this.store.settleOwnerQuestion(owner, employeeId,
       sessionId, call.call_id, questionKey(employeeId, call.arguments), Date.now(), connection));
-    for (const ref of plansWrittenAbout(call.arguments, output)) await this.settlePlanAsk(owner, employeeId, ref);
+    for (const ref of plansWrittenAbout(call.arguments, output)) await this.settlePlanAsk(owner, employeeId, ref, sessionId);
   }
 
   claimReminders(owner: Owner, calls: Parameters<WorkforceStore["claimReminders"]>[1]) {
@@ -5667,7 +5615,8 @@ export class Workforce {
 
   private async publication(employee: GrantedEmployee, input: Contribution, people: () => Promise<Person[]>, collect = false): Promise<CafeKnowledgeInput> {
     const {basis = [], measurement, review, outcome, ...rest} = input, goal = review && goalOf(review);
-    // A saved plan reads as what the owner is asked, wherever its text is shown or searched.
+    // A saved plan reads as what the owner is asked, wherever its text is shown or searched. It is theirs to decide from
+    // the moment it is saved; the days it is about are its period.
     const value = "lesson" in rest ? rest : {...rest,lesson:[review!.problem,review!.doing,goal!.goal].map(said=>said.replace(/[.\s]*$/,".")).join(" ")};
     if (!measurement && !basis.length && !review && !outcome) return value;
     if (collect) throw new ToolFailure("A collection request cannot be a measurement.");

@@ -7,6 +7,8 @@ export type WorkforceConnection = PoolClient;
 export type WidgetInteraction = { type:"action"; occurredAt:number; payload:Record<string,unknown> };
 export type WidgetSnapshot = { toolCallId:string; interaction:WidgetInteraction };
 export type OwnerQuestionRecord = { conversationId: string; callId: string; key: string; askedAt: number; ageUnknown?: boolean; settledAt?: number; reminders: number;
+  /** For a plan the owner wrote about: the conversation their words went to. */
+  session?: string;
   /** Asked while the team was already waiting on the owner's answer to another question, with nothing from the owner
    * since: never shown or reminded, and no answer reaches it. */
   held?: boolean;
@@ -102,7 +104,7 @@ export type KnowledgeEvidence = {
     /** The revision this was added to by the form about that work. The proposal's own words are unchanged. */
     of?: number };
   /** App-only private proposal metadata. */
-  handoff?:{owner:string;employee:string;session:string;source:string;calls?:[string,string][];answer?:KnowledgeVersion;recovered?:true};
+  handoff?:{owner:string;employee:string;session:string;source:string;calls?:[string,string][];recovered?:true};
   daily?:{owner:string;day:string};
   /** Owner confirmation of implementation, independent of a plan or a provider send. */
   implementation?: {decision: KnowledgeVersion; adoption: "observed" | "unimplemented"};
@@ -123,7 +125,8 @@ export type CafeKnowledgeInput = Learning & {
   conceptIds?: string[];
   links?: KnowledgeLink[];
   evidence?: KnowledgeEvidence;
-  effectiveFrom: string;
+  /** Left out, it holds from the moment it is saved, and the same words sent again are the same entry whenever they arrive. */
+  effectiveFrom?: string | undefined;
   effectiveUntil?: string;
   kind?: KnowledgeKind;
   status?: KnowledgeStatus;
@@ -247,7 +250,7 @@ const knowledgeFields = "id,revision,contributor_id,contributor_kind,author_id,a
  * replacements: owner statements are confirmed, employee contributions are proposals
  * unless they cite evidence for a status, and no role means the whole café. */
 const knowledgeVersion = (actor: KnowledgeActor, value: CafeKnowledgeInput) => [
-  value.subject,value.topic,value.lesson,value.source,value.conceptIds ?? [],value.effectiveFrom,value.effectiveUntil ?? null,
+  value.subject,value.topic,value.lesson,value.source,value.conceptIds ?? [],value.effectiveFrom ?? null,value.effectiveUntil ?? null,
   JSON.stringify(value.links ?? []),value.kind ?? "fact",value.status ?? (actor.kind === "owner" ? "confirmed" : "proposed"),value.role ?? null, value.evidence ? JSON.stringify(value.evidence) : null];
 
 // Reporting dates are independent of revision validity and recording time.
@@ -564,12 +567,12 @@ export class WorkforceStore {
       `select session_id as "conversationId", substr(tool_call_id,10) as "callId", interaction#>>'{payload,key}' as key,
          (interaction#>>'{payload,askedAt}')::float8 as "askedAt", (interaction#>>'{payload,settledAt}')::float8 as "settledAt",
          coalesce((interaction#>>'{payload,reminders}')::int,0) as reminders, interaction#>>'{payload,dated}' is distinct from 'true' as "ageUnknown", interaction#>'{payload,held}' is not null as held,
-         interaction#>>'{payload,same}' as same, case when tool_call_id like 'question:plan:%' then employee_id end as "employeeId"
+         interaction#>>'{payload,same}' as same, interaction#>>'{payload,session}' as session, case when tool_call_id like 'question:plan:%' then employee_id end as "employeeId"
        from aicafe_workforce.widget_interactions where business_id=$1 and owner_id=$2 and tool_call_id like 'question:%'
        and ($4::text is null or session_id = $4)
        and (updated_at > now()-interval '2 days' or tool_call_id = any($3::text[]))`, [owner.businessId, owner.userId, ids, only ?? null]))
-      .rows.map(({ settledAt, held, same, employeeId, ...record }) => ({ ...record, ...(settledAt == null ? {} : { settledAt }), ...(held ? { held } : {}),
-        ...(same ? { same } : {}), ...(employeeId ? { employeeId } : {}) }));
+      .rows.map(({ settledAt, held, same, session, employeeId, ...record }) => ({ ...record, ...(settledAt == null ? {} : { settledAt }), ...(held ? { held } : {}),
+        ...(same ? { same } : {}), ...(session ? { session } : {}), ...(employeeId ? { employeeId } : {}) }));
   }
 
   /** Records owner questions when they are asked, read from the session's pending calls, under one lock for the
@@ -709,15 +712,16 @@ export class WorkforceStore {
 
   /** The owner answered or dismissed a question: its copies asked before now no longer wait, on every device. */
   async settleOwnerQuestion(owner: Owner, employeeId: string, sessionId: string, callId: string, key: string, now: number,
-    connection: WorkforceConnection) {
+    connection: WorkforceConnection, session?: string) {
     await this.lockOwnerQuestions(owner, connection);
     await connection.query(
       `insert into aicafe_workforce.widget_interactions(business_id,owner_id,employee_id,session_id,tool_call_id,interaction)
        values($1,$2,$3,$4,'question:'||$5,jsonb_build_object('type','action','occurredAt',$7::bigint,'payload',
-         jsonb_build_object('type','question','key',$6::text,'askedAt',$7::bigint,'settledAt',$7::bigint,'reminders',0)))
+         jsonb_build_object('type','question','key',$6::text,'askedAt',$7::bigint,'settledAt',$7::bigint,'reminders',0)||$8::jsonb))
        on conflict(business_id,owner_id,employee_id,session_id,tool_call_id) do update
-       set interaction=jsonb_set(widget_interactions.interaction,'{payload,settledAt}',to_jsonb($7::bigint)),updated_at=now()`,
-      [owner.businessId, owner.userId, employeeId, sessionId, callId, key, now]);
+       set interaction=jsonb_set(widget_interactions.interaction,'{payload}',
+         (widget_interactions.interaction->'payload')||jsonb_build_object('settledAt',$7::bigint)||$8::jsonb),updated_at=now()`,
+      [owner.businessId, owner.userId, employeeId, sessionId, callId, key, now, JSON.stringify(session ? { session } : {})]);
   }
 
   /** The sessions in which an employee's question to the owner is still open, newest question first. */
@@ -1590,9 +1594,9 @@ export class WorkforceStore {
       return JSON.stringify([[...new Set(relationships)].sort(), [...new Set(concepts)].sort()]);
     };
     const requested = scope(value.links ?? [], value.conceptIds ?? []);
-    const subject = normalize(value.subject), topic = normalize(value.topic);
-    if (value.role !== undefined || !subject || !topic || !value.effectiveUntil || !Number.isFinite(Date.parse(value.effectiveFrom))
-      || Date.parse(value.effectiveFrom) > Date.now() || !(Date.parse(value.effectiveUntil) > Date.now())) return;
+    const subject = normalize(value.subject), topic = normalize(value.topic), since = Date.parse(value.effectiveFrom ?? "");
+    if (value.role !== undefined || !subject || !topic || !value.effectiveUntil || !Number.isFinite(since)
+      || since > Date.now() || !(Date.parse(value.effectiveUntil) > Date.now())) return;
     const business = employee.business_id;
     await connection.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [JSON.stringify([business,subject,topic,requested])]);
     const now = new Date();
@@ -1601,7 +1605,7 @@ export class WorkforceStore {
     const records = (Array.isArray(found) ? found : found.knowledge).filter(r => !r.retired && normalize(r.subject) === subject && normalize(r.topic) === topic
       && !r.role && scope(r.links, r.concept_ids) === requested);
     const verified = records.filter(r => r.status === "confirmed" && r.kind === "fact"
-      && new Date(r.effective_from).getTime() >= Date.parse(value.effectiveFrom));
+      && new Date(r.effective_from).getTime() >= since);
     if (verified.length) return { status: records.length === 1 ? "verified" : "competing", evidence: records };
     const collection = "Pending evidence collection: ";
     for (const r of records) {
@@ -1651,7 +1655,7 @@ export class WorkforceStore {
     const inserted = await connection.query<CafeKnowledge>(
       `insert into aicafe_workforce.cafe_knowledge
        (business_id,id,revision,contributor_id,contributor_kind,author_id,author,subject,topic,lesson,source,concept_ids,effective_from,effective_until,links,kind,status,role,evidence)
-       values ($1,$2,1,$3,$4,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15,$16::jsonb)
+       values ($1,$2,1,$3,$4,$3,$4,$5,$6,$7,$8,$9,coalesce($10::timestamptz,transaction_timestamp()),$11,$12::jsonb,$13,$14,$15,$16::jsonb)
        on conflict (business_id,id,revision) do nothing returning ${knowledgeFields}`, args);
     if (inserted.rows[0]) return inserted.rows[0];
     // Exact retry only; a changed or retired identity must never be resurrected.
@@ -1659,7 +1663,7 @@ export class WorkforceStore {
       `select ${knowledgeFields} from aicafe_workforce.cafe_knowledge k
        where business_id=$1 and id=$2 and revision=1 and contributor_id=$3 and contributor_kind=$4
          and subject=$5 and topic=$6 and lesson=$7 and source=$8 and concept_ids=$9::text[]
-         and effective_from=$10::timestamptz and effective_until is not distinct from $11::timestamptz
+         and ($10::timestamptz is null or effective_from=$10::timestamptz) and effective_until is not distinct from $11::timestamptz
          and links=$12::jsonb and kind=$13 and status=$14 and role is not distinct from $15 and evidence is not distinct from $16::jsonb
          and not exists (select 1 from aicafe_workforce.cafe_knowledge newer
            where newer.business_id=k.business_id and newer.id=k.id and newer.revision>k.revision)`, args)).rows[0];
@@ -1671,7 +1675,7 @@ export class WorkforceStore {
     value: CafeKnowledgeInput | undefined, connection: WorkforceConnection) {
     await this.knowledgeScope(businessId, connection);
     const version = value
-      ? "$6,$7,$8,$9,$10::text[],$11::timestamptz,$12::timestamptz,false,$13::jsonb,$14,$15,$16,$17::jsonb"
+      ? "$6,$7,$8,$9,$10::text[],coalesce($11::timestamptz,transaction_timestamp()),$12::timestamptz,false,$13::jsonb,$14,$15,$16,$17::jsonb"
       : "subject,topic,lesson,source,concept_ids,transaction_timestamp(),null,true,links,kind,status,role,evidence";
     // Immutable evidence revisions; the unique revision key resolves concurrent CAS writes.
     const args = [businessId,id,actor.id,actor.kind,revision,...(value ? knowledgeVersion(actor,value) : [])];
@@ -1699,7 +1703,7 @@ export class WorkforceStore {
        where business_id=$1 and id=$2 and revision=$5::int+1 and not retired
        and author_id=$3 and author=$4 and contributor_id=$3 and contributor_kind=$4
        and subject=$6 and topic=$7 and lesson=$8 and source=$9 and concept_ids=$10::text[]
-       and effective_from=$11::timestamptz and effective_until is not distinct from $12::timestamptz
+       and ($11::timestamptz is null or effective_from=$11::timestamptz) and effective_until is not distinct from $12::timestamptz
        and links=$13::jsonb and kind=$14 and status=$15 and role is not distinct from $16 and evidence=$17::jsonb
        and not exists (select from aicafe_workforce.cafe_knowledge newer
            where newer.business_id=k.business_id and newer.id=k.id and newer.revision>k.revision)`,args)).rows[0];

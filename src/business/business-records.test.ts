@@ -1234,28 +1234,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const [handoff]=await pending();
       expect(await pending()).toMatchObject([{revision:1,evidence:{handoff:{session:interrupted,source:"read_source"}}}]);
       expect(JSON.stringify(handoff)).not.toContain("private");
-      const ref={id:handoff.id,revision:1},ownerEvidence={id:randomUUID(),revision:1};
-      await expect(service.resumeSource(first,ref,ownerEvidence)).rejects.toThrow();
-      await service.withOwnerRead(first,c=>store.rememberCafeKnowledge(businessId,{kind:"owner",id:first.userId},ownerEvidence.id,{
-        subject:"Morning check",topic:"Hours",source:"Signed log",lesson:"Two hours",status:"confirmed",effectiveFrom:"2026-01-01"},c));
-      const resume=vi.spyOn(service,"submitConversation").mockResolvedValue(undefined as never);
-      try{
-        resume.mockImplementationOnce(async (_owner,_employee,_session,input)=>{
-          history=[{id:randomUUID(),type:"message",role:"user",status:"completed",content:input}];
-          vi.mocked(agents.session).mockImplementation(id=>Promise.resolve(
-            id===interrupted ? {...session(id),status:"in_progress"} : session(id)) as never);
-          throw new Error("Lost acknowledgement");
-        });
-        await expect(service.resumeSource(first,ref,ownerEvidence)).rejects.toThrow("Lost acknowledgement");
-        const sent=await service.resumeSource(first,ref,ownerEvidence);
-        expect(await service.resumeSource(first,ref,ownerEvidence)).toEqual(sent);
-        await expect(service.resumeSource(first,ref,{...ownerEvidence,revision:2})).rejects.toThrow();
-        expect(resume).toHaveBeenCalledTimes(1);
-        expect(await pending()).toMatchObject([{revision:1},{revision:2,evidence:{handoff:{answer:ownerEvidence}}}]);
-      }finally{
-        resume.mockRestore();
-        vi.mocked(agents.session).mockImplementation(id=>Promise.resolve(session(id)) as never);
-      }
       const tampered = structuredClone(b);
       tampered.output.content[0].text = tampered.output.content[0].text.replace("Orange","Apple");
       await complete([a,final]);
@@ -1327,7 +1305,6 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect((await pending()).find(row=>row.id===openHandoff.id && row.revision===2)).toMatchObject({
           evidence:{basis:[],handoff:{recovered:true,calls:[]}},
         });
-        await expect(service.resumeSource(first,{id:openHandoff.id,revision:2},ownerEvidence)).rejects.toThrow();
 
         // A delayed idle delivery can read the previous failure while the
         // following turn is still running. The checkpoint must preserve it.
@@ -1364,7 +1341,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         effectiveFrom:"2026-01-01",source:"Owner statement",status:"confirmed"})).toMatchObject({id:baseline,revision:1});
       const modeled = {subject:"Trial plan",topic:"Weekly trial",lesson:"Modeled plan",basis:[{id:baseline,revision:1}],
         effectiveFrom:"2026-01-01",source:"Synthetic test",status:"confirmed"};
-      const {lesson:_lesson,status:_status,...planned} = modeled;
+      const {lesson:_lesson,status:_status,effectiveFrom:_effectiveFrom,...planned} = modeled;
       // The owner picks the second of three independent proposals. The clock
       // advances beyond the original validity without moving the review earlier.
       const proposals = [randomUUID(),randomUUID(),randomUUID()];
@@ -1390,6 +1367,17 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       const outside = await propose(1,randomUUID(),{...order,doing:"Sam Patel from Bay Dairy brings a spare fridge",who:"outside"});
       expect(outside).toMatchObject({lesson:expect.stringContaining("Sam Patel from Bay Dairy"),evidence:{review:{doing:"Sam Patel from Bay Dairy brings a spare fridge"}}});
       expect((outside as {evidence:{review:object}}).evidence.review).not.toHaveProperty("who");
+      // A plan about days still to come is the owner's to decide from the moment it is saved, and sending it again is the same plan.
+      const day = (ahead:number) => new Date(Date.now()+ahead*86_400_000).toISOString().slice(0,10), coming = randomUUID();
+      const ahead = {...order,subject:"Counter sign",doing:"Put a sign on the counter",period:{from:day(2),through:day(3)},due:Math.floor(Date.now()/1000)+5*86_400};
+      const kept = await propose(1,coming,ahead) as {effective_from:string};
+      expect(new Date(kept.effective_from).getTime()).toBeLessThanOrEqual(Date.now());
+      expect(await propose(1,coming,ahead)).toMatchObject({id:coming,revision:1});
+      // Changed, and the changed one sent again.
+      const changed = {...ahead,revision:1,doing:"Put a sign by the door"};
+      expect(await propose(1,coming,changed)).toMatchObject({id:coming,revision:2});
+      expect(await propose(1,coming,changed)).toMatchObject({id:coming,revision:2});
+      await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2",[businessId,coming]);
       // The goal's words are the employee's: what is counted can itself be about a day.
       expect(await propose(1,randomUUID(),{...order,unit:"pairs per business day"})).toMatchObject({evidence:{review:{unit:"pairs per business day"}}});
       // A plan is changed on its own form, so it never loses the goal the owner is asked about. Its picture is one the café has.
@@ -5376,6 +5364,13 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       await workforce.recordChoice(principal, id, "ideas-chat", prompt as never, says1);
       expect(await revisions(agreed)).toMatchObject([{ status: "proposed" }, { status: "confirmed", evidence: { choice: { accepted: true } } }]);
       expect(schedule.mock.calls).toHaveLength(checksBefore);
+      // An idea about a day still to come is shown and answered now, like any other.
+      const coming = randomUUID(), tomorrow = new Date(Date.now() + 86_400_000).toISOString();
+      await change(connection => store.rememberCafeKnowledge(businessId, { kind: "employee", id }, coming, { ...seasoned, subject: "Open late", lesson: "Open late", kind: "decision", effectiveFrom: tomorrow }, connection));
+      expect((await readBrief("&plan=" + coming)).plans).toMatchObject([{ id: coming, doing: "Open late" }]);
+      expect(await workforce.recordChoice(principal, id, "ideas-chat", { ...prompt, call_id: "ask-coming", arguments: { questions: [{ ...question.questions[0],
+        options: [{ id: "no", label: "No", proposal: { id: coming, revision: 1, accept: false } }] }] } } as never, { answers: { q0: { optionIds: ["no"] } } })).toMatchObject([{ id: coming, revision: 2 }]);
+      await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2", [businessId, coming]);
       // The board is an older idea, only asked about here.
       await work("ideas-chat", "conversation", says("ideas", "user", "Any ideas for next week?"), saves(agreed), saves(offered), saves(vague), saves(late), saves(lids), saves(beans), saves(rota), prompt);
       await workforce.learn("ideas-chat");

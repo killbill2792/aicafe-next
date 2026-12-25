@@ -466,7 +466,8 @@ export function toAssistantMessages(
     return { type:"tool-call",toolCallId:call && "call_id" in call && call.call_id ? call.call_id : "approval:"+approval.id,
       toolName:handoff?"request_desktop_handoff":approval.server&&approval.server!=="aicafe"&&approval.tool?approval.server+"/"+approval.tool:approval.tool??"approval",
       args:(input??{}) as never,...(!input?{argsText:""}:{}),
-      approval:{id:approval.id,prompt:approval.message,...(approved===undefined?{}:{approved})} };
+      // The café's own requests can be answered in words too. A native approval takes only a yes or a no.
+      approval:{id:approval.id,prompt:approval.message,...(call && !handoff?{allowFreeform:true}:{}),...(approved===undefined?{}:{approved})} };
   };
   const waitingCalls = new Map([...openRequests.flatMap(item => { const approval = ownerRequestApproval(item); return approval ? [[item.call_id, approval] as const] : []; }),
     ...(history.approvals ?? []).flatMap(approval => approval.id.startsWith("desktop:") ? [[approval.id.slice("desktop:".length), approval] as const] : [])]);
@@ -499,14 +500,15 @@ export function toAssistantMessages(
   // rejected trailing patch must stay visible as an error without hiding
   // the last valid card. A subsequent repair patch still needs its native
   // base, including invalid intermediate edits. Never replay a tool here.
-  const cards = rootItems.flatMap(call => call.type === "mcp_call" && call.server_label === "aicafe" && call.name === "render_spec" && typeof call.arguments?.title === "string"
-    ? [{ key: call.id, name: call.name, title: call.arguments.title, failed: !!call.failed || call.status === "incomplete", spec: !!call.arguments.spec, patches: !!call.arguments.patches,
+  // A call can be refused for having no title: it is a card like any other that was not drawn.
+  const cards = rootItems.flatMap(call => call.type === "mcp_call" && call.server_label === "aicafe" && call.name === "render_spec"
+    ? [{ key: call.id, name: call.name, turn: call.turn_id, title: typeof call.arguments?.title === "string" ? call.arguments.title : undefined, failed: !!call.failed || call.status === "incomplete", spec: !!call.arguments?.spec, patches: !!call.arguments?.patches,
       ok: call.output && typeof call.output === "object" && "ok" in call.output ? call.output.ok : undefined,
       refused: !!call.output && typeof call.output === "object" && "error" in call.output && call.output.error === colleagueReads.error }] : []);
   const errors = unshownCards(cards);
   // A card the employee then corrected, or was told a colleague can't see, is no failure to the owner.
   const settled = new Set(cards.filter((card, index) => errors.has(card.key) && (card.refused
-    || cards.slice(index + 1).some(later => later.title === card.title && !errors.has(later.key)))).map(card => card.key));
+    || cards.slice(index + 1).some(later => !errors.has(later.key) && (card.title === undefined ? later.turn === card.turn : later.title === card.title)))).map(card => card.key));
   const seenTurns = new Set<string>();
   const rows: ThreadMessageLike[] = rootItems.flatMap(item => {
     if (settled.has(item.id)) return [];

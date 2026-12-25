@@ -755,7 +755,6 @@ fieldset.plain:disabled{opacity:.6}
 .computer-tab-content{margin-top:12px;display:flex;flex-direction:column;gap:12px}
 .computer-tab-content[data-state="inactive"]{display:none}
 .brief-summary{line-height:1.55;margin:8px 0 12px}
-.source-help .work-report[open]{width:100%;min-width:0}
 .source-help{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-block:12px;color:var(--fg-2);font-size:14px;line-height:1.5}
 .source-help .chip-btn,.live-browser .btn{white-space:normal;overflow-wrap:anywhere;max-width:100%;height:auto;min-height:44px}
 .live-browser{display:grid;gap:8px;max-width:100%;margin-block:12px;scroll-margin-bottom:150px}

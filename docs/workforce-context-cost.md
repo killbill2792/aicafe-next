@@ -418,7 +418,7 @@ routine, employee and session were removed.
 
 The shared-browser journey exercised the app and real Chromium with a local
 shop and simulated sandbox provider. An owner used private control, returned
-the page and shared a separate verified fact. In a fresh employee session
+the page and, in the form the app had then, shared a separate verified fact. In a fresh employee session
 the fact and reference were present, while the password, sign-in cookie,
 site and screenshot were absent. Desktop and mobile also covered a failed
 source, one private-start control and a confirmed team revision.

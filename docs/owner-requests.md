@@ -132,8 +132,12 @@ with what was typed and the reason. A decision that no longer waits simply goes.
 
 **The owner's words are never a decision.** Written without a choice, they go to the employee, who decides what to do and
 asks again if a decision is still needed. For a plan that is the `reply` action (`replyToPlan`): the plan leaves "Needs
-you" and stays in Work under Plans, "With Luna", where the owner can still decide it. Written with a tap on a choice, they
-go along as a note, for every kind except provider approvals, which carry only the decision.
+you" and stays in Work under Plans, "With Luna", where the owner can still decide it. Luna either changes the plan, which is
+a new one to decide, or leaves it: once the conversation the words went to has moved on and stopped, the same plan is back
+on Home, with "You wrote to Luna about this" and a way to her
+answer. Written with a tap on a choice, they go along as a note, for
+every kind except provider approvals, which carry only the decision. Enter sends the line, as in the message box, and
+Shift+Enter starts a new one; it never presses a choice.
 
 **Settled, every card folds to one line** saying what happened, which opens to the full card (Radix `Collapsible`,
 already in the app): "✓ Second opener on Tuesday and Wednesday · Approve it for four weeks", "✓ Routine added ·

@@ -229,10 +229,8 @@ export const workspaceEndpoints = {
   google: "/api/workspace/google",
   instagram: "/api/workspace/instagram",
   employees: "/api/workforce",
-  knowledge:"/api/workforce/cafe-knowledge",
   /** Café knowledge that carries a program ID; every program ID starts with AICAFE. */
   responsibilityLog:"/api/workforce/cafe-knowledge?search=AICAFE",
-  resumeSource:"/api/workforce/cafe-knowledge/resume",
   report:"/api/workforce/cafe-knowledge/report",
   plan: "/api/workforce/cafe-knowledge/decision",
   publicationMetrics:"/api/workforce/publication-metrics",
