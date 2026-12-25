@@ -742,6 +742,13 @@ it("answers the waiting request with the owner's Allow, so the employee repeats 
   expect(control).toHaveBeenCalledWith({ type: "allow" }, "session");
   expect(submitToolResult).toHaveBeenCalledWith("session", { turnId: "turn", callId: "call",
     output: JSON.stringify({ status: "allowed" }) }, expect.any(String), expect.any(Function));
+  // Saying it is done answers the request without giving any page permission to send.
+  control.mockClear();
+  await expect(workforce.desktopRequest(owner, "session", { callId: "old", action: { type: "done" } })).rejects.toThrow();
+  expect(await workforce.desktopRequest(owner, "session", { callId: "call", action: { type: "done" } })).toEqual({ done: true });
+  expect(control).not.toHaveBeenCalled();
+  expect(submitToolResult).toHaveBeenLastCalledWith("session", { turnId: "turn", callId: "call",
+    output: JSON.stringify({ status: "done" }) }, expect.any(String), expect.any(Function));
 });
 
 // OpenAI gives the model a tool's input form without any of its fields' descriptions once the form, in the keywords it

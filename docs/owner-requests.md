@@ -116,8 +116,16 @@ choices and the line; the app styles them in the utilities layer of `index.css`.
 
 **It answers the moment it is tapped** (`useReaction`). The card itself says "Approved", "Declined" or "Sent to Luna" for
 under a second, then swipes away: right for a yes, left for a no. It does not wait for the server, and no message
-appears elsewhere. It stays mounted until the answer is saved: if that fails, the same card comes back with what was
-typed and the reason. An email or a post is the exception: it says "Sending…" until it has really gone.
+appears elsewhere. Several cards can be answered one after another, also while the lists are being read again. An email or
+a post is the exception: it says "Sending…" until it has really gone.
+
+**Getting an answer saved is the app's job** (`keepSending` in `src/presentation/managed-conversation-adapter.ts`). A lost
+connection, or a service that is busy or broken, never brings a card back: the app sends the same answer again, with
+growing pauses, for as long as the page is open, and says "Still sending your answer to Luna" when it takes long. Nothing
+happens twice: OpenAI takes a keyed result once, a plan and a routine know the decision they already have, and an email or a
+post carries a receipt that is checked before anything is sent again. The card comes back, on Home and in Work alike, only
+when the answer was refused because something changed (a plan's dates have passed, the draft was rewritten, Gmail says no),
+with what was typed and the reason. A decision that no longer waits simply goes.
 
 **The owner's words are never a decision.** Written without a choice, they go to the employee, who decides what to do and
 asks again if a decision is still needed. For a plan that is the `reply` action (`replyToPlan`): the plan leaves "Needs
@@ -135,7 +143,7 @@ Monday oat milk check · Mondays at 8:00 AM PST", "✓ Email sent · Meeting tom
 | Routine (`request_routine`) | The routine's name and its schedule in words with its time zone, **Add it** and **Decline**. The employee's instructions are not shown. | Routine added, declined, not added (with the server's reason) or closed. |
 | Email (`send_email`) | From, To, Cc, subject and message as in a mail app, **Send** and **Decline**. | Email sent (with the recipients), declined, not sent (with Gmail's or the server's reason) or closed. |
 | Instagram (`request_instagram`) | Account, exact post or comment and reply, validity window, **Publish now** or **Reply now**, and **Decline**. | Provider receipt, declined or held for verification. |
-| Computer (`request_computer`) | The café computer's live screen in the card, **Take over**, **I'm done** (or **Allow sending**) and **Decline**. Take over opens the Computer panel in control. The screen in a card stops after 10 minutes and offers **Show the screen**. | Computer given back, allowed or closed. |
+| Computer (`request_computer`) | The café computer's live screen in the card, **Take over**, **I'm done** and **Decline**. While a page is held back from sending, the second is **Allow sending**; only that lets it send, and "I'm done" never does. Take over opens the Computer panel in control. The screen in a card stops after 10 minutes and offers **Show the screen**. | Computer given back, allowed or closed. |
 | Other yes/no permissions | The action's words, **Approve** and **Decline**. | Approved, declined or closed. |
 | Saved plan (chat, Home and Work) | The plan as a question, the problem, the goal's number, what follows a yes, **Approve** and **Decline**, and the links **Change goal** and "I need a sign". | In Work: your note, the messages with staff, what happened and the result. |
 

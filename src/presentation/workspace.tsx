@@ -431,7 +431,7 @@ function ShellContent({ drawer, setDrawer, collapsed, setCollapsed, settings, se
               <button className="icon-btn only-desktop" aria-label="Close" onClick={() => setPanel(null)}><Icon n="x" /></button>
             </div>
             {panel.kind === "document" && <DocumentWorkspace key={panel.title + panel.markdown} title={panel.title} byline={panel.byline} markdown={panel.markdown} plainText={panel.plainText} />}
-            {panel.kind === "draft" && <div key={panel.id} ref={host => { if (host && panel.host !== host) setPanel({ ...panel, host }); }} />}
+            {panel.kind === "draft" && <div key={panel.id} className="contents" ref={host => { if (host && panel.host !== host) setPanel({ ...panel, host }); }} />}
             {panel.kind === "file" && <FilePanel key={panel.conversationId + ":" + panel.artifactId} conversationId={panel.conversationId} artifactId={panel.artifactId} name={panel.name} />}
             {panel.kind === "routine" && <RoutineDetail key={panel.routineId} employeeId={panel.employeeId} routineId={panel.routineId} />}
             {panel.kind === "connection" && <ConnectionDetail google={google} instagram={instagram} />}

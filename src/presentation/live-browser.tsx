@@ -217,7 +217,7 @@ export function BrowserControl({ managed, employee, callId, reason, url, restart
         setView(undefined);
         setLease(result.lease);
       }
-      if (result.allowed || result.released || result.stopped || result.declined || result.forgotten) {
+      if (result.allowed || result.done || result.released || result.stopped || result.declined || result.forgotten) {
         setView(result.stopped ? { expired: true } : undefined);
         setLease(undefined);
       }
@@ -259,7 +259,7 @@ export function BrowserControl({ managed, employee, callId, reason, url, restart
   </div>;
 
   const label = (type: string, idle: string) => busy === type ? ({ take: "Taking control…", reopen: "Starting…", start: "Starting…",
-    release: "Giving control back…", stop: "Turning off…", allow: "Allowing…", decline: "Declining…", forget: "Erasing…" } as Record<string, string>)[type] ?? idle : idle;
+    release: "Giving control back…", stop: "Turning off…", allow: "Allowing…", done: "Saving…", decline: "Declining…", forget: "Erasing…" } as Record<string, string>)[type] ?? idle : idle;
   return <div className="live-browser aui-kit" aria-label="Café computer" aria-busy={!!busy}>
     <div className="browser-heading" role="status">
       {control ? <LockKeyhole size={17}/> : <Monitor size={17}/>}
@@ -295,7 +295,7 @@ export function BrowserControl({ managed, employee, callId, reason, url, restart
         <button className="btn primary" disabled={!!busy} onClick={() => void act("release")}>{label("release", "Give control back to " + employee)}</button>
         <button className="btn" disabled={!!busy} onClick={() => void act("stop")}>{label("stop", "Turn off computer")}</button>
       </>}
-      {callId && !lease && <button className="btn primary" disabled={!!busy} onClick={() => void act("allow")}>{label("allow", held ? "Allow sending" : "Allow")}</button>}
+      {callId && !lease && <button className="btn primary" disabled={!!busy} onClick={() => void act(held ? "allow" : "done")}>{held ? label("allow", "Allow sending") : label("done", "I’m done")}</button>}
       {callId && !lease && <button className="btn" disabled={!!busy} onClick={() => void act("decline")}>{label("decline", "Decline")}</button>}
       {lease && <button className="btn" disabled={!!busy} onClick={() => {
         if (confirm("Erase the café computer? Its sign-ins and saved files are deleted.")) void act("forget");

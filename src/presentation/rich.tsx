@@ -398,6 +398,7 @@ export function ComputerRequest({ args, result, approval, access }: Pick<Request
   const output = requestOutput(result);
   const settled: Settled | undefined = waiting ? undefined : output?.status === "control_returned" ? { outcome: "done", line: "You gave the computer back" }
     : output?.status === "allowed" ? { outcome: "done", line: "You allowed it" }
+    : output?.status === "done" ? { outcome: "done", line: "You said it’s done" }
     : { outcome: "closed", line: "Computer request closed" };
   const said = useReaction(settled);
   const beside = nav.panel?.kind === "computer";
@@ -408,7 +409,7 @@ export function ComputerRequest({ args, result, approval, access }: Pick<Request
       <DecisionControls approval={{ ...yesNo(approval!.id, held ? "Allow sending" : "I’m done") }} placeholder={"Tell " + (asker?.name ?? "your team") + " something"} respond={response => {
         const { choice, note } = readYesNo(response);
         return said.answer(choice === "yes" ? { words: held ? "Allowed" : "Done", way: "yes" } : choice === "words" ? sentTo(asker) : declined,
-          async () => { await access.desktop({ type: choice === "yes" ? "allow" : "decline", ...(note ? { note } : {}) }, callId).catch(() => { throw new Error("That wasn’t saved. Check the computer and try again."); }); });
+          () => access.desktop({ type: choice !== "yes" ? "decline" : held ? "allow" : "done", ...(note ? { note } : {}) }, callId).then(() => undefined));
       }} />
     </>}>
     {waiting && (!ready ? <p role="status">Computer access paused.</p> : beside ? <p role="status" className="foot">The computer is open beside this.</p>

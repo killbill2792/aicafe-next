@@ -24,7 +24,7 @@ it("shows the most recently active conversations first in Work", () => {
     recordedQuestions: [],
     questions: [],
     conversations,
-    decisions: { actionable: [], paused: [], unchecked: [], reconciling: [], complete: true },
+    answers: new Map(), decisions: { actionable: [], paused: [], unchecked: [], reconciling: [], complete: true },
     employees: [],
     pending: [],
     titleOf: (conversation) => conversation.title ?? "Conversation",

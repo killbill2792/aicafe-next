@@ -4,7 +4,7 @@ import { WorkspaceDocumentAttachmentAdapter, workspaceDocumentFiles, fileBase64 
 import type { ConversationEvent, ConversationHistory, ConversationInput, ConversationItem } from "../application/conversation-contract";
 import { colleagueReads } from "../application/conversation-contract";
 import { promptContext, promptDecision, promptQuestions, promptResult } from "../application/conversation-contract";
-import { postNativeToolResult } from "./managed-conversation-adapter";
+import { keepSending, postNativeToolResult } from "./managed-conversation-adapter";
 import {
   conversationOpening, applyConversationEvent, conversationInput, quotedInput, readConversationEvents, readConversationFeedback, writeConversationFeedback, retryConversationInput,
   submitConversationInput, toAssistantMessages, nativeTurnRunning, matchingNativeInput, reconnectNoticeMs,
@@ -487,6 +487,29 @@ it("returns a live question's seal with the answer, never what was asked in the 
   const sent: unknown[] = [], call = { type: "function_call", id: "item", call_id: "c", turn_id: "t", arguments: { questions: [] }, asked: "sealed" };
   await postNativeToolResult((async (_url: string, init: RequestInit) => { sent.push(JSON.parse(String(init.body))); return new Response(null, { status: 202 }); }) as never, "/chat", "c", call, { answers: {} });
   expect(sent).toEqual([{ callId: "c", turnId: "t", output: { answers: {} }, asked: "sealed" }]);
+});
+
+it("sends an owner's answer again while the app or its services fail, and hands back only a refusal", async () => {
+  vi.useFakeTimers();
+  try {
+    const answers: (() => Response)[] = [() => { throw new TypeError("Failed to fetch"); }, () => new Response(null, { status: 503 }),
+      () => Response.json({ error: "rate_limit", provider: { status: 429 } }, { status: 429 }), () => new Response(null, { status: 202 })];
+    const sent: unknown[] = [], next = async (_url: string, init?: RequestInit) => { sent.push(init?.body); return answers.shift()!(); };
+    const saved = keepSending(next as never)("/chat/tool-results", { method: "POST", body: "yes" });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect((await saved).status).toBe(202);
+    expect(sent).toEqual(["yes", "yes", "yes", "yes"]);
+    // Something changed, or OpenAI will never take it: the owner hears why, at once.
+    for (const refusal of [() => Response.json({ error: "The dates of this plan have passed." }, { status: 409 }),
+      () => Response.json({ error: "Gmail is limiting how much this account can send right now." }, { status: 429 }),
+      () => Response.json({ error: "invalid_request", provider: { status: 400 } }, { status: 503 })]) {
+      answers.push(refusal);
+      expect((await keepSending(next as never)("/chat/approvals")).ok).toBe(false);
+    }
+    expect(sent).toHaveLength(7);
+    // Signed out meanwhile: nothing goes out under another account.
+    await expect(keepSending((async () => { throw new Error("Sign in to continue."); }) as never)("/chat/approvals")).rejects.toThrow("Sign in");
+  } finally { vi.useRealTimers(); }
 });
 
 it("keeps an owner request open after its turn ends until the owner answers or writes again", () => {

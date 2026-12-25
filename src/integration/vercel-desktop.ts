@@ -7,7 +7,7 @@ import { z } from "zod";
 export const computerTool = "computer";
 export const desktopHandoffTool = {
   type: "function" as const, name: "request_desktop_handoff", defer_loading: true,
-  description: "Asks the owner about the café computer: to allow an action (reason says what), or to take private control, for example to sign in. The turn waits until the owner allows it, gives control back or declines; the result says which. url is the page to start from if the computer has to restart.",
+  description: "Asks the owner about the café computer: to allow an action (reason says what), or to take private control, for example to sign in. The turn waits until the owner allows it, says it is done, gives control back or declines; the result says which. Only allowed lets a page send what was held. url is the page to start from if the computer has to restart.",
   parameters: z.toJSONSchema(z.object({ reason: z.string().min(1), url: z.url({ protocol: /^https?$/ }).optional() }).strict()),
 };
 export type DesktopScope = {

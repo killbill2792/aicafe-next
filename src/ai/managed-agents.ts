@@ -757,7 +757,8 @@ export class ManagedAgents {
     return this.api.sessions.events.create(sessionId, {
       ...(key ? { "Idempotency-Key": key } : {}),
       events: [{ type: "agent.session.input.tool_result", call_id: result.callId, turn_id: result.turnId, success: true, output: result.output }],
-    }, { maxRetries: 0 });
+      // With its key OpenAI takes the same result once, so the SDK can send it again, as steer does.
+    }, key ? undefined : { maxRetries: 0 });
   }
 
   cancel(sessionId: string) {

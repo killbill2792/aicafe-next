@@ -311,12 +311,19 @@ test("owner decision lifecycle: Home answer persists; owner chat in a standing-w
   await capture(page,"owner-question-pending",testInfo);
   // One tap is the whole answer.
   await asked.getByRole("textbox").fill("");
+  // The lists take their time to be read again.
+  let read; const slow = new Promise(resolve => { read = resolve; }), late = async route => { await slow; await route.continue(); };
+  await page.route("**/api/managed-conversations", late);
   await asked.getByRole("button").first().click();
   // The card itself says so at once, then leaves for the next one. Nothing pops up at the bottom.
   await expect(deck.locator(".decision-said")).toContainText("Sent to Leo", { timeout: 500 });
   await capture(page, "owner-question-tapped", testInfo);
   await expect(page.locator(".toast")).toHaveCount(0);
   await expect(page.locator(".deck .decision-top:visible")).toContainText("1 of 2");
+  // The next card can be answered meanwhile: the server is what checks an answer.
+  await expect(deck.locator('.decision:visible [data-slot="tool-fallback-approval"]').getByRole("button").first()).toBeEnabled();
+  await expect(deck).not.toContainText("Refresh this decision");
+  read();
   await expect(page.locator(".lede")).toContainText("2 decisions need you");
   await page.goto(url() + "/#work");
   await expect(page.locator("section[aria-label='Needs you'] :is(.decision:visible,.lrow)")).toHaveCount(2);
@@ -1570,6 +1577,7 @@ test("the café computer is one Computer panel: live screen with Take control, c
   await page.route("**/api/workforce/images/0b8f5a52-7a43-4c38-9f0a-2f3a8a0f1c11",route=>pictures++ ? route.fulfill({contentType:"image/png",
     body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==","base64")}) : route.abort());
   const actions=[];
+  let held;
   let files=[{path:"uploads/abc--menu.pdf",size:2048,modified:2},{path:"report.csv",size:21,modified:1}];
   await page.route("**/api/managed-conversations/*/desktop",async route=>{
     const {action}=route.request().postDataJSON();
@@ -1583,7 +1591,7 @@ test("the café computer is one Computer panel: live screen with Take control, c
     if(action.type==="view"&&off)return route.fulfill({json:{expired:true}});
     // A short viewer pass, as the app's own endpoint issues it; the relay itself is not reached in this journey.
     const viewer={token:"fixture-token",scope:"fixture-scope",url:"wss://relay.invalid/ws"};
-    if(action.type==="view")return route.fulfill({json:action.lease?{private:true,viewer}:{private:false,viewer}});
+    if(action.type==="view")return route.fulfill({json:action.lease?{private:true,viewer}:{private:false,viewer,...(held?{held}:{})}});
     return route.fulfill({json:{}});
   });
   if(!desktop(testInfo))await page.getByRole("button",{name:/Open menu/}).click();
@@ -1659,6 +1667,15 @@ test("the café computer is one Computer panel: live screen with Take control, c
   await noHorizontalScroll(page);
   await asking.scrollIntoViewIfNeeded();
   await capture(page,"cafe-computer-card",testInfo);
+  // Done is only done: it never lets a page send. With something held, the same place asks for exactly that.
+  actions.length=0;
+  await asking.getByRole("button",{name:"I’m done",exact:true}).click();
+  await expect.poll(()=>actions.filter(type=>type!=="view")).toEqual(["done"]);
+  held=["https://fixture.test"]; actions.length=0;
+  await page.reload();
+  await asking.getByRole("button",{name:"Allow sending",exact:true}).click({timeout:30_000});
+  await expect.poll(()=>actions.filter(type=>type!=="view")).toEqual(["allow"]);
+  held=undefined;
 
   // Take over on the employee's request works again after the panel lost its connection to the computer.
   waiting=true; lost=true; off=false; actions.length=0;
@@ -2709,6 +2726,14 @@ test("native Interactables document: create, owner edit, employee update, reload
   await link("Fixture stock draft").click();
   const draft=page.locator(".document-workspace").filter({hasText:"Fixture stock draft"});
   await draft.getByRole("button",{name:"Edit draft"}).click();
+  // A long document scrolls to its end inside the panel, by the owner's own wheel.
+  await draft.getByRole("textbox",{name:"Edit document draft"}).fill(Array.from({length:80},(_,i)=>"Step "+(i+1)).join("\n\n"));
+  await draft.getByRole("button",{name:"Preview",exact:true}).click();
+  await expect(draft.getByText("Step 80",{exact:true})).not.toBeInViewport();
+  await draft.getByText("Step 1",{exact:true}).hover();
+  await page.mouse.wheel(0,20_000);
+  await expect(draft.getByText("Step 80",{exact:true})).toBeInViewport();
+  await draft.getByRole("button",{name:"Edit draft"}).click();
   await draft.getByRole("textbox",{name:"Edit document draft"}).fill("Owner revised version");
   await draft.getByRole("button",{name:"Preview",exact:true}).click();
   await expect(draft.getByText("Owner revised version",{exact:true})).toBeVisible();
@@ -3753,9 +3778,10 @@ test("Home shows one plan at a time in full, asks whether a checked one was done
   await page.unrouteAll({ behavior: "wait" });
 });
 
-test("the owner's own words about a plan go to its employee and decide nothing, and an answer that wasn't saved brings the card back", async ({ page }, testInfo) => {
+test("the owner's own words about a plan go to its employee and decide nothing; the app resends what failed, and only a refusal brings the card back", async ({ page }, testInfo) => {
   let known; const luna = new Promise(resolve => { known = resolve; });
   const actions = [], settled = [], key = "plan:" + shelfPlan.id + "/1";
+  let failing = true, refused = false;
   await page.route("**/cafe-knowledge?brief=1", async route => route.fulfill({ json: { plans: [{ ...shelfPlan, employeeId: await luna }], entries: [], timeZone: "UTC" } }));
   await page.route("**/api/managed-conversations", async route => {
     const response = await route.fetch(), catalog = await response.json(), id = catalog.conversations.find(c => c.employee.name === "Luna").employee.id;
@@ -3767,7 +3793,9 @@ test("the owner's own words about a plan go to its employee and decide nothing, 
     actions.push(route.request().postDataJSON());
     // The card answers before the server does.
     await new Promise(resolve => setTimeout(resolve, 1800));
-    if (actions.length === 1) return route.fulfill({ status: 503, json: { error: "That wasn't saved. Try again." } });
+    // First the app fails, for as long as the test says; then the plan has changed; then it is saved.
+    if (failing) return route.fulfill({ status: 503, json: { error: "The workforce service could not complete this operation." } });
+    if (!refused) { refused = true; return route.fulfill({ status: 409, json: { error: "This plan changed while you were writing." } }); }
     settled.push(Date.now());
     return route.fulfill({ json: { id: shelfPlan.id, revision: 1 } });
   });
@@ -3778,15 +3806,23 @@ test("the owner's own words about a plan go to its employee and decide nothing, 
   await line.fill("Can we try it by the window?");
   await send.click();
   await expect(card.locator(".decision-said")).toContainText("Sent to Luna", { timeout: 500 });
-  // It leaves without waiting for the server. The answer was not saved, so the same card is back, with the words and the reason.
+  // It leaves without waiting for the server. While the app fails it sends the same words again by itself, says so after a
+  // while, and asks nobody again, on Home or in Work.
   await expect(card).toBeHidden({ timeout: 1700 });
-  await expect(card.getByRole("alert")).toContainText("That wasn't saved.");
+  await expect(page.locator(".home").getByRole("status").filter({ hasText: "Still sending your answer to Luna. There is nothing for you to do." })).toBeVisible({ timeout: 15_000 });
+  expect(actions.length).toBeGreaterThan(1);
+  await expect(page.locator(".deck .decision:visible")).toHaveCount(0);
+  await capture(page, "still-sending", testInfo);
+  // Something really changed: the same card is back, with the words and the reason.
+  failing = false;
+  await expect(card.getByRole("alert")).toContainText("This plan changed while you were writing.", { timeout: 45_000 });
   await expect(line).toHaveValue("Can we try it by the window?");
   await noHorizontalScroll(page);
   await capture(page, "decision-came-back", testInfo);
   await send.click();
   await expect(page.locator(".deck")).toHaveCount(0);
-  expect(actions[1]).toEqual({ id: shelfPlan.id, revision: 1, action: "reply", note: "Can we try it by the window?" });
+  expect(new Set(actions.map(action => JSON.stringify(action))).size).toBe(1);
+  expect(actions[0]).toEqual({ id: shelfPlan.id, revision: 1, action: "reply", note: "Can we try it by the window?" });
   // It waits for Luna now, not for the owner. The owner can still decide it in Work.
   await page.goto(url() + "/#work");
   const plans = page.getByRole("region", { name: "Plans" });

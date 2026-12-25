@@ -11,7 +11,7 @@ import type { ManagedConversation } from "./managed-conversation-adapter";
 import { useConversationRuntime } from "./conversation-runtime";
 import { AccessBanner } from "./cafe-opening";
 import { useBrief } from "./work";
-import { NeedsYou, useNeeds } from "./needs-you";
+import { NeedsYou, StillSending, useNeeds } from "./needs-you";
 
 function greeting() {
   const h = new Date().getHours();
@@ -56,7 +56,7 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
     return () => { live = false; };
   }, [showingHome, data.request]);
 
-  const { needs, items, plans } = useNeeds(brief);
+  const { needs, items, count } = useNeeds(brief);
   const handled = useMemo(() => data.conversations
     .filter((c) => c.lastActiveAt && c.lastActiveAt * 1000 > since && !items.some((d) => d.conversationId === c.id))
     .sort((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0)), [data.conversations, items, since]);
@@ -64,7 +64,7 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
   const latest = brief?.entries.filter(entry => entry.result && !entry.ask) ?? [];
   const results = latest.filter(entry => entry.day === latest[0].day);
   // Only confirmed state may say nothing is waiting or that there is no team.
-  const summary = decisionSummary(data.decisions, data.catalog, active.length, brief ? plans.length : brief);
+  const summary = decisionSummary({ ...data.decisions, actionable: count.items }, data.catalog, active.length, brief ? count.plans : brief);
   const recorded = data.recordedQuestions.reduce((sum, group) => sum + group.count, 0);
   const lede = !data.loaded ? null : data.catalog === "unavailable" && !data.failure
     ? <span role="status">{recorded > 0 && <b>{recorded === 1 ? "One saved question." : `${recorded} saved questions.`} </b>}Checking what needs you…</span>
@@ -93,6 +93,7 @@ export function Home({ preselect, showingHome, components, threadWelcome, before
       <AccessBanner />
 
       <NeedsYou needs={needs} refresh={refresh} />
+      <StillSending />
 
       {results.length > 0 && (
         <ul className="feed" aria-label="Results" style={{ marginTop: 12 }}>

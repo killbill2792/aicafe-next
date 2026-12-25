@@ -2,9 +2,9 @@
   "goal": "The owner sees the answer first and decides everything on one kind of card that reacts at once, on Home, in Work and in the chat",
   "base": "53ae1fb2bd9f1c8897e62a38d555e36388fcc57d",
   "prior": "53ae1fb2bd9f1c8897e62a38d555e36388fcc57d",
-  "reason": "The owner found answers too long to read, decisions drawn differently in each place, and three to nine seconds between a tap and any reaction.",
+  "reason": "The owner found answers too long to read, decisions drawn differently in each place, and three to nine seconds between a tap and any reaction. The app's own failures, and lists still being read, were put to them as something to do again.",
   "failure": "1. An answer was a long card with every figure inside one box, sometimes with blank or bare figures, because employees were told to point at results the owner's page never receives. 2. Home, Work and the chat each drew their own decision card, and Home could not answer an email. 3. A tap waited for the server before anything moved. 4. The face and Home's light kept drawing while nothing happened. 5. Employees drew cards for each other.",
-  "preserve": "Every decision still goes through the same handler and the same record. An answer that could not be saved is never shown as saved. Provider approvals, and the owner's Send for an email or a post, are still needed. Cards saved before still open.",
+  "preserve": "Every decision still goes through the same handler and the same record. An answer that could not be saved is never shown as saved, and no answer has its effect twice. Provider approvals, and the owner's Send for an email or a post, are still needed. Cards saved before still open.",
   "retirement": "The deck on Home, the plan form in Work, the email and computer cards in the chat, the pop-up after an answer, the endless face and light animations, and the instruction to always answer with a card.",
   "measure": "On the live café: an answer opens with the employee's few words and the main figure; a tapped card says so within half a second; words written on a card reach the employee, who comes back for the decision.",
   "acceptance": "production",
@@ -28,9 +28,9 @@
       "positive": "src/application/conversation-contract.test.ts::one tap answers a question decides a plan with Assistant UI's own Approve and Decline, whatever the employee called its choices, with an optional note"
     },
     "recovery": {
-      "expected": "An answer that was not saved brings the same card back with what was typed and the reason.",
+      "expected": "An answer the app could not save is sent again by the app; only a refusal brings the card back, with what was typed and the reason.",
       "negative": "src/application/generative-ui.test.ts::sends back a card that is well written but shows the owner a blank, and only remarks on one that can be read",
-      "positive": "src/application/conversation-contract.test.ts::sends the owner's words about a plan without deciding it",
+      "positive": "src/presentation/managed-conversation-adapter.test.ts::sends an owner's answer again while the app or its services fail, and hands back only a refusal",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
       ]
@@ -49,8 +49,8 @@
       "positive": "src/application/conversation-contract.test.ts::who an employee's words are for follows an exchange back to whoever started it"
     },
     "verification": {
-      "expected": "The screen tests look for the one card everywhere, and check that it reacts at once, comes back when not saved and that nothing keeps moving.",
-      "negative": "src/application/conversation-contract.test.ts::sends the owner's words about a plan without deciding it",
+      "expected": "The screen tests look for the one card everywhere, and check that it reacts at once, is sent again by itself when the app fails, comes back only when refused, and that nothing keeps moving.",
+      "negative": "src/presentation/managed-conversation-adapter.test.ts::sends an owner's answer again while the app or its services fail, and hands back only a refusal",
       "positive": "src/application/conversation-contract.test.ts::one tap answers a question decides a plan with Assistant UI's own Approve and Decline, whatever the employee called its choices, with an optional note"
     },
     "coworker": {

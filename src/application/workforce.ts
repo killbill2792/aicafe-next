@@ -259,6 +259,8 @@ const missing = () => new AccessError(404, "Employee or conversation unavailable
 /** Reads each café entry at its latest revision, the only one that can be changed, also when that is not in effect yet. */
 const latestRevision = "9999-01-01T00:00:00Z";
 const conflict = () => new AccessError(409, "This employee is being updated. Try again.");
+/** Nothing changed: something else still holds the employee, so the same answer is worth sending again. */
+const busy = () => new AccessError(503, "This employee is busy. Try again.");
 const definitivelyRejected = (error: unknown) => error instanceof OpenAI.APIError
   && !!error.status && [400, 401, 403, 404, 422, 429].includes(error.status);
 // The source of a staff member's message in the colleague queue: a person, not a session.
@@ -2166,7 +2168,7 @@ export class Workforce {
 
   async decidePublication(owner:Owner, employeeId:string, sessionId:string, approvalId:string, decision:ApprovalDecision,
     openRequests:()=>Promise<OwnerPrompt[]>,displayed?:string,linkedPlan?:KnowledgeVersion,note?:string):Promise<Decided> {
-    const result=await this.store.lock([employeeId,this.externalLock(owner)],async c=>{
+    const result=await this.store.admitLock([employeeId,this.externalLock(owner)],async c=>{
       const employee=await this.withOwnerAuthority(c,owner,()=>this.dispatchEmployee(c,owner,employeeId));
       const session=await this.agents.session(sessionId);
       this.verifyNativeSession(owner,employee,session);
@@ -2273,7 +2275,7 @@ export class Workforce {
       await this.store.recordRequest(c,request,receipt);
       return finish("sent",receipt);
     });
-    if(!result)throw conflict();
+    if(!result)throw busy();
     return result;
   }
 
@@ -3842,7 +3844,7 @@ export class Workforce {
    * The decision is the call's late native result, which resumes the employee. */
   async decideRoutineRequest(owner: Owner, employeeId: string, sessionId: string, approvalId: string, decision: ApprovalDecision,
     openRequests: () => Promise<OwnerPrompt[]>, _sender?: string, _plan?: KnowledgeVersion, note?: string): Promise<Decided> {
-    const result = await this.store.lock(this.externalConfigured ? [employeeId, this.externalUse(owner)] : employeeId, async connection => {
+    const result = await this.store.admitLock(this.externalConfigured ? [employeeId, this.externalUse(owner)] : employeeId, async connection => {
       const employee = await this.withOwnerAuthority(connection, owner, () => this.dispatchEmployee(connection, owner, employeeId));
       const session = await this.agents.session(sessionId);
       if (session.agent.id !== employee.agent_id || session.metadata.business_id !== owner.businessId
@@ -3882,7 +3884,7 @@ export class Workforce {
       }
       return send({ status: "created", routine });
     });
-    if (result === undefined) throw conflict();
+    if (result === undefined) throw busy();
     return result;
   }
 
@@ -3892,7 +3894,7 @@ export class Workforce {
   async decideEmailRequest(owner: Owner, employeeId: string, sessionId: string, approvalId: string, decision: ApprovalDecision,
     openRequests: () => Promise<OwnerPrompt[]>, displayedGrant?: string,linkedPlan?:KnowledgeVersion, note?: string): Promise<Decided> {
     const config = this.googleConfig;
-    const result = await this.store.lock(this.externalConfigured ? [employeeId, this.externalUse(owner)] : employeeId, async connection => {
+    const result = await this.store.admitLock(this.externalConfigured ? [employeeId, this.externalUse(owner)] : employeeId, async connection => {
       const employee = await this.withOwnerAuthority(connection, owner, () => this.dispatchEmployee(connection, owner, employeeId));
       const session = await this.agents.session(sessionId);
       if (session.agent.id !== employee.agent_id || session.metadata.business_id !== owner.businessId
@@ -4042,14 +4044,15 @@ export class Workforce {
         else await recordDelivery("unknown");
         if (!failure) throw error;
         console.warn("Gmail send failed", { stage: failure.stage, revoked: failure.revoked, uncertain: failure.uncertain, limited: failure.limited });
-        throw new AccessError(failure.revoked ? 409 : failure.limited ? 429 : 502, failure.message);
+        // Only what Gmail did not get to answer is worth trying again as it is.
+        throw new AccessError(failure.limited ? 429 : failure.stage === "refresh" && !failure.revoked || failure.uncertain ? 502 : 409, failure.message);
       }
       await this.store.recordRequest(connection, request, sent.id);
       await recordDelivery("sent");
       return send({ status: "sent", to: parsed.data.to, subject: parsed.data.subject,
         receipt:sent.id, decision:ref });
     });
-    if (result === undefined) throw conflict();
+    if (result === undefined) throw busy();
     return result;
   }
 
@@ -4768,7 +4771,8 @@ export class Workforce {
 
   /** Answers an employee's `prompt_user` call under the same authority as owner input. */
   submitToolResult(owner: Owner, employeeId: string, sessionId: string, result: { callId: string; turnId: string; output: string }) {
-    return this.submitOwnerInput(owner, employeeId, sessionId, (_employee, revalidate) => this.agents.submitToolResult(sessionId, result, undefined, revalidate));
+    return this.submitOwnerInput(owner, employeeId, sessionId, (_employee, revalidate) => this.agents.submitToolResult(sessionId, result,
+      this.digest(JSON.stringify(["owner-answer", sessionId, result.callId, result.output])), revalidate));
   }
 
   /** Native MCP approvals carry a decision only. */
@@ -5097,12 +5101,13 @@ export class Workforce {
       if(starting && (session.status!=="idle" || callId || session.required_actions?.length ||
           session.metadata.aicafe_hosted_parent))throw conflict();
       if (action.type === "reopen" && !callId) throw missing();
-      if ((callId || pending && ["allow", "release", "stop", "decline", "forget"].includes(action.type)) &&
+      if ((callId || pending && ["allow", "done", "release", "stop", "decline", "forget"].includes(action.type)) &&
           (pending?.type !== "function_call" || pending.call_id !== callId))
         throw new AccessError(409, "This browser request has already changed.");
       let result: Record<string, unknown>;
-      if (action.type === "decline" && callId) {
-        result = { declined: true };
+      // Neither touches the computer. Done says what the owner did; it never lets a page send anything, which only Allow does.
+      if ((action.type === "decline" || action.type === "done") && callId) {
+        result = action.type === "done" ? { done: true } : { declined: true };
       } else {
         // A café without access does not start its computer; one that is on can still be handed back or turned off.
         const access = ["start", "reopen"].includes(action.type) ? (await this.store.cafeAccess(owner.businessId))?.state : "open";
@@ -5119,7 +5124,7 @@ export class Workforce {
           if (start.success) result = { ...result, restart: start.data.url };
         }
       }
-      if (pending?.type === "function_call" && (result.allowed || result.released || result.stopped || result.declined || result.forgotten)) {
+      if (pending?.type === "function_call" && (result.allowed || result.released || result.stopped || result.done || result.declined || result.forgotten)) {
         await this.submitOwnerInput(owner, employee.id, id, async (current, revalidate) => {
           const fresh = await this.agents.session(id);
           this.verifyNativeSession(owner, current, fresh);
@@ -5128,7 +5133,7 @@ export class Workforce {
             a.call_id === pending.call_id && a.turn_id === pending.turn_id)) throw conflict();
           await revalidate();
           await this.agents.submitToolResult(id, { callId: pending.call_id, turnId: pending.turn_id,
-            output: JSON.stringify(withNote({ status: result.allowed ? "allowed" : result.released ? "control_returned" : "cancelled" }, note)) },
+            output: JSON.stringify(withNote({ status: result.allowed ? "allowed" : result.done ? "done" : result.released ? "control_returned" : "cancelled" }, note)) },
             this.digest("desktop-result:" + id + ":" + pending.call_id), revalidate);
         });
       }

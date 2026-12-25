@@ -4,7 +4,7 @@ import {ShareSource} from "./live-browser";
 import { useState, useEffect } from "react";
 import { type Report,type FollowUp,workspaceEndpoints, type ReviewEntry, type RoutineSummary, type RoutineDetailSummary } from "../application/workspace-contract";
 import { CardPlaceContext } from "./decision-card";
-import { NeedsYou, PlanReview, useNeeds } from "./needs-you";
+import { NeedsYou, PlanReview, StillSending, useNeeds } from "./needs-you";
 import { PlanFacts } from "./rich";
 import { Icon, StatusIcon } from "./icons";
 import { describeSchedule, failed, pendingKey, pendingTitle, useWorkspace } from "./workspace-data";
@@ -248,10 +248,8 @@ export function Work() {
           <button className="btn" onClick={()=>nav.go({name:"thread",id:h.session})}>Open the work</button>
           <ShareSource handoff={h} refresh={refresh}/>
         </section>)}
-      {needs.length > 0 && <section aria-label="Needs you">
-        <h2 className="group-h"><StatusIcon s="needs" />Needs you<span className="n">{needs.length}</span></h2>
-        <NeedsYou needs={needs} refresh={refresh} list />
-      </section>}
+      <NeedsYou needs={needs} refresh={refresh} list />
+      <StillSending />
       {plans.length > 0 && <section aria-label="Plans">
         <h2 className="group-h">Plans</h2>
         <ul className="row-list review-list">{plans.map(entry=>{

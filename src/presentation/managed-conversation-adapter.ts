@@ -36,10 +36,32 @@ export function conversationEndpoint(id: string) {
   return "/api/managed-conversations/" + encodeURIComponent(id);
 }
 
+/** Sends one answer of the owner's until the app has it. A lost connection, or a service that is busy or broken, is the
+ * app's to get over, never a reason to ask the owner again. Every answer can be sent twice: the server knows a decision it
+ * already has, and an email or a post carries a receipt. A refusal comes back at once, with its reason. */
+export function keepSending(fetchAuthorized: BrowserFetch): BrowserFetch {
+  return async (url, init) => {
+    for (let wait = 1000; ; wait = Math.min(wait * 2, 30_000)) {
+      // Signed out, or stopped: only a connection that failed is tried again.
+      const response = await fetchAuthorized(url, init).catch((error: unknown) => { if (!(error instanceof TypeError)) throw error; });
+      if (response && !await appFailed(response)) return response;
+      await new Promise(resolve => setTimeout(resolve, wait + Math.random() * 500));
+    }
+  };
+}
+async function appFailed(response: Response) {
+  if (response.ok) return false;
+  // OpenAI's own answer, when the app passes one on, says whether it refused or was only unavailable.
+  const provider = (await response.clone().json().catch(() => null) as { provider?: { status?: number } } | null)?.provider?.status;
+  return provider ? provider >= 500 || [408, 409, 429].includes(provider) : response.status >= 500;
+}
+/** The owner's answer to a waiting computer request, as opposed to a step on the computer itself. */
+export const answersComputer = (action: Record<string, unknown>) => ["allow", "done", "decline"].includes(String(action.type));
+
 /** One authorized transport for both native tool UI results and Home decisions.
  * The original provider call and turn identities are required in either view. */
 export function postNativeToolResult(fetchAuthorized: BrowserFetch, endpoint: string, callId: string, call: { turn_id: string; asked?: string }, output: unknown) {
-  return fetchAuthorized(endpoint + "/tool-results", {
+  return keepSending(fetchAuthorized)(endpoint + "/tool-results", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ callId, turnId: call.turn_id, output, asked: call.asked }),
@@ -52,7 +74,7 @@ export async function postApproval(fetchAuthorized: BrowserFetch, endpoint: stri
   { approved, reason, text }: { approved?: boolean; reason?: string; text?: string }) {
   const binding = approved && reason && (requestId.startsWith("email:") || requestId.startsWith("publication:"))
     ? reason.startsWith("{") ? JSON.parse(reason) : { sendBinding: reason } : {};
-  const response = await fetchAuthorized(endpoint + "/approvals", {
+  const response = await keepSending(fetchAuthorized)(endpoint + "/approvals", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...binding, requestId, decision: approved ? "approve" : "deny", ...(text?.trim() ? { note: text.trim() } : {}) }),
   });
@@ -62,9 +84,10 @@ export async function postApproval(fetchAuthorized: BrowserFetch, endpoint: stri
 }
 /** One step on the café computer, asked by this conversation. */
 export async function postComputer(fetchAuthorized: BrowserFetch, endpoint: string, action: Record<string, unknown>, callId?: string, signal?: AbortSignal) {
-  const response = await fetchAuthorized(endpoint + "/desktop", { method: "POST", ...(signal ? { signal } : {}),
+  const send = answersComputer(action) ? keepSending(fetchAuthorized) : fetchAuthorized;
+  const response = await send(endpoint + "/desktop", { method: "POST", ...(signal ? { signal } : {}),
     headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, callId }) });
-  if (!response.ok) throw new Error("Browser unavailable");
+  if (!response.ok) throw new Error((await response.json().catch(() => null) as { error?: string } | null)?.error ?? "The computer did not answer. Try again.");
   return response.json();
 }
 
@@ -1275,7 +1298,7 @@ export function useManagedConversation(
     history,
     connected,
     desktop: async (action: Record<string, unknown>, callId?: string, signal?: AbortSignal) => {
-      const finish = ["release", "decline", "stop"].includes(String(action.type));
+      const finish = answersComputer(action) || ["release", "stop"].includes(String(action.type));
       return postComputer(finish ? postAction : fetchAuthorized, endpoint, action, callId, signal);
     },
   };

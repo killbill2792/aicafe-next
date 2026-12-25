@@ -3062,7 +3062,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect(emailResults.at(-1)).toMatchObject({status:"sent",receipt:"recovered"});
       found=false;
       gmailStatus = 400;
-      await expect(press("definite-refusal", "approve")).rejects.toMatchObject({ status: 502, message: expect.stringContaining("Nothing was sent") });
+      await expect(press("definite-refusal", "approve")).rejects.toMatchObject({ status: 409, message: expect.stringContaining("Nothing was sent") });
       gmailStatus = 200;
       const beforeRetry = gmail.length;
       await press("definite-refusal", "approve");

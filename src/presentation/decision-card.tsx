@@ -20,8 +20,8 @@ export type CardPlace = {
   top?: ReactNode;
   /** Another card to look at first. */
   next?: (() => void) | undefined;
-  /** An answer is on its way, has left the screen, was saved, or could not be saved. */
-  onStart?: () => void; onLeave?: () => void; onDone?: () => void; onReturn?: () => void;
+  /** An answer is on its way, has left the screen, is taking long to be saved, was saved, or was refused and why. */
+  onStart?: () => void; onLeave?: () => void; onLate?: () => void; onDone?: () => void; onReturn?: (reason: string) => void;
 };
 export const CardPlaceContext = createContext<CardPlace>({});
 
@@ -31,14 +31,16 @@ type Way = "yes" | "no";
 export type Settled = { outcome: "done" | "refused" | "closed"; line: string };
 /** What the card says once tapped. With `sending`, it says that until the work itself is confirmed. */
 export type Said = { words: string; way: Way; sending?: string; unsent?: string };
-type Reaction = { words: string; way: Way; state: "sending" | "said" | "unsent" | "leaving" | "left"; reason?: string | undefined };
+type Reaction = { words: string; way: Way; state: "sending" | "said" | "unsent" | "leaving" | "left"; reason?: string | undefined; late?: boolean };
 
-/** How long the tick is readable, then how long the card takes to leave (decision-leave in system.css). */
-const readFor = 900, leaveFor = 380;
+/** How long the tick is readable, then how long the card takes to leave (decision-leave in system.css), and how long an
+ * answer is on its way before the owner is told that it still is. */
+const readFor = 900, leaveFor = 380, lateAfter = 8000;
 
-/** The card answers the owner before the server does. A tap is saved while the tick shows and the card leaves; if it could
- * not be saved the same card comes back, with what was typed and the reason. An email or a post says Sending until it is
- * confirmed, from the answer itself or from the conversation's saved record. */
+/** The card answers the owner before the server does. A tap is saved while the tick shows and the card leaves. Getting it
+ * saved is the app's job (keepSending): the card comes back only when it was refused, because something changed, with what
+ * was typed and the reason. An email or a post says Sending until it is confirmed, from the answer itself or from the
+ * conversation's saved record. */
 export function useReaction(settled?: Settled) {
   const place = useContext(CardPlaceContext);
   const latest = useRef(place);
@@ -50,7 +52,7 @@ export function useReaction(settled?: Settled) {
   useEffect(() => stop, []);
   const go = (words: string, way: Way) => {
     setReaction({ words, way, state: "leaving" });
-    timers.current.push(setTimeout(() => { setReaction({ words, way, state: "left" }); latest.current.onLeave?.(); }, leaveFor));
+    timers.current.push(setTimeout(() => { setReaction(now => ({ words, way, state: "left", ...(now?.late ? { late: true } : {}) })); latest.current.onLeave?.(); }, leaveFor));
   };
   const say = (words: string, way: Way) => {
     stop();
@@ -71,16 +73,19 @@ export function useReaction(settled?: Settled) {
     latest.current.onStart?.();
     if (said.sending) { stop(); waiting.current = said; setReaction({ words: said.sending, way: said.way, state: "sending" }); }
     else say(said.words, said.way);
+    // Not one of the card's own timers: the owner may be on another page by then.
+    const late = setTimeout(() => { setReaction(now => now && { ...now, late: true }); latest.current.onLate?.(); }, lateAfter);
     try {
       const result = await send() as { status?: unknown; reason?: unknown } | undefined;
       if (typeof result?.status === "string") finish(result.status !== "rejected", typeof result.reason === "string" ? result.reason : undefined);
+      setReaction(now => now?.late ? { ...now, late: false } : now);
       latest.current.onDone?.();
     } catch (error) {
       stop(); waiting.current = undefined;
       setReaction(undefined);
-      latest.current.onReturn?.();
+      latest.current.onReturn?.(error instanceof Error ? error.message : String(error));
       throw error;
-    }
+    } finally { clearTimeout(late); }
   };
   return { reaction, answer, close: () => reaction && go(reaction.words, reaction.way) };
 }
@@ -139,7 +144,7 @@ export function DecisionCard({ ask, question, sub, figure, figureNote, sign = "a
       </section>
     </div>
     {state === "left" && !place.onLeave && <p className="owner-request owner-line" role="status">
-      <CheckIcon aria-hidden size={14} className="owner-line-mark"/><span className="owner-line-text">{reaction!.words}</span></p>}
+      <CheckIcon aria-hidden size={14} className="owner-line-mark"/><span className="owner-line-text">{reaction!.words}{reaction!.late && ". Still sending it, nothing for you to do."}</span></p>}
   </>;
 }
 
