@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { AgentSessionItem } from "../ai/managed-agents";
 import { colleaguePrefix, planPrefix, promptUserName, standingHandover, standingInputs } from "./conversation-contract";
 import { checkedResult, checkReads, learnedNotes, learningForm, learningInput, menuFacts, namedConcept, recordTopic, repeatedEntries, savedEntries, workRecord, type LearningAnswer } from "./learning";
+import { DesktopFailure, desktopFailed } from "../integration/vercel-desktop";
 import { interruptedCalls, McpCalls } from "./mcp-calls";
 import { foodNames, menuRoles, workingContext, type Workforce } from "./workforce";
 
@@ -89,7 +90,7 @@ describe("the record of work that ended", () => {
 
 describe("the form about it", () => {
   const record = [{ id: "owner-1", owner: "Round up to full cases." }, { id: "owner-2", owner: "Thanks" }, { id: "read-1", tool: "inventory" }];
-  const answer = (value: Partial<LearningAnswer>) => ({ status: "learned", reason: "", notebook: [], team: [], shared: {}, results: {}, plans: {}, menu: [],
+  const answer = (value: Partial<LearningAnswer>) => ({ status: "learned", reason: "", notebook: [], team: [], shared: {}, results: {}, plans: {}, waiting: {}, menu: [],
     owner_messages: { "owner-1": { kind: "correction", applies_to: "Every supply order" }, "owner-2": { kind: "other", applies_to: "" } }, ...value }) as LearningAnswer;
   const note = (value = {}) => ({ kind: "how_i_do_it", title: "Ordering milk", note: "Round up.", applies_to: "Any order", from: ["owner-1"], replaces: null, ...value }) as LearningAnswer["notebook"][number];
 
@@ -145,7 +146,7 @@ describe("the form about it", () => {
     const call = (id: string, more = {}) => item({ type: "mcp_call", turn_id: "work", name: "remember_cafe_knowledge", arguments: JSON.stringify({ id }), output: "{}", ...more });
     expect([...savedEntries([call("AB"), call("cd", { output: { isError: true } }), call("ef", { status: "in_progress" }), call("gh")])]).toEqual([["ab", "work"]]);
     const plan = { id: "p", subject: "Pairing", lesson: "Offer samosa with chai" } as never;
-    const shown = learningInput(record, [], [], [], { rows: [plan], people: [{ name: "The owner", role: "Owner" }, { name: "Pat", role: "Staff member" }], today: "2026-01-05" });
+    const shown = learningInput(record, [], [], [], { rows: [plan], waiting: [], people: [{ name: "The owner", role: "Owner" }, { name: "Pat", role: "Staff member" }], today: "2026-01-05" });
     expect(shown).toContain('no measure yet, on 2026-01-05:\n[{"id":"plan-1","title":"Pairing","proposal":"Offer samosa with chai"}]');
     expect(shown).toContain('{"id":"person-2","name":"Pat","role":"Staff member"}');
     const form = learningForm(record, [], [], [], 1, 2);
@@ -159,15 +160,44 @@ describe("the form about it", () => {
     expect(form.safeParse(answer({})).success).toBe(false);
   });
 
-  it("hands the owner only work that a connected source interrupted, never a refusal by the app's own tools", () => {
+  it("asks for a look at every plan the owner has not answered once a result is in, and shows each as it is now", () => {
+    const review = { metric: "samosas sold", unit: "samosas", method: "Count them.", target: 40, direction: "at_least", employeeId: "e", due: 1, period: { from: "2026-01-06", through: "2026-01-07" }, who: { id: "o", name: "The owner" } };
+    const row = { id: "w", subject: "Tray", lesson: "9 were left. Move the tray. Sell at least 40 samosas.", evidence: { basis: [], review } } as never;
+    const shown = learningInput(record, [], [], [], { rows: [], waiting: [row], people: [{ name: "The owner", role: "Owner" }], today: "2026-01-05" });
+    expect(shown).toContain('not answered yet, on 2026-01-05:\n[{"id":"waiting-1","title":"Tray","plan":"9 were left. Move the tray. Sell at least 40 samosas.","period":{"from":"2026-01-06","through":"2026-01-07"},"method":"Count them.","who":"The owner"}]');
+    expect(shown).toContain('"id":"person-1"');
+    expect(shown).not.toContain("no measure yet");
+    const form = learningForm(record, [], [], [], 0, 1, [], 1);
+    const given = (waiting: object) => form.safeParse(answer({ waiting } as never)).success;
+    const measure = { aim: "Sell", unit: "samosas", direction: "at_least", target: 44, from: "2026-01-06", through: "2026-01-07", how: "Count them." };
+    expect(given({ "waiting-1": { why: "", now: "keep", changed: null } })).toBe(true);
+    expect(given({ "waiting-1": { why: "It sold 44.", now: "change", changed: { measure, problem: "9 were left", doing: "Keep the tray", material: "", who: "person-1" } } })).toBe(true);
+    expect(given({ "waiting-1": { why: "It sold 44.", now: "change", changed: { measure: null, problem: "", doing: "", material: "", who: null } } })).toBe(false);
+    expect(given({})).toBe(false);
+  });
+
+  it("hands the owner only work that may be half done, never a refusal, a failed look-up or a card that was not drawn", () => {
     const failed = (name: string) => item({ type: "mcp_call", turn_id: "t", server_label: "aicafe", name, arguments: "{}", status: "failed", error: "refused" });
     const calls = new McpCalls(identity => identity);
-    for (const name of ["remember_cafe_knowledge", "revise_cafe_knowledge", "initialize", "cafe_knowledge"]) calls.accept(failed(name));
+    for (const name of ["remember_cafe_knowledge", "revise_cafe_knowledge", "initialize", "cafe_knowledge", "render_spec", "render_chart", "toast_locations", "toast_orders_v2_ordersbulk", "search_threads", "INSTAGRAM_GET_USER_INFO"]) calls.accept(failed(name));
+    expect(calls.failures.size).toBe(0);
+    // On the café computer only a step that may have been done counts, until that same step works.
+    const computer = (args: object, output: object) => item({ type: "mcp_call", turn_id: "t", server_label: "aicafe", name: "computer", arguments: JSON.stringify(args), status: "completed", output: JSON.stringify(output) });
+    const lost = desktopFailed(new Error("timed out")), worked = { content: [{ type: "text", text: "Done." }] };
+    for (const action of ["screenshot", "scroll", "close"]) calls.accept(computer({ action }, lost));
+    calls.accept(computer({ action: "open", url: "https://example.test" }, desktopFailed(new DesktopFailure("The café computer is still starting."))));
+    expect(calls.failures.size).toBe(0);
+    calls.accept(computer({ action: "click", x: 1, y: 2 }, lost));
+    // Another step that worked says nothing about the one that was lost.
+    calls.accept(computer({ action: "click", x: 5, y: 6 }, worked));
+    calls.accept(computer({ action: "scroll", x: 5, y: 6 }, worked));
+    expect([...calls.failures.values()]).toMatchObject([{ name: "computer" }]);
+    calls.accept(computer({ action: "click", x: 1, y: 2 }, worked));
     expect(calls.failures.size).toBe(0);
     calls.accept(failed("sales_summary"));
     expect([...calls.failures.values()]).toMatchObject([{ name: "sales_summary" }]);
     // A record saved before this rule held shows nothing either.
-    expect(interruptedCalls({ source: "remember_cafe_knowledge, sales_summary", calls: [["a", "remember_cafe_knowledge"], ["b", "sales_summary"]] })).toEqual(["sales_summary"]);
+    expect(interruptedCalls({ source: "remember_cafe_knowledge, render_spec, sales_summary", calls: [["a", "remember_cafe_knowledge"], ["c", "render_spec"], ["b", "sales_summary"]] })).toEqual(["sales_summary"]);
   });
 
   it("keeps a correction no note was made from in the owner's own words, under names a repeated save finds again", () => {
@@ -224,7 +254,7 @@ describe("what a café sells, in words every café shares", () => {
 
   it("asks which items the work was about with the few ways any café sells one, and never repeats them in an opening they do not concern", () => {
     const form = learningForm([], [], [], [], 0, 0, [...menuRoles().keys()]);
-    const given = (sold_as: string[]) => form.safeParse({ status: "nothing_new", reason: "", notebook: [], team: [], shared: {}, results: {}, plans: {}, owner_messages: {}, menu: [sells("Samosa", sold_as, [])] }).success;
+    const given = (sold_as: string[]) => form.safeParse({ status: "nothing_new", reason: "", notebook: [], team: [], shared: {}, results: {}, plans: {}, waiting: {}, owner_messages: {}, menu: [sells("Samosa", sold_as, [])] }).success;
     expect([given(["savory-snack"]), given([]), given(["dessert"])]).toEqual([true, true, false]);
     const entry = (id: string, more = {}) => ({ id, kind: "fact" as const, status: "proposed" as const, role: null, subject: id, lesson: id, recorded_at: "2026-01-02T00:00:00Z", ...more });
     const menu = entry("samosa", { recorded_at: "2026-01-03T00:00:00Z", concept_ids: ["AICAFE:savory-snack"] }), rule = entry("deliveries");

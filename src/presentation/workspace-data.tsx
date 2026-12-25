@@ -7,7 +7,7 @@ import {
   type CafeAccess, type CafeOpening, type ConversationSummary, type EmployeeAppearance, type EmployeeSummary, type EmployeeTemplate,
   type LessonSummary, type RoutineSummary, type WorkspaceSummary,
 } from "../application/workspace-contract";
-import { answersComputer, conversationEndpoint, keepSending, postApproval, postComputer, postNativeToolResult, type ObservedSelection } from "./managed-conversation-adapter";
+import { answersComputer, conversationEndpoint, endedRequest, keepSending, postApproval, postComputer, postNativeToolResult, type ObservedSelection } from "./managed-conversation-adapter";
 import type { AvatarFamily, AvatarState } from "./avatar";
 
 export type AuthorizedFetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -210,7 +210,13 @@ type State = {
 };
 
 /** One answered card: whether it has left the screen, was saved, is taking long, or came back and why. */
-export type CardAnswer = { to?: string | undefined; left?: boolean; saved?: boolean; late?: boolean; returned?: string };
+export type CardAnswer = { to?: string | undefined; left?: boolean; saved?: number; late?: boolean; returned?: string;
+  /** The saved plans the card asked about: their own cards wait too, until the records say what the answer made of them. */
+  plans?: { id: string; revision: number }[] };
+/** How long an answer is on its way before the owner is told that it still is. */
+export const lateAfter = 8000;
+/** The saved plans a waiting item asks about. */
+export const plansAskedIn = (item: PendingItem) => item.kind === "prompt" ? promptQuestions(item.call.arguments).flatMap(q => (q.options ?? []).flatMap(o => o.proposal ?? [])) : [];
 
 export class RequestFailure extends Error {
   constructor(public readonly status: number, message: string, public readonly retryAfter?: string | null) {
@@ -240,6 +246,9 @@ function decisionEvidence(conversation: ConversationSummary, saved: Conversation
 
 type Request = <T>(path: string, init?: RequestInit & { json?: unknown }) => Promise<T>;
 
+/** What an answer was given to, as either page that takes one knows it. */
+type AnsweredItem = { conversationId: string } & ({ kind: "prompt"; call: { call_id: string; turn_id: string; arguments?: unknown } } | { kind: "approval"; approval: ConversationApproval });
+
 /** Derives the decisions waiting for the owner, and whether that answer is complete. */
 export function deriveDecisions(
   state: Pick<State, "catalog" | "historyGaps" | "superseded" | "conversations" | "employees" | "histories"> & { questions?: readonly OwnerQuestionRecord[] },
@@ -252,7 +261,7 @@ export function deriveDecisions(
 ): Decisions {
   const evidence = state.conversations.map(c => ({ c, history: decisionEvidence(c, state.histories[c.id]?.history) }));
   const open = evidence.flatMap(({ c, history }) => pendingItems(c.id, c.employee.id, history))
-    .filter(p => p.kind === "approval" || !acknowledged.has(pendingKey(p)));
+    .filter(p => !acknowledged.has(pendingKey(p)));
   const { asked, reminded, settled, held, discovered, same } = questionFollowUpState(open, state.questions ?? []);
   for (const [key, at] of Object.entries(answered)) settled[key] = Math.max(settled[key] ?? 0, at);
   // A paused employee can't receive an answer, so their decisions wait separately and never block the others.
@@ -995,14 +1004,29 @@ function useWorkspaceState(account: Account) {
   // What the owner answered on a card, by the card's key. It is kept here because an answer goes on being sent while they
   // look at another page, where the same card must not ask again.
   const [answers, setAnswers] = useState<ReadonlyMap<string, CardAnswer>>(new Map());
-  const markAnswer = useCallback((key: string, change: Partial<CardAnswer> | null, start = false) => setAnswers(current => {
-    const known = current.get(key);
-    if (!known && !(start && change)) return current;
-    const next = new Map(current);
-    if (change) next.set(key, start ? change : { ...known, ...change });
-    else next.delete(key);
-    return next;
-  }), []);
+  /** When the last answer was saved: what was read before then can still ask what it answered. */
+  const [answeredAt, setAnsweredAt] = useState(0);
+  const markAnswer = useCallback((key: string, change: Partial<CardAnswer> | null, start = false) => {
+    if (change?.saved) setAnsweredAt(change.saved);
+    setAnswers(current => {
+      const known = current.get(key);
+      if (!known && !(start && change)) return current;
+      const next = new Map(current);
+      if (change) next.set(key, start ? change : { ...known, ...change });
+      else next.delete(key);
+      return next;
+    });
+  }, []);
+  /** The provider accepted an answer, wherever it was given: the item stops waiting on every page at once, and saved
+   * history confirms it on the next read. */
+  const acknowledge = useCallback((item: AnsweredItem, employeeId: string | undefined) => {
+    const { conversationId } = item;
+    setAcknowledged(current => new Set(current).add(item.kind === "prompt" ? nativePromptKey(conversationId, item.call.turn_id, item.call.call_id) : pendingKey({ ...item, employeeId: "" })));
+    if (item.kind !== "prompt" || !employeeId || item.call.arguments === undefined) return;
+    const key = questionKey(employeeId, item.call.arguments), at = Date.now();
+    const same = state.questions.find(q => q.conversationId === conversationId && q.callId === item.call.call_id)?.same;
+    setAnswered(current => ({ ...current, [key]: at, ...(same ? { [same]: at } : {}) }));
+  }, [state.questions]);
 
   // The server checks every answer against the live session, so one can be given while the lists here are still being read.
   // Refused, the lists are read first: a decision that no longer waits is gone, any other comes back as it stands now.
@@ -1013,35 +1037,41 @@ function useWorkspaceState(account: Account) {
       await invalidate(conversationId);
       throw new Error((await response.json().catch(() => null) as { error?: string } | null)?.error ?? "Your answer was not confirmed. Try again.");
     }
-    // The provider accepted the answer: it stops waiting at once, and saved history confirms it on the next read.
-    setAcknowledged((current) => new Set(current).add(nativePromptKey(conversationId, call.turn_id, call.call_id)));
-    const employeeId = state.conversations.find(c => c.id === conversationId)?.employee.id;
-    if (employeeId && call.arguments !== undefined) {
-      const key = questionKey(employeeId, call.arguments), at = Date.now();
-      const same = state.questions.find(q => q.conversationId === conversationId && q.callId === call.call_id)?.same;
-      setAnswered(current => ({ ...current, [key]: at, ...(same ? { [same]: at } : {}) }));
-    }
+    acknowledge({ kind: "prompt", conversationId, call }, state.conversations.find(c => c.id === conversationId)?.employee.id);
     void invalidate(conversationId);
-  }, [invalidate, fetchAuthorized, state.conversations, state.questions]);
+  }, [invalidate, fetchAuthorized, state.conversations, acknowledge]);
 
   /** Answers a waiting approval outside its conversation, and says what came of it. */
   const decide = useCallback(async (conversationId: string, approval: ConversationApproval, response: { approved?: boolean; reason?: string; text?: string }) => {
     const result = await postApproval(fetchAuthorized, conversationEndpoint(conversationId), approval.id, response)
       .catch(async (error: unknown) => { await invalidate(conversationId); throw error; });
-    setAcknowledged((current) => new Set(current).add(pendingKey({ conversationId, employeeId: "", kind: "approval", approval })));
+    acknowledge({ kind: "approval", conversationId, approval }, undefined);
     void invalidate(conversationId);
     return result;
-  }, [invalidate, fetchAuthorized]);
+  }, [invalidate, fetchAuthorized, acknowledge]);
   /** The café computer as one conversation's waiting request sees it. A choice that ends the request takes it off the list. */
   const computer = useCallback(async (conversationId: string, approval: ConversationApproval, action: Record<string, unknown>, callId?: string, signal?: AbortSignal) => {
     const result = await postComputer(fetchAuthorized, conversationEndpoint(conversationId), action, callId, signal)
       .catch(async (error: unknown) => { if (answersComputer(action)) await invalidate(conversationId); throw error; });
-    if (answersComputer(action) || ["release", "stop"].includes(String(action.type))) {
-      setAcknowledged((current) => new Set(current).add(pendingKey({ conversationId, employeeId: "", kind: "approval", approval })));
-      invalidate(conversationId);
+    if (endedRequest(result)) {
+      acknowledge({ kind: "approval", conversationId, approval }, undefined);
+      void invalidate(conversationId);
     }
     return result;
-  }, [fetchAuthorized, invalidate]);
+  }, [fetchAuthorized, invalidate, acknowledge]);
+  /** An answer the owner gives in the open conversation. Its own stream shows the conversation what came of it; every other
+   * page treats it as one given there: gone once tapped, and back only when it was refused. */
+  const answeredInChat = useCallback((chat: { id: string; employee: EmployeeSummary }, history: ConversationHistory, request: string, sending: Promise<boolean>) => {
+    const item = pendingItems(chat.id, chat.employee.id, history).find(p => (p.kind === "prompt" ? "prompt:" + p.call.call_id : p.approval.id) === request);
+    const key = item && pendingKey(item);
+    if (key) markAnswer(key, { to: chat.employee.name, left: true, plans: plansAskedIn(item) }, true);
+    const late = setTimeout(() => { if (key) markAnswer(key, { late: true }); }, lateAfter);
+    sending.then(ended => {
+      if (key) markAnswer(key, ended ? { saved: Date.now() } : null);
+      if (item && ended) acknowledge(item, chat.employee.id);
+      if (request.startsWith("routine:")) void changed();
+    }, (error: unknown) => { if (key) markAnswer(key, { returned: error instanceof Error ? error.message : String(error) }); }).finally(() => clearTimeout(late));
+  }, [markAnswer, acknowledge, changed]);
 
   const remind = useCallback(async (calls: ReminderClaim[]) => {
     const response = await fetchAuthorized(conversationEndpoint("question-reminders"), {
@@ -1155,7 +1185,7 @@ function useWorkspaceState(account: Account) {
     ? state.recordedQuestions?.filter(q => state.employees.some(e => e.id === q.employeeId && e.state === "active")) ?? [] : [];
   const { routines: _routines, historyGaps: _historyGaps, superseded: _superseded, routineGaps: _routineGaps, ...visible } = state;
   return {
-    ...visible, recordedQuestions, recheck, selection, selectedCheck, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, observeNativeHistory, releaseNativeHistory, respond, decide, computer, answers, markAnswer, remind, startConversation, employeeMood,
+    ...visible, recordedQuestions, recheck, selection, selectedCheck, decisions, pending, routinesOf, seen, markSeen, titleOf, invalidate, observeNativeHistory, releaseNativeHistory, respond, decide, computer, answeredInChat, answers, answeredAt, markAnswer, remind, startConversation, employeeMood,
     setFilesEmployee,
     loadingFiles: (id: string) => !state.failure && (state.catalog !== "confirmed"
       || filesRead?.employeeId !== id || filesRead.list !== state.conversations),

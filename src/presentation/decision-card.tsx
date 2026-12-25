@@ -9,6 +9,7 @@ import { ToolFallback } from "./assistant-ui/elements/tool-fallback.aui";
 import { useConversationEmployee } from "./conversation-runtime";
 import { resolveLook } from "./avatar";
 import { useNav } from "./ui";
+import { lateAfter } from "./workspace-data";
 import { EmployeeFace, type FaceSign } from "./verdict";
 
 /** What a card needs from where it is shown. In a conversation there is nothing to say: the chat is already open, and an
@@ -33,9 +34,8 @@ export type Settled = { outcome: "done" | "refused" | "closed"; line: string };
 export type Said = { words: string; way: Way; sending?: string; unsent?: string };
 type Reaction = { words: string; way: Way; state: "sending" | "said" | "unsent" | "leaving" | "left"; reason?: string | undefined; late?: boolean };
 
-/** How long the tick is readable, then how long the card takes to leave (decision-leave in system.css), and how long an
- * answer is on its way before the owner is told that it still is. */
-const readFor = 900, leaveFor = 380, lateAfter = 8000;
+/** How long the tick is readable, then how long the card takes to leave (decision-leave in system.css). */
+const readFor = 900, leaveFor = 380;
 
 /** The card answers the owner before the server does. A tap is saved while the tick shows and the card leaves. Getting it
  * saved is the app's job (keepSending): the card comes back only when it was refused, because something changed, with what

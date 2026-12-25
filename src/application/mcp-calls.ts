@@ -1,10 +1,19 @@
+import { z } from "zod";
 import type { AgentSessionItem } from "../ai/managed-agents";
-import { connectionStep, ownTools } from "./conversation-contract";
+import { toastReads } from "../integration/business-mcp";
+import { instagramReads } from "../integration/composio-instagram";
+import { googleReads } from "../integration/google-workspace";
+import { computerTool, shellTool } from "../integration/vercel-desktop";
+import { connectionStep, drawingTools, ownTools } from "./conversation-contract";
 import { nativeToolResult } from "./generative-ui";
 
-/** Whether a failed call can leave work for the owner to check. The app's own tools refuse before anything is saved or
- * sent and tell the employee why, and a service that did not connect started nothing. */
-export const interrupts = (tool: string) => tool !== connectionStep && !ownTools.has(tool);
+/** What the connected services let an employee read. Nothing is left unfinished when one of these fails. */
+const reads: ReadonlySet<string> = new Set([...toastReads, ...googleReads, ...instagramReads]);
+
+/** Whether a failed call can leave something half done for the owner to check. Reading and drawing change nothing, the app's
+ * own tools refuse before anything is saved or sent, and a service that did not connect started nothing. A tool the app
+ * does not know may have changed something. */
+export const interrupts = (tool: string) => tool !== connectionStep && !ownTools.has(tool) && !drawingTools.has(tool) && !reads.has(tool);
 
 /** The interrupted calls a saved source check is still about. */
 export const interruptedCalls = (handoff: { source: string; calls?: [string, string][] }) =>
@@ -30,9 +39,13 @@ export class McpCalls {
   accept(item: AgentSessionItem) {
     if (item.type !== "mcp_call" || !item.turn_id || !item.name) return;
     if (!interrupts(item.name)) return;
+    const args=decoded(item.arguments), computer=item.server_label==="aicafe" && (item.name===computerTool || item.name===shellTool);
+    // Looking around changes nothing, and the computer turns itself off when it is not used.
+    if (computer && args && typeof args==="object" && "action" in args && ["screenshot","scroll","close"].includes(String(args.action))) return;
     const result = nativeToolResult(decoded(item.output));
+    // The computer says when it refused a step before doing anything (desktopFailed).
+    if (computer && result.success && z.object({begun:z.literal(false)}).safeParse(result.data.structuredContent).success) return;
     const failed = mcpCallFailed(item, result);
-    const args=decoded(item.arguments);
     // The SDK delivers arguments as unknown. Compare complete JSON objects
     // regardless of encoding or property order. Missing arguments cannot
     // identify a recovery, but the native item still identifies a failure.

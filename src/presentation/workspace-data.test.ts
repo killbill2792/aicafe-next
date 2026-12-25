@@ -7,6 +7,7 @@ import {
 } from "./workspace-data";
 import type { RoutineSummary } from "../application/workspace-contract";
 import { defaultKind, resolveLook } from "./avatar";
+import { endedRequest } from "./managed-conversation-adapter";
 
 // An unanswered, completed prompt is actionable while its native turn is active.
 // Catalog times are recent: an owner question older than 12 hours is scrapped (docs/owner-requests.md).
@@ -423,6 +424,20 @@ it("scopes owner acknowledgement and React row identity to the native conversati
   expect(new Set(pending.map(pendingKey)).size).toBe(3);
   const remaining = deriveDecisions(state, new Set([pendingKey(pending[0])])).actionable;
   expect(remaining.map(pendingKey)).toEqual(pending.slice(1).map(pendingKey));
+});
+
+it("takes an approval off the list once its answer was accepted, as it does a question", () => {
+  const approval = { id: "publication:1", name: "send_email", server: "aicafe", at: recent };
+  const state = { catalog: "confirmed" as const, historyGaps: [], superseded: [], employees, histories: {},
+    conversations: [{ id: "c1", employee: { id: "e1" }, ownerActions: { approvals: [approval], requests: [decision("a")] } }] as never[] };
+  const pending = deriveDecisions(state).actionable;
+  expect(pending.map(p => p.kind).sort()).toEqual(["approval", "prompt"]);
+  expect(deriveDecisions(state, new Set(pending.filter(p => p.kind === "approval").map(pendingKey))).actionable.map(p => p.kind)).toEqual(["prompt"]);
+});
+
+it("counts the computer's own word as the end of a request, never the tap alone", () => {
+  for (const result of [{ allowed: true }, { released: true }, { stopped: true }, { done: true }, { declined: true }, { forgotten: true }]) expect(endedRequest(result)).toBe(true);
+  for (const result of [{ released: false }, { expired: true }, { lease: "x" }, null, undefined]) expect(endedRequest(result)).toBe(false);
 });
 
 it("does not make a confirmed native owner action depend on an unrelated saved-history read", () => {

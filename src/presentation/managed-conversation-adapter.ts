@@ -57,6 +57,11 @@ async function appFailed(response: Response) {
 }
 /** The owner's answer to a waiting computer request, as opposed to a step on the computer itself. */
 export const answersComputer = (action: Record<string, unknown>) => ["allow", "done", "decline"].includes(String(action.type));
+/** Actions that end the employee's request once the computer confirms them: an answer, or giving the computer back or up. */
+const endsRequest = (action: Record<string, unknown>) => answersComputer(action) || ["release", "stop", "forget"].includes(String(action.type));
+/** Whether what the owner did on the computer answered the request it was asked for. */
+export const endedRequest = (result: unknown) => !!result && typeof result === "object" &&
+  ["allowed", "done", "declined", "released", "stopped", "forgotten"].some(end => (result as Record<string, unknown>)[end] === true);
 
 /** One authorized transport for both native tool UI results and Home decisions.
  * The original provider call and turn identities are required in either view. */
@@ -827,7 +832,8 @@ export type ManagedConversationOptions = {
   start?: (content: ConversationInput["content"], files?: File[]) => Promise<void>;
   localId?: string;
   documentTool?: () => FrontendDocumentTool | undefined;
-  onRoutineDecision?: () => void;
+  /** The owner is answering a request in this conversation, on its card or beside it. `sending` says whether that ended the request. */
+  onAnswer?: (request: string, history: ConversationHistory, sending: Promise<boolean>) => void;
   /** The account's held questions in this thread (docs/owner-requests.md): never shown as waiting, never answered. */
   heldPrompts?: ReadonlySet<string>;
 };
@@ -1271,6 +1277,12 @@ export function useManagedConversation(
   const postAction: BrowserFetch = (url, init) =>
     fetchAuthorized(url, init).finally(() => reconcile.current?.());
 
+  /** Every answer the owner gives here goes through this, so every other page knows of it as it is sent. */
+  const answering = <T,>(request: string, sending: Promise<T>, ended: (result: T) => boolean = () => true) => {
+    options.onAnswer?.(request, history, sending.then(ended));
+    return sending;
+  };
+
   async function answerPrompt(callId: string, output: unknown) {
     const call = history.items.find((item) => item.type === "function_call" && item.call_id === callId);
     const open = call && !options.heldPrompts?.has(callId) && (openOwnerRequests(history).some(item => item.call_id === callId && item.turn_id === call.turn_id) || pendingPreview(call, history.activeTurnId));
@@ -1300,8 +1312,8 @@ export function useManagedConversation(
     history,
     connected,
     desktop: async (action: Record<string, unknown>, callId?: string, signal?: AbortSignal) => {
-      const finish = answersComputer(action) || ["release", "stop"].includes(String(action.type));
-      return postComputer(finish ? postAction : fetchAuthorized, endpoint, action, callId, signal);
+      const ends = endsRequest(action), sending = postComputer(ends ? postAction : fetchAuthorized, endpoint, action, callId, signal);
+      return ends && callId ? answering("desktop:" + callId, sending, endedRequest) : sending;
     },
   };
 
@@ -1411,7 +1423,7 @@ export function useManagedConversation(
     },
     // Owner questions return the owner's answers as the call's native result; native MCP approvals and routine
     // requests are decided in place. The runtime keeps the controls retryable on failure.
-    onRespondToToolApproval: async ({ approvalId, approved, optionId, text, answers, reason }) => {
+    onRespondToToolApproval: ({ approvalId, approved, optionId, text, answers, reason }) => answering(approvalId, (async () => {
       if (approvalId.startsWith("prompt:")) {
         const callId = approvalId.slice("prompt:".length);
         const call = history.items.find((item) => item.type === "function_call" && item.call_id === callId);
@@ -1420,8 +1432,7 @@ export function useManagedConversation(
       }
       await postApproval(postAction, endpoint, approvalId, { approved, reason, text });
       setAnsweredApprovals((answered) => ({ ...answered, [approvalId]: approved }));
-      if (approvalId.startsWith("routine:")) options.onRoutineDecision?.();
-    },
+    })()),
   });
 
   return { runtime, view: extras };

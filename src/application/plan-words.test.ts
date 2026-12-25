@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardFigure, figure, foundWords, goalOf, goalWords, nextWords, replyAnswer } from "./plan-words";
+import { cardFigure, figure, foundWords, goalOf, goalWords, nextWords, replyAnswer, withoutOwnDays } from "./plan-words";
 import { namesPlan, planRows, staffDone, staffNotDone, type ReviewEntry } from "./workspace-contract";
 
 const zone = "America/Los_Angeles", at = Date.parse("2026-12-24T01:29:00Z");
@@ -41,6 +41,13 @@ describe("a plan in the owner's words", () => {
     // Anything that is not exactly those days says something of its own, and stays.
     for (const unit of ["samosas before noon", "samosas on Fridays", "samosas on Dec 26", "samosas on Dec 25, 2027", "samosas on Thu, Dec 25", "samosas between 2 and 4 PM", "samosas on Dec 25 before noon"])
       expect(read(unit, "2026-12-25")).toBe("Sell at least 4 " + unit + " on Fri, Dec 25");
+    // Beside the number and in the result too, where the app shows the days itself.
+    const kept = { ...goalOf({ aim: "Sell", direction: "at_least" as const, target: 4, unit: "samosas on Dec 26" }), direction: "at_least" as const, target: 4, unit: "samosas on Dec 26", period: { from: "2026-12-26", through: "2026-12-26" } };
+    expect([cardFigure(4, kept, "at_least"), cardFigure(9, kept, 4)]).toEqual([{ value: "4", note: "samosas or more" }, { value: "9", note: "samosas, goal was 4" }]);
+    expect(foundWords(kept, 9)).toBe("Found 9 samosas. Goal: Sell at least 4 samosas.");
+    expect(foundWords({ ...kept, goal: undefined }, 9)).toBe("Sell samosas: 9. The goal was at least 4.");
+    // A plan moved to later days no longer names the first ones.
+    expect(goalWords({ ...withoutOwnDays(kept), period: { from: "2026-12-28", through: "2026-12-28" } }, zone)).toBe("Sell at least 4 samosas on Mon, Dec 28");
     // The saved measure keeps the employee's words.
     expect(goalOf({ aim: "Sell", direction: "at_least", target: 4, unit: "samosas on Dec 25" })).toMatchObject({ goal: "Sell at least 4 samosas on Dec 25" });
   });
@@ -70,7 +77,7 @@ describe("a plan in the owner's words", () => {
 });
 
 it("gives a decision card one large number with its few words", () => {
-  expect(cardFigure(20, "samosas", "at_least")).toEqual({ value: "20", note: "samosas or more" });
-  expect(cardFigure(4, "minutes", "at_most")).toEqual({ value: "4", note: "minutes or less" });
-  expect(cardFigure(24, "samosas", 20)).toEqual({ value: "24", note: "samosas, goal was 20" });
+  expect(cardFigure(20, { unit: "samosas" }, "at_least")).toEqual({ value: "20", note: "samosas or more" });
+  expect(cardFigure(4, { unit: "minutes" }, "at_most")).toEqual({ value: "4", note: "minutes or less" });
+  expect(cardFigure(24, { unit: "samosas" }, 20)).toEqual({ value: "24", note: "samosas, goal was 20" });
 });

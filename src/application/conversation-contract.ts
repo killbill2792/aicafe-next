@@ -321,6 +321,9 @@ export type ApprovalDecision = "approve" | "deny" | "cancel";
 export const ownTools: ReadonlySet<string> = new Set(["cafe_knowledge","remember_cafe_knowledge","revise_cafe_knowledge","propose_plan",
   "universal_reference","employee_profile","list_coworkers","message_coworker"]);
 
+/** Tools that draw what the owner sees. They bring nothing from a source and change nothing. */
+export const drawingTools: ReadonlySet<string> = new Set(["read_me","show_widget","edit_widget","render_spec","render_chart"]);
+
 /** What a call to one of the café's own forms saves or withdraws. The same work tried again names the same record,
  * whichever form it used; another record, or a message to someone, is other work. */
 export function recordWork(tool: string, args: unknown) {
@@ -333,12 +336,12 @@ export function recordWork(tool: string, args: unknown) {
 export const connectionStep = "initialize";
 
 // Keep failed reads local to this turn. A successful retry clears the
-// failure for that tool. Never echo its input, error text or result.
+// failure for that tool. A card that was not drawn, or something the app would not save, is not information the owner may have. Never echo its input, error text or result.
 export function sourceInterrupted(history:ConversationHistory) {
   const turn=history.latestTurn?.id ?? history.items.at(-1)?.turn_id;
   const failed=new Set<string>();
   for(const item of history.items) {
-    if(item.turn_id!==turn || item.type!=="mcp_call" || !item.name || item.name===connectionStep)continue;
+    if(item.turn_id!==turn || item.type!=="mcp_call" || !item.name || item.name===connectionStep || drawingTools.has(item.name) || ownTools.has(item.name))continue;
     const key=JSON.stringify([item.server_label,item.name]);
     if(item.failed || item.status==="incomplete")failed.add(key);
     else if(item.status==="completed")failed.delete(key);

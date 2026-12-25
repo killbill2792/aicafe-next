@@ -1,15 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { promptAnswer, promptQuestions } from "../application/conversation-contract";
+import { onlyPlan, promptAnswer } from "../application/conversation-contract";
 import { namesPlan, planAsk, workspaceEndpoints, type EmployeeSummary, type PlanAction, type ReviewEntry } from "../application/workspace-contract";
 import { asQuestion, CardPlaceContext, DecisionCard, DecisionControls, declined, readYesNo, sentTo, useReaction, yesNo, type OwnerResponse, type Said } from "./decision-card";
 import { ComputerRequest, EmailRequest, InstagramRequest, needPiece, OwnerApproval, planCard, QuestionCard, RoutineRequest, StaffThread } from "./rich";
 import { StatusIcon } from "./icons";
 import { EmployeeMark, relativeTime, useNav } from "./ui";
-import { openPlanAsks, pendingKey, pendingTitle, questionReminders, useWorkspace, type PendingItem } from "./workspace-data";
+import { openPlanAsks, pendingKey, pendingTitle, plansAskedIn, questionReminders, useWorkspace, type PendingItem } from "./workspace-data";
 
-type Brief = { plans?: ReviewEntry[]; entries: ReviewEntry[] };
+type Brief = { plans?: ReviewEntry[]; dropped?: string[]; entries: ReviewEntry[]; readAt?: number };
 /** What waits for the owner among plans: those to approve, and those checked without anyone saying they were done. */
 export const plansToDecide = (brief: Brief | null | undefined) => ({
   proposals: (brief?.plans ?? []).filter(plan => plan.actions.includes("accept")), asks: (brief?.entries ?? []).filter(entry => entry.ask) });
@@ -108,12 +108,22 @@ type Need = { key: string; employeeId: string; title: string; note: string; conv
  * were done. */
 export function useNeeds(brief: Brief | null | undefined) {
   const data = useWorkspace();
-  // Only what can be shown: a question of someone who left the team has no card.
-  const items = data.pending.filter(p => data.employees.some(e => e.id === p.employeeId));
+  const waiting = plansToDecide(brief), asked = new Set(openPlanAsks(data.questions).map(q => q.callId));
+  // Only what can be shown: a question of someone who left the team has no card. One about a plan its employee has changed
+  // or dropped since can't be answered any more. A changed plan is asked as it is now, and deciding it answers the old question.
+  const outdated = (p: PendingItem) => {
+    const ref = p.kind === "prompt" ? onlyPlan(p.call.arguments)?.yes.proposal : undefined;
+    if (!ref || !brief?.plans) return false;
+    const plan = brief.plans.find(saved => saved.id === ref.id);
+    // Only what the records say: a plan can be missing from the list for other reasons, such as having no goal yet.
+    return !!brief.dropped?.includes(ref.id) || !!plan && plan.revision > ref.revision && !namesPlan(plan, ref) && plan.actions.includes("accept");
+  };
+  const items = data.pending.filter(p => data.employees.some(e => e.id === p.employeeId) && !outdated(p));
   // A plan an open card already asks about is decided on that card. Whether a checked plan was done is asked for as long
   // as any other question waits, and a plan the owner wrote about is with its employee until they have finished with it; both stay in Work.
-  const carded = items.flatMap(p => p.kind === "prompt" ? promptQuestions(p.call.arguments).flatMap(q => (q.options ?? []).flatMap(o => o.proposal ?? [])) : []);
-  const waiting = plansToDecide(brief), asked = new Set(openPlanAsks(data.questions).map(q => q.callId));
+  // A card that was answered stands for its plan until the plans are read again.
+  const { answers, markAnswer } = data;
+  const carded = [...items.flatMap(plansAskedIn), ...[...answers.values()].flatMap(answer => answer.returned === undefined ? answer.plans ?? [] : [])];
   const written = new Map(data.questions.flatMap(q => q.employeeId && q.settledAt !== undefined ? [[q.callId, { at: q.settledAt, session: q.session }] as const] : []));
   const wroteAbout = (plan: ReviewEntry) => [plan.revision, plan.of].flatMap(revision => (revision && written.get(planAsk({ id: plan.id, revision }))) || []).sort((a, b) => b.at - a.at)[0];
   // The employee has it until the conversation the words went to has moved on since and its work ended. One that waits, for
@@ -127,12 +137,11 @@ export function useNeeds(brief: Brief | null | undefined) {
     ...waiting.proposals.filter(plan => !carded.some(ref => namesPlan(plan, ref)) && !withEmployee(plan))];
   // A plan that is back after the owner wrote about it waits for a new answer: the last one is not the answer to it.
   const planKey = (plan: ReviewEntry) => "plan:" + plan.id + plan.revision + plan.adoption + (wroteAbout(plan)?.at ?? "");
-  const { answers, markAnswer } = data;
   // An answered card stays away while the app sends the answer, on every page. Once its decision is gone, so is the note of it.
   const answered = (key: string) => { const answer = answers.get(key); return !!answer && answer.returned === undefined; };
   const waitingKeys = [...items.map(pendingKey), ...plans.map(planKey)];
   useEffect(() => {
-    if (brief) answers.forEach((answer, key) => { if (((answer.saved && answer.left) || answer.returned !== undefined) && !waitingKeys.includes(key)) markAnswer(key, null); });
+    if (brief) answers.forEach((answer, key) => { if (((answer.saved && answer.left && (!answer.plans?.length || (brief.readAt ?? 0) >= answer.saved)) || answer.returned !== undefined) && !waitingKeys.includes(key)) markAnswer(key, null); });
   }, [answers, brief, waitingKeys.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   // What is still counted as waiting for the owner: an answer that takes long is the app's to finish, and it says so.
   const counted = (key: string) => !answers.get(key)?.late;
@@ -190,13 +199,13 @@ export function NeedsYou({ needs, refresh, list }: { needs: Need[]; refresh: () 
           <CardPlaceContext.Provider value={{ employee, openChat: () => chat(need, employee),
             top: <span className="tnum">{[!list && count > 1 && `${(leaving ? 0 : at) + 1} of ${count}`, need.note].filter(Boolean).join(" · ")}</span>,
             next: !list && open.length > 1 ? () => setChosen({ key: open[next].key, at: next }) : undefined,
-            onStart: () => { mine.set(need.key, need); setChosen({ key: need.key, at }); markAnswer(need.key, { to: employee?.name }, true); },
+            onStart: () => { mine.set(need.key, need); setChosen({ key: need.key, at }); markAnswer(need.key, { to: employee?.name, ...(need.item ? { plans: plansAskedIn(need.item) } : {}) }, true); },
             onLeave: () => {
               // Whoever answers by keyboard or screen reader goes on to the next card.
               if (deck.current?.contains(document.activeElement) || document.activeElement === document.body) deck.current?.focus({ preventScroll: true });
               markAnswer(need.key, { left: true });
             },
-            onLate: () => markAnswer(need.key, { late: true }), onDone: () => markAnswer(need.key, { saved: true }),
+            onLate: () => markAnswer(need.key, { late: true }), onDone: () => markAnswer(need.key, { saved: Date.now() }),
             onReturn: reason => { markAnswer(need.key, { returned: reason }); setChosen({ key: need.key, at }); } }}>
             {need.plan ? <PlanReview entry={need.plan} refresh={refresh} /> : <PendingCard item={need.item!} />}
           </CardPlaceContext.Provider>
