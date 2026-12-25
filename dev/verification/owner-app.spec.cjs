@@ -3610,7 +3610,7 @@ test("Work decides a plan with one tap and an optional note, then asks whether i
   const later = () => {
     const { goal: _goal, material: _material, next, ...accepted } = { ...plan, revision: 2, figure: { value: "3", note: "minutes, goal was 4" }, thread: { name: "Pat" }, note: actions[0].note, actions: ["observed", "unimplemented"] }, said = actions.at(-1).action;
     if (actions.length === 1) return { ...accepted, state: "Was this done?", ask: true, happened: "Pat was asked and hasn't replied yet", result: found };
-    return said === "observed" ? { ...accepted, state: "Goal reached", adoption: said, happened: "You said this was done", result: found }
+    return said === "observed" ? { ...accepted, state: "Goal reached", adoption: said, reported: 1, happened: "You said this was done", result: found }
       : { ...accepted, state: "Not done", adoption: said, happened: "You said this wasn't done", result: "The plan wasn't put in place. " + found };
   };
   await page.route("**/cafe-knowledge?brief=1", route => route.fulfill({ json: { plans: actions.length ? [] : [shown], timeZone: "UTC", entries: actions.length ? [later()] : [] } }));
@@ -3662,7 +3662,7 @@ test("Work decides a plan with one tap and an optional note, then asks whether i
   await open("Not done");
   await expect(entry).toContainText("You said this wasn't done");
   expect(actions).toEqual([{ id: plan.id, revision: 1, action: "accept", note: "Keep the old shelf too" },
-    { id: plan.id, revision: 2, action: "observed" }, { id: plan.id, revision: 2, action: "unimplemented" }]);
+    { id: plan.id, revision: 2, action: "observed" }, { id: plan.id, revision: 2, action: "unimplemented", reported: 1 }]);
   await page.unrouteAll({ behavior: "wait" });
 });
 

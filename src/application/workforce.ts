@@ -4711,7 +4711,7 @@ export class Workforce {
   }
 
   /** The owner's answer to a plan outside its conversation. `later` takes the work that need not hold up that answer. */
-  async planAction(owner: Owner, ref: KnowledgeVersion, action: PlanAction, note?: string, goal?:ReviewGoal, later?:(work:Promise<unknown>)=>void) {
+  async planAction(owner: Owner, ref: KnowledgeVersion, action: PlanAction, note?: string, goal?:ReviewGoal, later?:(work:Promise<unknown>)=>void, reported = 0) {
     const row = await this.withOwnerRead(owner,c=>this.store.knowledgeVersion(owner.businessId,ref,c,undefined,owner.userId));
     const review = row?.evidence?.review;
     if (!row || !review || row.role || row.kind !== "decision") throw missing();
@@ -4733,8 +4733,15 @@ export class Workforce {
       const found = await this.store.cafeKnowledge(owner.businessId,{ids:[id],reviewHistory:true,asOf:new Date().toISOString()},c);
       const prior = (Array.isArray(found) ? found : found.knowledge)[0];
       if (prior && (prior.author_id !== owner.userId || !prior.evidence?.implementation)) throw conflict();
-      if (prior?.evidence?.implementation?.adoption === action && prior.lesson === lesson) return prior;
-      // The owner can change their answer: the new one takes its place, and what it said before is kept.
+      const says = (saved?: CafeKnowledge) => saved?.evidence?.implementation?.adoption === action && saved.lesson === lesson;
+      // The owner can change their answer: the new one takes the place of the one they were shown (`reported`), and what it
+      // said before is kept. One that was saved already and arrives again never replaces an answer given after it.
+      if ((prior?.revision ?? 0) !== reported) {
+        const saved = await this.store.knowledgeVersion(owner.businessId,{id,revision:reported+1},c,undefined,owner.userId);
+        if (saved && says(saved)) return saved;
+        throw new AccessError(409,"You have given another answer to this since.");
+      }
+      if (prior && says(prior)) return prior;
       const value: CafeKnowledgeInput = {subject:decision.subject,topic:"Implementation",lesson,source:"Owner report",
         effectiveFrom:new Date().toISOString(),status:"confirmed",evidence:{basis:[ref],implementation:{decision:ref,adoption:action}}};
       const actor = {kind:"owner" as const,id:owner.userId};

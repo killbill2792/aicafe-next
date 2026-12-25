@@ -35161,7 +35161,7 @@
         {
           "id": "artifact:dev/verification/owner-app.spec.cjs",
           "before": "6ac82f9d0f4facc66a034231e4e799d55d83061977808dfc6644622cf811c93e",
-          "after": "72677225865825e52a660454b3b62d1aa6101e5400d81037f1272be067615258",
+          "after": "713ba7e3e746bb6002f50b19157a4456f7d3748e6100a2ff3b5d4395a74b74f5",
           "locations": [
             "dev/verification/owner-app.spec.cjs"
           ]
@@ -35257,7 +35257,7 @@
         {
           "id": "artifact:src/application/workforce-http.ts",
           "before": "f03dbaf979ea0e75637383b261cccc3deccd554ca77bbfaa4cded324347b2b18",
-          "after": "232a4f907f130e202d3be8a4075f7d055bf86ceef942b731576d7baa780165c1",
+          "after": "6745c63910b53ffbddf1bb25379cec1363f35e5b879a4e72d60876fb1e6cd31c",
           "locations": [
             "src/application/workforce-http.ts"
           ]
@@ -35265,7 +35265,7 @@
         {
           "id": "artifact:src/application/workforce.ts",
           "before": "1a44e7e9fe179c75d3deda4f70d233996ecaacddca5dc9de936887ff2c311d37",
-          "after": "9d9e8c6b90cd84388a9cc35cebd39027f8a8bced45db32a7bb8d4e9e80713773",
+          "after": "9b03bb0218506f4718014e6f60cebff053b7438326f394c7259341cf5374e9e8",
           "locations": [
             "src/application/workforce.ts"
           ]
@@ -35273,7 +35273,7 @@
         {
           "id": "artifact:src/application/workspace-contract.ts",
           "before": "c7930ec3b29a17b2b0145c107932029e3c45238c0672cdb87e2662ceb61afa6e",
-          "after": "45f688701f3c869ed369548a1f74374f17a70bcc5945d9feda5695243bbac927",
+          "after": "ce03a9873be7fabc286af4ab903f4200f328f26adda29d603dfdc8317be69a4e",
           "locations": [
             "src/application/workspace-contract.ts"
           ]
@@ -35281,7 +35281,7 @@
         {
           "id": "artifact:src/business/business-records.test.ts",
           "before": "f2e414d9c0f8e4e4184341ab8e1fde5b377f04dee8a38d21e162398863478fa3",
-          "after": "6240ea2ee030d9daa8e2d714730ee588e6b35038ff6373672d3c6e7500ebe5b4",
+          "after": "d355ca2ccbd6e31db42054e4a7b5b7f49247d3431d308dcbdba389754374ef25",
           "locations": [
             "src/business/business-records.test.ts"
           ]
@@ -35409,7 +35409,7 @@
         {
           "id": "artifact:src/presentation/needs-you.tsx",
           "before": null,
-          "after": "dab7239ddabef4ab3a10940d5fa828c7fb9648aad7fc7f314d787e3dd751bbff",
+          "after": "1e971a7c7c90d8e376aad91a5fe9c671fb97c25825420f1f0ea5c6a11309bd65",
           "locations": [
             "src/presentation/needs-you.tsx"
           ]
@@ -35782,7 +35782,7 @@
         {
           "id": "public-interface:src/application/workspace-contract.ts",
           "before": "6a0f7320ef11428bd43011da59105bbfb3b98309e2c3f044234c95410e8ffbf8",
-          "after": "2000b1bf8809aeda63b42209c8fb64af498fc3b48a1521553f07d1c2c57828ed",
+          "after": "2478f4bf510e0216c949c4852f20446deb26ad0efcab8058ed8f73faf99952ea",
           "locations": [
             "src/application/workspace-contract.ts"
           ]
@@ -35838,7 +35838,7 @@
         {
           "id": "transport:src/presentation/needs-you.tsx",
           "before": null,
-          "after": "44df0a33ef2c05154357f670dc15402cd68978cb190c43f2899aeeb1eb5cec47",
+          "after": "3cb0967bf21be5239b435551f439bd748c5566010267eaa1cd95e2d3320e9b3c",
           "locations": [
             "src/presentation/needs-you.tsx"
           ]

@@ -182,13 +182,14 @@ export async function workforceRequest(request: Request, path: string[]) {
         return json({id:saved.id,revision:saved.revision,summary:saved.lesson});
       }
       if (operation === "decision" && request.method === "POST") {
-        const { id,revision,action,note,goal } = await input(request,z.object({
+        const { id,revision,action,note,goal,reported } = await input(request,z.object({
           id: uuid.toLowerCase(), revision:z.number().int().positive(),
           goal:z.object({target:z.number(),direction:z.enum(["at_least","at_most"]),
             period:z.object({from:z.iso.date(),through:z.iso.date()}).strict()}).strict().optional(),
           action:z.enum(["reply","accept","decline","retry","observed","unimplemented"]), note:text.optional(),
+          reported:z.number().int().positive().optional(),
         }).strict());
-        const saved = await workforce.planAction(owner,{id,revision},action,note,goal,waitUntil);
+        const saved = await workforce.planAction(owner,{id,revision},action,note,goal,waitUntil,reported);
         if (action === "accept" || action === "decline") waitUntil(answerDecidedPlan(workforce,owner,saved));
         return json({id:saved.id,revision:saved.revision});
       }
@@ -294,7 +295,7 @@ export async function workforceRequest(request: Request, path: string[]) {
               ...(review.problem ? {problem:review.problem} : {}), ...(review.image ? {image:review.image} : pending && review.material ? {material:review.material} : {}), doing:doing(decision), goalWords:goalWords(measure,timeZone), due:new Date(dueAt*1000).toISOString(), period:measure.period, actions, deliveries,
               ...(choice?.note ? {note:choice.note} : {}), ...(choice?.accepted && happened ? {happened} : {}), ...(evidence ? {result:evidence.comparison} : {}),
               ...(!evidence && !(choice && !choice.accepted) ? {next:nextWords(dueAt*1000,timeZone,pending ? {name:person?.name ?? "",kind:person?.kind} : undefined)} : {}),
-              followUps:decision.author_id===owner.userId?availableReports(decision):[],direction:review.direction, state, adoption,
+              followUps:decision.author_id===owner.userId?availableReports(decision):[],direction:review.direction, state, adoption, ...(implementation ? {reported:implementation.revision} : {}),
             });
           }
           const reports=records.flatMap(row=>row.evidence?.report && row.author_id===owner.userId ?

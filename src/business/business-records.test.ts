@@ -1465,8 +1465,8 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       }) as never);
       const latest = vi.spyOn(workforce.agents,"latestRoutineDelivery");
       const brief = async () => (await workforceRequest(new Request("https://fixture.test/api/workforce/cafe-knowledge?brief=1"),["cafe-knowledge"])).json();
-      const act = (id:string,revision:number,action:string,note?:string) => finished(workforceRequest(new Request(
-        "https://fixture.test/api/workforce/cafe-knowledge/decision",{method:"POST",body:JSON.stringify({id,revision,action,note})}),
+      const act = (id:string,revision:number,action:string,note?:string,reported?:number) => finished(workforceRequest(new Request(
+        "https://fixture.test/api/workforce/cafe-knowledge/decision",{method:"POST",body:JSON.stringify({id,revision,action,note,reported})}),
         ["cafe-knowledge","decision"]));
       const accepted = proposals[0];
       const told = vi.spyOn(workforce,"submitConversation").mockResolvedValue(undefined as never);
@@ -1499,7 +1499,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
         expect((await brief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({id:accepted,state:"In progress",needsSource:false,actions:["observed","unimplemented"]})]));
         // A tap is the whole answer; the note is optional, and the owner can change what they said.
         expect((await act(accepted,2,"observed")).status).toBe(200);
-        expect((await brief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({id:accepted,adoption:"observed",happened:"You said this was done",actions:["observed","unimplemented"]})]));
+        expect((await brief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({id:accepted,adoption:"observed",reported:1,happened:"You said this was done",actions:["observed","unimplemented"]})]));
+        // The same answer can arrive again after its confirmation was lost: it is confirmed, and saved once.
+        const again = await act(accepted,2,"observed");
+        expect(again.status).toBe(200);
+        expect(await again.json()).toMatchObject({revision:1});
         const scheduled = await scheduleReview.mock.results[0].value;
         const occurrence = {id:"delivery",automation_id:scheduled.id,scheduled_at:due,created_at:due,session_id:work,status:"completed",
           source:{type:"automation",automation:scheduled}};
@@ -1533,7 +1537,11 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
           await workforce.recordOwnerQuestions(work,true);
           expect((await brief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({id:accepted,state:"Being checked"})]));
           expect(scheduleReview).toHaveBeenCalledTimes(2);
-          expect((await act(accepted,2,"unimplemented","The trial was postponed.")).status).toBe(200);
+          expect((await act(accepted,2,"unimplemented","The trial was postponed.",1)).status).toBe(200);
+          // An earlier answer arriving late never replaces the one given after it, and a new one names what it replaces.
+          expect(await (await act(accepted,2,"observed")).json()).toMatchObject({revision:1});
+          expect((await act(accepted,2,"observed","It was done after all.",1)).status).toBe(409);
+          expect((await brief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({id:accepted,adoption:"unimplemented",reported:2})]));
           latest.mockResolvedValue({...repeat,automation_id:"another"} as never);
           await workforce.recordOwnerQuestions(work,true);
           expect((await brief()).entries).toEqual(expect.arrayContaining([expect.objectContaining({id:accepted,state:"Being checked"})]));
@@ -5278,7 +5286,7 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       expect((await asks())[0].settledAt).toBeDefined();
       expect((await outcome(third.ref))[0]).toMatchObject({ evidence: { measurement: { amount: 50 }, outcome: { result: "met", adoption: "observed" } } });
       // They can change what they said, and the result follows.
-      await workforce.planAction(principal, third.ref, "unimplemented");
+      await workforce.planAction(principal, third.ref, "unimplemented", undefined, undefined, undefined, 1);
       expect((await outcome(third.ref))[0]).toMatchObject({ lesson: "Put a sign on the counter. Not done. The plan wasn't put in place. Samosas sold: 50. The goal was at least 40.", evidence: { outcome: { result: "unimplemented" } } });
       await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and (id=$2 or evidence->'outcome'->'decision'->>'id'=$2::text or evidence->'implementation'->'decision'->>'id'=$2::text)", [businessId, third.ref.id]);
 

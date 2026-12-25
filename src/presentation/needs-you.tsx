@@ -33,7 +33,8 @@ export function PlanReview({ entry, refresh, record }: { entry: ReviewEntry; ref
   const changed = pending && (amount !== String(entry.goal!.target) || direction !== (entry.direction ?? "") ||
     from !== (entry.period?.from ?? "") || through !== (entry.period?.through ?? ""));
   const save = async (action: PlanAction, note?: string, goal?: object) => {
-    try { await request(workspaceEndpoints.plan, { method: "POST", answer: true, json: { id: entry.id, revision: entry.revision, action, goal, note } }); }
+    try { await request(workspaceEndpoints.plan, { method: "POST", answer: true, json: { id: entry.id, revision: entry.revision, action, goal, note,
+      ...(action === "observed" || action === "unimplemented" ? { reported: entry.reported } : {}) } }); }
     // Whether a plan still waits for the owner is in the records of what they were asked.
     finally { refresh(); void refreshAsked(); }
   };
