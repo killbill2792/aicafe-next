@@ -1,5 +1,5 @@
 import { doing, planAdoption, resultWords, reviewAt, trialDays, whoActs } from "./decision-review";
-import { cardFigure, goalWords, nextWords } from "./plan-words";
+import { cardFigure, goalWords, nextWords, withoutOwnDays } from "./plan-words";
 import { interruptedCalls } from "./mcp-calls";
 import {reportInput,availableReports} from "./follow-up";
 import {publication} from "./publication";
@@ -278,12 +278,12 @@ export async function workforceRequest(request: Request, path: string[]) {
             const person = whoActs(review.who,people);
             const staff = await workforce.staffAnswer(owner,decision,people,connection), amount = evidence && result?.evidence?.measurement?.amount;
             const {adoption,happened} = planAdoption(decision,records,staff);
-            const measure = {...review,period:period ?? review.period};
+            const measure = {...withoutOwnDays(review),period:period ?? review.period};
             (pending ? plans : entries).push({
-              ...(typeof amount === "number" ? {figure:cardFigure(amount,review.unit,review.target)} : pending && review.direction ? {figure:cardFigure(review.target,review.unit,review.direction)} : {}),
+              ...(typeof amount === "number" ? {figure:cardFigure(amount,measure,review.target)} : pending && review.direction ? {figure:cardFigure(review.target,measure,review.direction)} : {}),
               ...(staff ? {thread:{name:staff.name,...(staff.words ? {said:staff.words} : {})}} : {}),
               ...(review.who ? {who:{name:person?.name ?? review.who.name,kind:person?.kind}} : {}),
-              ...(pending ? {goal:{target:review.target,unit:review.unit},...(review.of ? {of:review.of} : {})} : {}),
+              ...(pending ? {goal:{target:review.target,unit:measure.unit},...(review.of ? {of:review.of} : {})} : {}),
               id:decision.id, revision:decision.revision, employeeId:review.employeeId, day:date.format(new Date(recorded)),
               linkable:!expired && !!choice?.accepted && !changed && decision.author_id===owner.userId && decision.status==="confirmed" && !result,
               needsSource:!!changed || evidence?.result==="inconclusive", ask:!changed && evidence?.result==="unknown" && actions.includes("observed"),

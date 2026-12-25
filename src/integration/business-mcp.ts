@@ -1,5 +1,4 @@
 export { addCalendarDays, clockTime, localClock, sourceBusinessDay } from "./pos/toast/sourceDates";
-export { toastReadToolName };
 import { Client } from "@modelcontextprotocol/client";
 import { McpServer, InMemoryTransport, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
 import type { Tool } from "@modelcontextprotocol/server";
@@ -14,7 +13,9 @@ import { fromJsonSchema } from "@modelcontextprotocol/server";
 import { toSdkTool } from "mcp-from-openapi";
 import { TOAST_GENERATED_TOOLS, TOAST_KITCHEN_SPEC_GAPS, TOAST_LIVE_READ_OPERATIONS, toastReadToolName, type ToastReadOperation } from "./pos/toast/readOperations";
 
-
+export { toastReadToolName };
+/** What an employee can read from Toast, by tool name. */
+export const toastReads = ["toast_locations", ...TOAST_LIVE_READ_OPERATIONS.map(operation => toastReadToolName(operation.endpoint))];
 
 export type ToastLiveInput = {
   restaurantId: string;

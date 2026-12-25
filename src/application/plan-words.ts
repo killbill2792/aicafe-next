@@ -23,8 +23,8 @@ export function figure(amount: number, unit: string) {
 }
 
 /** The same amount for a card: the number large, and its unit, with what it is measured against, small beside it. */
-export function cardFigure(amount: number, unit: string, beside: "at_least" | "at_most" | number) {
-  const words = figure(amount, unit), at = words.indexOf(" "), value = at < 0 ? words : words.slice(0, at), rest = at < 0 ? "" : words.slice(at + 1);
+export function cardFigure(amount: number, measure: Pick<PlanMeasure, "unit" | "period">, beside: "at_least" | "at_most" | number) {
+  const unit = withoutDays(measure.unit, measure), words = figure(amount, unit), at = words.indexOf(" "), value = at < 0 ? words : words.slice(0, at), rest = at < 0 ? "" : words.slice(at + 1);
   return { value, note: typeof beside === "number" ? [rest, "goal was " + figure(beside, unit).split(" ")[0]].filter(Boolean).join(", ")
     : [rest, beside === "at_least" ? "or more" : "or less"].filter(Boolean).join(" ") };
 }
@@ -65,13 +65,17 @@ const longDay = (date: string) => {
   const said = (options: Intl.DateTimeFormatOptions) => new Date(date + "T12:00:00Z").toLocaleDateString("en-US", { timeZone: "UTC", ...options });
   return `(?:(?:${said({ weekday: "long" })}|${said({ weekday: "short" })}),? )?(?:${said({ month: "long" })}|${said({ month: "short" })}) ${said({ day: "numeric" })}(?:st|nd|rd|th)?(?:,? ${date.slice(0, 4)})?|${date}`;
 };
-/** The sentence without the plan's own days at its end, since the app writes them next to it. The record keeps the employee's words. */
-function withoutDays(goal: string, { period }: Pick<PlanMeasure, "period">) {
-  if (!period) return goal;
+/** An employee's words without the plan's own days at their end: wherever the goal or a figure is shown, the app says the
+ * days itself. The record keeps the employee's words. */
+function withoutDays(words: string, { period }: Pick<PlanMeasure, "period">) {
+  if (!period) return words;
   const { from, through } = period, last = longDay(through) + (from.slice(0, 7) === through.slice(0, 7) ? "|" + Number(through.slice(8)) : "");
   const days = from === through ? `(?:on |for )(?:${longDay(from)})` : `(?:from |between |across |over )?(?:${longDay(from)}) ?(?:to|through|and|[-–]) ?(?:${last})`;
-  return goal.replace(new RegExp(` ${days}$`, "i"), "");
+  return words.replace(new RegExp(` ${days}$`, "i"), "");
 }
+/** A plan's measure as it is said to anyone, and as it is kept when the days of the plan move. */
+export const withoutOwnDays = <T extends PlanMeasure>(measure: T): T => ({ ...measure, metric: withoutDays(measure.metric, measure), unit: withoutDays(measure.unit, measure),
+  ...(measure.goal ? { goal: withoutDays(measure.goal.trim().replace(/[.!]+$/, ""), measure) } : {}) });
 const bound = /\bat (?:least|most) (\$?)\d[\d,]*(?:\.\d+)?/gi;
 /** The saved goal sentence, used only when it says the bound once. The bound in it is always written from the saved figure,
  * so what the owner reads is what they accept and what is checked, also after they change it. */
@@ -83,14 +87,14 @@ function sentence(measure: PlanMeasure) {
 }
 /** The goal in one line, such as "Sell at least 20 samosas by 5:29 PM on Wed, Dec 23". Without a sentence the figure is
  * named: "Samosas sold: at least 20, by …". */
-export function goalWords(measure: PlanMeasure, timeZone: string) {
-  const goal = sentence(measure), when = whenWords(measure, timeZone);
-  return goal ? [withoutDays(goal, measure), when].filter(Boolean).join(" ") : [named(measure) + ": " + boundOf(measure), when].filter(Boolean).join(", ");
+export function goalWords(plan: PlanMeasure, timeZone: string) {
+  const measure = withoutOwnDays(plan), goal = sentence(measure), when = whenWords(measure, timeZone);
+  return goal ? [goal, when].filter(Boolean).join(" ") : [named(measure) + ": " + boundOf(measure), when].filter(Boolean).join(", ");
 }
 
 /** What was found against the goal, such as "Found 24 samosas. Goal: Sell at least 20 samosas." */
-export function foundWords(measure: PlanMeasure, amount: number) {
-  const goal = sentence(measure);
+export function foundWords(plan: PlanMeasure, amount: number) {
+  const measure = withoutOwnDays(plan), goal = sentence(measure);
   return goal ? "Found " + figure(amount, measure.unit) + ". Goal: " + goal + "."
     : named(measure) + ": " + amountOf(measure, amount) + "." + (measure.direction ? " The goal was " + boundOf(measure) + "." : "");
 }

@@ -1,90 +1,89 @@
 {
-  "goal": "Every decision card can be answered where it is shown, comes back when it is the owner's again, and is shown once; the form for sharing a fact is gone",
-  "base": "10cddb421c8995aa3afa6ba49a7092ea7d920720",
-  "prior": "10cddb421c8995aa3afa6ba49a7092ea7d920720",
-  "reason": "The live check on Dec 25, 2026 of the new decision cards found four faults and two rough edges. The owner also asked to remove 'Share a verified fact with the team'.",
-  "failure": "1. A plan about tomorrow could not be approved: its form asked for a start day beside the plan's days, and every lookup hid it until that day. 2. Words written on an email card in the chat were refused, because the request did not say it takes words. 3. A plan the owner wrote a question about never came back to Home after the employee answered. 4. An answer showed twice when the first card was refused for having no title. 5. A goal could say its day twice, and Enter did not send a line.",
-  "preserve": "Only a tap on Approve decides. Words alone decide nothing. A connected service's own approval still takes only a yes or a no. Saved plans keep their text. The same plan sent again is still one plan.",
-  "retirement": "The form for sharing a verified fact in the chat and in Work, the resume route and its service only that form used, and the start day on the plan form.",
-  "measure": "On the live café: a plan for tomorrow is approved or declined; words on an email card in the chat reach the employee; a plan written about is back on Home with the employee's answer; no answer shows twice.",
+  "goal": "A result reaches the employee's other plans, and an answered decision is asked nowhere again",
+  "base": "54809a3379cbb105fa1b785c2bef80a282e4ce00",
+  "prior": "54809a3379cbb105fa1b785c2bef80a282e4ce00",
+  "reason": "The live check on Dec 25, 2026 showed that a finished check changed nothing in the same employee's waiting plan, that work was called interrupted after a failed read or card, that a plan's date stood beside its number, and that a card answered in the chat stayed on Home for a few seconds.",
+  "failure": "1. The form an employee fills in when work ends never showed their own unanswered plans, so a result could not change them. 2. Any failed step without a later success of the same name counted as interrupted work, also one that only reads or draws. 3. The number on a plan's card used the saved measure as written, dates included. 4. Only Home told the shared record of answers that the owner had answered; the chat and the computer beside it did not.",
+  "preserve": "Only the owner's yes starts a plan. A plan the owner has answered is not touched. A failed step that can change something still counts as interrupted. A refused answer still comes back with its reason. No instruction to an employee and no extra AI run is added.",
+  "retirement": "The separate refresh for a routine's answer in the chat, the exemption of approvals from the list of accepted answers, and three copies of noting an accepted answer.",
+  "measure": "On the live café: after a pretend plan's check, the employee's other waiting plan is kept, changed or dropped with a reason; a card answered in the chat is not on Home; no date stands beside a plan's number; a failed read says nothing about interruption.",
   "acceptance": "production",
   "journeys": {
     "primary": {
-      "expected": "A plan has one place for its days, so it can be decided as soon as it is proposed.",
-      "negative": "src/application/plan-words.test.ts::a plan in the owner's words says the plan's days once, however the employee wrote what is counted",
+      "expected": "After a result the employee looks at each of their own plans the owner has not answered, and keeps, changes or drops it.",
+      "negative": "src/application/learning.test.ts::the form about it asks for a look at every plan the owner has not answered once a result is in, and shows each as it is now",
       "positive": "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest",
       "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating",
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
       ]
     },
     "existing-records": {
-      "expected": "Plans and cards saved before are drawn as they were written.",
-      "negative": "src/application/plan-words.test.ts::a plan in the owner's words says the plan's days once, however the employee wrote what is counted",
-      "positive": "src/application/conversation-contract.test.ts::sends the owner's words about a plan without deciding it",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
-      ]
-    },
-    "owner": {
-      "expected": "The owner's words on a request card go to the employee from the chat too, and decide nothing.",
-      "negative": "src/application/conversation-contract.test.ts::sends the owner's words about a plan without deciding it",
-      "positive": "src/presentation/managed-conversation-adapter.test.ts::projects an open email request once as a Send or Discard decision, and closes it with its result"
-    },
-    "recovery": {
-      "expected": "A refused card is replaced by the corrected one; without a correction its trouble still shows.",
-      "negative": "src/presentation/team.test.tsx::documents an employee showed the owner ignores other tools and other servers",
-      "positive": "src/presentation/managed-conversation-adapter.test.ts::keeps the last usable card across a failed patch, duplicate snapshot and full recovery",
-      "postgres": [
-        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating"
-      ]
-    },
-    "conversation": {
-      "expected": "One answer is shown once, and a document only from a card that was shown.",
-      "negative": "src/presentation/team.test.tsx::documents an employee showed the owner ignores other tools and other servers",
-      "positive": "src/presentation/managed-conversation-adapter.test.ts::keeps the last usable card across a failed patch, duplicate snapshot and full recovery"
-    },
-    "routines": {
-      "expected": "A routine request takes a change in words as well as a yes or a no.",
-      "negative": "src/application/conversation-contract.test.ts::sends the owner's words about a plan without deciding it",
-      "positive": "src/presentation/managed-conversation-adapter.test.ts::projects an open routine request once as an Add or Dismiss decision, and closes it with its result"
-    },
-    "verification": {
-      "expected": "The screen tests write on a card in the chat, send with Enter, and see the plan come back with the employee's answer.",
-      "negative": "src/presentation/managed-conversation-adapter.test.ts::keeps the last usable card across a failed patch, duplicate snapshot and full recovery",
-      "positive": "src/presentation/managed-conversation-adapter.test.ts::projects an open email request once as a Send or Discard decision, and closes it with its result"
-    },
-    "unmapped": {
-      "expected": "The documents no longer describe the form, and say when a plan the owner wrote about comes back.",
-      "negative": "src/presentation/managed-conversation-adapter.test.ts::keeps the last usable card across a failed patch, duplicate snapshot and full recovery",
-      "positive": "src/application/conversation-contract.test.ts::sends the owner's words about a plan without deciding it"
-    },
-    "knowledge": {
-      "expected": "A plan is saved from the moment it is proposed, and the same plan sent again is the same record.",
-      "negative": "src/application/plan-words.test.ts::a plan in the owner's words says the plan's days once, however the employee wrote what is counted",
-      "positive": "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest",
+      "expected": "Plans saved before are read as they were written; one without a measure is left alone.",
+      "negative": "src/application/learning.test.ts::the form about it asks for a look at every plan the owner has not answered once a result is in, and shows each as it is now",
+      "positive": "src/application/plan-words.test.ts::a plan in the owner's words says the plan's days once, however the employee wrote what is counted",
       "postgres": [
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating",
         "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
       ]
     },
-    "staff": {
-      "unaffected": "Messages with staff work as before; only the cards the owner decides on, and the removed form, change."
+    "owner": {
+      "expected": "A question or plan is asked about once, as it is now, and not again while its answer is being saved.",
+      "negative": "src/presentation/workspace-data.test.ts::counts the computer's own word as the end of a request, never the tap alone",
+      "positive": "src/presentation/work.test.tsx::asks about a saved plan once: as it is now, and not again while its answer is being saved"
     },
-    "coworker": {
-      "unaffected": "Messages between colleagues work as before; only the cards the owner decides on, and the removed form, change."
+    "recovery": {
+      "expected": "Only a step that can change something and was not put right says that work was interrupted; a refused answer brings the card back.",
+      "negative": "src/application/learning.test.ts::the form about it hands the owner only work that may be half done, never a refusal, a failed look-up or a card that was not drawn",
+      "positive": "src/integration/business-mcp.test.ts::calls work interrupted only for a tool that does not say it only reads"
+    },
+    "conversation": {
+      "expected": "An answer given in the chat takes the item off every page, as one given on Home does.",
+      "negative": "src/presentation/workspace-data.test.ts::counts the computer's own word as the end of a request, never the tap alone",
+      "positive": "src/presentation/workspace-data.test.ts::takes an approval off the list once its answer was accepted, as it does a question"
+    },
+    "routines": {
+      "expected": "A routine answered in the chat leaves every page and the routine list is read again.",
+      "negative": "src/presentation/work.test.tsx::asks about a saved plan once: as it is now, and not again while its answer is being saved",
+      "positive": "src/presentation/workspace-data.test.ts::takes an approval off the list once its answer was accepted, as it does a question"
     },
     "connector": {
-      "unaffected": "Connected services work as before; only the cards the owner decides on, and the removed form, change."
+      "expected": "A connected service's failed read is not reported as unfinished work.",
+      "negative": "src/application/learning.test.ts::the form about it hands the owner only work that may be half done, never a refusal, a failed look-up or a card that was not drawn",
+      "positive": "src/integration/business-mcp.test.ts::calls work interrupted only for a tool that does not say it only reads"
+    },
+    "knowledge": {
+      "expected": "A changed plan is the next version of the same record, with its reason; the same delivery again changes nothing twice.",
+      "negative": "src/integration/business-mcp.test.ts::refuses a field a form does not have and names it, instead of saving the rest",
+      "positive": "src/application/learning.test.ts::the form about it asks for a look at every plan the owner has not answered once a result is in, and shows each as it is now",
+      "postgres": [
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization shares source-backed café knowledge through real PostgreSQL, owner HTTP and MCP without delegating",
+        "src/business/business-records.test.ts::Disposable PostgreSQL authorization keeps what an employee learned when its work ends, once, through the same notes and café knowledge, for any role"
+      ]
+    },
+    "verification": {
+      "expected": "The screen test answers a card in the chat and opens Home while the answer is still being sent, and again after a refusal.",
+      "negative": "src/presentation/work.test.tsx::asks about a saved plan once: as it is now, and not again while its answer is being saved",
+      "positive": "src/presentation/workspace-data.test.ts::takes an approval off the list once its answer was accepted, as it does a question"
+    },
+    "unmapped": {
+      "expected": "The documents say what happens to an employee's other plans after a result and when work counts as interrupted.",
+      "negative": "src/integration/business-mcp.test.ts::calls work interrupted only for a tool that does not say it only reads",
+      "positive": "src/application/learning.test.ts::the form about it asks for a look at every plan the owner has not answered once a result is in, and shows each as it is now"
+    },
+    "staff": {
+      "unaffected": "Messages with staff work as before; only the step after a result, what counts as interrupted, a plan's wording and where an answer is noted change."
+    },
+    "coworker": {
+      "unaffected": "Messages between colleagues work as before; only the step after a result, what counts as interrupted, a plan's wording and where an answer is noted change."
     },
     "deadlines": {
-      "unaffected": "Reminders and deadlines work as before; only the cards the owner decides on, and the removed form, change."
+      "unaffected": "Reminders and deadlines work as before; only the step after a result, what counts as interrupted, a plan's wording and where an answer is noted change."
     },
     "meetings": {
-      "unaffected": "Meetings work as before; only the cards the owner decides on, and the removed form, change."
+      "unaffected": "Meetings work as before; only the step after a result, what counts as interrupted, a plan's wording and where an answer is noted change."
     },
     "zero-staff": {
-      "unaffected": "Cafés without staff work as before; only the cards the owner decides on, and the removed form, change."
+      "unaffected": "Cafés without staff work as before; only the step after a result, what counts as interrupted, a plan's wording and where an answer is noted change."
     }
   }
 }

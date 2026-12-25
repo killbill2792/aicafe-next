@@ -1500,8 +1500,8 @@ it("opens a waiting browser request without scanning for an unpublished call", a
   expect(first.page).toEqual({ oldest: "item8", hasEarlier: true });
 });
 
-it("asks the owner to check interrupted work only when a tool failed, not when a service did not connect", () => {
+it("says information is missing only when a source failed, not when a service did not connect or a card was not drawn", () => {
   const call = (name: string): ConversationItem => ({ type: "mcp_call", id: name, turn_id: "t", status: "incomplete", name, server_label: "google_drive", failed: true });
-  expect(sourceInterrupted({ status: "idle", artifacts: [], items: [call("initialize")] })).toBe(false);
+  for (const name of ["initialize", "render_spec", "propose_plan"]) expect(sourceInterrupted({ status: "idle", artifacts: [], items: [call(name)] })).toBe(false);
   expect(sourceInterrupted({ status: "idle", artifacts: [], items: [call("initialize"), call("search_files")] })).toBe(true);
 });

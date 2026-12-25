@@ -149,11 +149,23 @@ export const recordTopic = (record: readonly Entry[]) => cut([...record.filter(e
 /** The form for exactly this record. The provider holds the answer to this schema, so no owner message can be skipped
  * and nothing can cite a message, a read or a note that was not given. */
 export function learningForm(record: readonly Entry[], notes: readonly { whole: boolean }[], shared: readonly { whole: boolean }[],
-  checks: readonly (readonly string[])[] = [], plans = 0, people = 0, roles: readonly string[] = []) {
+  checks: readonly (readonly string[])[] = [], plans = 0, people = 0, roles: readonly string[] = [], waiting = 0) {
   const ids = record.map(entry => entry.id);
   const from = z.array(ids.length ? z.enum(ids) : z.string());
   const oneOf = (names: string[], description: string) => (names.length ? z.enum(names).nullable() : z.null()).describe(description);
   const entries = shared.map((_, i) => "shared-" + (i + 1)), seen = entries.filter((_, i) => shared[i].whole);
+  const measure = z.strictObject({
+    aim: z.string().describe(goalPieces.aim), direction: z.enum(["at_least", "at_most"]), target: z.number(),
+    unit: z.string().describe(goalPieces.unit),
+    from: z.iso.date().describe("The first whole day it can be in practice after the owner agrees"), through: z.iso.date().describe("The last day to count"),
+    how: z.string().describe("Which reads give the figure for those days, and how it is worked out"),
+  });
+  const plan = {
+    problem: z.string().describe("The problem this plan answers, in one short everyday sentence with the figure behind it, such as: 14 samosas were left over yesterday. Empty when the record does not show one"),
+    doing: z.string().describe("What the café does, in one short sentence in the owner's everyday words, such as: Put a sign for the new drink on the counter"),
+    material: z.string().describe("A sign or other printed piece this plan needs, in two or three words, such as: counter sign. Empty when it needs none"),
+    who: oneOf(Array.from({ length: people }, (_, j) => "person-" + (j + 1)), "Who carries it out, or null when that is not known"),
+  };
   return z.strictObject({
     status: z.enum(["learned", "nothing_new"]),
     reason: z.string(),
@@ -187,16 +199,14 @@ export function learningForm(record: readonly Entry[], notes: readonly { whole: 
       how: z.string().describe("How the figure was worked out, or what could not be read"),
     })]))),
     plans: z.strictObject(Object.fromEntries(Array.from({ length: plans }, (_, i) => ["plan-" + (i + 1), z.strictObject({
-      measure: z.strictObject({
-        aim: z.string().describe(goalPieces.aim), direction: z.enum(["at_least", "at_most"]), target: z.number(),
-        unit: z.string().describe(goalPieces.unit),
-        from: z.iso.date().describe("The first whole day it can be in practice after the owner agrees"), through: z.iso.date().describe("The last day to count"),
-        how: z.string().describe("Which reads give the figure for those days, and how it is worked out"),
-      }).nullable().describe("The one figure that would show whether it worked. The owner sees it as a proposal and can change its target and dates. Null when nothing that can be counted would show it"),
-      problem: z.string().describe("The problem this plan answers, in one short everyday sentence with the figure behind it, such as: 14 samosas were left over yesterday. Empty when the record does not show one"),
-      doing: z.string().describe("What the café does, in one short sentence in the owner's everyday words, such as: Put a sign for the new drink on the counter"),
-      material: z.string().describe("A sign or other printed piece this plan needs, in two or three words, such as: counter sign. Empty when it needs none"),
-      who: oneOf(Array.from({ length: people }, (_, j) => "person-" + (j + 1)), "Who carries it out, or null when that is not known"),
+      measure: measure.nullable().describe("The one figure that would show whether it worked. The owner sees it as a proposal and can change its target and dates. Null when nothing that can be counted would show it"),
+      ...plan,
+    })]))),
+    // The employee's plans the owner has not answered, once this work measured one: each is looked at again.
+    waiting: z.strictObject(Object.fromEntries(Array.from({ length: waiting }, (_, i) => ["waiting-" + (i + 1), z.strictObject({
+      why: z.string().describe("What the result of this work says about this plan"),
+      now: z.enum(["keep", "change", "drop"]).describe("keep: nothing in the result changes it. change: the owner is asked about the changed plan instead. drop: the owner is no longer asked"),
+      changed: z.strictObject({ measure, ...plan }).nullable().describe("The whole plan as it is to be, for change. Null for keep and drop"),
     })]))),
     menu: z.array(z.strictObject({
       item: z.string().describe("Its name exactly as this café sells it"),
@@ -212,15 +222,19 @@ export const learningInstructions = (employee: { name: string; role: string }) =
   `You are a cafe's ${employee.role} (${employee.name}). Complete the form about the work that just ended.`;
 
 export const learningInput = (record: readonly Entry[], notes: readonly { content: string }[], shared: readonly { subject: string; lesson: string }[],
-  checks: readonly CafeKnowledge[] = [], plans?: { rows: readonly CafeKnowledge[]; people: readonly { name: string; role: string }[]; today: string }) => [
+  checks: readonly CafeKnowledge[] = [], plans?: { rows: readonly CafeKnowledge[]; waiting: readonly CafeKnowledge[]; people: readonly { name: string; role: string }[]; today: string }) => [
   "Related notes from your notebook:\n" + JSON.stringify(notes.map((note, i) => ({ id: "note-" + (i + 1), note: cut(note.content, noteShown) }))),
   ...(shared.length ? ["Related entries the team already shares:\n" + JSON.stringify(shared.map((entry, i) => ({ id: "shared-" + (i + 1), title: entry.subject, lesson: cut(entry.lesson, noteShown) })))] : []),
   ...(checks.length ? ["Decisions this work was to measure:\n" + JSON.stringify(checks.map(({ lesson, evidence }, i) => {
     const { metric, unit, period, method } = evidence!.review!;
     return { id: "check-" + (i + 1), decision: lesson, metric, unit, period, method };
   }))] : []),
-  ...(plans?.rows.length ? ["Proposals from this work that have no measure yet, on " + plans.today + ":\n" + JSON.stringify(plans.rows.map((row, i) => ({ id: "plan-" + (i + 1), title: row.subject, proposal: row.lesson }))),
-    "People:\n" + JSON.stringify(plans.people.map(({ name, role }, i) => ({ id: "person-" + (i + 1), name, role })))] : []),
+  ...(plans?.rows.length ? ["Proposals from this work that have no measure yet, on " + plans.today + ":\n" + JSON.stringify(plans.rows.map((row, i) => ({ id: "plan-" + (i + 1), title: row.subject, proposal: row.lesson })))] : []),
+  ...(plans?.waiting.length ? ["Your plans the owner has not answered yet, on " + plans.today + ":\n" + JSON.stringify(plans.waiting.map((row, i) => {
+    const { period, method, material, who } = row.evidence!.review!;
+    return { id: "waiting-" + (i + 1), title: row.subject, plan: row.lesson, period, method, material, who: who?.name };
+  }))] : []),
+  ...(plans?.people.length ? ["People:\n" + JSON.stringify(plans.people.map(({ name, role }, i) => ({ id: "person-" + (i + 1), name, role })))] : []),
   "Record of the work that just ended:\n" + JSON.stringify(record),
 ].join("\n");
 

@@ -5292,6 +5292,17 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       answers(forms()[0], { ...none(forms()[0].input!), owner_messages: { "owner-1": { kind: "request", applies_to: "" } } });
       await expect(workforce.learn(forms()[0].id)).resolves.toBe(true);
       deliveries.mockImplementation(async routine => (routine === fourth.occurrence.automation_id ? { ...fourth.occurrence, created_at: due + 1100 } : routine === second.occurrence.automation_id ? second.occurrence : pairing.occurrence) as never);
+      // Four more plans of the employee wait for the owner. They were written before this result, so the same form looks at them again.
+      const soon = { from: day(-9), through: day(-10) }, pat = { id: principal.userId, name: "The owner" };
+      const wait = async (doing: string, more = {}) => {
+        const plan = randomUUID();
+        await change(connection => store.rememberCafeKnowledge(businessId, { kind: "employee", id }, plan, { ...seasoned, subject: doing, lesson: "9 were left. " + doing + ". Sell at least 40 samosas.", kind: "decision",
+          evidence: { basis: [{ id: playbook, revision: 1 }], review: { metric: "samosas sold", goal: "Sell at least 40 samosas", unit: "samosas", employeeId: id, due: due + 20 * 86_400, method: "Count them.", problem: "9 were left", doing, target: 40, direction: "at_least",
+            period: soon, who: pat, material: "counter sign", ...more } } }, connection));
+        return plan;
+      };
+      const [same, trayPlan, stopped, declinedPlan] = [await wait("Ring a bell"), await wait("Move the tray to the till"), await wait("Give samples"), await wait("Paint the tray")];
+      const saved = async (plan: string) => (await admin.query("select revision,author,retired,source,lesson,evidence from aicafe_workforce.cafe_knowledge where business_id=$1 and id=$2 order by revision desc", [businessId, plan])).rows;
       ran.push({ id: "told", created_at: due + 1105, status: "completed" }, { id: "not-yet-learned", created_at: due + 1110, status: "in_progress" });
       await work("standing", "work", says("told", "assistant", "Already counted this morning."));
       await workforce.learn("standing");
@@ -5300,8 +5311,30 @@ describe.skipIf(!url)("Disposable PostgreSQL authorization", () => {
       // What the owner said then is not learned from twice.
       for (const text of ["9 samosas so far", "How is the tray doing?"]) expect(trayForm.input).not.toContain(text);
       const [, trayRead] = trayForm.input!.match(/"id":"(read-\d+)"(?:(?!"id":)[^\n])*44 samosas from the tray/)!;
-      answers(trayForm, { ...none(trayForm.input!), results: { "check-1": { amount: 44, coverage: "complete", how: "Counted.", from: [trayRead] } } });
+      const waitingPlans = JSON.parse(trayForm.input!.split(/Your plans the owner has not answered yet, on .*:\n/)[1].split("\n")[0]) as { id: string; title: string }[];
+      expect(waitingPlans.map(plan => plan.title).sort()).toEqual(["Give samples", "Move the tray to the till", "Paint the tray", "Ring a bell"]);
+      expect(waitingPlans[0]).toMatchObject({ period: soon, method: "Count them.", material: "counter sign", who: "The owner" });
+      const changed = { measure: { aim: "Sell", unit: "samosas", direction: "at_least", target: 44, from: soon.from, through: soon.through, how: "Count them." },
+        problem: "The tray at the front sold 44", doing: "Keep the tray at the front", material: "", who: null };
+      const look = (title: string, value: object) => [waitingPlans.find(plan => plan.title === title)!.id, { why: "", now: "keep", changed: null, ...value }];
+      const trayAnswer = { ...none(trayForm.input!), results: { "check-1": { amount: 44, coverage: "complete", how: "Counted.", from: [trayRead] } },
+        waiting: Object.fromEntries([look("Ring a bell", {}), look("Move the tray to the till", { now: "change", why: "The tray sold 44 at the front.", changed }),
+          look("Give samples", { now: "drop", why: "It sells without them." }), look("Paint the tray", { now: "change", why: "Not needed.", changed })]) };
+      answers(trayForm, trayAnswer);
+      // The owner answers one while the form is filled in: their answer stands. A delivery that failed half way changes nothing twice.
+      await workforce.planAction(principal, { id: declinedPlan, revision: 1 }, "decline");
+      failNote = true;
+      await expect(workforce.learn(trayForm.id)).rejects.toThrow();
       await expect(workforce.learn(trayForm.id)).resolves.toBe(true);
+      expect(await saved(same)).toHaveLength(1);
+      expect(await saved(trayPlan)).toMatchObject([{ revision: 2, author: "employee", retired: false, source: "The tray sold 44 at the front.", lesson: "The tray at the front sold 44. Keep the tray at the front. Sell at least 44 samosas.",
+        evidence: { basis: [{ id: playbook, revision: 1 }], review: { target: 44, doing: "Keep the tray at the front", period: soon, who: { name: "The owner" } } } }, { revision: 1 }]);
+      expect((await saved(trayPlan))[0].evidence.review).not.toHaveProperty("material");
+      expect(await saved(stopped)).toMatchObject([{ revision: 2, retired: true }, { revision: 1 }]);
+      expect(await saved(declinedPlan)).toMatchObject([{ revision: 2, author: "owner" }, { revision: 1 }]);
+      // The owner decides on the plan as it is now, not on the one from before the result.
+      await expect(workforce.planAction(principal, { id: trayPlan, revision: 1 }, "accept")).rejects.toThrow();
+      await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and id=any($2::uuid[])", [businessId, [same, trayPlan, stopped, declinedPlan]]);
       expect(await outcome(fourth.ref)).toMatchObject([{ evidence: { measurement: { amount: 44 }, outcome: { result: "met" }, check: { reads: [{ call: tray.id }] } } }]);
       await admin.query("delete from aicafe_workforce.cafe_knowledge where business_id=$1 and (id=$2 or evidence->'outcome'->'decision'->>'id'=$2::text or evidence->'implementation'->'decision'->>'id'=$2::text)", [businessId, fourth.ref.id]);
       ran.pop();

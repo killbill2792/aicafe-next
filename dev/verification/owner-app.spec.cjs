@@ -3891,6 +3891,33 @@ test("an Instagram reply stays on the common card across reload, and the owner c
   await expect(card.getByRole("button",{name:"Reply",exact:true})).toBeEnabled();
   await noHorizontalScroll(page);
   await capture(page,"instagram-reply",testInfo);
+  // Answered in the chat, it waits nowhere else: Home doesn't ask for it while the answer is on its way, and only a refusal
+  // brings it back there, with the reason.
+  const chat=page.url(), others=page.locator(".deck");
+  // Home draws the card in view: every card of the stack is looked at.
+  const onHome=async count=>expect(await bringUp(others,"We are open today.")).toHaveCount(count);
+  let refuse,saw; const refused=new Promise(resolve=>{refuse=resolve;}), sent=new Promise(resolve=>{saw=resolve;});
+  await page.route("**/approvals",async route=>{ if(route.request().method()!=="POST")return route.fallback();
+    saw(); await refused; await route.fulfill({status:409,json:{error:"This reply changed while you were writing."}}); });
+  await page.goto(url()+"/#home");
+  await expect(others).toBeVisible({timeout:20000});
+  await onHome(1);
+  await page.goto(chat);
+  await card.getByRole("button",{name:"Decline",exact:true}).click();
+  await sent;
+  await page.goto(url()+"/#home");
+  await expect(page.locator(".home")).toBeVisible();
+  await expect(others).toBeVisible();
+  await onHome(0);
+  await page.waitForTimeout(1500);
+  await onHome(0);
+  refuse();
+  await expect(()=>onHome(1)).toPass({timeout:20000});
+  await expect(others.getByRole("alert")).toContainText("This reply changed while you were writing.");
+  await capture(page,"chat-answer-came-back",testInfo);
+  await page.unroute("**/approvals");
+  await page.goto(chat);
+  await expect(card.getByRole("textbox")).toBeVisible({timeout:20000});
   const response=page.waitForResponse(r=>r.url().endsWith("/approvals") && r.request().method()==="POST");
   // In the chat too, a line of the owner's own words goes to the employee and nothing is posted.
   await card.getByRole("textbox").fill("Say we close at 6 PM");
@@ -3898,6 +3925,9 @@ test("an Instagram reply stays on the common card across reload, and the owner c
   expect((await response).ok()).toBe(true);
   expect((await response).request().postDataJSON()).toMatchObject({decision:"deny",note:"Say we close at 6 PM",requestId:expect.stringMatching(/^publication:/)});
   await expect(page.getByText(/free-form|wasn’t sent|went wrong/i)).toHaveCount(0);
+  await page.goto(url()+"/#home");
+  await expect(others).toBeVisible();
+  await onHome(0);
 });
 
 test("names a service that did not connect, without asking the owner to check pending work", async ({ page }, testInfo) => {

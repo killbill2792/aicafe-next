@@ -4,7 +4,8 @@ import type { ConversationSummary } from "../application/workspace-contract";
 import { EmployeeStatus } from "./thread";
 import { NavContext, type Nav } from "./ui";
 import { Work } from "./work";
-import { useWorkspace } from "./workspace-data";
+import { useNeeds } from "./needs-you";
+import { useWorkspace, type CardAnswer, type PendingItem } from "./workspace-data";
 
 vi.mock(import("./workspace-data"), async (importOriginal) => ({
   ...await importOriginal(),
@@ -38,6 +39,31 @@ it("shows the most recently active conversations first in Work", () => {
     "Newest update", "Middle update", "Oldest update",
   ]);
   expect(conversations.map(({ id }) => id)).toEqual(["a", "b", "c"]);
+});
+
+it("asks about a saved plan once: as it is now, and not again while its answer is being saved", () => {
+  const plan = { id: "7d4a3a0e-5f0e-4a35-9f0c-0e9a4c1f2b6d", revision: 1, employeeId: "a", doing: "Put a second shelf by the door", actions: ["accept", "decline"] };
+  const ask = { kind: "prompt", conversationId: "c", employeeId: "a", call: { type: "function_call", id: "q", call_id: "q", turn_id: "t", name: "prompt_user", status: "completed",
+    arguments: { questions: [{ id: "q", prompt: "Shall we try it?", options: [{ id: "yes", label: "Accept", proposal: { id: plan.id, revision: 1 } }] }] } } } as unknown as PendingItem;
+  const shown = (pending: PendingItem[], revision: number, answers: [string, CardAnswer][] = [], readAt = 5) => {
+    vi.mocked(useWorkspace, { partial: true }).mockReturnValue({ pending, answers: new Map(answers), questions: [], conversations: [], markAnswer: vi.fn(),
+      employees: [{ id: "a", name: "Leo", role: "Finance", state: "active", autonomous: true, conversationId: null, appearance: {} }] });
+    let needs: string[] = [];
+    const Probe = () => { needs = useNeeds({ plans: (revision ? [{ ...plan, revision }] : []) as never, entries: [], readAt }).needs.map(need => need.plan ? "plan " + need.plan.revision : "question"); return null; };
+    renderToStaticMarkup(<Probe />);
+    return needs;
+  };
+  expect(shown([ask], 1)).toEqual(["question"]);
+  // The employee has changed the plan since the question: the owner decides on the plan as it is now.
+  expect(shown([ask], 2)).toEqual(["plan 2"]);
+  // Dropped by the employee: there is nothing left to answer. A list read before the question was asked can't say that.
+  const asked = { ...ask, askedAt: 100 } as PendingItem;
+  expect(shown([asked], 0, [], 100_000)).toEqual([]);
+  expect(shown([asked], 0, [], 99_000)).toEqual(["question"]);
+  expect(shown([ask], 0, [], 100_000)).toEqual(["question"]);
+  // Answered in the chat: neither the question nor the plan it was about asks again, unless the answer was refused.
+  expect(shown([], 1, [["c/t/q", { left: true, saved: 9, plans: [plan] }]])).toEqual([]);
+  expect(shown([], 1, [["c/t/q", { returned: "This plan has changed.", plans: [plan] }]])).toEqual(["plan 1"]);
 });
 
 it("says in a chat why the café's team is paused, and only Paused when the owner paused the employee", () => {

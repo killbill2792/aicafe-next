@@ -142,7 +142,9 @@ export type LearningForm = { id: string; to: string; attempt: number; at: number
   /** Decisions whose check was delivered in this work, and the turns that started since. */
   checks?: (KnowledgeVersion & { turns: string[] })[];
   /** Proposals saved in this work without a figure to check them by, and the people the form may name, in its order. */
-  plans?: (KnowledgeVersion & { turn: string })[]; people?: { id: string; name: string }[] };
+  plans?: (KnowledgeVersion & { turn: string })[]; people?: { id: string; name: string }[];
+  /** The employee's proposals the owner had not answered when this work measured a plan. */
+  waiting?: KnowledgeVersion[] };
 export type LearningState = { learned: string | null; form: LearningForm | null };
 type KnowledgeActor = { id: string; kind: "employee" | "owner" };
 export type CafeKnowledge = {

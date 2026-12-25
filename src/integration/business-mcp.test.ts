@@ -10,6 +10,8 @@ import type { WorkforceStore } from "../business/workforce-store";
 import { createHmac } from "node:crypto";
 import { routineFunctions } from "../application/routines";
 import { emailFunctions } from "../application/email";
+import { interrupts } from "../application/mcp-calls";
+import { ownTools } from "../application/conversation-contract";
 
 vi.mock("server-only", () => ({}));
 
@@ -777,6 +779,25 @@ it("keeps each of the app's own forms small enough that the model still reads wh
       ...[promptUserTool, ...routineFunctions({ kind: "conversation" }), ...routineFunctions({ kind: "work" }), ...emailFunctions({ kind: "conversation" })].map(tool => [tool.name, tool.parameters] as const)];
     expect(forms.map(([name]) => name)).toEqual(expect.arrayContaining(["propose_plan", "remember_cafe_knowledge", "revise_cafe_knowledge", "render_spec", "prompt_user"]));
     expect(forms.filter(([, form]) => formBytes(form) > 4_900).map(([name, form]) => name + " " + formBytes(form))).toEqual([]);
+  } finally { await client.close(); }
+});
+
+it("calls work interrupted only for a tool that does not say it only reads", async () => {
+  const unused = async () => ({});
+  const tools: EmployeeTools = { releaseResponse: async (response: Response) => response, coworkers: async () => [], messageCoworker: unused, profile: unused,
+    createImage: unused, reference: unused, presentationHistory: async () => [], knowledge: { discover: unused, remember: unused, revise: unused },
+    toast: { locations: unused, read: unused }, desktop: { agent: unused, owner: unused } } as unknown as EmployeeTools;
+  const client = new Client({ name: "interrupts-test", version: "1.0.0" });
+  await client.connect(new StreamableHTTPClientTransport(new URL("https://fixture.test/mcp"), {
+    fetch: async (url, options) => {
+      const request = new Request(url, options);
+      return request.method === "POST" ? serveBusinessMcp(request, tools) : new Response(null, { status: 405 });
+    } }));
+  try {
+    const listed = (await client.listTools()).tools;
+    expect(listed.length).toBeGreaterThan(TOAST_LIVE_READ_OPERATIONS.length);
+    expect(listed.filter(tool => interrupts(tool.name) !== (!tool.annotations?.readOnlyHint && !ownTools.has(tool.name))).map(tool => tool.name)).toEqual([]);
+    expect(listed.filter(tool => interrupts(tool.name)).map(tool => tool.name).sort()).toEqual(["computer", "create_image", "shell"]);
   } finally { await client.close(); }
 });
 

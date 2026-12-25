@@ -48,7 +48,9 @@ export function useWorkRows() {
   return rows;
 }
 
-type Brief = {handoffs?:{employee:string;source:string;session:string;id:string;revision:number}[];daily?:{day:string;summary:string;stale:boolean}[];reports?:Report[]; entries:ReviewEntry[]; plans:ReviewEntry[]; timeZone:string};
+type Brief = {handoffs?:{employee:string;source:string;session:string;id:string;revision:number}[];daily?:{day:string;summary:string;stale:boolean}[];reports?:Report[]; entries:ReviewEntry[]; plans:ReviewEntry[]; timeZone:string;
+  /** When this page asked for it. */
+  readAt?:number};
 
 function CheckSource({employeeId}:{employeeId:string}){
   const nav=useNav();
@@ -183,17 +185,17 @@ const dayWords=(day:string)=>new Date(day+"T12:00:00Z").toLocaleDateString(undef
 
 /** Plans, reviews and reports waiting or done, as Work and Home both show them. Null when they could not be read. */
 export function useBrief(shown = true) {
-  const {request,activity} = useWorkspace();
+  const {request,activity,answeredAt} = useWorkspace();
   const [brief,setBrief] = useState<Brief | null | undefined>();
   const [version,setVersion] = useState(0);
   useEffect(() => {
     if (!shown) return;
-    const controller = new AbortController();
+    const controller = new AbortController(), readAt = Date.now();
     request<Brief>(workspaceEndpoints.reviewBrief,{signal:controller.signal})
-      .then(value => { if (!controller.signal.aborted) setBrief(value); })
+      .then(value => { if (!controller.signal.aborted) setBrief({...value,readAt}); })
       .catch(() => { if (!controller.signal.aborted) setBrief(null); });
     return () => controller.abort();
-  },[request,version,activity,shown]);
+  },[request,version,activity,answeredAt,shown]);
   return {brief,refresh:() => setVersion(v=>v+1)};
 }
 

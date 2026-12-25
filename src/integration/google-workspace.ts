@@ -31,6 +31,8 @@ const googleProducts = {
   docs: [{ scope: drive, tools: ["read_doc"] }],
 } as const;
 
+/** Every Google tool an employee has. They all only read. */
+export const googleReads: readonly string[] = Object.values(googleProducts).flatMap(grants => grants.flatMap(grant => [...grant.tools]));
 export type GoogleService = keyof typeof googleProducts;
 export const googleEndpoints = Object.fromEntries(Object.keys(googleProducts).map(service => ["google_" + service, "https://" + service + "mcp.googleapis.com/mcp/v1self"])) as Readonly<Record<string, string>>;
 export type GoogleOAuthConfig = { clientId: string; clientSecret: string; redirectUri: string };

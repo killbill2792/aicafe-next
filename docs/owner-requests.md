@@ -173,7 +173,15 @@ built on the owner's photos is always made new.
 
 **One stack on Home.** Questions and plans that need the owner are one stack (`NeedsYou` in `src/presentation/needs-you.tsx`; Work shows the same cards as a list): one
 card alone when one thing waits, otherwise the card in view with "2 of 4" and Next. An answered card gives its place to the
-one behind it.
+one behind it. An answer given in the chat, or on the computer beside it, counts at once everywhere: the conversation reports
+it (`onAnswer` in `managed-conversation-adapter.ts`) to the same record of answers the cards on Home keep (`markAnswer`), so
+no page asks again while it is being saved, and only a refusal brings the card back. The plan an answered card asked about
+stays away too, until the plans have been read again.
+
+**After a result.** When a check has a result, the form the employee fills in as that work ends also lists their own plans the
+owner has not answered. For each one they keep it, change it or drop it, and say why (`waiting` in `learning.ts`). A changed
+plan is the next version of the same record and waits for the owner's yes like any other; an open question about the older
+version gives way to it, and one about a dropped plan leaves Home and Work. A plan the owner has answered is never touched.
 
 **Was it done?** A staff member named in a plan gets **Done** and **Couldn't do it** on their own page, and that answer
 counts, tapped or typed in the same words. Any other reply is shown to the owner beside the question instead: the app
@@ -379,6 +387,10 @@ result. A separate regression retained 25 cards after a matching answer when onl
 Discovery bounds matching settlements even if the native date is missing. It never starts a reminder clock.
 
 ### Missing or interrupted sources
+
+An employee's work is called interrupted only when something may be half done: a step that can change something failed and
+no later step of the same tool put it right. A failed read, card or drawing changes nothing, so it is not
+(`interrupts` in `mcp-calls.ts`).
 
 The owner can check a source directly from an authorized employee conversation.
 The same private browser works when a connector is missing, a tool fails or
